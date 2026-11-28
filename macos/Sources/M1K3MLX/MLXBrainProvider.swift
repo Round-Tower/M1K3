@@ -298,7 +298,16 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     let initialToolCallFormat: ToolCallFormat?
     /// The Liquid template family (LFM2 / LFM3) from config.json's model_type or the name, nil for every
     /// other family: picks the self-rendered `<tools>` block (templateInputs) and, for LFM3, the A/B below.
-    let liquidFamily: MLXToolMapping.LiquidFamily?
+    let initialLiquidFamily: MLXToolMapping.LiquidFamily?
+    /// Filled with the late dialect when init could not tell (a renamed repo not yet on disk).
+    private var lateLiquidFamily: MLXToolMapping.LiquidFamily?
+    var liquidFamily: MLXToolMapping.LiquidFamily? {
+        if let initialLiquidFamily { return initialLiquidFamily }
+        lateDialectLock.lock()
+        defer { lateDialectLock.unlock() }
+        return lateLiquidFamily
+    }
+
     /// `-lfm3PocketWiring YES` (argv): LFM3 gets the pocket persona + system-turn grounding (an A/B arm).
     let lfm3PocketWiring: Bool
     /// Filled once by `resolveDialectAfterLoad` when init could not decide (the
@@ -497,7 +506,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             ?? LocalModelConfig.modelType(forRepoID: configuration.name)
         let resolved = Self.resolveToolCallFormat(for: configuration, modelType: modelType)
         initialToolCallFormat = resolved
-        liquidFamily = MLXToolMapping.liquidFamily(modelType: modelType, name: configuration.name)
+        initialLiquidFamily = MLXToolMapping.liquidFamily(modelType: modelType, name: configuration.name)
         lfm3PocketWiring = Self.lfm3PocketWiring(from: defaults)
         let source = Self.dialectSource(
             explicit: configuration.toolCallFormat,
@@ -850,6 +859,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             return
         }
         lateToolCallFormat = late
+        lateLiquidFamily = Self.lateLiquidFamily(initial: initialLiquidFamily, modelTypeOnDisk: modelType, name: id)
         mlxLoadLog.notice(
             "tool dialect for \(id, privacy: .public) resolved after load: \(String(describing: late), privacy: .public) (source: config)"
         )
@@ -1296,6 +1306,14 @@ extension MLXBrainProvider {
 
     /// The post-load half: fills a nil from the template text, never moves a
     /// name-decided answer (the same rule as `lateToolCallFormat`).
+    /// The family's post-load half, the dialect's rule: fills a nil from config.json, never moves an answer.
+    static func lateLiquidFamily(
+        initial: MLXToolMapping.LiquidFamily?, modelTypeOnDisk: String?, name: String
+    ) -> MLXToolMapping.LiquidFamily? {
+        guard initial == nil, let modelTypeOnDisk else { return nil }
+        return MLXToolMapping.liquidFamily(modelType: modelTypeOnDisk, name: name)
+    }
+
     static func lateThinkTraits(initial: ChatTemplateTraits?, templateOnDisk: String?) -> ChatTemplateTraits? {
         guard initial == nil else { return nil }
         return templateOnDisk.flatMap(ChatTemplateTraits.init(template:))

@@ -634,7 +634,8 @@ struct LFM2ToolBlockTests {
         // (the LFM2.5 silence, #232), so we render the block the way Python would.
         #expect(MLXToolMapping.lfm3ToolsBlock([clock, search]) == """
         <tools>
-        {"name": "datetime", "description": "Current date and time.", "parameters": {"type": "object", "properties": {}}}
+        {"name": "datetime", "description": "Current date and time.", "parameters": {"type": "object", "properties": {}, \
+        "required": []}}
         {"name": "search_knowledge", "description": "Search the user's notes.", "parameters": {"type": "object", \
         "properties": {"query": {"type": "string", "description": "what to look up"}}, "required": ["query"]}}
         </tools>
@@ -686,6 +687,77 @@ struct LFM2ToolBlockTests {
         #expect(MLXBrainProvider.personaVariant(forDialect: .lfm2, liquid: .lfm2, pocketWiring: false) == .pocket)
         #expect(MLXBrainProvider.nativePromptShape(forDialect: .lfm2, liquid: .lfm2, pocketWiring: false)
             == .groundingInSystem)
+    }
+
+    @Test("lfm3 replays a past call byte-for-byte as its template's render_tool_calls writes it")
+    func lfm3CallReplay() {
+        // chat_template.jinja: "<tool_call>\n<function=" + name + ">\n", then per argument
+        // "<parameter=" + k + ">\n" + render_value(v) + "\n</parameter>\n", then "</function>\n</tool_call>".
+        // XMLFunctionParser only fires inside <tool_call>: an unwrapped replay teaches a shape nothing parses.
+        let call = ParsedToolCall(name: "web_search", arguments: ["query": .string("tides Dublin"), "limit": .int(3)])
+        #expect(MLXToolMapping.lfm3CallText(call) == """
+        <tool_call>
+        <function=web_search>
+        <parameter=limit>
+        3
+        </parameter>
+        <parameter=query>
+        tides Dublin
+        </parameter>
+        </function>
+        </tool_call>
+        """)
+        // render_value: booleans lower-case, null as null, collections as JSON.
+        let odd = ParsedToolCall(name: "x", arguments: [
+            "a": .bool(true), "b": .null, "c": .array([.string("p"), .int(1)]),
+        ])
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=a>\ntrue\n</parameter>"))
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=b>\nnull\n</parameter>"))
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=c>\n[\"p\", 1]\n</parameter>"))
+    }
+
+    @Test("an lfm3 assistant step: its text, then the calls joined by a blank line, as the template does")
+    func lfm3AssistantMessage() {
+        let first = ParsedToolCall(name: "datetime", arguments: [:])
+        let second = ParsedToolCall(name: "search_knowledge", arguments: ["query": .string("seals")])
+        let message = MLXToolMapping.chatMessage(
+            from: .assistant(text: "Checking.", toolCalls: [first, second]), format: .xmlFunction, liquid: .lfm3
+        )
+        #expect(message.content == "Checking." + MLXToolMapping.lfm3CallText(first) + "\n\n"
+            + MLXToolMapping.lfm3CallText(second))
+        // Every other family keeps its replay.
+        let qwen = MLXToolMapping.chatMessage(from: .assistant(text: nil, toolCalls: [first]), format: .qwen35, liquid: nil)
+        #expect(qwen.content == MLXToolMapping.xmlFunctionCallText(first))
+    }
+
+    @Test("every production replay passes the Liquid family (a missed site would replay LFM3 unwrapped)")
+    func everyReplaySitePassesTheFamily() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/M1K3MLX/MLXToolCalling.swift")
+        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+        // Each call, from its opening line through the next three (the call spans at most four).
+        let sites = lines.indices
+            .filter { lines[$0].contains("MLXToolMapping.chatMessage(")
+                && !lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("//")
+            }
+            .map { lines[$0 ..< min($0 + 4, lines.count)].joined(separator: " ") }
+        #expect(sites.count == 3)
+        #expect(sites.allSatisfy { $0.contains("liquid:") }, "\(sites)")
+    }
+
+    @Test("lfm3's tool line prints an empty required list, as Python would print our spec; lfm2's stays omitted")
+    func lfm3EmptyRequired() {
+        #expect(MLXToolMapping.lfm3ToolsBlock([clock]).contains("\"properties\": {}, \"required\": []}}"))
+        #expect(!MLXToolMapping.lfm2ToolsBlock([clock]).contains("required"))
+    }
+
+    @Test("the family fills in after load when init could not tell (a renamed repo not yet on disk)")
+    func lateLiquidFamily() {
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: nil, modelTypeOnDisk: "lfm3", name: "someone/pocket-x") == .lfm3)
+        // Never moves a decided answer; an unknown type stays unknown.
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: .lfm2, modelTypeOnDisk: "lfm3", name: "x") == nil)
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: nil, modelTypeOnDisk: "qwen3_5", name: "x") == nil)
     }
 
     @Test("the A/B switch is the argv key lfm3PocketWiring (YES / true / 1)")
