@@ -58,6 +58,10 @@
 //  inbox the iPhone share extension drops into and the app claims from. Foundation + UniformTypeIdentifiers only, so
 //  the extension (a tight memory ceiling) can link it. M1K3InferenceTests links it test-only to pin its file types
 //  to the ＋ picker's. No package dependency moves. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.32.3 → 3.33.0 with mlx-swift 0.32.3 → 0.33.0 together
+//  (the tag requires it): LFM3 text support for the Pocket audition, plus 0.33.0's sibling-array leak fix and the
+//  zero-size asArray crash fix. kernelTag → mlx-swift-0.33 (one re-index per store). Owed: the gemma-4 tool smoke,
+//  Lil/Big chateval controls, the voice launch check. Confidence 0.7 — upstream breaks are invisible to swift test.
 
 import Foundation
 import PackageDescription
@@ -208,14 +212,17 @@ let package = Package(
         // ⚠️ #548 adds cross-dialect tool-call recovery and rejects native calls
         // whose arguments miss the declared schema — the tool-call smoke is the
         // gate for this bump, not a formality.
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", .upToNextMinor(from: "3.32.3")),
+        // Moved 2026-11-28 to 3.33.0 (tag, 2026-11-17) for LFM3 (`lfm3`, #750/#756), the Pocket
+        // challenger; it requires mlx-swift 0.33.x, so that pin moved with it (a MINOR move:
+        // kernelTag re-index, below). Owed: the gemma-4 tool smoke + the voice launch check.
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", .upToNextMinor(from: "3.33.0")),
         // mlx-swift itself (MLX/MLXNN/MLXFFT/MLXFast) — mlx-swift-lm depends on
         // this but doesn't re-export its products, so M1K3Kokoro (which needs
         // the raw neural-net/FFT primitives for the vendored Kokoro port, not
         // mlx-swift-lm's LLM-loading machinery) declares it directly. SAME URL
         // mlx-swift-lm itself pins (`https://github.com/ml-explore/mlx-swift`,
         // no `.git` suffix) so SwiftPM resolves one copy, not two.
-        .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.32.3")),
+        .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.33.0")),
         // Downloader/Tokenizer for the MLX stack. 3.x removed the built-in HF
         // client; M1K3 bridges the small Downloader/TokenizerLoader protocols to
         // swift-transformers directly (the same HubApi the 2.x line used, cache

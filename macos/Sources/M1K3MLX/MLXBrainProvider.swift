@@ -172,6 +172,9 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-17 (#862) — `evaluating`: true while any brain evaluation runs (MLXEvaluationCounter), read by the phone's background shed. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — usesVLMLoadPath matches Lil by its lineage (WeightsRefresh) instead
 //  of the one literal id, so the predecessor Lil still sees until the update is taken.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0: every loaded container drops its
+//  reasoningConfig (RawGenerationStream) so thinking stays in `.chunk` as on 3.32. Confidence 0.8 until the
+//  Lil/Big chateval controls run on the bump.
 import Foundation
 import Hub
 import M1K3Inference
@@ -572,6 +575,9 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
                     }
                 }
             )
+            // mlx-swift-lm 3.33 would route thinking onto `.reasoning`, which every loop here drops:
+            // keep 3.32's raw stream (RawGenerationStream.swift) before anyone generates.
+            await container.update { $0.configuration = RawGenerationStream.configuration($0.configuration) }
             // Read while nothing else can hold the lock: the container was built a moment ago and nobody has it yet.
             let tokenizer = await container.tokenizer
             tokenizerSlot.withLock { $0 = tokenizer }

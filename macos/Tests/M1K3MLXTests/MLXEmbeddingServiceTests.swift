@@ -55,14 +55,14 @@ struct MLXEmbeddingServiceTests {
     func textFingerprintIsPinnedLiterally() {
         // Stored text vectors carry this string. Any edit here re-indexes every store, so it is spelled out,
         // not composed from the constants it is built from.
-        #expect(MLXEmbeddingService().fingerprint == "mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.32/prompt-v1")
+        #expect(MLXEmbeddingService().fingerprint == "mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.33/prompt-v1")
     }
 
     @Test("the image path has its own fingerprint: same model, width and kernel, its own prompt version")
     func imageFingerprintIsItsOwn() throws {
         let service = MLXEmbeddingService()
         let image = try #require(service.imageFingerprint)
-        #expect(image == "mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.32/image-v2")
+        #expect(image == "mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.33/image-v2")
         #expect(image != service.fingerprint)
         #expect(image.hasPrefix(EmbedderFloors.embeddingGemma2IdentityPrefix))
         // The image fingerprint is NOT the measured text identity, so `forFingerprint` takes the unmeasured-family

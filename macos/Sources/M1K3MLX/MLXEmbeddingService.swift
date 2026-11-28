@@ -38,6 +38,9 @@
 //  `isAvailable()` retry semantics are preserved).
 //  Review: Kev + claude-opus-5-5, 2026-10-07, Confidence 0.85 — kernelTag → mlx-swift-0.32 with the mlx-swift
 //  0.31.6 → 0.32.3 / mlx-swift-lm 3.32.3 pair: stores re-index once on next launch, by design (the guard caught it).
+//  Review: Kev + claude-opus-5-5, 2026-11-28, Confidence 0.8 — kernelTag → mlx-swift-0.33 with the 0.33.0 /
+//  mlx-swift-lm 3.33.0 pair (LFM3): stores re-index once on next launch, by design (the guard caught it again).
+//  The EmbeddingGemma 2 floors still match (identity is prefix + prompt suffix, tag-tolerant); EG2REF owed.
 //  Review: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.8 — EmbeddingGemma 2 (Stream C slice 2): the
 //  `embeddingGemma2` preset loads our own text-core port (EmbeddingGemma2.swift, its own resolve → loadWeights path),
 //  and `prompting` picks the card prompts per model — Gemma prefixes BOTH sides, so `embed` composes the
@@ -127,7 +130,7 @@ public final class MLXEmbeddingService: EmbeddingService, @unchecked Sendable {
     /// embedding KERNELS live there, and a kernel change shifts the vector
     /// space even with identical weights. Bumping this fires the store's
     /// auto re-index on next launch (see EmbedderReindexPolicy).
-    public static let kernelTag = "mlx-swift-0.32"
+    public static let kernelTag = "mlx-swift-0.33"
 
     /// Identity of the vector space: model + MRL width + kernel generation.
     /// The `d\(dimension)` segment makes a future MRL truncation change
