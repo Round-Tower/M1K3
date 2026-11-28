@@ -40,17 +40,50 @@ struct RawGenerationStreamTests {
         #expect(RawGenerationStream.configuration(plain) == plain)
     }
 
-    @Test("MLXBrainProvider applies the seam to the container it loads")
-    func brainAppliesSeamAfterLoad() throws {
-        let source = URL(fileURLWithPath: #filePath)
+    /// Live (non-comment) lines of one source file, in order.
+    private static func liveLines(_ url: URL) throws -> [String] {
+        try String(contentsOf: url, encoding: .utf8)
+            .components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+    }
+
+    private static var mlxSources: URL {
+        URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // M1K3MLXTests/
             .deletingLastPathComponent() // Tests/
             .deletingLastPathComponent() // macos/
-            .appendingPathComponent("Sources/M1K3MLX/MLXBrainProvider.swift")
-        let text = try String(contentsOf: source, encoding: .utf8)
+            .appendingPathComponent("Sources/M1K3MLX")
+    }
+
+    private static let generatingLoads = ["LLMModelFactory.shared.loadContainer(", "VLMModelFactory.shared.loadContainer("]
+
+    @Test("a generating container is loaded in MLXBrainProvider only, so the seam below covers every one")
+    func generatingLoadsLiveInOnePlace() throws {
+        let files = try #require(FileManager.default.enumerator(at: Self.mlxSources, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" }
+        var sites: [String] = []
+        for file in files {
+            for line in try Self.liveLines(file) where Self.generatingLoads.contains(where: line.contains) {
+                sites.append(file.lastPathComponent)
+            }
+        }
         #expect(
-            text.contains("RawGenerationStream.configuration("),
+            sites == ["MLXBrainProvider.swift", "MLXBrainProvider.swift"],
+            "a new LLM/VLM load site must go through RawGenerationStream too: \(sites)"
+        )
+    }
+
+    @Test("MLXBrainProvider applies the seam after the last load and before the container is handed out")
+    func brainAppliesSeamAfterLoad() throws {
+        let lines = try Self.liveLines(Self.mlxSources.appendingPathComponent("MLXBrainProvider.swift"))
+        let lastLoad = try #require(lines.lastIndex { line in Self.generatingLoads.contains(where: line.contains) })
+        let seam = try #require(
+            lines.firstIndex { $0.contains("container.update") && $0.contains("RawGenerationStream.configuration(") },
             "every loaded container must drop reasoningConfig, or Lil's thinking is silently discarded"
         )
+        let handOut = try #require(lines[seam...].firstIndex { $0.trimmingCharacters(in: .whitespaces) == "return container" })
+        #expect(lastLoad < seam)
+        #expect(seam < handOut)
     }
 }
