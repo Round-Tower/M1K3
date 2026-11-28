@@ -46,6 +46,7 @@
 //  (`-thinkBudgetTokens`); empty components when it's off, so the default path is unchanged. Confidence 0.8.
 //  Review: Kev + claude-opus-5-5, 2026-10-18 — and the NoWait arm's (`-thinkWaitPenalty`), through the same
 //  `thinkingComponents`. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — the seed render passes the provider's `liquidFamily`. Confidence 0.9.
 
 import Foundation
 import MLX
@@ -69,7 +70,7 @@ extension MLXBrainProvider {
         // the seed. Same `seedInputs` on both sides: the full render's prefix is
         // the seed's ids by construction, not by luck.
         let seedInputs = MLXToolMapping.seedInputs(
-            persona: persona, specs: nil, format: resolvedToolCallFormat ?? .json
+            persona: persona, specs: nil, format: resolvedToolCallFormat ?? .json, liquid: liquidFamily
         )
         let parameters = generateParameters
         let thinkBudget = thinkBudgetTokens(parameters: parameters)

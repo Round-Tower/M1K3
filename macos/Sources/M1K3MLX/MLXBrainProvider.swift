@@ -175,6 +175,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0: every loaded container drops its
 //  reasoningConfig (RawGenerationStream) so thinking stays in `.chunk` as on 3.32. Confidence 0.8 until the
 //  Lil/Big chateval controls run on the bump.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — `liquidFamily` + `lfm3PocketWiring` resolved at init beside the dialect;
+//  every seed render passes the family. Confidence 0.8.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the controls ran (Big/Lil/Pocket A-B-B-A, thinking on the same
 //  turns, docs/evals/2026-11-28-mlx-333): the seam holds. Both loads take `progress: .download` (the
 //  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
@@ -294,6 +296,11 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     /// (Gemma → .gemma, Qwen/Llama → .json, …) — config.json's model_type when
     /// the repo is already on disk, else the name heuristic. nil → not yet known.
     let initialToolCallFormat: ToolCallFormat?
+    /// The Liquid template family (LFM2 / LFM3) from config.json's model_type or the name, nil for every
+    /// other family: picks the self-rendered `<tools>` block (templateInputs) and, for LFM3, the A/B below.
+    let liquidFamily: MLXToolMapping.LiquidFamily?
+    /// `-lfm3PocketWiring YES` (argv): LFM3 gets the pocket persona + system-turn grounding (an A/B arm).
+    let lfm3PocketWiring: Bool
     /// Filled once by `resolveDialectAfterLoad` when init could not decide (the
     /// weights were not downloaded yet and the name carried no family word).
     /// Guarded: `ensureLoaded` runs off the provider's isolation.
@@ -490,6 +497,8 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             ?? LocalModelConfig.modelType(forRepoID: configuration.name)
         let resolved = Self.resolveToolCallFormat(for: configuration, modelType: modelType)
         initialToolCallFormat = resolved
+        liquidFamily = MLXToolMapping.liquidFamily(modelType: modelType, name: configuration.name)
+        lfm3PocketWiring = Self.lfm3PocketWiring(from: defaults)
         let source = Self.dialectSource(
             explicit: configuration.toolCallFormat,
             byType: modelType.flatMap(Self.toolCallFormat(forModelType:)),
@@ -1125,7 +1134,9 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             )
         }
         // Same seam as the live turn (lfm2 carries its tools in the system text).
-        let seed = MLXToolMapping.seedInputs(persona: persona, specs: specs, format: resolvedToolCallFormat ?? .json)
+        let seed = MLXToolMapping.seedInputs(
+            persona: persona, specs: specs, format: resolvedToolCallFormat ?? .json, liquid: liquidFamily
+        )
         let renderSpecs = seed.specs
         let system: [String: String] = ["role": "system", "content": seed.system]
         do {

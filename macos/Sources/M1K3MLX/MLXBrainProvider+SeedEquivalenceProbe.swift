@@ -22,6 +22,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-16 — the tool arm: a seed carrying tool specs, extended
 //  by turn one, copied as the rolling checkpoint, then extended by turn two (MLXToolTurnSession's
 //  checkpoint path) against a fresh prefill of turn two. The gate for lifting the checkpoint veto.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — both seed renders pass the provider's `liquidFamily`. Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -75,7 +76,7 @@ extension MLXBrainProvider {
                     return "ERROR no template tokenizer"
                 }
                 let seedInputs = MLXToolMapping.seedInputs(
-                    persona: persona, specs: nil, format: self.resolvedToolCallFormat ?? .json
+                    persona: persona, specs: nil, format: self.resolvedToolCallFormat ?? .json, liquid: self.liquidFamily
                 )
                 let messages: [[String: String]] = [
                     ["role": "system", "content": seedInputs.system], ["role": "user", "content": prompt],
@@ -107,7 +108,7 @@ extension MLXBrainProvider {
                 }
                 let specs = Self.probeToolSpecs
                 let seedInputs = MLXToolMapping.seedInputs(
-                    persona: persona, specs: specs, format: self.resolvedToolCallFormat ?? .json
+                    persona: persona, specs: specs, format: self.resolvedToolCallFormat ?? .json, liquid: self.liquidFamily
                 )
                 let system = ["role": "system", "content": seedInputs.system]
                 let first = [system, ["role": "user", "content": turn.0]]
