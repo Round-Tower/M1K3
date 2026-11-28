@@ -706,8 +706,19 @@ def test_kind_rows_carry_the_think_phase_medians():
 
 def test_direct_argv_appends_app_args_after_the_binary():
     # The A/B arms that live in argv (e.g. -wrappedPersonaSeed NO) ride the exec's argument domain.
-    assert rc.direct_argv(Path("/x/M1K3"), ["-wrappedPersonaSeed", "NO"]) == ["/x/M1K3", "-wrappedPersonaSeed", "NO"]
-    assert rc.direct_argv(Path("/x/M1K3"), None) == ["/x/M1K3"]
+    assert rc.direct_argv(Path("/x/M1K3"), ["-wrappedPersonaSeed", "NO"]) == [
+        "/x/M1K3", *rc.NO_WINDOW_RESTORE, "-wrappedPersonaSeed", "NO"]
+    assert rc.direct_argv(Path("/x/M1K3"), None) == ["/x/M1K3", *rc.NO_WINDOW_RESTORE]
+
+
+def test_direct_argv_turns_off_window_restoration():
+    # 2026-11-28: SelfTest starts from the main Window's .task, and the eval build shares app.m1k3's saved window
+    # state. With the live app last closed to the menu bar, the eval launch restored "no window" and the run sat
+    # at 0% CPU with an empty transcript (a 28-min Big arm). The harness turns restoration off on every launch.
+    assert rc.NO_WINDOW_RESTORE == ["-ApplePersistenceIgnoreState", "YES"]
+    # A caller that already passes it (the 11-28 chains did) is not doubled.
+    argv = rc.direct_argv(Path("/x/M1K3"), ["-ApplePersistenceIgnoreState", "YES", "-x", "1"])
+    assert argv == ["/x/M1K3", "-ApplePersistenceIgnoreState", "YES", "-x", "1"]
 
 
 # ── the kind table's empty + p50 columns (2026-10-18) ──

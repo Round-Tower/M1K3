@@ -115,6 +115,9 @@ Review: Kev + claude-opus-5-5, 2026-11-19 — `--reply-language` (on by default 
 `--device-language` (the clause's short-turn fallback): the language arm's switches. Confidence 0.85.
 Review: Kev + claude-opus-5-5, 2026-11-20 — `--thinking-shape off|think|steps` (M1K3_SELFTEST_CHATEVAL_THINKING_SHAPE):
 the puzzle-shape A/B arms. Unset sends nothing, so older runs are unchanged. Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-11-28 — every direct launch passes `-ApplePersistenceIgnoreState YES`
+(NO_WINDOW_RESTORE): a closed live window had kept SelfTest from starting (0% CPU, empty log). Not doubled when a
+caller passes it. Confidence 0.9.
 """
 
 from __future__ import annotations
@@ -248,10 +251,18 @@ def direct_env(trig: dict[str, str], base: dict[str, str]) -> dict[str, str]:
     return env
 
 
+# SelfTest starts from the main Window's `.task`, and an eval build shares app.m1k3's saved window state: when the
+# live app last ran with its window closed (menu bar), the launch restored "no window" and the run never began
+# (0% CPU, an empty transcript; a 28-min arm on 2026-11-28). Every direct launch turns restoration off.
+NO_WINDOW_RESTORE = ["-ApplePersistenceIgnoreState", "YES"]
+
+
 def direct_argv(binary: Path, app_args: list[str] | None) -> list[str]:
-    """The exec line for a direct run: the binary, then any argv-domain A/B overrides
+    """The exec line for a direct run: the binary, no window restoration, then any argv-domain A/B overrides
     (`--app-arg=-wrappedPersonaSeed --app-arg=NO`); on macOS 27 argv is the only way in."""
-    return [str(binary), *(app_args or [])]
+    extra = list(app_args or [])
+    restore = [] if NO_WINDOW_RESTORE[0] in extra else NO_WINDOW_RESTORE
+    return [str(binary), *restore, *extra]
 
 
 def dump_dir(container: Path, name: str) -> Path:
