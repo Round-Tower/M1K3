@@ -168,6 +168,17 @@ struct ToolNeedRouterFixtureTests {
         "What was that name you mentioned earlier today?",
         "What did you mean by that?",
         "Which one did you recommend?",
+        // Kev's iPhone soak, 2026-11-29 (LFM3 as Pocket): each went to a tool (datetime twice, web_search) and
+        // answered off the chat. Kept narrow on the challenger's read: a demonstrative or "your", never a bare "the".
+        "What did I ask you first in this chat?",
+        "Which of those needs the least preparation?",
+        "Now explain it to a biology student, in one paragraph.",
+        "What was the first thing I asked you in this conversation?",
+        "Which of these would suit a beginner?",
+        "Summarise your answer in one line.",
+        "Rewrite that in plain English.",
+        "Can you translate your story into Irish?",
+        "give that ending a twist",
     ])
     func pointsBack(question: String) {
         #expect(ToolNeedRouter.pointsBackInChat(question))
@@ -201,6 +212,26 @@ struct ToolNeedRouterFixtureTests {
         "You said it would be sunny. Will it rain this weekend?",
         "What laptop do you recommend?",
         "Which restaurants near me do you recommend?",
+        // Challenger, 2026-11-29: a chat verdict drops the knowledge excerpts too (#430), so a store read
+        // that looks like a back-reference would answer ungrounded. A bare "the" never counts.
+        "What's the answer to question 4 on the worksheet?",
+        "What's the code for the Wi-Fi?",
+        "Is milk on the list?",
+        "What does the paragraph on page 4 of my thesis say?",
+        "I asked my landlord for the deposit back, what are my rights?",
+        "Remind me what the plan is at 5pm.",
+        "Remind me which of those to buy when I'm at the shop.",
+        "Remind me what the fox did in the story.",
+        "Which of these laptops is cheapest right now?",
+        "Find that recipe I saved.",
+        "Summarise that photo I took this morning.",
+        "Translate that screenshot for me.",
+        "Explain that article in my documents.",
+        "I asked you to set an alarm for seven.",
+        // Pre-push review, 2026-11-29: a find or a check reads something; an "is any of them open" wants hours.
+        "Find that recipe.",
+        "Check your plan against my diary.",
+        "Is any of them open?",
     ])
     func doesNotPointBack(question: String) {
         #expect(!ToolNeedRouter.pointsBackInChat(question))

@@ -200,14 +200,47 @@ struct HistoryWindowTests {
         #expect(!earlier.contains("Fact 7."))
     }
 
-    @Test("the trace spends at most earlierUserChars, overhead included, dropping the OLDEST user turns first")
+    @Test("the trace spends at most earlierUserChars, overhead included: the chat's first line, then the newest")
     func earlierHonoursItsBudget() {
+        // Room for one line: the chat's first message is pinned (2026-11-29, "what did I ask you first?").
         let tight = budget(earlier: 90)
         let text = HistoryWindow.render(chat, budget: tight) ?? ""
         let earlier = trace(text).dropFirst(HistoryWindow.header.count)
         #expect(earlier.count <= tight.earlierUserChars)
-        #expect(earlier.contains("Question 4?"))
-        #expect(!earlier.contains("Question 1?"))
+        #expect(earlier.contains(HistoryWindow.earlierFirstLabel + "Question 1?"))
+        #expect(!earlier.contains("Question 4?"))
+        // Room for two: the first line, then the newest evicted one; the middle drops first.
+        let two = trace(HistoryWindow.render(chat, budget: budget(earlier: 125)) ?? "")
+        #expect(two.contains(HistoryWindow.earlierFirstLabel + "Question 1?"))
+        #expect(two.contains(HistoryWindow.earlierLabel + "Question 4?"))
+        #expect(!two.contains("Question 3?"))
+        let order = ["Question 1?", "Question 4?"].compactMap { two.range(of: $0)?.lowerBound }
+        #expect(order == order.sorted())
+    }
+
+    @Test("an opener too long for the allowance leaves no trace, and the replay still renders")
+    func openerTooLongForTheTrace() {
+        let long = [ChatTurn(role: .user, text: String(repeating: "o", count: 200)), ChatTurn(role: .assistant, text: "ok")]
+            + chat.suffix(4)
+        let text = HistoryWindow.render(long, budget: budget(earlier: 100)) ?? ""
+        #expect(text.hasPrefix(HistoryWindow.header))
+        #expect(!text.contains(HistoryWindow.earlierElision))
+        #expect(text.contains("USER: Question 5?"))
+    }
+
+    /// Kev's iPhone soak, 2026-11-29: "What did I ask you first in this chat?" came ten turns in, after the
+    /// 16-turn window had dropped the opener, and LFM3 named the first question it could see. The trace now
+    /// keeps the chat's first user message, labelled as the first, whatever else it has room for.
+    @Test("the chat's first user message is labelled as the first and survives a long chat")
+    func firstMessageIsPinned() {
+        let long = (1 ... 40).flatMap { n in
+            [ChatTurn(role: .user, text: "Ask \(n)."), ChatTurn(role: .assistant, text: "ok")]
+        }
+        let window = HistoryWindow.Budget(totalChars: 8000, perTurnChars: 1500, maxTurns: 16, earlierUserChars: 600)
+        let earlier = trace(HistoryWindow.render(long, budget: window) ?? "")
+        #expect(earlier.contains(HistoryWindow.earlierFirstLabel + "Ask 1."))
+        #expect(earlier.contains(HistoryWindow.earlierLabel + "Ask 32."))
+        #expect(!earlier.contains(HistoryWindow.earlierLabel + "Ask 1."))
     }
 
     @Test("a long evicted user turn is cut to the trace's per-line cap")
@@ -215,7 +248,8 @@ struct HistoryWindowTests {
         let ramble = ChatTurn(role: .user, text: String(repeating: "w", count: 2000))
         let long = [ramble, ChatTurn(role: .assistant, text: "ok")] + chat.suffix(4)
         let text = HistoryWindow.render(long, budget: budget(earlier: 3000)) ?? ""
-        #expect(text.contains(HistoryWindow.earlierLabel + "www"))
+        // The ramble is the chat's first message, so it is the pinned opener (2026-11-29).
+        #expect(text.contains(HistoryWindow.earlierFirstLabel + "www"))
         #expect(!text.contains(String(repeating: "w", count: HistoryWindow.earlierPerLineChars + 1)))
     }
 
@@ -387,7 +421,7 @@ struct HistoryWindowTests {
         // Start snapped from 2 to 6: T3 and T5 (user turns) were dropped by the snap, not the ceiling.
         #expect(text.contains("USER (earlier): T5END"))
         #expect(text.contains("USER (earlier): T3END"))
-        #expect(text.contains("USER (earlier): T1END"))
+        #expect(text.contains(HistoryWindow.earlierFirstLabel + "T1END"), "the chat's first line is pinned (2026-11-29)")
         #expect(!text.contains("USER: T5END"))
     }
 

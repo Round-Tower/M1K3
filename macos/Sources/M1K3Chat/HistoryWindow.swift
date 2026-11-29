@@ -38,6 +38,10 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-28 — retires the 10-17 Open on a horizon past ~8 user lines (#629):
 //  #634 made rolling distillation follow the live window, so a turn the replay drops reaches memory instead.
 //  No code change.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the trace pins the chat's first user message (`earlierFirstLabel`),
+//  then fills newest-first as before. The iPhone soak asked "What did I ask you first in this chat?" ten turns in,
+//  after the 16-turn ceiling had dropped the opener, and LFM3 named the first question it could see. Every char is
+//  still charged to `earlierUserChars`. Confidence 0.8.
 //
 
 import Foundation
@@ -199,13 +203,15 @@ public enum HistoryWindow {
     static let header = "CONVERSATION SO FAR (context for the new question):\n"
     /// Marks a traced line: the user's words from a turn the window no longer replays in full.
     static let earlierLabel = "USER (earlier): "
+    /// Marks the chat's first user message in the trace, kept whatever else fits ("what did I ask you first?").
+    static let earlierFirstLabel = "USER (first message): "
     /// Closes the trace, so the model knows the replies are missing on purpose.
     static let earlierElision = "[M1K3's replies to those earlier lines are left out.]"
     /// Per-line cap in the trace: long enough for a spoken ramble, short enough that one can't eat it.
     static let earlierPerLineChars = 240
 
-    /// The user's own words from the evicted turns, newest-first until `chars` is spent, rendered
-    /// oldest-first and closed by `earlierElision`. Every char of it (labels, joiners, the elision
+    /// The user's own words from the evicted turns: the chat's first user message first (2026-11-29), then
+    /// newest-first until `chars` is spent, rendered oldest-first and closed by `earlierElision`. Every char of it (labels, joiners, the elision
     /// and the newline before the kept turns) is charged to `chars`, so the whole block stays within
     /// `totalChars + earlierUserChars`. Nil when nothing was evicted or nothing fits.
     ///
@@ -214,16 +220,19 @@ public enum HistoryWindow {
     private static func earlierTrace(_ evicted: some Collection<ChatTurn>, chars: Int) -> String? {
         let overhead = earlierElision.count + 2 // its own joiner + the newline before the kept turns
         guard chars > overhead else { return nil }
-        var lines: [String] = []
-        var spent = overhead
-        for turn in evicted.reversed() where turn.role == .user {
+        let asked = evicted.filter { $0.role == .user }
+        guard let first = asked.first else { return nil }
+        let opener = earlierFirstLabel + truncate(first.text, max: earlierPerLineChars)
+        guard overhead + opener.count + 1 <= chars else { return nil }
+        var lines: [String] = [] // newest-first, after the opener
+        var spent = overhead + opener.count + 1
+        for turn in asked.dropFirst().reversed() {
             let line = earlierLabel + truncate(turn.text, max: earlierPerLineChars)
             guard spent + line.count + 1 <= chars else { break }
             lines.append(line)
             spent += line.count + 1
         }
-        guard !lines.isEmpty else { return nil }
-        return lines.reversed().joined(separator: "\n") + "\n" + earlierElision
+        return ([opener] + lines.reversed()).joined(separator: "\n") + "\n" + earlierElision
     }
 
     private static func truncate(_ text: String, max: Int) -> String {

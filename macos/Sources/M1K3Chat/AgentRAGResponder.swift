@@ -290,7 +290,9 @@
 //  no web. Confidence 0.8: the cue list is English and narrow, the clause covers the rest.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — comment only: `turnClauses` notes that pocket's gated egress clause
 //  keeps its verdict lead now (EgressDisclosure, docs/evals/2026-11-29-pocket-egress-lead). No logic changed.
-//  Review: Kev + claude-opus-5-5, 2026-11-29 (Kev: "Fixed true answer") — `fixedEgressFactsProvider`: with the live
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (2) — `promptAnatomy`'s ` · earlier N` counts the pinned first-message
+//  line too (HistoryWindow.earlierFirstLabel). Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (3, Kev: "Fixed true answer") — `fixedEgressFactsProvider`: with the live
 //  facts handed over (Pocket only), a plain "what leaves?" ask in English is answered with `EgressDisclosure.answer`,
 //  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
 //  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
@@ -1086,7 +1088,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let replay = HistoryWindow.render(history, budget: budget) ?? ""
         let lines = replay.split(separator: "\n")
         let turns = lines.filter { $0.hasPrefix("USER: ") || $0.hasPrefix("M1K3: ") }.count
-        let earlier = lines.filter { $0.hasPrefix(HistoryWindow.earlierLabel) }.count
+        let earlier = lines.filter {
+            $0.hasPrefix(HistoryWindow.earlierLabel) || $0.hasPrefix(HistoryWindow.earlierFirstLabel)
+        }.count
         return "prompt anatomy: \(prompt.count)c · history \(replay.count)c in \(turns) turns · rest \(prompt.count - replay.count)c"
             + (earlier > 0 ? " · earlier \(earlier)" : "")
     }

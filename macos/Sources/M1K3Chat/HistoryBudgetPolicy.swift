@@ -54,6 +54,10 @@
 //  cross-turn tail checkpoint (#687) keep paying past the 16-turn window (design doc §2a); `-historyEvictionBlock N`.
 //  Challenger fold (same day): spoken Big's block is 4 (its 8-turn ceiling would keep two exchanges one message in
 //  three at 6), and the distillation trigger reads `minimumKeptTurns`, not the ceiling.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — typed turns on the MLX tiers carry the earlier-user trace too
+//  (`typedEarlierUserChars`, 600), carved out of the window they had, so no prompt grows. The iPhone soak's
+//  "What did I ask you first in this chat?" came after the 16-turn ceiling had dropped the opener; the trace now
+//  pins it (HistoryWindow). Mini keeps none. Confidence 0.75 (the soak replay measures the answer).
 
 import Foundation
 import M1K3Inference
@@ -171,14 +175,18 @@ public enum HistoryBudgetPolicy {
         reservedTokens: Int,
         generationTokens: Int,
         latencyCeilingTokens: Int = defaultLatencyCeilingTokens,
-        evictionBlockTurns: Int = defaultEvictionBlockTurns
+        evictionBlockTurns: Int = defaultEvictionBlockTurns,
+        earlierUserChars: Int = typedEarlierUserChars
     ) -> HistoryWindow.Budget {
         let margin = tier.hasClampedContext ? rotatingSafetyMarginTokens : 0
         let contextTokens = max(
             0, tier.approximateContextTokens - reservedTokens - generationTokens - margin
         )
         let historyTokens = min(contextTokens, max(0, latencyCeilingTokens))
-        let totalChars = Int(Double(historyTokens) * charsPerToken)
+        let windowChars = Int(Double(historyTokens) * charsPerToken)
+        // The trace is carved out of the window, never added to it: the block stays within what it had.
+        let trace = min(max(0, earlierUserChars), windowChars / 4)
+        let totalChars = windowChars - trace
         // Per-turn fidelity cap and turn ceiling are HistoryWindow's own
         // constants — one home, so tuning the window can't strand the policy.
         let perTurnChars = min(HistoryWindow.maxCharsPerTurn, totalChars)
@@ -186,7 +194,8 @@ public enum HistoryBudgetPolicy {
             totalChars: totalChars, perTurnChars: perTurnChars, maxTurns: HistoryWindow.maxTurns,
             // Pocket is the phone's tier, and the cross-turn tail checkpoint is desktop-only: a block
             // there would cost context for nothing (review fold, 2026-10-26).
-            evictionBlockTurns: tier == .pocket ? 1 : evictionBlockTurns
+            evictionBlockTurns: tier == .pocket ? 1 : evictionBlockTurns,
+            earlierUserChars: trace
         )
     }
 
@@ -284,6 +293,10 @@ public enum HistoryBudgetPolicy {
     /// Evicted USER turns leave a trace (`earlierUserChars`, #626): with the cap alone, "my sister is
     /// coming" said once at turn 2 was gone by turn 8 and Big confabulated an answer. 600 chars is
     /// about 170 tokens, ~0.8 s of the ~3.8 s the cap saves, and holds 5–8 spoken user lines.
+    /// The earlier-user trace on a typed turn (2026-11-29): the same 600 chars as spoken Big, about 170 tokens,
+    /// taken from the replay's own window. Holds the chat's first message and the newest few evicted ones.
+    public static let typedEarlierUserChars = 600
+
     public static let spokenBigBudget = HistoryWindow.Budget(
         totalChars: 4400, perTurnChars: HistoryWindow.maxCharsPerTurn, maxTurns: 8, evictionBlockTurns: 4,
         earlierUserChars: 600
