@@ -288,6 +288,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-22 (2, drill 3) — withholding alone made Lil invent headlines on Kev's
 //  phone. An explicit search in such a chat gets a fixed line and no generation; every other turn is told there is
 //  no web. Confidence 0.8: the cue list is English and narrow, the clause covers the rest.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — comment only: `turnClauses` notes that pocket's gated egress clause
+//  keeps its verdict lead now (EgressDisclosure, docs/evals/2026-11-29-pocket-egress-lead). No logic changed.
 
 import Foundation
 import M1K3Agent
@@ -1350,8 +1352,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// route with the clause's quoted answer word for word, then the web result — the clause sits right
     /// above the observation and the rules there, nearer the question than anything else.
     private func turnClauses(for question: String, history: [ChatTurn]) -> [String?] {
-        // The egress answer as this brain's persona reads it: pocket's starts at the facts
-        // (`EgressDisclosure.adapted`).
+        // The egress answer as this brain's persona reads it: pocket's Home clause starts at the facts, and its
+        // gated clause keeps the verdict lead (`EgressDisclosure.adapted`, 2026-11-29).
         let variant = (provider as? ToolCallingProvider)?.personaVariant ?? .standard
         // A Home clause rides every turn: there every message leaves the phone (security pass, 2026-11-05).
         let egress = egressClauseProvider().flatMap { clause in

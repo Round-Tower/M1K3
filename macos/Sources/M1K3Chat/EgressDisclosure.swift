@@ -45,6 +45,16 @@
 //  Confidence 0.75: a heuristic, unmeasured on the phone; a miss costs one turn its verdict-first answer.
 //  Review: same day (pre-push security pass) — `ridesEveryTurn`: a Home clause rides every turn, cue or not, because
 //  on Home the default answer is wrong on every turn. Pinned in EgressDisclosureTests and PlainTurnRouteTests.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — `adapted(_:for:)`: pocket keeps the verdict lead on a gated clause and
+//  drops it only where the clause still rides every turn (Home). On 11-29's Mac evals, chat-what-leaves failed on
+//  every Pocket run: LFM2.5 said "can't send data to external systems" on 2/2, and LFM3 said "nothing leaves the box"
+//  even with the lead. Mini passed 2/2. The 10-19 bleed came from every-turn clauses, a cause the 11-05 gate removed.
+//  Confidence 0.5. LFM3's own failure is not fixed by this.
+//  Review: same day (measured, docs/evals/2026-11-29-pocket-egress-lead/) — LFM2.5 ×10 on chat-what-leaves: the
+//  verdict lead 0/10 → 9/10, search named 4/10 → 7/10; the scored pass 3/10 → 2/10, because the facts behind the lead
+//  still garble ("wiring", "stays on this machine"). Bleed: the lead appears in 0 of 117 security, grounded and
+//  tool answers. Confidence 0.7: the headline is now true on 9/10; the details are the model's ceiling, not
+//  this seam's.
 //
 
 import Foundation
@@ -79,10 +89,14 @@ public enum EgressDisclosure {
     static let verdictLeads = (some: "Yes, some of it can.", home: "Yes.")
 
     /// The clause a persona variant reads (2026-10-19 gate). Pocket (LFM2.5-1.2B) copied the verdict lead into
-    /// unrelated answers ("Yes, some of it can— A cat naps…", 3 of 3 couplets), so its clause starts at the facts.
+    /// unrelated answers ("Yes, some of it can— A cat naps…", 3 of 3 couplets), so its clause started at the facts.
     /// Lil, Big and Mini kept the lead clean: it bled into 2 of their 258 other answers, against master's 9.
+    /// That bleed came from the clause riding every turn. Since 2026-11-05 it rides only a privacy ask, where the
+    /// verdict IS the answer, so pocket keeps the lead there. Without it, LFM2.5 answered "can't send data to
+    /// external systems" (chat-what-leaves, 2/2 on 2026-11-29). Only Home's clause still rides every turn, so
+    /// only there does pocket still start at the facts.
     public static func adapted(_ clause: String, for variant: PersonaVariant) -> String {
-        guard variant == .pocket else { return clause }
+        guard variant == .pocket, ridesEveryTurn(clause) else { return clause }
         return [verdictLeads.some, verdictLeads.home].reduce(clause) { text, lead in
             text.replacingOccurrences(of: "\"" + lead + " ", with: "\"")
         }

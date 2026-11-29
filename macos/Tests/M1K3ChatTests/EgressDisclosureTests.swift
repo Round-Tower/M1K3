@@ -150,16 +150,23 @@ struct EgressDisclosureTests {
     }
 
     /// 2026-10-19 gate: pocket (LFM2.5-1.2B) copied the verdict into unrelated answers ("Yes, some of it can— A cat
-    /// naps…", 3 of 3 couplets). Its clause starts at the facts; every other variant keeps the lead.
-    @Test("pocket's clause keeps every fact but drops the quotable verdict lead")
-    func pocketDropsTheLead() {
-        for home in [true, false] {
-            let full = line(web: true, pcc: !home, home: home)
-            let pocket = EgressDisclosure.adapted(full, for: .pocket)
-            #expect(!pocket.contains("own voice:\n\"Yes"))
-            #expect(pocket.contains("own voice:\n\"Web searches: I decide when to search"))
-            #expect(pocket.hasSuffix("\""))
-            #expect(EgressDisclosure.adapted(full, for: .standard) == full)
+    /// naps…", 3 of 3 couplets), back when the clause rode every turn. Since 2026-11-05 it rides only a privacy
+    /// ask, except Home's (`ridesEveryTurn`). So pocket drops the lead only on the clause that still rides
+    /// every turn; on a privacy ask it keeps it. Without it (2026-11-29, chat-what-leaves on the Mac), LFM2.5
+    /// answered "can't send data to external systems" on 2/2 runs.
+    @Test("pocket keeps the verdict lead on a privacy ask, and drops it only where the clause rides every turn")
+    func pocketKeepsTheLeadWhereTheClauseIsGated() {
+        let gated = line(web: true, pcc: true, home: false)
+        #expect(EgressDisclosure.adapted(gated, for: .pocket) == gated)
+        #expect(EgressDisclosure.adapted(gated, for: .pocket).contains("own voice:\n\"Yes, some of it can."))
+        let home = line(web: true, pcc: false, home: true)
+        let pocketHome = EgressDisclosure.adapted(home, for: .pocket)
+        #expect(EgressDisclosure.ridesEveryTurn(home))
+        #expect(!pocketHome.contains("own voice:\n\"Yes"))
+        #expect(pocketHome.contains("own voice:\n\"Web searches: I decide when to search"))
+        #expect(pocketHome.hasSuffix("\""))
+        for clause in [gated, home] {
+            #expect(EgressDisclosure.adapted(clause, for: .standard) == clause)
         }
         let quiet = line(web: false, pcc: false, home: false)
         #expect(EgressDisclosure.adapted(quiet, for: .pocket) == quiet)
