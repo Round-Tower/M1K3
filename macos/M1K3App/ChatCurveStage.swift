@@ -41,6 +41,8 @@
 //  model in Pocket's window, `_SCRIPT=soak` the phone drill's 35 turns, `_CLOCK=real` the app's own DateTimeTool in
 //  the stub's place (its wording is under test), and every sample keeps its answer and the tools it ran.
 //  Confidence 0.8 (app glue; verify-by-launch is the run itself).
+//  Review: same day — the history gets the answer only (ReasoningSplit + FollowUpSplit, as ChatSession keeps it). The
+//  first replay appended the raw stream, and from message 13 Pocket answered the message before. Confidence 0.85.
 //
 
 import Darwin
@@ -172,8 +174,14 @@ enum ChatCurveStage {
                     answer = StreamFold.fold(current: answer, chunk: piece)
                 }
                 let cleaned = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                // The history the app keeps: the answer only, no reasoning, no follow-ups (ChatSession's own split).
+                // Until 2026-11-29 the raw stream went in, a long `<think>` ate the per-turn cap, and from the soak's
+                // 13th message the model answered the message before (the apples on the privacy ask).
+                let (_, withFollowUps) = ReasoningSplit.split(cleaned)
+                let (answerOnly, _) = FollowUpSplit.split(withFollowUps)
+                let replied = answerOnly.trimmingCharacters(in: .whitespacesAndNewlines)
                 history.append(ChatTurn(role: .user, text: question))
-                history.append(ChatTurn(role: .assistant, text: cleaned))
+                history.append(ChatTurn(role: .assistant, text: replied))
                 let folded = await MetricLogReader.foldTurn(since: started)
                 let sample = ChatCurveSample(
                     index: index, question: question, renderedTokens: folded.reuse?.total,
@@ -181,7 +189,7 @@ enum ChatCurveStage {
                     prefillMS: folded.prefillMS, generations: folded.generations,
                     peakRSSMB: peakRSSMB(), answerChars: cleaned.count,
                     extendMS: folded.extendMS, mlxPeakMB: MLXMemoryBudget.peakMB(),
-                    answer: cleaned, tools: ran.names
+                    answer: replied, tools: ran.names
                 )
                 samples.append(sample)
                 emit("chatcurve #\(index + 1) done (\(cleaned.count) chars)")
