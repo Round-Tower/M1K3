@@ -59,6 +59,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-15 (#836) — `embedImage` + `imageFingerprint` (the vision tower, loaded on first
 //  image and dropped under memory pressure). The text arm is untouched: same `fingerprint` string, same prompts, same
 //  load; EmbeddingGemma2Tests pins the literal fingerprint. Confidence 0.75.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the Qwen embedder's load passes `progress: .download` (3.33 deprecates
+//  the progressHandler overload, which only forwarded to it; #911 missed this one). Confidence 0.95.
 
 import Foundation
 import M1K3Inference
@@ -195,7 +197,7 @@ public final class MLXEmbeddingService: EmbeddingService, @unchecked Sendable {
                     from: HubApiDownloader.embedderDefault,
                     using: TransformersTokenizerLoader(),
                     configuration: configuration,
-                    progressHandler: { prog in progress(prog.fractionCompleted) }
+                    progress: .download { prog in progress(prog.fractionCompleted) }
                 )
                 return .upstream(container)
             }

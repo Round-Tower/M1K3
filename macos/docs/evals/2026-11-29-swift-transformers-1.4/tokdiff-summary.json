@@ -1,0 +1,59 @@
+{
+ "corpus_lines": 1470,
+ "chat_conversations": 300,
+ "tokenizers": {
+  "LiquidAI_LFM3-1.7B-MLX-4bit": {
+   "encode_differs": 26,
+   "encode_special_differs": 26,
+   "decode_differs": 16,
+   "streaming_decode_differs": 42,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "chat_template_ids_differ": 3,
+   "chat_matches_rust_reference_1.3.4": 297,
+   "chat_matches_rust_reference_1.4.0": 300
+  },
+  "mlx-community_LFM2.5-1.2B-Instruct-4bit": {
+   "encode_differs": 0,
+   "encode_special_differs": 0,
+   "decode_differs": 0,
+   "streaming_decode_differs": 0,
+   "roundtrip_misses_1.3.4": 0,
+   "roundtrip_misses_1.4.0": 0,
+   "chat_template_ids_differ": 0,
+   "chat_matches_rust_reference_1.3.4": 300,
+   "chat_matches_rust_reference_1.4.0": 300
+  },
+  "mlx-community_Qwen3.5-4B-MLX-4bit": {
+   "encode_differs": 0,
+   "encode_special_differs": 0,
+   "decode_differs": 0,
+   "streaming_decode_differs": 0,
+   "roundtrip_misses_1.3.4": 0,
+   "roundtrip_misses_1.4.0": 0,
+   "chat_template_ids_differ": 0,
+   "chat_matches_rust_reference_1.3.4": 300,
+   "chat_matches_rust_reference_1.4.0": 300
+  },
+  "mlx-community_embeddinggemma-2-8bit": {
+   "encode_differs": 0,
+   "encode_special_differs": 0,
+   "decode_differs": 16,
+   "streaming_decode_differs": 18,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "chat_template_ids_differ": 0
+  },
+  "mlx-community_gemma-4-12B-it-4bit": {
+   "encode_differs": 0,
+   "encode_special_differs": 0,
+   "decode_differs": 16,
+   "streaming_decode_differs": 18,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "chat_template_ids_differ": 300,
+   "chat_matches_rust_reference_1.3.4": 0,
+   "chat_matches_rust_reference_1.4.0": 300
+  }
+ }
+}

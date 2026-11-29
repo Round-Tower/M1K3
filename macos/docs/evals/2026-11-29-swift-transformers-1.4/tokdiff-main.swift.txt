@@ -1,0 +1,48 @@
+import Foundation
+import Tokenizers
+
+// tokdiff <models-dir> <corpus.json> <out.json>: for every tokenizer and corpus line, the plain encode,
+// the encode with special tokens, the whole-line decode, a streaming decode (every growing id prefix,
+// as a detokenizer sees it), and chat-template-rendered ids for a system + user + tool-spec conversation.
+let args = CommandLine.arguments
+let models = URL(fileURLWithPath: args[1])
+let corpus = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
+let persona = corpus.prefix(12).joined(separator: " ")
+let tool: [String: any Sendable] = [
+    "type": "function",
+    "function": [
+        "name": "datetime", "description": "The current date and time.",
+        "parameters": ["type": "object", "properties": [String: any Sendable](), "required": [String]()] as [String: any Sendable],
+    ] as [String: any Sendable],
+]
+var result: [String: Any] = [:]
+for dir in try FileManager.default.contentsOfDirectory(at: models, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path }) {
+    let name = dir.lastPathComponent
+    do {
+        let tok = try await AutoTokenizer.from(modelFolder: dir)
+        var rows: [[String: Any]] = []
+        for (index, line) in corpus.enumerated() {
+            let ids = tok.encode(text: line, addSpecialTokens: false)
+            var row: [String: Any] = [
+                "ids": ids, "idsSpecial": tok.encode(text: line, addSpecialTokens: true),
+                "decoded": tok.decode(tokens: ids),
+            ]
+            row["streaming"] = (0 ..< ids.count).map { tok.decode(tokens: Array(ids[...$0])) }.joined(separator: "\u{1F}")
+            if index < 300 {
+                let messages: [[String: any Sendable]] = [["role": "system", "content": persona], ["role": "user", "content": line]]
+                do {
+                    row["chat"] = try tok.applyChatTemplate(messages: messages, tools: [tool])
+                } catch {
+                    row["chatError"] = String(describing: error)
+                }
+            }
+            rows.append(row)
+        }
+        result[name] = rows
+    } catch {
+        result[name] = ["error": String(describing: error)]
+    }
+}
+let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+try data.write(to: URL(fileURLWithPath: args[3]))
+print("wrote \(result.count) tokenizers × \(corpus.count) lines")
