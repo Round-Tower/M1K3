@@ -959,25 +959,31 @@ struct AgentRAGResponderTests {
         }
     }
 
-    /// 2026-10-19 gate: the responder hands the pocket persona the egress clause without its verdict lead (the 1.2B
-    /// opened a cat couplet with it); the standard persona keeps it.
-    @Test("a pocket brain gets the egress clause without the verdict lead; the standard one keeps it")
-    func pocketEgressClauseDropsTheLead() async throws {
-        let clause = EgressDisclosure.clause(EgressFacts(webSearch: true), device: "this machine")
-        for variant in [PersonaVariant.pocket, .standard] {
-            let (store, embedder) = try await ingestedStore()
-            let provider = VariantScriptedProvider(variant: variant)
-            let responder = AgentRAGResponder(
-                store: store, embedder: embedder, provider: provider,
-                toolsProvider: { [] },
-                egressClauseProvider: { clause }
-            )
-            let question = "does anything I type ever leave this machine?"
-            let (_, stream) = try await responder.answerStreaming(question)
-            _ = await collect(stream)
-            let prompt = try #require(provider.allPrompts.first)
-            #expect(prompt.contains("I decide when to search"))
-            #expect(prompt.contains("Yes, some of it can") == (variant == .standard), "\(variant)")
+    /// 2026-10-19 gate: the 1.2B opened a cat couplet with the verdict lead, back when the clause rode every turn.
+    /// 2026-11-29: the clause rides only a privacy ask now (except Home), and without the lead LFM2.5 answered
+    /// "can't send data to external systems". So both variants get the lead on a privacy ask, and the pocket persona
+    /// drops it only from Home's every-turn clause.
+    @Test("on a privacy ask both personas get the verdict lead; pocket drops it only from Home's every-turn clause")
+    func pocketEgressClauseKeepsTheLeadOnAPrivacyAsk() async throws {
+        let local = EgressDisclosure.clause(EgressFacts(webSearch: true), device: "this machine")
+        let home = EgressDisclosure.clause(EgressFacts(webSearch: true, brainIsHome: true), device: "this device")
+        for (clause, lead) in [(local, "Yes, some of it can"), (home, "\"Yes. ")] {
+            for variant in [PersonaVariant.pocket, .standard] {
+                let (store, embedder) = try await ingestedStore()
+                let provider = VariantScriptedProvider(variant: variant)
+                let responder = AgentRAGResponder(
+                    store: store, embedder: embedder, provider: provider,
+                    toolsProvider: { [] },
+                    egressClauseProvider: { clause }
+                )
+                let question = "does anything I type ever leave this machine?"
+                let (_, stream) = try await responder.answerStreaming(question)
+                _ = await collect(stream)
+                let prompt = try #require(provider.allPrompts.first)
+                #expect(prompt.contains("I decide when to search"))
+                let keeps = clause == local || variant == .standard
+                #expect(prompt.contains(lead) == keeps, "\(variant) \(lead)")
+            }
         }
     }
 
