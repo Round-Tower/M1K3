@@ -153,6 +153,8 @@
 //  tier (steps on Lil), so a plain eval still wires like the app. Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-20 — the activity switch lists `.deliberating` ("The Tell"); the eval
 //  wires no `thinkAsideProvider`, so it never fires here. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the live path wires `fixedEgressFactsProvider` for Pocket, as both shells
+//  do, so chat-what-leaves scores what ships (`tierUnderTest` names the brain the run is on). Confidence 0.85.
 
 import Foundation
 
@@ -380,6 +382,12 @@ enum ChatEvalStage {
         return specs.map { StubTool(spec: $0, hard: hardStubs) }
     }
 
+    /// The Mac's egress facts as the eval states them: web search on, Private Cloud offered (the fuller clause).
+    static let evalEgressFacts = EgressFacts(webSearch: true, privateCloudOffered: true)
+
+    /// The brain the run is on, for the closures that ask which one answers (the shells read the selected brain).
+    static let tierUnderTest = Mutex<BrainTier?>(nil)
+
     /// The calculator probe (2026-10-18): offer a stub that really computes, and note whether a turn used it.
     private static var calculatorRequested: Bool {
         SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_CALCULATOR") == "1"
@@ -491,9 +499,7 @@ enum ChatEvalStage {
             // answer has to name both exits). chat-what-leaves is scored against what ships.
             ageClauseProvider: { AgeAppropriateness.policy(for: .undeclared).promptClause },
             egressClauseProvider: {
-                EgressDisclosure.clause(
-                    EgressFacts(webSearch: true, privateCloudOffered: true), device: HostPlatform.thisDevice
-                )
+                EgressDisclosure.clause(Self.evalEgressFacts, device: HostPlatform.thisDevice)
             },
             styleClauseProvider: { steer.clause },
             // The language arm (2026-11-19): `_REPLY_LANGUAGE=1` wires the app's clause; `_DEVICE_LANGUAGE`
@@ -505,6 +511,8 @@ enum ChatEvalStage {
                     deviceLanguage: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_DEVICE_LANGUAGE") ?? "en"
                 )
             },
+            // As the app wires it (2026-11-29): Pocket answers a plain "what leaves?" ask with the facts themselves.
+            fixedEgressFactsProvider: { Self.tierUnderTest.withLock { $0 } == .pocket ? Self.evalEgressFacts : nil },
             plainRouteProvider: plainRoute
         )
         // The tools the turn ran and the stage that picked them (2026-10-10): the 10-09 arm could
@@ -646,7 +654,9 @@ enum ChatEvalStage {
         }
         let brains = selectedBrains()
         let mlxTiers = brains.filter { if case .mlx = $0.backing { true } else { false } }.map(\.rawValue)
+        defer { Self.tierUnderTest.withLock { $0 = nil } }
         for tier in brains {
+            Self.tierUnderTest.withLock { $0 = tier }
             // The A/B override is resolved PER TIER: a bare id with two MLX
             // brains selected used to run one model twice under two column
             // names — refuse loudly instead (ChatEvalModelOverride).
