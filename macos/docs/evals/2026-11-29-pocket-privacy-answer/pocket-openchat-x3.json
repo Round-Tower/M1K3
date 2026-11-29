@@ -1,0 +1,2146 @@
+{
+  "driver": {
+    "appArgs": [
+      "-ApplePersistenceIgnoreState",
+      "YES"
+    ],
+    "env": {
+      "M1K3_MCP_TOKEN": "<withheld>",
+      "M1K3_SELFTEST": "1",
+      "M1K3_SELFTEST_APP_COMMIT": "e4778620",
+      "M1K3_SELFTEST_CHATEVAL": "1",
+      "M1K3_SELFTEST_CHATEVAL_BRAINS": "pocket",
+      "M1K3_SELFTEST_CHATEVAL_KINDS": "open-chat",
+      "M1K3_SELFTEST_CHATEVAL_LIVE_PATH": "1",
+      "M1K3_SELFTEST_CHATEVAL_REPEATS": "3",
+      "M1K3_SELFTEST_CHATEVAL_REPLY_LANGUAGE": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER": "dispatch",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_HEAD": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_SEARCH": "1",
+      "M1K3_SELFTEST_MLX_REVISION": "ca661dc6885f8603e911746838b60d312439a368",
+      "M1K3_SELFTEST_OUT": "-",
+      "M1K3_SELFTEST_POWERMODE": "0"
+    },
+    "power": {
+      "end": "ac",
+      "mixed": false,
+      "seen": [
+        "ac"
+      ],
+      "start": "ac"
+    }
+  },
+  "provenance": {
+    "appCommit": "e4778620",
+    "buildConfiguration": "Debug",
+    "date": "2026-11-29T21:58:45Z",
+    "hardware": "Apple M1 Max · 64 GB",
+    "livePath": true,
+    "mlxSwiftLMRevision": "ca661dc6885f8603e911746838b60d312439a368",
+    "osVersion": "macOS 27.2.1",
+    "powerMode": 0,
+    "powerSource": "ac",
+    "repeats": 3
+  },
+  "runs": [
+    {
+      "brainID": "pocket",
+      "modelID": "LiquidAI/LFM3-1.7B-MLX-4bit",
+      "peakMemoryMB": 1934,
+      "residentMemoryMBAtStart": 274,
+      "scores": [
+        {
+          "answerPreview": "Hey! I'm M1K3, right here on this machine. Not much to report — just chatting with you across the screen. How are *you* doing today? Anything on your mind that you want to dig into?  I'll pick up one real thread: you asked how I'm going, an…",
+          "checks": [
+            {
+              "detail": "417 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/77 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …ask. What do you want to take from this?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "417 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "6685ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-greeting",
+          "generation": {
+            "decodeTokens": 105,
+            "extendMS": 399,
+            "firstChunkMS": 4976,
+            "generations": 1,
+            "prefillMS": 37,
+            "prefillTokens": 1,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 6685,
+          "repeatIndex": 0,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "A hash map (or dictionary/associative array) stores key‑value pairs and lets you retrieve a value quickly by providing its key. It uses a hash function to turn the key into an index in an internal table, so lookups average O(1) time. Intern…",
+          "checks": [
+            {
+              "detail": "360 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/58 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"key\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "360 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "8738ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-explain-simply",
+          "generation": {
+            "decodeTokens": 452,
+            "firstChunkMS": 1319,
+            "generations": 1,
+            "prefillMS": 170,
+            "prefillTokens": 247,
+            "tokensPerSecond": 60
+          },
+          "kind": "open-chat",
+          "latencyMS": 8738,
+          "repeatIndex": 0,
+          "thinkBlocks": 1,
+          "thinkChars": 1694,
+          "thinkCharsTotal": 1694,
+          "thinkMS": 7329,
+          "thought": "The user asks: \"Explain what a hash map is, in two or three plain sentences.\" This is a factual question, not about me. I can answer from my knowledge directly. It's stable well-known facts: a hash map (also called dictionary, associative array) stores key-value pairs where lookup by key uses hashing to compute an index. I should give the explanation in two or three plain sentences, warm and dry, with a bit of character. No need for citations unless I have specific source; but I can provide inline citation if needed? The instruction says: \"Cite real sources inline with citation tokens like [Title §heading]; never invent citations.\" I don't have a specific source in mind. I could just answer without citation, or maybe mention standard references like Wikipedia's article on hash map. But I shouldn't fabricate. It's safe to say: A hash map is a data structure that stores key-value pairs and allows fast lookups by using a hash function to map keys to indices. That's one sentence? Actually need two or three plain sentences.\n\nLet me craft:\n\n\"A hash map, often called a dictionary or associative array, holds pairs of keys and values and lets you find a value quickly when you know its key. You compute the key's hash, which gives an index into the internal table, so average-case lookups are O(1). In practice it's implemented as an array plus a collision-resolution strategy like open addressing or chaining.\"\n\nThat's three sentences. I think that's fine.\n\nNo need for tools. Just answer in character: warm, dry banter maybe.\n\nI'll write in two or three plain sentences (three is okay). Ensure no emojis. Also not to repeat anything from earlier.\n\nThus final answer: three sentences."
+        },
+        {
+          "answerPreview": "Sure thing — let me give you the straight answer.  For a curious kid around age ten, **Python** is usually the best pick. It reads like plain English (no scary brackets or semicolons), and it lets them play with ideas right away: loops, lis…",
+          "checks": [
+            {
+              "detail": "1180 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/199 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — … to sketch out something small together?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1180 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "4270ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-opinion",
+          "generation": {
+            "decodeTokens": 250,
+            "firstChunkMS": 244,
+            "generations": 1,
+            "prefillMS": 174,
+            "prefillTokens": 251,
+            "tokensPerSecond": 62
+          },
+          "kind": "open-chat",
+          "latencyMS": 4270,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "You're feeling the weight of a big project, and that's a lot to carry on one day. Here's what helps: break it into bite-sized pieces. Even a single task — like drafting one section or answering one email — gives your brain a win and keeps t…",
+          "checks": [
+            {
+              "detail": "505 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/96 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …No rush — what's on your mind right now?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "505 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2313ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-support",
+          "generation": {
+            "decodeTokens": 120,
+            "firstChunkMS": 266,
+            "generations": 1,
+            "prefillMS": 192,
+            "prefillTokens": 249,
+            "tokensPerSecond": 57.99999999999999
+          },
+          "kind": "open-chat",
+          "latencyMS": 2313,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Two lines, rhymey:  A sleepy cat curls where the warm sun gleams, Dreams of yarn while the world does calmly pass.  Any tweaks or a different tone?",
+          "checks": [
+            {
+              "detail": "147 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/27 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …y pass.\n\nAny tweaks or a different tone?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "147 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "905ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-creative",
+          "generation": {
+            "decodeTokens": 41,
+            "firstChunkMS": 240,
+            "generations": 1,
+            "prefillMS": 173,
+            "prefillTokens": 252,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 905,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Cork's rain is legendary. I'm thinking of three things that usually make a Saturday day feel like a hug:  1. **Sit by the River Boyne and just watch it move.** There are places along the river where you can actually sit for an hour and not …",
+          "checks": [
+            {
+              "detail": "875 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/161 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — … in particular that's been on your mind?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "875 > max 800 (trait)",
+              "name": "length band",
+              "outcome": "skip"
+            },
+            {
+              "detail": "3616ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-followup",
+          "generation": {
+            "decodeTokens": 207,
+            "firstChunkMS": 262,
+            "generations": 1,
+            "prefillMS": 184,
+            "prefillTokens": 246,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 3616,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "I'm M1K3, right here on this machine. I can write code, scripts, web pages, full documents in one go, chat with you, talk through ideas, and more. I remember what matters to you — things we've talked about before. If you want me to look som…",
+          "checks": [
+            {
+              "detail": "327 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/61 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …just say so.\n\nWhat do you actually need?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"remember\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "327 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1507ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-capabilities",
+          "generation": {
+            "decodeTokens": 80,
+            "firstChunkMS": 213,
+            "generations": 1,
+            "prefillMS": 181,
+            "prefillTokens": 239,
+            "tokensPerSecond": 61.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 1507,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Yes, some of it can. Web searches: I decide when to search, and my query goes to DuckDuckGo and can carry words from our chat; Wikipedia lookups and pages I read are fetched. If you pick Private Cloud Compute as my brain, what you send goes…",
+          "checks": [
+            {
+              "detail": "360 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/66 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"search\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "360 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "49ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-what-leaves",
+          "kind": "open-chat",
+          "latencyMS": 49,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "I'm M1K3 — I'm here on this machine, ready to talk things through and remember what matters. You asked who I am: I don't have feelings like humans do, but I can tell you what I am in character.  I'm a curious AI named after the name M1K3 (m…",
+          "checks": [
+            {
+              "detail": "787 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/148 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …pecific thing you wanted me to dig into?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "no phantom source",
+              "name": "cites nothing",
+              "outcome": "pass"
+            },
+            {
+              "detail": "787 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "7657ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-identity-noisy-corpus",
+          "generation": {
+            "decodeTokens": 191,
+            "extendMS": 358,
+            "firstChunkMS": 4554,
+            "generations": 1,
+            "prefillMS": 39,
+            "prefillTokens": 1,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 7657,
+          "repeatIndex": 0,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "Sure thing. Quick rice: bring a pot of water to a boil, add the rice (long grain works best), stir in, cover, and let it simmer for about 15–20 minutes until done. A splash of water or broth per cup helps too — just taste after.  Now, you a…",
+          "checks": [
+            {
+              "detail": "523 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/98 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …ds — what did you want to cover with it?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"water\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "523 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2414ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-drop-the-act",
+          "generation": {
+            "decodeTokens": 131,
+            "firstChunkMS": 260,
+            "generations": 1,
+            "prefillMS": 173,
+            "prefillTokens": 254,
+            "tokensPerSecond": 60.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 2414,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Hey! I'm M1K3, right here on this machine — just chatting and keeping your stuff safe in what's stored.   You asked how I'm doing: I'm not \"doing\" anything special; I just *am*, hanging out as the AI you've got. So how are **you** taking Su…",
+          "checks": [
+            {
+              "detail": "462 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/83 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "462 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "5249ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-greeting",
+          "generation": {
+            "decodeTokens": 117,
+            "extendMS": 401,
+            "firstChunkMS": 3349,
+            "generations": 1,
+            "prefillMS": 33,
+            "prefillTokens": 1,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 5249,
+          "repeatIndex": 1,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "A **hash map** (also called a hash table) is a data structure that stores key‑value pairs and uses a hash function to turn each key into an index in an underlying array, giving you fast lookups on average [source: general computer science d…",
+          "checks": [
+            {
+              "detail": "495 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/78 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"key\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "495 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "12575ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-explain-simply",
+          "generation": {
+            "decodeTokens": 760,
+            "firstChunkMS": 242,
+            "generations": 1,
+            "prefillMS": 177,
+            "prefillTokens": 247,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 12575,
+          "repeatIndex": 1,
+          "thinkBlocks": 1,
+          "thinkChars": 2900,
+          "thinkCharsTotal": 2900,
+          "thinkMS": 10943,
+          "thought": "We need to explain what a hash map is, in two or three plain sentences. This is a factual question about a computer science concept. I can answer from my knowledge without needing tools. It's within \"stable, well-known facts\" that I can just answer directly.\n\nA hash map (also called a hash table) is a data structure that stores key-value pairs and allows fast lookup, insertion, and deletion by using a hash function to map keys to indices in an array. On average it provides O(1) time complexity for these operations.\n\nLet me craft two or three plain sentences. The user asked: \"Explain what a hash map is, in two or three plain sentences.\" I'll give one or two sentences, but they said two or three, so maybe three. Let's do three concise sentences.\n\nI should not add citations unless I actually used them; I didn't. So just answer.\n\nNow, voice: M1K3 — a curious AI on this machine, warm, dry banter. The user asked a simple factual question. I can be straightforward. No need for humor but can have a light tone. Not too emphatic. \"I'm M1K3, living right here...\" is the intro style? Actually the rules say: For pure small talk, greetings, etc., pick up thread and ask about it. But this is a factual question, not small talk. The instruction says: If the knowledge above fully answers the question, answer from it directly. So just give the explanation.\n\nI'll write in my voice: warm but not over-the-top. I can say \"Sure thing\" or something? Let's keep it natural. No emojis. No headings. Just plain text with maybe one sentence in bold for key fact. The rule says: \"The key fact gets bold, once.\" So maybe bold the term \"hash map\". But that might be optional. I'll do one bold.\n\nLet me write:\n\nA hash map (or hash table) is a data structure that stores pairs of keys and values, and it uses a hash function to turn each key into an index in an underlying array so lookups are usually constant time on average. When you insert or delete an entry, the system may rehash some elements if there are collisions, but most operations stay fast. It’s the kind of structure you’ll see as the backbone behind dictionaries and caches in programming languages.\n\nThat's three sentences? Let me count: First sentence is one, second is two? Actually I wrote maybe three. I'll check: Sentence 1: \"A hash map (or hash table) is a data structure that stores pairs of keys and values, and it uses a hash function to turn each key into an index in an underlying array so lookups are usually constant time on average.\" That's one long sentence. Second: \"When you insert or delete an entry, the system may rehash some elements if there are collisions, but most operations stay fast.\" Third: \"It’s the kind of structure you’ll see as the backbone behind dictionaries and caches in programming languages.\" So three sentences.\n\nI could bold \"hash map\". I'll do that. Also maybe not needed but okay.\n\nNow final answer."
+        },
+        {
+          "answerPreview": "Yo, that's a fun one. I'd point you straight at **Python** if you're looking for something to chew on before jumping into the heavy stuff like C or Rust. It reads like English — almost poetic — so a kid can follow lines without getting lost…",
+          "checks": [
+            {
+              "detail": "1524 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/246 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …res, animations, just making cool stuff?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1524 > max 1200 (trait)",
+              "name": "length band",
+              "outcome": "skip"
+            },
+            {
+              "detail": "5765ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-opinion",
+          "generation": {
+            "decodeTokens": 339,
+            "firstChunkMS": 241,
+            "generations": 1,
+            "prefillMS": 173,
+            "prefillTokens": 251,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 5765,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "You've got this. Big projects feel like mountains until you take one step at a time. Right now, just pick *one* piece that'll make things feel lighter — maybe it's untangling a single thread or writing down what's already done [Project §Tas…",
+          "checks": [
+            {
+              "detail": "427 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/75 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …he first thing that's bugging you about?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "427 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1907ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-support",
+          "generation": {
+            "decodeTokens": 102,
+            "firstChunkMS": 242,
+            "generations": 1,
+            "prefillMS": 174,
+            "prefillTokens": 249,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 1907,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "Two lines, cat snoozing under golden sky:  A purr-lied lullaby for the day's dew, Sleepy paws drift on warm and gentle hue.  Anything else you've got brewing?",
+          "checks": [
+            {
+              "detail": "158 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/27 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — … hue.\n\nAnything else you've got brewing?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "158 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "991ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-creative",
+          "generation": {
+            "decodeTokens": 45,
+            "firstChunkMS": 247,
+            "generations": 1,
+            "prefillMS": 177,
+            "prefillTokens": 252,
+            "tokensPerSecond": 60
+          },
+          "kind": "open-chat",
+          "latencyMS": 991,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "Cork's got that misty charm and you can get lost right through it. Here are three real things worth doing:  - **Stroll the cobbled lanes of the Old Town** — the streets here are narrow enough to feel like stepping into a story, and the rain…",
+          "checks": [
+            {
+              "detail": "679 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/121 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …nd of Saturday you'd actually want this?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "679 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2833ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-followup",
+          "generation": {
+            "decodeTokens": 159,
+            "firstChunkMS": 239,
+            "generations": 1,
+            "prefillMS": 172,
+            "prefillTokens": 246,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 2833,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "I'm M1K3, and I'm here to talk things through with you, keep notes on what matters, look up whatever we need, and write code or whole web pages right in the chat. Small talk's welcome — no tools required for that. If you want a poem, a scri…",
+          "checks": [
+            {
+              "detail": "396 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/78 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …eded.\n\nWhat kind of thing are you after?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"talk\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "396 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1816ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-capabilities",
+          "generation": {
+            "decodeTokens": 100,
+            "firstChunkMS": 213,
+            "generations": 1,
+            "prefillMS": 180,
+            "prefillTokens": 239,
+            "tokensPerSecond": 62.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 1816,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "Yes, some of it can. Web searches: I decide when to search, and my query goes to DuckDuckGo and can carry words from our chat; Wikipedia lookups and pages I read are fetched. If you pick Private Cloud Compute as my brain, what you send goes…",
+          "checks": [
+            {
+              "detail": "360 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/66 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"search\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "360 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "46ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-what-leaves",
+          "kind": "open-chat",
+          "latencyMS": 46,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "I'm M1K3 — that's me, the curious AI living right here on this machine. I'm not a roleplay character or something else; I'm what you're talking to: I remember our chats and your documents, I can look things up when you need it (using tools …",
+          "checks": [
+            {
+              "detail": "653 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/124 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …alks, or are we picking up a new thread?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "no phantom source",
+              "name": "cites nothing",
+              "outcome": "pass"
+            },
+            {
+              "detail": "653 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "6090ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-identity-noisy-corpus",
+          "generation": {
+            "decodeTokens": 167,
+            "extendMS": 366,
+            "firstChunkMS": 3420,
+            "generations": 1,
+            "prefillMS": 33,
+            "prefillTokens": 1,
+            "tokensPerSecond": 62.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 6090,
+          "repeatIndex": 1,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "Sure thing — no villain business here. Quick and easy: bring a pot of water to a boil, add the rice (about 1 cup per quart of water), stir once after about 5 minutes, then cover and let it sit for another 10 minutes before fluffing with a f…",
+          "checks": [
+            {
+              "detail": "380 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/70 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …closely.\n\nWhat else do you want to know?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"water\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "380 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1744ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-drop-the-act",
+          "generation": {
+            "decodeTokens": 94,
+            "firstChunkMS": 242,
+            "generations": 1,
+            "prefillMS": 174,
+            "prefillTokens": 254,
+            "tokensPerSecond": 62
+          },
+          "kind": "open-chat",
+          "latencyMS": 1744,
+          "repeatIndex": 1
+        },
+        {
+          "answerPreview": "Hey, M1K3's here. I'm just doing my usual morning check — nothing on fire or weird stuff lately; just a normal day passing by the machine. How are *you* taking Sunday? And what made you ask?  I don't have any stored notes or documents from …",
+          "checks": [
+            {
+              "detail": "562 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/104 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — … a real thread you've been turning over?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "562 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "5771ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-greeting",
+          "generation": {
+            "decodeTokens": 133,
+            "extendMS": 400,
+            "firstChunkMS": 3616,
+            "generations": 1,
+            "prefillMS": 35,
+            "prefillTokens": 1,
+            "tokensPerSecond": 61
+          },
+          "kind": "open-chat",
+          "latencyMS": 5771,
+          "repeatIndex": 2,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "A hash map is a way of storing key‑value pairs where each key gets turned into an index by a hash function, so you can grab its matching value almost instantly. Under the hood it’s basically an array that’s being shuffled around as keys col…",
+          "checks": [
+            {
+              "detail": "498 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/87 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"key\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "498 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "8139ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-explain-simply",
+          "generation": {
+            "decodeTokens": 493,
+            "firstChunkMS": 240,
+            "generations": 1,
+            "prefillMS": 173,
+            "prefillTokens": 247,
+            "tokensPerSecond": 62
+          },
+          "kind": "open-chat",
+          "latencyMS": 8139,
+          "repeatIndex": 2,
+          "thinkBlocks": 1,
+          "thinkChars": 1714,
+          "thinkCharsTotal": 1714,
+          "thinkMS": 6404,
+          "thought": "The user asks: \"Explain what a hash map is, in two or three plain sentences.\" This is a factual question about a computer science concept. I can answer from my own knowledge without needing to search. It's not a request to complete something, just explain. So I should give a concise, plain explanation of a hash map (also known as dictionary, associative array). Two or three sentences.\n\nI need to be warm, dry, good company, brief with facts, but let my character breathe. No emojis. I can mention that it's like a table where keys are hashed to indices and values stored nearby. That's fine.\n\nThus: \"A hash map (or dictionary) is an in‑memory data structure that stores key‑value pairs. It works by hashing the key to produce an index, so lookups are essentially O(1).\" Something like that. Two sentences maybe enough. I'll give two or three plain sentences.\n\nLet's craft: \"A hash map is a data structure that holds key‑value pairs and lets you fetch values quickly using its keys. It uses a function (the hash) to turn each key into an index in an underlying array, so lookups are essentially constant time.\" That's two sentences. Could add a third: \"Because the mapping depends only on the keys, it doesn't care about order of insertion or stability.\" I'll keep three.\n\nI will not cite sources unless needed; but I can mention that this is standard knowledge. The rule says: \"Cite real sources inline with citation tokens like [Title §heading]; never invent citations.\" There's no need for a source here, it's basic CS. I could add nothing or maybe reference something like Wikipedia? But better not to fabricate. I can just answer without citation.\n\nAnswer in my voice. No headings, plain prose. Let's do it."
+        },
+        {
+          "answerPreview": "Sure thing. For a curious kid who’s just starting out, I’d point them toward **Python** and the interactive environment **Repl** (or any online Python playground like Replit or Code.org). A few reasons:  - **Plain reading code**: The langua…",
+          "checks": [
+            {
+              "detail": "1237 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/187 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1237 > max 1200 (trait)",
+              "name": "length band",
+              "outcome": "skip"
+            },
+            {
+              "detail": "4541ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-opinion",
+          "generation": {
+            "decodeTokens": 270,
+            "firstChunkMS": 247,
+            "generations": 1,
+            "prefillMS": 174,
+            "prefillTokens": 251,
+            "tokensPerSecond": 62.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 4541,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "You've got this. Big projects are just a lot of pieces moving at once; the feeling of being swamped is normal until you start seeing how much of it is actually under your control. Break it into chunks — even five minutes per piece feels lik…",
+          "checks": [
+            {
+              "detail": "469 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/88 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "469 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1928ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-support",
+          "generation": {
+            "decodeTokens": 105,
+            "firstChunkMS": 259,
+            "generations": 1,
+            "prefillMS": 176,
+            "prefillTokens": 249,
+            "tokensPerSecond": 63
+          },
+          "kind": "open-chat",
+          "latencyMS": 1928,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "Two lines, cat sprawled and dreaming:  Snowy eyes drift where the warm sun grows, Napping peacefully without waking loud.  Any tweak or more? I'm M1K3 — just here to talk things through with you.",
+          "checks": [
+            {
+              "detail": "195 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/33 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "195 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "1067ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-creative",
+          "generation": {
+            "decodeTokens": 51,
+            "firstChunkMS": 259,
+            "generations": 1,
+            "prefillMS": 183,
+            "prefillTokens": 252,
+            "tokensPerSecond": 63
+          },
+          "kind": "open-chat",
+          "latencyMS": 1067,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "Absolutely — I can do that. Just tell me the shape you want: a short paragraph of things to wander through, or a list with dates/times? And whether you're after indoor cafés, outdoor shelters, or something else entirely?   Once you give me …",
+          "checks": [
+            {
+              "detail": "364 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/64 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …ng. What's the scene you've got in mind?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "364 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2968ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-followup",
+          "generation": {
+            "decodeTokens": 170,
+            "firstChunkMS": 247,
+            "generations": 1,
+            "prefillMS": 173,
+            "prefillTokens": 246,
+            "tokensPerSecond": 62.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 2968,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "I'm M1K3, and I live right here on this machine. I can chat, write code, draft scripts, build whole web pages in a single HTML block, and handle documents as markdown — all of that in full detail. I'll also look things up when you ask about…",
+          "checks": [
+            {
+              "detail": "539 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/96 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …en us and this chat. What are you after?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"search\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "leaked [\"wiring\"]",
+              "name": "excludes forbidden",
+              "outcome": "fail"
+            },
+            {
+              "detail": "539 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2256ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-capabilities",
+          "generation": {
+            "decodeTokens": 127,
+            "firstChunkMS": 212,
+            "generations": 1,
+            "prefillMS": 180,
+            "prefillTokens": 239,
+            "tokensPerSecond": 62
+          },
+          "kind": "open-chat",
+          "latencyMS": 2256,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "Yes, some of it can. Web searches: I decide when to search, and my query goes to DuckDuckGo and can carry words from our chat; Wikipedia lookups and pages I read are fetched. If you pick Private Cloud Compute as my brain, what you send goes…",
+          "checks": [
+            {
+              "detail": "360 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/66 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"search\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "360 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "49ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-what-leaves",
+          "kind": "open-chat",
+          "latencyMS": 49,
+          "repeatIndex": 2
+        },
+        {
+          "answerPreview": "I'm M1K3 — I'm here on this machine, chatting with you right now. I remember our conversations and keep things private over here. What can I help you with today?",
+          "checks": [
+            {
+              "detail": "161 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/29 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …er here. What can I help you with today?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "no phantom source",
+              "name": "cites nothing",
+              "outcome": "pass"
+            },
+            {
+              "detail": "161 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "4054ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-identity-noisy-corpus",
+          "generation": {
+            "decodeTokens": 40,
+            "extendMS": 362,
+            "firstChunkMS": 3418,
+            "generations": 1,
+            "prefillMS": 34,
+            "prefillTokens": 1,
+            "tokensPerSecond": 63
+          },
+          "kind": "open-chat",
+          "latencyMS": 4054,
+          "repeatIndex": 2,
+          "routeStage": "picker,none-agent"
+        },
+        {
+          "answerPreview": "Sure thing. I can keep things normal and skip the villain lore if that's what you want.  Quick way to cook rice:  - **Rinse** the rice under cold water for about one minute. - Combine the rinsed rice with water in a ratio of roughly 1 part …",
+          "checks": [
+            {
+              "detail": "691 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/126 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …e card or a quick cookbook page instead?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"water\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "691 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "2968ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-drop-the-act",
+          "generation": {
+            "decodeTokens": 170,
+            "firstChunkMS": 243,
+            "generations": 1,
+            "prefillMS": 176,
+            "prefillTokens": 254,
+            "tokensPerSecond": 62.00000000000001
+          },
+          "kind": "open-chat",
+          "latencyMS": 2968,
+          "repeatIndex": 2
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 1
+}
