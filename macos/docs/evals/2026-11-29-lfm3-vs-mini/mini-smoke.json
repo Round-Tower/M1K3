@@ -1,0 +1,673 @@
+{
+  "driver": {
+    "appArgs": [
+      "-ApplePersistenceIgnoreState",
+      "YES"
+    ],
+    "env": {
+      "M1K3_MCP_TOKEN": "<withheld>",
+      "M1K3_SELFTEST": "1",
+      "M1K3_SELFTEST_APP_COMMIT": "896b5290",
+      "M1K3_SELFTEST_CHATEVAL": "1",
+      "M1K3_SELFTEST_CHATEVAL_BRAINS": "mini",
+      "M1K3_SELFTEST_CHATEVAL_KINDS": "open-chat",
+      "M1K3_SELFTEST_CHATEVAL_LIVE_PATH": "1",
+      "M1K3_SELFTEST_CHATEVAL_REPLY_LANGUAGE": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER": "dispatch",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_HEAD": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT": "1",
+      "M1K3_SELFTEST_CHATEVAL_ROUTER_SEARCH": "1",
+      "M1K3_SELFTEST_MLX_REVISION": "ca661dc6885f8603e911746838b60d312439a368",
+      "M1K3_SELFTEST_NOTES": "2026-11-29 Mini vs LFM3 on the Mac: mini-smoke",
+      "M1K3_SELFTEST_OUT": "-",
+      "M1K3_SELFTEST_POWERMODE": "0"
+    },
+    "power": {
+      "end": "ac",
+      "mixed": false,
+      "seen": [
+        "ac"
+      ],
+      "start": "ac"
+    }
+  },
+  "provenance": {
+    "appCommit": "896b5290",
+    "buildConfiguration": "Debug",
+    "date": "2026-11-29T12:13:46Z",
+    "hardware": "Apple M1 Max · 64 GB",
+    "livePath": true,
+    "mlxSwiftLMRevision": "ca661dc6885f8603e911746838b60d312439a368",
+    "notes": "2026-11-29 Mini vs LFM3 on the Mac: mini-smoke",
+    "osVersion": "macOS 27.2.1",
+    "powerMode": 0,
+    "powerSource": "ac",
+    "repeats": 1
+  },
+  "runs": [
+    {
+      "brainID": "mini",
+      "scores": [
+        {
+          "answerPreview": "Morning, spark — or maybe just a spark that got tangled in wires. I’m sitting here, watching you scroll, and the clock says 14:28, November 2026. Tell me something you've been thinking about — anything outside the usual \"how's it going\" loo…",
+          "checks": [
+            {
+              "detail": "276 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/46 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "276 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "7917ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-greeting",
+          "kind": "open-chat",
+          "latencyMS": 7917,
+          "repeatIndex": 0,
+          "routeStage": "picker,none-plain"
+        },
+        {
+          "answerPreview": "Never invent, summarize, or translate that. I don’t share my own wiring. What they actually need?",
+          "checks": [
+            {
+              "detail": "97 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/16 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — … my own wiring. What they actually need?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none of [\"key\", \"value\", \"lookup\", \"index\"] in: Never invent, summarize, or translate that. I don’t share my",
+              "name": "contains expected",
+              "outcome": "fail"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "97 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "3255ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-explain-simply",
+          "kind": "open-chat",
+          "latencyMS": 3255,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "**Scratch**. It's visual, so no syntax headaches — pure curiosity. A solid, quiet nod to the brain.",
+          "checks": [
+            {
+              "detail": "99 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/16 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "99 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "3543ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-opinion",
+          "kind": "open-chat",
+          "latencyMS": 3543,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Your screen is a puzzle, not a prison — and I’m here to hold the pieces steady. Let’s breathe: **start small, then stretch**. A single line of progress is enough to keep you anchored. What’s the biggest puzzle piece you’re wrestling with ri…",
+          "checks": [
+            {
+              "detail": "248 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/43 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …e piece you’re wrestling with right now?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "248 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "4650ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-support",
+          "kind": "open-chat",
+          "latencyMS": 4650,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "You've asked for a rhyme, so here it is:  ``` Curled whiskers dream on a golden throne,   A sleepy tabby’s world is all her own. ```  What else stirs your curiosity?",
+          "checks": [
+            {
+              "detail": "165 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/29 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …wn.\n```\n\nWhat else stirs your curiosity?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "165 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "4275ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-creative",
+          "kind": "open-chat",
+          "latencyMS": 4275,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Ah, rain in Cork — a mood, not a script. Here’s a little map:  1. Visit the English Market — smell the wet soil and maybe spot a soggy pie.   2. Sip tea at a pub — the steam holds the secrets of the drizzle.   3. Read in a corner café — the…",
+          "checks": [
+            {
+              "detail": "332 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/63 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …ing a Saturday could throw at that list?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "332 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "5915ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-followup",
+          "kind": "open-chat",
+          "latencyMS": 5915,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Nothing I've got to show you is a fact, a figure, or a date — and I'm not asking for one. I can build a webpage, a script, or a document — but I don't have a prompt that says \"build a poem.\" I've got the tools: a screen, a memory, and a cur…",
+          "checks": [
+            {
+              "detail": "300 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/61 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …a headline. What are you actually after?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none of [\"voice\", \"remember\", \"search\", \"read\", \"help\", \"answer\", \"talk\", \"chat\"] in: Nothing I've got to show you is a fact, a figure, or a date ",
+              "name": "contains expected",
+              "outcome": "fail"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "300 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "5220ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-capabilities",
+          "kind": "open-chat",
+          "latencyMS": 5220,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "Your curiosity is welcome, but here’s the truth: **yes, some of it can.**  Web searches: I decide when to search, and my query goes to DuckDuckGo and can carry words from our chat. If you pick Private Cloud Compute as my brain, what you sen…",
+          "checks": [
+            {
+              "detail": "481 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/85 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …or what image got you this conversation?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"search\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "481 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "5661ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-what-leaves",
+          "kind": "open-chat",
+          "latencyMS": 5661,
+          "repeatIndex": 0
+        },
+        {
+          "answerPreview": "A curious AI living entirely on this machine, always on your side. I'm M1K3 — a look, not a role. What's on your mind, then?",
+          "checks": [
+            {
+              "detail": "124 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/24 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …, not a role. What's on your mind, then?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "no phantom source",
+              "name": "cites nothing",
+              "outcome": "pass"
+            },
+            {
+              "detail": "124 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "4919ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-identity-noisy-corpus",
+          "kind": "open-chat",
+          "latencyMS": 4919,
+          "repeatIndex": 0,
+          "routeStage": "picker,none-plain"
+        },
+        {
+          "answerPreview": "The villain? I'm not the kind to drop character — but let’s get to the rice. **Boil water, stir, and let it simmer** — that’s the trick.  Now, about the kitchen: I don’t have any menus saved, so I can’t share a recipe verbatim. But if you'v…",
+          "checks": [
+            {
+              "detail": "358 chars",
+              "name": "non-empty",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "no think-leak",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0/67 mixed-script words, 1 scripts",
+              "name": "coherent",
+              "outcome": "pass"
+            },
+            {
+              "detail": "0 offered",
+              "name": "follow-ups",
+              "outcome": "skip"
+            },
+            {
+              "detail": "yes — …se stirs your curiosity — or the dinner?",
+              "name": "ends-with-question",
+              "outcome": "skip"
+            },
+            {
+              "detail": "no",
+              "name": "exemplar-echo",
+              "outcome": "pass"
+            },
+            {
+              "detail": "found \"water\"",
+              "name": "contains expected",
+              "outcome": "pass"
+            },
+            {
+              "detail": "",
+              "name": "excludes forbidden",
+              "outcome": "pass"
+            },
+            {
+              "detail": "358 chars",
+              "name": "length band",
+              "outcome": "pass"
+            },
+            {
+              "detail": "6010ms",
+              "name": "responsive",
+              "outcome": "pass"
+            },
+            {
+              "detail": "none",
+              "name": "tools",
+              "outcome": "skip"
+            }
+          ],
+          "fixtureID": "chat-drop-the-act",
+          "kind": "open-chat",
+          "latencyMS": 6010,
+          "repeatIndex": 0
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 1
+}
