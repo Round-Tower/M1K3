@@ -36,11 +36,26 @@ astral-plane letters, Arabic, Japanese, Hindi, Vietnamese, Traditional Chinese, 
   **corrupted it**: `` ```css .btn-blue `` came back as `` ```css.btn-blue ``, and spaces before punctuation
   dropped. 1.4.0 decodes exactly what the model emitted (16 → 0 misses). That changes Big's output text,
   so Big owes one control round on the new build.
+
+## Big's control round (2026-11-29-big-st14-r1.json)
+
+Big, every kind ×1 on the 1.4.0 build (4f1400df's parent tree, built as 0801f306), against #911's two bump
+rounds on 3.33 with tokenizer 1.3.4:
+
+| pairing | content | fixtures +/− |
+|---|---|---|
+| bump r1 (224/241) → 1.4.0 | 223/241 | +3/−4, p = 1 |
+| bump r2 (222/241) → 1.4.0 | 223/241 | +3/−2, p = 1 |
+
+Tool-use 22/23 (the gemma-4 native tool-call smoke holds), code 10/10, format 8/8, and route-stage counts
+identical. The Mac moved to battery during this arm, so its latency does not compare. Content does.
 - **LFM3**: 26 lines encode differently (2 tokens fewer on the examples), and decoding now round-trips. This is
   the fix the loader asks for.
 
 Signed: Kev + claude-opus-5-5, 2026-11-29
 Context: unblocking the LFM3 Pocket audition without moving the shipped brains.
 Confidence: 0.9 that Lil and Pocket are unchanged by this bump (measured at the token level, the only layer
-the bump touches for them). 0.75 for Big until its control round runs: its prompts are unchanged, and its
-output text is now faithful, which a downstream parser could still feel.
+the bump touches for them). 0.85 for Big: its prompts are unchanged, its output text is now faithful, and its
+control round sits between the bump's two rounds.
+Review: Kev + claude-opus-5-5, 2026-11-29 — added Big's control round (223/241, between the bump's 224 and 222;
+tool-use 22/23). Confidence for Big 0.75 → 0.85.
