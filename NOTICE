@@ -70,8 +70,8 @@ into macos/M1K3App/ThirdPartyLicenses.plist; notable components include:
     processor's size and resampling arithmetic, files copyright 2026 Apple Inc.), under the same MIT License.
   - WhisperKit — MIT License
   - Model weights (Qwen3, Gemma 4) — Apache License 2.0, retrieved at runtime
-  - Model weights (LFM2.5-1.2B, the Mini where Apple Intelligence is blocked)
-    — LFM Open License v1.0, retrieved at runtime
+  - Model weights (LFM3-1.7B and LFM2.5-1.2B, the Mini where Apple Intelligence is
+    blocked) — LFM Open License v1.0, retrieved at runtime
   - Fox companion (Companions/Fox and Companions/PhosphorFox — the same
     mesh; PhosphorFox adds M1K3's own phosphor shader) — the Khronos glTF
     Sample Assets "Fox": model by PixelMannen (CC0 1.0), rigging and

@@ -5935,13 +5935,15 @@ Short answer: every brain M1K3 downloads is named in the app's source, pinned to
 
 ### Which brains ship today
 
-Mini is Apple's on-device model where Apple Intelligence runs, so there is nothing to download; on a device without it, a small LFM2.5 brain stands in. Lil and Big download once, when you ask; the other rows are the weights behind semantic memory, the M1K3 Voice and sharper speech recognition. The MLX files are community quantisations of the authors' releases, each under its author's licence as its model card publishes it, which M1K3 does not alter.
+Mini is Apple's on-device model where Apple Intelligence runs, so there is nothing to download; on a device without it, a small LFM3 brain stands in (LFM2.5 on a phone with 4 GB of memory). Lil and Big download once, when you ask; the other rows are the weights behind semantic memory, the M1K3 Voice and sharper speech recognition. The MLX files are community quantisations of the authors' releases, each under its author's licence as its model card publishes it, which M1K3 does not alter.
 
 | What | Weights | Licence as published |
 
 | Mini | Apple Foundation Models — ships with macOS 26 and iOS 26 | Apple's terms; nothing downloaded |
 
-| Mini without Apple Intelligence | mlx-community/LFM2.5-1.2B-Instruct-4bit (https://huggingface.co/mlx-community/LFM2.5-1.2B-Instruct-4bit) — about 630 MB | LFM Open License v1.0 (tagged "other", licence name lfm1.0) |
+| Mini without Apple Intelligence | LiquidAI/LFM3-1.7B-MLX-4bit (https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit) — about 975 MB | LFM Open License v1.0 (tagged "other", licence name lfm1.0) |
+
+| Mini without Apple Intelligence, 4 GB phones | mlx-community/LFM2.5-1.2B-Instruct-4bit (https://huggingface.co/mlx-community/LFM2.5-1.2B-Instruct-4bit) — about 630 MB | LFM Open License v1.0 (tagged "other", licence name lfm1.0) |
 
 | Lil | mlx-community/Qwen3.5-4B-MLX-4bit (https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit) — about 3 GB | Apache 2.0 |
 

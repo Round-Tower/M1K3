@@ -12,6 +12,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — every repo in a brain's lineage is pinned (WeightsRefresh: an
 //  unpinned update reads complete on any safetensors).
 //  Review: Kev + claude-opus-5.5, 2026-11-18 (second review fold) — no pinned name carries glob syntax.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — both Pocket repos are pinned (LFM3 and the 4 GB phones' LFM2.5).
 //
 
 import Foundation
@@ -302,6 +303,11 @@ struct PinnedWeightsTests {
     func shippingBrainsArePinned() {
         #expect(PinnedWeights.pin(for: "mlx-community/gemma-4-12B-it-4bit") != nil)
         #expect(PinnedWeights.pin(for: "mlx-community/Qwen3.5-4B-MLX-4bit") != nil)
+        // Pocket ships two repos (2026-11-29): LFM3 on the Mac and 6 GB+ phones, LFM2.5 on 4 GB phones. The
+        // lineage test above sees only the host's side; a 4 GB phone's LFM2.5 must be pinned too.
+        #expect(PinnedWeights.pin(for: BrainTier.pocketLFM3) != nil)
+        #expect(PinnedWeights.pin(for: BrainTier.pocketLFM25) != nil)
+        #expect(PinnedWeights.downloadBase(for: BrainTier.pocketLFM3) == .llm)
     }
 
     /// The embedder is quieter than the brains but is the same exposure:

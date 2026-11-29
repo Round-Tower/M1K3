@@ -34,6 +34,8 @@
 //  Review: claude-opus-5-5, 2026-11-20 (full suite) — imports Foundation for `Locale`; the bundle did not compile.
 //  Review: claude-opus-5-5, 2026-11-21 (PR #876 review) — exact-string pins for the tiers' sizes in English,
 //  German and French. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — Pocket's facts are LFM3's on the Mac host; `pocketModelByDevice` pins the
+//  5 GB mobile floor both sides, and `pocketLineage` pins the LFM2.5 → LFM3 update path.
 //
 
 import Foundation
@@ -412,12 +414,13 @@ struct BrainTierTests {
 
     // MARK: - Pocket: the Mini for devices without Apple Intelligence (2026-09-06)
 
-    @Test("pocket shows as Mini, runs LFM2.5-1.2B on MLX, one-time ~630 MB download")
+    @Test("pocket shows as Mini, runs LFM3-1.7B on MLX on the Mac, one-time ~975 MB download")
     func pocketFacts() {
         #expect(BrainTier.pocket.displayName == "Mini")
-        #expect(BrainTier.pocket.backing == .mlx(modelID: "mlx-community/LFM2.5-1.2B-Instruct-4bit"))
-        #expect(BrainTier.pocket.mlxModelID == "mlx-community/LFM2.5-1.2B-Instruct-4bit")
-        #expect(BrainTier.pocket.approxDownloadMB == 630)
+        // swift test runs on the Mac, where Pocket is LFM3 at any RAM.
+        #expect(BrainTier.pocket.backing == .mlx(modelID: "LiquidAI/LFM3-1.7B-MLX-4bit"))
+        #expect(BrainTier.pocket.mlxModelID == "LiquidAI/LFM3-1.7B-MLX-4bit")
+        #expect(BrainTier.pocket.approxDownloadMB == 975)
         #expect(BrainTier.pocket.requiresDownload)
         #expect(BrainTier.pocket.prefersFastThinking)
         #expect(!BrainTier.pocket.supportsImageInput)
@@ -425,6 +428,40 @@ struct BrainTierTests {
         #expect(BrainTier.pocket.approximateContextTokens == 8192)
         #expect(BrainTier.pocket.glyph != BrainTier.mini.glyph)
         #expect(BrainTier(persisted: "pocket") == .pocket)
+    }
+
+    @Test("pocket's repo: LFM3 on any Mac and on a phone with 5 GB+ (6 GB devices), LFM2.5 on a 4 GB phone")
+    func pocketModelByDevice() {
+        let lfm3 = "LiquidAI/LFM3-1.7B-MLX-4bit"
+        let lfm25 = "mlx-community/LFM2.5-1.2B-Instruct-4bit"
+        #expect(BrainTier.pocketLFM3 == lfm3)
+        #expect(BrainTier.pocketLFM25 == lfm25)
+        #expect(BrainTier.pocketLFM3MinimumMobileGB == 5.0)
+        // The Mac never steps down, whatever its RAM.
+        #expect(BrainTier.pocketModelID(platform: .mac, physicalMemoryGB: 8) == lfm3)
+        #expect(BrainTier.pocketModelID(platform: .mac, physicalMemoryGB: 3.8) == lfm3)
+        // Phones: a 4 GB device reports about 3.8, a 6 GB one about 5.6; the floor sits between them.
+        #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 3.8) == lfm25)
+        #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 4.99) == lfm25)
+        #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 5.0) == lfm3)
+        #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 5.6) == lfm3)
+        #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 12) == lfm3)
+        // Each repo's card size, whichever the device resolves to.
+        #expect(BrainTier.pocketDownloadMB(forModelID: lfm3) == 975)
+        #expect(BrainTier.pocketDownloadMB(forModelID: lfm25) == 630)
+    }
+
+    @Test("pocket's update path: LFM2.5 is LFM3's predecessor, so an existing Pocket keeps serving until the person taps Update")
+    func pocketLineage() {
+        // On the Mac (where swift test runs), Pocket resolves to LFM3.
+        #expect(BrainTier.pocket.predecessorMLXModelID == BrainTier.pocketLFM25)
+        #expect(BrainTier.pocket.lineageMLXModelIDs == [BrainTier.pocketLFM3, BrainTier.pocketLFM25])
+        #expect(BrainTier(lineageModelID: BrainTier.pocketLFM25) == .pocket)
+        // LFM2.5 already on disk, LFM3 not: load LFM2.5 and offer the update (no launch-gate download).
+        let resolution = BrainTier.pocket.weightsResolution { $0 == BrainTier.pocketLFM25 }
+        #expect(resolution == .predecessor(BrainTier.pocketLFM25, update: BrainTier.pocketLFM3))
+        // A fresh install downloads LFM3 directly.
+        #expect(BrainTier.pocket.weightsResolution { _ in false } == .download(BrainTier.pocketLFM3))
     }
 
     @Test("pocket: no Mac floor; 3.5 GB on mobile — the 3 GB A12 iPad fails its first generation (measured)")

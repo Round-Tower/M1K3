@@ -291,6 +291,19 @@ are deliberately left unpinned so the evaluation loop stays usable.
 
 ## Decision log
 
+- **2026-11-29: pocket — `LiquidAI/LFM3-1.7B-MLX-4bit` (rev 91f34088) on the Mac and on 6 GB+
+  phones; LFM2.5-1.2B stays on 4 GB phones (Kev's call).** On the Mac, with the same tier
+  path and standard wiring: **381 vs LFM2.5's 312 of 450** (`docs/evals/2026-11-29-lfm3-pocket/`),
+  and **372 vs Mini's (Apple Intelligence) 322 of 450** (`docs/evals/2026-11-29-lfm3-vs-mini/`;
+  reasoning 19 → 45/52). The pocket prompt shape lost (190 → 174 of 225), so LFM3 takes the
+  standard persona and grounding. ~975 MB, 2,126 MB peak on the Mac against LFM2.5's 1,784.
+  Same licence (LFM Open License v1.0). **The device split** (`BrainTier.pocketModelID`): a
+  phone with 5 GB+ (6 GB devices report about 5.6) gets LFM3; a 4 GB phone (about 3.8) keeps
+  LFM2.5. LFM3's extra ~340 MB is unmeasured on a 4 GB A13, where all 15 of the 11-21 Organizer
+  crashes were. An iPhone 11 soak (owed: Margaret's phone, 4 GB A13) widens the
+  floor or keeps it. **Existing users:** LFM2.5 is Pocket's predecessor (`WeightsRefresh`), so
+  a downloaded LFM2.5 keeps serving until the person taps Update, and then it lists under
+  Free up space. Nothing downloads unasked.
 - **2026-10-08: Lil — `mlx-community/Qwen3.5-4B-MLX-4bit` (HF sha 32f3e8ec), back from dense
   Qwen3-4B-Instruct-2507-DWQ-2510, loaded through MLXVLM so Lil SEES.** Kev's call on the evidence.
   It left Lil on 2026-07-16 on speed. The cause was measured on 2026-10-07: its linear-attention
