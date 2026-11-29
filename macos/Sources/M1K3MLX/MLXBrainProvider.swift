@@ -175,6 +175,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0: every loaded container drops its
 //  reasoningConfig (RawGenerationStream) so thinking stays in `.chunk` as on 3.32. Confidence 0.8 until the
 //  Lil/Big chateval controls run on the bump.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the controls ran (Big/Lil/Pocket A-B-B-A, thinking on the same
+//  turns, docs/evals/2026-11-28-mlx-333): the seam holds. Both loads take `progress: .download` (the
+//  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
 import Foundation
 import Hub
 import M1K3Inference
@@ -558,20 +561,18 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
                             try await VLMModelFactory.shared.loadContainer(
                                 from: HubApiDownloader.llmDefault,
                                 using: TransformersTokenizerLoader(),
-                                configuration: loadConfiguration
-                            ) { prog in
-                                progress(prog.fractionCompleted)
-                            }
+                                configuration: loadConfiguration,
+                                progress: .download { prog in progress(prog.fractionCompleted) }
+                            )
                         }
                     }
                     return try await MLXGuardedEvaluation.run {
                         try await LLMModelFactory.shared.loadContainer(
                             from: HubApiDownloader.llmDefault,
                             using: TransformersTokenizerLoader(),
-                            configuration: loadConfiguration
-                        ) { prog in
-                            progress(prog.fractionCompleted)
-                        }
+                            configuration: loadConfiguration,
+                            progress: .download { prog in progress(prog.fractionCompleted) }
+                        )
                     }
                 }
             )

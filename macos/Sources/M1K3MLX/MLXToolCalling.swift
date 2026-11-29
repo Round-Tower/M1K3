@@ -105,6 +105,9 @@
 //  34f4dae7). Confidence 0.85.
 
 //  Review: Kev + claude-opus-5.5, 2026-11-16 (#858) — the tool turn and the agent step now runs inside MLXGuardedEvaluation, so a GPU submit refused in the background throws instead of trapping. Confidence 0.7; verify-by-launch on a phone.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — both tool-turn stream switches name 3.33's `.reasoning` and
+//  `.steering` (neither arrives: reasoningConfig is cleared at load, no steering is configured), so the
+//  build has no new warnings and a later case warns again. Confidence 0.9.
 import Foundation
 import M1K3Inference
 import MLX
@@ -581,6 +584,10 @@ extension MLXBrainProvider: ToolCallingProvider {
                     }
                 case let .info(info):
                     logGenerationInfo(info, label: "toolTurn", model: modelIdentifier)
+                case .reasoning, .steering:
+                    // 3.33's cases: `reasoningConfig` is cleared at load (RawGenerationStream), so
+                    // thinking arrives in `.chunk`; no steering is ever configured here.
+                    break
                 @unknown default:
                     break
                 }
@@ -1278,6 +1285,10 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
                         info, label: "toolTurnSession", model: modelID,
                         totalContextTokens: fullIDs.count
                     )
+                case .reasoning, .steering:
+                    // 3.33's cases: `reasoningConfig` is cleared at load (RawGenerationStream), so
+                    // thinking arrives in `.chunk`; no steering is ever configured here.
+                    break
                 @unknown default:
                     break
                 }
