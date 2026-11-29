@@ -63,8 +63,8 @@ protocols in their own targets. `M1K3App/` is a thin shell; `AppEnvironment` (+ 
 `AppEnvironment+*.swift` extensions) is the composition root. Target by target:
 `docs/MODULE_MAP.md`.
 
-- **Brains** (`BrainTier.swift`): Mini (Apple Foundation Models — or `LFM2.5-1.2B` shown as
-  Mini where Apple Intelligence is blocked), Lil (`Qwen3.5-4B-MLX-4bit` via MLXVLM — sees; exact-seed
+- **Brains** (`BrainTier.swift`): Mini (Apple Foundation Models — or Pocket shown as Mini where
+  Apple Intelligence is blocked: `LFM3-1.7B` on the Mac and 6 GB+ phones, `LFM2.5-1.2B` on 4 GB phones), Lil (`Qwen3.5-4B-MLX-4bit` via MLXVLM — sees; exact-seed
   checkpoints because its MambaCache never trims),
   Big (`gemma-4-12B-it-4bit`, 16 GB floor, excluded on mobile). First run is Mini-first
   (`HelloView`); Lil/Big are opt-in upgrades. The why: `docs/MODEL_CHOICES.md`.
@@ -136,3 +136,4 @@ in-session before they were written down. -->
 
 Review: Kev + claude-fable-5.1, 2026-11-07 — the two pointers to the root CLAUDE.md's landing rules now name `tools/ci/LANDING.md`, where they moved.
 Review: Kev + claude-opus-5-5, 2026-11-28 — the MLX pin bullet: 3.33.x / 0.33.x (LFM3), and the RawGenerationStream seam that keeps thinking in `.chunk` on 3.33. Confidence 0.8.
+Review: Kev + claude-opus-5-5, 2026-11-29 — the Brains line: Pocket is LFM3-1.7B on the Mac and 6 GB+ phones, LFM2.5-1.2B on 4 GB phones (BrainTier.pocketModelID). Confidence 0.85.

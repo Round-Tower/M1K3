@@ -2,6 +2,64 @@
   "schemaVersion": 1,
   "about": "sha256 digests and pinned revisions for the model weights M1K3 downloads. The app verifies every downloaded or imported file against these before loading it, so any host can serve these bytes without being trusted. See macos/docs/MIRRORING_WEIGHTS.md.",
   "repos": {
+    "LiquidAI/LFM3-1.7B-MLX-4bit": {
+      "revision": "91f34088d6946482cbcae11b85d4657093618c34",
+      "downloadBase": "llm",
+      "files": {
+        "LICENSE": {
+          "size": 10574,
+          "sha256": "4d28ca14dedc0b3d0fcc2b3339f0e79931faa33874f3d24f522183a8fc70068c"
+        },
+        "README.md": {
+          "size": 4634,
+          "sha256": "95463484e692759e73dcc7383ec41115d23f710480471a79f0ca0b210497a6a3"
+        },
+        "chat_template.jinja": {
+          "size": 12143,
+          "sha256": "306497f109439afcfa248f4ef5800601de24942e2981d632ae63fc5c070ceb12"
+        },
+        "config.json": {
+          "size": 2423,
+          "sha256": "7df2ea819f9a31b770192a0a9dc1b7953a7dd8c41b816cc3905bbec99ef332bd"
+        },
+        "configuration_lfm3.py": {
+          "size": 6113,
+          "sha256": "176cced35657aedfea7d7002221360582d1c05fcaca882c21508bc3a73b282e5"
+        },
+        "generation_config.json": {
+          "size": 328,
+          "sha256": "0095ba7158e938b1e2d3082d412f00d8be85e42cbbd7608b63866f7a081cf270"
+        },
+        "lfm3_conv.py": {
+          "size": 8532,
+          "sha256": "80d4a985382a22774212759248a6b4c737bfbf9c2a47b3dd7f797dda748e4bb4"
+        },
+        "model.safetensors": {
+          "size": 973083386,
+          "sha256": "1be5bf672013cd91aa62148f77c5eea8d2784a95845d5fe826e08c7b84823815"
+        },
+        "model.safetensors.index.json": {
+          "size": 50700,
+          "sha256": "2c8b88e25f6a1055164dd051436b170872200047bce4b3ec5f2a58f6ef929a75"
+        },
+        "modeling_lfm3.py": {
+          "size": 42359,
+          "sha256": "e8cd5254ea99ce6bd731b57b10908c2e8b5010ce8315341f895a38484885eeab"
+        },
+        "special_tokens_map.json": {
+          "size": 92,
+          "sha256": "7946f864cbfb62a1b041bda937244210a1a87f4a6cab3a48b791131b2cd57f88"
+        },
+        "tokenizer.json": {
+          "size": 17908634,
+          "sha256": "41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44"
+        },
+        "tokenizer_config.json": {
+          "size": 1859,
+          "sha256": "b77214b9f12be74b9e5e1dab35d7dace077a31be969314bf38866fd6c8163853"
+        }
+      }
+    },
     "mlx-community/LFM2.5-1.2B-Instruct-4bit": {
       "revision": "dee2f8a2786e6648bb644a7ca40652842490034b",
       "downloadBase": "llm",

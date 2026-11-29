@@ -106,9 +106,9 @@ TIERS = (
     {"tier": "mini", "name": "Mini", "backing": "apple-foundation-models", "modelID": None,
      "role": "Apple Foundation Models — instant, on the Neural Engine; fronts the quickest turns. "
              "macOS 27 reports the variant it runs (this Mac: AFM 3 Core)."},
-    {"tier": "pocket", "name": "Mini", "backing": "mlx", "modelID": "mlx-community/LFM2.5-1.2B-Instruct-4bit",
-     "role": "The Mini for devices without Apple Intelligence — LFM2.5 1.2B (4-bit), ~630 MB; "
-             "shown only where Apple's model is blocked. LFM Open License v1.0, not Apache."},
+    {"tier": "pocket", "name": "Mini", "backing": "mlx", "modelID": "LiquidAI/LFM3-1.7B-MLX-4bit",
+     "role": "The Mini for devices without Apple Intelligence — LFM3 1.7B (4-bit), ~975 MB (LFM2.5 1.2B, "
+             "~630 MB, on 4 GB phones); shown only where Apple's model is blocked. LFM Open License v1.0, not Apache."},
     {"tier": "lil", "name": "Lil", "backing": "mlx", "modelID": "mlx-community/Qwen3.5-4B-MLX-4bit",
      "role": "The fast brain that fronts the conversation — Qwen3.5 4B (4-bit), sees images; "
              "thinks only when a question calls for deep reasoning."},

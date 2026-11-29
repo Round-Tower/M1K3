@@ -80,6 +80,9 @@
 //  Review: claude-opus-5-5, 2026-11-21 (PR #876 review) — `downloadSizeLabel` formats a measurement with one
 //  decimal over a gigabyte: the byte-count formatter printed "3.06 GB" and "1 GB" where English always said
 //  "3.1 GB" and "1.0 GB". English is byte-identical again; the unit and separator still localise. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — Pocket is LFM3-1.7B on the Mac and on 5 GB+ phones, LFM2.5-1.2B on 4 GB
+//  phones (`pocketModelID`, Kev's call; docs/evals/2026-11-29-lfm3-*). `approxDownloadMB` follows the resolved repo.
+//  Confidence 0.8: the Mac numbers are measured; a 6 GB phone is inferred from the 2,126 MB Mac peak; 4 GB keeps LFM2.5.
 
 import Foundation
 
@@ -274,10 +277,8 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     public var backing: BrainBacking {
         switch self {
         case .mini: .appleFoundationModels
-        // LFM2.5-1.2B (Liquid, 2026-09-05 eval): 630 MB, ~1.0 GB active /
-        // 1.77 GB peak on the Mac, lfm2 tool dialect. Pinned in
-        // PinnedWeights.swift from the evaluated local bytes.
-        case .pocket: .mlx(modelID: "mlx-community/LFM2.5-1.2B-Instruct-4bit")
+        // LFM3-1.7B on the Mac and 6 GB+ phones, LFM2.5-1.2B on 4 GB phones (`pocketModelID`, 2026-11-29).
+        case .pocket: .mlx(modelID: Self.pocketModelID(platform: .current, physicalMemoryGB: Self.livePhysicalMemoryGB))
         // Qwen3.5-4B since 2026-10-08 (Kev's call), loaded through MLXVLM so Lil SEES
         // (vision 42/48). Lil was Qwen3.5 until 2026-07-16 and left for dense
         // Qwen3-4B-Instruct-2507 on speed: its MambaCache layers are never
@@ -300,6 +301,26 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
         }
     }
 
+    /// LFM3-1.7B (Liquid): 381 vs LFM2.5's 312 of 450 and 372 vs Mini's 322 on the Mac (docs/evals/2026-11-29-lfm3-*),
+    /// ~975 MB, 2,126 MB peak on the Mac against LFM2.5's 1,784. Standard wiring (the pocket shape cost it 190 → 174).
+    public static let pocketLFM3 = "LiquidAI/LFM3-1.7B-MLX-4bit"
+    /// LFM2.5-1.2B (Liquid, 2026-09-05 eval): 630 MB, ~1.0 GB active / 1.77 GB peak on the Mac, lfm2 tool dialect.
+    public static let pocketLFM25 = "mlx-community/LFM2.5-1.2B-Instruct-4bit"
+    /// The physical memory a phone needs for LFM3 in Pocket's seat. 6 GB devices report about 5.6, 4 GB ones about
+    /// 3.8. LFM3 needs ~340 MB more than LFM2.5, and 4 GB is unmeasured (the iPhone 11 soak is owed): a floor at
+    /// what's measured, widened only by a soak (Kev, 2026-11-29). Pinned in BrainTierTests.
+    public static let pocketLFM3MinimumMobileGB = 5.0
+
+    /// Pocket's repo on `platform` with `physicalMemoryGB` of RAM. Pure; `backing` passes the live values.
+    public static func pocketModelID(platform: DevicePlatform, physicalMemoryGB: Double) -> String {
+        platform == .mac || physicalMemoryGB >= pocketLFM3MinimumMobileGB ? pocketLFM3 : pocketLFM25
+    }
+
+    /// This device's physical RAM in GB (GiB, as `ProcessInfo` reports it).
+    public static var livePhysicalMemoryGB: Double {
+        Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+    }
+
     /// The HuggingFace model id for an MLX-backed tier, or `nil` for Mini (Apple).
     public var mlxModelID: String? {
         if case let .mlx(modelID) = backing { return modelID }
@@ -316,7 +337,8 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     public var approxDownloadMB: Int? {
         switch self {
         case .mini: nil
-        case .pocket: 630
+        // LFM3's shard is 973 MB (the pin); LFM2.5's 630.
+        case .pocket: mlxModelID == Self.pocketLFM3 ? 975 : 630
         case .lil: 3060
         case .big: 6740
         }

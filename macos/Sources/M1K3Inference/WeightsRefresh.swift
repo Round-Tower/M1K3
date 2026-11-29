@@ -19,6 +19,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-18 (pre-push review fold) — the old weights are left over only once the
 //  update has SERVED (a failed Switch leaves them the only working copy); mayFetchUpdate guards Update on a settled
 //  brain and a fresh row.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — Pocket's first predecessor: LFM2.5 serves until the LFM3 update is taken,
+//  only where Pocket resolves to LFM3 (a 4 GB phone has nothing to update from). Confidence 0.8.
 
 import Foundation
 
@@ -103,7 +105,10 @@ public extension BrainTier {
     /// energy rates. Set it in the same commit that changes `backing`; drop it a release or two later.
     var predecessorMLXModelID: String? {
         switch self {
-        case .mini, .pocket, .lil, .big: nil
+        // LFM2.5 keeps serving an existing Pocket until the person takes the LFM3 update (2026-11-29). On a 4 GB
+        // phone Pocket IS LFM2.5, so there is nothing to update from.
+        case .pocket: mlxModelID == Self.pocketLFM3 ? Self.pocketLFM25 : nil
+        case .mini, .lil, .big: nil
         }
     }
 

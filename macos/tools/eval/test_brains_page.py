@@ -20,6 +20,11 @@ MANIFEST = {
             "downloadBase": "llm",
             "files": {"model.safetensors": {"size": 663000000, "sha256": "dd"}},
         },
+        "LiquidAI/LFM3-1.7B-MLX-4bit": {
+            "revision": "91f34088d6946482cbcae11b85d4657093618c34",
+            "downloadBase": "llm",
+            "files": {"model.safetensors": {"size": 973083386, "sha256": "ee"}},
+        },
         "mlx-community/gemma-4-12B-it-4bit": {
             "revision": "73bcf09092aa000000000000000000000000dead",
             "downloadBase": "llm",
@@ -74,8 +79,9 @@ def test_brains_come_from_the_manifest_not_prose():
     assert [b["tier"] for b in brains] == ["mini", "pocket", "lil", "big"]
     assert by_tier["mini"]["backing"] == "apple-foundation-models" and by_tier["mini"]["modelID"] is None
     # pocket is the Mini for devices without Apple Intelligence — same name, its own pin.
-    assert by_tier["pocket"]["name"] == "Mini" and by_tier["pocket"]["modelID"] == "mlx-community/LFM2.5-1.2B-Instruct-4bit"
-    assert by_tier["pocket"]["revision"] == "dee2f8a2786e6648bb644a7ca40652842490034b"
+    # Since 2026-11-29 it is LFM3 on the Mac (LFM2.5 stays on 4 GB phones; the Mac page scores the Mac's).
+    assert by_tier["pocket"]["name"] == "Mini" and by_tier["pocket"]["modelID"] == "LiquidAI/LFM3-1.7B-MLX-4bit"
+    assert by_tier["pocket"]["revision"] == "91f34088d6946482cbcae11b85d4657093618c34"
     lil = by_tier["lil"]
     assert lil["modelID"] == "mlx-community/Qwen3.5-4B-MLX-4bit"
     assert lil["revision"] == "32f3e8ecf65426fc3306969496342d504bfa13f3"

@@ -77,6 +77,11 @@ SHIPPED_REPOS = {
     # path once PR #232 rendered its tool block in trained key order
     # (swift-jinja's tojson sorts keys); open-chat 7-8/8 at ~1.9 s/turn.
     "mlx-community/LFM2.5-1.2B-Instruct-4bit": LLM_CACHE,
+    # Pocket on the Mac and on 6 GB+ phones since 2026-11-29 (Kev's call): LFM3-1.7B,
+    # ~975 MB. 381 vs LFM2.5's 312 of 450 and 372 vs Mini's 322 on the Mac
+    # (docs/evals/2026-11-29-lfm3-*). Pinned at 91f34088, the commit the audition ran;
+    # 4 GB phones keep LFM2.5 until a soak there says LFM3 fits.
+    "LiquidAI/LFM3-1.7B-MLX-4bit": LLM_CACHE,
     # The retrieval embedder since 2026-10-10 (Stream C): EmbeddingGemma 2, 8-bit —
     # one checkpoint for text now and images/audio later. Replaced
     # Qwen3-Embedding-0.6B-4bit-DWQ (retired: offered in Settings ▸ Free up
