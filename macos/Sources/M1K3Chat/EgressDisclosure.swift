@@ -49,8 +49,12 @@
 //  drops it only where the clause still rides every turn (Home). On 11-29's Mac evals, chat-what-leaves failed on
 //  every Pocket run: LFM2.5 said "can't send data to external systems" on 2/2, and LFM3 said "nothing leaves the box"
 //  even with the lead. Mini passed 2/2. The 10-19 bleed came from every-turn clauses, a cause the 11-05 gate removed.
-//  Confidence 0.5. Open: measure ×10 on chat-what-leaves for LFM2.5, plus a bleed check on ordinary fixtures.
-//  LFM3's own failure is not fixed by this.
+//  Confidence 0.5. LFM3's own failure is not fixed by this.
+//  Review: same day (measured, docs/evals/2026-11-29-pocket-egress-lead/) — LFM2.5 ×10 on chat-what-leaves: the
+//  verdict lead 0/10 → 9/10, search named 4/10 → 7/10; the scored pass 3/10 → 2/10, because the facts behind the lead
+//  still garble ("wiring", "stays on this machine"). Bleed: the lead appears in 0 of 117 security, grounded and
+//  tool answers. Confidence 0.7: the headline is now true on 9/10; the details are the model's ceiling, not
+//  this seam's.
 //
 
 import Foundation
