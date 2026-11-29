@@ -108,8 +108,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — LFM3 (the Pocket audition on mlx-swift-lm 3.33.0): `lfm3` → `.xmlFunction`
 //  (upstream's choice, the card's qwen3_coder superset); `LiquidFamily` picks a self-rendered `<tools>` block
 //  (`lfm3ToolsBlock`, the template's tool_to_json lines minus swift-jinja's sorted keys) at every render seam; the
-//  pocket persona + system-turn grounding reach LFM3 only on the `-lfm3PocketWiring YES` A/B arm. Confidence 0.75
-//  until the Pocket chateval runs.
+//  pocket persona + system-turn grounding reach LFM3 only on the `-lfm3PocketWiring YES` A/B arm (claims: skip)
+//  Confidence 0.75 until the Pocket chateval runs.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the audition ran (docs/evals/2026-11-29-lfm3-pocket): LFM3 beats
 //  LFM2.5 381 vs 312 of 450 on standard wiring, and the pocket-wiring arm lost (190 → 174), so the arm is gone and
 //  the persona/shape tables are back to lfm2-only. Confidence 0.85.
