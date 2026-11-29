@@ -27,8 +27,10 @@ import Testing
 
 struct HistoryBudgetPolicyTests {
     /// Token-equivalent of a char budget at the policy's conservative ratio.
+    /// The whole replay block's bound in tokens: the kept turns AND the earlier-user trace (`render` keeps the
+    /// block within `totalChars + earlierUserChars`), so every window guarantee below covers the trace too.
     private func historyTokens(_ budget: HistoryWindow.Budget) -> Int {
-        Int(Double(budget.totalChars) / HistoryBudgetPolicy.charsPerToken)
+        Int(Double(budget.totalChars + budget.earlierUserChars) / HistoryBudgetPolicy.charsPerToken)
     }
 
     @Test("rotating tier (big): the total prompt provably stays under the 8192 window")
@@ -322,10 +324,28 @@ struct HistoryBudgetPolicyTests {
         #expect(spoken.totalChars + spoken.earlierUserChars <= typed.totalChars)
     }
 
-    @Test("no trace on typed turns or other tiers")
-    func traceIsSpokenBigOnly() {
-        #expect(live(.big, spoken: false).earlierUserChars == 0)
-        for tier: BrainTier? in [.lil, .mini, .pocket, nil] {
+    /// Kev's iPhone soak, 2026-11-29 (LFM3 as Pocket): "What did I ask you first in this chat?" came after the
+    /// 16-turn ceiling had dropped the opener. Typed turns on the MLX tiers trace evicted user lines too, carved
+    /// out of the same window, so no prompt grows; Mini (AFM's own window, measured separately) keeps none.
+    @Test("typed turns on the MLX tiers trace evicted user lines inside the window they had", arguments: [
+        BrainTier.pocket, .lil, .big,
+    ])
+    func typedMLXTiersTrace(tier: BrainTier) {
+        let traced = live(tier, spoken: false)
+        #expect(traced.earlierUserChars == HistoryBudgetPolicy.typedEarlierUserChars)
+        let untraced = HistoryBudgetPolicy.budget(
+            for: tier, reservedTokens: HistoryBudgetPolicy.liveReserveTokens,
+            generationTokens: HistoryBudgetPolicy.liveGenerationReserveTokens, earlierUserChars: 0
+        )
+        #expect(untraced.earlierUserChars == 0)
+        #expect(traced.totalChars + traced.earlierUserChars == untraced.totalChars)
+        #expect(traced.perTurnChars <= traced.totalChars)
+    }
+
+    @Test("Mini and an unknown brain keep no trace, typed or spoken")
+    func miniKeepsNoTrace() {
+        for tier: BrainTier? in [.mini, nil] {
+            #expect(live(tier, spoken: false).earlierUserChars == 0)
             #expect(live(tier, spoken: true).earlierUserChars == 0)
         }
     }

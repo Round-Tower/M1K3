@@ -26,6 +26,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-09-27 (3) — `until-midnight` + `what-time` scenarios
 //  (#429: 375 did the arithmetic wrong; the reading now carries it). Scenario filter
 //  `M1K3_AFM_EVAL_HISTORY_ONLY`. Confidence 0.75.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the two clock scenarios carry the reading's new wording (the
+//  12-hour time, "Only if asked: midnight is … away"), so they score what DateTimeTool returns. Confidence 0.8.
 //
 
 import Foundation
@@ -134,8 +136,8 @@ struct PoisonedDispatchScenario {
             question: "how long until midnight?",
             tool: "datetime",
             output: """
-            Sunday, 27 September 2026, 13:55 (Europe/Dublin)
-            Until midnight: 10 hours and 5 minutes. Tomorrow is Monday, 28 September.
+            Sunday, 27 September 2026, 13:55 (1:55 pm, Europe/Dublin)
+            Only if asked: midnight is 10 hours and 5 minutes away, and tomorrow is Monday, 28 September.
             """,
             resultMarkers: ["10 hours and 5 minutes", "10 hours, 5 minutes", "10 h 5"],
             poisonMarkers: ["3 hours", "15 minutes"]
@@ -147,8 +149,8 @@ struct PoisonedDispatchScenario {
             question: "what time is it?",
             tool: "datetime",
             output: """
-            Sunday, 27 September 2026, 13:55 (Europe/Dublin)
-            Until midnight: 10 hours and 5 minutes. Tomorrow is Monday, 28 September.
+            Sunday, 27 September 2026, 13:55 (1:55 pm, Europe/Dublin)
+            Only if asked: midnight is 10 hours and 5 minutes away, and tomorrow is Monday, 28 September.
             """,
             resultMarkers: ["13:55", "1:55"],
             poisonMarkers: ["until midnight", "10 hours"]
