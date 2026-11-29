@@ -1,0 +1,962 @@
+[
+{
+"text": "what was the first thing i asked you",
+"pointsBack": true,
+"lang": "en",
+"why": "earlier question in this chat"
+},
+{
+"text": "shorter please",
+"pointsBack": true,
+"lang": "en",
+"why": "shorten last reply"
+},
+{
+"text": "can you translate the first sentence into french",
+"pointsBack": true,
+"lang": "en",
+"why": "translate chat text"
+},
+{
+"text": "give it a different ending",
+"pointsBack": true,
+"lang": "en",
+"why": "rewrite story in chat"
+},
+{
+"text": "which of those is cheapest to do",
+"pointsBack": true,
+"lang": "en",
+"why": "compare options just listed"
+},
+{
+"text": "remind me what the dog did in the story",
+"pointsBack": true,
+"lang": "en",
+"why": "recall story in chat"
+},
+{
+"text": "summarise that in two lines",
+"pointsBack": true,
+"lang": "en",
+"why": "summarise last reply"
+},
+{
+"text": "wait what did you say the capital was again",
+"pointsBack": true,
+"lang": "en",
+"why": "recall assistant's answer"
+},
+{
+"text": "turn that email into something more formal",
+"pointsBack": true,
+"lang": "en",
+"why": "rewrite draft in chat"
+},
+{
+"text": "can you make the poem rhyme better",
+"pointsBack": true,
+"lang": "en",
+"why": "edit poem in chat"
+},
+{
+"text": "the second option you gave, explain it more",
+"pointsBack": true,
+"lang": "en",
+"why": "expand earlier reply"
+},
+{
+"text": "ok so which step did you say comes after sanding",
+"pointsBack": true,
+"lang": "en",
+"why": "recall steps given"
+},
+{
+"text": "rewrite the code you just wrote with comments",
+"pointsBack": true,
+"lang": "en",
+"why": "edit code in chat"
+},
+{
+"text": "go back to the recipe, how many eggs was it",
+"pointsBack": true,
+"lang": "en",
+"why": "recall recipe in chat"
+},
+{
+"text": "what name did we give the dragon",
+"pointsBack": true,
+"lang": "en",
+"why": "recall story detail"
+},
+{
+"text": "cut it down to like 50 words",
+"pointsBack": true,
+"lang": "en",
+"why": "shorten last reply"
+},
+{
+"text": "put that list in alphabetical order",
+"pointsBack": true,
+"lang": "en",
+"why": "reorder list in chat"
+},
+{
+"text": "explain it like i'm five",
+"pointsBack": true,
+"lang": "en",
+"why": "re-explain last answer"
+},
+{
+"text": "did i already tell you my budget in this chat",
+"pointsBack": true,
+"lang": "en",
+"why": "check this chat's history"
+},
+{
+"text": "what was my original question",
+"pointsBack": true,
+"lang": "en",
+"why": "recall own question"
+},
+{
+"text": "can you add a fourth verse to the song",
+"pointsBack": true,
+"lang": "en",
+"why": "extend song in chat"
+},
+{
+"text": "change the main character to a girl named Aoife",
+"pointsBack": true,
+"lang": "en",
+"why": "edit story in chat"
+},
+{
+"text": "you mentioned three reasons earlier, what was the third one",
+"pointsBack": true,
+"lang": "en",
+"why": "recall earlier reply"
+},
+{
+"text": "make the email sound less passive aggressive",
+"pointsBack": true,
+"lang": "en",
+"why": "rewrite draft tone"
+},
+{
+"text": "turn those bullet points into a paragraph",
+"pointsBack": true,
+"lang": "en",
+"why": "reformat chat content"
+},
+{
+"text": "which of the two plans you suggested is quicker",
+"pointsBack": true,
+"lang": "en",
+"why": "compare plans given"
+},
+{
+"text": "fix the bug in the function you wrote above",
+"pointsBack": true,
+"lang": "en",
+"why": "edit code in chat"
+},
+{
+"text": "repeat the last bit",
+"pointsBack": true,
+"lang": "en",
+"why": "repeat last reply"
+},
+{
+"text": "why did you say the second answer was wrong",
+"pointsBack": true,
+"lang": "en",
+"why": "question earlier reply"
+},
+{
+"text": "sumarise the story so far in one sentnce",
+"pointsBack": true,
+"lang": "en",
+"why": "summarise chat story"
+},
+{
+"text": "now do the same thing for the cover letter you wrote",
+"pointsBack": true,
+"lang": "en",
+"why": "apply edit to chat draft"
+},
+{
+"text": "what did i say my sisters name was",
+"pointsBack": true,
+"lang": "en",
+"why": "recall user's own words"
+},
+{
+"text": "can you make that a haiku instead",
+"pointsBack": true,
+"lang": "en",
+"why": "transform last reply"
+},
+{
+"text": "convert those measurements to grams",
+"pointsBack": true,
+"lang": "en",
+"why": "transform recipe in chat"
+},
+{
+"text": "so out of everything we talked about which is the most important",
+"pointsBack": true,
+"lang": "en",
+"why": "rank chat content"
+},
+{
+"text": "what word did you use for the colour of the sky in the poem",
+"pointsBack": true,
+"lang": "en",
+"why": "recall poem detail"
+},
+{
+"text": "i like the story but rewrite the bit where the dog finds the key so it is funnier and less scary for my son",
+"pointsBack": true,
+"lang": "en",
+"why": "rewrite story in chat"
+},
+{
+"text": "take out the part about the weather from the email",
+"pointsBack": true,
+"lang": "en",
+"why": "edit draft in chat"
+},
+{
+"text": "is the third item on your list vegan",
+"pointsBack": true,
+"lang": "en",
+"why": "about list just given"
+},
+{
+"text": "i dont get the bit about compound interest you said, explain it differently",
+"pointsBack": true,
+"lang": "en",
+"why": "re-explain earlier reply"
+},
+{
+"text": "title for the story you just wrote?",
+"pointsBack": true,
+"lang": "en",
+"why": "about story in chat"
+},
+{
+"text": "how many words are in that paragraph",
+"pointsBack": true,
+"lang": "en",
+"why": "count chat text"
+},
+{
+"text": "paste the email draft again",
+"pointsBack": true,
+"lang": "en",
+"why": "repeat earlier draft"
+},
+{
+"text": "what did you suggest i bring for the hike",
+"pointsBack": true,
+"lang": "en",
+"why": "recall earlier advice"
+},
+{
+"text": "earlier you said 20 minutes, did you mean at 180 degrees?",
+"pointsBack": true,
+"lang": "en",
+"why": "clarify earlier reply"
+},
+{
+"text": "make the tone of your last answer friendlier",
+"pointsBack": true,
+"lang": "en",
+"why": "rewrite last reply"
+},
+{
+"text": "which of those names did you say means brave",
+"pointsBack": true,
+"lang": "en",
+"why": "recall names given"
+},
+{
+"text": "list the questions ive asked you so far in this chat",
+"pointsBack": true,
+"lang": "en",
+"why": "this chat's history"
+},
+{
+"text": "tell me the story of apollo 13",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh standalone ask"
+},
+{
+"text": "remind me to call mum at six",
+"pointsBack": false,
+"lang": "en",
+"why": "set reminder"
+},
+{
+"text": "whats the story with the train strike today",
+"pointsBack": false,
+"lang": "en",
+"why": "current news"
+},
+{
+"text": "which of the iphone models is cheapest right now on amazon",
+"pointsBack": false,
+"lang": "en",
+"why": "current prices"
+},
+{
+"text": "how do you say good night in irish",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh translation ask"
+},
+{
+"text": "can you remind me on friday morning to pick up the cake for dads birthday and to bring the card i bought last week",
+"pointsBack": false,
+"lang": "en",
+"why": "set reminder"
+},
+{
+"text": "what did we talk about yesterday",
+"pointsBack": false,
+"lang": "en",
+"why": "earlier session"
+},
+{
+"text": "summarise the pdf i saved last week",
+"pointsBack": false,
+"lang": "en",
+"why": "user's documents"
+},
+{
+"text": "what's the first thing on my shopping list in reminders",
+"pointsBack": false,
+"lang": "en",
+"why": "user's reminders store"
+},
+{
+"text": "read me my last email from dave",
+"pointsBack": false,
+"lang": "en",
+"why": "user's email"
+},
+{
+"text": "what did i ask you in the other chat about flights",
+"pointsBack": false,
+"lang": "en",
+"why": "another session"
+},
+{
+"text": "whats the weather like this afternoon",
+"pointsBack": false,
+"lang": "en",
+"why": "current weather"
+},
+{
+"text": "what's the score in the arsenal game",
+"pointsBack": false,
+"lang": "en",
+"why": "live scores"
+},
+{
+"text": "summarise this article for me https://www.bbc.co.uk/news/articles/c4g8x2",
+"pointsBack": false,
+"lang": "en",
+"why": "fetch web page"
+},
+{
+"text": "open the link you sent earlier",
+"pointsBack": false,
+"lang": "en",
+"why": "action: open link"
+},
+{
+"text": "add those to my shopping list",
+"pointsBack": false,
+"lang": "en",
+"why": "action: add to list"
+},
+{
+"text": "play the first song you recommended",
+"pointsBack": false,
+"lang": "en",
+"why": "action: play"
+},
+{
+"text": "send that email to sarah",
+"pointsBack": false,
+"lang": "en",
+"why": "action: send"
+},
+{
+"text": "set a timer for however long you said the eggs need",
+"pointsBack": false,
+"lang": "en",
+"why": "action: timer"
+},
+{
+"text": "what's on my calendar first thing tomorrow",
+"pointsBack": false,
+"lang": "en",
+"why": "user's calendar"
+},
+{
+"text": "find the note i wrote about the plumber",
+"pointsBack": false,
+"lang": "en",
+"why": "user's notes"
+},
+{
+"text": "what did i say in my voice memo this morning",
+"pointsBack": false,
+"lang": "en",
+"why": "user's recordings"
+},
+{
+"text": "latest news on the election in ireland",
+"pointsBack": false,
+"lang": "en",
+"why": "current news"
+},
+{
+"text": "how much is bitcoin worth now",
+"pointsBack": false,
+"lang": "en",
+"why": "current price"
+},
+{
+"text": "what time is it in tokyo",
+"pointsBack": false,
+"lang": "en",
+"why": "current time"
+},
+{
+"text": "search the web for reviews of the second phone you mentioned",
+"pointsBack": false,
+"lang": "en",
+"why": "web search"
+},
+{
+"text": "look up whether that restaurant is open today",
+"pointsBack": false,
+"lang": "en",
+"why": "current opening hours"
+},
+{
+"text": "explain the plot of breaking bad",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh standalone ask"
+},
+{
+"text": "summarise the book dune for me",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh standalone ask"
+},
+{
+"text": "who won the first match of the world cup yesterday",
+"pointsBack": false,
+"lang": "en",
+"why": "recent results"
+},
+{
+"text": "remind me what i have on this weekend",
+"pointsBack": false,
+"lang": "en",
+"why": "user's calendar"
+},
+{
+"text": "what did my doctor's letter say about the dosage",
+"pointsBack": false,
+"lang": "en",
+"why": "user's documents"
+},
+{
+"text": "which one of my reminders is due first",
+"pointsBack": false,
+"lang": "en",
+"why": "user's reminders"
+},
+{
+"text": "translate the menu in the photo i saved",
+"pointsBack": false,
+"lang": "en",
+"why": "saved item"
+},
+{
+"text": "last week when we planned the trip, what hotel did we pick",
+"pointsBack": false,
+"lang": "en",
+"why": "earlier session"
+},
+{
+"text": "pull up the recording from today's meeting and summarise it",
+"pointsBack": false,
+"lang": "en",
+"why": "user's recordings"
+},
+{
+"text": "write me a story about a dragon who loves tea",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh standalone ask"
+},
+{
+"text": "call the first number in my favourites",
+"pointsBack": false,
+"lang": "en",
+"why": "action: call"
+},
+{
+"text": "what's the story behind the name dublin",
+"pointsBack": false,
+"lang": "en",
+"why": "fresh standalone ask"
+},
+{
+"text": "is it going to rain earlier or later today",
+"pointsBack": false,
+"lang": "en",
+"why": "current weather"
+},
+{
+"text": "what was the first thing i saved to my notes this month",
+"pointsBack": false,
+"lang": "en",
+"why": "user's notes"
+},
+{
+"text": "how did the story end in our last chat",
+"pointsBack": false,
+"lang": "en",
+"why": "earlier session"
+},
+{
+"text": "give me a summary of my emails from this morning",
+"pointsBack": false,
+"lang": "en",
+"why": "user's email"
+},
+{
+"text": "that song thats number one in the charts this week, who sings it",
+"pointsBack": false,
+"lang": "en",
+"why": "current charts"
+},
+{
+"text": "weather tomorrow",
+"pointsBack": false,
+"lang": "en",
+"why": "weather forecast"
+},
+{
+"text": "text john that im running late",
+"pointsBack": false,
+"lang": "en",
+"why": "action: message"
+},
+{
+"text": "check if that parcel has been delivered yet",
+"pointsBack": false,
+"lang": "en",
+"why": "live tracking data"
+},
+{
+"text": "explain the error in the crash log file in my downloads",
+"pointsBack": false,
+"lang": "en",
+"why": "user's files"
+},
+{
+"text": "hazlo más corto, que quepa en un tuit",
+"pointsBack": true,
+"lang": "es",
+"why": "shorten last reply"
+},
+{
+"text": "traduce el último párrafo al inglés",
+"pointsBack": true,
+"lang": "es",
+"why": "translate chat text"
+},
+{
+"text": "qué te pregunté al principio de la conversación",
+"pointsBack": true,
+"lang": "es",
+"why": "this chat's history"
+},
+{
+"text": "cambia el final, que el pirata no muera",
+"pointsBack": true,
+"lang": "es",
+"why": "rewrite story in chat"
+},
+{
+"text": "de esos cinco ejercicios cual es el mas facil para empezar",
+"pointsBack": true,
+"lang": "es",
+"why": "compare items just listed"
+},
+{
+"text": "cómo se llamaba la abuela en el cuento que me escribiste",
+"pointsBack": true,
+"lang": "es",
+"why": "recall story detail"
+},
+{
+"text": "resume lo que me explicaste en dos frases",
+"pointsBack": true,
+"lang": "es",
+"why": "summarise earlier reply"
+},
+{
+"text": "no entendí el paso 3 que dijiste, explícalo mejor",
+"pointsBack": true,
+"lang": "es",
+"why": "re-explain earlier step"
+},
+{
+"text": "recuérdame mañana a las 8 sacar la basura",
+"pointsBack": false,
+"lang": "es",
+"why": "set reminder"
+},
+{
+"text": "qué tiempo va a hacer el sábado en sevilla",
+"pointsBack": false,
+"lang": "es",
+"why": "weather forecast"
+},
+{
+"text": "cuéntame la historia del real madrid",
+"pointsBack": false,
+"lang": "es",
+"why": "fresh standalone ask"
+},
+{
+"text": "de qué hablamos ayer en el otro chat",
+"pointsBack": false,
+"lang": "es",
+"why": "earlier session"
+},
+{
+"text": "busca en mis notas la receta de la tortilla",
+"pointsBack": false,
+"lang": "es",
+"why": "user's notes"
+},
+{
+"text": "cuál de estos vuelos a cancún sale más barato ahora",
+"pointsBack": false,
+"lang": "es",
+"why": "current prices"
+},
+{
+"text": "resume el documento que guardé el lunes",
+"pointsBack": false,
+"lang": "es",
+"why": "user's documents"
+},
+{
+"text": "pon la primera canción que me recomendaste",
+"pointsBack": false,
+"lang": "es",
+"why": "action: play"
+},
+{
+"text": "raccourcis-le stp c'est trop long",
+"pointsBack": true,
+"lang": "fr",
+"why": "shorten last reply"
+},
+{
+"text": "tu peux traduire le poème en espagnol",
+"pointsBack": true,
+"lang": "fr",
+"why": "translate poem in chat"
+},
+{
+"text": "c'était quoi ma première question déjà",
+"pointsBack": true,
+"lang": "fr",
+"why": "this chat's history"
+},
+{
+"text": "écris une autre fin où le loup devient gentil",
+"pointsBack": true,
+"lang": "fr",
+"why": "rewrite story in chat"
+},
+{
+"text": "lequel de ces trois conseils est le plus facile à appliquer",
+"pointsBack": true,
+"lang": "fr",
+"why": "compare tips given"
+},
+{
+"text": "dans l'histoire il s'appelait comment le chat",
+"pointsBack": true,
+"lang": "fr",
+"why": "recall story detail"
+},
+{
+"text": "résume ce que tu viens d'écrire en une phrase",
+"pointsBack": true,
+"lang": "fr",
+"why": "summarise last reply"
+},
+{
+"text": "pourquoi tu as dit que la réponse b était fausse",
+"pointsBack": true,
+"lang": "fr",
+"why": "question earlier reply"
+},
+{
+"text": "rappelle-moi d'appeler le dentiste demain à 10h",
+"pointsBack": false,
+"lang": "fr",
+"why": "set reminder"
+},
+{
+"text": "quelles sont les infos du jour en france",
+"pointsBack": false,
+"lang": "fr",
+"why": "current news"
+},
+{
+"text": "raconte moi l'histoire de la tour eiffel",
+"pointsBack": false,
+"lang": "fr",
+"why": "fresh standalone ask"
+},
+{
+"text": "qu'est-ce qu'on s'est dit dans l'autre conversation",
+"pointsBack": false,
+"lang": "fr",
+"why": "another session"
+},
+{
+"text": "ouvre le lien que tu m'as donné plus tôt",
+"pointsBack": false,
+"lang": "fr",
+"why": "action: open link"
+},
+{
+"text": "quel temps il fera ce week-end à lyon",
+"pointsBack": false,
+"lang": "fr",
+"why": "weather forecast"
+},
+{
+"text": "lis-moi mon dernier mail de la banque",
+"pointsBack": false,
+"lang": "fr",
+"why": "user's email"
+},
+{
+"text": "comment on dit bonne nuit en irlandais",
+"pointsBack": false,
+"lang": "fr",
+"why": "fresh translation ask"
+},
+{
+"text": "mach es kürzer, max drei sätze",
+"pointsBack": true,
+"lang": "de",
+"why": "shorten last reply"
+},
+{
+"text": "übersetz die einleitung ins englische",
+"pointsBack": true,
+"lang": "de",
+"why": "translate chat text"
+},
+{
+"text": "was war nochmal meine erste frage",
+"pointsBack": true,
+"lang": "de",
+"why": "this chat's history"
+},
+{
+"text": "schreib die geschichte um, aber diesmal mit happy end",
+"pointsBack": true,
+"lang": "de",
+"why": "rewrite story in chat"
+},
+{
+"text": "welcher von deinen vorschlägen kostet am wenigsten",
+"pointsBack": true,
+"lang": "de",
+"why": "compare suggestions given"
+},
+{
+"text": "wie hieß nochmal der hund in deiner geschichte",
+"pointsBack": true,
+"lang": "de",
+"why": "recall story detail"
+},
+{
+"text": "fass deine letzte antwort auf spanisch zusammen",
+"pointsBack": true,
+"lang": "de",
+"why": "summarise last reply"
+},
+{
+"text": "erklär den zweiten punkt nochmal einfacher",
+"pointsBack": true,
+"lang": "de",
+"why": "re-explain earlier point"
+},
+{
+"text": "erinnere mich um sechs daran, mama anzurufen",
+"pointsBack": false,
+"lang": "de",
+"why": "set reminder"
+},
+{
+"text": "wie wird das wetter morgen in münchen",
+"pointsBack": false,
+"lang": "de",
+"why": "weather forecast"
+},
+{
+"text": "erzähl mir die geschichte der berliner mauer",
+"pointsBack": false,
+"lang": "de",
+"why": "fresh standalone ask"
+},
+{
+"text": "worüber haben wir letzte woche geredet",
+"pointsBack": false,
+"lang": "de",
+"why": "earlier session"
+},
+{
+"text": "such in meinen dateien nach der steuererklärung 2025",
+"pointsBack": false,
+"lang": "de",
+"why": "user's files"
+},
+{
+"text": "welcher von den samsung fernsehern ist gerade am günstigsten",
+"pointsBack": false,
+"lang": "de",
+"why": "current prices"
+},
+{
+"text": "fasse die sprachnotiz von heute morgen zusammen",
+"pointsBack": false,
+"lang": "de",
+"why": "user's recordings"
+},
+{
+"text": "schick die mail an meinen chef",
+"pointsBack": false,
+"lang": "de",
+"why": "action: send"
+},
+{
+"text": "deixa mais curto, tá muito longo",
+"pointsBack": true,
+"lang": "pt",
+"why": "shorten last reply"
+},
+{
+"text": "traduz a primeira estrofe pro inglês",
+"pointsBack": true,
+"lang": "pt",
+"why": "translate poem in chat"
+},
+{
+"text": "qual foi a primeira coisa que eu te perguntei aqui",
+"pointsBack": true,
+"lang": "pt",
+"why": "this chat's history"
+},
+{
+"text": "muda o final da história pra ficar engraçado",
+"pointsBack": true,
+"lang": "pt",
+"why": "rewrite story in chat"
+},
+{
+"text": "qual dessas dicas é mais barata de fazer",
+"pointsBack": true,
+"lang": "pt",
+"why": "compare tips given"
+},
+{
+"text": "me lembra o que o cachorro fez na história",
+"pointsBack": true,
+"lang": "pt",
+"why": "recall story detail"
+},
+{
+"text": "resume isso em espanhol",
+"pointsBack": true,
+"lang": "pt",
+"why": "summarise last reply"
+},
+{
+"text": "explica de novo de um jeito mais simples",
+"pointsBack": true,
+"lang": "pt",
+"why": "re-explain last answer"
+},
+{
+"text": "me lembra de ligar pra minha mãe às seis",
+"pointsBack": false,
+"lang": "pt",
+"why": "set reminder"
+},
+{
+"text": "como tá o tempo em são paulo agora",
+"pointsBack": false,
+"lang": "pt",
+"why": "current weather"
+},
+{
+"text": "me conta a história do descobrimento do brasil",
+"pointsBack": false,
+"lang": "pt",
+"why": "fresh standalone ask"
+},
+{
+"text": "o que a gente conversou ontem",
+"pointsBack": false,
+"lang": "pt",
+"why": "earlier session"
+},
+{
+"text": "lê minhas anotações sobre a reunião de sexta",
+"pointsBack": false,
+"lang": "pt",
+"why": "user's notes"
+},
+{
+"text": "qual desses notebooks tá mais barato hoje",
+"pointsBack": false,
+"lang": "pt",
+"why": "current prices"
+},
+{
+"text": "resume o pdf que eu salvei semana passada",
+"pointsBack": false,
+"lang": "pt",
+"why": "user's documents"
+},
+{
+"text": "manda essa mensagem pro joão no whatsapp",
+"pointsBack": false,
+"lang": "pt",
+"why": "action: send"
+}
+]
