@@ -1,0 +1,26 @@
+{
+ "mlx-community_gemma-4-12B-it-4bit": {
+  "as-given 1.3.4": 0,
+  "as-given 1.4.0": 300,
+  "sorted 1.3.4": 0,
+  "sorted 1.4.0": 300
+ },
+ "LiquidAI_LFM3-1.7B-MLX-4bit": {
+  "as-given 1.3.4": 0,
+  "as-given 1.4.0": 0,
+  "sorted 1.3.4": 297,
+  "sorted 1.4.0": 300
+ },
+ "mlx-community_Qwen3.5-4B-MLX-4bit": {
+  "as-given 1.3.4": 0,
+  "as-given 1.4.0": 0,
+  "sorted 1.3.4": 300,
+  "sorted 1.4.0": 300
+ },
+ "mlx-community_LFM2.5-1.2B-Instruct-4bit": {
+  "as-given 1.3.4": 0,
+  "as-given 1.4.0": 0,
+  "sorted 1.3.4": 300,
+  "sorted 1.4.0": 300
+ }
+}

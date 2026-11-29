@@ -3,8 +3,9 @@
 Why: mlx-swift-lm 3.33's LFM3 loader refuses a tokenizer without swift-transformers #397 (honor BPE
 `ignore_merges`) and #398 (Split regexes on code points): *"LFM3 requires a tokenizer that honors BPE
 ignore_merges and splits regexes by code point."* Both shipped in 1.4.0. The first LFM3 audition arm
-(2026-11-29 04:37) answered empty on every turn for exactly this reason. Nothing caps the move: our manifest
-says `from: "1.3.4"`, and the dry-run resolve changes only swift-transformers and its yyjson pin.
+(2026-11-29 04:37) answered empty on every turn for exactly this reason. Nothing capped the move: the manifest
+said `from: "1.3.4"` (#912 raised the floor to `from: "1.4.0"`), and the dry-run resolve changes only
+swift-transformers and its yyjson pin.
 
 1.4.0 is more than the two fixes. It also changes decoding (`clean_up_tokenization_spaces` defaults to false,
 and BPE skips cleanup, #391/#405), byte fallback (#388–#390, from 1.3.5), and code-point matching in
@@ -23,8 +24,12 @@ astral-plane letters, Arabic, Japanese, Hindi, Vietnamese, Traditional Chinese, 
 v2 of the harness (after #912's second pass asked what v1 missed) adds three measures. The first is the
 encode with special tokens. The second is a streaming decode, every growing id prefix, as the detokenizer sees
 it. The third is the chat-template-rendered ids of 300 conversations (a long system turn, the fixture as the
-user turn, and one tool spec), checked against Hugging Face's Rust `tokenizers` re-encoding the same rendered
-text (`tokdiff-summarize.py.txt`).
+user turn, and one tool spec). The first check of those ids (`tokdiff-summarize.py.txt`) re-encodes Rust's decode
+of the 1.4.0 ids, which is round-trip stability, not an outside oracle (#912's second pass). So an
+**independent reference** (`indep-ref.py.txt`, `indep-ref.json`) renders each model's own chat template in Python
+(transformers' Jinja) and encodes that string with Rust `tokenizers`, never starting from Swift ids. It
+reproduces the last column exactly. The non-gemma models need the tool's keys sorted first, because swift-jinja's
+`tojson` sorts keys on both versions (a template-engine difference, the same on both, not a tokenizer one).
 
 ## Result (`tokdiff-summary.json`)
 
@@ -63,8 +68,9 @@ rounds on 3.33 with tokenizer 1.3.4:
 | bump r2 (222/241) → 1.4.0 | 223/241 | +3/−2, p = 1 |
 
 Tool-use 22/23 (the gemma-4 native tool-call smoke holds), code 10/10, format 8/8, and route-stage counts
-identical. The Mac moved to battery during this arm, so its latency does not compare. Content does. The corrected
-tool-block token didn't move a fixture on one round. It is still the token gemma was trained on.
+identical. The Mac moved to battery during this arm, so its latency does not compare. Content does. On one round
+(p = 1) the corrected tool-block token shows no regression. That is not evidence of no effect. It is the token
+gemma was trained on.
 
 Signed: Kev + claude-opus-5-5, 2026-11-29
 Context: unblocking the LFM3 Pocket audition without moving the shipped brains.
@@ -77,3 +83,8 @@ Review: Kev + claude-opus-5-5, 2026-11-29 (#912 fold) — harness v2: special-to
 chat-template ids against the Rust reference. That corrects Big's line: its tool-declaring prompts change, from
 0/300 to 300/300 reference-correct. Lil and Pocket stay byte-identical on every measure. Confidence: Lil/Pocket
 0.95, Big 0.85.
+Review: Kev + claude-opus-5-5, 2026-11-29 (#912 follow-ups) — the Signed line's "its prompts are unchanged" is
+superseded: Big's tool-declaring prompts move to the reference (0 → 300/300); plain text, persona text without a tool
+block, and stored vectors don't. The reference column is now confirmed by an independent Python render
+(`indep-ref.py.txt`), not only by the round trip. The "Why" paragraph is in the past tense now the floor is 1.4.0.
+Confidence: Big 0.85 → 0.9.
