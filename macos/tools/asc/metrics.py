@@ -12,6 +12,11 @@
   metrics.py analytics list                 the reports the request produced (names + categories)
   metrics.py analytics fetch [--name "App Downloads Standard"] [--days 14] [--out DIR]
                                             download the daily instances of one report as CSV
+  metrics.py retention [--days 35] [--dir DIR] [--by device|os|version|territory|source]
+                                            first-time install cohorts (Installation and Deletion +
+                                            Sessions reports): installs by source/device/territory,
+                                            deletions by install age, day 0/1/3/7/14 retention, and a
+                                            per-segment table with --by
   metrics.py repo                           GitHub stars, forks, DMG downloads per release, traffic
                                             and referrers; writes one dated line per day to
                                             marketing/metrics/repo.jsonl (gitignored) because
@@ -50,6 +55,19 @@ errors, a segment with no url yet and a truncated gzip all say FAILED. Confidenc
 installs with ~30 s sessions and next-day deletes) is a reading, not a measurement of intent.
 Review: Kev + claude-fable-5.1, 2026-10-21 (pre-push fold) — the FAILED wrap also covers a segment
 with no url yet and a truncated gzip body, so no segment path ends in a raw traceback.
+Review: Kev + claude-opus-5.5, 2026-11-29 — `retention` (#919): first-time install cohorts from the
+Installation and Deletion + Sessions reports, day 0/1/3/7/14 over cohorts old enough for day k only,
+deletions by install age, `--by` segments; the fetch loop is now `fetch_report`, shared with
+`analytics fetch`. The first live run found every DAILY instance restates the trailing ~6 days, so a
+Date is read from its newest instance (`latest_restatement`): summed, the 35 days gave 1,611 opted-in
+first-time installs against 1,004 downloads of ALL users in the sales report; deduped, 301. No
+`--json`: no other subcommand has one. Confidence 0.8: the ratios (day 1 ~13%, day 7 ~1%) held
+through the fix and the totals now sit under the sales count; the restatement rule is read off one
+report pair on one day, not from Apple's docs. Pre-push fold: cohorts age against the report that
+ends first; `--by os|version` prints that an updated device moves segment; a sibling report's files
+and inf/NaN counts are ignored; two instances on one processing date print a WARNING; an empty fetch
+fails by name. Open: a cohort k+1 days old is still inside Apple's ~6-day restatement window, so the
+newest cohorts' day k can still move; a settle margin is Kev's call.
 """
 from __future__ import annotations
 
@@ -59,9 +77,13 @@ import datetime as dt
 import gzip
 import io
 import json
+import math
 import os
 import re
 import subprocess
+import sys
+import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -157,6 +179,235 @@ def instance_date(processing_date: str) -> dt.date | None:
         return dt.date.fromisoformat((processing_date or "")[:10])
     except ValueError:
         return None
+
+
+# ── retention (pure) ─────────────────────────────────────────────────────────
+# Cohorts from two Analytics Reports (#919): who installed for the first time on a day, and how many
+# of those devices opened the app k days later. Rows are the reports' tab-separated lines as dicts.
+
+INSTALLS_REPORT = "App Store Installation and Deletion Standard"
+SESSIONS_REPORT = "App Sessions Standard"
+RETENTION_DAYS = (0, 1, 3, 7, 14)
+DELETION_BUCKETS = ("same day", "1-6 days", "7+ days")
+SEGMENTS = {"device": "Device", "os": "Platform Version", "version": "App Version", "territory": "Territory",
+            "source": "Source Type"}
+TOP_SEGMENTS = 8
+DRIFTING_SEGMENTS = frozenset({"os", "version"})
+DRIFT_NOTE = ("note: a device that updated between install and day 1 counts its return toward the new {by}, "
+              "so one {by} segment's day 1 can read high or low by a few devices")
+RETENTION_CAVEAT = ("caveat: Apple's analytics count opted-in users only, and unique devices summed across rows "
+                    "are approximate (one device can sit in several rows), so read the ratios, not the totals")
+
+
+def _date(s: str | None) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat((s or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def _count(s: str | None) -> int:
+    try:
+        n = float(s or 0)
+        return 0 if math.isnan(n) else int(n)
+    except (ValueError, OverflowError):
+        return 0
+
+
+def os_major(platform_version: str | None) -> str:
+    """"iOS 27.2" → "iOS 27": the OS name and its major version, the grain a release targets."""
+    m = re.match(r"\s*(.*?)\s*(\d+)", platform_version or "")
+    if not m:
+        return (platform_version or "").strip() or "?"
+    return f"{m.group(1)} {m.group(2)}".strip()
+
+
+def segment_key(row: dict[str, str], by: str | None) -> str:
+    if by is None:
+        return "all"
+    value = row.get(SEGMENTS[by]) or ""
+    return os_major(value) if by == "os" else (value.strip() or "?")
+
+
+def day_offset(row: dict[str, str]) -> int | None:
+    """Date − App Download Date in days, or None when either is blank."""
+    day, downloaded = _date(row.get("Date")), _date(row.get("App Download Date"))
+    return None if day is None or downloaded is None else (day - downloaded).days
+
+
+def is_first_install(row: dict[str, str]) -> bool:
+    return (row.get("Event") == "Install" and (row.get("Download Type") or "").startswith("First-time")
+            and _date(row.get("App Download Date")) is not None)
+
+
+def cohorts(install_rows: Iterable[dict[str, str]], by: str | None = None) -> dict[str, dict[dt.date, int]]:
+    """First-time installs per segment per App Download Date; a row with no download date is no cohort."""
+    out: dict[str, dict[dt.date, int]] = {}
+    for r in install_rows:
+        if is_first_install(r):
+            day = _date(r["App Download Date"])
+            seg = out.setdefault(segment_key(r, by), {})
+            seg[day] = seg.get(day, 0) + _count(r.get("Unique Devices"))
+    return out
+
+
+def activity(session_rows: Iterable[dict[str, str]], by: str | None = None) -> dict[str, dict[dt.date, dict[int, int]]]:
+    """Unique devices with a session k days after their download date, per segment and cohort."""
+    out: dict[str, dict[dt.date, dict[int, int]]] = {}
+    for r in session_rows:
+        k = day_offset(r)
+        if k is None or k < 0:
+            continue
+        per_k = out.setdefault(segment_key(r, by), {}).setdefault(_date(r["App Download Date"]), {})
+        per_k[k] = per_k.get(k, 0) + _count(r.get("Unique Devices"))
+    return out
+
+
+def day0_sessions(session_rows: Iterable[dict[str, str]], by: str | None = None) -> dict[str, tuple[int, int]]:
+    """(total seconds, sessions) on the download day itself, per segment."""
+    out: dict[str, tuple[int, int]] = {}
+    for r in session_rows:
+        if day_offset(r) == 0:
+            secs, n = out.get(segment_key(r, by), (0, 0))
+            out[segment_key(r, by)] = (secs + _count(r.get("Total Session Duration")), n + _count(r.get("Sessions")))
+    return out
+
+
+def deletions_by_age(install_rows: Iterable[dict[str, str]]) -> dict[str, int]:
+    """Deletes bucketed by how old the install was; only buckets with a count, in bucket order."""
+    counts = dict.fromkeys(DELETION_BUCKETS, 0)
+    for r in install_rows:
+        age = day_offset(r) if r.get("Event") == "Delete" else None
+        if age is None or age < 0:
+            continue
+        counts["same day" if age == 0 else "1-6 days" if age < 7 else "7+ days"] += _count(r.get("Unique Devices"))
+    return {k: v for k, v in counts.items() if v}
+
+
+def newest_date(*row_sets: Iterable[dict[str, str]]) -> dt.date | None:
+    days = [d for rows in row_sets for r in rows if (d := _date(r.get("Date"))) is not None]
+    return max(days, default=None)
+
+
+def retention_at(cohort: dict[dt.date, int], act: dict[dt.date, dict[int, int]], newest: dt.date | None,
+                 k: int) -> tuple[int, int]:
+    """(cohort size, devices back on day k) over cohorts at least k+1 days older than the newest data:
+    a cohort too young to have a day k is left out, never counted as nobody coming back."""
+    if newest is None:
+        return 0, 0
+    aged = [day for day, n in cohort.items() if n and (newest - day).days >= k + 1]
+    return sum(cohort[d] for d in aged), sum(act.get(d, {}).get(k, 0) for d in aged)
+
+
+def _pct(part: int, whole: int) -> float | None:
+    return part / whole * 100 if whole else None
+
+
+def _ranked(counts: dict[str, int], top: int | None = None) -> dict[str, int]:
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top])
+
+
+def retention_summary(install_rows: Iterable[dict[str, str]], session_rows: Iterable[dict[str, str]],
+                      by: str | None = None) -> dict[str, Any]:
+    installs, sessions = list(install_rows), list(session_rows)
+    ends = [d for d in (newest_date(installs), newest_date(sessions)) if d is not None]
+    newest = min(ends, default=None)  # the report that ends first: the other's last day has no partner yet
+    first = [r for r in installs if is_first_install(r)]
+
+    def tally(col: str) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for r in first:
+            key = (r.get(col) or "").strip() or "?"
+            out[key] = out.get(key, 0) + _count(r.get("Unique Devices"))
+        return out
+
+    everyone, act, day0 = cohorts(first).get("all", {}), activity(sessions).get("all", {}), day0_sessions(sessions)
+    retention = []
+    for k in RETENTION_DAYS:
+        base, back = retention_at(everyone, act, newest, k)
+        retention.append({"k": k, "cohort": base, "returned": back, "pct": _pct(back, base)})
+    secs, n = day0.get("all", (0, 0))
+    segments = []
+    if by is not None:
+        seg_cohorts, seg_act, seg_day0 = cohorts(first, by), activity(sessions, by), day0_sessions(sessions, by)
+        sizes = _ranked({seg: sum(c.values()) for seg, c in seg_cohorts.items()}, TOP_SEGMENTS)
+        for seg, size in sizes.items():
+            base, back = retention_at(seg_cohorts[seg], seg_act.get(seg, {}), newest, 1)
+            s_secs, s_n = seg_day0.get(seg, (0, 0))
+            segments.append({"segment": seg, "installs": size, "day1_pct": _pct(back, base),
+                             "day0_avg_session_s": s_secs / s_n if s_n else None})
+    return {"newest": newest.isoformat() if newest else None, "by": by, "installs": sum(everyone.values()),
+            "by_source": _ranked(tally("Source Type")), "by_device": _ranked(tally("Device")),
+            "by_territory": _ranked(tally("Territory"), 10), "deletions": deletions_by_age(installs),
+            "retention": retention, "day0_avg_session_s": secs / n if n else None, "day0_sessions": n,
+            "segments": segments}
+
+
+def format_retention(s: dict[str, Any]) -> list[str]:
+    def pct(p: float | None) -> str:
+        return "n/a" if p is None else f"{p:.0f}%"
+
+    def share(counts: dict[str, int]) -> str:
+        total = s["installs"]  # of every first-time install, so a top-10 list never inflates its shares
+        return ", ".join(f"{k} {v:,} ({pct(_pct(v, total))})" for k, v in counts.items()) or "none"
+
+    avg = s["day0_avg_session_s"]
+    lines = [f"first-time installs: {s['installs']:,} (cohorts by App Download Date, data through {s['newest']})",
+             f"  by source:    {share(s['by_source'])}",
+             f"  by device:    {share(s['by_device'])}",
+             f"  territories:  {share(s['by_territory'])}",
+             "deletions by install age: " + (", ".join(f"{k} {v:,}" for k, v in s["deletions"].items()) or "none"),
+             "retention (cohorts old enough for day k only):"]
+    for r in s["retention"]:
+        lines.append(f"  day {r['k']:>2}: {r['returned']:>5,} / {r['cohort']:<6,} {pct(r['pct']):>5}")
+    lines.append("day-0 average session: " + ("n/a" if avg is None else f"{avg:.0f} s over {s['day0_sessions']:,} sessions"))
+    if s["by"]:
+        lines.append(f"by {s['by']} (top {TOP_SEGMENTS} by installs):")
+        lines.append(f"  {'segment':<24}{'installs':>9}{'day 1':>8}{'day-0 avg':>11}")
+        for r in s["segments"]:
+            a = r["day0_avg_session_s"]
+            lines.append(f"  {r['segment'][:23]:<24}{r['installs']:>9,}{pct(r['day1_pct']):>8}"
+                         f"{'n/a' if a is None else f'{a:.0f} s':>11}")
+        if s["by"] in DRIFTING_SEGMENTS:
+            lines.append(DRIFT_NOTE.format(by=s["by"]))
+    lines.append(RETENTION_CAVEAT)
+    return lines
+
+
+def latest_restatement(tagged: Iterable[tuple[str, dict[str, str]]]) -> list[dict[str, str]]:
+    """Each DAILY instance restates the trailing ~6 days and later ones revise them (first live run,
+    2026-11-29), so a Date is read from the newest instance that carries it, never summed across all.
+    `tagged` pairs a sortable instance key (processing date first) with each row."""
+    pairs = list(tagged)
+    newest: dict[str, str] = {}
+    for key, r in pairs:
+        day = r.get("Date") or ""
+        if key > newest.get(day, ""):
+            newest[day] = key
+    return [r for key, r in pairs if key == newest[r.get("Date") or ""]]
+
+
+def read_report_rows(directory: Path, report_name: str) -> list[dict[str, str]]:
+    """One report's rows from the segment files in `directory` (as `analytics fetch` names them),
+    each Date taken from its newest instance. The key is the filename between the report prefix and
+    the segment index: processing date, then instance id, so an instance's segments stay together."""
+    prefix = segment_filename(report_name, "", 0).split("-undated-")[0] + "-"
+    ours = re.compile(re.escape(prefix) + r"(\d{4}-\d\d-\d\d)")  # never "<this report> Detailed-…"
+    tagged: list[tuple[str, dict[str, str]]] = []
+    instances: dict[str, set[str]] = {}
+    for f in sorted(Path(directory).glob(prefix + "*.csv")):
+        m = ours.match(f.name)
+        if not m:
+            continue
+        key = re.sub(r"-\d+$", "", f.stem[len(prefix):])
+        instances.setdefault(m.group(1), set()).add(key)
+        with f.open(encoding="utf-8-sig", newline="") as fh:
+            tagged += [(key, r) for r in csv.DictReader(fh, delimiter="\t")]
+    for day, keys in sorted(instances.items()):
+        if len(keys) > 1:
+            print(f"WARNING: {len(keys)} instances of {report_name!r} share processing date {day}; the one "
+                  "whose id sorts last wins for the dates they share", file=sys.stderr)
+    return latest_restatement(tagged)
 
 
 # ── repo (pure) ──────────────────────────────────────────────────────────────
@@ -305,22 +556,36 @@ def _analytics(args: argparse.Namespace) -> int:
             asc.bail("analyticsReportRequests", resp)
         print(f"requested: {resp['data']['id']} — reports appear within a day or two; then `analytics list`")
         return 0
+    reports = analytics_reports()
+    if args.action == "list":
+        for r in sorted(reports, key=lambda r: (r["attributes"].get("category", ""), r["attributes"].get("name", ""))):
+            print(f"{r['attributes'].get('category', ''):<28}{r['attributes'].get('name', '')}")
+        return 0
+    out = Path(args.out).expanduser()
+    n = fetch_report(reports, args.name, out, args.days)
+    print(f"{n} segment(s) written under {out}")
+    return 0
+
+
+def analytics_reports() -> list[dict[str, Any]]:
+    """Every report the standing request(s) produced."""
     reqs = analytics_requests()
     if not reqs:
         raise SystemExit("no analytics report request yet: run `metrics.py analytics request` first")
     reports: list[dict[str, Any]] = []
     for req in reqs:
         reports += list(asc.paginate(f"/v1/analyticsReportRequests/{req['id']}/reports"))
-    if args.action == "list":
-        for r in sorted(reports, key=lambda r: (r["attributes"].get("category", ""), r["attributes"].get("name", ""))):
-            print(f"{r['attributes'].get('category', ''):<28}{r['attributes'].get('name', '')}")
-        return 0
-    report = pick_report(reports, args.name)
+    return reports
+
+
+def fetch_report(reports: list[dict[str, Any]], name: str, out: Path, days: int) -> int:
+    """Download the daily instances of one report processed in the last `days` days into `out`;
+    returns the number of segment files written."""
+    report = pick_report(reports, name)
     if report is None:
-        raise SystemExit(f"no report named {args.name!r}; `analytics list` shows them")
-    out = Path(args.out).expanduser()
+        raise SystemExit(f"no report named {name!r}; `analytics list` shows them")
     out.mkdir(parents=True, exist_ok=True)
-    since = pacific_today() - dt.timedelta(days=args.days)
+    since = pacific_today() - dt.timedelta(days=days)
     import requests  # lazy
 
     n = 0
@@ -338,7 +603,34 @@ def _analytics(args: argparse.Namespace) -> int:
                 raise SystemExit(f"FAILED: segment {i} of {report['attributes']['name']} {day}: {exc!r}") from None
             (out / segment_filename(report["attributes"]["name"], day.isoformat(), i, inst["id"])).write_bytes(data)
             n += 1
-    print(f"{n} segment(s) written under {out}")
+    return n
+
+
+# ── live: retention ──────────────────────────────────────────────────────────
+
+def cmd_retention(args: argparse.Namespace) -> int:
+    if args.dir:
+        return _retention(Path(args.dir).expanduser(), args.by)
+    with tempfile.TemporaryDirectory(prefix="m1k3-retention-") as tmp:
+        try:
+            reports = analytics_reports()
+            for name in (INSTALLS_REPORT, SESSIONS_REPORT):
+                n = fetch_report(reports, name, Path(tmp), args.days)
+                if n == 0:
+                    raise SystemExit(f"FAILED: Apple has no {name!r} instance processed in the last {args.days} days")
+                print(f"fetched {n} segment(s) of {name!r} ({args.days} days)", file=sys.stderr)
+        except RuntimeError as exc:  # asc.paginate's error page
+            raise SystemExit(f"FAILED: {exc}") from None
+        return _retention(Path(tmp), args.by)
+
+
+def _retention(directory: Path, by: str | None) -> int:
+    installs = read_report_rows(directory, INSTALLS_REPORT)
+    sessions = read_report_rows(directory, SESSIONS_REPORT)
+    if not installs or not sessions:
+        raise SystemExit(f"no {INSTALLS_REPORT!r} or {SESSIONS_REPORT!r} segments under {directory} "
+                         "(`metrics.py analytics fetch --name …` writes them)")
+    print("\n".join(format_retention(retention_summary(installs, sessions, by))))
     return 0
 
 
@@ -395,6 +687,11 @@ def main() -> int:
     a.add_argument("--days", type=int, default=14)
     a.add_argument("--out", default=str(SNAPSHOT.parent / "analytics"))
     a.set_defaults(fn=cmd_analytics)
+    t = sub.add_parser("retention", help="day-k retention of first-time install cohorts (#919)")
+    t.add_argument("--days", type=int, default=35, help="days of report instances to fetch")
+    t.add_argument("--dir", default="", help="read already-downloaded segment CSVs here instead of fetching")
+    t.add_argument("--by", choices=sorted(SEGMENTS), default=None, help="a per-segment table, top 8 by installs")
+    t.set_defaults(fn=cmd_retention)
     r = sub.add_parser("repo")
     r.add_argument("--no-snapshot", action="store_true")
     r.set_defaults(fn=cmd_repo)

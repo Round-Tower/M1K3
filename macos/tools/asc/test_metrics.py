@@ -203,3 +203,249 @@ def test_a_corrupt_snapshot_line_is_kept_verbatim_not_fatal():
     old = 'not json at all\n{"date": "2026-10-20", "stars": 5}\n'
     new = metrics.snapshot_line(dt.date(2026, 10, 21), {"stars": 6})
     assert metrics.merge_snapshot(old, new) == 'not json at all\n{"date": "2026-10-20", "stars": 5}\n' + new
+
+
+# ── retention: cohorts from the Installation + Sessions analytics reports (#919) ──
+
+D = dt.date
+
+
+def _install(date, download_date, event="Install", dtype="First-time download", n=1, device="iPhone",
+             os="iOS 27.2", source="App Store search", territory="US", version="1.3.0"):
+    return {"Date": date, "App Name": "M1K3", "App Apple Identifier": "6780230835", "Event": event,
+            "Download Type": dtype, "App Version": version, "Device": device, "Platform Version": os,
+            "Source Type": source, "Page Type": "No page", "App Download Date": download_date,
+            "Territory": territory, "Counts": str(n), "Unique Devices": str(n)}
+
+
+def _session(date, download_date, n=1, sessions=1, seconds=60, device="iPhone", os="iOS 27.2",
+             source="App Store search", territory="US", version="1.3.0"):
+    return {"Date": date, "App Name": "M1K3", "App Apple Identifier": "6780230835", "App Version": version,
+            "Device": device, "Platform Version": os, "Source Type": source, "Page Type": "No page",
+            "App Download Date": download_date, "Territory": territory, "Sessions": str(sessions),
+            "Total Session Duration": str(seconds), "Unique Devices": str(n)}
+
+
+def test_a_cohort_is_first_time_installs_grouped_by_download_date():
+    rows = [_install("2026-11-01", "2026-11-01", n=2),
+            _install("2026-11-02", "2026-11-01"),                       # same cohort, installed a day later
+            _install("2026-11-01", "2026-11-01", dtype="Redownload", n=5),
+            _install("2026-11-01", "2026-11-01", dtype="Manual update", n=7),
+            _install("2026-11-01", "2026-11-01", dtype="Auto-download", n=4),
+            _install("2026-11-01", "2026-11-01", event="Delete", dtype="", n=3),
+            _install("2026-11-01", "", n=9)]                             # no download date: no cohort
+    assert metrics.cohorts(rows) == {"all": {D(2026, 11, 1): 3}}
+
+
+def test_a_blank_or_odd_unique_devices_count_is_zero_not_a_crash():
+    rows = [_install("2026-11-01", "2026-11-01"), {**_install("2026-11-01", "2026-11-01"), "Unique Devices": ""},
+            {**_install("2026-11-01", "2026-11-01"), "Unique Devices": "2.0"}]
+    assert metrics.cohorts(rows) == {"all": {D(2026, 11, 1): 3}}
+
+
+def test_day_k_is_the_date_minus_the_download_date():
+    assert metrics.day_offset(_session("2026-11-02", "2026-11-01")) == 1
+    assert metrics.day_offset(_session("2026-11-01", "2026-11-01")) == 0
+    assert metrics.day_offset(_session("2026-11-15", "2026-11-01")) == 14
+    assert metrics.day_offset(_session("2026-11-01", "")) is None
+    assert metrics.day_offset(_session("", "2026-11-01")) is None
+    act = metrics.activity([_session("2026-11-01", "2026-11-01", n=4), _session("2026-11-02", "2026-11-01", n=1),
+                            _session("2026-11-02", "2026-11-01", n=2, territory="IE"),
+                            _session("2026-11-02", "", n=50)])
+    assert act == {"all": {D(2026, 11, 1): {0: 4, 1: 3}}}
+
+
+def test_the_day_0_average_session_reads_only_day_0_rows():
+    rows = [_session("2026-11-01", "2026-11-01", sessions=2, seconds=100),
+            _session("2026-11-03", "2026-11-03", sessions=3, seconds=200),
+            _session("2026-11-02", "2026-11-01", sessions=10, seconds=9000)]   # day 1: not day 0
+    assert metrics.day0_sessions(rows) == {"all": (300, 5)}
+
+
+def test_a_young_cohort_is_left_out_of_day_k_not_counted_as_zero():
+    cohorts = {D(2026, 11, 1): 10, D(2026, 11, 9): 10}
+    act = {D(2026, 11, 1): {0: 8, 1: 2, 7: 1}}           # the 11-09 cohort has no day-1 row yet
+    newest = D(2026, 11, 10)
+    assert metrics.retention_at(cohorts, act, newest, 0) == (20, 8)   # both are 1+ days old
+    assert metrics.retention_at(cohorts, act, newest, 1) == (10, 2)   # 11-09 is one day old: too young
+    assert metrics.retention_at(cohorts, act, newest, 7) == (10, 1)
+    assert metrics.retention_at(cohorts, act, newest, 14) == (0, 0)   # nobody is 15 days old
+    assert metrics.retention_at(cohorts, act, None, 1) == (0, 0)
+
+
+def test_the_newest_date_is_read_across_both_reports():
+    installs = [_install("2026-11-08", "2026-11-08"), _install("", "")]
+    sessions = [_session("2026-11-10", "2026-11-02")]
+    assert metrics.newest_date(installs, sessions) == D(2026, 11, 10)
+    assert metrics.newest_date([], []) is None
+
+
+def test_deletions_are_bucketed_by_how_old_the_install_was():
+    rows = [_install(d, "2026-11-01", event="Delete", dtype="") for d in
+            ("2026-11-01", "2026-11-02", "2026-11-07", "2026-11-08", "2026-11-21")]
+    rows += [_install("2026-11-02", "", event="Delete", dtype=""),              # no age: not bucketed
+             _install("2026-11-02", "2026-11-01")]                              # an install, not a delete
+    assert metrics.deletions_by_age(rows) == {"same day": 1, "1-6 days": 2, "7+ days": 2}
+
+
+def test_os_segments_are_the_platform_major_version():
+    assert metrics.os_major("iOS 27.2") == "iOS 27"
+    assert metrics.os_major("macOS 27.0") == "macOS 27"
+    assert metrics.os_major("iPadOS 26.6.1") == "iPadOS 26"
+    assert metrics.os_major("iOS 27") == "iOS 27"
+    assert metrics.os_major("") == "?"
+    row = _install("2026-11-01", "2026-11-01", device="Desktop", os="macOS 27.3", source="App referrer",
+                   territory="IE", version="1.3.0")
+    assert metrics.segment_key(row, None) == "all"
+    assert metrics.segment_key(row, "os") == "macOS 27"
+    assert metrics.segment_key(row, "device") == "Desktop"
+    assert metrics.segment_key(row, "version") == "1.3.0"
+    assert metrics.segment_key(row, "territory") == "IE"
+    assert metrics.segment_key(row, "source") == "App referrer"
+    assert metrics.segment_key({**row, "Territory": ""}, "territory") == "?"
+
+
+def test_cohorts_and_activity_split_by_segment():
+    installs = [_install("2026-11-01", "2026-11-01", os="iOS 27.2"), _install("2026-11-01", "2026-11-01", os="iOS 27.0"),
+                _install("2026-11-01", "2026-11-01", os="iOS 26.6")]
+    sessions = [_session("2026-11-02", "2026-11-01", os="iOS 27.3")]
+    assert metrics.cohorts(installs, by="os") == {"iOS 27": {D(2026, 11, 1): 2}, "iOS 26": {D(2026, 11, 1): 1}}
+    assert metrics.activity(sessions, by="os") == {"iOS 27": {D(2026, 11, 1): {1: 1}}}
+
+
+def test_the_retention_summary_reads_both_reports_end_to_end():
+    installs = ([_install("2026-11-01", "2026-11-01")] * 6 + [_install("2026-11-01", "2026-11-01", os="iOS 26.6")] * 4
+                + [_install("2026-11-09", "2026-11-09", device="Desktop", os="macOS 27.2", source="App referrer",
+                            territory="IE")] * 2
+                + [_install("2026-11-01", "2026-11-01", event="Delete", dtype="")])
+    sessions = ([_session("2026-11-01", "2026-11-01", n=6, sessions=6, seconds=480),
+                 _session("2026-11-01", "2026-11-01", n=4, sessions=4, seconds=40, os="iOS 26.6"),
+                 _session("2026-11-02", "2026-11-01", n=2), _session("2026-11-10", "2026-11-09", n=2, device="Desktop",
+                                                                     os="macOS 27.2")])
+    s = metrics.retention_summary(installs, sessions, by="os")
+    assert s["newest"] == "2026-11-09" and s["installs"] == 12      # the report that ends first
+    assert s["by_source"] == {"App Store search": 10, "App referrer": 2}
+    assert s["by_device"] == {"iPhone": 10, "Desktop": 2}
+    assert s["by_territory"] == {"US": 10, "IE": 2}
+    assert s["deletions"] == {"same day": 1}
+    day = {r["k"]: r for r in s["retention"]}
+    assert (day[0]["cohort"], day[0]["returned"]) == (10, 10)       # 11-09 is day 0 of the installs report
+    assert (day[1]["cohort"], day[1]["returned"]) == (10, 2)        # so it is too young for day 1 as well
+    assert day[14]["cohort"] == 0 and day[14]["pct"] is None
+    assert s["day0_avg_session_s"] == 52.0                           # 520 s over 10 sessions
+    seg = {r["segment"]: r for r in s["segments"]}
+    assert [r["segment"] for r in s["segments"]] == ["iOS 27", "iOS 26", "macOS 27"]   # by installs
+    assert seg["iOS 27"]["day1_pct"] == 2 / 6 * 100
+    assert seg["iOS 26"]["day1_pct"] == 0.0 and seg["iOS 26"]["day0_avg_session_s"] == 10.0
+    assert seg["macOS 27"]["day1_pct"] is None and seg["macOS 27"]["day0_avg_session_s"] is None
+
+
+def test_segments_keep_the_top_8_by_installs():
+    installs = [_install("2026-11-01", "2026-11-01", territory=f"T{i}", n=i + 1) for i in range(10)]
+    s = metrics.retention_summary(installs, [], by="territory")
+    assert [r["segment"] for r in s["segments"]] == [f"T{i}" for i in range(9, 1, -1)]
+    assert metrics.retention_summary(installs, [])["segments"] == []
+
+
+def test_the_printed_report_carries_the_opt_in_caveat():
+    s = metrics.retention_summary([_install("2026-11-01", "2026-11-01")], [_session("2026-11-02", "2026-11-01")],
+                                  by="os")
+    text = "\n".join(metrics.format_retention(s))
+    assert "opted-in" in text and "approximate" in text and "ratios" in text
+    day14 = next(ln for ln in text.splitlines() if "day 14" in ln)
+    assert day14.rstrip().endswith("n/a")                             # no cohort is 15 days old
+    assert "iOS 27" in text
+
+
+def test_report_rows_are_read_from_that_reports_segment_files_only(tmp_path):
+    head = "Date\tEvent\tUnique Devices\n"
+    (tmp_path / metrics.segment_filename(metrics.INSTALLS_REPORT, "2026-11-01", 0, "a")).write_text(
+        head + "2026-11-01\tInstall\t1\n")
+    (tmp_path / metrics.segment_filename(metrics.INSTALLS_REPORT, "2026-11-02", 0, "b")).write_text(
+        "﻿" + head + "2026-11-02\tDelete\t2\n")
+    (tmp_path / metrics.segment_filename(metrics.SESSIONS_REPORT, "2026-11-01", 0, "c")).write_text(
+        "Date\tSessions\n2026-11-01\t9\n")
+    rows = metrics.read_report_rows(tmp_path, metrics.INSTALLS_REPORT)
+    assert [(r["Date"], r["Event"]) for r in rows] == [("2026-11-01", "Install"), ("2026-11-02", "Delete")]
+    assert len(metrics.read_report_rows(tmp_path, metrics.SESSIONS_REPORT)) == 1
+
+
+def test_territory_shares_are_of_all_installs_not_of_the_top_ten_shown():
+    installs = [_install("2026-11-01", "2026-11-01", territory=f"T{i:02d}") for i in range(20)]
+    text = "\n".join(metrics.format_retention(metrics.retention_summary(installs, [])))
+    assert "T00 1 (5%)" in text and "(10%)" not in text
+
+
+# ── first live retention run (2026-11-29): instances overlap ────────────────
+
+def test_overlapping_instances_keep_each_dates_newest_restatement():
+    # Each DAILY instance restates the trailing ~6 days, and later ones revise them upward (live:
+    # 11-14's sessions read 5, 6, then 7 devices). Summing instances counted most rows six times.
+    tagged = [("2026-11-15-a", {"Date": "2026-11-14", "Unique Devices": "5"}),
+              ("2026-11-15-a", {"Date": "2026-11-15", "Unique Devices": "1"}),
+              ("2026-11-16-b", {"Date": "2026-11-14", "Unique Devices": "6"}),
+              ("2026-11-17-c", {"Date": "2026-11-14", "Unique Devices": "4"}),   # several rows for one date,
+              ("2026-11-17-c", {"Date": "2026-11-14", "Unique Devices": "3"}),   # all from the newest instance
+              ("2026-11-17-c", {"Date": "2026-11-16", "Unique Devices": "2"})]
+    rows = metrics.latest_restatement(tagged)
+    assert sorted((r["Date"], r["Unique Devices"]) for r in rows) == [
+        ("2026-11-14", "3"), ("2026-11-14", "4"), ("2026-11-15", "1"), ("2026-11-16", "2")]
+
+
+def test_reading_a_dir_counts_a_date_once_even_when_instances_overlap(tmp_path):
+    head = "Date\tEvent\tUnique Devices\n"
+    name = metrics.INSTALLS_REPORT
+    (tmp_path / metrics.segment_filename(name, "2026-11-15", 0, "aaa")).write_text(head + "2026-11-14\tInstall\t5\n")
+    (tmp_path / metrics.segment_filename(name, "2026-11-16", 0, "bbb")).write_text(
+        head + "2026-11-14\tInstall\t6\n2026-11-15\tInstall\t1\n")
+    (tmp_path / metrics.segment_filename(name, "2026-11-16", 1, "bbb")).write_text(head + "2026-11-14\tDelete\t2\n")
+    rows = metrics.read_report_rows(tmp_path, name)
+    assert sorted((r["Date"], r["Event"], r["Unique Devices"]) for r in rows) == [
+        ("2026-11-14", "Delete", "2"), ("2026-11-14", "Install", "6"), ("2026-11-15", "Install", "1")]
+
+
+# ── pre-push fold (2026-11-29 review) ────────────────────────────────────────
+
+def test_odd_counts_are_zero_not_a_crash():
+    for odd in ("inf", "-inf", "nan", "abc", None, " 3 "):
+        assert metrics.cohorts([{**_install("2026-11-01", "2026-11-01"), "Unique Devices": odd}]) in (
+            {"all": {D(2026, 11, 1): 0}}, {"all": {D(2026, 11, 1): 3}}), odd
+
+
+def test_cohorts_age_against_the_report_that_ends_first():
+    # Sessions lagging a day behind installs must not make yesterday's cohort look a day older.
+    installs = [_install("2026-11-01", "2026-11-01"), _install("2026-11-10", "2026-11-09")]
+    sessions = [_session("2026-11-09", "2026-11-01")]
+    s = metrics.retention_summary(installs, sessions)
+    assert s["newest"] == "2026-11-09"
+    assert {r["k"]: r["cohort"] for r in s["retention"]}[1] == 1     # 11-09's cohort is not yet a day old
+
+
+def test_os_and_version_segments_say_a_device_can_move_between_them():
+    installs = [_install("2026-11-01", "2026-11-01")]
+    for by in ("os", "version"):
+        text = "\n".join(metrics.format_retention(metrics.retention_summary(installs, [], by=by)))
+        assert "updated" in text, by
+    for by in ("device", "territory", "source", None):
+        text = "\n".join(metrics.format_retention(metrics.retention_summary(installs, [], by=by)))
+        assert "updated" not in text, by
+
+
+def test_a_sibling_report_whose_name_extends_this_one_is_not_read(tmp_path):
+    head = "Date\tSessions\n"
+    (tmp_path / metrics.segment_filename(metrics.SESSIONS_REPORT, "2026-11-01", 0, "a")).write_text(head + "2026-11-01\t1\n")
+    (tmp_path / metrics.segment_filename(metrics.SESSIONS_REPORT + " Detailed", "2026-11-01", 0, "b")).write_text(
+        head + "2026-11-01\t9\n")
+    assert [r["Sessions"] for r in metrics.read_report_rows(tmp_path, metrics.SESSIONS_REPORT)] == ["1"]
+
+
+def test_two_instances_on_one_processing_date_are_flagged(tmp_path, capsys):
+    # Which of the two is newer can't be read off an instance id, so say so instead of guessing quietly.
+    head = "Date\tEvent\tUnique Devices\n"
+    for inst in ("aaa", "bbb"):
+        (tmp_path / metrics.segment_filename(metrics.INSTALLS_REPORT, "2026-11-16", 0, inst)).write_text(
+            head + "2026-11-14\tInstall\t1\n")
+    metrics.read_report_rows(tmp_path, metrics.INSTALLS_REPORT)
+    assert "2026-11-16" in capsys.readouterr().err
+    metrics.read_report_rows(tmp_path / "nothing-here", metrics.INSTALLS_REPORT)
+    assert capsys.readouterr().err == ""
