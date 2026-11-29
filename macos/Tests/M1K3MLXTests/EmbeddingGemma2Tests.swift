@@ -16,6 +16,8 @@
 //  module's own `@ModuleInfo` keys cannot be read without MLX, so the list in
 //  `weightKeys(for:)` pins the naming convention and the loader's
 //  `verify: .all` plus the in-app stage are the runtime guard.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0 ships its own EmbeddingGemma 2 in MLXEmbedders
+//  (#684) under the same type name, so this file pins OUR port's configuration by module. Confidence 0.9.
 
 import Foundation
 import M1K3Knowledge
@@ -23,6 +25,9 @@ import M1K3Knowledge
 import MLXEmbedders
 import MLXLMCommon
 import Testing
+
+/// Our port, not MLXEmbedders' (3.33.0 added one with the same name; the floors were measured on ours).
+private typealias EmbeddingGemma2Configuration = M1K3MLX.EmbeddingGemma2Configuration
 
 struct EmbeddingGemma2Tests {
     private func fixture(_ name: String) throws -> Data {

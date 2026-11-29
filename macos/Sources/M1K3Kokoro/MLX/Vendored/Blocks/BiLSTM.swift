@@ -4,7 +4,9 @@
 //
 //  Vendored from Blaizzy/mlx-audio-swift (MIT), commit
 //  542fffacb3be8de47024b3b54888f71d72d46d30, 2026-07-18. Unmodified from
-//  upstream. See README.md in this directory for the vendoring rationale.
+//  upstream except one rename: mlx-swift 0.33 deprecated `MLX.addmm` for `addMM`
+//  (same op), changed here 2026-11-28 with the 0.33.0 pin. See README.md in this
+//  directory for the vendoring rationale.
 //
 
 import Foundation
@@ -42,7 +44,7 @@ public class BiLSTM: Module {
     }
 
     private func forwardDirection(_ x: MLXArray) -> MLXArray {
-        let xProj = MLX.addmm(bias_ih_forward + bias_hh_forward, x, Wx_forward.transposed())
+        let xProj = MLX.addMM(bias_ih_forward + bias_hh_forward, x, Wx_forward.transposed())
 
         let seqLen = x.shape[x.ndim - 2]
         let batchSize = x.ndim == 3 ? x.shape[0] : 1
@@ -70,7 +72,7 @@ public class BiLSTM: Module {
     }
 
     private func backwardDirection(_ x: MLXArray) -> MLXArray {
-        let xProj = MLX.addmm(bias_ih_backward + bias_hh_backward, x, Wx_backward.transposed())
+        let xProj = MLX.addMM(bias_ih_backward + bias_hh_backward, x, Wx_backward.transposed())
 
         let seqLen = x.shape[x.ndim - 2]
         let batchSize = x.ndim == 3 ? x.shape[0] : 1

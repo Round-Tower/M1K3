@@ -1,0 +1,27 @@
+2026-11-29 02:51:58.175 M1K3[46888:25336047] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /Users/kevinmurphy/Library/Containers/app.m1k3/Data/tmp/app.m1k3.savedState
+=== M1K3 SELF-TEST (inside .app bundle) ===
+✓ store+ingest: 1 chunk, 1 embedding(s)
+• AFM available: true
+✓ AFM RAG answer: The hydraulic seal on the conveyor failed under load [Plant Notes §3.2 Seals].
+  grounded in 1 source(s)
+• loading the MLX embedder (EmbeddingGemma 2; downloads on first use)…
+✓ MLX embed (mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.33/prompt-v1): dim=512 ‖v‖=1.000
+embedwarm: cold=3953ms warm=24ms delta=3929ms (delta = first-turn TTFT tax without the launch warm)
+• loading MLX generation model mlx-community/LFM2.5-1.2B-Instruct-4bit…
+✓ MLX generate: A hydraulic seal keeps fluids contained in a system by preventing leaks.
+persona-prefix invariant:
+  plain: invariant=FAIL prefix=1520tok diverge@1520 want=[<|im_start|>user
+What's the weather in] got=[<|startoftext|><|im_start|>user
+What's the weather]
+  agent: invariant=FAIL prefix=1643tok diverge@1643 want=[<|im_start|>user
+What's the weather in] got=[<|startoftext|><|im_start|>user
+What's the weather]
+✓ kokoro guarded read: an MLX error on a dispatch queue throws instead of trapping
+seed equivalence (window none):
+  [0] PASS seed=1520 suffix=9 wrapped=false checkpoints=0 seed: maxΔ=0.320 greedy=24/24 · control: maxΔ=0.203 greedy=24/24 top1=true «Hello! I'm here to help with your questions and ke»
+  [1] PASS seed=1520 suffix=16 wrapped=false checkpoints=0 seed: maxΔ=0.250 greedy=24/24 · control: maxΔ=0.188 greedy=24/24 top1=true «I don't have real-time weather data, but you can c»
+  [2] PASS seed=1520 suffix=1628 wrapped=false checkpoints=0 seed: maxΔ=0.261 greedy=24/24 · control: maxΔ=0.266 greedy=24/24 top1=true «Let’s break it down, friend. You’re asking about t»
+  [tool 0] PASS seed=1634 suffix=36 wrapped=false checkpoints=1 seed: maxΔ=0.312 greedy=24/24 · control: maxΔ=0.203 greedy=24/24 top1=true «<|tool_call_start|>[datetime()]<|tool_call_end|>I’»
+  [tool 1] PASS seed=1634 suffix=1659 wrapped=false checkpoints=1 seed: maxΔ=0.281 greedy=24/24 · control: maxΔ=0.285 greedy=24/24 top1=true «<|tool_call_start|>[web_search(query="coast road f»
+  → 5/5 PASS
+=== END SELF-TEST ===

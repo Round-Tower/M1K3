@@ -1,0 +1,23 @@
+2026-11-29 02:51:07.257 M1K3[46405:25333643] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /Users/kevinmurphy/Library/Containers/app.m1k3/Data/tmp/app.m1k3.savedState
+=== M1K3 SELF-TEST (inside .app bundle) ===
+✓ store+ingest: 1 chunk, 1 embedding(s)
+• AFM available: true
+✓ AFM RAG answer: **The hydraulic seal on the conveyor failed under load [Plant Notes §3.2 Seals].**
+  grounded in 1 source(s)
+• loading the MLX embedder (EmbeddingGemma 2; downloads on first use)…
+✓ MLX embed (mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.32/prompt-v1): dim=512 ‖v‖=1.000
+embedwarm: cold=3900ms warm=22ms delta=3878ms (delta = first-turn TTFT tax without the launch warm)
+• loading MLX generation model mlx-community/Qwen3.5-4B-MLX-4bit…
+✓ MLX generate: <think>Thinking about the user's request: they're asking for a definition of a "hydraulic seal" in one short sentence. This seems like a straightforward technical question that I c
+persona-prefix invariant:
+  plain: invariant=PASS prefix=1871tok delta=18 full=1889
+  agent: invariant=PASS prefix=2187tok delta=18 full=2205
+✓ kokoro guarded read: an MLX error on a dispatch queue throws instead of trapping
+seed equivalence (window none):
+  [0] ERROR missingState(model: "Qwen35", key: "qwen35.ropeDeltas")
+  [1] ERROR missingState(model: "Qwen35", key: "qwen35.ropeDeltas")
+  [2] ERROR missingState(model: "Qwen35", key: "qwen35.ropeDeltas")
+  [tool 0] ERROR missingState(model: "Qwen35", key: "qwen35.ropeDeltas")
+  [tool 1] ERROR missingState(model: "Qwen35", key: "qwen35.ropeDeltas")
+  → 0/5 PASS
+=== END SELF-TEST ===

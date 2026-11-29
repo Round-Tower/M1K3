@@ -82,12 +82,13 @@ protocols in their own targets. `M1K3App/` is a thin shell; `AppEnvironment` (+ 
   live inside the container under `Library/Application Support/models/<org>/<repo>/`,
   never Caches (macOS purged the brains twice, #92). `DEVELOPMENT_TEAM` is pinned in
   `project.yml` — a stable signing identity keeps Keychain/TCC grants.
-- **`Package.swift` pins mlx-swift-lm to the 3.32.x tag line and mlx-swift to 0.32.x, together**
-  (2026-10-07: 3.32.3 = the old `ee673d6a` revision pin + 6 commits, carrying #516; its manifest
-  requires mlx-swift ≥ 0.32.3 — 0.32.0–0.32.2 crash at launch below macOS/iOS 26.4). A mlx-swift
+- **`Package.swift` pins mlx-swift-lm to the 3.33.x tag line and mlx-swift to 0.33.x, together**
+  (2026-11-28: 3.33.0 for LFM3; its manifest requires mlx-swift 0.33.x). A mlx-swift
   MINOR move bumps `MLXEmbeddingService.kernelTag` (a guard test enforces it) and so re-indexes
-  every store once. Kokoro links raw MLX, so an MLX bump owes a voice launch check. In 3.32.x
-  `UserInput.Image` is a struct with a `source` enum, and `newCache(parameters:)` throws.
+  every store once. Kokoro links raw MLX, so an MLX bump owes a voice launch check. In 3.32.x+
+  `UserInput.Image` is a struct with a `source` enum, and `newCache(parameters:)` throws. Since 3.33
+  a `<think>` family's reasoning would stream as `Generation.reasoning`, which our loops drop:
+  `RawGenerationStream` clears `reasoningConfig` on every loaded container, so thinking stays in `.chunk`.
   `tools/ci/dep_freshness.py` says what's behind, **who caps it** and which missed
   release notes matter (a weekly "📦 Dependency freshness" issue runs it). Dep bumps are probe-first
   (`swift package resolve`) and **every bump owes a gemma-4 native tool-call
@@ -134,3 +135,4 @@ master push (the compute hours ran out on per-merge archives); `tools/asc/releas
 in-session before they were written down. -->
 
 Review: Kev + claude-fable-5.1, 2026-11-07 — the two pointers to the root CLAUDE.md's landing rules now name `tools/ci/LANDING.md`, where they moved.
+Review: Kev + claude-opus-5-5, 2026-11-28 — the MLX pin bullet: 3.33.x / 0.33.x (LFM3), and the RawGenerationStream seam that keeps thinking in `.chunk` on 3.33. Confidence 0.8.

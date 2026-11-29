@@ -1,0 +1,29 @@
+2026-11-29 02:46:52.035 M1K3[45038:25322994] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /Users/kevinmurphy/Library/Containers/app.m1k3/Data/tmp/app.m1k3.savedState
+=== M1K3 SELF-TEST (inside .app bundle) ===
+✓ store+ingest: 1 chunk, 1 embedding(s)
+• AFM available: true
+✓ AFM RAG answer: **The hydraulic seal** on the conveyor failed under load [Plant Notes §3.2 Seals].
+  grounded in 1 source(s)
+• loading the MLX embedder (EmbeddingGemma 2; downloads on first use)…
+✓ MLX embed (mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.32/prompt-v1): dim=512 ‖v‖=1.000
+embedwarm: cold=3799ms warm=21ms delta=3777ms (delta = first-turn TTFT tax without the launch warm)
+• loading MLX generation model mlx-community/gemma-4-12B-it-4bit…
+✓ MLX generate: It's a component designed to contain fluids or gases within a hydraulic system by preventing leaks between moving parts.
+
+FOLLOWUPS: ["Tell me more about how they work."]
+persona-prefix invariant:
+  plain: invariant=FAIL prefix=1888tok diverge@1888 want=[<|turn>user
+What's the weather] got=[<bos><|turn>user
+What's the]
+  agent: invariant=FAIL prefix=1975tok diverge@1975 want=[<|turn>user
+What's the weather] got=[<bos><|turn>user
+What's the]
+✓ kokoro guarded read: an MLX error on a dispatch queue throws instead of trapping
+seed equivalence (window 1024):
+  [0] PASS seed=1888 suffix=13 wrapped=true checkpoints=0 seed: maxΔ=0.898 greedy=24/24 · control: maxΔ=1.103 greedy=24/24 top1=true «Hello there. It's about 11:00 PM for you, so I'm g»
+  [1] PASS seed=1888 suffix=21 wrapped=true checkpoints=0 seed: maxΔ=2.085 greedy=24/24 · control: maxΔ=2.456 greedy=7/24 top1=true «<|channel>thought <channel|><|tool_call>call:web_s»
+  [2] PASS seed=1888 suffix=1542 wrapped=true checkpoints=0 seed: maxΔ=2.510 greedy=20/24 · control: maxΔ=1.726 greedy=24/24 top1=true «The drive from Cork to Kinsale is one of the most »
+  [tool 0] PASS seed=1967 suffix=41 wrapped=true checkpoints=0 seed: maxΔ=3.812 greedy=24/24 · control: maxΔ=1.832 greedy=24/24 top1=true «<|channel>thought <channel|><|tool_call>call:web_s» (turn 2 splits from turn 1 at 1984/1987: «model⏎<|channel>thought⏎<channel|>» vs «model⏎Let me check that for you»)
+  [tool 1] FAIL seed=1967 suffix=1573 wrapped=true checkpoints=0 seed: maxΔ=1.892 greedy=0/24 · control: maxΔ=3.952 greedy=0/24 top1=false «The drive from Cork to Kinsale takes you along a s» (turn 2 splits from turn 1 at 3505/3508: «model⏎<|channel>thought⏎<channel|>» vs «model⏎That's a long road»)
+  → 4/5 PASS
+=== END SELF-TEST ===
