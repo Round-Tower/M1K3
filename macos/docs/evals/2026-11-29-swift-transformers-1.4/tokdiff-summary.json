@@ -1,0 +1,129 @@
+{
+ "corpus_lines": 1470,
+ "tokenizers": {
+  "LiquidAI_LFM3-1.7B-MLX-4bit": {
+   "encode_differs": 26,
+   "decode_differs": 16,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "decode_examples": [
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius: ",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:"
+    },
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: ",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: n",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: "
+    },
+    {
+     "input": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.3.4": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.4.0": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, "
+    },
+    {
+     "input": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { ",
+     "1.3.4": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css.button {  ",
+     "1.4.0": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { "
+    }
+   ],
+   "encode_examples": [
+    {
+     "input": "Seven people meet and each shakes hands once with every other person. How many handshakes happen? ",
+     "tokens_1.3.4": 23,
+     "tokens_1.4.0": 21
+    },
+    {
+     "input": "List exactly three fruits, comma-separated, on one line, nothing else.",
+     "tokens_1.3.4": 17,
+     "tokens_1.4.0": 15
+    },
+    {
+     "input": "```swift func sumArray(_ numbers: [Int]) -> Int {     return numbers.reduce(0, +) } ```",
+     "tokens_1.3.4": 28,
+     "tokens_1.4.0": 26
+    },
+    {
+     "input": "```python def is_palindrome(word: str) -> bool:     \"\"\"     Checks if a word is a palindrome by comparing it to its reve",
+     "tokens_1.3.4": 55,
+     "tokens_1.4.0": 53
+    }
+   ]
+  },
+  "mlx-community_LFM2.5-1.2B-Instruct-4bit": {
+   "encode_differs": 0,
+   "decode_differs": 0,
+   "roundtrip_misses_1.3.4": 0,
+   "roundtrip_misses_1.4.0": 0,
+   "decode_examples": [],
+   "encode_examples": []
+  },
+  "mlx-community_Qwen3.5-4B-MLX-4bit": {
+   "encode_differs": 0,
+   "decode_differs": 0,
+   "roundtrip_misses_1.3.4": 0,
+   "roundtrip_misses_1.4.0": 0,
+   "decode_examples": [],
+   "encode_examples": []
+  },
+  "mlx-community_embeddinggemma-2-8bit": {
+   "encode_differs": 0,
+   "decode_differs": 16,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "decode_examples": [
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius: ",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:"
+    },
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: ",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: n",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: "
+    },
+    {
+     "input": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.3.4": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.4.0": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, "
+    },
+    {
+     "input": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { ",
+     "1.3.4": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css.button {  ",
+     "1.4.0": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { "
+    }
+   ],
+   "encode_examples": []
+  },
+  "mlx-community_gemma-4-12B-it-4bit": {
+   "encode_differs": 0,
+   "decode_differs": 16,
+   "roundtrip_misses_1.3.4": 16,
+   "roundtrip_misses_1.4.0": 0,
+   "decode_examples": [
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius: ",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border: none;   border-radius:"
+    },
+    {
+     "input": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: ",
+     "1.3.4": "```css.btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: n",
+     "1.4.0": "```css .btn-blue {   background-color: #007bff;   color: #ffffff;   padding: 10px 20px;   border-radius: 8px;   border: "
+    },
+    {
+     "input": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.3.4": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, ",
+     "1.4.0": "When counting through numbers 1 to 100, the digit '7' appears exactly **20** times. You'll find it in single digits (7, "
+    },
+    {
+     "input": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { ",
+     "1.3.4": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css.button {  ",
+     "1.4.0": "Alright, let's build that. Here’s the CSS for a rounded blue button with white text and some padding:  ```css .button { "
+    }
+   ],
+   "encode_examples": []
+  }
+ }
+}

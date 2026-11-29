@@ -1,0 +1,27 @@
+import Foundation
+import Tokenizers
+
+// tokdiff <models-dir> <corpus.json> <out.json>: encode + decode every corpus line with every tokenizer.
+let args = CommandLine.arguments
+let models = URL(fileURLWithPath: args[1])
+let corpus = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
+var out: [String: [[String: AnyCodable]]] = [:]
+struct AnyCodable: Codable { let ids: [Int]?; let text: String?; let error: String? }
+var result: [String: Any] = [:]
+for dir in try FileManager.default.contentsOfDirectory(at: models, includingPropertiesForKeys: nil).sorted(by: { $0.path < $1.path }) {
+    let name = dir.lastPathComponent
+    do {
+        let tok = try await AutoTokenizer.from(modelFolder: dir)
+        var rows: [[String: Any]] = []
+        for line in corpus {
+            let ids = tok.encode(text: line, addSpecialTokens: false)
+            rows.append(["ids": ids, "decoded": tok.decode(tokens: ids)])
+        }
+        result[name] = rows
+    } catch {
+        result[name] = ["error": String(describing: error)]
+    }
+}
+let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+try data.write(to: URL(fileURLWithPath: args[3]))
+print("wrote \(result.count) tokenizers × \(corpus.count) lines")
