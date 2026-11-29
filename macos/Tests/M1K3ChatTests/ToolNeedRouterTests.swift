@@ -228,6 +228,10 @@ struct ToolNeedRouterFixtureTests {
         "Translate that screenshot for me.",
         "Explain that article in my documents.",
         "I asked you to set an alarm for seven.",
+        // Pre-push review, 2026-11-29: a find or a check reads something; an "is any of them open" wants hours.
+        "Find that recipe.",
+        "Check your plan against my diary.",
+        "Is any of them open?",
     ])
     func doesNotPointBack(question: String) {
         #expect(!ToolNeedRouter.pointsBackInChat(question))

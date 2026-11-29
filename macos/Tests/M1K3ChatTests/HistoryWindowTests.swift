@@ -218,6 +218,16 @@ struct HistoryWindowTests {
         #expect(order == order.sorted())
     }
 
+    @Test("an opener too long for the allowance leaves no trace, and the replay still renders")
+    func openerTooLongForTheTrace() {
+        let long = [ChatTurn(role: .user, text: String(repeating: "o", count: 200)), ChatTurn(role: .assistant, text: "ok")]
+            + chat.suffix(4)
+        let text = HistoryWindow.render(long, budget: budget(earlier: 100)) ?? ""
+        #expect(text.hasPrefix(HistoryWindow.header))
+        #expect(!text.contains(HistoryWindow.earlierElision))
+        #expect(text.contains("USER: Question 5?"))
+    }
+
     /// Kev's iPhone soak, 2026-11-29: "What did I ask you first in this chat?" came ten turns in, after the
     /// 16-turn window had dropped the opener, and LFM3 named the first question it could see. The trace now
     /// keeps the chat's first user message, labelled as the first, whatever else it has room for.

@@ -321,10 +321,15 @@ public enum ToolDispatch {
 
     /// Does the turn name a time or a date (or is it in a script the cue list can't read)?
     static func namesClock(_ question: String) -> Bool {
-        let folded = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        var folded = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespaces)
         let latin = folded.unicodeScalars.allSatisfy { !$0.properties.isAlphabetic || $0.value < 0x0250 }
         guard latin else { return true }
-        if folded.range(of: #"\d:\d\d"#, options: .regularExpression) != nil { return true }
+        // A leading "Now, …" moves the chat on ("Now explain it to a biology student"), as in `pointsBackInChat`.
+        if folded.hasPrefix("now ") || folded.hasPrefix("now,") { folded = String(folded.dropFirst(4)) }
+        // 9:40, 7pm / 7 am, a year (2027), an ordinal date (the 14th).
+        let shapes = [#"\d:\d\d"#, #"\d\s?(am|pm)\b"#, #"\b(19|20)\d\d\b"#, #"\b\d{1,2}(st|nd|rd|th)\b"#]
+        if shapes.contains(where: { folded.range(of: $0, options: .regularExpression) != nil }) { return true }
         return ToolGroupRouter.mentions(folded, any: clockCues)
     }
 
@@ -334,9 +339,10 @@ public enum ToolDispatch {
         "time", "times", "date", "dates", "day", "days", "today", "tonight", "tomorrow", "yesterday", "clock",
         "hour", "hours", "minute", "minutes", "midnight", "noon", "morning", "afternoon", "evening", "night",
         "week", "weekend", "month", "year", "season", "when", "late", "early", "now", "until", "till", "long",
-        "ago", "am", "pm", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "ago", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
         "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-        "november", "december", "christmas", "easter", "birthday", "deadline", "countdown",
+        "november", "december", "christmas", "easter", "birthday", "deadline", "countdown", "clocks", "holiday",
+        "holidays", "lunchtime", "bedtime", "sunrise", "sunset", "daylight", "leap", "calendar",
         // es
         "hora", "horas", "fecha", "dia", "dias", "hoy", "manana", "ayer", "semana", "mes", "ano", "minutos",
         "medianoche", "cuando", "tiempo", "ahora", "tarde", "noche", "falta", "faltan",
@@ -347,7 +353,7 @@ public enum ToolDispatch {
         "uhr", "zeit", "datum", "tag", "tage", "heute", "morgen", "gestern", "woche", "monat", "jahr", "minuten",
         "stunde", "stunden", "mitternacht", "wann", "jetzt", "spat", "abend", "wochenende",
         // pt
-        "data", "hoje", "amanha", "ontem", "noite", "quando", "agora", "tempo", "meia",
+        "hoje", "amanha", "ontem", "noite", "quando", "agora", "tempo", "meia",
         // vi (folded: giờ → gio, ngày → ngay, hôm nay → hom nay, bây giờ → bay gio, tháng → thang)
         "gio", "ngay", "hom nay", "thang", "nam", "tuan", "phut",
     ]

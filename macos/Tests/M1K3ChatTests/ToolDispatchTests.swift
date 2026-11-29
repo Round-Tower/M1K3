@@ -631,6 +631,8 @@ struct ToolDispatchClockTests {
         "Hi, how are you?",
         "¿Puedes resumir esa historia en dos frases?",
         "Traduis la première phrase en français.",
+        // A leading "now" moves the chat on; "am" and "data" alone are not the clock.
+        "Now explain it to a biology student.", "I am not sure which of those I like.", "Is that data right?",
     ])
     func clockWithoutCueIsDropped(question: String) {
         let pick = ToolPick(tool: "datetime", query: "")
@@ -643,6 +645,9 @@ struct ToolDispatchClockTests {
         "what day is it", "Is it a leap year?", "Am I running late?", "What's the time in Tokyo?",
         "¿Qué hora es?", "¿Qué día es hoy?", "Quelle heure est-il ?", "On est quel jour ?", "Wie spät ist es?",
         "Welches Datum haben wir?", "Que horas são?", "Que dia é hoje?", "Mấy giờ rồi?",
+        // Pre-push review, 2026-11-29: real clock asks the first list missed.
+        "Do the clocks go back?", "Is it lunchtime?", "Is it 2027 yet?", "Is it a bank holiday?", "When is sunset?",
+        "What's on the 14th?", "Wake me at 7am?", "Now what time is it?",
         // A script the list can't read keeps the pick: a miss there costs today's route, nothing more.
         "现在几点？", "अभी कितने बजे हैं?",
     ])

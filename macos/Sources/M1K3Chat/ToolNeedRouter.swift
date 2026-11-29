@@ -277,6 +277,8 @@ public enum ToolNeedRouter {
     static let actionCues = [
         "remind", "set", "timer", "alarm", "schedule", "book", "send", "text", "message", "call", "play",
         "open", "launch", "run", "save", "add", "create", "write", "copy",
+        // 2026-11-29 review: a find or a check reads something ("Find that recipe", "Check your plan against my diary").
+        "find", "check", "look", "show",
         "link", "url", "site", "website", "page", "browser",
     ]
 
