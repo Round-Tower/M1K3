@@ -28,3 +28,33 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# One canonical host. m1k3.ai and m1k3.bot are domain aliases on this site and,
+# without these rules, serve the whole site with a 200. Google then indexes the
+# .ai copies (7 pages there against 3 on .app, Search Console 2026-11-29) and splits
+# the ranking signals. The canonical tags alone weren't enough. force = true
+# because the files exist on every host. www.m1k3.app already 301s via Netlify's
+# primary-domain handling.
+[[redirects]]
+  from = "https://m1k3.ai/*"
+  to = "https://m1k3.app/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.m1k3.ai/*"
+  to = "https://m1k3.app/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://m1k3.bot/*"
+  to = "https://m1k3.app/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://www.m1k3.bot/*"
+  to = "https://m1k3.app/:splat"
+  status = 301
+  force = true
