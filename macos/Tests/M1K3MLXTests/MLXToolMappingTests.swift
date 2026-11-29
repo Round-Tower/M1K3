@@ -26,6 +26,11 @@
 //  dialect), from the MoE Big audition.
 //  Review: Kev + claude-opus-5.5, 2026-11-17 — `phoneWarmKeyIsThePlainTurnKey`: the phone's prefix warm and the plain
 //  turn derive one key (review fold; a drift would make every warm a wasted build).
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — LFM3: dialect, family resolution, the template-exact `<tools>` block,
+//  and the pocket-wiring A/B switch (claims: skip). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (#913) — the arm's tests give way to one pin of the measured standard
+//  wiring; lfm3CallReplay covers nested objects; the replay-site scan says why its count is a trip-wire.
+//  Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -554,7 +559,7 @@ struct LFM2ToolBlockTests {
     @Test("lfm2: the block lands on the system turn and the template gets no tools")
     func lfm2Rewrite() {
         let chat = [Chat.Message(role: .system, content: "PERSONA"), Chat.Message(role: .user, content: "hi")]
-        let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: .lfm2)
+        let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: .lfm2, liquid: .lfm2)
         #expect(out.specs == nil)
         #expect(out.chat[0].content == "PERSONA" + MLXToolMapping.lfm2ToolsBlock([clock]))
         #expect(out.chat[1].content == "hi")
@@ -564,7 +569,7 @@ struct LFM2ToolBlockTests {
     func othersUntouched() {
         let chat = [Chat.Message(role: .system, content: "PERSONA")]
         for format in [ToolCallFormat.json, .xmlFunction, .gemma] {
-            let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: format)
+            let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: format, liquid: nil)
             #expect(out.specs?.count == 1)
             #expect(out.chat[0].content == "PERSONA")
         }
@@ -573,7 +578,7 @@ struct LFM2ToolBlockTests {
     @Test("lfm2 with no system message gets one carrying only the block")
     func lfm2NoSystemMessage() {
         let chat = [Chat.Message(role: .user, content: "hi")]
-        let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: .lfm2)
+        let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: .lfm2, liquid: .lfm2)
         #expect(out.specs == nil)
         #expect(out.chat.count == 2)
         #expect(out.chat[0].role == .system)
@@ -584,7 +589,7 @@ struct LFM2ToolBlockTests {
     @Test("lfm2 with no tools changes nothing")
     func lfm2NoTools() {
         let chat = [Chat.Message(role: .system, content: "PERSONA")]
-        let out = MLXToolMapping.templateInputs(chat: chat, specs: nil, format: .lfm2)
+        let out = MLXToolMapping.templateInputs(chat: chat, specs: nil, format: .lfm2, liquid: .lfm2)
         #expect(out.specs == nil)
         #expect(out.chat[0].content == "PERSONA")
     }
@@ -599,5 +604,162 @@ struct LFM2ToolBlockTests {
             #expect(MLXBrainProvider.personaVariant(forDialect: dialect) == .standard)
         }
         #expect(MLXBrainProvider.personaVariant(forDialect: nil) == .standard)
+    }
+
+    // MARK: LFM3 (2026-11-28, the Pocket audition on mlx-swift-lm 3.33.0)
+
+    @Test("lfm3 resolves to the XML function dialect, by model_type and by name (upstream's own choice)")
+    func lfm3IsXMLFunction() {
+        #expect(MLXBrainProvider.toolCallFormat(forModelType: "lfm3") == .xmlFunction)
+        #expect(MLXBrainProvider.resolveToolCallFormat(for: .init(id: "LiquidAI/LFM3-1.7B-MLX-4bit")) == .xmlFunction)
+        #expect(MLXBrainProvider.resolveToolCallFormat(
+            for: .init(id: "hermitdave/LFM3-1.7B-MLX-DWQ-4bit"), modelType: "lfm3"
+        ) == .xmlFunction)
+        // LFM2.5 is untouched.
+        #expect(MLXBrainProvider.toolCallFormat(forModelType: "lfm2") == .lfm2)
+    }
+
+    @Test("the Liquid family comes from model_type when known, else the name")
+    func liquidFamily() {
+        #expect(MLXToolMapping.liquidFamily(modelType: "lfm3", name: "x/anything") == .lfm3)
+        #expect(MLXToolMapping.liquidFamily(modelType: "lfm2", name: "x/anything") == .lfm2)
+        #expect(MLXToolMapping.liquidFamily(modelType: nil, name: "LiquidAI/LFM3-1.7B-MLX-4bit") == .lfm3)
+        #expect(MLXToolMapping.liquidFamily(modelType: nil, name: "mlx-community/LFM2.5-1.2B-Instruct-4bit") == .lfm2)
+        // A known non-Liquid type wins over a misleading name; LFM3-VL is a different template.
+        #expect(MLXToolMapping.liquidFamily(modelType: "qwen3_5", name: "someone/lfm3-merge") == nil)
+        #expect(MLXToolMapping.liquidFamily(modelType: "lfm3_vl", name: "LiquidAI/LFM3-VL-2B") == nil)
+        #expect(MLXToolMapping.liquidFamily(modelType: nil, name: "mlx-community/Qwen3.5-4B-MLX-4bit") == nil)
+    }
+
+    @Test("lfm3 tool lines are the template's tool_to_json: the function object, keys in trained order")
+    func lfm3ToolsBlockShape() {
+        // LFM3's template walks `fn.items()` through `tojson`; swift-jinja sorts dictionary keys
+        // (the LFM2.5 silence, #232), so we render the block the way Python would.
+        #expect(MLXToolMapping.lfm3ToolsBlock([clock, search]) == """
+        <tools>
+        {"name": "datetime", "description": "Current date and time.", "parameters": {"type": "object", "properties": {}, \
+        "required": []}}
+        {"name": "search_knowledge", "description": "Search the user's notes.", "parameters": {"type": "object", \
+        "properties": {"query": {"type": "string", "description": "what to look up"}}, "required": ["query"]}}
+        </tools>
+        """)
+        // The lfm2 wrapper is the same function object inside {"type": "function", "function": …}.
+        #expect(MLXToolMapping.canonicalToolJSON(search)
+            == "{\"type\": \"function\", \"function\": \(MLXToolMapping.canonicalFunctionJSON(search))}")
+    }
+
+    @Test("lfm3: the block joins the trimmed system turn after a blank line, and the template gets no tools")
+    func lfm3Rewrite() {
+        let chat = [Chat.Message(role: .system, content: "PERSONA\n"), Chat.Message(role: .user, content: "hi")]
+        let out = MLXToolMapping.templateInputs(chat: chat, specs: [clock], format: .xmlFunction, liquid: .lfm3)
+        #expect(out.specs == nil)
+        #expect(out.chat[0].content == "PERSONA\n\n" + MLXToolMapping.lfm3ToolsBlock([clock]))
+        #expect(out.chat[1].content == "hi")
+    }
+
+    @Test("lfm3 with no system message gets one carrying only the block; no tools changes nothing")
+    func lfm3EdgeCases() {
+        let userOnly = [Chat.Message(role: .user, content: "hi")]
+        let inserted = MLXToolMapping.templateInputs(chat: userOnly, specs: [clock], format: .xmlFunction, liquid: .lfm3)
+        #expect(inserted.specs == nil)
+        #expect(inserted.chat.count == 2)
+        #expect(inserted.chat[0].role == .system)
+        #expect(inserted.chat[0].content == MLXToolMapping.lfm3ToolsBlock([clock]))
+
+        let persona = [Chat.Message(role: .system, content: "PERSONA")]
+        let none = MLXToolMapping.templateInputs(chat: persona, specs: nil, format: .xmlFunction, liquid: .lfm3)
+        #expect(none.specs == nil)
+        #expect(none.chat[0].content == "PERSONA")
+        // granite / nanbeige share the dialect but not the family: their template renders.
+        let granite = MLXToolMapping.templateInputs(chat: persona, specs: [clock], format: .xmlFunction, liquid: nil)
+        #expect(granite.specs?.count == 1)
+        #expect(granite.chat[0].content == "PERSONA")
+    }
+
+    @Test("lfm3 takes the standard persona; only lfm2 gets the pocket one (measured 2026-11-29)")
+    func lfm3TakesStandardWiring() {
+        // The pocket shape cost LFM3 190 → 174 of 225 (docs/evals/2026-11-29-lfm3-pocket); LFM2.5 keeps it.
+        #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction) == .standard)
+        #expect(MLXBrainProvider.personaVariant(forDialect: .lfm2) == .pocket)
+    }
+
+    @Test("lfm3 replays a past call byte-for-byte as its template's render_tool_calls writes it")
+    func lfm3CallReplay() {
+        // chat_template.jinja: "<tool_call>\n<function=" + name + ">\n", then per argument
+        // "<parameter=" + k + ">\n" + render_value(v) + "\n</parameter>\n", then "</function>\n</tool_call>".
+        // XMLFunctionParser only fires inside <tool_call>: an unwrapped replay teaches a shape nothing parses.
+        let call = ParsedToolCall(name: "web_search", arguments: ["query": .string("tides Dublin"), "limit": .int(3)])
+        #expect(MLXToolMapping.lfm3CallText(call) == """
+        <tool_call>
+        <function=web_search>
+        <parameter=limit>
+        3
+        </parameter>
+        <parameter=query>
+        tides Dublin
+        </parameter>
+        </function>
+        </tool_call>
+        """)
+        // render_value: booleans lower-case, null as null, collections as JSON.
+        let odd = ParsedToolCall(name: "x", arguments: [
+            "a": .bool(true), "b": .null, "c": .array([.string("p"), .int(1)]),
+        ])
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=a>\ntrue\n</parameter>"))
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=b>\nnull\n</parameter>"))
+        #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=c>\n[\"p\", 1]\n</parameter>"))
+        // Nested collections recurse as JSON: keys sorted (a parsed call keeps no order), strings quoted inside.
+        let nested = ParsedToolCall(name: "x", arguments: [
+            "d": .object(["z": .int(1), "a": .array([.bool(false), .null, .object(["k": .string("v")])])]),
+        ])
+        #expect(MLXToolMapping.lfm3CallText(nested)
+            .contains("<parameter=d>\n{\"a\": [false, null, {\"k\": \"v\"}], \"z\": 1}\n</parameter>"))
+    }
+
+    @Test("an lfm3 assistant step: its text, then the calls joined by a blank line, as the template does")
+    func lfm3AssistantMessage() {
+        let first = ParsedToolCall(name: "datetime", arguments: [:])
+        let second = ParsedToolCall(name: "search_knowledge", arguments: ["query": .string("seals")])
+        let message = MLXToolMapping.chatMessage(
+            from: .assistant(text: "Checking.", toolCalls: [first, second]), format: .xmlFunction, liquid: .lfm3
+        )
+        #expect(message.content == "Checking." + MLXToolMapping.lfm3CallText(first) + "\n\n"
+            + MLXToolMapping.lfm3CallText(second))
+        // Every other family keeps its replay.
+        let qwen = MLXToolMapping.chatMessage(from: .assistant(text: nil, toolCalls: [first]), format: .qwen35, liquid: nil)
+        #expect(qwen.content == MLXToolMapping.xmlFunctionCallText(first))
+    }
+
+    @Test("every production replay passes the Liquid family (a missed site would replay LFM3 unwrapped)")
+    func everyReplaySitePassesTheFamily() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/M1K3MLX/MLXToolCalling.swift")
+        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+        // Each call, from its opening line through the next three (the call spans at most four).
+        let sites = lines.indices
+            .filter { lines[$0].contains("MLXToolMapping.chatMessage(")
+                && !lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("//")
+            }
+            .map { lines[$0 ..< min($0 + 4, lines.count)].joined(separator: " ") }
+        #expect(
+            sites.count == 3,
+            "a trip-wire: a new chatMessage replay site must pass `liquid:` too; then raise this count (\(sites.count))"
+        )
+        #expect(sites.allSatisfy { $0.contains("liquid:") }, "\(sites)")
+    }
+
+    @Test("lfm3's tool line prints an empty required list, as Python would print our spec; lfm2's stays omitted")
+    func lfm3EmptyRequired() {
+        #expect(MLXToolMapping.lfm3ToolsBlock([clock]).contains("\"properties\": {}, \"required\": []}}"))
+        #expect(!MLXToolMapping.lfm2ToolsBlock([clock]).contains("required"))
+    }
+
+    @Test("the family fills in after load when init could not tell (a renamed repo not yet on disk)")
+    func lateLiquidFamily() {
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: nil, modelTypeOnDisk: "lfm3", name: "someone/pocket-x") == .lfm3)
+        // Never moves a decided answer; an unknown type stays unknown.
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: .lfm2, modelTypeOnDisk: "lfm3", name: "x") == nil)
+        #expect(MLXBrainProvider.lateLiquidFamily(initial: nil, modelTypeOnDisk: "qwen3_5", name: "x") == nil)
     }
 }

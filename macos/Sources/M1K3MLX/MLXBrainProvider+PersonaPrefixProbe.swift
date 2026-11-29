@@ -26,6 +26,7 @@
 //  Review: Kev + claude-fable-5.1, 2026-09-06, Confidence 0.85 — PR #232: the ground-truth
 //  render goes through `MLXToolMapping.seedInputs` like `systemBlockIDs`, so the invariant
 //  holds for lfm2 (tools inside the system text) instead of false-FAILing it.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — the seed render passes the provider's `liquidFamily` (LFM3's block). Confidence 0.9.
 //
 
 import Foundation
@@ -104,7 +105,7 @@ extension MLXBrainProvider {
                 // swift-jinja's sorted-key tojson), so `full` must too — or the
                 // probe false-FAILs the one family the seam exists for.
                 let seed = MLXToolMapping.seedInputs(
-                    persona: persona, specs: specs, format: self.resolvedToolCallFormat ?? .json
+                    persona: persona, specs: specs, format: self.resolvedToolCallFormat ?? .json, liquid: self.liquidFamily
                 )
                 let system: [String: String] = ["role": "system", "content": seed.system]
                 let query: [String: String] = ["role": "user", "content": "What's the weather in Cork today?"]

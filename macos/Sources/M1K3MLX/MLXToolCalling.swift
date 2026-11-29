@@ -105,6 +105,14 @@
 //  34f4dae7). Confidence 0.85.
 
 //  Review: Kev + claude-opus-5.5, 2026-11-16 (#858) — the tool turn and the agent step now runs inside MLXGuardedEvaluation, so a GPU submit refused in the background throws instead of trapping. Confidence 0.7; verify-by-launch on a phone.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — LFM3 (the Pocket audition on mlx-swift-lm 3.33.0): `lfm3` → `.xmlFunction`
+//  (upstream's choice, the card's qwen3_coder superset); `LiquidFamily` picks a self-rendered `<tools>` block
+//  (`lfm3ToolsBlock`, the template's tool_to_json lines minus swift-jinja's sorted keys) at every render seam; the
+//  pocket persona + system-turn grounding reach LFM3 only on the `-lfm3PocketWiring YES` A/B arm (claims: skip)
+//  Confidence 0.75 until the Pocket chateval runs.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the audition ran (docs/evals/2026-11-29-lfm3-pocket): LFM3 beats
+//  LFM2.5 381 vs 312 of 450 on standard wiring, and the pocket-wiring arm lost (190 → 174), so the arm is gone and
+//  the persona/shape tables are back to lfm2-only. Confidence 0.85.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — both tool-turn stream switches name 3.33's `.reasoning` and
 //  `.steering` (neither arrives: reasoningConfig is cleared at load, no steering is configured), so the
 //  build has no new warnings and a later case warns again. Confidence 0.9.
@@ -180,7 +188,7 @@ enum MLXToolMapping {
     /// escaped like `json.dumps(ensure_ascii=False)`: non-ASCII stays raw UTF-8,
     /// where Python's default would emit `\uXXXX` — tool descriptions are
     /// ASCII today; revisit if a localised description ever reaches a template.
-    static func canonicalToolJSON(_ spec: ToolSpec) -> String {
+    static func canonicalFunctionJSON(_ spec: ToolSpec, printsEmptyRequired: Bool = false) -> String {
         let function = spec["function"] as? [String: Any] ?? [:]
         let parameters = function["parameters"] as? [String: Any] ?? [:]
         let properties = parameters["properties"] as? [String: Any] ?? [:]
@@ -195,13 +203,17 @@ enum MLXToolMapping {
             return "\(jsonString(name)): {\(fields.joined(separator: ", "))}"
         }
         var params = "\"type\": \"object\", \"properties\": {\(props.joined(separator: ", "))}"
-        if !required.isEmpty {
+        if !required.isEmpty || printsEmptyRequired {
             params += ", \"required\": [\(required.map(jsonString).joined(separator: ", "))]"
         }
         let name = jsonString(function["name"] as? String ?? "")
         let description = jsonString(function["description"] as? String ?? "")
-        return "{\"type\": \"function\", \"function\": {\"name\": \(name), \"description\": \(description), "
-            + "\"parameters\": {\(params)}}}"
+        return "{\"name\": \(name), \"description\": \(description), \"parameters\": {\(params)}}"
+    }
+
+    /// The OpenAI-style wrapper around `canonicalFunctionJSON` (LFM2's `tojson` of the whole tool).
+    static func canonicalToolJSON(_ spec: ToolSpec) -> String {
+        "{\"type\": \"function\", \"function\": \(canonicalFunctionJSON(spec))}"
     }
 
     /// The system-turn suffix exactly as the Liquid template would build it —
@@ -211,6 +223,31 @@ enum MLXToolMapping {
         "\nList of tools: [" + specs.map(canonicalToolJSON).joined(separator: ", ") + "]"
     }
 
+    /// LFM3's `<tools>` block as its template builds it — one `tool_to_json(fn)` line per tool
+    /// (the function object, keys in `fn.items()` order), joined by newlines — minus the sorted
+    /// keys swift-jinja's `tojson` would impose on a Swift dictionary (the LFM2.5 silence, #232).
+    /// `toolSpec(from:)` always carries `required` (empty for a parameterless tool), so Python's print
+    /// of our spec — the template's view — shows `"required": []`; LFM2's measured render omits it.
+    static func lfm3ToolsBlock(_ specs: [ToolSpec]) -> String {
+        "<tools>\n" + specs.map { canonicalFunctionJSON($0, printsEmptyRequired: true) }.joined(separator: "\n")
+            + "\n</tools>"
+    }
+
+    /// Which Liquid template family a checkpoint carries, when its tool block is ours to
+    /// render. `model_type` decides when known (an `lfm3_vl` is a different template, and a
+    /// known non-Liquid type wins over a misleading name); else the repo name.
+    enum LiquidFamily: Equatable { case lfm2, lfm3 }
+
+    static func liquidFamily(modelType: String?, name: String) -> LiquidFamily? {
+        if let type = modelType?.lowercased() {
+            if type == "lfm3" { return .lfm3 }
+            return type.hasPrefix("lfm2") ? .lfm2 : nil
+        }
+        let lowered = name.lowercased()
+        if lowered.contains("lfm3"), !lowered.contains("vl") { return .lfm3 }
+        return lowered.contains("lfm2") ? .lfm2 : nil
+    }
+
     /// What actually goes to the chat template. For `.lfm2` the tools ride
     /// inside the system message (the template inserts a string tool verbatim
     /// and only `tojson`s objects, so passing no tools sidesteps the filter);
@@ -218,21 +255,40 @@ enum MLXToolMapping {
     /// stateless turn, the session turn, and the persona-prefix seed, so the
     /// three can never disagree about what the model saw.
     static func templateInputs(
-        chat: [Chat.Message], specs: [ToolSpec]?, format: ToolCallFormat
+        chat: [Chat.Message], specs: [ToolSpec]?, format: ToolCallFormat, liquid: LiquidFamily?
     ) -> (chat: [Chat.Message], specs: [ToolSpec]?) {
-        guard format == .lfm2, let specs, !specs.isEmpty else { return (chat, specs) }
+        guard let specs, !specs.isEmpty else { return (chat, specs) }
         var rewritten = chat
-        if let index = rewritten.firstIndex(where: { $0.role == .system }) {
-            rewritten[index].content += lfm2ToolsBlock(specs)
-        } else {
-            rewritten.insert(Chat.Message(role: .system, content: lfm2ToolsBlock(specs)), at: 0)
+        let systemIndex = rewritten.firstIndex(where: { $0.role == .system })
+        if format == .lfm2 {
+            if let systemIndex {
+                rewritten[systemIndex].content += lfm2ToolsBlock(specs)
+            } else {
+                rewritten.insert(Chat.Message(role: .system, content: lfm2ToolsBlock(specs)), at: 0)
+            }
+            return (rewritten, nil)
         }
-        return (rewritten, nil)
+        if liquid == .lfm3 {
+            // The template: `system_prompt | trim`, then "\n\n" + the block when the prompt is non-empty.
+            let block = lfm3ToolsBlock(specs)
+            if let systemIndex {
+                let persona = rewritten[systemIndex].content.trimmingCharacters(in: .whitespacesAndNewlines)
+                rewritten[systemIndex].content = persona.isEmpty ? block : persona + "\n\n" + block
+            } else {
+                rewritten.insert(Chat.Message(role: .system, content: block), at: 0)
+            }
+            return (rewritten, nil)
+        }
+        return (chat, specs)
     }
 
     /// The persona-prefix seed's view of `templateInputs`: one system message in, its content + specs out.
-    static func seedInputs(persona: String, specs: [ToolSpec]?, format: ToolCallFormat) -> (system: String, specs: [ToolSpec]?) {
-        let inputs = templateInputs(chat: [Chat.Message(role: .system, content: persona)], specs: specs, format: format)
+    static func seedInputs(
+        persona: String, specs: [ToolSpec]?, format: ToolCallFormat, liquid: LiquidFamily?
+    ) -> (system: String, specs: [ToolSpec]?) {
+        let inputs = templateInputs(
+            chat: [Chat.Message(role: .system, content: persona)], specs: specs, format: format, liquid: liquid
+        )
         return (inputs.chat[0].content, inputs.specs)
     }
 
@@ -249,7 +305,8 @@ enum MLXToolMapping {
     /// `.tool` role; an assistant turn that made calls echoes them back in the
     /// model's own dialect so the model sees its prior calls in trained form.
     static func chatMessage(
-        from message: ToolMessage, format: ToolCallFormat = .gemma, imagesAllowed: Bool = false
+        from message: ToolMessage, format: ToolCallFormat = .gemma, imagesAllowed: Bool = false,
+        liquid: LiquidFamily? = nil
     ) -> Chat.Message {
         switch message {
         case let .system(text):
@@ -270,12 +327,49 @@ enum MLXToolMapping {
             return .tool(output)
         case let .assistant(text, calls):
             guard !calls.isEmpty else { return .assistant(text ?? "") }
+            if liquid == .lfm3 {
+                // The template writes the content, then render_tool_calls ("\n\n" between calls), no separator.
+                return .assistant((text ?? "") + calls.map(lfm3CallText).joined(separator: "\n\n"))
+            }
             let renderedCalls = calls.map { callText($0, format: format) }.joined(separator: "\n")
             let content = [text, renderedCalls]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n")
             return .assistant(content)
+        }
+    }
+
+    /// LFM3's own call syntax, as its template's `render_tool_calls` writes it: the `<tool_call>` wrapper
+    /// (XMLFunctionParser only fires inside it) and one line per piece. Arguments in key order (a parsed
+    /// call keeps no order); values through the template's `render_value`.
+    static func lfm3CallText(_ call: ParsedToolCall) -> String {
+        let parameters = call.arguments.sorted { $0.key < $1.key }.map { key, value in
+            "<parameter=\(key)>\n\(lfm3Value(value))\n</parameter>\n"
+        }
+        return "<tool_call>\n<function=\(call.name)>\n" + parameters.joined() + "</function>\n</tool_call>"
+    }
+
+    /// The template's `render_value`: strings raw, booleans lower-case, null as `null`, collections as
+    /// `tojson` (", " / ": " separators), numbers as printed.
+    private static func lfm3Value(_ value: M1K3Inference.JSONValue) -> String {
+        switch value {
+        case let .string(string): string
+        case let .bool(flag): flag ? "true" : "false"
+        case .null: "null"
+        case .int, .double: value.stringValue
+        case .array, .object: lfm3JSON(value)
+        }
+    }
+
+    private static func lfm3JSON(_ value: M1K3Inference.JSONValue) -> String {
+        switch value {
+        case let .string(string): jsonString(string)
+        case let .array(values): "[" + values.map(lfm3JSON).joined(separator: ", ") + "]"
+        case let .object(pairs):
+            "{" + pairs.sorted { $0.key < $1.key }.map { "\(jsonString($0.key)): \(lfm3JSON($0.value))" }
+                .joined(separator: ", ") + "}"
+        default: lfm3Value(value)
         }
     }
 
@@ -443,6 +537,9 @@ extension MLXBrainProvider: ToolCallingProvider {
             || name.contains("mistral") || name.contains("phi") { return .json }
         if name.contains("glm") { return .glm4 }
         if name.contains("lfm2") { return .lfm2 }
+        // LFM3 (mlx-swift-lm 3.33.0): upstream's own `toolCallFormat` and the card's
+        // `<tool_call><function=…><parameter=…>` (a qwen3_coder superset), template read 2026-11-28.
+        if name.contains("lfm3"), !name.contains("vl") { return .xmlFunction }
         return nil
     }
 
@@ -465,6 +562,7 @@ extension MLXBrainProvider: ToolCallingProvider {
             || type == "mistral" || type == "mistral3" { return .json }
         if type.hasPrefix("glm4") { return .glm4 }
         if type.hasPrefix("lfm2") { return .lfm2 }
+        if type == "lfm3" { return .xmlFunction }
         return nil
     }
 
@@ -509,7 +607,9 @@ extension MLXBrainProvider: ToolCallingProvider {
     /// Which persona this model gets (see `PersonaVariant`). LFM2 (pocket)
     /// keeps its frozen core and the leak-decline beat, both measured on the
     /// 1.2B; the 4B Lil recited the beat to innocent tool requests and gained
-    /// every tool fix from the new core. Extend this table only with a
+    /// every tool fix from the new core. LFM3 (`.xmlFunction`) takes the standard
+    /// wiring, measured: the pocket shape cost it 190 → 174 of 225 (2026-11-29,
+    /// docs/evals/2026-11-29-lfm3-pocket). Extend this table only with a
     /// same-session A/B behind it.
     public var personaVariant: PersonaVariant {
         Self.personaVariant(forDialect: resolvedToolCallFormat)
@@ -547,11 +647,13 @@ extension MLXBrainProvider: ToolCallingProvider {
         // each so their peaks don't compound in the process-global MLX cache.
         defer { MLXMemoryBudget.reclaim(label: "toolTurn") }
 
+        let liquid = liquidFamily
         return try await container.perform { context in
             let rendered = MLXToolMapping.templateInputs(
-                chat: messages.map { MLXToolMapping.chatMessage(from: $0, format: format) },
+                chat: messages.map { MLXToolMapping.chatMessage(from: $0, format: format, liquid: liquid) },
                 specs: tools.isEmpty ? nil : tools.map(MLXToolMapping.toolSpec(from:)),
-                format: format
+                format: format,
+                liquid: liquid
             )
             let userInput = UserInput(
                 chat: rendered.chat,
@@ -756,6 +858,7 @@ extension MLXBrainProvider: ToolCallingProvider {
             modelID: modelIdentifier,
             parameters: generateParameters,
             format: format,
+            liquid: liquidFamily,
             specs: inputs.specs,
             thinkingContext: thinking.context,
             prefixNeeded: thinking.prefixNeeded,
@@ -930,6 +1033,8 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
     private let modelID: String
     private let parameters: GenerateParameters
     private let format: ToolCallFormat
+    /// The Liquid template family, when the `<tools>` block is ours to render (templateInputs).
+    private let liquid: MLXToolMapping.LiquidFamily?
     private let specs: [ToolSpec]?
     private let thinkingContext: [String: any Sendable]?
     private let prefixNeeded: Bool
@@ -1009,6 +1114,7 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
         modelID: String,
         parameters: GenerateParameters,
         format: ToolCallFormat,
+        liquid: MLXToolMapping.LiquidFamily?,
         specs: [ToolSpec]?,
         thinkingContext: [String: any Sendable]?,
         prefixNeeded: Bool,
@@ -1032,6 +1138,7 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
         self.modelID = modelID
         self.parameters = parameters
         self.format = format
+        self.liquid = liquid
         self.specs = specs
         self.thinkingContext = thinkingContext
         self.prefixNeeded = prefixNeeded
@@ -1090,9 +1197,11 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
             let imagesAllowed = self.imagesAllowed
             let rendered = MLXToolMapping.templateInputs(
                 chat: self.transcript.full.map {
-                    MLXToolMapping.chatMessage(from: $0, format: format, imagesAllowed: imagesAllowed)
+                    MLXToolMapping.chatMessage(
+                        from: $0, format: format, imagesAllowed: imagesAllowed, liquid: self.liquid
+                    )
                 },
-                specs: self.specs, format: format
+                specs: self.specs, format: format, liquid: self.liquid
             )
             let prepared = try await context.processor.prepare(
                 input: UserInput(chat: rendered.chat, tools: rendered.specs, additionalContext: thinkingContext)
@@ -1131,9 +1240,11 @@ final class MLXToolTurnSession: ToolTurnSession, @unchecked Sendable {
             {
                 let stableRender = MLXToolMapping.templateInputs(
                     chat: cut.map {
-                        MLXToolMapping.chatMessage(from: $0, format: format, imagesAllowed: imagesAllowed)
+                        MLXToolMapping.chatMessage(
+                            from: $0, format: format, imagesAllowed: imagesAllowed, liquid: self.liquid
+                        )
                     },
-                    specs: self.specs, format: format
+                    specs: self.specs, format: format, liquid: self.liquid
                 )
                 let stableInput = UserInput(
                     chat: stableRender.chat, tools: stableRender.specs, additionalContext: thinkingContext

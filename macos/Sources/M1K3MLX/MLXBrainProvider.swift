@@ -175,6 +175,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0: every loaded container drops its
 //  reasoningConfig (RawGenerationStream) so thinking stays in `.chunk` as on 3.32. Confidence 0.8 until the
 //  Lil/Big chateval controls run on the bump.
+//  Review: Kev + claude-opus-5-5, 2026-11-28 — `liquidFamily` + `lfm3PocketWiring` resolved at init beside the dialect;
+//  every seed render passes the family. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — `lfm3PocketWiring` removed: the A/B arm lost (190 → 174 of 225),
+//  so LFM3 takes the standard wiring. Confidence 0.9.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the controls ran (Big/Lil/Pocket A-B-B-A, thinking on the same
 //  turns, docs/evals/2026-11-28-mlx-333): the seam holds. Both loads take `progress: .download` (the
 //  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
@@ -294,6 +298,18 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     /// (Gemma → .gemma, Qwen/Llama → .json, …) — config.json's model_type when
     /// the repo is already on disk, else the name heuristic. nil → not yet known.
     let initialToolCallFormat: ToolCallFormat?
+    /// The Liquid template family (LFM2 / LFM3) from config.json's model_type or the name, nil for every
+    /// other family: picks the self-rendered `<tools>` block (templateInputs) and, for LFM3, the A/B below.
+    let initialLiquidFamily: MLXToolMapping.LiquidFamily?
+    /// Filled with the late dialect when init could not tell (a renamed repo not yet on disk).
+    private var lateLiquidFamily: MLXToolMapping.LiquidFamily?
+    var liquidFamily: MLXToolMapping.LiquidFamily? {
+        if let initialLiquidFamily { return initialLiquidFamily }
+        lateDialectLock.lock()
+        defer { lateDialectLock.unlock() }
+        return lateLiquidFamily
+    }
+
     /// Filled once by `resolveDialectAfterLoad` when init could not decide (the
     /// weights were not downloaded yet and the name carried no family word).
     /// Guarded: `ensureLoaded` runs off the provider's isolation.
@@ -490,6 +506,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             ?? LocalModelConfig.modelType(forRepoID: configuration.name)
         let resolved = Self.resolveToolCallFormat(for: configuration, modelType: modelType)
         initialToolCallFormat = resolved
+        initialLiquidFamily = MLXToolMapping.liquidFamily(modelType: modelType, name: configuration.name)
         let source = Self.dialectSource(
             explicit: configuration.toolCallFormat,
             byType: modelType.flatMap(Self.toolCallFormat(forModelType:)),
@@ -841,6 +858,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             return
         }
         lateToolCallFormat = late
+        lateLiquidFamily = Self.lateLiquidFamily(initial: initialLiquidFamily, modelTypeOnDisk: modelType, name: id)
         mlxLoadLog.notice(
             "tool dialect for \(id, privacy: .public) resolved after load: \(String(describing: late), privacy: .public) (source: config)"
         )
@@ -1125,7 +1143,9 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             )
         }
         // Same seam as the live turn (lfm2 carries its tools in the system text).
-        let seed = MLXToolMapping.seedInputs(persona: persona, specs: specs, format: resolvedToolCallFormat ?? .json)
+        let seed = MLXToolMapping.seedInputs(
+            persona: persona, specs: specs, format: resolvedToolCallFormat ?? .json, liquid: liquidFamily
+        )
         let renderSpecs = seed.specs
         let system: [String: String] = ["role": "system", "content": seed.system]
         do {
@@ -1285,6 +1305,14 @@ extension MLXBrainProvider {
 
     /// The post-load half: fills a nil from the template text, never moves a
     /// name-decided answer (the same rule as `lateToolCallFormat`).
+    /// The family's post-load half, the dialect's rule: fills a nil from config.json, never moves an answer.
+    static func lateLiquidFamily(
+        initial: MLXToolMapping.LiquidFamily?, modelTypeOnDisk: String?, name: String
+    ) -> MLXToolMapping.LiquidFamily? {
+        guard initial == nil, let modelTypeOnDisk else { return nil }
+        return MLXToolMapping.liquidFamily(modelType: modelTypeOnDisk, name: name)
+    }
+
     static func lateThinkTraits(initial: ChatTemplateTraits?, templateOnDisk: String?) -> ChatTemplateTraits? {
         guard initial == nil else { return nil }
         return templateOnDisk.flatMap(ChatTemplateTraits.init(template:))
