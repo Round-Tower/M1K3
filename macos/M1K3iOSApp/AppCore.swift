@@ -686,14 +686,14 @@ final class AppCore {
     /// `privateCloudBackend != nil` alone did not (review fold, 2026-10-19).
     nonisolated static func liveEgressFacts() -> EgressFacts {
         let pcc = PrivateCloudState(
-            backendPresent: privateCloudBackend != nil, available: true, consent: true,
+            backendPresent: Self.privateCloudBackend != nil, available: true, consent: true,
             managedOff: UserDefaults.standard.bool(forKey: PrivateCloudRung.managedOffDefaultsKey),
             quota: .unknown
         )
         return EgressFacts(
-            webSearch: webToolsAllowedNow(),
+            webSearch: Self.webToolsAllowedNow(),
             privateCloudOffered: PrivateCloudRung.pickerControl(pcc) != .hidden,
-            brainIsHome: homeBrainLive.withLock { $0 }
+            brainIsHome: Self.homeBrainLive.withLock { $0 }
         )
     }
 

@@ -356,6 +356,14 @@ struct EgressDisclosureTests {
         "how do I stop my iPhone sending analytics to Apple",
         "is it safe to leave my phone charging overnight",
         "should I leave my phone at home tonight",
+        // Pre-push review, 2026-11-29: another app's data, a place called "here", a device left on.
+        "Does my Strava data leave my phone when I sync?",
+        "Does my bank data leave the phone when I use Venmo?",
+        "What time does everything leave the computer lab?",
+        "What time does the last bus leave here?",
+        "When I leave here do I need a coat?",
+        "Is there a private room here?",
+        "Do I need to leave you plugged in?",
         "Search the web for whether Signal messages are private",
     ])
     func doesNotAskWhatLeaves(question: String) {

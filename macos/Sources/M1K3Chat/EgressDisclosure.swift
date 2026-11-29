@@ -191,14 +191,18 @@ public enum EgressDisclosure {
         let requests = #"^ (please )?(how (do|can|to)|what is|what's a|explain|write|draft|delete|clear|remove|export|send|"#
             + #"upload|share|save|search|look up|find|tell me about|turn off|stop|make|give|show) "#
         guard !has(requests), !has(otherProducts) else { return false }
-        let aboutM1K3 = #" (you|your|here|m1k3|mike|this (chat|conversation|app)|our (chat|chats|conversation|conversations)|"#
-            + #"what i (type|say|write|ask|tell|share|send)|my (chat|chats|messages|conversations|questions|data|info|"#
+        // Not a bare "here": "What time does the last bus leave here?" (pre-push review, 2026-11-29).
+        let aboutM1K3 = #" (you|your|m1k3|mike|this (chat|conversation|app)|our (chat|chats|conversation|conversations)|"#
+            + #"what i (type|say|write|ask|tell|share|send)|my (private )?(chat|chats|messages|conversations|questions|data|info|"#
             + #"stuff|notes|documents|memories|words)) "#
         let device = #"(this|my|the|your) (phone|device|mac|iphone|ipad|computer|laptop|app|machine)"#
-        // "leave this phone" but not "leave my phone charging": no -ing word straight after the place.
-        let leavesPlace = #"leav(e|es|ing) (\#(device)|here|anywhere|you)(?! \w+ing )"#
-        // "does anything (I type) leave this device": the subject makes it about what the user gives M1K3.
-        if has(#" (anything|everything|nothing|data|stuff|info|what i \w+) (\w+ ){0,6}"# + leavesPlace) { return true }
+        // "leave this phone" but not "leave my phone charging": no -ing word straight after the place, and never
+        // "the" ("everything leaves the computer lab") or "you" ("leave you plugged in").
+        let leavesPlace = #"leav(e|es|ing) ((this|my|your) (phone|device|mac|iphone|ipad|computer|laptop|app|machine)|"#
+            + #"here|anywhere)(?! \w+ing )"#
+        // "does anything (I type) leave this device": the subject makes it about what the user gives M1K3. Not "data"
+        // ("Does my Strava data leave my phone when I sync?").
+        if has(#" (anything|everything|nothing|what i \w+) (\w+ ){0,6}"# + leavesPlace) { return true }
         let asksLeaving = [
             " " + leavesPlace,
             #" (sent|send|sending|upload|uploads|uploaded|uploading|shared|sharing|transmitted) "#

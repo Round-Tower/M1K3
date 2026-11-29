@@ -654,6 +654,7 @@ enum ChatEvalStage {
         }
         let brains = selectedBrains()
         let mlxTiers = brains.filter { if case .mlx = $0.backing { true } else { false } }.map(\.rawValue)
+        defer { Self.tierUnderTest.withLock { $0 = nil } }
         for tier in brains {
             Self.tierUnderTest.withLock { $0 = tier }
             // The A/B override is resolved PER TIER: a bare id with two MLX
