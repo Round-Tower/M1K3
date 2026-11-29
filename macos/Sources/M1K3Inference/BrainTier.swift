@@ -100,7 +100,8 @@ public enum BrainBacking: Sendable, Equatable {
 public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable {
     case mini
     /// The Mini for devices WITHOUT Apple Intelligence (a 3 GB A12 iPad, an
-    /// older iPhone, a Mac with it switched off): LFM2.5-1.2B on MLX, ~630 MB.
+    /// older iPhone, a Mac with it switched off): LFM3-1.7B on MLX (~975 MB), LFM2.5-1.2B (~630 MB) on a 4 GB
+    /// phone (`pocketModelID`).
     /// Shown as "Mini" — pickers offer exactly one of `.mini`/`.pocket` per
     /// device (`offered(afm:)`), so the name never doubles up. A distinct case
     /// rather than a device-dependent `.mini` so persistence, the simulator
@@ -316,6 +317,11 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
         platform == .mac || physicalMemoryGB >= pocketLFM3MinimumMobileGB ? pocketLFM3 : pocketLFM25
     }
 
+    /// Pocket's approximate download for one of its repos: LFM3's shard is 973 MB (the pin), LFM2.5's 630.
+    public static func pocketDownloadMB(forModelID modelID: String) -> Int {
+        modelID == pocketLFM3 ? 975 : 630
+    }
+
     /// This device's physical RAM in GB (GiB, as `ProcessInfo` reports it).
     public static var livePhysicalMemoryGB: Double {
         Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
@@ -337,8 +343,7 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     public var approxDownloadMB: Int? {
         switch self {
         case .mini: nil
-        // LFM3's shard is 973 MB (the pin); LFM2.5's 630.
-        case .pocket: mlxModelID == Self.pocketLFM3 ? 975 : 630
+        case .pocket: mlxModelID.map(Self.pocketDownloadMB(forModelID:))
         case .lil: 3060
         case .big: 6740
         }

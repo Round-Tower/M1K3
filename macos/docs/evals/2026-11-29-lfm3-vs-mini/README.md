@@ -76,7 +76,7 @@ By bucket (pooled ×2, Mini → LFM3):
 ## Reading
 
 - **On the numbers, LFM3 earns a place on the Mac.** It is clearly better at reasoning, with less sycophancy,
-  better format and refusals, and faster turns. It costs a 945 MB download and about 2.1 GB of RAM, where Mini
+  better format and refusals, and faster turns. It costs a 975 MB download and about 2.1 GB of RAM, where Mini
   costs nothing.
 - **Best fit:** an engine choice inside Mini (Apple / Liquid), not a fourth brain tier.
 - **Owed first:**

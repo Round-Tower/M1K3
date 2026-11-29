@@ -300,7 +300,7 @@ are deliberately left unpinned so the evaluation loop stays usable.
   Same licence (LFM Open License v1.0). **The device split** (`BrainTier.pocketModelID`): a
   phone with 5 GB+ (6 GB devices report about 5.6) gets LFM3; a 4 GB phone (about 3.8) keeps
   LFM2.5. LFM3's extra ~340 MB is unmeasured on a 4 GB A13, where all 15 of the 11-21 Organizer
-  crashes were. The iPhone 11 soak (`docs/evals/2026-11-29-lfm3-pocket/SOAK.md`) widens the
+  crashes were. An iPhone 11 soak (owed: Margaret's phone, 4 GB A13) widens the
   floor or keeps it. **Existing users:** LFM2.5 is Pocket's predecessor (`WeightsRefresh`), so
   a downloaded LFM2.5 keeps serving until the person taps Update, and then it lists under
   Free up space. Nothing downloads unasked.

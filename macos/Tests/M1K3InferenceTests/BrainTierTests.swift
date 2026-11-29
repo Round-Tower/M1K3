@@ -446,6 +446,9 @@ struct BrainTierTests {
         #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 5.0) == lfm3)
         #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 5.6) == lfm3)
         #expect(BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 12) == lfm3)
+        // Each repo's card size, whichever the device resolves to.
+        #expect(BrainTier.pocketDownloadMB(forModelID: lfm3) == 975)
+        #expect(BrainTier.pocketDownloadMB(forModelID: lfm25) == 630)
     }
 
     @Test("pocket's update path: LFM2.5 is LFM3's predecessor, so an existing Pocket keeps serving until the person taps Update")
