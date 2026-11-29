@@ -673,20 +673,11 @@ struct LFM2ToolBlockTests {
         #expect(granite.chat[0].content == "PERSONA")
     }
 
-    @Test("lfm3 gets the pocket persona and system-turn grounding ONLY with the A/B switch on")
-    func lfm3PocketWiringIsAnArm() {
-        // House rule: extend these tables only with a same-session A/B behind it. Off = standard wiring.
-        #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction, liquid: .lfm3, pocketWiring: false) == .standard)
-        #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction, liquid: .lfm3, pocketWiring: true) == .pocket)
-        #expect(MLXBrainProvider.nativePromptShape(forDialect: .xmlFunction, liquid: .lfm3, pocketWiring: false)
-            == .groundingInUser)
-        #expect(MLXBrainProvider.nativePromptShape(forDialect: .xmlFunction, liquid: .lfm3, pocketWiring: true)
-            == .groundingInSystem)
-        // The switch never reaches another family; lfm2 keeps its measured wiring either way.
-        #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction, liquid: nil, pocketWiring: true) == .standard)
-        #expect(MLXBrainProvider.personaVariant(forDialect: .lfm2, liquid: .lfm2, pocketWiring: false) == .pocket)
-        #expect(MLXBrainProvider.nativePromptShape(forDialect: .lfm2, liquid: .lfm2, pocketWiring: false)
-            == .groundingInSystem)
+    @Test("lfm3 takes the standard persona; only lfm2 gets the pocket one (measured 2026-11-29)")
+    func lfm3TakesStandardWiring() {
+        // The pocket shape cost LFM3 190 → 174 of 225 (docs/evals/2026-11-29-lfm3-pocket); LFM2.5 keeps it.
+        #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction) == .standard)
+        #expect(MLXBrainProvider.personaVariant(forDialect: .lfm2) == .pocket)
     }
 
     @Test("lfm3 replays a past call byte-for-byte as its template's render_tool_calls writes it")
@@ -758,13 +749,5 @@ struct LFM2ToolBlockTests {
         // Never moves a decided answer; an unknown type stays unknown.
         #expect(MLXBrainProvider.lateLiquidFamily(initial: .lfm2, modelTypeOnDisk: "lfm3", name: "x") == nil)
         #expect(MLXBrainProvider.lateLiquidFamily(initial: nil, modelTypeOnDisk: "qwen3_5", name: "x") == nil)
-    }
-
-    @Test("the A/B switch is the argv key lfm3PocketWiring (YES / true / 1)")
-    func lfm3PocketWiringKey() throws {
-        let defaults = try #require(UserDefaults(suiteName: "lfm3-wiring-\(UUID().uuidString)"))
-        #expect(MLXBrainProvider.lfm3PocketWiring(from: defaults) == false)
-        defaults.set(true, forKey: "lfm3PocketWiring")
-        #expect(MLXBrainProvider.lfm3PocketWiring(from: defaults) == true)
     }
 }

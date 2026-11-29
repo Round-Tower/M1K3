@@ -110,6 +110,9 @@
 //  (`lfm3ToolsBlock`, the template's tool_to_json lines minus swift-jinja's sorted keys) at every render seam; the
 //  pocket persona + system-turn grounding reach LFM3 only on the `-lfm3PocketWiring YES` A/B arm. Confidence 0.75
 //  until the Pocket chateval runs.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the audition ran (docs/evals/2026-11-29-lfm3-pocket): LFM3 beats
+//  LFM2.5 381 vs 312 of 450 on standard wiring, and the pocket-wiring arm lost (190 → 174), so the arm is gone and
+//  the persona/shape tables are back to lfm2-only. Confidence 0.85.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — both tool-turn stream switches name 3.33's `.reasoning` and
 //  `.steering` (neither arrives: reasoningConfig is cleared at load, no steering is configured), so the
 //  build has no new warnings and a later case warns again. Confidence 0.9.
@@ -598,43 +601,22 @@ extension MLXBrainProvider: ToolCallingProvider {
     /// trimmed, so it never had a persona-prefix cache to protect. Extend this
     /// table only with a same-session A/B behind it.
     public var nativePromptShape: NativePromptShape {
-        Self.nativePromptShape(forDialect: resolvedToolCallFormat, liquid: liquidFamily, pocketWiring: lfm3PocketWiring)
-    }
-
-    static func nativePromptShape(
-        forDialect dialect: ToolCallFormat?, liquid: MLXToolMapping.LiquidFamily? = nil, pocketWiring: Bool = false
-    ) -> NativePromptShape {
-        usesPocketWiring(dialect: dialect, liquid: liquid, pocketWiring: pocketWiring)
-            ? .groundingInSystem : .groundingInUser
+        resolvedToolCallFormat == .lfm2 ? .groundingInSystem : .groundingInUser
     }
 
     /// Which persona this model gets (see `PersonaVariant`). LFM2 (pocket)
     /// keeps its frozen core and the leak-decline beat, both measured on the
     /// 1.2B; the 4B Lil recited the beat to innocent tool requests and gained
-    /// every tool fix from the new core. Extend this table only with a
+    /// every tool fix from the new core. LFM3 (`.xmlFunction`) takes the standard
+    /// wiring, measured: the pocket shape cost it 190 → 174 of 225 (2026-11-29,
+    /// docs/evals/2026-11-29-lfm3-pocket). Extend this table only with a
     /// same-session A/B behind it.
     public var personaVariant: PersonaVariant {
-        Self.personaVariant(forDialect: resolvedToolCallFormat, liquid: liquidFamily, pocketWiring: lfm3PocketWiring)
+        Self.personaVariant(forDialect: resolvedToolCallFormat)
     }
 
-    static func personaVariant(
-        forDialect dialect: ToolCallFormat?, liquid: MLXToolMapping.LiquidFamily? = nil, pocketWiring: Bool = false
-    ) -> PersonaVariant {
-        usesPocketWiring(dialect: dialect, liquid: liquid, pocketWiring: pocketWiring) ? .pocket : .standard
-    }
-
-    /// LFM2 (the shipped pocket) always; LFM3 only on the `lfm3PocketWiring` A/B arm — the house
-    /// rule is that these tables grow only with a same-session A/B behind them (2026-11-28 audition).
-    private static func usesPocketWiring(
-        dialect: ToolCallFormat?, liquid: MLXToolMapping.LiquidFamily?, pocketWiring: Bool
-    ) -> Bool {
-        dialect == .lfm2 || (liquid == .lfm3 && pocketWiring)
-    }
-
-    /// The argv-domain A/B switch (`M1K3 -lfm3PocketWiring YES`): LFM3 gets the pocket persona and
-    /// system-turn grounding. Off (absent) is the standard wiring every other family gets.
-    static func lfm3PocketWiring(from defaults: UserDefaults) -> Bool {
-        defaults.bool(forKey: "lfm3PocketWiring")
+    static func personaVariant(forDialect dialect: ToolCallFormat?) -> PersonaVariant {
+        dialect == .lfm2 ? .pocket : .standard
     }
 
     /// Run one model turn over the transcript + tools, returning structure. The
