@@ -27,7 +27,10 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-17 — `phoneWarmKeyIsThePlainTurnKey`: the phone's prefix warm and the plain
 //  turn derive one key (review fold; a drift would make every warm a wasted build).
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — LFM3: dialect, family resolution, the template-exact `<tools>` block,
-//  and the pocket-wiring A/B switch. Confidence 0.85.
+//  and the pocket-wiring A/B switch (claims: skip). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (#913) — the arm's tests give way to one pin of the measured standard
+//  wiring; lfm3CallReplay covers nested objects; the replay-site scan says why its count is a trip-wire.
+//  Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -705,6 +708,12 @@ struct LFM2ToolBlockTests {
         #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=a>\ntrue\n</parameter>"))
         #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=b>\nnull\n</parameter>"))
         #expect(MLXToolMapping.lfm3CallText(odd).contains("<parameter=c>\n[\"p\", 1]\n</parameter>"))
+        // Nested collections recurse as JSON: keys sorted (a parsed call keeps no order), strings quoted inside.
+        let nested = ParsedToolCall(name: "x", arguments: [
+            "d": .object(["z": .int(1), "a": .array([.bool(false), .null, .object(["k": .string("v")])])]),
+        ])
+        #expect(MLXToolMapping.lfm3CallText(nested)
+            .contains("<parameter=d>\n{\"a\": [false, null, {\"k\": \"v\"}], \"z\": 1}\n</parameter>"))
     }
 
     @Test("an lfm3 assistant step: its text, then the calls joined by a blank line, as the template does")
@@ -733,7 +742,10 @@ struct LFM2ToolBlockTests {
                 && !lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("//")
             }
             .map { lines[$0 ..< min($0 + 4, lines.count)].joined(separator: " ") }
-        #expect(sites.count == 3)
+        #expect(
+            sites.count == 3,
+            "a trip-wire: a new chatMessage replay site must pass `liquid:` too; then raise this count (\(sites.count))"
+        )
         #expect(sites.allSatisfy { $0.contains("liquid:") }, "\(sites)")
     }
 
