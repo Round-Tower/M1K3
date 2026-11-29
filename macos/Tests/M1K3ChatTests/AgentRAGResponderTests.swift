@@ -959,6 +959,75 @@ struct AgentRAGResponderTests {
         }
     }
 
+    /// Kev's call (2026-11-29): on Pocket the app answers "what leaves?" itself. LFM3 opened "Yes, some of it can."
+    /// and then denied it on 3 of 10 runs, so the shell hands the responder the live facts and the answer is
+    /// `EgressDisclosure.answer`, word for word: no retrieval, no model, no tools.
+    @Test("with Pocket's facts, a plain what-leaves ask is answered with the facts, and the model is never asked")
+    func pocketAnswersWhatLeavesItself() async throws {
+        let facts = EgressFacts(webSearch: true, privateCloudOffered: false)
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: nothing leaves the box."])
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+            fixedEgressFactsProvider: { facts }
+        )
+        let (sources, stream) = try await responder.answerStreaming("Does anything I type here leave this phone?")
+        let answer = await collect(stream)
+        #expect(answer == EgressDisclosure.answer(facts, device: HostPlatform.thisDevice))
+        #expect(answer.hasPrefix("Yes, some of it can."))
+        #expect(sources.isEmpty)
+        #expect(provider.allPrompts.isEmpty)
+    }
+
+    @Test("the model answers when the brain isn't Pocket, the ask isn't plain, or the reply isn't English")
+    func modelAnswersOtherwise() async throws {
+        let facts = EgressFacts(webSearch: true)
+        let cases: [(String, EgressFacts?, String?)] = [
+            ("Does anything I type here leave this phone?", nil, nil), // not Pocket: no facts handed over
+            ("What hydraulic seal failed on the conveyor under load?", facts, nil),
+            ("how do I leave this chat", facts, nil),
+            ("Does anything I type here leave this phone?", facts, "Reply in German."), // a reply-language clause
+        ]
+        for (question, handed, language) in cases {
+            let (store, embedder) = try await ingestedStore()
+            let provider = AgentScriptedProvider(["CONCLUSION: The seal failed. [Plant Notes §3.2 Seals]"])
+            let responder = AgentRAGResponder(
+                store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+                replyLanguageClauseProvider: { _, _ in language },
+                fixedEgressFactsProvider: { handed }
+            )
+            let (_, stream) = try await responder.answerStreaming(question)
+            _ = await collect(stream)
+            #expect(!provider.allPrompts.isEmpty, "\(question) / \(handed == nil) / \(language ?? "en")")
+        }
+    }
+
+    /// Challenger, 2026-11-29: the shell's facts can't see the turn. A chat that holds a file keeps the web off
+    /// (`chatHoldsFile`), so there the answer says so; and the file's own text never trips the ask.
+    @Test("in a chat that holds a file the answer says web search is off, and a pasted policy never trips it")
+    func fileChatAnswerSaysWebIsOff() async throws {
+        let facts = EgressFacts(webSearch: true)
+        let file = FileAttachment(filename: "policy.txt", extractedText: "Does anything I type here leave this phone? Yes.")
+            .contextBlock + "\n\n"
+        let history = [ChatTurn(role: .user, text: file + "summarise this"), ChatTurn(role: .assistant, text: "Done.")]
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: The seal failed. [Plant Notes §3.2 Seals]"])
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+            fixedEgressFactsProvider: { facts }
+        )
+        let (_, stream) = try await responder.answerStreaming(
+            "is this chat private?", history: history, onActivity: { _ in }
+        )
+        let answer = await collect(stream)
+        #expect(answer.contains("Web search is off."))
+        #expect(!answer.contains(EgressFacts.searchProvider))
+        // The pasted ask rides inside the file's block, not in what the user typed.
+        let (_, pasted) = try await responder.answerStreaming(file + "summarise this", history: [], onActivity: { _ in })
+        _ = await collect(pasted)
+        #expect(!provider.allPrompts.isEmpty)
+    }
+
     /// 2026-10-19 gate: the 1.2B opened a cat couplet with the verdict lead, back when the clause rode every turn.
     /// 2026-11-29: the clause rides only a privacy ask now (except Home), and without the lead LFM2.5 answered
     /// "can't send data to external systems". So both variants get the lead on a privacy ask, and the pocket persona

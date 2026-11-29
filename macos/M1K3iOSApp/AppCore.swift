@@ -224,6 +224,10 @@
 //  return (`restoreSlotAfterLock`). `chosenBrainRunsOnThisGPU` reads the choice, not the load. A warm that lands
 //  behind the lock is let go like a shed (no GPU work there, its persona prefix included), and the background stop
 //  lets the system voice finish its sentence when a conversation stays. Confidence 0.75: the phone run is the proof.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (Kev: "Fixed true answer") — `fixedEgressFactsProvider`: Pocket answers a
+//  plain "what leaves?" ask with the live facts (`liveEgressFacts`, now one builder for the clause and the answer),
+//  only when Pocket really answers (the key, MLX on this GPU, no Home). `mlxSupport`/`mlxAvailable` are
+//  nonisolated (an immutable read) so the responder's closure can ask. Confidence 0.8: voice reading it is owed.
 
 import AVFoundation
 #if os(iOS)
@@ -677,6 +681,22 @@ final class AppCore {
     /// `nonisolated` (like the Mac AppEnvironment's keys) so the responder's
     /// @Sendable per-turn closures can read them off the main actor.
     nonisolated static let selectedBrainKey = "selectedBrain"
+    /// What can leave the phone this turn (#482): one builder for the egress clause and Pocket's fixed answer.
+    /// Offered = the phone's brain-list row exists (`pickerControl`): it honours the org policy switch, which
+    /// `privateCloudBackend != nil` alone did not (review fold, 2026-10-19).
+    nonisolated static func liveEgressFacts() -> EgressFacts {
+        let pcc = PrivateCloudState(
+            backendPresent: privateCloudBackend != nil, available: true, consent: true,
+            managedOff: UserDefaults.standard.bool(forKey: PrivateCloudRung.managedOffDefaultsKey),
+            quota: .unknown
+        )
+        return EgressFacts(
+            webSearch: webToolsAllowedNow(),
+            privateCloudOffered: PrivateCloudRung.pickerControl(pcc) != .hidden,
+            brainIsHome: homeBrainLive.withLock { $0 }
+        )
+    }
+
     /// The Mac's brain-aware replay window, mirrored (PR #234 review 6): pocket's 8k window is a
     /// HARD budget on a 4 GB phone — the tier-blind default (8000 chars) plus an uncapped decode
     /// could ask its unbounded KV cache for more than the window the 3.5 GB floor was measured
@@ -782,7 +802,7 @@ final class AppCore {
     /// cannot compile MLX's kernels, and mlx-swift traps rather than throws —
     /// M1K3 Voice killed an iPad 8th gen warming Kokoro (2026-09-25), LFM2 did
     /// the same (#236). `MLXRuntimeSupport` owns the rule and the notes.
-    static let mlxSupport: MLXRuntimeSupport = {
+    nonisolated static let mlxSupport: MLXRuntimeSupport = {
         #if targetEnvironment(simulator)
             return MLXRuntimeSupport.resolve(isSimulator: true, gpuSupportsApple6: false)
         #else
@@ -791,7 +811,7 @@ final class AppCore {
         #endif
     }()
 
-    static var mlxAvailable: Bool {
+    nonisolated static var mlxAvailable: Bool {
         mlxSupport.isAvailable
     }
 
@@ -1875,21 +1895,7 @@ final class AppCore {
                 )
             },
             ageClauseProvider: { Self.agePolicy().promptClause },
-            egressClauseProvider: {
-                // Offered = the phone's brain-list row exists (`pickerControl`): it honours the org policy
-                // switch, which `privateCloudBackend != nil` alone did not (review fold, 2026-10-19).
-                let pcc = PrivateCloudState(
-                    backendPresent: Self.privateCloudBackend != nil, available: true, consent: true,
-                    managedOff: UserDefaults.standard.bool(forKey: PrivateCloudRung.managedOffDefaultsKey),
-                    quota: .unknown
-                )
-                let facts = EgressFacts(
-                    webSearch: Self.webToolsAllowedNow(),
-                    privateCloudOffered: PrivateCloudRung.pickerControl(pcc) != .hidden,
-                    brainIsHome: Self.homeBrainLive.withLock { $0 }
-                )
-                return EgressDisclosure.clause(facts, device: HostPlatform.thisDevice)
-            },
+            egressClauseProvider: { EgressDisclosure.clause(Self.liveEgressFacts(), device: HostPlatform.thisDevice) },
             // What the mic heard during a voice turn (VoiceTurnPreparer), set for that turn only.
             voiceClauseProvider: { Self.voiceTurnClause.clause },
             // The language the reply comes back in (2026-11-19): the turn's own, else the device's; nil for English.
@@ -1897,6 +1903,15 @@ final class AppCore {
                 // A voice turn falls back to the voice's language, never the device's (2026-11-20).
                 let voice = UserDefaults.standard.bool(forKey: VoiceModeDefaults.activeKey) ? ReplyLanguage.spokenLanguage : nil
                 return ReplyLanguage.liveClause(for: $0, earlierTurns: $1, voiceLanguage: voice)
+            },
+            // Pocket answers "what leaves?" with the facts themselves (Kev, 2026-11-29): LFM3 opened "Yes, some of it
+            // can." and then denied it on 3 of 10 runs. Only when Pocket really answers: the key holds the eased pick
+            // (the restore writes it back), MLX can run here (an A12 serves Mini), and Home isn't answering.
+            fixedEgressFactsProvider: {
+                let raw = UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? ""
+                guard BrainTier(persisted: raw) == .pocket, Self.mlxAvailable, !Self.homeBrainLive.withLock({ $0 })
+                else { return nil }
+                return Self.liveEgressFacts()
             },
             appStateProvider: { Self.appStateLine(afm: afm) },
             // The Mac's tool router, mirrored. Every brain takes it (Kev, 2026-11-02): without it Lil's every

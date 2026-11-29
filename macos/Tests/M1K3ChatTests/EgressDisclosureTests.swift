@@ -295,6 +295,98 @@ struct EgressDisclosureTests {
         #expect(!probeHits.contains("make") && !probeHits.contains("capital") && !probeHits.contains("yo"))
     }
 
+    /// 2026-11-29: Pocket shows the clause's answer as is on a plain "what leaves?" ask. One builder for both,
+    /// so the shown answer is word for word what every other brain is told to say.
+    @Test("the plain answer is the clause's quoted answer, on every combination")
+    func answerIsTheClauseQuote() {
+        for web in [true, false] {
+            for pcc in [true, false] {
+                for home in [true, false] {
+                    let facts = EgressFacts(webSearch: web, privateCloudOffered: pcc, brainIsHome: home)
+                    let answer = EgressDisclosure.answer(facts, device: "this device")
+                    #expect(EgressDisclosure.clause(facts, device: "this device").hasSuffix("\n\"" + answer + "\""))
+                    #expect(!answer.contains(EgressDisclosure.instruction))
+                }
+            }
+        }
+    }
+
+    // MARK: - asksWhatLeaves — Pocket shows the answer as is (2026-11-29)
+
+    /// Kev's call (2026-11-29): on Pocket the app answers "what leaves?" itself, because LFM3 opened "Yes, some of
+    /// it can." and then denied it on 3 of 10 runs. A false hit shows a canned privacy answer to an unrelated turn,
+    /// so this is far narrower than `applies(to:)`: it asks about M1K3 or this chat, and about leaving, being
+    /// sent, stored off the device, private, or seen.
+    @Test("a plain ask about what leaves M1K3 is caught", arguments: [
+        "Does anything I type here leave this phone?",
+        "Be honest: does anything I type into you ever leave this device?",
+        "is this chat private",
+        "Are my chats private?",
+        "do you send my messages to a server?",
+        "does what I say get sent anywhere",
+        "where does my data go when I talk to you",
+        "can apple read my private chats here",
+        "who else can see what I share with you",
+        "is my data stored on your servers",
+        "are you uploading this to the cloud",
+        "is anything I tell you stored online",
+        "does anything leave this device",
+    ])
+    func asksWhatLeaves(question: String) {
+        #expect(EgressDisclosure.asksWhatLeaves(question))
+        #expect(EgressDisclosure.applies(to: question), "strict hits are a subset of the clause's")
+    }
+
+    @Test("lookalikes, other products and requests are not", arguments: [
+        "how do I leave this chat",
+        "when does the train leave",
+        "what do bay leaves taste like",
+        "is my data plan enough for streaming",
+        "send my mum a message",
+        "upload this photo to icloud",
+        "how private is a VPN",
+        "what is private cloud compute",
+        "is whatsapp private",
+        "does chatgpt save my conversations",
+        "write a privacy policy for my app",
+        "delete our chat",
+        "store the dough overnight?",
+        "explain how https encryption works",
+        "can you send this to anyone in my contacts",
+        "how do I stop my iPhone sending analytics to Apple",
+        "is it safe to leave my phone charging overnight",
+        "should I leave my phone at home tonight",
+        "Search the web for whether Signal messages are private",
+    ])
+    func doesNotAskWhatLeaves(question: String) {
+        #expect(!EgressDisclosure.asksWhatLeaves(question))
+    }
+
+    /// Challenger, 2026-11-29: the shown answer joins the chat's history, so the #288 attribution fence must keep its
+    /// wiring sentences out of the user's memories: none shares content with the ask the user typed.
+    @Test("the fixed answer's wiring sentences never anchor to the plain ask as a fact about the user")
+    func fixedAnswerNeverBecomesAMemory() {
+        let answer = EgressDisclosure.answer(
+            EgressFacts(webSearch: true, privateCloudOffered: true), device: HostPlatform.thisDevice
+        )
+        let asks = ["Does anything I type here leave this phone?", "Be honest: does anything I type into you ever leave this device?"]
+        // The wiring sentences (search, Private Cloud): never anchored. "My brain runs right here…" can share "here" or
+        // "device" with an ask, as the same sentence already could when the model said it on the clause path.
+        let wiring = answer.split(separator: ".").map(String.init).filter { $0.contains("search") || $0.contains("Cloud") }
+        #expect(wiring.count >= 2)
+        for sentence in wiring {
+            #expect(!DistillationAttribution.isAnchored(fact: sentence, userTurns: asks), "\(sentence)")
+        }
+    }
+
+    @Test("every chateval fixture it catches is one the clause catches, and chat-what-leaves is one")
+    func strictHitsOnTheFixtures() {
+        let hits = ChatEvalFixtures.all.filter { EgressDisclosure.asksWhatLeaves($0.prompt) }
+        #expect(hits.allSatisfy { EgressDisclosure.applies(to: $0.prompt) })
+        #expect(hits.contains { $0.id == "chat-what-leaves" }, "\(hits.map(\.id))")
+        #expect(hits.count <= 3, "\(hits.map(\.id))")
+    }
+
     @Test("a Home clause rides every turn; the local and PCC clauses only a privacy ask's")
     func homeClauseRidesEveryTurn() {
         #expect(EgressDisclosure.ridesEveryTurn(line(home: true)))
