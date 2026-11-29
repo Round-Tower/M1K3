@@ -1,0 +1,39 @@
+"""Summarise tokdiff v2 (both versions) plus the Rust-reference check into one JSON record."""
+import json
+import sys
+
+B, out = sys.argv[1], sys.argv[2]
+a = json.load(open(f"{B}/out2-1.3.4.json"))
+b = json.load(open(f"{B}/out2-1.4.0.json"))
+corpus = json.load(open(f"{B}/corpus.json"))
+n = len(corpus)
+summary = {"corpus_lines": n, "chat_conversations": 300, "tokenizers": {}}
+try:
+    from tokenizers import Tokenizer  # the Rust reference, when available
+except ImportError:
+    Tokenizer = None
+for name in sorted(a):
+    ra, rb = a[name], b[name]
+
+    def differs(key):
+        return sum(1 for i in range(n) if ra[i].get(key) != rb[i].get(key))
+
+    chat = [i for i in range(n) if "chat" in ra[i]]
+    row = {
+        "encode_differs": differs("ids"),
+        "encode_special_differs": differs("idsSpecial"),
+        "decode_differs": differs("decoded"),
+        "streaming_decode_differs": differs("streaming"),
+        "roundtrip_misses_1.3.4": sum(ra[i]["decoded"] != corpus[i] for i in range(n)),
+        "roundtrip_misses_1.4.0": sum(rb[i]["decoded"] != corpus[i] for i in range(n)),
+        "chat_template_ids_differ": sum(1 for i in chat if ra[i]["chat"] != rb[i]["chat"]),
+    }
+    if Tokenizer and "embeddinggemma" not in name:
+        tk = Tokenizer.from_file(f"{B}/models/{name}/tokenizer.json")
+        ref = [tk.encode(tk.decode(rb[i]["chat"], skip_special_tokens=False), add_special_tokens=False).ids for i in chat]
+        row["chat_matches_rust_reference_1.3.4"] = sum(1 for k, i in enumerate(chat) if ref[k] == ra[i]["chat"])
+        row["chat_matches_rust_reference_1.4.0"] = sum(1 for k, i in enumerate(chat) if ref[k] == rb[i]["chat"])
+    summary["tokenizers"][name] = row
+json.dump(summary, open(out, "w"), indent=1, ensure_ascii=False)
+for name, row in summary["tokenizers"].items():
+    print(name, row)

@@ -62,6 +62,9 @@
 //  (the tag requires it): LFM3 text support for the Pocket audition, plus 0.33.0's sibling-array leak fix and the
 //  zero-size asArray crash fix. kernelTag → mlx-swift-0.33 (one re-index per store). Owed: the gemma-4 tool smoke,
 //  Lil/Big chateval controls, the voice launch check. Confidence 0.7 — upstream breaks are invisible to swift test.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — swift-transformers floor 1.3.4 → 1.4.0 (#912's second pass: a resolve
+//  without the lockfile could fall back to the tokenizer LFM3 refuses and that mis-tokenizes gemma tool blocks).
+//  The 11-28 controls ran (docs/evals/2026-11-28-mlx-333). Confidence 0.85.
 
 import Foundation
 import PackageDescription
@@ -231,7 +234,10 @@ let package = Package(
         // gemma-4 persona took 1,183 ms to tokenize, on 1.3.4 8 ms, same ids —
         // and every agent step re-tokenizes. WhisperKit 1.x no longer depends on
         // swift-transformers, so the old shared-pin constraint is gone.
-        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.3.4"),
+        // ≥ 1.4.0 (2026-11-29): LFM3's loader refuses an earlier tokenizer (#397 ignore_merges, #398 code-point
+        // Split), and 1.3.4 put a stray `▁` before `type` in every gemma-4 tool declaration (0/300 prompts matched
+        // the Rust reference, 300/300 on 1.4.0; docs/evals/2026-11-29-swift-transformers-1.4).
+        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.4.0"),
         // Official MCP Swift SDK — the M1K3MCP stdio server exposes M1K3's
         // knowledge to Claude Desktop/Code as MCP tools.
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.7.0"),
