@@ -81,7 +81,7 @@ public enum ChatCurveScript {
     ]
 
     /// The iPhone soak's long chat (2026-11-29, LFM3-1.7B as Pocket on an iPhone 17 Pro, the
-    /// `-soakDrill` build): 35 typed turns, the phone drill's list word for word. Nine of the twelve
+    /// phone drill build, never shipped): 35 typed turns, the phone drill's list word for word. Nine of the twelve
     /// answers that missed were follow-ups pointing back at an earlier turn, and five of those had
     /// gone to a tool (datetime, web_search, search_knowledge). Replayed on the Mac
     /// (`M1K3_SELFTEST_CHATCURVE_SCRIPT=soak`) to read the answers and routes before and after a fix.
