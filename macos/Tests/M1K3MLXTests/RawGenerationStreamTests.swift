@@ -14,6 +14,8 @@
 //  whitespace-tolerant matcher for every entry point (factory load/loadContainer, loadModelContainer, a
 //  hand-built ModelContainer/ModelContext), proven on split-line and renamed snippets; the embedder's one
 //  load is named. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — style only: the pattern is one alternative per line and the
+//  hand-out lookup wraps, so the file fits 120 columns (SwiftLint clean). Confidence 0.95.
 //
 
 import Foundation
@@ -65,8 +67,13 @@ struct RawGenerationStreamTests {
     /// Every way to get a model that can generate: a factory's `load`/`loadContainer`, the free
     /// `loadModelContainer`, any `.loadContainer(`, or a hand-built `ModelContainer(`/`ModelContext(`.
     /// Whitespace-tolerant, so a call split across lines (`.shared\n.loadContainer(`) still counts.
-    static let loadEntryPoint =
-        #"ModelFactory\s*\.\s*shared\s*\.\s*load(?:Container)?\s*\(|\bloadModelContainer\s*\(|\.loadContainer\s*\(|\bModelContainer\s*\(|\bModelContext\s*\("#
+    static let loadEntryPoint = [
+        #"ModelFactory\s*\.\s*shared\s*\.\s*load(?:Container)?\s*\("#,
+        #"\bloadModelContainer\s*\("#,
+        #"\.loadContainer\s*\("#,
+        #"\bModelContainer\s*\("#,
+        #"\bModelContext\s*\("#,
+    ].joined(separator: "|")
 
     /// How many load entry points the live text of one file holds.
     static func loadSites(in source: String) -> Int {
@@ -119,7 +126,9 @@ struct RawGenerationStreamTests {
             lines.firstIndex { $0.contains("container.update") && $0.contains("RawGenerationStream.configuration(") },
             "every loaded container must drop reasoningConfig, or Lil's thinking is silently discarded"
         )
-        let handOut = try #require(lines[seam...].firstIndex { $0.trimmingCharacters(in: .whitespaces) == "return container" })
+        let handOut = try #require(
+            lines[seam...].firstIndex { $0.trimmingCharacters(in: .whitespaces) == "return container" }
+        )
         #expect(lastLoad < seam)
         #expect(seam < handOut)
     }
