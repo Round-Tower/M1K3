@@ -10,6 +10,10 @@
 //  to every container it loads.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-11-28, Confidence 0.8, Prior: none (new file).
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (#911's second pass) — the load guard scans all of Sources/ with a
+//  whitespace-tolerant matcher for every entry point (factory load/loadContainer, loadModelContainer, a
+//  hand-built ModelContainer/ModelContext), proven on split-line and renamed snippets; the embedder's one
+//  load is named. Confidence 0.85.
 //
 
 import Foundation
@@ -47,37 +51,70 @@ struct RawGenerationStreamTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
     }
 
-    private static var mlxSources: URL {
+    private static var macosRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // M1K3MLXTests/
             .deletingLastPathComponent() // Tests/
             .deletingLastPathComponent() // macos/
-            .appendingPathComponent("Sources/M1K3MLX")
     }
 
-    private static let generatingLoads = ["LLMModelFactory.shared.loadContainer(", "VLMModelFactory.shared.loadContainer("]
+    private static var mlxSources: URL {
+        macosRoot.appendingPathComponent("Sources/M1K3MLX")
+    }
 
-    @Test("a generating container is loaded in MLXBrainProvider only, so the seam below covers every one")
+    /// Every way to get a model that can generate: a factory's `load`/`loadContainer`, the free
+    /// `loadModelContainer`, any `.loadContainer(`, or a hand-built `ModelContainer(`/`ModelContext(`.
+    /// Whitespace-tolerant, so a call split across lines (`.shared\n.loadContainer(`) still counts.
+    static let loadEntryPoint =
+        #"ModelFactory\s*\.\s*shared\s*\.\s*load(?:Container)?\s*\(|\bloadModelContainer\s*\(|\.loadContainer\s*\(|\bModelContainer\s*\(|\bModelContext\s*\("#
+
+    /// How many load entry points the live text of one file holds.
+    static func loadSites(in source: String) -> Int {
+        let live = source.components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        // Built per call: `Regex` is not Sendable, so it cannot be a static let.
+        guard let regex = try? Regex(loadEntryPoint) else { return -1 }
+        return live.matches(of: regex).count
+    }
+
+    @Test("the load matcher sees split lines, other entry points and hand-built containers, not comments")
+    func loadMatcherCoversEveryEntryPoint() {
+        #expect(Self.loadSites(in: "try await LLMModelFactory.shared.loadContainer(") == 1)
+        #expect(Self.loadSites(in: "try await VLMModelFactory.shared\n    .loadContainer(") == 1)
+        #expect(Self.loadSites(in: "let c = try await loadModelContainer(id: id)") == 1)
+        #expect(Self.loadSites(in: "let ctx = try await LLMModelFactory.shared.load(") == 1)
+        #expect(Self.loadSites(in: "let c = ModelContainer(context: ctx)") == 1)
+        #expect(Self.loadSites(in: "let ctx = ModelContext(configuration: c, model: m)") == 1)
+        #expect(Self.loadSites(in: "// LLMModelFactory.shared.loadContainer(") == 0)
+        #expect(Self.loadSites(in: "let container: ModelContainer = box") == 0)
+    }
+
+    @Test("every model load in Sources/ is a known site: the brain's two (behind the seam) and the embedder's")
     func generatingLoadsLiveInOnePlace() throws {
-        let files = try #require(FileManager.default.enumerator(at: Self.mlxSources, includingPropertiesForKeys: nil))
-            .compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "swift" }
-        var sites: [String] = []
+        let files = try #require(
+            FileManager.default.enumerator(
+                at: Self.macosRoot.appendingPathComponent("Sources"), includingPropertiesForKeys: nil
+            )
+        )
+        .compactMap { $0 as? URL }
+        .filter { $0.pathExtension == "swift" }
+        var sites: [String: Int] = [:]
         for file in files {
-            for line in try Self.liveLines(file) where Self.generatingLoads.contains(where: line.contains) {
-                sites.append(file.lastPathComponent)
-            }
+            let count = try Self.loadSites(in: String(contentsOf: file, encoding: .utf8))
+            if count > 0 { sites[file.lastPathComponent, default: 0] += count }
         }
+        // MLXEmbeddingService loads through EmbedderModelFactory, which never streams a Generation.
         #expect(
-            sites == ["MLXBrainProvider.swift", "MLXBrainProvider.swift"],
-            "a new LLM/VLM load site must go through RawGenerationStream too: \(sites)"
+            sites == ["MLXBrainProvider.swift": 2, "MLXEmbeddingService.swift": 1],
+            "a new model load must go through RawGenerationStream (or be an embedder): \(sites)"
         )
     }
 
     @Test("MLXBrainProvider applies the seam after the last load and before the container is handed out")
     func brainAppliesSeamAfterLoad() throws {
         let lines = try Self.liveLines(Self.mlxSources.appendingPathComponent("MLXBrainProvider.swift"))
-        let lastLoad = try #require(lines.lastIndex { line in Self.generatingLoads.contains(where: line.contains) })
+        let lastLoad = try #require(lines.lastIndex { Self.loadSites(in: $0) > 0 })
         let seam = try #require(
             lines.firstIndex { $0.contains("container.update") && $0.contains("RawGenerationStream.configuration(") },
             "every loaded container must drop reasoningConfig, or Lil's thinking is silently discarded"
