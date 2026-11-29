@@ -62,6 +62,10 @@
 //  Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-11-19 — `offlinePalette`: a picker `none` handed to the agent turn
 //  (`toolNoneToAgent`) gets no web reads. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (the iPhone soak, LFM3 as Pocket) — `clockCorrected`: a datetime pick on a
+//  turn that names no time or date is dropped ("What did I ask you first in this chat?" ×2, "Which of those needs the
+//  least preparation?"), so a corrected `none` answers plain. A closed cue list in the shipped Latin-script languages;
+//  any other script keeps the pick. The challenger's language-neutral alternative to more router cues. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -290,11 +294,69 @@ public enum ToolDispatch {
     /// (an open is an action even when it names something the user told us: "open the site I
     /// told you about"), then personal.
     public static func corrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
-        personalCorrected(
-            openCorrected(recencyCorrected(pick, palette: palette, question: question), question: question),
-            palette: palette, question: question
+        clockCorrected(
+            personalCorrected(
+                openCorrected(recencyCorrected(pick, palette: palette, question: question), question: question),
+                palette: palette, question: question
+            ),
+            question: question
         )
     }
+
+    /// A clock reading for a turn that names no time or date is dropped (Kev's iPhone soak, 2026-11-29, LFM3 as
+    /// Pocket): the picker sent "What did I ask you first in this chat?" (twice) and "Which of those needs the
+    /// least preparation?" to datetime, and each answer led with the clock; on 11-02 it was "what's up?". Only
+    /// `datetime` moves: a lone one becomes `none` (the responder answers plain), a chain's other link is kept.
+    ///
+    /// The list is closed and short, so it is held in every Latin-script language the app ships (en, es, fr, de,
+    /// pt, vi, accents folded); a digit-colon-digit time ("9:40") counts too. A turn in any other script keeps its
+    /// pick: a miss there costs today's route, nothing more. The cues are generous on purpose ("when", "late",
+    /// "long"), because a kept pick is today's behaviour and a dropped one on a real clock ask is the harm.
+    public static func clockCorrected(_ pick: ToolPick, question: String) -> ToolPick {
+        let chain = ([pick] + pick.then).filter { $0.tool != "datetime" }
+        guard chain.count <= pick.then.count, !namesClock(question) else { return pick }
+        guard let head = chain.first else { return ToolPick(tool: ToolPick.noTool, query: "") }
+        return ToolPick(tool: head.tool, query: head.query, then: Array(chain.dropFirst()))
+    }
+
+    /// Does the turn name a time or a date (or is it in a script the cue list can't read)?
+    static func namesClock(_ question: String) -> Bool {
+        var folded = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespaces)
+        let latin = folded.unicodeScalars.allSatisfy { !$0.properties.isAlphabetic || $0.value < 0x0250 }
+        guard latin else { return true }
+        // A leading "Now, …" moves the chat on ("Now explain it to a biology student"), as in `pointsBackInChat`.
+        if folded.hasPrefix("now ") || folded.hasPrefix("now,") { folded = String(folded.dropFirst(4)) }
+        // 9:40, 7pm / 7 am, a year (2027), an ordinal date (the 14th).
+        let shapes = [#"\d:\d\d"#, #"\d\s?(am|pm)\b"#, #"\b(19|20)\d\d\b"#, #"\b\d{1,2}(st|nd|rd|th)\b"#]
+        if shapes.contains(where: { folded.range(of: $0, options: .regularExpression) != nil }) { return true }
+        return ToolGroupRouter.mentions(folded, any: clockCues)
+    }
+
+    /// Time and date words, accent-folded (`ToolGroupRouter.words` keeps letters and digits only).
+    static let clockCues: [String] = [
+        // en
+        "time", "times", "date", "dates", "day", "days", "today", "tonight", "tomorrow", "yesterday", "clock",
+        "hour", "hours", "minute", "minutes", "midnight", "noon", "morning", "afternoon", "evening", "night",
+        "week", "weekend", "month", "year", "season", "when", "late", "early", "now", "until", "till", "long",
+        "ago", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+        "november", "december", "christmas", "easter", "birthday", "deadline", "countdown", "clocks", "holiday",
+        "holidays", "lunchtime", "bedtime", "sunrise", "sunset", "daylight", "leap", "calendar",
+        // es
+        "hora", "horas", "fecha", "dia", "dias", "hoy", "manana", "ayer", "semana", "mes", "ano", "minutos",
+        "medianoche", "cuando", "tiempo", "ahora", "tarde", "noche", "falta", "faltan",
+        // fr
+        "heure", "heures", "jour", "jours", "aujourd", "demain", "hier", "semaine", "mois", "annee", "minuit",
+        "quand", "maintenant", "temps", "soir", "matin",
+        // de
+        "uhr", "zeit", "datum", "tag", "tage", "heute", "morgen", "gestern", "woche", "monat", "jahr", "minuten",
+        "stunde", "stunden", "mitternacht", "wann", "jetzt", "spat", "abend", "wochenende",
+        // pt
+        "hoje", "amanha", "ontem", "noite", "quando", "agora", "tempo", "meia",
+        // vi (folded: giờ → gio, ngày → ngay, hôm nay → hom nay, bây giờ → bay gio, tháng → thang)
+        "gio", "ngay", "hom nay", "thang", "nam", "tuan", "phut",
+    ]
 
     /// A reference lookup on a question the user's own documents answer is a plain turn over them
     /// (2026-10-26). Apple's picker never sees the store: it sent "What torque do the hub nuts on the

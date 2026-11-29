@@ -60,6 +60,12 @@
 //  `String.hasPrefix`: a U+FE0F completing an emoji rewrote its grapheme cluster, the gate refused every later
 //  yield, and the bubble kept half the document. Confidence 0.9 (pinned by delta and snapshot tests).
 //  Review: Kev + claude-opus-5.5, 2026-11-19 — `PlainTurnRoute.noneTakesAgent` (default false). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (the iPhone soak, LFM3 as Pocket) — `pointsBackInChat` hears "did I ask",
+//  "this chat", "of those", a transform of M1K3's own text ("explain it") and a demonstrative back-reference ("that
+//  ending", "your story"): three soak follow-ups had gone to datetime or web_search. Shaped by a challenger pass: no
+//  bare "the" (a chat verdict drops the excerpts, #430), no "remind me what" carve-out, no non-English list, no firing
+//  on an unscored turn; storeCues gain what the user keeps (saved, photo, screenshot, pdf…). Confidence 0.75 (word
+//  cues; scored on a blind set written without the cue list, and on the soak replay).
 //
 
 import Foundation
@@ -126,10 +132,13 @@ public enum ToolNeedRouter {
     /// `pointsBackCeiling`: the gate's grey zone, where look-backs scored 0.4–0.7.
     public static func pointsBackInChat(_ question: String) -> Bool {
         // "just now" and "earlier today" point back in THIS chat; they aren't the now/today of a fresh ask.
-        let text = question.lowercased()
+        // A leading "Now, …" moves the chat on ("Now explain it to a biology student"); it isn't the now of a fresh ask.
+        let lowered = question.lowercased().trimmingCharacters(in: .whitespaces)
+        let opened = lowered.hasPrefix("now ") || lowered.hasPrefix("now,") ? String(lowered.dropFirst(4)) : lowered
+        let text = opened
             .replacingOccurrences(of: "just now", with: "just")
             .replacingOccurrences(of: "earlier today", with: "earlier")
-        return ToolGroupRouter.mentions(text, any: saidCues)
+        return ToolGroupRouter.mentions(text, any: saidCues + backReferenceCues)
             && !ToolGroupRouter.mentions(text, any: pastSessionCues + storeCues + nowCues + actionCues)
     }
 
@@ -229,7 +238,32 @@ public enum ToolNeedRouter {
         let didCues = who.flatMap { who in present.map { "did \(who) \($0)" } }
         let wordVerbs = ["say", "mean", "mention", "tell", "talk", "discuss"]
         let doCues = who.flatMap { who in wordVerbs.map { "do \(who) \($0)" } }
-        return pastCues + didCues + doCues
+        // "did I ask" asks about this chat; a bare "I asked" is often a fresh story ("I asked my landlord…").
+        let askCues = ["did i ask", "did you ask", "i asked you", "i first asked", "you asked me"]
+        return pastCues + didCues + doCues + askCues
+    }()
+
+    /// A turn that leans on something M1K3 wrote in this chat (Kev's iPhone soak, 2026-11-29, LFM3 as
+    /// Pocket): "which of those needs the least preparation?" went to datetime, "now explain it to a
+    /// biology student" to web_search. The turn names the chat ("this chat"), picks among what was listed
+    /// ("of those"), works on M1K3's own text ("explain it", "rewrite that"), or points at a thing it
+    /// wrote with a demonstrative or "your" ("that ending", "your story").
+    ///
+    /// Never a bare "the" (challenger, 2026-11-29): a chat verdict also drops the knowledge excerpts
+    /// (#430), and "the list", "the answer", "the code for the Wi-Fi" are as often the user's own stores.
+    /// "list" and "code" are off the noun list for the same reason, even after "that".
+    static let backReferenceCues: [String] = {
+        let anchors = ["this chat", "this conversation", "of those", "of these", "of them"]
+        let transforms = [
+            "explain", "rewrite", "reword", "rephrase", "shorten", "simplify", "expand", "translate",
+            "summarise", "summarize", "repeat",
+        ].flatMap { ["\($0) it", "\($0) that"] }
+        let pointers = ["that", "those", "these", "your"]
+        let things = [
+            "story", "poem", "haiku", "joke", "plan", "recipe", "function", "answer", "summary", "ending",
+            "paragraph", "sentence", "explanation", "draft", "reply", "ideas", "tips", "steps", "version",
+        ]
+        return anchors + transforms + pointers.flatMap { pointer in things.map { "\(pointer) \($0)" } }
     }()
 
     /// The turn wants something current, or complains about an action ("I told you to set a
@@ -243,6 +277,8 @@ public enum ToolNeedRouter {
     static let actionCues = [
         "remind", "set", "timer", "alarm", "schedule", "book", "send", "text", "message", "call", "play",
         "open", "launch", "run", "save", "add", "create", "write", "copy",
+        // 2026-11-29 review: a find or a check reads something ("Find that recipe", "Check your plan against my diary").
+        "find", "check", "look", "show",
         "link", "url", "site", "website", "page", "browser",
     ]
 
@@ -256,6 +292,9 @@ public enum ToolNeedRouter {
     static let storeCues = [
         "note", "notes", "calendar", "reminder", "reminders", "todo", "todos", "email", "emails", "document",
         "documents", "file", "files", "recording", "recorded", "meeting", "search", "look up", "web", "online",
+        // 2026-11-29: what the user kept, wherever it lives, keeps its read ("that recipe I saved").
+        "saved", "scanned", "downloaded", "uploaded", "shared", "photo", "photos", "photographed", "screenshot",
+        "scan", "pdf", "worksheet", "article",
     ]
 }
 
