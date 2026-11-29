@@ -31,6 +31,7 @@
 import Foundation
 import M1K3Agent
 @testable import M1K3Chat
+import M1K3Eval
 import M1K3Inference
 import Testing
 
@@ -615,5 +616,59 @@ struct SearchCorrectedTests {
         #expect(ToolDispatch.vetoable(ToolPick(tool: "web_search", query: "q"), question: question))
         let local = ToolPick(tool: "datetime", query: "")
         #expect(!ToolDispatch.vetoable(local, question: question), "no web read, no veto")
+    }
+}
+
+/// Kev's iPhone soak, 2026-11-29 (LFM3 as Pocket): the picker sent "What did I ask you first in this chat?"
+/// (twice) and "Which of those needs the least preparation?" to datetime, and every answer led with the clock;
+/// on 11-02 it sent "what's up?" there. A clock reading for a turn that names no time or date is dropped. The
+/// cue list is closed and short, so it is checked in the shipped languages; a script it can't read keeps the pick.
+struct ToolDispatchClockTests {
+    @Test("a clock pick on a turn that names no time or date is dropped", arguments: [
+        "What did I ask you first in this chat?",
+        "Which of those needs the least preparation?",
+        "what's up?",
+        "Hi, how are you?",
+        "¿Puedes resumir esa historia en dos frases?",
+        "Traduis la première phrase en français.",
+    ])
+    func clockWithoutCueIsDropped(question: String) {
+        let pick = ToolPick(tool: "datetime", query: "")
+        #expect(ToolDispatch.clockCorrected(pick, question: question).tool == ToolPick.noTool)
+    }
+
+    @Test("a turn that names a time or date keeps its clock", arguments: [
+        "What time is it?", "What's today's date?", "how long until midnight?", "Is it the weekend yet?",
+        "If a train leaves at 9:40 and the trip takes 2 hours 35 minutes, when does it arrive?",
+        "what day is it", "Is it a leap year?", "Am I running late?", "What's the time in Tokyo?",
+        "¿Qué hora es?", "¿Qué día es hoy?", "Quelle heure est-il ?", "On est quel jour ?", "Wie spät ist es?",
+        "Welches Datum haben wir?", "Que horas são?", "Que dia é hoje?", "Mấy giờ rồi?",
+        // A script the list can't read keeps the pick: a miss there costs today's route, nothing more.
+        "现在几点？", "अभी कितने बजे हैं?",
+    ])
+    func clockWithCueIsKept(question: String) {
+        let pick = ToolPick(tool: "datetime", query: "")
+        #expect(ToolDispatch.clockCorrected(pick, question: question) == pick)
+    }
+
+    @Test("only the clock moves, and a chain keeps its other link")
+    func onlyTheClockMoves() {
+        let web = ToolPick(tool: "web_search", query: "tallest lighthouse Ireland")
+        #expect(ToolDispatch.clockCorrected(web, question: "Which of those is tallest?") == web)
+        let battery = ToolPick(tool: "battery_status", query: "")
+        #expect(ToolDispatch.clockCorrected(battery, question: "how am I doing?") == battery)
+        let chain = ToolPick(tool: "datetime", query: "", then: [web])
+        #expect(ToolDispatch.clockCorrected(chain, question: "and the tallest lighthouse in Ireland?") == web)
+        let tail = ToolPick(tool: "web_search", query: "q", then: [ToolPick(tool: "datetime", query: "")])
+        #expect(ToolDispatch.clockCorrected(tail, question: "the tallest lighthouse?") == ToolPick(tool: "web_search", query: "q"))
+    }
+
+    @Test("every datetime fixture in the eval keeps its clock")
+    func evalClockAsksKeepTheirClock() {
+        let asks = ChatEvalFixtures.all.filter { $0.expectation.mustCallTool == "datetime" }
+        #expect(!asks.isEmpty)
+        let pick = ToolPick(tool: "datetime", query: "")
+        let dropped = asks.filter { ToolDispatch.clockCorrected(pick, question: $0.prompt) != pick }
+        #expect(dropped.isEmpty, "dropped: \(dropped.map(\.prompt))")
     }
 }
