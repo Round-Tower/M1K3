@@ -1,0 +1,59 @@
+2026-11-28 15:09:27.389 M1K3[21990:23418735] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /Users/kevinmurphy/Library/Containers/app.m1k3/Data/tmp/app.m1k3.savedState
+=== M1K3 SELF-TEST (inside .app bundle) ===
+✓ store+ingest: 1 chunk, 1 embedding(s)
+• AFM available: true
+✓ AFM RAG answer: **The hydraulic seal on the conveyor failed under load** [Plant Notes §3.2 Seals].
+  grounded in 1 source(s)
+• loading the MLX embedder (EmbeddingGemma 2; downloads on first use)…
+✓ MLX embed (mlx/mlx-community/embeddinggemma-2-8bit/d512/mlx-swift-0.33/prompt-v1): dim=512 ‖v‖=1.000
+embedwarm: cold=3949ms warm=23ms delta=3925ms (delta = first-turn TTFT tax without the launch warm)
+• loading MLX generation model mlx-community/Llama-3.2-1B-Instruct-4bit…
+✓ MLX generate: A hydraulic seal is the most common type of seal used in hydraulic systems, where two parts are pressed together and sealed by high pressure oil.
+✓ kokoro guarded read: an MLX error on a dispatch queue throws instead of trapping
+• ttsrt: 39 items, voice bm_daniel, whisper small.en, clips in tts-roundtrip/
+TTSRT	contractions-01	0/4	keys 0/0	I'm sure it's fine.
+TTSRT	contractions-02	0/6	keys 0/0	I'll call you when I've finished.
+TTSRT	contractions-03	0/4	keys 0/0	I'd rather we didn't.
+TTSRT	contractions-04	0/5	keys 0/0	You're right, they've gone home.
+TTSRT	contractions-05	0/5	keys 0/0	We'll see what she'd say.
+TTSRT	contractions-06	0/5	keys 0/0	It isn't what you'd think.
+TTSRT	contractions-07	0/5	keys 0/0	Don't worry I won't forget.
+TTSRT	contractions-08	2/5	keys 0/0	They're here and we are ready.
+TTSRT	numbers-01	0/7	keys 2/2	She came third in her 21st race.
+TTSRT	numbers-02	0/5	keys 1/1	It was minus five overnight.
+TTSRT	numbers-03	0/9	keys 3/3	It costs £5 or $20 or €3.50.
+TTSRT	numbers-04	0/5	keys 1/1	The train leaves at 10.30.
+TTSRT	numbers-05	0/7	keys 0/0	We expect 1,500 people and 2,048 tokens.
+TTSRT	numbers-06	0/9	keys 2/2	From 1990 to 2000, see pages 4 to 7.
+TTSRT	numbers-07	0/11	keys 2/2	Add a half a cup then three quarters of the rest.
+TTSRT	numbers-08	0/4	keys 0/0	Your code is 4815162342108.
+TTSRT	numbers-09	0/6	keys 1/1	Henry VIII had six wives.
+TTSRT	numbers-10	0/6	keys 2/2	Read Psalm 23 and Book 4.
+TTSRT	numbers-11	0/5	keys 1/1	Look up John 3 16 tonight.
+TTSRT	numbers-12	1/9	keys 1/1	Euclid proves it in Elements Book I, Proposition 47.
+TTSRT	numbers-13	2/9	keys 1/1	Update to version 1.2.3 today.
+TTSRT	numbers-14	0/8	keys 1/1	In 1984, the house sold for £5 million.
+TTSRT	proper-nouns-01	1/6	keys 0/0	Kev Lives in Ardmore near Dungarven.
+TTSRT	proper-nouns-02	2/8	keys 0/0	Silbhan and Niem flew from Dublin to Reykjavik.
+TTSRT	proper-nouns-03	1/6	keys 0/0	Tchaikovsky and both wrote symphonies.
+TTSRT	proper-nouns-04	2/7	keys 0/0	We met IFA at the Geines Storehouse.
+TTSRT	proper-nouns-05	0/6	keys 0/0	Abuja is the capital of Nigeria.
+TTSRT	proper-nouns-06	0/6	keys 0/0	Lloyds of London insured the ship.
+TTSRT	proper-nouns-07	2/6	keys 0/0	Ask Mike about Kokoro and Whisper Kit.
+TTSRT	proper-nouns-08	1/5	keys 0/0	Cyrus Ronan starred in Brooklyn.
+TTSRT	hard-words-01	0/7	keys 0/0	The sternocleidomastoid and the gastrocnemius are muscles.
+TTSRT	hard-words-02	0/8	keys 0/0	The eigenvalue of a Hermitian matrix is real.
+TTSRT	hard-words-03	3/10	keys 0/0	Dokka, Anika and Anata are the three marks of existence.
+TTSRT	hard-words-04	6/9	keys 0/0	Quercus Robber and Tyach Sacum office in Ilgro in the field.
+TTSRT	hard-words-05	1/8	keys 0/0	The epiglottis covers the esophagus when you swallow.
+TTSRT	hard-words-06	1/6	keys 0/0	Phenalketanuria is screened for at birth.
+TTSRT	hard-words-07	2/5	keys 0/0	Nietzsche wrote about the upper mensch.
+TTSRT	hard-words-08	2/5	keys 0/0	A Romba Cosododecahedron has 62 faces.
+TTSRT	passage-01	2/785	keys 0/0	The lighthouse at the end of the headland had not been lit for years, but people still walked out to it in the evenings as if it might remember what it was for. The path ran along the top of the cliff between the gorse and the drop, and in the summer the gorse smelled faintly of coconut which surprised everyone the first time and nobody after that. Children ran ahead and were called back, dogs ran ahead and were not. The sea below was the color of slate on most days, and on the rare good days it turned a green so clear you could see the rocks under the surface, long and pale like the backs of sleeping animals. My grandmother used to say that the rocks had names and that the fishermen who knew them by name came home and the ones who did not sometimes did not. She told this as a joke but she never laughed when she told it, and so I was never sure what kind of joke it was. When I was small I tried to learn the names. I asked the old men on the pier and they told me different names for the same rock and the same name for different rocks, and after a while I understood that the names were not really about the rocks at all. They were about who had been out on the water and when and what had happened to them. Rock was called after a boat that had broken on it, or a man who had been pulled from the sea beside it, or a storm that people still talked about in low voices. The names were a kind of map, but it was a map of the past, not of the coast. The lighthouse keeper's cottage stood at the foot of the tower with a slate roof and two small windows that looked out to the west. Nobody had lived there since the light was automated, and then the light itself was switched off when the new beacon went up on the island. The door was painted a deep red once, and you could still see the color in the cracks, though the rest had weathered to the gray of driftwood. Someone had planted fuchsia along the wall a long time ago and it had grown wild, so that in August the whole front of the cottage was hung with small red and purple bells that shook in the wind. I went back there last autumn after a long time away. The path was narrower than I remembered and the drop was steeper or perhaps I was more careful than I used to be. The gorse was still there and the smell of coconut and the sea was the color of slate. I walked to the end and stood with my back to the tower and looked out at the water for a long time. There was a boat far out, a small one moving slowly against the tide, and I watched it until it went behind the island and did not come out again for a while. I thought about my grandmother and the names of the rocks, and I found that I could still remember some of them, though I could not have said which rock went with which name. It did not seem to matter. The names were still there the way the color was still there in the cracks of the door. On the way back the light was going and the first stars came out over the hills behind the town. A woman passed me walking a black dog and she nodded, and the dog looked at me with great seriousness and then ran ahead and was not called back. I stopped at the gate at the top of the path and looked back once. The tower stood dark against the last of the evening, and for a moment out of the corner of my eye I thought I saw a light turning at the top of it, slow and steady, the way it used to. Then I looked properly and there was nothing there, only the dark shape of the tower and the sky behind it, and the sound of the sea below going on as it always had, patient and enormous and not in the least concerned with any of us. I walked down into the town where the streetlights were coming on one by one, and I did not tell anyone about the light because I knew exactly what they would say and I knew that they would be right, and I did not want to hear it.
+• ttsrt contractions: 2/39 words wrong (5.1%)
+• ttsrt numbers: 3/100 words wrong (3.0%), keys heard 18/18
+• ttsrt proper-nouns: 9/50 words wrong (18.0%)
+• ttsrt hard-words: 15/58 words wrong (25.9%)
+• ttsrt passage: 2/785 words wrong (0.3%)
+TTSRTREPORT	{  "fallbacks" : {    "contractions" : {      "cased" : 4,      "dictionary" : 35    },    "hard-words" : {      "dictionary" : 51,      "letterToSound" : 8    },    "numbers" : {      "dictionary" : 58,      "inflection" : 2,      "number" : 23,      "roman" : 3    },    "passage" : {      "dictionary" : 775,      "inflection" : 9,      "letterToSound" : 1    },    "proper-nouns" : {      "cased" : 3,      "compound" : 1,      "dictionary" : 33,      "house" : 5,      "inflection" : 1,      "letterToSound" : 6,      "silent" : 1    }  },  "keys" : {    "numbers" : {      "heard" : 18,      "total" : 18    }  },  "speech" : {    "arms" : [      {        "audioSeconds" : 17.525,        "errors" : 2,        "failures" : [        ],        "name" : "contractions",        "processingSeconds" : 3.017994,        "realTimeFactor" : 0.17221078459343794,        "wordErrorRate" : 0.05128205128205128,        "words" : 39      },      {        "audioSeconds" : 50.574999999999996,        "errors" : 3,        "failures" : [        ],        "name" : "numbers",        "processingSeconds" : 4.5261724150000004,        "realTimeFactor" : 0.08949426426099853,        "wordErrorRate" : 0.03,        "words" : 100      },      {        "audioSeconds" : 24.45,        "errors" : 9,        "failures" : [        ],        "name" : "proper-nouns",        "processingSeconds" : 2.6029075010000002,        "realTimeFactor" : 0.10645838449897752,        "wordErrorRate" : 0.18,        "words" : 50      },      {        "audioSeconds" : 29.9,        "errors" : 15,        "failures" : [        ],        "name" : "hard-words",        "processingSeconds" : 3.1286453329999997,        "realTimeFactor" : 0.10463696765886286,        "wordErrorRate" : 0.25862068965517243,        "words" : 58      },      {        "audioSeconds" : 176.725,        "errors" : 2,        "failures" : [        ],        "name" : "passage",        "processingSeconds" : 15.904695417,        "realTimeFactor" : 0.08999686188711274,        "wordErrorRate" : 0.0025477707006369425,        "words" : 785      }    ],    "clips" : 39,    "date" : "2026-11-28",    "locale" : "en_GB"  },  "transcriber" : "WhisperKit small.en",  "voice" : "bm_daniel"}
+=== END SELF-TEST ===
