@@ -228,6 +228,10 @@
 //  plain "what leaves?" ask with the live facts (`liveEgressFacts`, now one builder for the clause and the answer),
 //  only when Pocket really answers (the key, MLX on this GPU, no Home). `mlxSupport`/`mlxAvailable` are
 //  nonisolated (an immutable read) so the responder's closure can ask. Confidence 0.8: voice reading it is owed.
+//  Review: Kev + claude-opus-5.5, 2026-11-30 — first-run download UX (#919): `retryBrainDownload` (Try again = a
+//  re-tap in Settings; `warmForForeground` still never retries a `.failed` brain), `brainETA` + `isFetchingBrainBytes`
+//  (size and time left in chat), and `readyNudge` (an opt-in local notice when the download lands with the app not in
+//  front, including a download iOS carried). Device try owed. Confidence 0.7.
 
 import AVFoundation
 #if os(iOS)
@@ -430,6 +434,14 @@ final class AppCore {
     private(set) var brainStall = DownloadStallWatch() {
         didSet { publishAppState() }
     }
+
+    /// Time left for the bytes still coming (#919); fed by the download's own progress, never by the load after it.
+    private(set) var brainETA = DownloadETAEstimator()
+    /// The weights are on the wire right now (not the load from disk after them): the chat's size, ETA and nudge
+    /// show only then.
+    private(set) var isFetchingBrainBytes = false
+    /// "Nudge me when it's ready" (#919): the opt-in for the download in flight, and the notice that follows it.
+    let readyNudge = BrainReadyNudge()
 
     /// When `brainLoad` last became ready: the app-state line says "finished getting ready" for a while.
     @ObservationIgnored private var brainReadySince: Date?
@@ -1062,6 +1074,24 @@ final class AppCore {
         selectBrain(offer)
     }
 
+    /// Try again after a failed brain download (#919): exactly what re-tapping the brain in Settings does, so
+    /// the space check, the download and the load all run afresh. A failed brain is never retried on its own
+    /// (`warmForForeground`): this is the person's tap.
+    func retryBrainDownload() {
+        guard BrainRetryPolicy.offersRetry(tier: selectedBrain, load: brainLoad) else { return }
+        pickPrivateCloud(false)
+        selectBrain(selectedBrain)
+    }
+
+    /// The download ended with the app out of front (or the brain is ready and the app is not in front): one
+    /// notice, if the person asked for it for this download. Consumes the opt-in either way.
+    private func postReadyNudgeIfWanted() {
+        let optedIn = readyNudge.takeOptIn()
+        guard ReadyNudgePolicy.shouldPostNow(optedIn: optedIn, appActive: Self.appIsActive) else { return }
+        let name = selectedBrain.displayName
+        Task { await readyNudge.postReady(brainName: name) }
+    }
+
     func selectBrain(_ tier: BrainTier) {
         // An explicit pick always wins over a restore-time offer (#237).
         pendingBrainDownloadOffer = nil
@@ -1257,12 +1287,16 @@ final class AppCore {
                             brain: tierName, downloadMB: downloadMB, shortfallMB: short
                         )
                     }
+                    readyNudge.resetOptIn()
+                    brainETA.reset()
                     try await downloadWeights(modelID: modelID, tier: selectedBrain, generation: generation)
                     guard generation == warmGeneration else {
                         if mlx !== currentMLX { mlx.releaseMemory() }
                         return
                     }
                     guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
+                        // The bytes landed while the person was away (iOS carried them): tell them, if they asked.
+                        postReadyNudgeIfWanted()
                         // Finished in the background: warmForForeground re-warms an idle brain from disk on return.
                         if mlx !== currentMLX { mlx.releaseMemory() }
                         brainLoad = .idle
@@ -1299,6 +1333,7 @@ final class AppCore {
                 currentMLX = mlx
                 activeProvider.setProvider(mlx)
                 brainLoad = .ready
+                postReadyNudgeIfWanted() // posts only when the app is not in front; clears the opt-in either way
                 Self.log.notice("brain warm: \(tierName, privacy: .public) ready (\(modelID, privacy: .public))")
                 warmPersonaPrefix(mlx)
                 refreshWeightsUpdate()
@@ -1336,12 +1371,15 @@ final class AppCore {
             )
             defer { brainDownloadContinues = false }
         #endif
+        isFetchingBrainBytes = true
+        defer { isFetchingBrainBytes = false }
         do {
             try await BrainWeightsFetcher().fetch(modelID: modelID) { [weak self] fraction in
                 Task { @MainActor in
                     guard let self, generation == self.warmGeneration else { return }
                     self.brainLoad = .progress(fraction)
                     self.brainStall.observe(fraction, at: Date())
+                    self.brainETA.observe(fraction, at: Date())
                     #if os(iOS)
                         continued?.report(fraction)
                     #endif

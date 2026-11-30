@@ -826,6 +826,15 @@ Local updates only, no push token. The Mac waits for macOS 27.3 (the same Activi
 `Activity.request` unavailable). `check_store_targets.py` audits app extensions. The look and the grace window on a
 real phone are verify-on-device.
 
+**First-run download UX (#919).** Where Apple Intelligence is blocked, Mini is Pocket and nothing answers until its
+630 to 975 MB download lands. Chat now says the size and a smoothed time left (`DownloadETAEstimator`, silent until it
+has data and while stalled), adds "On mobile data. Wi-Fi is faster." on a metered path (`MeteredPathWatch`,
+`DownloadPathNote`), offers Try again on a failed download (`BrainRetryPolicy`, the same path as re-tapping the brain
+in Settings; `warmForForeground` still never retries a failure), and a "Nudge me when it's ready" opt-in
+(`ReadyNudgePolicy`, `BrainReadyNudge`): one local notice when the download lands with the app not in front, which
+includes a download iOS carried. No age-band gate, matching `TurnNoticePolicy`. Pure decisions in
+`FirstRunDownloadPolicy.swift`; the banner, the prompt and the path line are verify-on-device.
+
 _Review: Kev + claude-opus-5.5, 2026-11-16 (Kev tried the card on his iPhone): it is on brand now (the pixel face as the
 mark, `TurnFace`, a copy of the screensaver's grid pinned against `PixelFace`; Silkscreen for the title and the compact
 word; the screensaver's phosphor on ink). And the phone gets the Mac's long-turn ping: `TurnNoticePolicy` (pure) +

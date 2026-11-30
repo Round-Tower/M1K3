@@ -139,7 +139,11 @@ struct SettingsScreen: View {
                     SettingsChoiceRow(
                         glyph: tier.glyph,
                         title: tier.displayName,
-                        detail: tier.tagline,
+                        // A failed download says so on its own row (#919): the tap that retries it is this row's.
+                        detail: BrainRetryPolicy.rowStatus(tier: tier, selected: core.selectedBrain, load: core.brainLoad)
+                            == .failedTryAgain
+                            ? String(localized: "Download failed — tap to try again")
+                            : tier.tagline,
                         isChosen: core.selectedBrain == tier && !core.homeBrainActive && !core.privateCloudArming.isOn
                     ) {
                         core.pickPrivateCloud(false)

@@ -624,6 +624,13 @@ struct ChatScreen: View {
                     .foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                if BrainRetryPolicy.offersRetry(tier: core.selectedBrain, load: core.brainLoad) {
+                    // The same path as re-tapping the brain in Settings; a "not enough space" failure re-checks space first.
+                    Button("Try again") { core.retryBrainDownload() }
+                        .font(.caption)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel(String(localized: "Try downloading \(core.selectedBrain.displayName) again"))
+                }
                 if let shown = core.brainFailureShown,
                    AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw))
                 {
@@ -691,8 +698,13 @@ struct ChatScreen: View {
                             .font(.caption2)
                     }
                     .frame(maxWidth: 240)
-                    // A clock for the stall check only; the bar moves on its own.
+                    // A clock for the stall check and the ETA; the bar moves on its own.
                     TimelineView(.periodic(from: .now, by: 5)) { context in
+                        if let facts = downloadFactsLine(at: context.date) {
+                            Text(facts)
+                                .font(.caption2)
+                                .foregroundStyle(.readableSecondary)
+                        }
                         Text(core.brainStall.isStalled(at: context.date)
                             ? "Still downloading. Keep M1K3 open and on Wi-Fi."
                             : core.brainDownloadContinues
@@ -701,7 +713,12 @@ struct ChatScreen: View {
                             .font(.caption2)
                             .foregroundStyle(.readableSecondary)
                     }
+                    if core.isFetchingBrainBytes {
+                        DownloadPathNoteLine()
+                        readyNudgeControl(name: name)
+                    }
                 }
+                .task { await core.readyNudge.refreshAuthorization() }
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -710,6 +727,44 @@ struct ChatScreen: View {
             }
         }
         .padding(.horizontal, 24)
+    }
+
+    /// "975 MB · about 4 min left" (#919). The size is the whole download; the time is shown only once the rate is
+    /// known and the transfer is moving (`DownloadETAEstimator`), so it never guesses.
+    private func downloadFactsLine(at now: Date) -> String? {
+        guard core.isFetchingBrainBytes, let megabytes = core.selectedBrain.approxDownloadMB else { return nil }
+        let size = BrainTier.downloadSizeLabel(megabytes: megabytes)
+        guard let seconds = core.brainETA.secondsRemaining(at: now) else {
+            return String(localized: "\(size) download")
+        }
+        switch ETAPhrase(seconds: seconds) {
+        case .underAMinute: return String(localized: "\(size) · less than a minute left")
+        case let .minutes(count): return String(localized: "\(size) · about \(count) min left")
+        case let .hours(count): return String(localized: "\(size) · about \(count) h left")
+        }
+    }
+
+    /// "Nudge me when it's ready": one local notice if the download lands while the person is away.
+    @ViewBuilder
+    private func readyNudgeControl(name: String) -> some View {
+        let nudge = core.readyNudge
+        Group {
+            switch ReadyNudgePolicy.affordance(
+                downloading: core.isFetchingBrainBytes, authorization: nudge.authorization, optedIn: nudge.optedIn
+            ) {
+            case .none:
+                EmptyView()
+            case .button:
+                Button("Nudge me when it's ready") { Task { await nudge.optIn() } }
+                    .font(.caption)
+                    .buttonStyle(.bordered)
+                    .accessibilityHint(String(localized: "Sends one notification when \(name) has finished downloading."))
+            case .confirmed:
+                Text("We'll let you know when \(name) is ready.")
+                    .font(.caption2)
+                    .foregroundStyle(.readableSecondary)
+            }
+        }
     }
 
     /// A failed answer's report, for the age bands #708's reports are offered to (nil hides the button).
@@ -1540,5 +1595,25 @@ private struct BrainTagTypeOn: View {
                     try? await Task.sleep(for: .milliseconds(110))
                 }
             }
+    }
+}
+
+/// "On mobile data. Wi-Fi is faster." while a brain downloads over a metered path (#919); nothing otherwise.
+private struct DownloadPathNoteLine: View {
+    private let watch = MeteredPathWatch.shared
+
+    var body: some View {
+        switch watch.note {
+        case .none:
+            EmptyView()
+        case .mobileData:
+            Text("On mobile data. Wi-Fi is faster.")
+                .font(.caption2)
+                .foregroundStyle(.readableSecondary)
+        case .lowDataMode:
+            Text("Low Data Mode is on, so this may be slow.")
+                .font(.caption2)
+                .foregroundStyle(.readableSecondary)
+        }
     }
 }
