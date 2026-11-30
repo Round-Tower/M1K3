@@ -313,6 +313,33 @@ def test_cohorts_and_activity_split_by_segment():
     assert metrics.activity(sessions, by="os") == {"iOS 27": {D(2026, 11, 1): {1: 1}}}
 
 
+def test_a_day_k_read_inside_apples_restatement_window_is_flagged_settling():
+    # Kev, 2026-11-30: show every cohort, flag the ones Apple can still revise (~6 days), don't hide them.
+    cohorts = {D(2026, 11, 1): 10, D(2026, 11, 20): 5, D(2026, 11, 26): 3}
+    newest = D(2026, 11, 28)
+    assert metrics.settling_at(cohorts, newest, 0) == 3    # 11-26's day 0 is 2 days old; 11-20's is 8
+    assert metrics.settling_at(cohorts, newest, 1) == 3    # 11-26's day 1 (11-27) is 1 day old
+    assert metrics.settling_at(cohorts, newest, 3) == 5    # 11-20's day 3 (11-23) is 5 days old; 11-26 too young
+    assert metrics.settling_at(cohorts, newest, 7) == 5    # 11-20's day 7 is 11-27
+    assert metrics.settling_at(cohorts, newest, 14) == 0   # 11-01's day 14 (11-15) settled; nobody else is old enough
+    assert metrics.settling_at(cohorts, None, 1) == 0
+
+
+def test_the_printed_report_marks_settling_rows_and_says_why():
+    installs = ([_install("2026-11-01", "2026-11-01")] * 4 + [_install("2026-11-07", "2026-11-07")] * 2
+                + [_install("2026-11-10", "2026-11-10")])               # both reports run to 11-10
+    sessions = [_session("2026-11-10", "2026-11-01")]
+    s = metrics.retention_summary(installs, sessions)
+    day = {r["k"]: r for r in s["retention"]}
+    assert day[1]["settling"] == 2 and day[7]["settling"] == 4     # newest 11-10: 11-07's day 1, 11-01's day 7
+    assert day[14]["settling"] == 0
+    text = "\n".join(metrics.format_retention(s))
+    day1 = next(ln for ln in text.splitlines() if "day  1" in ln)
+    assert "2 settling" in day1
+    assert "settling" not in next(ln for ln in text.splitlines() if "day 14" in ln)
+    assert "6 days" in text                                         # the footnote says what settling means
+
+
 def test_the_retention_summary_reads_both_reports_end_to_end():
     installs = ([_install("2026-11-01", "2026-11-01")] * 6 + [_install("2026-11-01", "2026-11-01", os="iOS 26.6")] * 4
                 + [_install("2026-11-09", "2026-11-09", device="Desktop", os="macOS 27.2", source="App referrer",

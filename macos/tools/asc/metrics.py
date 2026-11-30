@@ -68,6 +68,10 @@ ends first; `--by os|version` prints that an updated device moves segment; a sib
 and inf/NaN counts are ignored; two instances on one processing date print a WARNING; an empty fetch
 fails by name. Open: a cohort k+1 days old is still inside Apple's ~6-day restatement window, so the
 newest cohorts' day k can still move; a settle margin is Kev's call.
+Review: Kev + claude-opus-5.5, 2026-11-30 — closes the Open above. Kev: show and flag, don't wait. Every
+cohort still counts; `settling_at` counts the installs whose day k falls inside the last SETTLE_DAYS (6)
+of data, and the report marks those rows ("N settling", "*" on a segment's day 1) with a one-line note.
+Confidence 0.8: 6 is read off the first live run's instances, not Apple's docs.
 """
 from __future__ import annotations
 
@@ -195,6 +199,9 @@ TOP_SEGMENTS = 8
 DRIFTING_SEGMENTS = frozenset({"os", "version"})
 DRIFT_NOTE = ("note: a device that updated between install and day 1 counts its return toward the new {by}, "
               "so one {by} segment's day 1 can read high or low by a few devices")
+SETTLE_DAYS = 6   # each DAILY instance restates the trailing ~6 days (see latest_restatement)
+SETTLING_NOTE = ("settling: that many installs' day k falls in Apple's last {n} days of data, which later "
+                 "instances still revise, so the row can move (Kev, 2026-11-30: show it, flag it)")
 RETENTION_CAVEAT = ("caveat: Apple's analytics count opted-in users only, and unique devices summed across rows "
                     "are approximate (one device can sit in several rows), so read the ratios, not the totals")
 
@@ -299,6 +306,15 @@ def retention_at(cohort: dict[dt.date, int], act: dict[dt.date, dict[int, int]],
     return sum(cohort[d] for d in aged), sum(act.get(d, {}).get(k, 0) for d in aged)
 
 
+def settling_at(cohort: dict[dt.date, int], newest: dt.date | None, k: int, window: int = SETTLE_DAYS) -> int:
+    """Installs among retention_at's cohorts whose day k is under `window` days older than the newest
+    data: Apple's later instances still revise those days, so that part of the day-k read can move."""
+    if newest is None:
+        return 0
+    return sum(n for day, n in cohort.items()
+               if n and (newest - day).days >= k + 1 and (newest - day).days - k < window)
+
+
 def _pct(part: int, whole: int) -> float | None:
     return part / whole * 100 if whole else None
 
@@ -325,7 +341,8 @@ def retention_summary(install_rows: Iterable[dict[str, str]], session_rows: Iter
     retention = []
     for k in RETENTION_DAYS:
         base, back = retention_at(everyone, act, newest, k)
-        retention.append({"k": k, "cohort": base, "returned": back, "pct": _pct(back, base)})
+        retention.append({"k": k, "cohort": base, "returned": back, "pct": _pct(back, base),
+                          "settling": settling_at(everyone, newest, k)})
     secs, n = day0.get("all", (0, 0))
     segments = []
     if by is not None:
@@ -335,6 +352,7 @@ def retention_summary(install_rows: Iterable[dict[str, str]], session_rows: Iter
             base, back = retention_at(seg_cohorts[seg], seg_act.get(seg, {}), newest, 1)
             s_secs, s_n = seg_day0.get(seg, (0, 0))
             segments.append({"segment": seg, "installs": size, "day1_pct": _pct(back, base),
+                             "day1_settling": settling_at(seg_cohorts[seg], newest, 1),
                              "day0_avg_session_s": s_secs / s_n if s_n else None})
     return {"newest": newest.isoformat() if newest else None, "by": by, "installs": sum(everyone.values()),
             "by_source": _ranked(tally("Source Type")), "by_device": _ranked(tally("Device")),
@@ -359,17 +377,22 @@ def format_retention(s: dict[str, Any]) -> list[str]:
              "deletions by install age: " + (", ".join(f"{k} {v:,}" for k, v in s["deletions"].items()) or "none"),
              "retention (cohorts old enough for day k only):"]
     for r in s["retention"]:
-        lines.append(f"  day {r['k']:>2}: {r['returned']:>5,} / {r['cohort']:<6,} {pct(r['pct']):>5}")
+        flag = f"  ({r['settling']:,} settling)" if r.get("settling") else ""
+        lines.append(f"  day {r['k']:>2}: {r['returned']:>5,} / {r['cohort']:<6,} {pct(r['pct']):>5}{flag}")
     lines.append("day-0 average session: " + ("n/a" if avg is None else f"{avg:.0f} s over {s['day0_sessions']:,} sessions"))
     if s["by"]:
         lines.append(f"by {s['by']} (top {TOP_SEGMENTS} by installs):")
         lines.append(f"  {'segment':<24}{'installs':>9}{'day 1':>8}{'day-0 avg':>11}")
         for r in s["segments"]:
             a = r["day0_avg_session_s"]
-            lines.append(f"  {r['segment'][:23]:<24}{r['installs']:>9,}{pct(r['day1_pct']):>8}"
-                         f"{'n/a' if a is None else f'{a:.0f} s':>11}")
+            mark = "*" if r.get("day1_settling") else " "
+            lines.append(f"  {r['segment'][:23]:<24}{r['installs']:>9,}{pct(r['day1_pct']):>8}{mark}"
+                         f"{'n/a' if a is None else f'{a:.0f} s':>10}")
         if s["by"] in DRIFTING_SEGMENTS:
             lines.append(DRIFT_NOTE.format(by=s["by"]))
+    if any(r.get("settling") for r in s["retention"]) or any(r.get("day1_settling") for r in s["segments"]):
+        lines.append(SETTLING_NOTE.format(n=SETTLE_DAYS) + ("; * = a segment's day 1 has settling installs"
+                                                          if s["segments"] else ""))
     lines.append(RETENTION_CAVEAT)
     return lines
 
