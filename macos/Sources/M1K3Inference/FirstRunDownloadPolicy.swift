@@ -67,6 +67,29 @@ public enum ReadyNudgePolicy {
         return authorization == .denied ? .none : .button
     }
 
+    /// The opt-in for ONE download: set by the tap, spent by the first thing that ends the download (a notice or
+    /// not), cleared when a download starts, fails, is cancelled or the brain is switched, so it never leaks into
+    /// the next download.
+    public struct OptIn: Sendable, Equatable {
+        public private(set) var isSet = false
+
+        public init() {}
+
+        public mutating func optIn() {
+            isSet = true
+        }
+
+        public mutating func reset() {
+            isSet = false
+        }
+
+        /// True once: the call that gets it may post.
+        public mutating func take() -> Bool {
+            defer { isSet = false }
+            return isSet
+        }
+    }
+
     /// The notice goes out only for a download the person asked to hear about, and never over the app.
     public static func shouldPostNow(optedIn: Bool, appActive: Bool) -> Bool {
         optedIn && !appActive
@@ -115,6 +138,8 @@ public struct DownloadETAEstimator: Sendable, Equatable {
     public static let smoothingTime: TimeInterval = 10
     /// Readings closer than this are folded into the next one (a burst would read as a huge rate).
     static let minimumInterval: TimeInterval = 0.25
+    /// A fall of at least this much (2%) in the fraction is an interrupted file starting over.
+    static let restartDrop = 0.02
     /// Beyond this an estimate is not credible; show nothing rather than "about 40 h left".
     public static let longestShown: TimeInterval = 12 * 3600
 
@@ -138,7 +163,8 @@ public struct DownloadETAEstimator: Sendable, Equatable {
             return
         }
         if fraction < latestFraction {
-            seed(fraction, at: now)
+            // A small step back is progress reports hopping the main actor out of order, not a restart.
+            if latestFraction - fraction >= Self.restartDrop { seed(fraction, at: now) }
             return
         }
         guard fraction > latestFraction else { return } // a heartbeat: nothing moved

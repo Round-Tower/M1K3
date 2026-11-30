@@ -629,7 +629,8 @@ struct ChatScreen: View {
                     Button("Try again") { core.retryBrainDownload() }
                         .font(.caption)
                         .buttonStyle(.borderedProminent)
-                        .accessibilityLabel(String(localized: "Try downloading \(core.selectedBrain.displayName) again"))
+                        // The visible title stays the label (Voice Control says it); the brain's name rides the hint.
+                        .accessibilityHint(String(localized: "Downloads \(core.selectedBrain.displayName) again."))
                 }
                 if let shown = core.brainFailureShown,
                    AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw))
@@ -755,7 +756,7 @@ struct ChatScreen: View {
             case .none:
                 EmptyView()
             case .button:
-                Button("Nudge me when it's ready") { Task { await nudge.optIn() } }
+                Button("Nudge me when it's ready") { Task { await nudge.optInTapped() } }
                     .font(.caption)
                     .buttonStyle(.bordered)
                     .accessibilityHint(String(localized: "Sends one notification when \(name) has finished downloading."))

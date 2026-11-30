@@ -1085,11 +1085,11 @@ final class AppCore {
 
     /// The download ended with the app out of front (or the brain is ready and the app is not in front): one
     /// notice, if the person asked for it for this download. Consumes the opt-in either way.
-    private func postReadyNudgeIfWanted() {
+    /// Awaited, so a caller that holds a background task can keep it until the notice is handed to the system.
+    private func postReadyNudgeIfWanted(brainName: String) async {
         let optedIn = readyNudge.takeOptIn()
         guard ReadyNudgePolicy.shouldPostNow(optedIn: optedIn, appActive: Self.appIsActive) else { return }
-        let name = selectedBrain.displayName
-        Task { await readyNudge.postReady(brainName: name) }
+        await readyNudge.postReady(brainName: brainName)
     }
 
     func selectBrain(_ tier: BrainTier) {
@@ -1164,6 +1164,7 @@ final class AppCore {
         warmTask?.cancel()
         prefixWarmTask?.cancel() // the outgoing brain's prefix: its strong hold would keep its weights beside the new
         warmGeneration += 1 // invalidate any in-flight warm's progress hops
+        readyNudge.resetOptIn() // a nudge asked for the download we are leaving is not for the next one
         if tier.mlxModelID == nil {
             // Switching to Mini: release the MLX weights we were holding so the
             // Metal-backed persona-KV allocation doesn't fight the mobile budget.
@@ -1295,8 +1296,6 @@ final class AppCore {
                         return
                     }
                     guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
-                        // The bytes landed while the person was away (iOS carried them): tell them, if they asked.
-                        postReadyNudgeIfWanted()
                         // Finished in the background: warmForForeground re-warms an idle brain from disk on return.
                         if mlx !== currentMLX { mlx.releaseMemory() }
                         brainLoad = .idle
@@ -1333,13 +1332,14 @@ final class AppCore {
                 currentMLX = mlx
                 activeProvider.setProvider(mlx)
                 brainLoad = .ready
-                postReadyNudgeIfWanted() // posts only when the app is not in front; clears the opt-in either way
+                await postReadyNudgeIfWanted(brainName: tierName) // only when the app is not in front; clears the opt-in either way
                 Self.log.notice("brain warm: \(tierName, privacy: .public) ready (\(modelID, privacy: .public))")
                 warmPersonaPrefix(mlx)
                 refreshWeightsUpdate()
             } catch {
                 if mlx !== currentMLX { mlx.releaseMemory() }
                 guard generation == warmGeneration else { return }
+                readyNudge.resetOptIn() // failed or stopped: the opt-in does not carry to a retry
                 if Task.isCancelled || error is CancellationError {
                     // Stopped (the person cancelled it from the system's progress UI). A .failed brain is not retried
                     // by a foreground bounce; picking it again starts the download over.
@@ -1388,6 +1388,9 @@ final class AppCore {
             // Believe the disk, not the return: offline, the downloader returns instead of throwing. A short
             // download throws here, so iOS hears it failed and the row says why.
             try LocalModelInventory().requireComplete(modelID: modelID)
+            // Landed while the person was away (iOS carried it): the notice goes out BEFORE the continued task is
+            // released, so the process is still held while it is posted. Consumes the opt-in either way.
+            if generation == warmGeneration { await postReadyNudgeIfWanted(brainName: tier.displayName) }
             #if os(iOS)
                 continued?.finish(success: true)
             #endif

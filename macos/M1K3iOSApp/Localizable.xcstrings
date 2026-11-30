@@ -6406,63 +6406,6 @@
         }
       }
     },
-    "Try downloading %@ again" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ erneut laden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intentar descargar %@ de nuevo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réessayer de télécharger %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tentar baixar %@ de novo"
-          }
-        }
-      },
-      "comment" : "%@ is a brain's name (Mini, Lil): keep it untranslated. VoiceOver label of the Try again button."
-    },
-    "Download failed — tap to try again" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download fehlgeschlagen – tippe, um es erneut zu versuchen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La descarga falló — toca para intentarlo de nuevo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Échec du téléchargement — touche pour réessayer"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O download falhou — toque para tentar de novo"
-          }
-        }
-      }
-    },
     "Nudge me when it's ready" : {
       "localizations" : {
         "de" : {
@@ -6859,6 +6802,63 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "~%@ de download único, começa quando você escolher"
+          }
+        }
+      }
+    },
+    "Downloads %@ again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt %@ erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descarga %@ de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharge à nouveau %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixa %@ de novo."
+          }
+        }
+      },
+      "comment" : "%@ is a brain's name (Mini, Lil): keep it untranslated. VoiceOver hint of the Try again button."
+    },
+    "Couldn't finish — tap to try again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht abgeschlossen – tippe, um es erneut zu versuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo terminar — toca para intentarlo de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de terminer — touche pour réessayer"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível concluir — toque para tentar de novo"
           }
         }
       }

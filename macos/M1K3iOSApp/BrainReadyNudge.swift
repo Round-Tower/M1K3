@@ -21,6 +21,7 @@ import M1K3Inference
 import M1K3Screengrab
 import Observation
 #if os(iOS)
+    import UIKit
     import UserNotifications
 #endif
 
@@ -28,14 +29,17 @@ import Observation
 @Observable
 final class BrainReadyNudge {
     /// One identifier: a second notice replaces the first rather than stacking.
-    static let identifier = "brain.ready"
+    nonisolated static let identifier = "brain.ready"
 
     private(set) var authorization: ReadyNudgePolicy.Authorization = .notDetermined
-    private(set) var optedIn = false
+    private var optIn = ReadyNudgePolicy.OptIn()
+    var optedIn: Bool {
+        optIn.isSet
+    }
 
     /// A new download starts: the last one's opt-in does not carry over.
     func resetOptIn() {
-        optedIn = false
+        optIn.reset()
     }
 
     /// Read the live permission (the person may change it in Settings between looks).
@@ -48,7 +52,7 @@ final class BrainReadyNudge {
     }
 
     /// The tap. Undecided: ask once. Already allowed: just opt in. Denied: nothing (the button is hidden then).
-    func optIn() async {
+    func optInTapped() async {
         #if os(iOS)
             let center = UNUserNotificationCenter.current()
             await refreshAuthorization()
@@ -56,14 +60,13 @@ final class BrainReadyNudge {
                 _ = try? await center.requestAuthorization(options: [.alert, .sound])
                 await refreshAuthorization()
             }
-            optedIn = authorization == .allowed
+            if authorization == .allowed { optIn.optIn() }
         #endif
     }
 
     /// Consume the opt-in: true when this call is the one that may post. Called wherever a download ends.
     func takeOptIn() -> Bool {
-        defer { optedIn = false }
-        return optedIn
+        optIn.take()
     }
 
     func postReady(brainName: String) async {
@@ -77,8 +80,13 @@ final class BrainReadyNudge {
             content.body = String(localized: "Say hello.", comment: "Notification body, after “Mini's ready”: the brain finished downloading.")
             content.sound = .default
             content.interruptionLevel = .active
+            // The awaits above can span a suspension: if the app came back to the front meanwhile, say nothing.
+            guard UIApplication.shared.applicationState != .active else { return }
             let request = UNNotificationRequest(identifier: Self.identifier, content: content, trigger: nil)
             try? await center.add(request)
+            if UIApplication.shared.applicationState == .active {
+                center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+            }
         #endif
     }
 

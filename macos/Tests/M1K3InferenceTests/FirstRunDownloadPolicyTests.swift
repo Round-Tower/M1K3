@@ -58,6 +58,30 @@ struct ReadyNudgePolicyTests {
     }
 }
 
+struct ReadyNudgeOptInTests {
+    @Test("the opt-in is spent by the first take")
+    func consumedOnce() {
+        var optIn = ReadyNudgePolicy.OptIn()
+        let beforeTap = optIn.take()
+        optIn.optIn()
+        let first = optIn.take()
+        let second = optIn.take()
+        #expect(!beforeTap)
+        #expect(first)
+        #expect(!second)
+    }
+
+    @Test("a failure, a cancel, a brain switch or a new download (reset) clears it")
+    func resetClears() {
+        var optIn = ReadyNudgePolicy.OptIn()
+        optIn.optIn()
+        optIn.reset()
+        let taken = optIn.take()
+        #expect(!optIn.isSet)
+        #expect(!taken)
+    }
+}
+
 struct DownloadPathNoteTests {
     @Test("mobile data wins; Low Data Mode alone has its own line; a plain path says nothing")
     func notes() {
@@ -151,6 +175,16 @@ struct DownloadETAEstimatorTests {
     func restart() {
         var estimator = steady(1, for: 10)
         estimator.observe(0.0, at: at(11))
+        #expect(estimator.secondsRemaining(at: at(11)) == nil)
+    }
+
+    @Test("a small step back is reordered reports, not a restart; a big drop is")
+    func smallDropIgnored() throws {
+        var estimator = steady(1, for: 10) // 10%
+        estimator.observe(0.095, at: at(10.1)) // 0.5% back: ignored
+        let left = try #require(estimator.secondsRemaining(at: at(10.1)))
+        #expect(abs(left - 90) < 2)
+        estimator.observe(0.02, at: at(11)) // 8% back: restart
         #expect(estimator.secondsRemaining(at: at(11)) == nil)
     }
 
