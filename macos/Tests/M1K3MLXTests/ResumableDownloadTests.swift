@@ -30,6 +30,12 @@ private struct Behavior {
     var etagOverride: String?
     var content: Data?
     var contentRangeStart: Int?
+    var extraHeaders: [String: String] = [:]
+    /// Runs when the request arrives, before any response: lets a test play a second writer.
+    var beforeResponse: (@Sendable () -> Void)?
+    /// Send N bytes, then hold the connection open until the client cancels it.
+    var stallAfter: Int?
+    var omitContentLength = false
 }
 
 private final class FakeServer: Sendable {
@@ -80,11 +86,12 @@ private final class FakeServer: Sendable {
             let index = state.requests.count - 1
             return index < state.script.count ? state.script[index] : Behavior()
         }
+        behavior.beforeResponse?()
         if let code = behavior.failBeforeResponse { return StubReply(error: URLError(code)) }
         let body = behavior.content ?? content
         let etag = behavior.etagOverride ?? self.etag
         if let status = behavior.forcedStatus {
-            return StubReply(status: status, headers: [:], body: Data())
+            return StubReply(status: status, headers: behavior.extraHeaders, body: Data())
         }
         var headers = ["ETag": etag]
         var status = 200
@@ -103,10 +110,11 @@ private final class FakeServer: Sendable {
                 headers["Content-Range"] = "bytes \(start)-\(body.count - 1)/\(body.count)"
             }
         }
-        headers["Content-Length"] = String(slice.count)
+        if !behavior.omitContentLength { headers["Content-Length"] = String(slice.count) }
         if behavior.corruptBody, !slice.isEmpty { slice[slice.startIndex] ^= 0xFF }
         return StubReply(
             status: status, headers: headers, body: slice, dropAfter: behavior.dropAfter,
+            stallAfter: behavior.stallAfter,
             received: { [unowned self] in self.totalReceived }
         )
     }
@@ -117,6 +125,7 @@ private struct StubReply {
     var headers: [String: String] = [:]
     var body = Data()
     var dropAfter: Int?
+    var stallAfter: Int?
     var error: URLError?
     var received: (@Sendable () -> Int)?
 }
@@ -149,12 +158,17 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
               let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let limit = reply.dropAfter.map { min($0, reply.body.count) } ?? reply.body.count
+        let limit = (reply.dropAfter ?? reply.stallAfter).map { min($0, reply.body.count) } ?? reply.body.count
         var sent = 0
         while sent < limit {
             let end = min(sent + 16384, limit)
             client?.urlProtocol(self, didLoad: reply.body.subdata(in: sent ..< end))
             sent = end
+        }
+        if reply.stallAfter != nil {
+            // Hold the connection open: no finish, no failure. URLSession calls `stopLoading` on THIS thread when the
+            // client cancels, so blocking here would deadlock it.
+            return
         }
         if reply.dropAfter != nil {
             // Wait (event, not clock: the cap is only a hang guard) until the client has taken in what was sent.
@@ -193,21 +207,26 @@ private struct Rig {
     let spec: ResumeSpec
     let downloader: ResumableFileDownloader
 
-    init(server: FakeServer, expected: Data? = nil, policy: ResumeRetryPolicy = .standard) {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    init(
+        server: FakeServer, expected: Data? = nil, policy: ResumeRetryPolicy = .standard, tailRewind: Int = 0,
+        directory: URL? = nil
+    ) {
+        self.directory = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
         self.server = server
         let truth = expected ?? server.content
         spec = ResumeSpec(
             name: "model.safetensors", url: server.url(), revision: "rev", expectedSize: truth.count,
-            expectedSHA256: WeightIntegrityScan.sha256Hex(of: truth), repoDirectory: directory
+            expectedSHA256: WeightIntegrityScan.sha256Hex(of: truth), repoDirectory: self.directory
         )
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
         let sleeps = sleeps
-        downloader = ResumableFileDownloader(configuration: configuration, retry: policy) { delay in
-            sleeps.delays.withLock { $0.append(delay) }
-        }
+        downloader = ResumableFileDownloader(
+            configuration: configuration, retry: policy, tailRewind: tailRewind,
+            sleep: { delay in sleeps.delays.withLock { $0.append(delay) } },
+            jitter: { $0 }, progressInterval: .zero
+        )
     }
 
     func run() async throws {
@@ -425,15 +444,276 @@ struct ResumableDownloadTests {
         #expect(server.requests.count == 4)
     }
 
-    @Test("cancelling stops the download and keeps the partial for next time")
+    @Test("cancelling mid-stream keeps the partial and its sidecar, and a later call resumes from them")
     func cancelKeepsPartial() async throws {
-        let server = FakeServer(content: payload, script: [Behavior(dropAfter: 90000)])
+        let server = FakeServer(content: payload, script: [Behavior(stallAfter: 90000)])
         let rig = Rig(server: server)
         defer { rig.cleanUp() }
         let task = Task { try await rig.run() }
+        // Wait for the client to hold the bytes (an event, with a hang-guard cap), then cancel.
+        let deadline = Date().addingTimeInterval(60)
+        while server.totalReceived < 90000, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(rig.delivered == nil)
+        let held = try #require(ResumablePartials.size(of: rig.spec.partialURL))
+        #expect(held >= 90000 && held < payload.count)
+        #expect(rig.recordExists)
+
+        try await rig.run()
+        #expect(rig.delivered == payload)
+        #expect(server.header("Range", request: 1) == "bytes=\(held)-")
+    }
+
+    @Test("a 206 that starts at the wrong offset is discarded and the file fetched afresh")
+    func wrongOffset206() async throws {
+        let server = FakeServer(content: payload, script: [Behavior(dropAfter: 100_000), Behavior(contentRangeStart: 0)])
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+        try await rig.run()
+
+        #expect(rig.delivered == payload)
+        #expect(server.requests.count == 3)
+        #expect(server.header("Range", request: 2) == nil)
+    }
+
+    @Test("a size-whole partial with no sidecar is not trusted: it is fetched again, never promoted")
+    func wholePartialWithoutSidecar() async throws {
+        let server = FakeServer(content: payload)
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+        try FileManager.default.createDirectory(at: rig.spec.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(count: payload.count).write(to: rig.spec.partialURL)
+        try await rig.run()
+
+        #expect(rig.delivered == payload)
+        #expect(server.requests.count == 1)
+        #expect(server.header("Range", request: 0) == nil)
+    }
+
+    @Test("a weak ETag resumes without If-Range, relying on the Content-Range total and the pinned hash")
+    func weakEtagResumes() async throws {
+        let server = FakeServer(content: payload)
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+        try FileManager.default.createDirectory(at: rig.spec.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try payload.prefix(150_000).write(to: rig.spec.partialURL)
+        try ResumablePartials.writeRecord(
+            PartialRecord(url: rig.spec.url.absoluteString, revision: "rev", expectedSize: payload.count, etag: "W/\"v1\"", spliced: false),
+            at: rig.spec.recordURL
+        )
+        try await rig.run()
+
+        #expect(rig.delivered == payload)
+        #expect(server.header("Range", request: 0) == "bytes=150000-")
+        #expect(server.header("If-Range", request: 0) == nil)
+    }
+
+    @Test("a first attempt rewinds the partial's tail before resuming")
+    func tailRewound() async throws {
+        let server = FakeServer(content: payload)
+        let rig = Rig(server: server, tailRewind: 50000)
+        defer { rig.cleanUp() }
+        try FileManager.default.createDirectory(at: rig.spec.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try payload.prefix(150_000).write(to: rig.spec.partialURL)
+        try ResumablePartials.writeRecord(
+            PartialRecord(url: rig.spec.url.absoluteString, revision: "rev", expectedSize: payload.count, etag: "\"v1\"", spliced: false),
+            at: rig.spec.recordURL
+        )
+        try await rig.run()
+
+        #expect(rig.delivered == payload)
+        #expect(server.header("Range", request: 0) == "bytes=100000-")
+    }
+
+    @Test("a partial that grew between planning and writing is re-planned from what is there, not appended onto")
+    func grownPartialReplans() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("resume-\(UUID().uuidString)")
+        let partial = ResumablePartials.partialURL(repoDirectory: directory, name: "model.safetensors")
+        // Another writer appends the CORRECT next 5 bytes the moment our second request lands.
+        let grow = Behavior(beforeResponse: {
+            if let handle = try? FileHandle(forWritingTo: partial) {
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: payload.subdata(in: 100_000 ..< 100_005))
+                try? handle.close()
+            }
+        })
+        let server = FakeServer(content: payload, script: [Behavior(dropAfter: 100_000), grow])
+        let rig = Rig(server: server, directory: directory)
+        defer { rig.cleanUp() }
+        try await rig.run()
+
+        #expect(rig.delivered == payload)
+        #expect(server.requests.count == 3)
+        #expect(server.header("Range", request: 1) == "bytes=100000-")
+        #expect(server.header("Range", request: 2) == "bytes=100005-")
+    }
+
+    @Test("only one writer may hold a partial: a second lock waits, then succeeds once the first lets go")
+    func partialLockExcludes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lock-\(UUID().uuidString).lock")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = try #require(PartialLock.tryAcquire(url))
+        #expect(PartialLock.tryAcquire(url) == nil)
+        first.release()
+        let second = try #require(PartialLock.tryAcquire(url))
+        second.release()
+    }
+
+    @Test("two downloaders on one partial: one writes, the other waits and finds the file in place")
+    func concurrentDownloaders() async throws {
+        let server = FakeServer(content: payload, script: [Behavior(dropAfter: 100_000)])
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+        async let first: Void = rig.run()
+        async let second: Void = rig.run()
+        _ = try await (first, second)
+
+        #expect(rig.delivered == payload)
+        #expect(server.requests.count == 2, "a drop and its resume, from one writer")
+    }
+
+    @Test("a server that keeps answering a resume with the whole file is given up on, not looped a dozen times")
+    func restartLoopIsBounded() async throws {
+        let script = Array(repeating: Behavior(dropAfter: 100_000, ignoreRange: true), count: 20)
+        let server = FakeServer(content: payload, script: script)
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+
+        await #expect(throws: ResumeRetriesExhausted.self) { try await rig.run() }
+        #expect(server.requests.count == 4)
+        #expect(rig.delivered == nil)
+    }
+
+    @Test("Retry-After stretches the backoff, capped; without it the policy's own delay stands")
+    func retryAfterHonoured() async throws {
+        let server = FakeServer(content: payload, script: [
+            Behavior(forcedStatus: 503, extraHeaders: ["Retry-After": "7"]),
+            Behavior(forcedStatus: 429, extraHeaders: ["Retry-After": "3600"]),
+            Behavior(forcedStatus: 503),
+        ])
+        let rig = Rig(server: server, policy: ResumeRetryPolicy(maxStalledAttempts: 9, maxTotalAttempts: 9, backoff: [.seconds(3)]))
+        defer { rig.cleanUp() }
+        try await rig.run()
+
+        #expect(rig.sleeps.recorded == [.seconds(7), .seconds(60), .seconds(3)])
+        #expect(rig.delivered == payload)
+    }
+
+    @Test("a body that runs past the pinned size is cut off and never promoted")
+    func overlongBodyCapped() async throws {
+        let longer = payload + Data(count: 4000)
+        let server = FakeServer(content: longer, script: Array(repeating: Behavior(omitContentLength: true), count: 3))
+        let rig = Rig(server: server, expected: payload)
+        defer { rig.cleanUp() }
+
+        await #expect(throws: ResumableDownloadError.self) { try await rig.run() }
+        #expect(rig.delivered == nil)
+        #expect(server.requests.count == 2, "one restart, then it gives up")
+        let held = ResumablePartials.size(of: rig.spec.partialURL) ?? 0
+        #expect(held <= payload.count)
+    }
+}
+
+// MARK: - Progress throttle
+
+struct ProgressThrottleTests {
+    @Test("progress is emitted on a step or an interval, never per chunk, and a final value is forced")
+    func throttles() {
+        var throttle = ProgressThrottle(expectedSize: 1_000_000, interval: .seconds(1))
+        let start = ContinuousClock.now
+        let first = throttle.shouldEmit(written: 0, now: start)
+        // Under the 0.5% step (5000) and inside the interval: held back.
+        let heldA = throttle.shouldEmit(written: 1000, now: start + .milliseconds(10))
+        let heldB = throttle.shouldEmit(written: 4999, now: start + .milliseconds(20))
+        // The step arrives.
+        let stepped = throttle.shouldEmit(written: 5000, now: start + .milliseconds(30))
+        // Time arrives with little progress.
+        let timed = throttle.shouldEmit(written: 5100, now: start + .seconds(2))
+        // A forced final emit goes through once, and not twice for the same value.
+        let forced = throttle.shouldEmit(written: 5200, now: start + .seconds(2), force: true)
+        let forcedAgain = throttle.shouldEmit(written: 5200, now: start + .seconds(2), force: true)
+        #expect(first && stepped && timed && forced)
+        #expect(!heldA && !heldB && !forcedAgain)
+    }
+
+    @Test("a whole download emits far fewer callbacks than chunks")
+    func fewerCallbacks() async throws {
+        let counter = Mutex(0)
+        let last = Mutex(0)
+        let server = FakeServer(content: payload)
+        let rig = Rig(server: server)
+        defer { rig.cleanUp() }
+        var throttled = rig.downloader
+        throttled.progressInterval = .milliseconds(250)
+        try await throttled.download(rig.spec) { written in
+            counter.withLock { $0 += 1 }
+            last.withLock { $0 = written }
+        }
+        // 300 KB / 0.5% = 1500-byte steps would allow up to 200; the 16 KB chunks emit at most once each plus a final.
+        #expect(counter.withLock { $0 } <= 25)
+        #expect(last.withLock { $0 } == payload.count)
+    }
+}
+
+// MARK: - Delete-and-retry (Kev, 2026-11-30)
+
+struct WeightMismatchRetryTests {
+    private let commit = String(repeating: "b2", count: 20)
+
+    private func setUp(server: FakeServer) -> (repo: URL, pin: WeightIntegrity.Pin, downloader: ResumableFileDownloader, endpoint: URL) {
+        let repo = FileManager.default.temporaryDirectory.appendingPathComponent("mismatch-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        let pin = WeightIntegrity.Pin(revision: commit, files: [
+            "model.safetensors": .init(size: payload.count, sha256: WeightIntegrityScan.sha256Hex(of: payload)),
+        ])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        let downloader = ResumableFileDownloader(configuration: configuration, tailRewind: 0, sleep: { _ in }, jitter: { $0 })
+        return (repo, pin, downloader, URL(string: "https://\(server.host)")!)
+    }
+
+    private func attempt(_ rig: (repo: URL, pin: WeightIntegrity.Pin, downloader: ResumableFileDownloader, endpoint: URL)) async throws {
+        try await HubApiDownloader.fetchShardsResumably(
+            repoID: "org/repo", revision: commit, directory: rig.repo, pin: rig.pin, patterns: ["*.safetensors"],
+            endpoint: rig.endpoint, downloader: rig.downloader
+        )
+        try WeightIntegrityScan.enforce(directory: rig.repo, pin: rig.pin, repoID: "org/repo")
+    }
+
+    private var wrong: Data {
+        Data(payload.map { $0 ^ 0x01 })
+    }
+
+    @Test("a mismatching download is deleted, and the next attempt fetches fresh and verifies")
+    func deletedThenRefetched() async throws {
+        let server = FakeServer(content: payload, script: [Behavior(content: wrong)])
+        let rig = setUp(server: server)
+        defer { try? FileManager.default.removeItem(at: rig.repo) }
+        let shard = rig.repo.appendingPathComponent("model.safetensors")
+
+        await #expect(throws: WeightTamperError.self) { try await attempt(rig) }
+        #expect(!FileManager.default.fileExists(atPath: shard.path), "never left to be loaded")
+        #expect(server.requests.count == 1, "nothing re-fetched by itself")
+
+        try await attempt(rig) // the person's Try again
+        #expect(try Data(contentsOf: shard) == payload)
+        #expect(server.requests.count == 2)
+    }
+
+    @Test("a fresh copy that also mismatches fails with the integrity error and stops: one fetch per attempt, no loop")
+    func secondMismatchStops() async throws {
+        let server = FakeServer(content: payload, script: [Behavior(content: wrong), Behavior(content: wrong)])
+        let rig = setUp(server: server)
+        defer { try? FileManager.default.removeItem(at: rig.repo) }
+        let shard = rig.repo.appendingPathComponent("model.safetensors")
+
+        await #expect(throws: WeightTamperError.self) { try await attempt(rig) }
+        await #expect(throws: WeightTamperError.self) { try await attempt(rig) }
+        #expect(server.requests.count == 2)
+        #expect(!FileManager.default.fileExists(atPath: shard.path))
     }
 }
 
@@ -468,11 +748,25 @@ struct ResumeRulesTests {
         guard case .fresh(.some) = ResumePlan.make(record: record(), partialSize: 1001, spec: spec) else { Issue.record("oversize"); return }
     }
 
-    @Test("a partial with no ETag falls back to the linked etag as its validator")
-    func linkedEtagFallback() {
-        var r = record(etag: nil)
-        r.linkedEtag = "\"sha\""
-        #expect(ResumePlan.make(record: r, partialSize: 10, spec: spec) == .resume(offset: 10, validator: "\"sha\""))
+    @Test("only a STRONG ETag becomes If-Range: a weak one, the linked etag alone, or none resumes without a validator")
+    func strongValidatorOnly() {
+        var weak = record(etag: "W/\"e\"")
+        weak.linkedEtag = "\"sha\""
+        #expect(ResumePlan.make(record: weak, partialSize: 10, spec: spec) == .resume(offset: 10, validator: nil))
+        var linkedOnly = record(etag: nil)
+        linkedOnly.linkedEtag = "\"sha\""
+        #expect(ResumePlan.make(record: linkedOnly, partialSize: 10, spec: spec) == .resume(offset: 10, validator: nil))
+        #expect(ResumePlan.make(record: record(), partialSize: 10, spec: spec) == .resume(offset: 10, validator: "\"e\""))
+    }
+
+    @Test("ETags are compared only when both are strong")
+    func etagComparison() {
+        #expect(ResumeResponse.differ("\"a\"", "\"b\""))
+        #expect(!ResumeResponse.differ("\"a\"", "\"a\""))
+        #expect(!ResumeResponse.differ("W/\"a\"", "\"b\""))
+        #expect(!ResumeResponse.differ("\"a\"", "W/\"b\""))
+        let r = ResumeResponse(status: 206, contentRange: "bytes 400-999/1000", contentLength: 600, etag: "W/\"x\"")
+        #expect(r.verdict(plan: .resume(offset: 400, validator: nil), spec: spec, recordedEtag: "\"e\"") == .append)
     }
 
     @Test("Content-Range parsing", arguments: [
@@ -559,7 +853,10 @@ struct ResumablePartialsTests {
         defer { try? FileManager.default.removeItem(at: repo) }
         try seed(repo, name: "a.safetensors", revision: "cur", withRecord: false)
         try seed(repo, name: "b.safetensors", revision: "cur", withPartial: false)
-        #expect(ResumablePartials.sweep(repoDirectory: repo, currentRevision: "cur") == 2)
+        // Young orphans are a writer between creating the sidecar and the partial: left alone until past the grace.
+        #expect(ResumablePartials.sweep(repoDirectory: repo, currentRevision: "cur") == 0)
+        let later = Date().addingTimeInterval(ResumablePartials.orphanGrace + 60)
+        #expect(ResumablePartials.sweep(repoDirectory: repo, currentRevision: "cur", now: later) == 2)
     }
 
     @Test("a partial untouched for longer than the cap is swept")
@@ -598,8 +895,10 @@ struct ResumablePartialsTests {
 
     @Test("a 403 maps to the Hub error the bridge already falls back on; a 404 to file-not-found")
     func errorMapping() {
-        if case .authorizationRequired = HubApiDownloader.hubError(for: ResumableDownloadError.httpStatus(403), name: "m") as? Hub.HubClientError {} else { Issue.record("403") }
-        if case .fileNotFound = HubApiDownloader.hubError(for: ResumableDownloadError.httpStatus(404), name: "m") as? Hub.HubClientError {} else { Issue.record("404") }
+        if case .authorizationRequired = HubApiDownloader.hubError(for: ResumableDownloadError.httpStatus(401), name: "m") as? Hub.HubClientError {} else { Issue.record("401") }
+        if case .authorizationRequired = HubApiDownloader.hubError(for: ResumableDownloadError.httpStatus(404), name: "m") as? Hub.HubClientError {} else { Issue.record("404") }
+        // A CDN 403 mid-download must not fall back to a partial folder.
+        if case .httpStatusCode(403) = HubApiDownloader.hubError(for: ResumableDownloadError.httpStatus(403), name: "m") as? Hub.HubClientError {} else { Issue.record("403") }
         let other = HubApiDownloader.hubError(for: URLError(.timedOut), name: "m")
         #expect((other as? URLError)?.code == .timedOut)
     }
@@ -609,7 +908,8 @@ struct ResumablePartialsTests {
         let server = FakeServer(content: payload)
         let repo = makeRepo()
         defer { try? FileManager.default.removeItem(at: repo) }
-        let pin = WeightIntegrity.Pin(revision: "rev", files: [
+        let commit = String(repeating: "a1", count: 20)
+        let pin = WeightIntegrity.Pin(revision: commit, files: [
             "model.safetensors": .init(size: payload.count, sha256: WeightIntegrityScan.sha256Hex(of: payload)),
         ])
         let configuration = URLSessionConfiguration.ephemeral
@@ -620,17 +920,22 @@ struct ResumablePartialsTests {
         // A wrong-sized leftover on the shard's name is removed, then the shard is fetched.
         try Data(count: 12).write(to: repo.appendingPathComponent("model.safetensors"))
         try await HubApiDownloader.fetchShardsResumably(
-            repoID: "org/repo", revision: "rev", directory: repo, pin: pin, patterns: ["*.safetensors"],
+            repoID: "org/repo", revision: commit, directory: repo, pin: pin, patterns: ["*.safetensors"],
             endpoint: endpoint, downloader: downloader
         )
         #expect(try Data(contentsOf: repo.appendingPathComponent("model.safetensors")) == payload)
         let metadata = try String(contentsOf: repo.appendingPathComponent(".cache/huggingface/download/model.safetensors.metadata"), encoding: .utf8)
-        #expect(metadata.hasPrefix("rev\n\(WeightIntegrityScan.sha256Hex(of: payload))\n"))
+        // What swift-transformers' reader needs: commit (40 lowercase hex), etag (the LFS sha256), a Double timestamp.
+        let lines = metadata.split(separator: "\n").map(String.init)
+        #expect(lines.count >= 3)
+        #expect(lines[0] == commit && lines[0].count == 40 && lines[0].allSatisfy(\.isHexDigit) && lines[0] == lines[0].lowercased())
+        #expect(lines[1] == WeightIntegrityScan.sha256Hex(of: payload))
+        #expect(Double(lines[2]) != nil)
         #expect(server.requests.count == 1)
 
         // Already whole: no request.
         try await HubApiDownloader.fetchShardsResumably(
-            repoID: "org/repo", revision: "rev", directory: repo, pin: pin, patterns: ["*.safetensors"],
+            repoID: "org/repo", revision: commit, directory: repo, pin: pin, patterns: ["*.safetensors"],
             endpoint: endpoint, downloader: downloader
         )
         #expect(server.requests.count == 1)

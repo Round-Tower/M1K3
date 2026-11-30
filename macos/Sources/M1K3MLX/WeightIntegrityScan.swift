@@ -54,6 +54,13 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-30 — `sha256(of:)` is internal: the resumable download hashes a file it
 //  spliced from two requests against the pin before renaming it into place (ResumableDownload.swift). The tamper
 //  policy above is unchanged: a CLEAN single-stream download that mismatches is still left in place for `enforce`.
+//  Review: Kev + claude-opus-5.5, 2026-11-30 — Kev's call, "Delete and retry": `enforce` now DELETES a file that fails
+//  the pinned hash (plus its Hub `.metadata` and the receipt), logs the evidence at `.error` in `weight-integrity`
+//  (repo, file, revision, expected and actual sha256, sizes, source URL) and throws `WeightTamperError` as before.
+//  Nothing loads it, nothing re-fetches by itself, and the error is still not transient, so a fresh copy that also
+//  mismatches fails and stops. The "evidence, never retried" paragraphs in the header and in `WeightIntegrity.swift`
+//  describe the retired policy. Confidence 0.8 — the delete is pinned by tests; the loop-freedom rests on nothing
+//  upstream auto-retrying an integrity error (pinned by DownloadErrorsTests).
 //
 
 import CryptoKit
@@ -105,11 +112,11 @@ public enum WeightIntegrityScan {
     /// this is a tripwire on the bytes we ship, not a gate on everything
     /// loadable.
     ///
-    /// Deliberately does NOT delete on tamper, unlike `ModelCacheIntegrity`'s
-    /// torn-cache heal. A torn cache is an accident worth silently repairing; a
-    /// digest mismatch is evidence, and re-downloading from the same source
-    /// would loop forever while hiding an active attack behind flaky-looking
-    /// networking.
+    /// A digest mismatch DELETES the offending file (and Hub's `.metadata` record of it, and the receipt), logs the
+    /// evidence (`tamperEvidence`), and throws `WeightTamperError`. Nothing loads it, and nothing re-fetches by
+    /// itself: the next attempt, or the person's Try again, downloads fresh, and a fresh copy that also mismatches
+    /// fails the same way and stops (Kev, 2026-11-30: "Delete and retry"; it was "files left in place as evidence,
+    /// not retried", which stranded a one-off CDN corruption until the brain was removed by hand).
     ///
     /// The `pin` is a parameter rather than a lookup so the whole enforcement
     /// path is testable against fixtures without touching the shipped manifest.
@@ -143,9 +150,15 @@ public enum WeightIntegrityScan {
                 """
                 REFUSING \(repoID, privacy: .public): downloaded weights disagree with the \
                 pinned manifest (\(files.joined(separator: ", "), privacy: .public)). \
-                Files left in place as evidence; not retried.
+                Deleting them; the next attempt downloads fresh.
                 """
             )
+            for name in files {
+                integrityLog.error(
+                    "\(tamperEvidence(repoID: repoID, name: name, pin: pin, observed: observed), privacy: .public)"
+                )
+            }
+            deleteMismatched(files, in: directory)
             throw WeightTamperError(repoID: repoID, files: files)
         case let .unverifiable(files):
             integrityLog.error(
@@ -167,6 +180,33 @@ public enum WeightIntegrityScan {
             // reclaim hangs off verification rather than off the heal itself.
             ModelCacheIntegrity.reclaimQuarantine(for: directory)
         }
+    }
+
+    /// One log line of evidence for a file that failed the pin: where it came from and how it differed.
+    static func tamperEvidence(
+        repoID: String,
+        name: String,
+        pin: WeightIntegrity.Pin,
+        observed: [String: WeightIntegrity.ObservedFile]
+    ) -> String {
+        let expected = pin.files[name]
+        let actual = observed[name]
+        let actualHash = (actual?.sha256).flatMap { $0.isEmpty ? nil : $0 } ?? "not hashed (size differs)"
+        return "weight mismatch repo=\(repoID) file=\(name) revision=\(pin.revision) "
+            + "expectedSha256=\(expected?.sha256 ?? "?") actualSha256=\(actualHash) "
+            + "expectedSize=\(expected?.size ?? -1) actualSize=\(actual?.size ?? -1) "
+            + "source=https://huggingface.co/\(repoID)/resolve/\(pin.revision)/\(name)"
+    }
+
+    /// Remove `files` from `directory` with Hub's record of each, plus the directory's receipt, so the next
+    /// attempt sees them missing and fetches them again.
+    private static func deleteMismatched(_ files: [String], in directory: URL) {
+        let fm = FileManager.default
+        for name in files {
+            try? fm.removeItem(at: directory.appendingPathComponent(name))
+            try? fm.removeItem(at: directory.appendingPathComponent(".cache/huggingface/download/\(name).metadata"))
+        }
+        try? fm.removeItem(at: receiptURL(forModelAt: directory))
     }
 
     /// True when `directory` already verifies FULLY against `pin` — every

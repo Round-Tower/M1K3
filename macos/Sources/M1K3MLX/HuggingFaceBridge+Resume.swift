@@ -83,12 +83,13 @@ extension HubApiDownloader {
         }
     }
 
-    /// Existing catch arms in `download` speak Hub's errors: 401/403 fall back to a local copy, 404 is a missing file.
-    static func hubError(for error: Error, name: String) -> Error {
-        guard case let ResumableDownloadError.httpStatus(code) = error else { return error }
+    /// The existing catch arms in `download` speak Hub's errors: `authorizationRequired` falls back to a local copy
+    /// (Hub's own "the repo isn't there" shape: 401 or 404 on the Hub). A 403 is NOT mapped to it: mid-download it is
+    /// the CDN refusing (an expired signature, a block), and falling back to a partial folder would hide it.
+    static func hubError(for error: Error, name _: String) -> Error {
+        guard case let ResumableDownloadError.httpStatus(code, _) = error else { return error }
         switch code {
-        case 401, 403: return Hub.HubClientError.authorizationRequired
-        case 404: return Hub.HubClientError.fileNotFound(name)
+        case 401, 404: return Hub.HubClientError.authorizationRequired
         default: return Hub.HubClientError.httpStatusCode(code)
         }
     }

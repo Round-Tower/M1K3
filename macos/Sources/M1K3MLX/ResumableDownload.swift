@@ -24,6 +24,12 @@
 //    clean. A clean single-stream download is left to the integrity scan, which is the final truth.
 //  - Transient network errors retry INSIDE one call under `ResumeRetryPolicy` (shared by Mac and phone),
 //    each retry resuming; spent, it throws `ResumeRetriesExhausted` (not retryable by outer loops).
+//  - ONE writer per partial: an `flock` on `<partial>.lock` is held for the whole call (a cancelled task that is
+//    still draining, a second launch, a second downloader), and an append is accepted only when the file is
+//    still exactly as long as the offset that was asked for. Anything else re-plans without discarding.
+//  - Validators: `If-Range` carries only a STRONG ETag the CDN served; a weak one, or none, resumes on the
+//    pinned revision, the 206's Content-Range total and the pinned hash alone. On a first attempt the partial
+//    is rewound 1 MiB (a power loss can tear its tail), and the file is `synchronize`d when a stream ends.
 //  - Logs at `.notice` in `model-download`: resume offset, response code, restart reason.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-11-30, Confidence 0.75 (the state machine and the stub-server cases
@@ -92,7 +98,7 @@ enum ResumePlan: Equatable {
         else { return .fresh(reason: "sidecar is for a different url, revision or size") }
         if partialSize > spec.expectedSize { return .fresh(reason: "partial \(partialSize) is over the expected \(spec.expectedSize)") }
         if partialSize == spec.expectedSize { return .whole }
-        return .resume(offset: partialSize, validator: record.etag ?? record.linkedEtag)
+        return .resume(offset: partialSize, validator: record.etag.flatMap { ResumeResponse.isStrong($0) ? $0 : nil })
     }
 }
 
@@ -132,7 +138,7 @@ struct ResumeResponse: Equatable {
             guard range.total == spec.expectedSize else {
                 return .discardAndRetry(reason: "206 total \(range.total.map(String.init) ?? "unknown") is not the pinned \(spec.expectedSize)")
             }
-            if let recordedEtag, let etag, offset > 0, etag != recordedEtag {
+            if let recordedEtag, let etag, offset > 0, Self.differ(etag, recordedEtag) {
                 return .discardAndRetry(reason: "ETag changed under a 206")
             }
             if let contentLength, contentLength != spec.expectedSize - offset {
@@ -142,13 +148,26 @@ struct ResumeResponse: Equatable {
         case 200:
             if let contentLength, contentLength != spec.expectedSize { return .sizeMismatch(got: contentLength) }
             guard offset > 0 else { return .restartStream(reason: nil) }
-            if let recordedEtag, let etag, etag != recordedEtag { return .restartStream(reason: "validator changed (ETag differs)") }
+            if let recordedEtag, let etag, Self.differ(etag, recordedEtag) {
+                return .restartStream(reason: "validator changed (ETag differs)")
+            }
             return .restartStream(reason: "server ignored Range")
         case 416:
             return offset > 0 ? .discardAndRetry(reason: "416 range not satisfiable") : .httpError(416)
         default:
             return .httpError(status)
         }
+    }
+
+    /// A strong ETag is quoted and not `W/`: the only kind `If-Range` and a byte comparison may rest on.
+    static func isStrong(_ etag: String) -> Bool {
+        etag.hasPrefix("\"") && !etag.hasPrefix("W/")
+    }
+
+    /// Two ETags disagree only when BOTH are strong and differ. A weak one proves nothing either way: the pinned
+    /// revision, the Content-Range total and the hash decide.
+    static func differ(_ lhs: String, _ rhs: String) -> Bool {
+        isStrong(lhs) && isStrong(rhs) && lhs != rhs
     }
 
     /// `bytes 100-999/1000` -> (100, 999, 1000). `total` is nil for `*`.
@@ -166,13 +185,13 @@ struct ResumeResponse: Equatable {
 }
 
 enum ResumableDownloadError: LocalizedError, DownloadFailureClassifying {
-    case httpStatus(Int)
+    case httpStatus(Int, retryAfter: TimeInterval? = nil)
     case sizeMismatch(expected: Int, got: Int)
     case unexpectedResponse(String)
 
     var errorDescription: String? {
         switch self {
-        case let .httpStatus(code): "The download server answered \(code)."
+        case let .httpStatus(code, _): "The download server answered \(code)."
         case let .sizeMismatch(expected, got): "The server's file is \(got) bytes, not the \(expected) this version expects."
         case let .unexpectedResponse(why): "The download server sent something unexpected (\(why))."
         }
@@ -180,7 +199,7 @@ enum ResumableDownloadError: LocalizedError, DownloadFailureClassifying {
 
     /// A busy or failing server is worth a resume; a 4xx or a wrong-sized file is not.
     var downloadFailureKind: DownloadFailureKind? {
-        if case let .httpStatus(code) = self, code == 408 || code == 429 || (500 ..< 600).contains(code) { return .offline }
+        if case let .httpStatus(code, _) = self, code == 408 || code == 429 || (500 ..< 600).contains(code) { return .offline }
         return nil
     }
 }
@@ -223,37 +242,127 @@ enum ResumablePartials {
         try? FileManager.default.removeItem(at: spec.recordURL)
     }
 
+    /// Nothing younger than this is an orphan: a writer creates the sidecar and the partial a moment apart.
+    static let orphanGrace: TimeInterval = 60
+
+    static func lockURL(forPartial partial: URL) -> URL {
+        URL(fileURLWithPath: partial.path + ".lock")
+    }
+
+    static func age(of url: URL, now: Date) -> TimeInterval? {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date)
+            .map { now.timeIntervalSince($0) }
+    }
+
     /// Drop partials that can no longer be used: a sidecar for another revision (the pin moved), one with no
-    /// partial or the reverse, an unreadable one, or one older than `maxAge`. Returns what it removed.
+    /// partial or the reverse (once past `orphanGrace`), an unreadable one, or one older than `maxAge`. A partial
+    /// somebody holds the lock on is never touched. Returns what it removed.
     @discardableResult
     static func sweep(repoDirectory: URL, currentRevision: String, now: Date = Date()) -> Int {
         let root = directory(repoDirectory: repoDirectory)
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return 0 }
-        var removed = 0
         let fm = FileManager.default
+        var removed = 0
+        var doomed: [(sidecar: URL?, partial: URL)] = []
         for case let url as URL in walker {
             let name = url.lastPathComponent
             if name.hasSuffix(".incomplete.json") {
                 let partial = URL(fileURLWithPath: String(url.path.dropLast(".json".count)))
                 let record = readRecord(at: url)
-                let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-                let stale = record == nil
-                    || record?.revision != currentRevision
-                    || !fm.fileExists(atPath: partial.path)
-                    || (modified.map { now.timeIntervalSince($0) > maxAge } ?? false)
-                if stale {
-                    try? fm.removeItem(at: url)
-                    try? fm.removeItem(at: partial)
-                    removed += 1
-                    resumeLog.notice("swept stale partial \(name, privacy: .public)")
-                }
-            } else if name.hasSuffix(".incomplete"), !fm.fileExists(atPath: url.path + ".json") {
-                try? fm.removeItem(at: url)
-                removed += 1
-                resumeLog.notice("swept orphan partial \(name, privacy: .public)")
+                let age = age(of: url, now: now) ?? 0
+                let partialExists = fm.fileExists(atPath: partial.path)
+                let stale = (record == nil && age > orphanGrace)
+                    || (record != nil && record?.revision != currentRevision)
+                    || (!partialExists && age > orphanGrace)
+                    || age > maxAge
+                if stale { doomed.append((url, partial)) }
+            } else if name.hasSuffix(".incomplete"), !fm.fileExists(atPath: url.path + ".json"),
+                      (age(of: url, now: now) ?? 0) > orphanGrace
+            {
+                doomed.append((nil, url))
             }
         }
+        for item in doomed {
+            guard let lock = PartialLock.tryAcquire(lockURL(forPartial: item.partial)) else { continue }
+            if let sidecar = item.sidecar { try? fm.removeItem(at: sidecar) }
+            try? fm.removeItem(at: item.partial)
+            lock.release()
+            try? fm.removeItem(at: lockURL(forPartial: item.partial))
+            removed += 1
+            resumeLog.notice("swept stale partial \(item.partial.lastPathComponent, privacy: .public)")
+        }
         return removed
+    }
+}
+
+/// An exclusive `flock` on `<partial>.lock`: one writer per partial, across tasks and processes. `flock` locks belong
+/// to the open file description, so two descriptors in one process exclude each other too.
+final class PartialLock: @unchecked Sendable {
+    private var descriptor: Int32
+
+    private init(descriptor: Int32) {
+        self.descriptor = descriptor
+    }
+
+    deinit { release() }
+
+    static func tryAcquire(_ url: URL) -> PartialLock? {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(url.path, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            return nil
+        }
+        return PartialLock(descriptor: fd)
+    }
+
+    /// Wait for the lock, polling: a cancelled task that is still draining lets go within moments. The cap is a
+    /// hang guard, not a policy.
+    static func acquire(_ url: URL, polls: Int = 600) async throws -> PartialLock {
+        for _ in 0 ..< polls {
+            if let lock = tryAcquire(url) { return lock }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw ResumableDownloadError.unexpectedResponse("another download holds this file")
+    }
+
+    func release() {
+        guard descriptor >= 0 else { return }
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
+        descriptor = -1
+    }
+}
+
+// MARK: - Progress throttle (pure)
+
+/// A progress callback becomes a main-actor hop and a SwiftUI invalidation downstream, and a 3 GB file is ~10^5
+/// chunks: emit at most every `interval`, or every `step` bytes, whichever comes first; `force` always emits.
+struct ProgressThrottle {
+    let step: Int
+    let interval: Duration
+    private var lastBytes: Int?
+    private var lastAt: ContinuousClock.Instant?
+
+    init(expectedSize: Int, interval: Duration = .milliseconds(250)) {
+        step = max(expectedSize / 200, 1) // 0.5% of the file
+        self.interval = interval
+    }
+
+    mutating func shouldEmit(written: Int, now: ContinuousClock.Instant, force: Bool = false) -> Bool {
+        guard let lastBytes, let lastAt else {
+            record(written, now)
+            return true
+        }
+        guard force ? written != lastBytes : (written - lastBytes >= step || now - lastAt >= interval) else { return false }
+        record(written, now)
+        return true
+    }
+
+    private mutating func record(_ written: Int, _ now: ContinuousClock.Instant) {
+        lastBytes = written
+        lastAt = now
     }
 }
 
@@ -263,17 +372,33 @@ struct ResumableFileDownloader {
     /// Tests put a stub `URLProtocol` in here; production uses `defaultConfiguration`.
     var configuration: URLSessionConfiguration
     var retry: ResumeRetryPolicy
+    /// Bytes shaved off a partial left by an EARLIER call before resuming: a power loss can tear the tail of a file
+    /// the OS never flushed. Only a call's first attempt rewinds; a retry inside the call has the page cache.
+    var tailRewind: Int
     /// Backoff sleeps go through here so tests don't wait.
     var sleep: @Sendable (Duration) async throws -> Void
+    /// Spreads simultaneous retries; tests pass identity.
+    var jitter: @Sendable (Duration) -> Duration
+    /// Longest gap between progress callbacks (`.zero`: every chunk, for tests that wait on exact byte counts).
+    var progressInterval: Duration
+
+    /// The longest a server's `Retry-After` can hold a retry.
+    static let maxRetryAfter: TimeInterval = 60
 
     init(
         configuration: URLSessionConfiguration = Self.defaultConfiguration(),
         retry: ResumeRetryPolicy = .standard,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        tailRewind: Int = 1 << 20,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        jitter: @escaping @Sendable (Duration) -> Duration = { $0 * Double.random(in: 1.0 ... 1.25) },
+        progressInterval: Duration = .milliseconds(250)
     ) {
+        self.progressInterval = progressInterval
         self.configuration = configuration
         self.retry = retry
+        self.tailRewind = max(0, tailRewind)
         self.sleep = sleep
+        self.jitter = jitter
     }
 
     static func defaultConfiguration() -> URLSessionConfiguration {
@@ -287,8 +412,12 @@ struct ResumableFileDownloader {
     }
 
     /// Fetch `spec` to its destination, resuming across transient failures. `progress` gets the bytes the
-    /// partial holds (resumed bytes included). Returns when the file is in place at the pinned size.
+    /// partial holds (resumed bytes included), throttled. Returns when the file is in place at the pinned size.
+    /// `@concurrent`: the hash of a multi-GB file in `promote` must never run on the main actor.
+    @concurrent
     func download(_ spec: ResumeSpec, progress: @escaping @Sendable (Int) -> Void) async throws {
+        let lock = try await PartialLock.acquire(ResumablePartials.lockURL(forPartial: spec.partialURL))
+        defer { lock.release() }
         var attempt = 0
         var stalled = 0
         while true {
@@ -296,15 +425,17 @@ struct ResumableFileDownloader {
             let stats = AttemptStats()
             do {
                 try Task.checkCancellation()
-                try await runAttempt(spec, stats: stats, progress: progress)
+                try await runAttempt(spec, stats: stats, rewind: attempt == 1, progress: progress)
                 return
             } catch {
                 if Task.isCancelled || error is CancellationError { throw CancellationError() }
-                stalled = stats.bytesReceived > 0 ? 0 : stalled + 1
+                // A restart from zero after a resume attempt got nowhere, however many bytes it re-sent.
+                stalled = (stats.bytesReceived > 0 && !stats.restartedFromResume) ? 0 : stalled + 1
                 switch retry.decision(after: error, attempt: attempt, stalledAttempts: stalled) {
-                case let .retry(delay):
+                case let .retry(base):
+                    let delay = jitter(Self.delay(base, honouring: error))
                     resumeLog.notice(
-                        "\(spec.name, privacy: .public) attempt \(attempt) failed (\(error.localizedDescription, privacy: .public)), received=\(stats.bytesReceived); resuming in \(delay.components.seconds)s"
+                        "\(spec.name, privacy: .public) attempt \(attempt) failed (\(error.localizedDescription, privacy: .public)), received=\(stats.bytesReceived) restarted=\(stats.restartedFromResume); resuming in \(delay.components.seconds)s"
                     )
                     try await sleep(delay)
                 case .giveUp:
@@ -318,13 +449,36 @@ struct ResumableFileDownloader {
         }
     }
 
+    /// The policy's backoff, stretched to the server's `Retry-After` (capped) when it asked for longer.
+    static func delay(_ base: Duration, honouring error: Error) -> Duration {
+        guard case let ResumableDownloadError.httpStatus(_, retryAfter?) = error else { return base }
+        return max(base, .seconds(min(max(retryAfter, 0), maxRetryAfter)))
+    }
+
     // MARK: One attempt
 
-    /// One pass: plan from what is on disk, request, stream, promote. A request the rules reject (416, a
-    /// changed validator, a bad Content-Range) is dropped and asked again from 0, once.
-    private func runAttempt(_ spec: ResumeSpec, stats: AttemptStats, progress: @escaping @Sendable (Int) -> Void) async throws {
+    /// One pass: plan from what is on disk, request, stream, promote. A request the rules reject (416, a changed
+    /// validator, a bad Content-Range) drops the partial and asks again from 0, once. A partial that changed
+    /// under us between planning and writing is re-planned from what is there now, without discarding.
+    private func runAttempt(
+        _ spec: ResumeSpec, stats: AttemptStats, rewind: Bool, progress: @escaping @Sendable (Int) -> Void
+    ) async throws {
         var restarts = 0
+        var replans = 0
+        var rewindNow = rewind
+        var throttle = ProgressThrottle(expectedSize: spec.expectedSize, interval: progressInterval)
+        let clock = ContinuousClock()
+        let emit: @Sendable (Int) -> Void = progress
         while true {
+            // Another call finished this file while we waited for its lock.
+            if ResumablePartials.size(of: spec.partialURL) == nil,
+               ResumablePartials.size(of: spec.destination) == spec.expectedSize
+            {
+                resumeLog.notice("\(spec.name, privacy: .public) already in place, nothing to fetch")
+                return
+            }
+            if rewindNow { Self.rewindTail(of: spec, by: tailRewind) }
+            rewindNow = false
             let record = ResumablePartials.readRecord(at: spec.recordURL)
             let have = ResumablePartials.size(of: spec.partialURL)
             let plan = ResumePlan.make(record: record, partialSize: have, spec: spec)
@@ -338,7 +492,12 @@ struct ResumableFileDownloader {
                 continue // the hash said no: partial discarded, go again from 0
             }
 
-            switch try await stream(spec, plan: plan, record: record, stats: stats, progress: progress) {
+            let gate = Mutex(throttle)
+            let outcome = try await stream(spec, plan: plan, record: record, stats: stats) { written, force in
+                if gate.withLock({ $0.shouldEmit(written: written, now: clock.now, force: force) }) { emit(written) }
+            }
+            throttle = gate.withLock { $0 }
+            switch outcome {
             case .finished:
                 if try promote(spec, record: ResumablePartials.readRecord(at: spec.recordURL)) { return }
                 // The resumed bytes failed the pinned hash and were discarded; the next pass is a clean stream,
@@ -347,23 +506,41 @@ struct ResumableFileDownloader {
                 guard restarts <= 1 else {
                     throw ResumableDownloadError.unexpectedResponse("resumed bytes keep failing the pinned hash")
                 }
-            case let .rejected(reason):
-                restarts += 1
-                resumeLog.notice("\(spec.name, privacy: .public) restart from 0: \(reason, privacy: .public)")
-                ResumablePartials.discard(spec)
-                guard restarts <= 1 else { throw ResumableDownloadError.unexpectedResponse(reason) }
+            case let .rejected(reason, discard):
+                if discard {
+                    restarts += 1
+                    resumeLog.notice("\(spec.name, privacy: .public) restart from 0: \(reason, privacy: .public)")
+                    ResumablePartials.discard(spec)
+                    guard restarts <= 1 else { throw ResumableDownloadError.unexpectedResponse(reason) }
+                } else {
+                    replans += 1
+                    resumeLog.notice("\(spec.name, privacy: .public) re-planning (partial kept): \(reason, privacy: .public)")
+                    guard replans <= 3 else { throw ResumableDownloadError.unexpectedResponse(reason) }
+                }
             }
         }
     }
 
+    /// Shave `amount` bytes off a partial that will be resumed (not off a whole one, not off one with no sidecar).
+    private static func rewindTail(of spec: ResumeSpec, by amount: Int) {
+        guard amount > 0, let size = ResumablePartials.size(of: spec.partialURL), size > 0, size < spec.expectedSize,
+              ResumablePartials.readRecord(at: spec.recordURL) != nil,
+              let handle = try? FileHandle(forWritingTo: spec.partialURL)
+        else { return }
+        defer { try? handle.close() }
+        let target = max(0, size - amount)
+        try? handle.truncate(atOffset: UInt64(target))
+        resumeLog.notice("\(spec.name, privacy: .public) rewound the partial tail \(size) -> \(target)")
+    }
+
     private enum StreamOutcome {
         case finished
-        case rejected(String)
+        case rejected(String, discard: Bool)
     }
 
     private func stream(
         _ spec: ResumeSpec, plan: ResumePlan, record: PartialRecord?, stats: AttemptStats,
-        progress: @escaping @Sendable (Int) -> Void
+        progress: @escaping @Sendable (Int, Bool) -> Void
     ) async throws -> StreamOutcome {
         var request = URLRequest(url: spec.url)
         // Identity encoding: a gzip'd range is a different byte stream from the file it ranges over.
@@ -373,7 +550,7 @@ struct ResumableFileDownloader {
             request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
             if let validator { request.setValue(validator, forHTTPHeaderField: "If-Range") }
             resumeLog.notice(
-                "\(spec.name, privacy: .public) resuming at offset=\(offset) of \(spec.expectedSize) validator=\(validator != nil)"
+                "\(spec.name, privacy: .public) resuming at offset=\(offset) of \(spec.expectedSize) If-Range=\(validator != nil ? "strong ETag" : "none (pinned revision + Content-Range + hash)", privacy: .public)"
             )
         default:
             resumeLog.notice("\(spec.name, privacy: .public) starting at offset=0 of \(spec.expectedSize)")
@@ -390,14 +567,15 @@ struct ResumableFileDownloader {
         } onCancel: {
             task.cancel()
         }
-        if let reason = delegate.rejection { return .rejected(reason) }
+        if let rejection = delegate.rejection { return .rejected(rejection.reason, discard: rejection.discard) }
         return .finished
     }
 
     // MARK: Promotion
 
-    /// Rename the partial to its real name if it is exactly the pinned size. A resumed file is hashed first.
-    /// Returns false when that hash disagreed and the partial was discarded (the caller starts clean).
+    /// Rename the partial to its real name if it is exactly the pinned size. A resumed file is hashed first (on the
+    /// cooperative pool: `download` is `@concurrent`). Returns false when that hash disagreed and the partial was
+    /// discarded (the caller starts clean).
     private func promote(_ spec: ResumeSpec, record: PartialRecord?) throws -> Bool {
         let fm = FileManager.default
         guard let size = ResumablePartials.size(of: spec.partialURL) else {
@@ -416,7 +594,9 @@ struct ResumableFileDownloader {
                 throw ResumableDownloadError.unexpectedResponse("could not read the partial to verify it")
             }
             if digest != spec.expectedSHA256 {
-                resumeLog.error("\(spec.name, privacy: .public) resumed bytes fail the pinned hash; discarding and starting clean")
+                resumeLog.error(
+                    "\(spec.name, privacy: .public) resumed bytes fail the pinned hash (expected \(spec.expectedSHA256, privacy: .public), got \(digest, privacy: .public)); discarding and starting clean"
+                )
                 ResumablePartials.discard(spec)
                 return false
             }
@@ -430,19 +610,34 @@ struct ResumableFileDownloader {
     }
 }
 
-/// Bytes an attempt received, read by the retry loop to tell a stall from headway.
+/// What an attempt received, read by the retry loop to tell a stall from headway.
 final class AttemptStats: Sendable {
-    private let received = Mutex(0)
+    private let state = Mutex<(received: Int, restarted: Bool)>((0, false))
     var bytesReceived: Int {
-        received.withLock { $0 }
+        state.withLock { $0.received }
+    }
+
+    /// The server answered a resume with a whole file (200): the bytes sent made no net headway.
+    var restartedFromResume: Bool {
+        state.withLock { $0.restarted }
     }
 
     func add(_ count: Int) {
-        received.withLock { $0 += count }
+        state.withLock { $0.received += count }
+    }
+
+    func markRestartedFromResume() {
+        state.withLock { $0.restarted = true }
     }
 }
 
 // MARK: - URLSession delegate
+
+/// Why a response was turned away, and whether the partial goes with it (a re-plan keeps it).
+struct StreamRejection {
+    let reason: String
+    let discard: Bool
+}
 
 /// Streams one response into the partial file. Callbacks arrive serially on the session's delegate queue,
 /// so its mutable state is touched from one queue at a time (the continuation is the one cross-thread
@@ -452,19 +647,22 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
     private let plan: ResumePlan
     private var record: PartialRecord?
     private let stats: AttemptStats
-    private let progress: @Sendable (Int) -> Void
+    private let progress: @Sendable (Int, Bool) -> Void
 
     private let continuation = Mutex<CheckedContinuation<Void, Error>?>(nil)
     private var handle: FileHandle?
     private var written = 0
     private var linkedEtag: String?
     private var failure: Error?
-    private let rejectionBox = Mutex<String?>(nil)
-    var rejection: String? {
+    private let rejectionBox = Mutex<StreamRejection?>(nil)
+    var rejection: StreamRejection? {
         rejectionBox.withLock { $0 }
     }
 
-    init(spec: ResumeSpec, plan: ResumePlan, record: PartialRecord?, stats: AttemptStats, progress: @escaping @Sendable (Int) -> Void) {
+    init(
+        spec: ResumeSpec, plan: ResumePlan, record: PartialRecord?, stats: AttemptStats,
+        progress: @escaping @Sendable (Int, Bool) -> Void
+    ) {
         self.spec = spec
         self.plan = plan
         self.record = record
@@ -478,6 +676,9 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
     }
 
     private func finish(_ error: Error?) {
+        if written > 0 { progress(written, true) }
+        // Durable before anything else believes these bytes: a torn tail after a power loss is also rewound on resume.
+        try? handle?.synchronize()
         try? handle?.close()
         handle = nil
         let pending = continuation.withLock { value -> CheckedContinuation<Void, Error>? in
@@ -492,7 +693,7 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         _: URLSession, task _: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        if let linked = response.value(forHTTPHeaderField: "X-Linked-Etag") { linkedEtag = Self.normalize(linked) }
+        if let linked = response.value(forHTTPHeaderField: "X-Linked-Etag") { linkedEtag = linked }
         var next = request
         if case let .resume(offset, validator) = plan {
             next.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
@@ -510,7 +711,8 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
             failure = ResumableDownloadError.unexpectedResponse("not an HTTP response")
             return completionHandler(.cancel)
         }
-        let etag = http.value(forHTTPHeaderField: "ETag").map(Self.normalize)
+        // The raw ETag: a weak one must stay weak so it is never sent as If-Range or compared as a byte identity.
+        let etag = http.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespaces)
         let length = http.expectedContentLength >= 0 ? Int(http.expectedContentLength) : nil
         let parsed = ResumeResponse(
             status: http.statusCode, contentRange: http.value(forHTTPHeaderField: "Content-Range"),
@@ -526,20 +728,24 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         do {
             switch verdict {
             case .append:
-                try open(truncate: false, etag: etag)
+                guard try open(truncate: false, etag: etag) else { return completionHandler(.cancel) }
                 completionHandler(.allow)
             case let .restartStream(reason):
-                if let reason { resumeLog.notice("\(name, privacy: .public) restart from 0: \(reason, privacy: .public)") }
-                try open(truncate: true, etag: etag)
+                if let reason {
+                    resumeLog.notice("\(name, privacy: .public) restart from 0: \(reason, privacy: .public)")
+                    stats.markRestartedFromResume()
+                }
+                _ = try open(truncate: true, etag: etag)
                 completionHandler(.allow)
             case let .discardAndRetry(reason):
-                rejectionBox.withLock { $0 = reason }
+                rejectionBox.withLock { $0 = StreamRejection(reason: reason, discard: true) }
                 completionHandler(.cancel)
             case let .sizeMismatch(got):
                 failure = ResumableDownloadError.sizeMismatch(expected: spec.expectedSize, got: got)
                 completionHandler(.cancel)
             case let .httpError(code):
-                failure = ResumableDownloadError.httpStatus(code)
+                let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
+                failure = ResumableDownloadError.httpStatus(code, retryAfter: retryAfter)
                 completionHandler(.cancel)
             }
         } catch {
@@ -548,21 +754,36 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         }
     }
 
-    private func open(truncate: Bool, etag: String?) throws {
+    /// Open the partial for this response. An append is accepted only when the file is still exactly as long as the
+    /// offset the request asked for: any other writer (a draining cancelled task, a second launch) makes the verdict's
+    /// offset check meaningless, so it is a re-plan without discarding. Returns false when it rejected.
+    private func open(truncate: Bool, etag: String?) throws -> Bool {
         let fm = FileManager.default
         try fm.createDirectory(at: spec.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: spec.partialURL.path) { fm.createFile(atPath: spec.partialURL.path, contents: nil) }
+        // The sidecar first: a partial with no sidecar reads as an orphan to the sweep.
+        var next = record ?? PartialRecord(
+            url: spec.url.absoluteString, revision: spec.revision, expectedSize: spec.expectedSize
+        )
+        if !fm.fileExists(atPath: spec.partialURL.path) {
+            try ResumablePartials.writeRecord(next, at: spec.recordURL)
+            fm.createFile(atPath: spec.partialURL.path, contents: nil)
+        }
         let handle = try FileHandle(forWritingTo: spec.partialURL)
         if truncate {
             try handle.truncate(atOffset: 0)
             written = 0
         } else {
-            written = try Int(handle.seekToEnd())
+            let onDisk = try Int(handle.seekToEnd())
+            var planned = 0
+            if case let .resume(offset, _) = plan { planned = offset }
+            guard onDisk == planned else {
+                try? handle.close()
+                rejectionBox.withLock { $0 = StreamRejection(reason: "partial is \(onDisk) bytes, the request was planned at \(planned)", discard: false) }
+                return false
+            }
+            written = onDisk
         }
         self.handle = handle
-        var next = record ?? PartialRecord(
-            url: spec.url.absoluteString, revision: spec.revision, expectedSize: spec.expectedSize
-        )
         // Bytes are about to land after bytes from another request: remember that.
         next.spliced = truncate ? false : (next.spliced ?? false) || written > 0
         next.etag = etag ?? (truncate ? nil : next.etag)
@@ -570,15 +791,23 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         next.updated = Date()
         try ResumablePartials.writeRecord(next, at: spec.recordURL)
         record = next
+        progress(written, false)
+        return true
     }
 
     func urlSession(_: URLSession, dataTask task: URLSessionDataTask, didReceive data: Data) {
         guard let handle, failure == nil else { return }
+        // A body longer than the pinned file is not that file: stop before it grows the partial past its size.
+        if written + data.count > spec.expectedSize {
+            rejectionBox.withLock { $0 = StreamRejection(reason: "body runs past the pinned \(spec.expectedSize) bytes", discard: true) }
+            task.cancel()
+            return
+        }
         do {
             try handle.write(contentsOf: data)
             written += data.count
             stats.add(data.count)
-            progress(written)
+            progress(written, false)
         } catch {
             failure = error
             task.cancel()
@@ -589,12 +818,5 @@ private final class StreamDelegate: NSObject, URLSessionDataDelegate, @unchecked
         if let failure { return finish(failure) }
         if rejection != nil { return finish(nil) }
         finish(error)
-    }
-
-    /// Drops a weak marker (`W/`) and keeps the quotes: `If-Range` echoes the header exactly as served.
-    private static func normalize(_ etag: String) -> String {
-        var value = etag.trimmingCharacters(in: .whitespaces)
-        if value.hasPrefix("W/") { value.removeFirst(2) }
-        return value
     }
 }
