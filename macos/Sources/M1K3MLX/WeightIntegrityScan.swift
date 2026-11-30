@@ -51,6 +51,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — doc only: the repo-id `enforce` judges the FULL pin, while a download
 //  is judged by its fetched cut (`HubApiDownloader.enforcedPin`); named so a new caller doesn't mix the two.
 //  Prior: Kev + claude-opus-4-8.
+//  Review: Kev + claude-opus-5.5, 2026-11-30 — `sha256(of:)` is internal: the resumable download hashes a file it
+//  spliced from two requests against the pin before renaming it into place (ResumableDownload.swift). The tamper
+//  policy above is unchanged: a CLEAN single-stream download that mismatches is still left in place for `enforce`.
 //
 
 import CryptoKit
@@ -334,7 +337,7 @@ public enum WeightIntegrityScan {
     /// as tampering, on a path deliberately built never to self-heal: a
     /// transient read error turned into a permanent, accusatory refusal.
     /// A failed read must return nil (unverifiable), never a confident answer.
-    private static func sha256(of url: URL) -> String? {
+    static func sha256(of url: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()

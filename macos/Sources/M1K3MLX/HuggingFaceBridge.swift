@@ -49,6 +49,12 @@
 //  fetched 5.8 GB for 3). The size estimate reads the same list.
 //  Review: Kev + claude-opus-5.5, 2026-11-18 (second review fold) — the size estimate matches the repo path with
 //  fnmatch, as HubApi does: an exact pinned name no longer counts a subfolder's duplicate.
+//  Review: Kev + claude-opus-5.5, 2026-11-30 — #919: a pinned repo's `.safetensors` shards are fetched BEFORE
+//  `hub.snapshot` by `ResumableFileDownloader` (HuggingFaceBridge+Resume.swift), so an interrupted download resumes
+//  with Range instead of restarting from zero (the 10-30 note above: "tmp isn't resumable"). Hub still fetches the
+//  small files and skips a shard that is whole. The bar reads the partial through `directorySizeBytes` (it lives under
+//  `.cache`). A spent retry budget is `ResumeRetriesExhausted`, not transient, so `isFallbackWorthy` is false for it
+//  and the Mac's outer `withRetry` loops don't multiply it. Confidence 0.75 — device checks owed (airplane toggle).
 //
 
 import Foundation
@@ -263,39 +269,50 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         // callback rate, smooth enough for a bar.
         let scanState = Mutex<(at: ContinuousClock.Instant, bytes: Int)?>(nil)
 
+        let reportProgress: @Sendable (Progress) -> Void = { progress in
+            let fraction = progress.fractionCompleted
+            let now = clock.now
+
+            var forwarded = progress
+            if let expectedBytes {
+                let bytes = Self.throttledDiskBytes(at: localPath, now: now, state: scanState)
+                let synthesized = Progress(totalUnitCount: Int64(expectedBytes))
+                synthesized.completedUnitCount = Int64(min(bytes, expectedBytes))
+                forwarded = synthesized
+            }
+
+            if throttle.withLock({ $0.shouldEmit(fraction: fraction, now: now) }) {
+                let sizeMB = Self.inFlightBytes(localPath) / 1_048_576
+                let previous = rateState.withLock { state in
+                    let prior = state
+                    state = (sizeMB, now)
+                    return prior
+                }
+                let seconds = (now - previous.at).components.seconds
+                let rate = seconds > 0 ? (sizeMB - previous.sizeMB) / Int(seconds) : 0
+                Self.logProgress(
+                    id: id, fraction: forwarded.fractionCompleted, elapsed: now - started,
+                    sizeMB: sizeMB, rateMBps: rate, byteAccurate: expectedBytes != nil
+                )
+            }
+            progressHandler(forwarded)
+        }
+
         do {
+            // The big pinned shards resume from a partial file instead of restarting (#919). Whatever it leaves
+            // to Hub (small files, an unpinned repo, a shard already whole) goes through `hub.snapshot` as before.
+            try await Self.fetchShardsResumably(
+                repoID: id, revision: resolvedRevision, directory: localPath, pin: enforcedPin, patterns: snapshotPatterns
+            ) { bytes, total in
+                let shard = Progress(totalUnitCount: Int64(max(total, 1)))
+                shard.completedUnitCount = Int64(min(bytes, total))
+                reportProgress(shard)
+            }
             let url = try await hub.snapshot(
                 from: repo,
                 revision: resolvedRevision,
                 matching: snapshotPatterns,
-                progressHandler: { progress in
-                    let fraction = progress.fractionCompleted
-                    let now = clock.now
-
-                    var forwarded = progress
-                    if let expectedBytes {
-                        let bytes = Self.throttledDiskBytes(at: localPath, now: now, state: scanState)
-                        let synthesized = Progress(totalUnitCount: Int64(expectedBytes))
-                        synthesized.completedUnitCount = Int64(min(bytes, expectedBytes))
-                        forwarded = synthesized
-                    }
-
-                    if throttle.withLock({ $0.shouldEmit(fraction: fraction, now: now) }) {
-                        let sizeMB = Self.inFlightBytes(localPath) / 1_048_576
-                        let previous = rateState.withLock { state in
-                            let prior = state
-                            state = (sizeMB, now)
-                            return prior
-                        }
-                        let seconds = (now - previous.at).components.seconds
-                        let rate = seconds > 0 ? (sizeMB - previous.sizeMB) / Int(seconds) : 0
-                        Self.logProgress(
-                            id: id, fraction: forwarded.fractionCompleted, elapsed: now - started,
-                            sizeMB: sizeMB, rateMBps: rate, byteAccurate: expectedBytes != nil
-                        )
-                    }
-                    progressHandler(forwarded)
-                }
+                progressHandler: reportProgress
             )
             let totalSeconds = Int((clock.now - started).components.seconds)
             let sizeMB = Self.directorySizeMB(url)
