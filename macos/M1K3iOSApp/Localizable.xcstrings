@@ -6435,32 +6435,6 @@
       }
     },
     "Sends one notification when %@ has finished downloading." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sendet eine Mitteilung, sobald %@ fertig geladen ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envía una notificación cuando %@ termine de descargarse."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoie une notification quand %@ a fini de se télécharger."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envia uma notificação quando %@ terminar de baixar."
-          }
-        }
-      },
       "comment" : "%@ is a brain's name (Mini, Lil): keep it untranslated. VoiceOver hint."
     },
     "We'll let you know when %@ is ready." : {
@@ -6667,116 +6641,16 @@
       "comment" : "%@ is a size such as “975 MB”."
     },
     "On mobile data. Wi-Fi is faster." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über mobile Daten. WLAN ist schneller."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Con datos móviles. El Wi-Fi es más rápido."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En données mobiles. Le Wi-Fi est plus rapide."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Em dados móveis. O Wi-Fi é mais rápido."
-          }
-        }
-      }
+
     },
     "Low Data Mode is on, so this may be slow." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Datensparmodus ist an, daher kann es langsam gehen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El modo de datos bajos está activado, así que puede tardar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le mode économie de données est activé : cela peut être lent."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Modo de Dados Reduzidos está ativado, então pode demorar."
-          }
-        }
-      }
+
     },
     "Apple's built-in on-device model. No download needed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apples integriertes Modell auf dem Gerät. Kein Download nötig."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El modelo integrado de Apple en el dispositivo. No hace falta descargar nada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le modèle intégré d’Apple, sur l’appareil. Aucun téléchargement nécessaire."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O modelo integrado da Apple, no dispositivo. Não precisa baixar nada."
-          }
-        }
-      }
+
     },
     "Apple Intelligence is still getting ready on this device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Intelligence wird auf diesem Gerät noch vorbereitet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Intelligence aún se está preparando en este dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Intelligence se prépare encore sur cet appareil"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Apple Intelligence ainda está se preparando neste dispositivo"
-          }
-        }
-      }
+
     },
     "~%@ one-time download, starts when you pick it" : {
       "localizations" : {
