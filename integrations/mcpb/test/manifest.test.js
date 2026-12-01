@@ -4,6 +4,8 @@
 // version; a new test holds the split (CI releases, only Kev's Mac publishes).
 // Review: Kev + claude-fable-5.2, 2026-11-16. The retire job ran and is deleted, so the
 // split test now covers the whole workflow.
+// Review: Kev + claude-opus-5.5, 2026-12-01. GitHub reads FSL as NOASSERTION, so Glama graded
+// the licence F; the root package.json names the SPDX id, and a test keeps it equal to the bundle's.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -108,4 +110,17 @@ test('the workflow cannot publish the listing, and the script is what hashes it'
   const script = fs.readFileSync(path.join(root, 'publish-listing.sh'), 'utf8');
   assert.ok(script.includes(".packages[0].fileSha256 = $sha"));
   assert.ok(script.includes('login dns --domain m1k3.app'));
+});
+
+test('the root package.json names the same licence as the bundle, for directories that read SPDX', () => {
+  // GitHub reads FSL as NOASSERTION; Glama falls back to package.json's "license" (SPDX).
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, '..', '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.license, manifest.license);
+  assert.equal(pkg.license, 'FSL-1.1-ALv2');
+  assert.equal(pkg.private, true, 'never publishable to npm');
+  for (const key of ['scripts', 'dependencies', 'devDependencies', 'workspaces']) {
+    assert.equal(pkg[key], undefined, `a licence marker only: no ${key}`);
+  }
+  const licence = fs.readFileSync(path.join(root, '..', '..', 'LICENSE'), 'utf8');
+  assert.match(licence.split('\n')[0], /Functional Source License, Version 1\.1, ALv2 Future License/);
 });

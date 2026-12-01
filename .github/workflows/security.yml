@@ -2,7 +2,7 @@ name: Security
 
 # Slim, high-signal security scanning. Replaced the old security-scanning.yml,
 # which ran CodeQL (errored: needs repo "Code Security" enabled) and npm-audit
-# (no real Node app — root had only a stub package.json). What's left is the
+# (no real Node app; the root package.json is a licence marker only, no dependencies). What's left is the
 # cheap, genuinely-useful stuff for a privacy-focused local-AI project:
 #   • secrets detection (verified only — no noise)
 # CodeQL now runs as GitHub's default code-scanning setup (not from this file)

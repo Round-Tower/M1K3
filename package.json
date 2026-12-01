@@ -1,0 +1,8 @@
+{
+  "name": "m1k3",
+  "private": true,
+  "description": "M1K3: a private AI that lives on your devices. This file only names the licence for tools that read SPDX ids (GitHub reads FSL as NOASSERTION); the repo has no npm package.",
+  "license": "FSL-1.1-ALv2",
+  "homepage": "https://m1k3.app",
+  "repository": "github:Round-Tower/M1K3"
+}
