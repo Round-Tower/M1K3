@@ -43,6 +43,7 @@ branch. Rules are tests in `test_pr_watch.py`.
   and its curated smoke subset + Bandit gate were cleared from the working
   tree. Git history before `7545b4a4` keeps the whole thing, workflow included.
 - **Dropped the CodeQL workflow** (needed repo "Code Security" enabled + noisy here) and
-  **npm-audit** (no real Node app — the stub `package.json` left with the attic). CodeQL
+  **npm-audit** (no real Node app; the root `package.json` is a licence marker for
+  directories that read SPDX, with no dependencies). CodeQL
   came back as GitHub's default code-scanning setup, with no workflow file here, and is a
   required check on master's ruleset; the landing gate reads it off the head (#558).

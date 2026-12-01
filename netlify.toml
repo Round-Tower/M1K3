@@ -3,8 +3,8 @@
 # no CDN, fitting for a "no cloud attached" product).
 #
 # base = "site" so Netlify runs from inside site/ — which has no package.json,
-# so it SKIPS the repo-root package.json's npm install + build (that build is
-# what failed the first deploy). There's no build step (static files live
+# so it never reads the repo root's (once a stub whose npm build failed the first
+# deploy; since 2026-12-01 a licence marker with no scripts or dependencies). There's no build step (static files live
 # directly in site/), so publish = "." — resolved relative to base = "site".
 [build]
   base = "site"
