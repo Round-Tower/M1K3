@@ -236,12 +236,29 @@ struct OnboardingScreen: View {
             cardBody(
                 glyph: tier.glyph,
                 title: tier.displayName,
-                detail: tier.detail,
-                footnote: tier.approxDownloadMB.map { String(localized: "~\(String($0)) MB download on first use") }
-                    ?? String(localized: "No download — instant")
+                detail: cardDetail(tier),
+                footnote: cardFootnote(tier)
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// Apple's Mini while Apple Intelligence is still getting ready (#919): no "quickest way to start".
+    private func cardDetail(_ tier: BrainTier) -> String {
+        guard tier == .mini, MiniCardNote(availability: core.miniAvailability) == .gettingReady else { return tier.detail }
+        return String(localized: "Apple's built-in on-device model. No download needed.")
+    }
+
+    /// The download starts at the tap (`selectBrain`), so the footnote says so rather than "on first use".
+    private func cardFootnote(_ tier: BrainTier) -> String {
+        if let megabytes = tier.approxDownloadMB {
+            let size = BrainTier.downloadSizeLabel(megabytes: megabytes)
+            return String(localized: "~\(size) one-time download, starts when you pick it")
+        }
+        switch tier == .mini ? MiniCardNote(availability: core.miniAvailability) : .noDownload {
+        case .gettingReady: return String(localized: "Apple Intelligence is still getting ready on this device")
+        case .noDownload: return String(localized: "No download — instant")
+        }
     }
 
     private var homeCard: some View {

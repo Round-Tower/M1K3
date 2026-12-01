@@ -1330,6 +1330,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple Intelligence is still getting ready on this device",
+  "key": "Apple Intelligence is still getting ready on this device",
+  "locale": "de",
+  "review": true,
+  "value": "Apple Intelligence wird auf diesem Gerät noch vorbereitet"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.",
   "locale": "de",
   "review": true,
@@ -1346,6 +1354,14 @@
   "note": "Same as item 25 but the English ends in …; kept the single ellipsis character, spaced as in the term table.",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "687e51f83ec835fc"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple's built-in on-device model. No download needed.",
+  "key": "Apple's built-in on-device model. No download needed.",
+  "locale": "de",
+  "review": true,
+  "value": "Apples integriertes Modell auf dem Gerät. Kein Download nötig."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1467,6 +1483,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Low Data Mode is on, so this may be slow.",
+  "key": "Low Data Mode is on, so this may be slow.",
+  "locale": "de",
+  "review": true,
+  "value": "Der Datensparmodus ist an, daher kann es langsam gehen."
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "M1K3 looks at what the camera sees and answers on this device",
   "locale": "de",
   "review": true,
@@ -1509,6 +1533,14 @@
   "value": "Kein Download – braucht Internet",
   "english": "No download — needs the internet",
   "sheet": "3e946328041e97ea"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "On mobile data. Wi-Fi is faster.",
+  "key": "On mobile data. Wi-Fi is faster.",
+  "locale": "de",
+  "review": true,
+  "value": "Über mobile Daten. WLAN ist schneller."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1694,6 +1726,14 @@
   "value": "An Private Cloud Compute senden?",
   "english": "Send to Private Cloud Compute?",
   "sheet": "9676beb184f378dd"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Sends one notification when %@ has finished downloading.",
+  "key": "Sends one notification when %@ has finished downloading.",
+  "locale": "de",
+  "review": true,
+  "value": "Sendet eine Mitteilung, sobald %@ fertig geladen ist."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -3672,6 +3712,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple Intelligence is still getting ready on this device",
+  "key": "Apple Intelligence is still getting ready on this device",
+  "locale": "es",
+  "review": true,
+  "value": "Apple Intelligence aún se está preparando en este dispositivo"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.",
   "locale": "es",
   "review": true,
@@ -3687,6 +3735,14 @@
   "value": "Apple Intelligence aún se está preparando en este dispositivo. Puede tardar un rato después de activarlo…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "4166fdcdcf0b0e06"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple's built-in on-device model. No download needed.",
+  "key": "Apple's built-in on-device model. No download needed.",
+  "locale": "es",
+  "review": true,
+  "value": "El modelo integrado de Apple en el dispositivo. No hace falta descargar nada."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -3808,6 +3864,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Low Data Mode is on, so this may be slow.",
+  "key": "Low Data Mode is on, so this may be slow.",
+  "locale": "es",
+  "review": true,
+  "value": "El modo de datos bajos está activado, así que puede tardar."
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "M1K3 looks at what the camera sees and answers on this device",
   "locale": "es",
   "review": true,
@@ -3850,6 +3914,14 @@
   "value": "Sin descarga — necesita internet",
   "english": "No download — needs the internet",
   "sheet": "d3743dc6db41c43d"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "On mobile data. Wi-Fi is faster.",
+  "key": "On mobile data. Wi-Fi is faster.",
+  "locale": "es",
+  "review": true,
+  "value": "Con datos móviles. El Wi-Fi es más rápido."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4036,6 +4108,14 @@
   "value": "¿Enviar a Private Cloud Compute?",
   "english": "Send to Private Cloud Compute?",
   "sheet": "384fcab2b556d591"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Sends one notification when %@ has finished downloading.",
+  "key": "Sends one notification when %@ has finished downloading.",
+  "locale": "es",
+  "review": true,
+  "value": "Envía una notificación cuando %@ termine de descargarse."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -5962,6 +6042,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple Intelligence is still getting ready on this device",
+  "key": "Apple Intelligence is still getting ready on this device",
+  "locale": "fr",
+  "review": true,
+  "value": "Apple Intelligence se prépare encore sur cet appareil"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.",
   "locale": "fr",
   "review": true,
@@ -5977,6 +6065,14 @@
   "value": "Apple Intelligence est encore en préparation sur cet appareil. Cela peut prendre un moment après son activation…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "14f12f2361cd416a"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple's built-in on-device model. No download needed.",
+  "key": "Apple's built-in on-device model. No download needed.",
+  "locale": "fr",
+  "review": true,
+  "value": "Le modèle intégré d’Apple, sur l’appareil. Aucun téléchargement nécessaire."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6100,6 +6196,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Low Data Mode is on, so this may be slow.",
+  "key": "Low Data Mode is on, so this may be slow.",
+  "locale": "fr",
+  "review": true,
+  "value": "Le mode économie de données est activé : cela peut être lent."
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "M1K3 looks at what the camera sees and answers on this device",
   "locale": "fr",
   "review": true,
@@ -6144,6 +6248,14 @@
   "note": "Footnote on the Private Cloud brain card in onboarding.",
   "english": "No download — needs the internet",
   "sheet": "75757626d4bfdae3"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "On mobile data. Wi-Fi is faster.",
+  "key": "On mobile data. Wi-Fi is faster.",
+  "locale": "fr",
+  "review": true,
+  "value": "En données mobiles. Le Wi-Fi est plus rapide."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6332,6 +6444,14 @@
   "note": "Private Cloud Compute stays as Apple's name; U+00A0 before '?'.",
   "english": "Send to Private Cloud Compute?",
   "sheet": "e159f89fd012aec0"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Sends one notification when %@ has finished downloading.",
+  "key": "Sends one notification when %@ has finished downloading.",
+  "locale": "fr",
+  "review": true,
+  "value": "Envoie une notification quand %@ a fini de se télécharger."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8247,6 +8367,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple Intelligence is still getting ready on this device",
+  "key": "Apple Intelligence is still getting ready on this device",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "O Apple Intelligence ainda está se preparando neste dispositivo"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.",
   "locale": "pt-BR",
   "review": true,
@@ -8262,6 +8390,14 @@
   "value": "A Apple Intelligence ainda está se preparando neste dispositivo. Pode levar um tempo depois de ser ligada…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "7061f053e121efe9"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Apple's built-in on-device model. No download needed.",
+  "key": "Apple's built-in on-device model. No download needed.",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "O modelo integrado da Apple, no dispositivo. Não precisa baixar nada."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8386,6 +8522,14 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Low Data Mode is on, so this may be slow.",
+  "key": "Low Data Mode is on, so this may be slow.",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "O Modo de Dados Reduzidos está ativado, então pode demorar."
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "M1K3 looks at what the camera sees and answers on this device",
   "locale": "pt-BR",
   "review": true,
@@ -8431,6 +8575,14 @@
   "note": "'precisa de internet' is the natural pt-BR form; 'precisa da internet' reads as a calque.",
   "english": "No download — needs the internet",
   "sheet": "902bbbce75a8af99"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "On mobile data. Wi-Fi is faster.",
+  "key": "On mobile data. Wi-Fi is faster.",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "Em dados móveis. O Wi-Fi é mais rápido."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8621,6 +8773,14 @@
   "note": "Private Cloud Compute stays English. It takes the masculine article, as in the store copy ('o Private Cloud Compute da Apple').",
   "english": "Send to Private Cloud Compute?",
   "sheet": "ab3e3f30f195eb99"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "english": "Sends one notification when %@ has finished downloading.",
+  "key": "Sends one notification when %@ has finished downloading.",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "Envia uma notificação quando %@ terminar de baixar."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",

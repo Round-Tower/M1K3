@@ -139,7 +139,14 @@ struct SettingsScreen: View {
                     SettingsChoiceRow(
                         glyph: tier.glyph,
                         title: tier.displayName,
-                        detail: tier.tagline,
+                        // A failed download says so on its own row (#919): the tap that retries it is this row's.
+                        // While Home or Private Cloud fronts, the row is not the chosen one and its tap leaves them:
+                        // no failure line then, so a retry never silently leaves Home.
+                        detail: !(core.homeBrainActive || core.privateCloudArming.isOn)
+                            && BrainRetryPolicy.rowStatus(tier: tier, selected: core.selectedBrain, load: core.brainLoad)
+                            == .failedTryAgain
+                            ? String(localized: "Couldn't finish — tap to try again")
+                            : tier.tagline,
                         isChosen: core.selectedBrain == tier && !core.homeBrainActive && !core.privateCloudArming.isOn
                     ) {
                         core.pickPrivateCloud(false)

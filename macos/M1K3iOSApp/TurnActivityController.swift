@@ -184,7 +184,8 @@ extension TurnActivityDriver {
         func userNotificationCenter(
             _: UNUserNotificationCenter, willPresent notification: UNNotification
         ) async -> UNNotificationPresentationOptions {
-            notification.request.identifier == TurnNoticePolicy.identifier ? [] : [.banner, .sound, .list]
+            [TurnNoticePolicy.identifier, BrainReadyNudge.identifier].contains(notification.request.identifier)
+                ? [] : [.banner, .sound, .list]
         }
 
         func userNotificationCenter(
