@@ -75,6 +75,9 @@
 //  Review: claude-opus-5-5, 2026-11-20 — `makeChatHistoryStore` logs WHY the store or the legacy migration failed
 //  (`ErrorChain` domains and codes, no SQL or paths) instead of `try?`: before, a full disk or a failed migration
 //  quietly made chat non-persistent, every conversation gone at quit, nothing in the log. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (Kev: "Fixed true answer") — `fixedEgressFactsProvider`: on Pocket the
+//  chat responder answers a plain "what leaves?" ask with `egressFacts()` itself (LFM3 denied it on 3 of 10 runs).
+//  The delegation responder is left without it. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -613,6 +616,13 @@ extension AppEnvironment {
                 // A voice turn falls back to the voice's language, never the device's (2026-11-20).
                 let voice = UserDefaults.standard.bool(forKey: Self.voiceModeActiveKey) ? ReplyLanguage.spokenLanguage : nil
                 return ReplyLanguage.liveClause(for: $0, earlierTurns: $1, voiceLanguage: voice)
+            },
+            // Pocket answers "what leaves?" with the facts themselves (Kev, 2026-11-29): LFM3 opened "Yes, some of it
+            // can." and then denied it on 3 of 10 runs. The key names the brain that answers (the launch restore writes
+            // the eased pick back), so a Mac without Apple Intelligence that serves Pocket as Mini reads `.pocket`.
+            fixedEgressFactsProvider: {
+                let raw = UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? ""
+                return BrainTier(persisted: raw) == .pocket ? Self.egressFacts() : nil
             },
             // What's open beside the chat (the review panel's rendered page) — a
             // snapshot the web view updates on load; nil when no page is showing.

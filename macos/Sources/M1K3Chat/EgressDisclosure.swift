@@ -106,6 +106,12 @@ public enum EgressDisclosure {
     /// bulleted list of facts 2/3 ("anything you type stays here") but copies a sentence.
     /// `device` is `HostPlatform.thisDevice` ("this machine" on the Mac, "this device" on iOS).
     public static func clause(_ facts: EgressFacts, device: String) -> String {
+        "If asked what leaves \(device) — " + instruction + "\n\"" + answer(facts, device: device) + "\""
+    }
+
+    /// The clause's quoted answer as plain text: what the model is told to say, and what Pocket shows as is on a
+    /// plain "what leaves?" ask (`asksWhatLeaves`, 2026-11-29). One builder, so the two can never drift.
+    public static func answer(_ facts: EgressFacts, device: String) -> String {
         var answer: [String] = []
         // Lead with the verdict: asked "does anything leave?", Lil answered "No… unless you explicitly ask" even
         // with this clause beside the question (0/3, 10-19). An exit exists, so the first word is yes.
@@ -129,7 +135,7 @@ public enum EgressDisclosure {
                 ? homeSentence
                 : "My brain runs right here, and your memories and documents are stored on \(device)."
         )
-        return "If asked what leaves \(device) — " + instruction + "\n\"" + answer.joined(separator: " ") + "\""
+        return answer.joined(separator: " ")
     }
 
     /// The Home brain's sentence: every message goes to the user's own Mac. `ridesEveryTurn` reads it back.
@@ -162,6 +168,58 @@ public enum EgressDisclosure {
         let folded = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         return ToolGroupRouter.words(folded).contains { privacyCues.contains(String($0)) }
     }
+
+    /// Whether `question` is plainly the "what leaves?" ask, which Pocket answers with `answer` as is
+    /// (Kev's call, 2026-11-29: LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs).
+    /// A false hit here shows a canned privacy answer to an unrelated message, so this is far stricter than
+    /// `applies(to:)`, and always inside it:
+    /// - it names M1K3 or this chat ("you", "here", "this chat", "what I type", "my chats", "my data");
+    /// - it asks about leaving, being sent or uploaded, stored off the device, being private, or being seen;
+    /// - it names no other product ("is WhatsApp private", "does ChatGPT save my conversations");
+    /// - it isn't a request ("delete our chat", "write a privacy policy", "how do I leave this chat").
+    /// English only: the answer is shown as is, and a translated privacy line waits for a native reader. A miss
+    /// costs nothing new: the model answers with the clause, as today.
+    public static func asksWhatLeaves(_ question: String) -> Bool {
+        guard applies(to: question) else { return false }
+        let text = " " + question.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+            .map { $0.isLetter || $0.isNumber || $0 == "'" ? $0 : " " }
+            .reduce(into: "") { $0.append($1) }
+            .split(separator: " ").joined(separator: " ") + " "
+        func has(_ pattern: String) -> Bool {
+            text.range(of: pattern, options: .regularExpression) != nil
+        }
+        let requests = #"^ (please )?(how (do|can|to)|what is|what's a|explain|write|draft|delete|clear|remove|export|send|"#
+            + #"upload|share|save|search|look up|find|tell me about|turn off|stop|make|give|show) "#
+        guard !has(requests), !has(otherProducts) else { return false }
+        // Not a bare "here": "What time does the last bus leave here?" (pre-push review, 2026-11-29).
+        let aboutM1K3 = #" (you|your|m1k3|mike|this (chat|conversation|app)|our (chat|chats|conversation|conversations)|"#
+            + #"what i (type|say|write|ask|tell|share|send)|my (private )?(chat|chats|messages|conversations|questions|data|info|"#
+            + #"stuff|notes|documents|memories|words)) "#
+        let device = #"(this|my|the|your) (phone|device|mac|iphone|ipad|computer|laptop|app|machine)"#
+        // "leave this phone" but not "leave my phone charging": no -ing word straight after the place, and never
+        // "the" ("everything leaves the computer lab") or "you" ("leave you plugged in").
+        let leavesPlace = #"leav(e|es|ing) ((this|my|your) (phone|device|mac|iphone|ipad|computer|laptop|app|machine)|"#
+            + #"here|anywhere)(?! \w+ing )"#
+        // "does anything (I type) leave this device": the subject makes it about what the user gives M1K3. Not "data"
+        // ("Does my Strava data leave my phone when I sync?").
+        if has(#" (anything|everything|nothing|what i \w+) (\w+ ){0,6}"# + leavesPlace) { return true }
+        let asksLeaving = [
+            " " + leavesPlace,
+            #" (sent|send|sending|upload|uploads|uploaded|uploading|shared|sharing|transmitted) "#
+                + #"(\w+ ){0,3}(anywhere|online|somewhere|off \#(device)|to (the |a |any |your |some )?"#
+                + #"(cloud|server|servers|internet|apple|company|developers?))"#,
+            #" (get|gets|getting|being) (sent|uploaded|shared) "#,
+            #" (stored|kept|saved|logged) (\w+ ){0,3}(online|somewhere|(on|in) (a |the |your |some )?(server|servers|cloud))"#,
+            #" (is|are|stay|stays|kept) (\w+ ){0,4}(private|confidential|offline|encrypted) "#,
+            #" (see|read|access) (\w+ ){0,2}(what i|my (private )?(chats|messages|data|conversations)|our (chats|conversations))"#,
+            #" where (does|do|is|are) (\w+ ){0,3}(go|goes|end up|stored|kept|sent) "#,
+        ]
+        return has(aboutM1K3) && asksLeaving.contains(where: has)
+    }
+
+    /// Products whose privacy the user may ask about: their answer is not M1K3's.
+    static let otherProducts = #" (chatgpt|openai|gemini|claude|copilot|alexa|siri|google|gmail|whatsapp|signal|"#
+        + #"telegram|facebook|instagram|messenger|tiktok|snapchat|icloud|dropbox|vpn|zoom|teams|slack|amazon|meta) "#
 
     /// Whole words, matched after case and diacritic folding. English first, then the cues of the store's other
     /// locales that survive folding and whole-word splitting (ja, ko and zh-Hans do not split on spaces, so they

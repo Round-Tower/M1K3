@@ -11,6 +11,7 @@
 import Foundation
 @testable import M1K3MCPKit
 import MCP
+import Synchronization
 import Testing
 
 private final class HandlerLog: @unchecked Sendable {
@@ -113,7 +114,11 @@ struct VoiceMCPToolsTests {
     @Test("speak with wait true passes through and reports Spoken")
     func speakWaits() async {
         let log = HandlerLog()
-        let registry = MCPToolRegistry(makeVoiceToolDefinitions(handlers: makeHandlers(log: log)))
+        // The default 25 s cap is not under test here: the fake returns at once, so the cap only has to
+        // outlast a starved CI pool (#556 measured 28 s for this instant call and got the cap's note).
+        let registry = MCPToolRegistry(
+            makeVoiceToolDefinitions(handlers: makeHandlers(log: log), speakWaitCapSeconds: 300)
+        )
         let result = await registry.call(
             name: "speak",
             arguments: ["text": .string("hello"), "wait": .bool(true)]
@@ -128,8 +133,12 @@ struct VoiceMCPToolsTests {
         // honest "still speaking" note promptly (non-error) — playback keeps
         // going, the caller polls get_status. Before this, a long line blew the
         // MCP client's request timeout while the speech played fine.
+        let finished = Mutex(false)
         let handlers = VoiceToolHandlers(
-            speak: { _, _, _ in try? await Task.sleep(for: .seconds(60)) },
+            speak: { _, _, _ in
+                try? await Task.sleep(for: .seconds(600))
+                finished.withLock { $0 = true }
+            },
             stopSpeaking: {},
             status: { VoiceStatus(providerName: "kokoro", tier: "M1K3 Voice", isSpeaking: true) },
             listen: { _ in "" }
@@ -137,13 +146,12 @@ struct VoiceMCPToolsTests {
         let registry = MCPToolRegistry(
             makeVoiceToolDefinitions(handlers: handlers, speakWaitCapSeconds: 0.2)
         )
-        let start = ContinuousClock.now
         let result = await registry.call(
             name: "speak", arguments: ["text": .string("a very long read"), "wait": .bool(true)]
         )
-        // Stall-proof bound (half the fake utterance), same doctrine as the
-        // ask grace tests — the semantic proof is the note itself.
-        #expect(start.duration(to: .now) < .seconds(30))
+        // Which side acted, not how long it took (#556: a 30 s clock bound still flaked on a starved
+        // runner): the note says the cap won, and the utterance hadn't finished when the call returned.
+        #expect(finished.withLock { $0 } == false)
         #expect(result.isError != true)
         #expect(text(result)?.contains("get_status") == true)
     }

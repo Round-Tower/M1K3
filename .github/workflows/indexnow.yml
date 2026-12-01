@@ -1,0 +1,107 @@
+name: IndexNow
+
+# After a site change lands on master, tell Bing (and through it ChatGPT search, Copilot and
+# DuckDuckGo) which m1k3.app pages changed. macos/tools/site/indexnow.py existed since launch
+# night but only ran by hand, so most guide pages were never announced.
+#
+# Netlify posts no GitHub deployment for this site, so the job proves the deploy is live itself:
+# it waits until a changed page serves the committed bytes (10 min cap; IndexNow tolerates an
+# early ping, so it submits anyway after that). Only changed pages that are in the sitemap are
+# submitted; a CSS- or script-only change submits nothing.
+#
+# No secrets: the IndexNow key is public by design (site/<key>.txt proves ownership).
+# Read-only token; nothing here writes to the repository.
+#
+# Signed: Kev + claude-opus-5.5, 2026-11-29, Confidence 0.75. Prior: Unknown (new file).
+# Context: Kev, 2026-11-29: "Go for it pal" on the reach plan. Bing feeds ChatGPT search, and
+# m1k3.app is written to be cited. Open: the byte comparison assumes Netlify serves site/*.html
+# unmodified (no post-processing is on in netlify.toml; checked live for / and /vs-ollama); if
+# that changes, the wait just runs to its cap and still submits.
+# Review: Kev + claude-opus-5.5, 2026-11-29 (code-quality pass before the first push): no
+# concurrency group (GitHub keeps one pending run per group, so a batch landing dropped pages);
+# a multi-commit push fetches `before` instead of diffing only the last commit; fixed-string
+# sitemap match; renames count as adds; the wait is a 600 s wall clock. Confidence 0.8.
+
+on:
+  push:
+    branches: [master]
+    paths: ["site/**"]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Submit every sitemap URL"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2 # squash/merge landings: `before` is HEAD's parent; older bases are fetched below
+
+      - name: Which sitemap pages changed
+        id: pages
+        env:
+          BEFORE: ${{ github.event.before }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.all }}
+        run: |
+          set -euo pipefail
+          in_sitemap() { grep -qF -- "<loc>$1</loc>" site/sitemap.xml; }
+          urls=() files=()
+          if [ "$ALL" = "true" ]; then
+            { echo "urls="; echo "all=true"; } >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          base=HEAD~1
+          # A multi-commit or force push: `before` isn't in the shallow clone, so fetch it.
+          if [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]]; then
+            git cat-file -e "$BEFORE" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$BEFORE" || true
+            git cat-file -e "$BEFORE" 2>/dev/null && base="$BEFORE"
+          fi
+          while IFS= read -r f; do
+            case "$f" in
+              site/index.html) u="https://m1k3.app/" ;;
+              site/*.html) n="${f#site/}"; u="https://m1k3.app/${n%.html}" ;;
+              *) continue ;;
+            esac
+            if in_sitemap "$u"; then urls+=("$u"); files+=("$f"); fi
+          done < <(git diff --name-only --no-renames --diff-filter=AM "$base" HEAD -- site/)
+          {
+            echo "urls=${urls[*]:-}"
+            echo "probe_url=${urls[0]:-}"
+            echo "probe_file=${files[0]:-}"
+            echo "all=false"
+          } >> "$GITHUB_OUTPUT"
+          echo "changed sitemap pages: ${urls[*]:-none}"
+
+      - name: Wait for the deploy to serve the new bytes
+        if: steps.pages.outputs.probe_url != ''
+        env:
+          URL: ${{ steps.pages.outputs.probe_url }}
+          FILE: ${{ steps.pages.outputs.probe_file }}
+        run: |
+          want=$(sha256sum "$FILE" | cut -d' ' -f1)
+          while [ "$SECONDS" -lt 600 ]; do
+            got=$(curl -fsSL --max-time 10 "$URL" | sha256sum | cut -d' ' -f1)
+            if [ "$got" = "$want" ]; then echo "live after ${SECONDS}s"; exit 0; fi
+            sleep 15
+          done
+          echo "::warning::$URL never matched the committed file in 10 min; submitting anyway"
+
+      - name: Submit to IndexNow
+        if: steps.pages.outputs.all == 'true' || steps.pages.outputs.urls != ''
+        env:
+          URLS: ${{ steps.pages.outputs.urls }}
+        working-directory: macos
+        run: |
+          if [ -n "$URLS" ]; then
+            read -ra list <<< "$URLS"
+            python3 tools/site/indexnow.py "${list[@]}"
+          else
+            python3 tools/site/indexnow.py
+          fi

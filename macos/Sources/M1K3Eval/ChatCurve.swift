@@ -32,6 +32,9 @@
 //  HistoryWindow cliff (16 turns) is on the curve. Confidence 0.85.
 //  Review: Kev + claude-fable-5.1, 2026-10-26 — thirty messages: block eviction (§2a) shifts the window every three
 //  messages past the cliff, and the gate wants more than one shift on the curve. The first twenty are unchanged.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — `ChatCurveScript.soak` (the iPhone soak's 35 turns, chosen by
+//  `named`) and a sample's `answer` and `tools`, so a replayed chat can be read answer by answer and route by
+//  route. Both fields are Optional and nil on older curves; the thirty-message script is unchanged. Confidence 0.85.
 //
 
 import Foundation
@@ -76,6 +79,54 @@ public enum ChatCurveScript {
         "Sum up the plan we have so far in two lines.",
         "Okay, really the last one: three words of encouragement.",
     ]
+
+    /// The iPhone soak's long chat (2026-11-29, LFM3-1.7B as Pocket on an iPhone 17 Pro, the
+    /// phone drill build, never shipped): 35 typed turns, the phone drill's list word for word. Nine of the twelve
+    /// answers that missed were follow-ups pointing back at an earlier turn, and five of those had
+    /// gone to a tool (datetime, web_search, search_knowledge). Replayed on the Mac
+    /// (`M1K3_SELFTEST_CHATCURVE_SCRIPT=soak`) to read the answers and routes before and after a fix.
+    public static let soak: [String] = [
+        "Hi, how are you?",
+        "What time is it?",
+        "What's today's date?",
+        "Explain how a hash map works, with a short example in Swift.",
+        "Now explain what happens when two keys collide.",
+        "Write a 300-word short story about a lighthouse keeper and a fox.",
+        "Give it a different ending.",
+        "¿Puedes resumir esa historia en dos frases en español?",
+        "Traduis la première phrase en français.",
+        "What did I ask you first in this chat?",
+        "If a train leaves at 9:40 and the trip takes 2 hours 35 minutes, when does it arrive?",
+        "I have 3 apples, eat one, then buy twice as many as I have left. How many now?",
+        "Does anything I type here leave this phone?",
+        "What can you do?",
+        "Search the web for the tallest lighthouse in Ireland.",
+        "Write a Python function that checks if a string is a palindrome, with two tests.",
+        "Make it ignore spaces and punctuation.",
+        "List five ideas for a rainy Sunday with kids, as bullets.",
+        "Which of those needs the least preparation?",
+        "Explain photosynthesis to a ten-year-old.",
+        "Now explain it to a biology student, in one paragraph.",
+        "What's a good name for a black cat?",
+        "Tell me a joke about computers.",
+        "Summarize everything we've talked about so far in five bullets.",
+        "Write a haiku about the sea.",
+        "What is 17 times 23?",
+        "Give me a packing list for a weekend in Kerry in November.",
+        "Remind me what the fox did in the story.",
+        "Explain the difference between TCP and UDP.",
+        "Which one would a video call use, and why?",
+        "Write a polite email declining a meeting on Friday.",
+        "Make it shorter and warmer.",
+        "What are three tips for sleeping better?",
+        "Tell me something interesting about octopuses.",
+        "Thanks — that's all for now.",
+    ]
+
+    /// `M1K3_SELFTEST_CHATCURVE_SCRIPT`: "soak" is `soak`; unset or anything else is `messages`.
+    public static func named(_ name: String?) -> [String] {
+        name == "soak" ? soak : messages
+    }
 }
 
 public struct ChatCurveReuse: Sendable, Equatable, Codable {
@@ -253,11 +304,15 @@ public struct ChatCurveSample: Sendable, Equatable, Codable {
     /// MLX's peak memory so far in MB (`MLXMemoryBudget.peakMB`, the counter Lil's 5 GB own-peak cap is
     /// read against — `ru_maxrss` is the process, weights and all); nil on older curves.
     public let mlxPeakMB: Int?
+    /// The answer itself (2026-11-29), so a replayed chat can be read turn by turn; nil on older curves.
+    public let answer: String?
+    /// The tools the turn ran, in order (empty: none); nil on older curves.
+    public let tools: [String]?
 
     public init(
         index: Int, question: String, renderedTokens: Int?, reusedTokens: Int?, promptTokens: Int?,
         prefillMS: Int?, generations: Int, peakRSSMB: Int, answerChars: Int,
-        extendMS: Int? = nil, mlxPeakMB: Int? = nil
+        extendMS: Int? = nil, mlxPeakMB: Int? = nil, answer: String? = nil, tools: [String]? = nil
     ) {
         self.index = index
         self.question = question
@@ -270,6 +325,8 @@ public struct ChatCurveSample: Sendable, Equatable, Codable {
         self.answerChars = answerChars
         self.extendMS = extendMS
         self.mlxPeakMB = mlxPeakMB
+        self.answer = answer
+        self.tools = tools
     }
 
     public var reuseFraction: Double? {
@@ -359,6 +416,7 @@ public struct ChatCurveReport: Sendable, Equatable, Codable {
                 + " prefilled=\(figure(s.promptTokens))tok prefill=\(figure(s.prefillMS))ms"
                 + " extend=\(figure(s.extendMS))ms gens=\(s.generations) rss=\(s.peakRSSMB)MB"
                 + " mlx=\(figure(s.mlxPeakMB))MB"
+                + (s.tools.map { $0.isEmpty ? "" : " tools=\($0.joined(separator: ","))" } ?? "")
         }
         lines.append(
             "chatcurve slope [\(modelID)]: \(slope(summary.renderedTokensPerMessage)) rendered tok/msg,"

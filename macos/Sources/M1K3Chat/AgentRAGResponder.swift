@@ -290,6 +290,12 @@
 //  no web. Confidence 0.8: the cue list is English and narrow, the clause covers the rest.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — comment only: `turnClauses` notes that pocket's gated egress clause
 //  keeps its verdict lead now (EgressDisclosure, docs/evals/2026-11-29-pocket-egress-lead). No logic changed.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (2) — `promptAnatomy`'s ` · earlier N` counts the pinned first-message
+//  line too (HistoryWindow.earlierFirstLabel). Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 (3, Kev: "Fixed true answer") — `fixedEgressFactsProvider`: with the live
+//  facts handed over (Pocket only), a plain "what leaves?" ask in English is answered with `EgressDisclosure.answer`,
+//  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
+//  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -385,6 +391,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The turn's reply-language line (`ReplyLanguage.clause`, 2026-11-19), read from the turn's own text and the
     /// person's earlier turns (oldest first); nil for English and wherever no shell wires it.
     private let replyLanguageClauseProvider: @Sendable (String, [String]) -> String?
+    /// The live egress facts when the brain answering is Pocket, else nil (Kev's call, 2026-11-29): on a plain
+    /// "what leaves?" ask (`EgressDisclosure.asksWhatLeaves`) the responder answers with `EgressDisclosure.answer`
+    /// itself, because LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs. nil (the default,
+    /// and every responder but the main chat's) keeps the model path.
+    private let fixedEgressFactsProvider: @Sendable () -> EgressFacts?
     /// What's open beside the chat right now (the review panel's rendered page),
     /// or nil — the app reads a snapshot the web view updates on load.
     private let browserContextProvider: (@Sendable () -> BrowserContext?)?
@@ -431,6 +442,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         styleClauseProvider: @escaping @Sendable () -> String? = { nil },
         voiceClauseProvider: @escaping @Sendable () -> String? = { nil },
         replyLanguageClauseProvider: @escaping @Sendable (String, [String]) -> String? = { _, _ in nil },
+        fixedEgressFactsProvider: @escaping @Sendable () -> EgressFacts? = { nil },
         // swiftformat:disable:next unusedArguments
         browserContextProvider: (@Sendable () -> BrowserContext?)? = nil,
         todoContextProvider: (@Sendable () -> String?)? = nil,
@@ -460,6 +472,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         self.styleClauseProvider = styleClauseProvider
         self.voiceClauseProvider = voiceClauseProvider
         self.replyLanguageClauseProvider = replyLanguageClauseProvider
+        self.fixedEgressFactsProvider = fixedEgressFactsProvider
         self.browserContextProvider = browserContextProvider
         self.todoContextProvider = todoContextProvider
         self.appStateProvider = appStateProvider
@@ -767,6 +780,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             continuation.finish()
             return (sources: [], stream: stream)
         }
+        if images.isEmpty, let answer = fixedEgressAnswer(question, history: history, carriesFile: carriesFile) {
+            Self.log.notice("fixed egress answer: Pocket's what-leaves ask, answered from the live facts")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(answer)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
 
         // The tool router (Mini, flagged): a turn it reads as plain chat skips the
         // palette and the agent loop for one streamed generation. Images always
@@ -1068,7 +1088,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let replay = HistoryWindow.render(history, budget: budget) ?? ""
         let lines = replay.split(separator: "\n")
         let turns = lines.filter { $0.hasPrefix("USER: ") || $0.hasPrefix("M1K3: ") }.count
-        let earlier = lines.filter { $0.hasPrefix(HistoryWindow.earlierLabel) }.count
+        let earlier = lines.filter {
+            $0.hasPrefix(HistoryWindow.earlierLabel) || $0.hasPrefix(HistoryWindow.earlierFirstLabel)
+        }.count
         return "prompt anatomy: \(prompt.count)c · history \(replay.count)c in \(turns) turns · rest \(prompt.count - replay.count)c"
             + (earlier > 0 ? " · earlier \(earlier)" : "")
     }
@@ -1337,6 +1359,20 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let tail = provenanceBlocks(for: trace)
         if !tail.isEmpty { continuation.yield(tail) }
         return .answered
+    }
+
+    /// Pocket's answer to a plain "what leaves?" ask, or nil to let the model answer (2026-11-29). Read on what the
+    /// user typed (an attached file's text is not the ask), English replies only (the answer is shown as is), and
+    /// with the turn's own facts over the shell's: a chat that holds a file, or the turn after a look, has no web.
+    private func fixedEgressAnswer(_ question: String, history: [ChatTurn], carriesFile: Bool) -> String? {
+        guard let facts = fixedEgressFactsProvider() else { return nil }
+        let typed = FileAttachment.omittingContextBlocks(from: question)
+        guard EgressDisclosure.asksWhatLeaves(typed),
+              replyLanguageClauseProvider(question, history.filter { $0.role == .user }.map(\.text)) == nil
+        else { return nil }
+        var turn = facts
+        turn.webSearch = facts.webSearch && !carriesFile && !LookAftermath.withholdsWeb
+        return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
     }
 
     /// The ambient grounding section: the app-state line first (when anything is in flight), then what's open

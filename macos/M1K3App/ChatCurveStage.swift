@@ -37,10 +37,18 @@
 //  the curve's tier and the header line prints the window it ran with. The 10-25 curves measured the default window;
 //  on Lil the 16-turn ceiling binds either way, so their shape stands.
 //  Review: Kev + claude-opus-5.5, 2026-11-19 — the dispatch arm passes `noneToAgent: true`, as the Mac app does. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — a replay arm for the iPhone soak's look-backs: `=pocket` runs Pocket's
+//  model in Pocket's window, `_SCRIPT=soak` the phone drill's 35 turns, `_CLOCK=real` the app's own DateTimeTool in
+//  the stub's place (its wording is under test), and every sample keeps its answer and the tools it ran.
+//  Confidence 0.8 (app glue; verify-by-launch is the run itself).
+//  Review: same day — the history gets the answer only (ReasoningSplit + FollowUpSplit, as ChatSession keeps it). The
+//  first replay appended the raw stream, and from message 13 Pocket answered the message before. Confidence 0.85.
 //
 
 import Darwin
 import Foundation
+import M1K3Agent
+import M1K3AgentTools
 import M1K3Chat
 import M1K3Eval
 import M1K3Inference
@@ -48,19 +56,36 @@ import M1K3Knowledge
 import M1K3MLX
 
 enum ChatCurveStage {
-    /// "1" is Lil; "lil"/"big" name a tier; anything else is a model id.
+    /// "1" is Lil; "lil"/"big"/"pocket" name a tier; anything else is a model id.
     static var modelID: String? {
         guard let value = SelfTestEnv.value("M1K3_SELFTEST_CHATCURVE"), !value.isEmpty, value != "0" else { return nil }
         switch value {
         case "1", "lil": return BrainTier.lil.mlxModelID
         case "big": return BrainTier.big.mlxModelID
+        case "pocket": return BrainTier.pocket.mlxModelID
         default: return value
         }
     }
 
     /// The tier the curve runs on (a bare model id is read as Lil's window).
     static var tier: BrainTier {
-        SelfTestEnv.value("M1K3_SELFTEST_CHATCURVE") == "big" ? .big : .lil
+        switch SelfTestEnv.value("M1K3_SELFTEST_CHATCURVE") {
+        case "big": .big
+        case "pocket": .pocket
+        default: .lil
+        }
+    }
+
+    /// `M1K3_SELFTEST_CHATCURVE_SCRIPT=soak`: the iPhone soak's 35 turns; unset is the curve's own thirty.
+    static var script: [String] {
+        ChatCurveScript.named(SelfTestEnv.value("M1K3_SELFTEST_CHATCURVE_SCRIPT"))
+    }
+
+    /// `M1K3_SELFTEST_CHATCURVE_CLOCK=real` puts the app's DateTimeTool where the stub's fixed noon sits, so
+    /// the reading the phone's model misread is the one the replay reads. Every other tool stays a stub.
+    static var palette: [any AgentTool] {
+        guard SelfTestEnv.value("M1K3_SELFTEST_CHATCURVE_CLOCK") == "real" else { return ChatEvalStage.toolPalette }
+        return ChatEvalStage.toolPalette.map { $0.name == "datetime" ? DateTimeTool() : $0 }
     }
 
     /// The history window the live app would give this tier (`AppEnvironment.liveHistoryBudget` reads the
@@ -111,7 +136,7 @@ enum ChatCurveStage {
         }
         let window = historyBudget()
         emit(
-            "• chatcurve: \(modelID), \(ChatCurveScript.messages.count) scripted messages, router \(routerArm), "
+            "• chatcurve: \(modelID), \(script.count) scripted messages, router \(routerArm), "
                 + "history \(window.totalChars)c/\(window.maxTurns) turns, eviction block \(window.evictionBlockTurns)…"
         )
         // Outside the `do` so a throw mid-script keeps the samples already measured:
@@ -129,32 +154,42 @@ enum ChatCurveStage {
             }
             let responder = try AgentRAGResponder(
                 store: KnowledgeStore(), embedder: MLXEmbeddingService(), provider: provider,
-                toolsProvider: { ChatEvalStage.toolPalette }, maxIterations: 3,
+                toolsProvider: { palette }, maxIterations: 3,
                 historyBudgetProvider: { window },
                 plainRouteProvider: plainRoute
             )
             var history: [ChatTurn] = []
-            for (index, question) in ChatCurveScript.messages.enumerated() {
+            for (index, question) in script.enumerated() {
                 let started = Date()
                 // `mlx=` is THIS message's MLX peak, not a running high-water mark (review fold, 2026-10-25).
                 MLXMemoryBudget.resetPeak()
+                let ran = EvalToolLog()
                 let (_, stream) = try await responder.answerStreaming(
-                    question, history: history, onActivity: { _ in }
+                    question, history: history, onActivity: { activity in
+                        if case let .usingTool(name, _) = activity { ran.append(name) }
+                    }
                 )
                 var answer = ""
                 for await piece in stream {
                     answer = StreamFold.fold(current: answer, chunk: piece)
                 }
                 let cleaned = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                // The history the app keeps: the answer only, no reasoning, no follow-ups (ChatSession's own split).
+                // Until 2026-11-29 the raw stream went in, a long `<think>` ate the per-turn cap, and from the soak's
+                // 13th message the model answered the message before (the apples on the privacy ask).
+                let (_, withFollowUps) = ReasoningSplit.split(cleaned)
+                let (answerOnly, _) = FollowUpSplit.split(withFollowUps)
+                let replied = answerOnly.trimmingCharacters(in: .whitespacesAndNewlines)
                 history.append(ChatTurn(role: .user, text: question))
-                history.append(ChatTurn(role: .assistant, text: cleaned))
+                history.append(ChatTurn(role: .assistant, text: replied))
                 let folded = await MetricLogReader.foldTurn(since: started)
                 let sample = ChatCurveSample(
                     index: index, question: question, renderedTokens: folded.reuse?.total,
                     reusedTokens: folded.reuse?.reused, promptTokens: folded.promptTokens,
                     prefillMS: folded.prefillMS, generations: folded.generations,
                     peakRSSMB: peakRSSMB(), answerChars: cleaned.count,
-                    extendMS: folded.extendMS, mlxPeakMB: MLXMemoryBudget.peakMB()
+                    extendMS: folded.extendMS, mlxPeakMB: MLXMemoryBudget.peakMB(),
+                    answer: replied, tools: ran.names
                 )
                 samples.append(sample)
                 emit("chatcurve #\(index + 1) done (\(cleaned.count) chars)")
@@ -163,7 +198,7 @@ enum ChatCurveStage {
         } catch {
             emit("✗ chatcurve: \(error)")
             guard !samples.isEmpty else { return }
-            emit("• chatcurve: partial report, \(samples.count)/\(ChatCurveScript.messages.count) messages")
+            emit("• chatcurve: partial report, \(samples.count)/\(script.count) messages")
             do {
                 try report(ChatCurveReport(modelID: modelID, samples: samples), emit: emit)
             } catch {

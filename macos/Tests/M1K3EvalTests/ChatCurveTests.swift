@@ -332,4 +332,39 @@ struct ChatCurveTests {
         let text = ChatCurveReport.fenced(Data("{}".utf8))
         #expect(text == "-----BEGIN CHATCURVE JSON-----\n{}\n-----END CHATCURVE JSON-----")
     }
+
+    /// The iPhone soak's long chat (2026-11-29, LFM3 on an iPhone 17 Pro): 35 typed turns, nine of them
+    /// follow-ups that point back at an earlier turn. The Mac replays it to read the answers, not just the curve.
+    @Test("the soak script is the phone drill's 35 turns, look-backs in place")
+    func soakScript() {
+        let soak = ChatCurveScript.soak
+        #expect(soak.count == 35)
+        #expect(Set(soak).count == 35)
+        #expect(soak[5].hasPrefix("Write a 300-word short story"))
+        #expect(soak[7] == "¿Puedes resumir esa historia en dos frases en español?")
+        #expect(soak[27] == "Remind me what the fox did in the story.")
+    }
+
+    @Test("a script is chosen by name; anything else is the curve's own")
+    func namedScript() {
+        #expect(ChatCurveScript.named("soak") == ChatCurveScript.soak)
+        #expect(ChatCurveScript.named(nil) == ChatCurveScript.messages)
+        #expect(ChatCurveScript.named("") == ChatCurveScript.messages)
+        #expect(ChatCurveScript.named("nope") == ChatCurveScript.messages)
+    }
+
+    @Test("a sample keeps the answer and the tools the turn ran, and an older one still decodes")
+    func sampleKeepsAnswer() throws {
+        let kept = ChatCurveSample(
+            index: 0, question: "q", renderedTokens: nil, reusedTokens: nil, promptTokens: nil, prefillMS: nil,
+            generations: 1, peakRSSMB: 1, answerChars: 2, answer: "hi", tools: ["datetime"]
+        )
+        let back = try JSONDecoder().decode(ChatCurveSample.self, from: JSONEncoder().encode(kept))
+        #expect(back.answer == "hi")
+        #expect(back.tools == ["datetime"])
+        let older = #"{"answerChars":1,"generations":1,"index":0,"peakRSSMB":1,"question":"q"}"#
+        let old = try JSONDecoder().decode(ChatCurveSample.self, from: Data(older.utf8))
+        #expect(old.answer == nil)
+        #expect(old.tools == nil)
+    }
 }

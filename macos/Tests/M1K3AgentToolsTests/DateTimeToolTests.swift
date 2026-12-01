@@ -10,6 +10,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-09-27 — the reading carries derived values (#429):
 //  until-midnight on a normal, a spring-forward and a fall-back day, the minute truncation, the
 //  singular forms. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-11-29 — the reading's new wording (the 12-hour time beside the 24-hour one,
+//  the derived values fenced "Only if asked"), from the iPhone soak's misreads. Confidence 0.85.
 
 import Foundation
 @testable import M1K3AgentTools
@@ -42,8 +44,8 @@ struct DateTimeDescriberTests {
         let date = Date(timeIntervalSince1970: 1_781_015_520) // 15:32 IST
         let reading = DateTimeDescriber.reading(date, timeZone: dublin, locale: irishEnglish)
         #expect(reading == """
-        Tuesday, 9 June 2026, 15:32 (Europe/Dublin)
-        Until midnight: 8 hours and 28 minutes. Tomorrow is Wednesday, 10 June.
+        Tuesday, 9 June 2026, 15:32 (3:32 pm, Europe/Dublin)
+        Only if asked: midnight is 8 hours and 28 minutes away, and tomorrow is Wednesday, 10 June.
         """)
     }
 
@@ -51,7 +53,7 @@ struct DateTimeDescriberTests {
     func untilMidnightTruncatesSeconds() {
         let date = Date(timeIntervalSince1970: 1_781_015_520 + 45) // 15:32:45 IST
         let reading = DateTimeDescriber.reading(date, timeZone: dublin, locale: irishEnglish)
-        #expect(reading.contains("Until midnight: 8 hours and 28 minutes."))
+        #expect(reading.contains("midnight is 8 hours and 28 minutes away"))
     }
 
     @Test("a spring-forward day is 23 hours long")
@@ -59,8 +61,8 @@ struct DateTimeDescriberTests {
         // 2026-03-29 00:30 GMT; Dublin jumps 01:00 → 02:00 later that night.
         let date = Date(timeIntervalSince1970: 1_774_744_200)
         let reading = DateTimeDescriber.reading(date, timeZone: dublin, locale: irishEnglish)
-        #expect(reading.contains("Until midnight: 22 hours and 30 minutes."))
-        #expect(reading.contains("Tomorrow is Monday, 30 March."))
+        #expect(reading.contains("midnight is 22 hours and 30 minutes away"))
+        #expect(reading.contains("tomorrow is Monday, 30 March."))
     }
 
     @Test("a fall-back day is 25 hours long")
@@ -68,9 +70,26 @@ struct DateTimeDescriberTests {
         // 2026-10-25 00:30 IST (24 Oct 23:30 UTC); Dublin falls back 02:00 → 01:00 later that night.
         let date = Date(timeIntervalSince1970: 1_792_884_600)
         let reading = DateTimeDescriber.reading(date, timeZone: dublin, locale: irishEnglish)
-        #expect(reading.hasPrefix("Sunday, 25 October 2026, 00:30 (Europe/Dublin)"))
-        #expect(reading.contains("Until midnight: 24 hours and 30 minutes."))
-        #expect(reading.contains("Tomorrow is Monday, 26 October."))
+        #expect(reading.hasPrefix("Sunday, 25 October 2026, 00:30 (12:30 am, Europe/Dublin)"))
+        #expect(reading.contains("midnight is 24 hours and 30 minutes away"))
+        #expect(reading.contains("tomorrow is Monday, 26 October."))
+    }
+
+    /// Kev's iPhone soak, 2026-11-29 (LFM3 as Pocket): handed "19:56" and "Until midnight: 4 hours and 4 minutes.",
+    /// it said "just past seven-thirty" and "the feed runs until midnight", and recited midnight on every time ask.
+    /// The reading now says the 12-hour time outright and fences the derived values as on-request.
+    @Test("the reading names the 12-hour time beside the 24-hour one, and offers the derived values only if asked")
+    func readingSaysTheTwelveHourTime() throws {
+        let evening = Date(timeIntervalSince1970: 1_795_982_160) // 2026-11-29 19:56 GMT
+        let reading = DateTimeDescriber.reading(evening, timeZone: dublin, locale: irishEnglish)
+        #expect(reading.hasPrefix("Sunday, 29 November 2026, 19:56 (7:56 pm, Europe/Dublin)\n"))
+        #expect(reading.contains("Only if asked: midnight is 4 hours and 4 minutes away"))
+        #expect(!reading.contains("Until midnight"))
+        // The 12-hour form is English whatever the locale, like the labels; the 24-hour line follows it.
+        let german = DateTimeDescriber.reading(evening, timeZone: dublin, locale: Locale(identifier: "de_DE"))
+        #expect(german.hasPrefix("Sonntag, 29 November 2026, 19:56 (7:56 pm, Europe/Dublin)"))
+        let noon = try #require(Calendar(identifier: .gregorian).date(byAdding: .minute, value: -476, to: evening))
+        #expect(DateTimeDescriber.reading(noon, timeZone: dublin, locale: irishEnglish).contains("12:00 pm"))
     }
 
     @Test("durations drop zero parts and use singulars")
@@ -93,8 +112,8 @@ struct DateTimeToolTests {
             locale: Locale(identifier: "en_IE")
         )
         let result = try await tool.execute(input: ["query": "whatever"])
-        #expect(result.output.hasPrefix("Tuesday, 9 June 2026, 15:32 (Europe/Dublin)\n"))
-        #expect(result.output.contains("Until midnight: 8 hours and 28 minutes."))
+        #expect(result.output.hasPrefix("Tuesday, 9 June 2026, 15:32 (3:32 pm, Europe/Dublin)\n"))
+        #expect(result.output.contains("midnight is 8 hours and 28 minutes away"))
     }
 
     @Test("declares the agent-facing contract")
