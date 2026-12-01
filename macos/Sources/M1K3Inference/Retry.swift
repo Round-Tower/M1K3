@@ -15,6 +15,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-11 — #557: `isTransientNetworkError` defers to a
 //  `DownloadFailureClassifying` error's own verdict, so Hub's wrapped URL errors retry.
 //  Confidence 0.85 (pure, pinned by DownloadFailureCopyTests + DownloadErrorsTests).
+//  Review: Kev + claude-opus-5.5, 2026-11-30 — `ResumeRetriesExhausted` is never transient: the resumable
+//  download owns its retries (ResumeRetryPolicy), so the outer loops must not multiply them. Confidence 0.85.
 
 import Foundation
 
@@ -38,6 +40,9 @@ public struct RetryPolicy: Sendable {
     /// or cancellation. `URLError` bridges to `NSURLErrorDomain`, so matching the
     /// domain + code set covers both the Foundation and CFNetwork shapes.
     public static func isTransientNetworkError(_ error: Error) -> Bool {
+        // The resumable download already spent its own budget; an outer loop retrying it would
+        // multiply the attempts (3 x 3). It still reads as offline for copy (DownloadFailureCopy).
+        if error is ResumeRetriesExhausted { return false }
         // A module that owns the error type classifies it by TYPE (#557: Hub wraps URL
         // failures as `downloadError(String)` / `networkError(URLError)`, which the
         // domain check below never saw). Its verdict is final when it gives one.

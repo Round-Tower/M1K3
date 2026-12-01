@@ -20,6 +20,13 @@
 //       whoever can swap the file can swap its published hash. The manifest
 //       must travel with our source, signed and reviewed, or it is theatre.
 //
+//  ⚠️ (2026-11-30, Kev: "Delete and retry".) The paragraph below is the ORIGINAL policy and it changed in one
+//  place: a file that fails the pinned hash is now DELETED (the evidence moves to the `weight-integrity` log:
+//  repo, file, revision, expected and actual sha256, size, source URL) so the next attempt, or the person's Try
+//  again, downloads fresh instead of reusing bad bytes forever. The check itself stands: nothing that fails it is
+//  ever loaded, and nothing re-fetches by itself, so a fresh copy that ALSO mismatches fails the same way and
+//  stops. The error is still not transient, so no outer `withRetry` loops on it.
+//
 //  ⚠️ The verdicts are deliberately NOT symmetric with ModelCacheIntegrity's,
 //  and the difference is the point. A TORN cache is an accident, so it heals
 //  silently: delete, re-download, carry on. TAMPERING is not an accident, so
@@ -274,7 +281,8 @@ public struct WeightTamperError: LocalizedError, CustomStringConvertible, Sendab
         """
         Refusing to load \(repoID): downloaded weights do not match the digests \
         pinned in this build (\(files.joined(separator: ", "))). The files were \
-        NOT deleted — they are evidence. This is not retried on purpose.
+        deleted (the details are in the log) and are not loaded; a fresh download \
+        replaces them. Nothing retries this by itself.
         """
     }
 

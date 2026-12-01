@@ -76,10 +76,11 @@ struct WeightIntegrityScanTests {
         #expect(WeightIntegrityScan.receiptExists(forModelAt: sandbox.url))
     }
 
-    @Test("a file whose bytes disagree with the pin throws, and is NOT deleted")
-    func tamperThrowsAndPreservesEvidence() throws {
+    @Test("a file whose bytes disagree with the pin is deleted with its Hub record, and the error is thrown")
+    func tamperDeletesAndThrows() throws {
         let sandbox = try Sandbox()
         try sandbox.write("poisoned", to: "model.safetensors")
+        try sandbox.writeDownloadMetadata(commit: "abc", for: "model.safetensors")
         // Pin the digest of different content of the SAME length, so this is a
         // digest disagreement rather than a size one.
         let pin = Self.pin(contents: ["model.safetensors": "weights!"])
@@ -88,9 +89,52 @@ struct WeightIntegrityScanTests {
             try WeightIntegrityScan.enforce(directory: sandbox.url, pin: pin, repoID: "org/repo")
         }
 
-        // Evidence, not garbage: refusing must not destroy what it refused.
-        #expect(FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("model.safetensors").path))
+        let fm = FileManager.default
+        #expect(!fm.fileExists(atPath: sandbox.url.appendingPathComponent("model.safetensors").path))
+        #expect(!fm.fileExists(atPath: sandbox.url.appendingPathComponent(".cache/huggingface/download/model.safetensors.metadata").path))
         #expect(!WeightIntegrityScan.receiptExists(forModelAt: sandbox.url))
+    }
+
+    @Test("the evidence line names repo, file, revision, both hashes, both sizes and the source URL")
+    func evidenceLine() {
+        let pin = Self.pin(revision: "r".padding(toLength: 40, withPad: "r", startingAt: 0), contents: ["model.safetensors": "weights!"])
+        let observed = ["model.safetensors": WeightIntegrity.ObservedFile(size: 8, sha256: Self.sha256Hex("poisoned"))]
+        let line = WeightIntegrityScan.tamperEvidence(repoID: "org/repo", name: "model.safetensors", pin: pin, observed: observed)
+        for piece in [
+            "repo=org/repo", "file=model.safetensors", "revision=\(pin.revision)",
+            "expectedSha256=\(Self.sha256Hex("weights!"))", "actualSha256=\(Self.sha256Hex("poisoned"))",
+            "expectedSize=8", "actualSize=8", "source=https://huggingface.co/org/repo/resolve/\(pin.revision)/model.safetensors",
+        ] {
+            #expect(line.contains(piece), "missing \(piece)")
+        }
+    }
+
+    @Test("a wrong-sized file is deleted too, and its evidence says the hash was skipped")
+    func wrongSizeDeleted() throws {
+        let sandbox = try Sandbox()
+        try sandbox.write("short", to: "model.safetensors")
+        let pin = Self.pin(contents: ["model.safetensors": "weights!"])
+        #expect(throws: WeightTamperError.self) {
+            try WeightIntegrityScan.enforce(directory: sandbox.url, pin: pin, repoID: "org/repo")
+        }
+        #expect(!FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("model.safetensors").path))
+        let line = WeightIntegrityScan.tamperEvidence(
+            repoID: "o/r", name: "model.safetensors", pin: pin,
+            observed: ["model.safetensors": .init(size: 5, sha256: "")]
+        )
+        #expect(line.contains("not hashed (size differs)"))
+    }
+
+    @Test("a file that matches the pin is left exactly as it was")
+    func matchingFileUntouched() throws {
+        let sandbox = try Sandbox()
+        try sandbox.write("weights", to: "model.safetensors")
+        let url = sandbox.url.appendingPathComponent("model.safetensors")
+        let before = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        let pin = Self.pin(contents: ["model.safetensors": "weights"])
+        try WeightIntegrityScan.enforce(directory: sandbox.url, pin: pin, repoID: "org/repo")
+        #expect(try Data(contentsOf: url) == Data("weights".utf8))
+        #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == before)
     }
 
     @Test("a download still in flight is incomplete, not an alarm, and writes no receipt")

@@ -21,6 +21,8 @@
 //  by DownloadErrorsTests; a real Hub timeout retrying is verify-by-launch). Prior: none (new file).
 //  Review: Kev + claude-opus-5.5, 2026-10-11 (pre-push review fold) — C1: a wrapped download error
 //  inside a cancelled task classifies as cancelled, not offline. Confidence 0.85.
+//  Review: claude-opus-5.5, 2026-11-30 — the tamper sentence says the files were deleted (Kev: "Delete and retry"; see
+//  WeightIntegrityScan). Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the three integrity sentences stay plain English:
 //  DownloadFailureCopy.knownMessage feeds AppStateLine's model line (plan §4; fenced in DoNotTranslateFenceTests).
 //  English unchanged.
@@ -65,7 +67,7 @@ extension WeightTamperError: DownloadFailureClassifying {
         // model-facing: knownMessage feeds AppStateLine (plan §4), stays English
         .integrity(message: """
         I didn't use those files: they don't match what this version of M1K3 expects. \
-        I left them untouched. Try the download again, and tell us if it keeps happening.
+        I deleted them. Try the download again, and tell us if it keeps happening.
         """)
     }
 }
