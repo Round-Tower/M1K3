@@ -24,19 +24,19 @@ struct AsyncTimeoutTests {
 
     @Test("an operation that outlives the deadline throws TimeoutError, fast")
     func timesOut() async {
-        let start = ContinuousClock.now
+        let finished = Mutex(false)
         await #expect(throws: TimeoutError.self) {
             _ = try await withTimeout(seconds: 0.1) {
-                try await Task.sleep(for: .seconds(60)) // far past the deadline
+                try await Task.sleep(for: .seconds(60)) // far past the deadline; cancelled, so never reached
+                finished.withLock { $0 = true }
                 return "should never arrive"
             }
         }
-        // TimeoutError itself proves the deadline branch won the race. The
-        // clock bound only guards "blocked for the full 60s operation", kept
-        // at half the operation because tight bounds flake on stalled CI
-        // runners (a 5s bound measured 9.5s for a 0.1s deadline return —
-        // the runner stalled, not the code).
-        #expect(start.duration(to: .now) < .seconds(30))
+        // TimeoutError proves the deadline branch won the race, and the
+        // operation never ran to its end: it was cancelled, not waited out.
+        // No clock bound: 5 s measured 9.5 s and 30 s measured 43 s on
+        // starved CI runners (#556); the runner stalled, not the code.
+        #expect(finished.withLock { $0 } == false)
     }
 
     @Test("timing out cancels the operation")

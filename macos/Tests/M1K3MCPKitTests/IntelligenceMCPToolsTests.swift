@@ -11,6 +11,7 @@ import Foundation
 @testable import M1K3MCPKit
 import M1K3Memory
 import MCP
+import Synchronization
 import Testing
 
 private final class CallLog: @unchecked Sendable {
@@ -133,9 +134,11 @@ struct IntelligenceMCPToolsTests {
     func askExceedingGraceReturnsJobId() async {
         // A generation slower than the grace window: ask_m1k3 must return a job
         // id promptly (non-error) rather than block until the client's deadline.
+        let finished = Mutex(false)
         let handlers = IntelligenceToolHandlers(
             ask: { _ in
-                try await Task.sleep(for: .seconds(60))
+                try await Task.sleep(for: .seconds(600))
+                finished.withLock { $0 = true }
                 return "arrives after the grace window"
             },
             remember: { _, _, _ in "noop" }
@@ -143,18 +146,16 @@ struct IntelligenceMCPToolsTests {
         let registry = MCPToolRegistry(
             makeIntelligenceToolDefinitions(handlers: handlers, graceSeconds: 0.2)
         )
-        let start = ContinuousClock.now
         let result = await registry.call(
             name: "ask_m1k3",
             arguments: ["question": .string("why is the sky blue — explain step by step, in great detail?")]
         )
         // The job-id response is the semantic proof of non-blocking: a call
         // that blocked to completion would return the ANSWER inline, never
-        // the get_answer pointer. The clock bound only guards "blocked for
-        // the whole 60s generation" — kept stall-proof at half the operation,
-        // because tight bounds (2s) flaked twice on stalled CI runners
-        // (3.9s and 9.1s measured for a ~0.2s return).
-        #expect(start.duration(to: .now) < .seconds(30))
+        // the get_answer pointer. And the generation hadn't finished when the
+        // call returned. No clock bound: 2 s flaked at 3.9 s and 9.1 s, and
+        // 30 s still flaked on a starved runner (#556).
+        #expect(finished.withLock { $0 } == false)
         #expect(result.isError != true)
         #expect(text(result)?.contains("get_answer") == true)
     }
