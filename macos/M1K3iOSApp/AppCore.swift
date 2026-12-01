@@ -232,6 +232,14 @@
 //  re-tap in Settings; `warmForForeground` still never retries a `.failed` brain), `brainETA` + `isFetchingBrainBytes`
 //  (size and time left in chat), and `readyNudge` (an opt-in local notice when the download lands with the app not in
 //  front, including a download iOS carried). Device try owed. Confidence 0.7.
+//  Review: Kev + claude-opus-5.5, 2026-12-01 (#929) — warms run one at a time through `BrainWarmQueue`: an MLX load
+//  can't be cancelled, so re-picking Lil mid-load used to build a second 2.9 GB provider beside the first (4.7 GB on
+//  Kev's 17 Pro) and a third pick got the app killed. Each warm now waits for the previous one to end; a superseded
+//  warm bails at its generation check. Confidence 0.8: rapid picks on the phone are owed.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 (#929) — Kev's rapid Lil picks on the 17 Pro survived. The progress hop
+//  inside the load drops a weak capture that changed nothing (the queued warm already holds `self`). Review fold: the
+//  foreground gate now guards every load (a queued warm whose turn comes in the background, weights on disk, waits for
+//  the return), and Stop in the system's progress UI cancels only the warm its download belongs to. Confidence now 0.85.
 
 import AVFoundation
 #if os(iOS)
@@ -405,6 +413,8 @@ final class AppCore {
     /// instead of loading a second copy (`BackgroundExitPolicy.onReturn`).
     @ObservationIgnored private weak var shedMLX: MLXBrainProvider?
     private var warmTask: Task<Void, Never>?
+    /// Warms run one at a time (#929): an MLX load runs to the end once started, so the next waits for it.
+    @ObservationIgnored private let warmQueue = BrainWarmQueue()
     /// A background shed waiting (at most `BackgroundExitPolicy.shedWaitLimit`) for the stopped turn to exit.
     /// The return cancels it: the brain was never let go of.
     private var shedWaitTask: Task<Void, Never>?
@@ -1259,7 +1269,12 @@ final class AppCore {
         let tierName = selectedBrain.displayName
         warmGeneration += 1
         let generation = warmGeneration
-        warmTask = Task { [weak self] in
+        // Queued behind any warm still running (#929): cancelling that one stops its download but not an MLX load,
+        // which would otherwise sit in memory beside this one. A pick superseded while it waited returns here.
+        // Show the new pick at once: the outgoing warm's progress hops are generation-guarded, so the row would
+        // otherwise sit on its last fraction while the queue waits.
+        brainLoad = .preparing
+        warmTask = warmQueue.enqueue { [weak self] in
             guard let self, generation == warmGeneration else { return }
             brainLoad = .preparing
             brainStall.reset()
@@ -1295,19 +1310,23 @@ final class AppCore {
                         if mlx !== currentMLX { mlx.releaseMemory() }
                         return
                     }
-                    guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
-                        // Finished in the background: warmForForeground re-warms an idle brain from disk on return.
-                        if mlx !== currentMLX { mlx.releaseMemory() }
-                        brainLoad = .idle
-                        Self.log.notice("brain warm: \(tierName, privacy: .public) downloaded in the background; loads on return")
-                        return
-                    }
+                }
+                // MLX loads only in the foreground. Checked here, for both paths: a download that finished in the
+                // background, and (#929 review) a warm whose queue turn came after the app left, with its weights
+                // already on disk. warmForForeground re-warms an idle brain from disk on return.
+                guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
+                    if mlx !== currentMLX { mlx.releaseMemory() }
+                    brainLoad = .idle
+                    Self.log.notice("brain warm: \(tierName, privacy: .public) is on disk but the app is away; loads on return")
+                    return
                 }
                 try await mlx.prepare { fraction in
-                    Task { @MainActor [weak self] in
-                        guard let self, generation == warmGeneration else { return }
-                        brainLoad = .progress(fraction)
-                        brainStall.observe(fraction, at: Date())
+                    // `self` is already held strongly by the queued warm around this load; a weak capture here
+                    // changed nothing and drew a capture-mismatch warning once the warm moved into `warmQueue`.
+                    Task { @MainActor in
+                        guard generation == self.warmGeneration else { return }
+                        self.brainLoad = .progress(fraction)
+                        self.brainStall.observe(fraction, at: Date())
                     }
                 }
                 guard generation == warmGeneration else {
@@ -1367,7 +1386,12 @@ final class AppCore {
             let continued = ContinuedDownloadTask.begin(
                 ContinuedDownload(tier: tier),
                 onCarry: { [weak self] carried in self?.brainDownloadContinues = carried },
-                onStop: { [weak self] in self?.warmTask?.cancel() }
+                // Only the warm this download belongs to (#929 review): a newer pick is the queue's next warm, and
+                // the pick already cancelled this one.
+                onStop: { [weak self] in
+                    guard let self, generation == self.warmGeneration else { return }
+                    self.warmTask?.cancel()
+                }
             )
             defer { brainDownloadContinues = false }
         #endif
