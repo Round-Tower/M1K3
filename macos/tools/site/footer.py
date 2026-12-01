@@ -20,6 +20,11 @@ for the footer amigo".
 Review: Kev + claude-opus-5.5, 2026-11-26 — the home page footer carries the iPip badge
 under TAAFT's (Kev: "Please add the badge"). A plain followed link, which is what iPip
 requires for a free launch day; the SVG is self-hosted. Confidence 0.9.
+
+Review: Kev + claude-opus-5.5, 2026-12-01 — the home footer carries MacPip's nominee badge (M1K3 is up
+for Best AI App in MacPip Awards 2026, voting to 2026-12-20), linking the vote page. Self-hosted like
+the others; the SVG is MacPip's dark style, verbatim, read in full first (shapes and text, no script or
+links). Take it down after 2026-12-21, or swap it for a winner's badge. Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -101,6 +106,14 @@ IPIP = (
     'alt="M1K3 on iPip"></a></p>\n'
 )
 
+# MacPip Awards 2026: M1K3 is a nominee for Best AI App; voting closes 2026-12-20, winners 12-21.
+# MacPip's own dark badge, verbatim and self-hosted (2026-12-01). Remove or swap after the 21st.
+MACPIP_AWARDS = (
+    '  <p class="foot-extra featured"><a href="https://macpip.com/awards/2026/ai/m1k3" '
+    'target="_blank" rel="noopener"><img width="352" height="56" src="/macpip-awards-2026.svg" '
+    'alt="Nominated: Best AI App, MacPip Awards 2026"></a></p>\n'
+)
+
 FOOTER = re.compile(r"<footer>.*?</footer>", re.DOTALL)
 
 
@@ -120,7 +133,7 @@ def render(slug: str) -> str:
     out.append("  </div>")
     body = "\n".join(out) + "\n"
     if slug == "index":
-        body += SHARE + FEATURED + IPIP
+        body += SHARE + FEATURED + IPIP + MACPIP_AWARDS
     body += (
         '  <p class="foot-line">© 2026 Round Tower Software Ltd. Made in Ireland. '
         "No tracking on this page, obviously.</p>\n"

@@ -69,6 +69,21 @@ def test_the_home_page_carries_a_followed_ipip_badge_hosted_here():
     assert "ipip.fyi" not in footer.render("privacy")
 
 
+def test_the_home_page_carries_the_macpip_awards_nominee_badge_hosted_here():
+    # M1K3 is a nominee for Best AI App in MacPip Awards 2026 (voting to 2026-12-20). The badge
+    # links its vote page; the image is ours, so the page still makes zero external requests.
+    html = footer.render("index")
+    link = re.search(r'<a href="https://macpip\.com/awards/2026/ai/m1k3"([^>]*)>(.*?)</a>', html, re.DOTALL)
+    assert link, "the home page footer has no link to M1K3's MacPip Awards page"
+    src = re.search(r'<img [^>]*src="(/[^"]+)"', link.group(2))
+    assert src and (SITE / src.group(1).lstrip("/")).exists()
+    assert re.search(r'alt="[^"]*MacPip Awards 2026"', link.group(2))
+    svg = (SITE / src.group(1).lstrip("/")).read_text(encoding="utf-8")
+    size = re.search(r'<svg[^>]*\swidth="(\d+)"\s+height="(\d+)"', svg)
+    assert size and f'width="{size.group(1)}" height="{size.group(2)}"' in link.group(2), "img size drifted from the SVG's"
+    assert "macpip.com" not in footer.render("privacy")
+
+
 def test_no_page_has_two_footers():
     # stamped() replaces the first only; a second would be left stale without a word.
     for page in footer.pages():
