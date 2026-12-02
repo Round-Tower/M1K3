@@ -25,6 +25,12 @@ Review: Kev + claude-opus-5.5, 2026-12-01 — the home footer carries MacPip's n
 for Best AI App in MacPip Awards 2026, voting to 2026-12-20), linking the vote page. Self-hosted like
 the others; the SVG is MacPip's dark style, verbatim, read in full first (shapes and text, no script or
 links). Take it down after 2026-12-21, or swap it for a winner's badge. Confidence 0.85.
+
+Review: Kev + claude-opus-5.5, 2026-12-02 — the four badge images (TAAFT, iPip, MacPip Awards, and
+MacPip's listing, which its free launch booking needs) become one line of text links (Kev: "Noisy - and
+not our style"). The Awards vote link goes with them; the ask runs in posts instead. Supersedes the
+2026-11-26 and 2026-12-01 badge reviews above. Confidence 0.85: iPip and MacPip say a plain link is
+what they look for; TAAFT's featured listing is assumed not to need its image (unverified).
 """
 
 from __future__ import annotations
@@ -92,26 +98,16 @@ SHARE = (
     '  <p class="foot-extra"><button class="share-link" id="shareBtn" type="button" '
     'aria-label="Share M1K3">Share M1K3</button></p>\n'
 )
-FEATURED = (
-    '  <p class="foot-extra featured"><a href="https://theresanaiforthat.com/ai/m1k3/?ref=featured&amp;v=13348798" '
-    'target="_blank" rel="nofollow noopener"><img width="300" height="63" src="/featured-on-taaft.png" '
-    'alt="Featured on There\'s An AI For That"></a></p>\n'
-)
-# iPip counts only a plain link (no nofollow/ugc/sponsored) and checks the home page
-# daily; the badge unlocks M1K3's free launch day. Self-hosted like TAAFT's, so the
-# page still makes zero external requests. Their dark SVG, verbatim (2026-11-26).
-IPIP = (
-    '  <p class="foot-extra featured"><a href="https://ipip.fyi/apps/m1k3?ref=badge" '
-    'target="_blank" rel="noopener"><img width="220" height="56" src="/on-ipip.svg" '
-    'alt="M1K3 on iPip"></a></p>\n'
-)
-
-# MacPip Awards 2026: M1K3 is a nominee for Best AI App; voting closes 2026-12-20, winners 12-21.
-# MacPip's own dark badge, verbatim and self-hosted (2026-12-01). Remove or swap after the 21st.
-MACPIP_AWARDS = (
-    '  <p class="foot-extra featured"><a href="https://macpip.com/awards/2026/ai/m1k3" '
-    'target="_blank" rel="noopener"><img width="352" height="56" src="/macpip-awards-2026.svg" '
-    'alt="Nominated: Best AI App, MacPip Awards 2026"></a></p>\n'
+# Where M1K3 is listed, as one quiet line of text links (Kev, 2026-12-02: badges were "Noisy - and not
+# our style"). iPip and MacPip book a free launch day only on a plain followed link to the app's page,
+# so those two carry no rel beyond noopener; TAAFT's keeps its nofollow. M1K3 for Mac launches on
+# MacPip Tue 2027-01-12: keep the MacPip link past then.
+LISTED = (
+    '  <p class="foot-line foot-listed">Find M1K3 on '
+    '<a href="https://ipip.fyi/apps/m1k3?ref=badge" target="_blank" rel="noopener">iPip</a> · '
+    '<a href="https://macpip.com/apps/m1k3?ref=badge" target="_blank" rel="noopener">MacPip</a> · '
+    '<a href="https://theresanaiforthat.com/ai/m1k3/?ref=featured&amp;v=13348798" target="_blank" '
+    'rel="nofollow noopener">There\'s An AI For That</a></p>\n'
 )
 
 FOOTER = re.compile(r"<footer>.*?</footer>", re.DOTALL)
@@ -133,7 +129,7 @@ def render(slug: str) -> str:
     out.append("  </div>")
     body = "\n".join(out) + "\n"
     if slug == "index":
-        body += SHARE + FEATURED + IPIP + MACPIP_AWARDS
+        body += SHARE + LISTED
     body += (
         '  <p class="foot-line">© 2026 Round Tower Software Ltd. Made in Ireland. '
         "No tracking on this page, obviously.</p>\n"
