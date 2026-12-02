@@ -25,6 +25,11 @@ Review: Kev + claude-opus-5.5, 2026-12-01 — the home footer carries MacPip's n
 for Best AI App in MacPip Awards 2026, voting to 2026-12-20), linking the vote page. Self-hosted like
 the others; the SVG is MacPip's dark style, verbatim, read in full first (shapes and text, no script or
 links). Take it down after 2026-12-21, or swap it for a winner's badge. Confidence 0.85.
+
+Review: Kev + claude-opus-5.5, 2026-12-02 — adds MacPip's "listed" badge, a plain link to
+macpip.com/apps/m1k3, because MacPip's free launch booking looks for exactly that link and refused
+the Awards one (Kev: "let's book the MacPip launch for January"). Launch day Tue 2027-01-12; keep it
+past then. SVG read in full first (shapes and text only). Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -114,6 +119,15 @@ MACPIP_AWARDS = (
     'alt="Nominated: Best AI App, MacPip Awards 2026"></a></p>\n'
 )
 
+# MacPip (the Mac sister site to iPip) books a free launch day only when the site links
+# macpip.com/apps/m1k3; it refused the Awards link above (2026-12-02). M1K3 for Mac launches
+# there Tue 2027-01-12, so this stays after the Awards badge goes (#931). Their dark SVG, verbatim.
+MACPIP_LISTED = (
+    '  <p class="foot-extra featured"><a href="https://macpip.com/apps/m1k3?ref=badge" '
+    'target="_blank" rel="noopener"><img width="200" height="58" src="/on-macpip.svg" '
+    'alt="M1K3 is listed on MacPip"></a></p>\n'
+)
+
 FOOTER = re.compile(r"<footer>.*?</footer>", re.DOTALL)
 
 
@@ -133,7 +147,7 @@ def render(slug: str) -> str:
     out.append("  </div>")
     body = "\n".join(out) + "\n"
     if slug == "index":
-        body += SHARE + FEATURED + IPIP + MACPIP_AWARDS
+        body += SHARE + FEATURED + IPIP + MACPIP_AWARDS + MACPIP_LISTED
     body += (
         '  <p class="foot-line">© 2026 Round Tower Software Ltd. Made in Ireland. '
         "No tracking on this page, obviously.</p>\n"

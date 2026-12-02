@@ -1,6 +1,9 @@
 """The footer is one source (footer.py) and every page carries it unchanged.
 
 Signed: Kev + claude-fable-5.2, 2026-11-16, Confidence 0.85. Prior: none (new file).
+
+Review: Kev + claude-opus-5.5, 2026-12-02 — pins the MacPip listing link that books M1K3's free
+Mac launch day (2027-01-12). Confidence 0.9.
 """
 
 from __future__ import annotations
@@ -83,6 +86,20 @@ def test_the_home_page_carries_the_macpip_awards_nominee_badge_hosted_here():
     assert size and f'width="{size.group(1)}" height="{size.group(2)}"' in link.group(2), "img size drifted from the SVG's"
     assert "macpip.com" not in footer.render("privacy")
 
+
+def test_the_home_page_links_m1k3s_macpip_listing_for_its_free_launch_day():
+    # MacPip books a free launch day only when the site links macpip.com/apps/m1k3 (it read the
+    # Awards link on 2026-12-02 and refused). Launch day: Tue 2027-01-12. Self-hosted, plain link.
+    html = footer.render("index")
+    link = re.search(r'<a href="https://macpip\.com/apps/m1k3\?ref=badge"([^>]*)>(.*?)</a>', html, re.DOTALL)
+    assert link, "the home page footer has no link to M1K3's MacPip listing"
+    assert "nofollow" not in link.group(1)
+    src = re.search(r'<img [^>]*src="(/[^"]+)"', link.group(2))
+    assert src and (SITE / src.group(1).lstrip("/")).exists()
+    assert 'alt="M1K3 is listed on MacPip"' in link.group(2)
+    svg = (SITE / src.group(1).lstrip("/")).read_text(encoding="utf-8")
+    size = re.search(r'<svg[^>]*\swidth="(\d+)"\s+height="(\d+)"', svg)
+    assert size and f'width="{size.group(1)}" height="{size.group(2)}"' in link.group(2), "img size drifted from the SVG's"
 
 def test_no_page_has_two_footers():
     # stamped() replaces the first only; a second would be left stale without a word.
