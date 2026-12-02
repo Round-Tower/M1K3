@@ -19,6 +19,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-03 — `backdrop`: behind the chat, an empty or still-mapping field
 //  is an empty sky. The placeholder sat on the starter chips and read as part of the chat (Kev spotted it
 //  too). The picker preview keeps the message, which says why the field is blank.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — the empty copy speaks as M1K3 and says how memories arrive (Kev: "fix the
+//  empty state wordings").
 //
 
 import M1K3Knowledge
@@ -45,7 +47,7 @@ struct MemoryConstellationCanvas: View {
                     ContentUnavailableView {
                         Text("No memories yet")
                     } description: {
-                        Text("As M1K3 remembers things, they appear here as a constellation.")
+                        Text("Chat with me and I'll keep what's worth remembering here, as a constellation.")
                     }
                 } else {
                     ConstellationView(model: model)

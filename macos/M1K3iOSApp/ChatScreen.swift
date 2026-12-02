@@ -347,6 +347,8 @@ struct ChatScreen: View {
             core.openCodeBlock(language: language, code: code)
         }
         .background(backdrop)
+        .overlay { wordmarkUnderFace }
+        .animation(.easeInOut(duration: 0.25), value: isComposing)
         // No navigation title — the wordmark lives in the empty-state hero; once
         // chatting, the transcript owns the screen (2026-07-29, Kev's call).
         #if os(iOS)
@@ -609,30 +611,8 @@ struct ChatScreen: View {
     /// below it (`BrainArrivalRow`).
     private var underAvatar: some View {
         VStack(spacing: 6) {
-            if !chatting {
-                // "LIL M1K3": the brain that is in, typed on in the wordmark's own face (Kev, 2026-11-10).
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    let elsewhere = core.homeBrainActive || privateCloudServesNextSend
-                    if let tag = BrainWordmark.tag(for: core.selectedBrain, elsewhere: elsewhere) {
-                        BrainTagTypeOn(tag: tag)
-                    }
-                    Text("M1K3")
-                        .font(.pixel(28))
-                        .kerning(2)
-                        .foregroundStyle(.white)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("M1K3, \(core.answeringBrainName)")
-                .accessibilityAddTraits(.isHeader)
-                // In season, M1K3 greets in costume (opt-out in Settings ▸ Face).
-                if let line = SeasonalLook.greeting(for: SeasonalLook.now(enabled: seasonalLooks, offline: NetworkPathWatch.shared.isOffline)) {
-                    Text(line)
-                        .font(.callout)
-                        .foregroundStyle(.readableSecondary)
-                        .multilineTextAlignment(.center)
-                        .colorScheme(.dark)
-                        .padding(.horizontal, 24)
-                }
+            if !chatting, !backdropActive {
+                wordmark
             }
             if core.brainLoad.isActive {
                 // The download moment sits under the avatar, over the composer (BrainArrivalRow, Kev 2026-12-02).
@@ -705,6 +685,60 @@ struct ChatScreen: View {
             )
         }
     }
+
+    /// "LIL M1K3" and, in season, the greeting. Under the fox on the full-screen backdrop (`wordmarkUnderFace`); in the
+    /// readiness stack when the boxed face stands in.
+    private var wordmark: some View {
+        VStack(spacing: 6) {
+            // "LIL M1K3": the brain that is in, typed on in the wordmark's own face (Kev, 2026-11-10).
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let elsewhere = core.homeBrainActive || privateCloudServesNextSend
+                if let tag = BrainWordmark.tag(for: core.selectedBrain, elsewhere: elsewhere) {
+                    BrainTagTypeOn(tag: tag)
+                }
+                Text("M1K3")
+                    .font(.pixel(28))
+                    .kerning(2)
+                    .foregroundStyle(.white)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("M1K3, \(core.answeringBrainName)")
+            .accessibilityAddTraits(.isHeader)
+            // In season, M1K3 greets in costume (opt-out in Settings ▸ Face). Not while a brain loads: one thing at a time.
+            if !core.brainLoad.isActive,
+               let line = SeasonalLook.greeting(for: SeasonalLook.now(enabled: seasonalLooks, offline: NetworkPathWatch.shared.isOffline))
+            {
+                Text(line)
+                    .font(.callout)
+                    .foregroundStyle(.readableSecondary)
+                    .multilineTextAlignment(.center)
+                    .colorScheme(.dark)
+                    .padding(.horizontal, 24)
+            }
+        }
+    }
+
+    /// The wordmark just under the backdrop's face (Kev, 2026-12-02: "the brain title could be closer to the avatar, or
+    /// centered horizontally"). The face is drawn centred on the whole screen, so the title is placed against the whole
+    /// screen too, not against the transcript's leftover space. It steps aside while composing (the keyboard and the
+    /// composer would run into it) and once chatting; the greeting rests while a brain loads, the bar has the floor.
+    @ViewBuilder
+    private var wordmarkUnderFace: some View {
+        if !chatting, backdropActive, !isComposing {
+            GeometryReader { geo in
+                wordmark
+                    .frame(width: geo.size.width)
+                    .position(x: geo.size.width / 2, y: geo.size.height * Self.wordmarkHeight)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false) // a label over the canvas; taps go to the chat beneath
+            .transition(.opacity)
+        }
+    }
+
+    /// Where the wordmark's centre sits, as a fraction of the screen's height: just under the fox's feet on a 17 Pro
+    /// (its feet are at ~0.60). A tuning knob for Kev's eye.
+    private static let wordmarkHeight: CGFloat = 0.665
 
     /// The download moment under the avatar: fetching or waking while a load runs, then the arrival beat.
     private var arrivalPhase: BrainArrival.Phase? {

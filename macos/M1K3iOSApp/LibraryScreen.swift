@@ -36,11 +36,12 @@ struct LibraryScreen: View {
         Group {
             if items.isEmpty {
                 ContentUnavailableView {
-                    Label("Nothing here yet", systemImage: "books.vertical")
+                    Label("Nothing to read yet", systemImage: "books.vertical")
                 } description: {
-                    Text("PDFs and text files M1K3 can answer from. Photos you ask it to remember show up here too; their descriptions stay on this device.")
+                    // M1K3's own voice, two short lines (Kev, 2026-12-02: "fix the empty state wordings").
+                    Text("Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.")
                 } actions: {
-                    Button("Import a file") { importing = true }
+                    Button("Add a file") { importing = true }
                         .buttonStyle(.borderedProminent)
                 }
             } else {
@@ -70,7 +71,7 @@ struct LibraryScreen: View {
         .navigationTitle("Library")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { importing = true } label: { Label("Import a file", systemImage: "plus") }
+                Button { importing = true } label: { Label("Add a file", systemImage: "plus") }
             }
         }
         .fileImporter(
