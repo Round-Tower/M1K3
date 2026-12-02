@@ -12,6 +12,7 @@
 //  Signed: Kev + claude-opus-4-8, 2026-06-16, Confidence 0.85, Prior: Unknown
 //  Review: Kev + claude-fable-5.1, 2026-09-12 — `breathes`: the glyph itself animates while a
 //  model loads (launch snag list). Loading is its own signal, like recording. Confidence now 0.85.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `.fetching` pulses like thinking (only the iPhone sets it today).
 
 /// A semantic styling for the status-bar glyph's overlay indicator. Colour is a
 /// name (not a SwiftUI Color) so this type stays dependency-free and testable.
@@ -66,7 +67,7 @@ public extension AvatarActivity {
         switch self {
         case .idle:
             return .calm
-        case .thinking, .generating:
+        case .thinking, .generating, .fetching:
             return GlyphTreatment(dot: .pulsing, dotColorName: "accent", pulses: true)
         case .listening:
             // Mic open but not (yet) the call recorder — an attentive accent dot.

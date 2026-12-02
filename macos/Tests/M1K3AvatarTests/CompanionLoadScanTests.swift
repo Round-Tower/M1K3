@@ -92,7 +92,8 @@ struct CompanionLoadScanTests {
         // A face built under Settings (a creature after Pixel face or None) never got a drawable:
         // 60 failed frames a second while covered, black when the chat came back (Kev's phone, 11-02).
         #expect(chat.contains("backdropActive && core.voiceLoop == nil && chatOnScreen"))
-        #expect(chat.contains("if !avatarHidden, !backdropActive, chatOnScreen {"))
+        // The boxed face is the hero's only content since the wordmark moved under the avatar (2026-12-02).
+        #expect(chat.contains("if !chatting, !avatarHidden, !backdropActive, chatOnScreen {"))
         #expect(chat.contains(".onDisappear { chatOnScreen = false }"))
     }
 

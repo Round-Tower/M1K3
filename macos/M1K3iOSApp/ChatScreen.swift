@@ -184,6 +184,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-24 (#899 met #903) — with the drop watcher and the waiting hint both in the
 //  body's modifier chain, the iOS compiler timed out type-checking it. The share-in onChange handlers now ride
 //  `watchingShares(_:)` around `chat`; their order never mattered. Confidence 0.85 (device build green, scans 29/29).
+//  Review: Kev + claude-opus-5.5, 2026-12-02 (Kev on the 1.6.1 candidate: the download row "is not on brand tho, or a
+//  moment of joy… sit below the 3D Avatar… pixelated font… reduce cognitive load… the avatar should animate") — the
+//  load row leaves the hero for `BrainArrivalRow` over the composer; the avatar walks while a brain loads
+//  (`.fetching`) and a downloaded brain lands with a beat (AppCore.applyBrainArrival, moved there on review). Confidence 0.65 until Kev has it in hand.
 //
 
 import M1K3Avatar
@@ -313,8 +317,15 @@ struct ChatScreen: View {
             VStack(spacing: 0) {
                 hero
                 transcript
+                underAvatar
+                if let phase = arrivalPhase {
+                    BrainArrivalRow(core: core, phase: phase)
+                        .padding(.bottom, 14)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 inputBar
             }
+            .animation(.easeInOut(duration: 0.3), value: arrivalPhase == nil)
             if artifactPresentation == .besideChat, let artifact = core.artifact {
                 Divider()
                 ArtifactView(artifact: artifact, onClose: { core.closeArtifact() })
@@ -330,6 +341,8 @@ struct ChatScreen: View {
             core.openCodeBlock(language: language, code: code)
         }
         .background(backdrop)
+        .overlay { wordmarkUnderFace }
+        .animation(.easeInOut(duration: 0.25), value: isComposing)
         // No navigation title — the wordmark lives in the empty-state hero; once
         // chatting, the transcript owns the screen (2026-07-29, Kev's call).
         #if os(iOS)
@@ -430,6 +443,7 @@ struct ChatScreen: View {
             .onChange(of: core.reviewLedger.completedTurns) { _, _ in
                 askForRatingIfEarned()
             }
+            .sensoryFeedback(.success, trigger: core.brainArrivals)
             .task(id: brainReady) {
                 guard brainReady, !voiceLaunched else { return }
                 if Self.voiceAtLaunch {
@@ -445,7 +459,7 @@ struct ChatScreen: View {
             .navigationDestination(for: ScreengrabRoute.self) { route in
                 switch route {
                 case .settings: SettingsScreen()
-                case .documents: DocumentsScreen()
+                case .documents: LibraryScreen()
                 case .memories: MemoriesScreen()
                 case .pairing: BrainPairingScreen()
                 }
@@ -573,44 +587,29 @@ struct ChatScreen: View {
 
     // MARK: - Hero avatar
 
-    /// The wordmark over the full-screen backdrop avatar (the hero IS the
-    /// backdrop). Only when the backdrop is off does the boxed face stand in —
-    /// never both: one RealityView at a time. The load / readiness rows stay
-    /// inline in both states.
+    /// Only when the backdrop is off does the boxed face stand in at the top — never both: one RealityView at a time.
+    /// Everything that speaks (the wordmark, the greeting, the readiness rows) sits under the avatar (`underAvatar`).
+    @ViewBuilder
     private var hero: some View {
+        if !chatting, !avatarHidden, !backdropActive, chatOnScreen {
+            AvatarSurface(controller: core.avatar)
+                .frame(height: 168)
+                .padding(.horizontal, 56)
+                .padding(.top, 8)
+        }
+    }
+
+    /// Under the avatar, over the composer (Kev, 2026-12-02: "move the LIL M1K3 title to under the avatar too"): the
+    /// wordmark and the seasonal greeting on the blank canvas, then the readiness rows. The download moment sits just
+    /// below it (`BrainArrivalRow`).
+    private var underAvatar: some View {
         VStack(spacing: 6) {
-            if !chatting {
-                if !avatarHidden, !backdropActive, chatOnScreen {
-                    AvatarSurface(controller: core.avatar)
-                        .frame(height: 168)
-                        .padding(.horizontal, 56)
-                }
-                // "LIL M1K3": the brain that is in, typed on in the wordmark's own face (Kev, 2026-11-10).
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    let elsewhere = core.homeBrainActive || privateCloudServesNextSend
-                    if let tag = BrainWordmark.tag(for: core.selectedBrain, elsewhere: elsewhere) {
-                        BrainTagTypeOn(tag: tag)
-                    }
-                    Text("M1K3")
-                        .font(.pixel(28))
-                        .kerning(2)
-                        .foregroundStyle(.white)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("M1K3, \(core.answeringBrainName)")
-                .accessibilityAddTraits(.isHeader)
-                // In season, M1K3 greets in costume (opt-out in Settings ▸ Face).
-                if let line = SeasonalLook.greeting(for: SeasonalLook.now(enabled: seasonalLooks, offline: NetworkPathWatch.shared.isOffline)) {
-                    Text(line)
-                        .font(.callout)
-                        .foregroundStyle(.readableSecondary)
-                        .multilineTextAlignment(.center)
-                        .colorScheme(.dark)
-                        .padding(.horizontal, 24)
-                }
+            if !chatting, !backdropActive {
+                wordmark
             }
             if core.brainLoad.isActive {
-                brainLoadRow
+                // The download moment sits under the avatar, over the composer (BrainArrivalRow, Kev 2026-12-02).
+                EmptyView()
             } else if let offer = core.pendingBrainDownloadOffer, !core.isReady {
                 // #237: the consent moment — says the size, downloads only on the tap.
                 Button("Download \(offer.displayName) (one-time, ~\(offer.approxDownloadMB ?? 0) MB)") {
@@ -642,8 +641,7 @@ struct ChatScreen: View {
                 }
             }
         }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, 8)
         .animation(.spring(duration: 0.45), value: chatting)
     }
 
@@ -681,91 +679,69 @@ struct ChatScreen: View {
         }
     }
 
+    /// "LIL M1K3" and, in season, the greeting. Under the fox on the full-screen backdrop (`wordmarkUnderFace`); in the
+    /// readiness stack when the boxed face stands in.
+    private var wordmark: some View {
+        VStack(spacing: 6) {
+            // "LIL M1K3": the brain that is in, typed on in the wordmark's own face (Kev, 2026-11-10).
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let elsewhere = core.homeBrainActive || privateCloudServesNextSend
+                if let tag = BrainWordmark.tag(for: core.selectedBrain, elsewhere: elsewhere) {
+                    BrainTagTypeOn(tag: tag)
+                }
+                Text("M1K3")
+                    .font(.pixel(28))
+                    .kerning(2)
+                    .foregroundStyle(.white)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("M1K3, \(core.answeringBrainName)")
+            .accessibilityAddTraits(.isHeader)
+            // In season, M1K3 greets in costume (opt-out in Settings ▸ Face). Not while a brain loads: one thing at a time.
+            if !core.brainLoad.isActive,
+               let line = SeasonalLook.greeting(for: SeasonalLook.now(enabled: seasonalLooks, offline: NetworkPathWatch.shared.isOffline))
+            {
+                Text(line)
+                    .font(.callout)
+                    .foregroundStyle(.readableSecondary)
+                    .multilineTextAlignment(.center)
+                    .colorScheme(.dark)
+                    .padding(.horizontal, 24)
+            }
+        }
+    }
+
+    /// The wordmark just under the backdrop's face (Kev, 2026-12-02: "the brain title could be closer to the avatar, or
+    /// centered horizontally"). The face is drawn centred on the whole screen, so the title is placed against the whole
+    /// screen too, not against the transcript's leftover space. It steps aside while composing (the keyboard and the
+    /// composer would run into it) and once chatting; the greeting rests while a brain loads, the bar has the floor.
+    @ViewBuilder
+    private var wordmarkUnderFace: some View {
+        if !chatting, backdropActive, !isComposing {
+            GeometryReader { geo in
+                wordmark
+                    .frame(width: geo.size.width)
+                    .position(x: geo.size.width / 2, y: geo.size.height * Self.wordmarkHeight)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false) // a label over the canvas; taps go to the chat beneath
+            .transition(.opacity)
+        }
+    }
+
+    /// Where the wordmark's centre sits, as a fraction of the screen's height: just under the fox's feet on a 17 Pro
+    /// (its feet are at ~0.60). A tuning knob for Kev's eye.
+    private static let wordmarkHeight: CGFloat = 0.665
+
+    /// The download moment under the avatar: fetching or waking while a load runs, then the arrival beat.
+    private var arrivalPhase: BrainArrival.Phase? {
+        if let phase = BrainArrival.phase(for: core.brainLoad) { return phase }
+        return core.arrivedBrain == nil ? nil : .arrived
+    }
+
     /// The Send button's Stop face: while an answer generates, and while one is read aloud (chat auto-speak).
     private var stoppable: Bool {
         core.chat.isResponding || core.isSpeakingAnswer
-    }
-
-    /// "Downloading Lil… 3%" while the bytes come ("<1%" once they start, never a frozen "0%"), "Waking Lil…" for the
-    /// load after them. While downloading, a line under the bar says to keep M1K3 open, and names a stall (TestFlight
-    /// 505: "Lil Waking seems to hang at 0%"). The screen stays on meanwhile (RootView).
-    private var brainLoadRow: some View {
-        let name = core.selectedBrain.displayName
-        return Group {
-            if let fraction = core.brainLoad.fraction, fraction < 1 {
-                VStack(spacing: 4) {
-                    ProgressView(value: fraction) {
-                        Text(core.brainLoad.statusLine(modelName: name))
-                            .font(.caption2)
-                    }
-                    .frame(maxWidth: 240)
-                    // A clock for the stall check and the ETA; the bar moves on its own.
-                    TimelineView(.periodic(from: .now, by: 5)) { context in
-                        if let facts = downloadFactsLine(at: context.date) {
-                            Text(facts)
-                                .font(.caption2)
-                                .foregroundStyle(.readableSecondary)
-                        }
-                        Text(core.brainStall.isStalled(at: context.date)
-                            ? "Still downloading. Keep M1K3 open and on Wi-Fi."
-                            : core.brainDownloadContinues
-                            ? "\(name) keeps downloading if you leave M1K3."
-                            : "Keep M1K3 open while \(name) downloads.")
-                            .font(.caption2)
-                            .foregroundStyle(.readableSecondary)
-                    }
-                    if core.isFetchingBrainBytes {
-                        DownloadPathNoteLine()
-                        readyNudgeControl(name: name)
-                    }
-                }
-                .task { await core.readyNudge.refreshAuthorization() }
-            } else {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text(core.brainLoad.statusLine(modelName: name)).font(.caption2)
-                }
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    /// "975 MB · about 4 min left" (#919). The size is the whole download; the time is shown only once the rate is
-    /// known and the transfer is moving (`DownloadETAEstimator`), so it never guesses.
-    private func downloadFactsLine(at now: Date) -> String? {
-        guard core.isFetchingBrainBytes, let megabytes = core.selectedBrain.approxDownloadMB else { return nil }
-        let size = BrainTier.downloadSizeLabel(megabytes: megabytes)
-        guard let seconds = core.brainETA.secondsRemaining(at: now) else {
-            return String(localized: "\(size) download")
-        }
-        switch ETAPhrase(seconds: seconds) {
-        case .underAMinute: return String(localized: "\(size) · less than a minute left")
-        case let .minutes(count): return String(localized: "\(size) · about \(count) min left")
-        case let .hours(count): return String(localized: "\(size) · about \(count) h left")
-        }
-    }
-
-    /// "Nudge me when it's ready": one local notice if the download lands while the person is away.
-    @ViewBuilder
-    private func readyNudgeControl(name: String) -> some View {
-        let nudge = core.readyNudge
-        Group {
-            switch ReadyNudgePolicy.affordance(
-                downloading: core.isFetchingBrainBytes, authorization: nudge.authorization, optedIn: nudge.optedIn
-            ) {
-            case .none:
-                EmptyView()
-            case .button:
-                Button("Nudge me when it's ready") { Task { await nudge.optInTapped() } }
-                    .font(.caption)
-                    .buttonStyle(.bordered)
-                    .accessibilityHint(String(localized: "Sends one notification when \(name) has finished downloading."))
-            case .confirmed:
-                Text("We'll let you know when \(name) is ready.")
-                    .font(.caption2)
-                    .foregroundStyle(.readableSecondary)
-            }
-        }
     }
 
     /// A failed answer's report, for the age bands #708's reports are offered to (nil hides the button).
@@ -1600,7 +1576,7 @@ private struct BrainTagTypeOn: View {
 }
 
 /// "On mobile data. Wi-Fi is faster." while a brain downloads over a metered path (#919); nothing otherwise.
-private struct DownloadPathNoteLine: View {
+struct DownloadPathNoteLine: View {
     private let watch = MeteredPathWatch.shared
 
     var body: some View {

@@ -145,7 +145,8 @@ struct IOSBrainDownloadRowScanTests {
 
     @Test("the chat row reads the shared status line (never a truncated Int percent) and names a stall")
     func rowCopy() throws {
-        let chat = try Self.code("M1K3iOSApp/ChatScreen.swift")
+        // The row moved under the avatar (BrainArrivalRow, 2026-12-02).
+        let chat = try Self.code("M1K3iOSApp/BrainArrivalRow.swift")
         #expect(!chat.contains("Int(fraction * 100)"), "the row truncates again: under 1% reads 0%")
         #expect(chat.contains("core.brainLoad.statusLine(modelName:"))
         #expect(chat.contains("core.brainStall.isStalled(at:"))

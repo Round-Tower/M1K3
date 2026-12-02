@@ -14,6 +14,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-01 — `gait(for:)` is now the LOOP gait only: excited no longer
 //  wins `.react` (it made a streaming reply loop Jump/Run and hid the move clip — the choreography bug);
 //  sleepy-at-idle → `.sleepy`. Three new gaits + crossfades. Confidence now 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `.fetching` (a brain downloading) walks: `.move`, off to get it.
 
 /// The abstract motion a companion shows — independent of which creature it is.
 /// Each `CompanionDialect` resolves a gait to one of its bundled clips.
@@ -42,7 +43,7 @@ public enum ClipMapper {
         switch state.activity {
         case .idle: return state.emotion == .sleepy ? .sleepy : .rest
         case .listening, .thinking: return .alert
-        case .generating, .speaking: return .move
+        case .generating, .speaking, .fetching: return .move // fetching a brain: off it goes to get it
         case .error: return .distress // unreachable (caught above), kept total
         }
     }

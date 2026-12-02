@@ -178,7 +178,8 @@ struct ContinuedDownloadWiringScanTests {
     func copyAndKeepAwake() throws {
         let root = try Self.code("M1K3iOSApp/RootView.swift")
         #expect(root.contains(".onChange(of: core.isDownloadingBrain && !core.brainDownloadContinues, initial: true)"))
-        let chat = try Self.code("M1K3iOSApp/ChatScreen.swift")
-        #expect(chat.contains("keeps downloading if you leave M1K3."))
+        let row = try Self.code("M1K3iOSApp/BrainArrivalRow.swift") // under the avatar since 2026-12-02
+        #expect(row.contains("keeps downloading if you leave M1K3."))
+        #expect(row.contains("Leave anytime. I'll nudge you"))
     }
 }

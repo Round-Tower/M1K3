@@ -17,6 +17,9 @@ public enum AvatarActivity: String, CaseIterable, Sendable {
     case generating
     case speaking
     case error
+    /// A brain is downloading or waking (iPhone, 2026-12-02): busy and on its feet, but not a turn. Nothing to read,
+    /// so the chat backdrop blooms instead of receding, and VoiceOver hears the progress row, not an announcement.
+    case fetching
 
     /// True when M1K3 is actively engaged — drives faster procedural animation.
     public var isActive: Bool {
@@ -34,6 +37,7 @@ public enum AvatarActivity: String, CaseIterable, Sendable {
         case .generating: "Generating…"
         case .speaking: "Speaking…"
         case .error: "Error"
+        case .fetching: "Fetching…"
         }
     }
 
@@ -59,6 +63,7 @@ public enum AvatarActivity: String, CaseIterable, Sendable {
         case .generating: state = "Generating"
         case .speaking: state = "Speaking"
         case .error: state = "Error"
+        case .fetching: state = "Fetching"
         }
         return "M1K3 — \(state)"
     }
@@ -70,7 +75,7 @@ public enum AvatarActivity: String, CaseIterable, Sendable {
         guard self != previous else { return nil }
         switch self {
         case .thinking, .listening, .speaking, .error: return accessibilityLabel
-        case .idle, .generating: return nil
+        case .idle, .generating, .fetching: return nil
         }
     }
 }

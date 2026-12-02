@@ -23,6 +23,8 @@
 //  loaded." A load from weights already on disk started at `.downloading(0)` and the fast path never reports
 //  progress, so "Downloading Lil… 0%" sat through the whole Metal load. `loadStart(weightsOnDisk:)` starts it at
 //  `.preparing`; `applying(progress:)` is the callback fold, pinned. Confidence 0.9.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `percentLabel` is public and static so the iPhone's pixel bar
+//  (`BrainArrival`) says the same number as the status line. No behaviour change. Confidence 0.9.
 
 import Foundation
 
@@ -89,7 +91,7 @@ public enum ModelLoadState: Sendable, Equatable {
         case .idle:
             return ""
         case let .downloading(fraction):
-            return "Downloading \(modelName)… \(percent(fraction))"
+            return "Downloading \(modelName)… \(Self.percentLabel(fraction))"
         case .preparing:
             return "Preparing \(modelName)…"
         case .ready:
@@ -105,7 +107,7 @@ public enum ModelLoadState: Sendable, Equatable {
     /// number). Keeps the toolbar quiet instead of jamming in "Downloading X… N%".
     public var compactLabel: String {
         switch self {
-        case let .downloading(fraction): percent(fraction)
+        case let .downloading(fraction): Self.percentLabel(fraction)
         case .idle, .preparing, .ready, .failed: ""
         }
     }
@@ -115,7 +117,7 @@ public enum ModelLoadState: Sendable, Equatable {
     public func statusLine(modelName: String) -> String {
         switch self {
         case let .downloading(fraction) where fraction < 1:
-            "Downloading \(modelName)… \(percent(fraction))"
+            "Downloading \(modelName)… \(Self.percentLabel(fraction))"
         case .downloading, .preparing:
             "Waking \(modelName)…"
         case .idle, .ready, .failed:
@@ -125,7 +127,8 @@ public enum ModelLoadState: Sendable, Equatable {
 
     /// Rounded to a whole percent, except that a STARTED download under half a percent reads "<1%": rounding it to
     /// "0%" beside a visible sliver of bar read as a hang (TestFlight 505). Exactly 0 is an honest "0%".
-    private func percent(_ fraction: Double) -> String {
+    /// Public for the iPhone's pixel bar (`BrainArrival`), so both say the same number.
+    public static func percentLabel(_ fraction: Double) -> String {
         let whole = Int((fraction * 100).rounded())
         return whole == 0 && fraction > 0 ? "<1%" : "\(whole)%"
     }

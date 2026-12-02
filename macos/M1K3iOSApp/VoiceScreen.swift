@@ -56,8 +56,9 @@
 //  tool-call bubble sat left). Text inside a bubble stays leading. Confidence 0.8 (verify-on-device).
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the String-typed caption fallbacks and the face's
 //  VoiceOver state label are String(localized:). English unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — the real-voice offer: the first time voice mode opens in the built-in voice,
+//  a card offers M1K3 Voice (`RealVoiceOffer`, once), with its download in the card. Confidence 0.7 (verify-in-the-hand).
 //
-
 import M1K3Avatar
 import M1K3Chat
 import M1K3Preview
@@ -73,6 +74,8 @@ struct VoiceScreen: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     /// The screen's width, for beside-or-pop-up (#839).
     @State private var viewWidth: CGFloat = 0
+    /// The real-voice card (`RealVoiceOffer`): up while offered or while the voice it started is coming.
+    @State private var offeringRealVoice = false
 
     private static let sideBySideMinWidth: CGFloat = 700
 
@@ -113,6 +116,10 @@ struct VoiceScreen: View {
                 Spacer()
                 caption
                 sourceChip
+                if offeringRealVoice {
+                    realVoiceCard
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 controls
             }
             .padding(.bottom, 36)
@@ -143,6 +150,15 @@ struct VoiceScreen: View {
                 .padding(20)
         }
         .preferredColorScheme(.dark)
+        .onAppear(perform: offerRealVoiceIfDue)
+        .onChange(of: core.voiceLoad) { _, load in
+            // The voice it fetched is on: say so for a moment, then step aside.
+            guard offeringRealVoice, load == .ready else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                withAnimation { offeringRealVoice = false }
+            }
+        }
         // While awaiting the answer, the first streamed tokens bump thinking →
         // generating (observable signal — no timer). Same as the Mac.
         .onChange(of: core.chat.messages.last?.text) {
@@ -456,6 +472,73 @@ struct VoiceScreen: View {
     }
 
     // MARK: - Controls
+
+    /// Once per install, as voice mode opens in the built-in voice where M1K3 Voice can run.
+    private func offerRealVoiceIfDue() {
+        let defaults = UserDefaults.standard
+        guard RealVoiceOffer.shouldOffer(
+            selected: core.selectedVoiceTier,
+            neuralAvailable: AppCore.neuralVoiceAvailable,
+            alreadyOffered: defaults.bool(forKey: RealVoiceOffer.shownKey),
+            voiceLoadIdle: core.voiceLoad == .idle
+        ) else { return }
+        defaults.set(true, forKey: RealVoiceOffer.shownKey)
+        offeringRealVoice = true
+    }
+
+    private var realVoiceCard: some View {
+        VStack(spacing: 10) {
+            switch core.voiceLoad {
+            case let .downloading(fraction):
+                Text("Fetching my voice")
+                    .font(.pixel(14))
+                ProgressView(value: fraction)
+                    .frame(maxWidth: 220)
+                Text(BrainArrival.percentLabel(fraction))
+                    .font(.caption)
+                    .foregroundStyle(.readableSecondary)
+            case .preparing:
+                Text("Fetching my voice").font(.pixel(14))
+                ProgressView()
+            case .ready:
+                Text("That's me now").font(.pixel(14))
+            case .failed:
+                Text("Couldn't fetch my voice. Settings ▸ Voice can try again.")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                Button("OK") { withAnimation { offeringRealVoice = false } }
+                    .buttonStyle(.bordered)
+            case .idle:
+                Text(RealVoiceOffer.title)
+                    .font(.pixel(14))
+                    .multilineTextAlignment(.center)
+                Text(RealVoiceOffer.detail)
+                    .font(.callout)
+                    .foregroundStyle(.readableSecondary)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 12) {
+                    Button("Not now") { withAnimation { offeringRealVoice = false } }
+                        .buttonStyle(.bordered)
+                    Button("Get my voice") { core.selectVoiceTier(.m1k3Voice) }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 340)
+        .overlay(alignment: .topTrailing) {
+            // Every state can be put away (review): the download carries on, and Settings ▸ Voice shows it.
+            if core.voiceLoad != .idle {
+                Button { withAnimation { offeringRealVoice = false } } label: {
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).padding(10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+        }
+        .m1k3Glass(cornerRadius: 20)
+        .padding(.horizontal, 24)
+    }
 
     @ViewBuilder
     private var controls: some View {

@@ -50,4 +50,20 @@ struct AvatarControllerTests {
         avatar.setActivity(.thinking)
         #expect(avatar.state.emotion == .thinking) // the stale happy didn't come back
     }
+
+    /// A beat that has had its moment (the brain-arrival jump) lets go without stopping what M1K3 is doing: a turn
+    /// that started inside the beat's hold keeps its activity and gets its own derived emotion back.
+    @Test("clearEmotion drops the explicit emotion and keeps the activity")
+    func clearEmotionKeepsActivity() {
+        let avatar = AvatarController()
+        avatar.setEmotion(.excited)
+        avatar.setActivity(.thinking)
+        #expect(avatar.state.emotion == .excited)
+        avatar.clearEmotion()
+        #expect(avatar.state == AvatarState.fromActivity(.thinking))
+        avatar.resetToIdle()
+        avatar.setEmotion(.excited)
+        avatar.clearEmotion()
+        #expect(avatar.state == .idle)
+    }
 }

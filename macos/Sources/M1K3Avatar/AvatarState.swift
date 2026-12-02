@@ -5,6 +5,7 @@
 //  Composite snapshot of what M1K3 looks like right now.
 //
 //  Signed: Kev + claude-sonnet-4-6, 2026-06-08, Confidence 0.9, Prior: Unknown
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `.fetching` derives `.thinking` (a brain downloading; walks, see ClipMapper).
 
 public struct AvatarState: Equatable, Sendable {
     public var emotion: AvatarEmotion
@@ -28,6 +29,7 @@ public struct AvatarState: Equatable, Sendable {
         case .generating: emotion = .excited
         case .speaking: emotion = .happy
         case .error: emotion = .angry
+        case .fetching: emotion = .thinking
         }
         return AvatarState(emotion: emotion, activity: activity)
     }

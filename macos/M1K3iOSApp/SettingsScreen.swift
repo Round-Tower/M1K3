@@ -122,14 +122,15 @@ struct SettingsScreen: View {
                     Label("Memories", systemImage: "brain")
                 }
                 NavigationLink {
-                    DocumentsScreen()
+                    LibraryScreen()
                 } label: {
                     // The indexed count rides the row — it was a one-row
                     // "Knowledge" section of its own (cut 2026-09-03).
                     LabeledContent {
-                        Text("\(core.indexedItemCount)")
+                        Text("\(core.libraryItemCount)")
                     } label: {
-                        Label("Documents", systemImage: "doc.text")
+                        // Was "Documents": it listed memory twins too and read as chats (Kev, 2026-12-02).
+                        Label("Library", systemImage: "books.vertical")
                     }
                 }
             }

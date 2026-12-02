@@ -10,6 +10,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-01 — `setEmotion` is remembered and survives `setActivity` until
 //  `resetToIdle` (an MCP `speak` emotion was wiped by `setActivity(.speaking)`; companions played 2/3 of
 //  their clips). `.error` drops it. Confidence now 0.85.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `clearEmotion()`: the brain-arrival beat lets go of `.excited` without
+//  resetting a turn that started inside its hold (a review find: the emotion rode the whole turn). Confidence 0.85.
 
 import Observation
 
@@ -37,6 +39,13 @@ public final class AvatarController {
     public func setEmotion(_ emotion: AvatarEmotion) {
         explicitEmotion = emotion
         state = AvatarState(emotion: emotion, activity: state.activity)
+    }
+
+    /// Drop a set emotion and keep the activity: a beat that has had its moment (the brain-arrival jump) lets go
+    /// without stopping a turn that started meanwhile, which gets its own derived emotion back.
+    public func clearEmotion() {
+        explicitEmotion = nil
+        state = AvatarState(emotion: AvatarState.fromActivity(state.activity).emotion, activity: state.activity)
     }
 
     public func resetToIdle() {
