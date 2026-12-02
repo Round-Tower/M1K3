@@ -480,7 +480,7 @@ struct VoiceScreen: View {
             selected: core.selectedVoiceTier,
             neuralAvailable: AppCore.neuralVoiceAvailable,
             alreadyOffered: defaults.bool(forKey: RealVoiceOffer.shownKey),
-            preparing: core.voiceLoad.isActive
+            voiceLoadIdle: core.voiceLoad == .idle
         ) else { return }
         defaults.set(true, forKey: RealVoiceOffer.shownKey)
         offeringRealVoice = true
@@ -526,6 +526,16 @@ struct VoiceScreen: View {
         }
         .padding(16)
         .frame(maxWidth: 340)
+        .overlay(alignment: .topTrailing) {
+            // Every state can be put away (review): the download carries on, and Settings ▸ Voice shows it.
+            if core.voiceLoad != .idle {
+                Button { withAnimation { offeringRealVoice = false } } label: {
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).padding(10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+        }
         .m1k3Glass(cornerRadius: 20)
         .padding(.horizontal, 24)
     }

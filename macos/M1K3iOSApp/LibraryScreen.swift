@@ -21,6 +21,8 @@
 //  right now") — it is the Library now: shelves (Files, Photos, Calls, Conversations from `LibraryShelf`, tested),
 //  search over titles, and a reader behind each row. Memories are not listed (their corpus twins were 84 of the 86
 //  rows on Kev's phone; they live in Memories). Confidence 0.7 until it has been used in the hand.
+//  Review fold, same day: the reader stitches the chunker's overlaps, reads off the main actor and renders paragraphs
+//  lazily, says so when there is no text; photo rows keep their icon and label.
 
 import M1K3Knowledge
 import SwiftUI
@@ -99,7 +101,15 @@ struct LibraryScreen: View {
 
     private func row(_ item: KnowledgeItem) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(item.title).font(.body).lineLimit(2)
+            HStack(spacing: 6) {
+                if item.kind == .image {
+                    // The shelf header is read once a section; the row still says what it is (the 2026-10-09 rule).
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(item.kind.displayLabel)
+                }
+                Text(item.title).font(.body).lineLimit(2)
+            }
             Text(item.createdAt, format: .dateTime.day().month().year())
                 .font(.caption)
                 .foregroundStyle(.readableSecondary)
@@ -128,19 +138,31 @@ private struct LibraryItemScreen: View {
 
     @Environment(AppCore.self) private var core
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    /// nil while it loads; paragraphs once read, so a long PDF renders lazily instead of as one huge Text.
+    @State private var paragraphs: [String]?
     @State private var confirmingDelete = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 Text("\(item.kind.displayLabel) · \(item.createdAt.formatted(.dateTime.day().month().year()))")
                     .font(.caption)
                     .foregroundStyle(.readableSecondary)
-                Text(text)
-                    .font(.body)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                switch paragraphs {
+                case nil:
+                    ProgressView()
+                case let .some(lines) where lines.isEmpty:
+                    Text("There's no text I can read in this one.")
+                        .font(.body)
+                        .foregroundStyle(.readableSecondary)
+                case let .some(lines):
+                    ForEach(lines.indices, id: \.self) { index in
+                        Text(lines[index])
+                            .font(.body)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
             .padding()
         }
@@ -164,6 +186,9 @@ private struct LibraryItemScreen: View {
         } message: {
             Text("M1K3 won't be able to answer from it any more.")
         }
-        .task { text = core.libraryText(for: item.id) }
+        .task {
+            let body = await core.libraryText(for: item)
+            paragraphs = body.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
     }
 }

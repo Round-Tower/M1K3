@@ -78,7 +78,7 @@ final class ScreengrabiOSUITests: XCTestCase {
 
     func testDocuments() throws {
         try capture(.documents, settle: 3) { app in
-            // The app pushes Settings ▸ Documents itself (`phoneRoute`) once the brain is ready.
+            // The app pushes Settings ▸ Library itself (`phoneRoute`) once the brain is ready.
             waitForText("Lair", in: app, timeout: 180)
         }
     }

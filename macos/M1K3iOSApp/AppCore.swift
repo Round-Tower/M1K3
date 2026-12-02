@@ -232,6 +232,8 @@
 //  re-tap in Settings; `warmForForeground` still never retries a `.failed` brain), `brainETA` + `isFetchingBrainBytes`
 //  (size and time left in chat), and `readyNudge` (an opt-in local notice when the download lands with the app not in
 //  front, including a download iOS carried). Device try owed. Confidence 0.7.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — the brain-arrival beat (`applyBrainArrival`, `BrainArrivalTracker`): the
+//  avatar walks while a brain loads and a downloaded one lands with a beat; moved here from ChatScreen on review.
 //  Review: Kev + claude-opus-5.5, 2026-12-01 (#929) — warms run one at a time through `BrainWarmQueue`: an MLX load
 //  can't be cancelled, so re-picking Lil mid-load used to build a second 2.9 GB provider beside the first (4.7 GB on
 //  Kev's 17 Pro) and a third pick got the app killed. Each warm now waits for the previous one to end; a superseded
@@ -437,6 +439,41 @@ final class AppCore {
         didSet {
             stampReadyAfterDownload(from: oldValue, to: brainLoad)
             publishAppState()
+            applyBrainArrival(from: oldValue, to: brainLoad)
+        }
+    }
+
+    /// The avatar walks while a brain loads and a downloaded brain lands with a beat (`BrainArrivalTracker`). Driven
+    /// here, not by the chat view, so a view that mounts mid-download or is gone when it ends can't strand the walk.
+    @ObservationIgnored private var brainArrivalTracker = BrainArrivalTracker()
+    /// The brain that just arrived after a download, for `BrainArrival.arrivalHold`: the row's "Lil is ready" beat.
+    private(set) var arrivedBrain: String?
+    /// Bumped on each arrival: the chat's success tap.
+    private(set) var brainArrivals = 0
+
+    private func applyBrainArrival(from old: ModelLoadState, to new: ModelLoadState) {
+        for effect in brainArrivalTracker.loadChanged(from: old, to: new) {
+            switch effect {
+            case .fetching:
+                arrivedBrain = nil
+                if avatar.state.activity == .idle { avatar.setActivity(.fetching) }
+            case .settled:
+                if avatar.state.activity == .fetching { avatar.resetToIdle() }
+            case .arrived:
+                let name = selectedBrain.displayName
+                arrivedBrain = name
+                brainArrivals += 1
+                if avatar.state.activity == .idle { avatar.setEmotion(.excited) } // the companion's react beat
+                if let line = BrainArrival.lines(for: .arrived, name: name, sees: false).first {
+                    AccessibilityNotification.Announcement(line).post()
+                }
+                Task { [weak self] in
+                    try? await Task.sleep(for: BrainArrival.arrivalHold)
+                    guard let self, arrivedBrain == name else { return }
+                    arrivedBrain = nil
+                    if avatar.state.emotion == .excited { avatar.clearEmotion() }
+                }
+            }
         }
     }
 
@@ -1843,14 +1880,18 @@ final class AppCore {
 
     /// What Settings ▸ Library shelves: every readable item except memories (they live in Memories) and hidden kinds,
     /// withheld in the query so 84 memory twins can never push a file off the page (Kev's phone, 2026-12-02).
-    func libraryItems(limit: Int = 500) -> [KnowledgeItem] {
+    func libraryItems(limit: Int = 5000) -> [KnowledgeItem] {
         (try? store.allItems(excluding: LibraryShelf.excludedKinds, limit: limit)) ?? []
     }
 
-    /// An item's text for the Library's reader: its chunks in order. The user's own corpus, shown to the user.
-    func libraryText(for itemID: UUID) -> String {
-        let chunks = (try? store.chunks(forItem: itemID)) ?? []
-        return chunks.map(\.content).joined(separator: "\n\n")
+    /// An item's text for the Library's reader, stitched on the chunker's overlaps (`DocumentRenderer.readableBody`)
+    /// and read off the main actor: a long PDF is a large read. The user's own corpus, shown to the user.
+    func libraryText(for item: KnowledgeItem) async -> String {
+        let store = store
+        return await Task.detached(priority: .userInitiated) {
+            let chunks = (try? store.chunks(forItem: item.id)) ?? []
+            return DocumentRenderer.readableBody(chunks, kind: item.kind)
+        }.value
     }
 
     func deleteDocument(id: UUID) {

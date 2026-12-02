@@ -187,7 +187,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-02 (Kev on the 1.6.1 candidate: the download row "is not on brand tho, or a
 //  moment of joy… sit below the 3D Avatar… pixelated font… reduce cognitive load… the avatar should animate") — the
 //  load row leaves the hero for `BrainArrivalRow` over the composer; the avatar walks while a brain loads
-//  (`.fetching`) and a downloaded brain lands with a beat (`brainLoadChanged`). Confidence 0.65 until Kev has it in hand.
+//  (`.fetching`) and a downloaded brain lands with a beat (AppCore.applyBrainArrival, moved there on review). Confidence 0.65 until Kev has it in hand.
 //
 
 import M1K3Avatar
@@ -212,12 +212,6 @@ struct ChatScreen: View {
     /// version's one chance on a backgrounded app.
     @Environment(\.scenePhase) private var scenePhase
     @State private var voiceLaunched = false
-    /// The brain that just arrived after a download, held for `BrainArrival.arrivalHold` (the full bar, "Lil is ready").
-    @State private var arrivedBrain: String?
-    /// Bytes came during this load: only a real download earns the arrival beat, not a launch's warm from disk.
-    @State private var loadFetchedBytes = false
-    /// Bumped on each arrival: the success tap's trigger.
-    @State private var arrivals = 0
     /// The screengrab harness's push (RootView's stack path); untouched otherwise.
     @Binding var screengrabPath: [ScreengrabRoute]
     /// Files shared to M1K3 from another app (RootView's `onOpenURL`), staged here and never sent (#893 C).
@@ -449,8 +443,7 @@ struct ChatScreen: View {
             .onChange(of: core.reviewLedger.completedTurns) { _, _ in
                 askForRatingIfEarned()
             }
-            .onChange(of: core.brainLoad) { old, new in brainLoadChanged(from: old, to: new) }
-            .sensoryFeedback(.success, trigger: arrivals)
+            .sensoryFeedback(.success, trigger: core.brainArrivals)
             .task(id: brainReady) {
                 guard brainReady, !voiceLaunched else { return }
                 if Self.voiceAtLaunch {
@@ -743,33 +736,7 @@ struct ChatScreen: View {
     /// The download moment under the avatar: fetching or waking while a load runs, then the arrival beat.
     private var arrivalPhase: BrainArrival.Phase? {
         if let phase = BrainArrival.phase(for: core.brainLoad) { return phase }
-        return arrivedBrain == nil ? nil : .arrived
-    }
-
-    /// The avatar walks while a brain loads (`.fetching`, which keeps the backdrop in bloom), and a brain that had to
-    /// download lands with a beat: a jump, a success tap, "Lil is ready" for a moment, said to VoiceOver too.
-    private func brainLoadChanged(from old: ModelLoadState, to new: ModelLoadState) {
-        if new.isActive {
-            arrivedBrain = nil
-            if new.fraction != nil { loadFetchedBytes = true }
-            if core.avatar.state.activity == .idle { core.avatar.setActivity(.fetching) }
-            return
-        }
-        if core.avatar.state.activity == .fetching { core.avatar.resetToIdle() }
-        let downloaded = loadFetchedBytes
-        loadFetchedBytes = false
-        guard old.isActive, new == .ready, downloaded else { return }
-        let name = core.selectedBrain.displayName
-        arrivedBrain = name
-        arrivals += 1
-        core.avatar.setEmotion(.excited) // the companion's react beat
-        AccessibilityNotification.Announcement(String(localized: "\(name) is ready")).post()
-        Task {
-            try? await Task.sleep(for: BrainArrival.arrivalHold)
-            guard arrivedBrain == name else { return }
-            arrivedBrain = nil
-            if core.avatar.state.activity == .idle { core.avatar.resetToIdle() }
-        }
+        return core.arrivedBrain == nil ? nil : .arrived
     }
 
     /// The Send button's Stop face: while an answer generates, and while one is read aloud (chat auto-speak).

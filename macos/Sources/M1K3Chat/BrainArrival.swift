@@ -16,6 +16,8 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-02, Confidence 0.8 (pure and tested; the feel is verify-in-the-hand).
 //  Prior: none (new file).
+//  Review: Kev + claude-opus-5.5, 2026-12-02 (pre-push review) — `BrainArrivalTracker`, the load → walk / settle /
+//  arrive rule, moved here from ChatScreen so AppCore drives it and it is tested. Confidence 0.85.
 //
 
 import M1K3Inference
@@ -93,5 +95,32 @@ public enum BrainArrival {
     /// The bar's number, with `ModelLoadState`'s rule: a started download under half a percent reads "<1%".
     public static func percentLabel(_ fraction: Double) -> String {
         ModelLoadState.percentLabel(fraction)
+    }
+}
+
+/// What a brain-load change means for the avatar and the arrival beat. Lives in the core, not the view: a view mounted
+/// mid-download missed the start, and one gone when the load ended left the avatar walking (the #929-stack review).
+public struct BrainArrivalTracker: Sendable, Equatable {
+    public enum Effect: Sendable, Equatable {
+        /// A load is running: the avatar walks.
+        case fetching
+        /// The load ended (ready, failed, abandoned): the walk stops.
+        case settled
+        /// It ended ready after bytes came this load: the beat. A warm from disk never earns it.
+        case arrived
+    }
+
+    private var fetchedBytes = false
+
+    public init() {}
+
+    public mutating func loadChanged(from old: ModelLoadState, to new: ModelLoadState) -> [Effect] {
+        if new.isActive {
+            if new.fraction != nil { fetchedBytes = true }
+            return [.fetching]
+        }
+        defer { fetchedBytes = false }
+        guard old.isActive else { return [] }
+        return new == .ready && fetchedBytes ? [.settled, .arrived] : [.settled]
     }
 }

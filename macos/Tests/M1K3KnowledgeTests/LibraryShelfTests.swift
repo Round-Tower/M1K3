@@ -74,3 +74,24 @@ struct LibraryShelfTests {
         #expect(try store.itemCount(excluding: LibraryShelf.excludedKinds) == 1)
     }
 }
+
+/// The Library's reader reads an item once: the chunker's ~200-character window overlap is stitched, as get_document
+/// does (a review find: joining raw chunks printed every overlap twice).
+struct LibraryReaderTextTests {
+    @Test("overlapping windows of one section read once; a call keeps every segment")
+    func readsOnce() {
+        let id = UUID()
+        // ~200 characters with no repeating period (a periodic run would also match at a shorter shift).
+        // The chunker ends a window on a word boundary, so the next one carries on with a space.
+        let shared = (1 ... 40).map { "w\($0)" }.joined(separator: " ")
+        let first = "Opening words. " + shared
+        let second = shared + " Closing words."
+        let chunks = [first, second].enumerated().map {
+            KnowledgeChunk(itemID: id, ordinal: $0.offset, content: $0.element)
+        }
+        let body = DocumentRenderer.readableBody(chunks, kind: .document)
+        #expect(body == "Opening words. " + shared + " Closing words.")
+        #expect(DocumentRenderer.readableBody(chunks, kind: .call) == first + "\n\n" + second)
+        #expect(DocumentRenderer.readableBody([], kind: .document).isEmpty)
+    }
+}

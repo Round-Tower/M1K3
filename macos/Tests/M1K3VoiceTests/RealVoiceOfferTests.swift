@@ -11,13 +11,15 @@ import M1K3Voice
 import Testing
 
 struct RealVoiceOfferTests {
-    @Test("offered once, in the built-in voice, where M1K3 Voice can run, and not while it is already coming")
+    @Test("offered once, in the built-in voice, where M1K3 Voice can run, and only from a quiet voice state")
     func whenToOffer() {
-        #expect(RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: false, preparing: false))
-        #expect(!RealVoiceOffer.shouldOffer(selected: .m1k3Voice, neuralAvailable: true, alreadyOffered: false, preparing: false))
-        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: false, alreadyOffered: false, preparing: false))
-        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: true, preparing: false))
-        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: false, preparing: true))
+        #expect(RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: false, voiceLoadIdle: true))
+        #expect(!RealVoiceOffer.shouldOffer(selected: .m1k3Voice, neuralAvailable: true, alreadyOffered: false, voiceLoadIdle: true))
+        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: false, alreadyOffered: false, voiceLoadIdle: true))
+        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: true, voiceLoadIdle: true))
+        // Review: a download under way, or a stale failure from Settings, would have shown in the card instead of
+        // the offer, and spent the one chance.
+        #expect(!RealVoiceOffer.shouldOffer(selected: .builtin, neuralAvailable: true, alreadyOffered: false, voiceLoadIdle: false))
     }
 
     @Test("the offer quotes the size the download really is")

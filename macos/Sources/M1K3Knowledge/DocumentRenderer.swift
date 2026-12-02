@@ -18,6 +18,8 @@
 //  chunker overlap twice (found live through the Claude Code plugin). Offsets now count the stitched
 //  body, so an offset saved from a footer BEFORE this change lands a little late in the same item.
 //  Confidence 0.85 (pinned in DocumentRendererTests against the real chunker's windows).
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `readableBody`, the stitched text with no header or paging, for the
+//  iPhone Library's reader (it joined raw chunks and printed every overlap twice). Confidence 0.9.
 //
 
 import Foundation
@@ -55,6 +57,12 @@ public enum DocumentRenderer {
             out += "\n\n[— end of document —]"
         }
         return out
+    }
+
+    /// The item's whole text, stitched, with no header or paging: the iPhone Library's reader. Empty when the item
+    /// has no readable text (the caller says so).
+    public static func readableBody(_ chunks: [KnowledgeChunk], kind: KnowledgeKind) -> String {
+        stitchedBody(chunks, stitching: kind != .call)
     }
 
     // MARK: - Stitching

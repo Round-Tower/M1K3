@@ -16,8 +16,10 @@ public enum RealVoiceOffer {
     /// Set once the offer has been shown, whatever the answer.
     public static let shownKey = "voice.realVoiceOffer.shown"
 
-    public static func shouldOffer(selected: VoiceTier, neuralAvailable: Bool, alreadyOffered: Bool, preparing: Bool) -> Bool {
-        selected == .builtin && neuralAvailable && !alreadyOffered && !preparing
+    /// `voiceLoadIdle`: the voice download is idle, so the card opens on the offer, not on a download under way or a
+    /// stale failure from Settings (which would spend the one chance on the wrong card).
+    public static func shouldOffer(selected: VoiceTier, neuralAvailable: Bool, alreadyOffered: Bool, voiceLoadIdle: Bool) -> Bool {
+        selected == .builtin && neuralAvailable && !alreadyOffered && voiceLoadIdle
     }
 
     public static var title: String {

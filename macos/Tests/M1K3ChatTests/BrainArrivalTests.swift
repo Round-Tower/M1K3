@@ -70,4 +70,29 @@ struct BrainArrivalTests {
         #expect(BrainArrival.percentLabel(0.15) == "15%")
         #expect(BrainArrival.percentLabel(1) == "100%")
     }
+
+    // MARK: - The tracker (moved out of the view on review: a view mounted mid-download missed it)
+
+    @Test("a load that had to download arrives; one from disk only settles")
+    func trackerArrival() {
+        var tracker = BrainArrivalTracker()
+        #expect(tracker.loadChanged(from: .idle, to: .progress(0)) == [.fetching])
+        #expect(tracker.loadChanged(from: .progress(0), to: .progress(0.5)) == [.fetching])
+        #expect(tracker.loadChanged(from: .progress(0.5), to: .preparing) == [.fetching])
+        #expect(tracker.loadChanged(from: .preparing, to: .ready) == [.settled, .arrived])
+
+        var fromDisk = BrainArrivalTracker()
+        #expect(fromDisk.loadChanged(from: .idle, to: .preparing) == [.fetching])
+        #expect(fromDisk.loadChanged(from: .preparing, to: .ready) == [.settled])
+    }
+
+    @Test("a failed or abandoned load settles without arriving, and the next one starts clean")
+    func trackerFailure() {
+        var tracker = BrainArrivalTracker()
+        _ = tracker.loadChanged(from: .idle, to: .progress(0.3))
+        #expect(tracker.loadChanged(from: .progress(0.3), to: .failed(message: "offline")) == [.settled])
+        #expect(tracker.loadChanged(from: .failed(message: "offline"), to: .idle) == [])
+        _ = tracker.loadChanged(from: .idle, to: .preparing) // the retry, from disk this time
+        #expect(tracker.loadChanged(from: .preparing, to: .ready) == [.settled])
+    }
 }
