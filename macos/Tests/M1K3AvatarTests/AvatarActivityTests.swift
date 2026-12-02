@@ -2,9 +2,23 @@ import M1K3Avatar
 import Testing
 
 struct AvatarActivityTests {
-    @Test("all 6 cases exist")
+    @Test("all 7 cases exist")
     func allCases() {
-        #expect(AvatarActivity.allCases.count == 6)
+        #expect(AvatarActivity.allCases.count == 7)
+    }
+
+    /// Fetching a brain (Kev, 2026-12-02: the avatar should animate while a brain loads). Busy and on its feet, but
+    /// not a turn: nothing to read, so the backdrop blooms rather than receding, and VoiceOver hears the progress row
+    /// rather than an announcement every time a download starts.
+    @Test("fetching is active, walks, keeps the backdrop in bloom, and is not announced")
+    func fetching() {
+        let fetching = AvatarActivity.fetching
+        #expect(fetching.isActive)
+        #expect(ClipMapper.gait(for: AvatarState.fromActivity(fetching)) == .move)
+        #expect(fetching.chatBackdropTreatment() == ChatBackdropTreatment.bloom)
+        #expect(fetching.voiceOverAnnouncement(from: .idle) == nil)
+        #expect(AvatarActivity.idle.voiceOverAnnouncement(from: fetching) == nil)
+        #expect(fetching.accessibilityLabel == "M1K3 — Fetching")
     }
 
     @Test("isActive is false for idle and error")

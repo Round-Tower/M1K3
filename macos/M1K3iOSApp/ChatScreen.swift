@@ -184,6 +184,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-24 (#899 met #903) — with the drop watcher and the waiting hint both in the
 //  body's modifier chain, the iOS compiler timed out type-checking it. The share-in onChange handlers now ride
 //  `watchingShares(_:)` around `chat`; their order never mattered. Confidence 0.85 (device build green, scans 29/29).
+//  Review: Kev + claude-opus-5.5, 2026-12-02 (Kev on the 1.6.1 candidate: the download row "is not on brand tho, or a
+//  moment of joy… sit below the 3D Avatar… pixelated font… reduce cognitive load… the avatar should animate") — the
+//  load row leaves the hero for `BrainArrivalRow` over the composer; the avatar walks while a brain loads
+//  (`.fetching`) and a downloaded brain lands with a beat (`brainLoadChanged`). Confidence 0.65 until Kev has it in hand.
 //
 
 import M1K3Avatar
@@ -208,6 +212,12 @@ struct ChatScreen: View {
     /// version's one chance on a backgrounded app.
     @Environment(\.scenePhase) private var scenePhase
     @State private var voiceLaunched = false
+    /// The brain that just arrived after a download, held for `BrainArrival.arrivalHold` (the full bar, "Lil is ready").
+    @State private var arrivedBrain: String?
+    /// Bytes came during this load: only a real download earns the arrival beat, not a launch's warm from disk.
+    @State private var loadFetchedBytes = false
+    /// Bumped on each arrival: the success tap's trigger.
+    @State private var arrivals = 0
     /// The screengrab harness's push (RootView's stack path); untouched otherwise.
     @Binding var screengrabPath: [ScreengrabRoute]
     /// Files shared to M1K3 from another app (RootView's `onOpenURL`), staged here and never sent (#893 C).
@@ -313,8 +323,14 @@ struct ChatScreen: View {
             VStack(spacing: 0) {
                 hero
                 transcript
+                if let phase = arrivalPhase {
+                    BrainArrivalRow(core: core, phase: phase)
+                        .padding(.bottom, 14)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 inputBar
             }
+            .animation(.easeInOut(duration: 0.3), value: arrivalPhase == nil)
             if artifactPresentation == .besideChat, let artifact = core.artifact {
                 Divider()
                 ArtifactView(artifact: artifact, onClose: { core.closeArtifact() })
@@ -430,6 +446,8 @@ struct ChatScreen: View {
             .onChange(of: core.reviewLedger.completedTurns) { _, _ in
                 askForRatingIfEarned()
             }
+            .onChange(of: core.brainLoad) { old, new in brainLoadChanged(from: old, to: new) }
+            .sensoryFeedback(.success, trigger: arrivals)
             .task(id: brainReady) {
                 guard brainReady, !voiceLaunched else { return }
                 if Self.voiceAtLaunch {
@@ -610,7 +628,8 @@ struct ChatScreen: View {
                 }
             }
             if core.brainLoad.isActive {
-                brainLoadRow
+                // The download moment sits under the avatar, over the composer (BrainArrivalRow, Kev 2026-12-02).
+                EmptyView()
             } else if let offer = core.pendingBrainDownloadOffer, !core.isReady {
                 // #237: the consent moment — says the size, downloads only on the tap.
                 Button("Download \(offer.displayName) (one-time, ~\(offer.approxDownloadMB ?? 0) MB)") {
@@ -681,91 +700,41 @@ struct ChatScreen: View {
         }
     }
 
+    /// The download moment under the avatar: fetching or waking while a load runs, then the arrival beat.
+    private var arrivalPhase: BrainArrival.Phase? {
+        if let phase = BrainArrival.phase(for: core.brainLoad) { return phase }
+        return arrivedBrain == nil ? nil : .arrived
+    }
+
+    /// The avatar walks while a brain loads (`.fetching`, which keeps the backdrop in bloom), and a brain that had to
+    /// download lands with a beat: a jump, a success tap, "Lil is ready" for a moment, said to VoiceOver too.
+    private func brainLoadChanged(from old: ModelLoadState, to new: ModelLoadState) {
+        if new.isActive {
+            arrivedBrain = nil
+            if new.fraction != nil { loadFetchedBytes = true }
+            if core.avatar.state.activity == .idle { core.avatar.setActivity(.fetching) }
+            return
+        }
+        if core.avatar.state.activity == .fetching { core.avatar.resetToIdle() }
+        let downloaded = loadFetchedBytes
+        loadFetchedBytes = false
+        guard old.isActive, new == .ready, downloaded else { return }
+        let name = core.selectedBrain.displayName
+        arrivedBrain = name
+        arrivals += 1
+        core.avatar.setEmotion(.excited) // the companion's react beat
+        AccessibilityNotification.Announcement(String(localized: "\(name) is ready")).post()
+        Task {
+            try? await Task.sleep(for: BrainArrival.arrivalHold)
+            guard arrivedBrain == name else { return }
+            arrivedBrain = nil
+            if core.avatar.state.activity == .idle { core.avatar.resetToIdle() }
+        }
+    }
+
     /// The Send button's Stop face: while an answer generates, and while one is read aloud (chat auto-speak).
     private var stoppable: Bool {
         core.chat.isResponding || core.isSpeakingAnswer
-    }
-
-    /// "Downloading Lil… 3%" while the bytes come ("<1%" once they start, never a frozen "0%"), "Waking Lil…" for the
-    /// load after them. While downloading, a line under the bar says to keep M1K3 open, and names a stall (TestFlight
-    /// 505: "Lil Waking seems to hang at 0%"). The screen stays on meanwhile (RootView).
-    private var brainLoadRow: some View {
-        let name = core.selectedBrain.displayName
-        return Group {
-            if let fraction = core.brainLoad.fraction, fraction < 1 {
-                VStack(spacing: 4) {
-                    ProgressView(value: fraction) {
-                        Text(core.brainLoad.statusLine(modelName: name))
-                            .font(.caption2)
-                    }
-                    .frame(maxWidth: 240)
-                    // A clock for the stall check and the ETA; the bar moves on its own.
-                    TimelineView(.periodic(from: .now, by: 5)) { context in
-                        if let facts = downloadFactsLine(at: context.date) {
-                            Text(facts)
-                                .font(.caption2)
-                                .foregroundStyle(.readableSecondary)
-                        }
-                        Text(core.brainStall.isStalled(at: context.date)
-                            ? "Still downloading. Keep M1K3 open and on Wi-Fi."
-                            : core.brainDownloadContinues
-                            ? "\(name) keeps downloading if you leave M1K3."
-                            : "Keep M1K3 open while \(name) downloads.")
-                            .font(.caption2)
-                            .foregroundStyle(.readableSecondary)
-                    }
-                    if core.isFetchingBrainBytes {
-                        DownloadPathNoteLine()
-                        readyNudgeControl(name: name)
-                    }
-                }
-                .task { await core.readyNudge.refreshAuthorization() }
-            } else {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text(core.brainLoad.statusLine(modelName: name)).font(.caption2)
-                }
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    /// "975 MB · about 4 min left" (#919). The size is the whole download; the time is shown only once the rate is
-    /// known and the transfer is moving (`DownloadETAEstimator`), so it never guesses.
-    private func downloadFactsLine(at now: Date) -> String? {
-        guard core.isFetchingBrainBytes, let megabytes = core.selectedBrain.approxDownloadMB else { return nil }
-        let size = BrainTier.downloadSizeLabel(megabytes: megabytes)
-        guard let seconds = core.brainETA.secondsRemaining(at: now) else {
-            return String(localized: "\(size) download")
-        }
-        switch ETAPhrase(seconds: seconds) {
-        case .underAMinute: return String(localized: "\(size) · less than a minute left")
-        case let .minutes(count): return String(localized: "\(size) · about \(count) min left")
-        case let .hours(count): return String(localized: "\(size) · about \(count) h left")
-        }
-    }
-
-    /// "Nudge me when it's ready": one local notice if the download lands while the person is away.
-    @ViewBuilder
-    private func readyNudgeControl(name: String) -> some View {
-        let nudge = core.readyNudge
-        Group {
-            switch ReadyNudgePolicy.affordance(
-                downloading: core.isFetchingBrainBytes, authorization: nudge.authorization, optedIn: nudge.optedIn
-            ) {
-            case .none:
-                EmptyView()
-            case .button:
-                Button("Nudge me when it's ready") { Task { await nudge.optInTapped() } }
-                    .font(.caption)
-                    .buttonStyle(.bordered)
-                    .accessibilityHint(String(localized: "Sends one notification when \(name) has finished downloading."))
-            case .confirmed:
-                Text("We'll let you know when \(name) is ready.")
-                    .font(.caption2)
-                    .foregroundStyle(.readableSecondary)
-            }
-        }
     }
 
     /// A failed answer's report, for the age bands #708's reports are offered to (nil hides the button).
@@ -1600,7 +1569,7 @@ private struct BrainTagTypeOn: View {
 }
 
 /// "On mobile data. Wi-Fi is faster." while a brain downloads over a metered path (#919); nothing otherwise.
-private struct DownloadPathNoteLine: View {
+struct DownloadPathNoteLine: View {
     private let watch = MeteredPathWatch.shared
 
     var body: some View {

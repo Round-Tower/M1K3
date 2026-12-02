@@ -34,6 +34,7 @@
 //  reuses `lantern*`; both clear the 0.45 luminance floor with four distinct states (SeasonalCalendarTests). Marigold
 //  rest sits near Halloween's pumpkin, a week apart in 2027 and 2030: magenta thinking and green listening carry the
 //  difference. Confidence 0.7 (chosen on paper; verify-by-launch with `-seasonalLook diwali|lunarnewyear`).
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `.fetching` (a brain downloading) wears the working look, seasonal too.
 
 import simd
 
@@ -75,7 +76,7 @@ public extension AvatarActivity {
         switch self {
         case .idle, .error: .calm
         case .listening: .listening
-        case .thinking, .generating: .thinking
+        case .thinking, .generating, .fetching: .thinking
         case .speaking: .speaking
         }
     }
@@ -83,7 +84,9 @@ public extension AvatarActivity {
     /// The phosphor look in `season`'s wardrobe; nil is today's exact `phosphorTreatment`.
     func phosphorTreatment(season: SeasonalLook?) -> PhosphorTreatment {
         guard let season else { return phosphorTreatment }
-        return switch (season, self) {
+        // A brain fetching wears the season's working look, as thinking does.
+        let activity: AvatarActivity = self == .fetching ? .thinking : self
+        return switch (season, activity) {
         case (.halloween, .idle), (.halloween, .error): .halloweenCalm
         case (.halloween, .listening): .halloweenListening
         case (.halloween, .thinking), (.halloween, .generating): .halloweenThinking
@@ -118,6 +121,7 @@ public extension AvatarActivity {
         case (.diwali, .listening): .diyaListening
         case (.diwali, .thinking), (.diwali, .generating): .diyaThinking
         case (.diwali, .speaking): .diyaSpeaking
+        case (_, .fetching): phosphorTreatment // unreachable: mapped to .thinking above, kept total
         }
     }
 }
