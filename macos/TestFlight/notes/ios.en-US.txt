@@ -1,9 +1,17 @@
-Thanks for testing M1K3 1.6.0 on iPhone and iPad.
+Thanks for testing M1K3 1.6.1 on iPhone and iPad.
 
-New in 1.6, please try:
-• Seasonal looks: from 2 December to 7 January, Mike's fox glows candy red and gold and says a Christmas hello. Tell us if the colours read well on your screen, in light and dark, and if the hello shows once. The Seasonal looks switch in Settings turns them off.
-• Code beside the chat: ask for a small web page. It should open by itself, in a sheet on iPhone and beside the chat on a wide iPad. Tap Open on any code block to see that one. Share a page: on your Mac it should arrive as an .html file, not text.
-• Share to M1K3: in Files, or by AirDrop, share a text, code, JSON or web file to M1K3. It should land in the box, ready to send, and never send by itself. A web page or markdown file should also open beside the chat. Try three files in one AirDrop: all three should land.
+New in 1.6.1, please try:
+• A sharper Mini where Apple Intelligence isn't available: iPhones and iPads with 6 GB of memory or more get a new brain, a one-time download of about 1 GB. Ask it a few everyday questions and tell us if anything reads oddly.
+• Downloads that survive a lost signal: start a brain download, switch on Airplane mode at about 40%, then off again. It should carry on from about 40%, not from the start.
+• If a download can't finish (leave Airplane mode on for 15 seconds), you should see "Couldn't finish" with a Try again button. Try again should pick up where it stopped.
+• Nudge me: while a brain downloads, tap Nudge me, leave M1K3 and lock the phone. You should get one "ready" notification when it lands.
+• Before a download starts you should see its size and, once it's going, the time left. On mobile data, a short line suggests Wi-Fi.
+• Switching brains quickly: tap Lil a few times while it's still loading, or switch Lil → Mini → Lil fast. M1K3 should never quit.
+• Voice when the phone locks: start a voice chat, lock the screen. The answer should finish out loud.
+• Ask "what leaves my phone?" and you should get the actual facts, plainly.
+• A brain download now plays out under M1K3's face: a pixel bar, one line at a time, and a little moment when the brain arrives. Tell us if it ever says something untrue or gets stuck.
+• Settings ▸ Library (was Documents): your files and remembered photos on shelves, with search. Tap one to read it.
+• Open voice mode for the first time and M1K3 offers its own voice, a 192 MB download, right there. Try it, or tap Not now.
 
 And the basics:
 • Voice mode, a few turns in a row
