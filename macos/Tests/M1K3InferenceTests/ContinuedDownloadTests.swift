@@ -107,6 +107,27 @@ struct ContinuedDownloadWiringScanTests {
         #expect(warm.contains("Task.isCancelled || error is CancellationError"))
     }
 
+    @Test("#929 review: a queued warm whose turn comes in the background never starts an MLX load, from disk either")
+    func queuedWarmWaitsForTheForeground() throws {
+        let core = try Self.code("M1K3iOSApp/AppCore.swift")
+        let warm = core.components(separatedBy: "private func warmSelectedBrain()").dropFirst().first ?? ""
+        // The foreground gate sits between the download step and the load, at the do-block's level: a brain
+        // already on disk skips the download branch, and before #929 its load always started at the pick.
+        let installAt = try #require(warm.range(of: "if LocalModelInventory().installState(modelID: modelID) != .complete {"))
+        let gateAt = try #require(warm.range(
+            of: "\n                guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {"
+        ))
+        let prepareAt = try #require(warm.range(of: "try await mlx.prepare"))
+        #expect(installAt.lowerBound < gateAt.lowerBound && gateAt.lowerBound < prepareAt.lowerBound)
+    }
+
+    @Test("#929 review: Stop in the system's progress UI cancels the warm it belongs to, never a newer queued pick")
+    func stopCancelsItsOwnWarm() throws {
+        let core = try Self.code("M1K3iOSApp/AppCore.swift")
+        #expect(!core.contains("onStop: { [weak self] in self?.warmTask?.cancel() }"))
+        #expect(core.contains("guard let self, generation == self.warmGeneration else { return }\n                    self.warmTask?.cancel()"))
+    }
+
     @Test("a fetch that returns is checked against the disk before iOS hears it succeeded")
     func verifiedBeforeSuccess() throws {
         // The downloader returns instead of throwing when offline; the rule is LocalModelInventoryTests'
