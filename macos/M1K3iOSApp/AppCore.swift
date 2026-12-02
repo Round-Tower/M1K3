@@ -500,7 +500,7 @@ final class AppCore {
         beforePlay: { [weak self] in self?.prepareEarconSession() }
     )
 
-    private(set) var indexedItemCount = 0
+    private(set) var libraryItemCount = 0
     private(set) var lastIngestStatus: String?
     /// The import being read right now: a scan's progress lines apply only while it is (a token per call).
     private var ingestingToken: UUID?
@@ -1841,8 +1841,16 @@ final class AppCore {
         }
     }
 
-    func documents(limit: Int = 200) -> [KnowledgeItem] {
-        (try? store.allItems(limit: limit)) ?? []
+    /// What Settings ▸ Library shelves: every readable item except memories (they live in Memories) and hidden kinds,
+    /// withheld in the query so 84 memory twins can never push a file off the page (Kev's phone, 2026-12-02).
+    func libraryItems(limit: Int = 500) -> [KnowledgeItem] {
+        (try? store.allItems(excluding: LibraryShelf.excludedKinds, limit: limit)) ?? []
+    }
+
+    /// An item's text for the Library's reader: its chunks in order. The user's own corpus, shown to the user.
+    func libraryText(for itemID: UUID) -> String {
+        let chunks = (try? store.chunks(forItem: itemID)) ?? []
+        return chunks.map(\.content).joined(separator: "\n\n")
     }
 
     func deleteDocument(id: UUID) {
@@ -1851,7 +1859,7 @@ final class AppCore {
     }
 
     private func refreshCounts() {
-        indexedItemCount = (try? store.itemCount()) ?? 0
+        libraryItemCount = (try? store.itemCount(excluding: LibraryShelf.excludedKinds)) ?? 0
     }
 
     // MARK: - Responder factory (the iOS mirror of makeAgentResponder — simpler:

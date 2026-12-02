@@ -35,6 +35,8 @@
 //  (`cascadeDelete`), used by `deleteItem(id:)` and by the new bulk `deleteItems(ids:)` / `deleteItems(source:)`, which
 //  now run in ONE transaction (a forget is atomic, and the FTS mirror is scanned once per 500 ids, not once per row);
 //  `deleteMeta(keys:)` likewise. `deleteItem(id:)`'s SQL is unchanged in effect. Confidence 0.85.
+//  Review: Kev + claude-opus-5.5, 2026-12-02 — `itemCount(excluding:)`: the iPhone Library's count leaves out the kinds
+//  it does not shelve (memories, hidden). The bare `itemCount()` is unchanged. Confidence 0.9.
 
 import Foundation
 import GRDB
@@ -367,6 +369,19 @@ public final class KnowledgeStore: @unchecked Sendable {
     public func itemCount() throws -> Int {
         try dbQueue.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM knowledge_items") ?? 0
+        }
+    }
+
+    /// Items not of the `excluding` kinds: what a surface that withholds them (the iPhone Library) has to show.
+    public func itemCount(excluding: Set<KnowledgeKind>) throws -> Int {
+        guard !excluding.isEmpty else { return try itemCount() }
+        let kinds = excluding.map(\.rawValue).sorted()
+        let holes = kinds.map { _ in "?" }.joined(separator: ", ")
+        return try dbQueue.read { db in
+            try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM knowledge_items WHERE kind NOT IN (\(holes))",
+                arguments: StatementArguments(kinds)
+            ) ?? 0
         }
     }
 

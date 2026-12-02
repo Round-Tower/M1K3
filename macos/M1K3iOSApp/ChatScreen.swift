@@ -323,6 +323,7 @@ struct ChatScreen: View {
             VStack(spacing: 0) {
                 hero
                 transcript
+                underAvatar
                 if let phase = arrivalPhase {
                     BrainArrivalRow(core: core, phase: phase)
                         .padding(.bottom, 14)
@@ -463,7 +464,7 @@ struct ChatScreen: View {
             .navigationDestination(for: ScreengrabRoute.self) { route in
                 switch route {
                 case .settings: SettingsScreen()
-                case .documents: DocumentsScreen()
+                case .documents: LibraryScreen()
                 case .memories: MemoriesScreen()
                 case .pairing: BrainPairingScreen()
                 }
@@ -591,18 +592,24 @@ struct ChatScreen: View {
 
     // MARK: - Hero avatar
 
-    /// The wordmark over the full-screen backdrop avatar (the hero IS the
-    /// backdrop). Only when the backdrop is off does the boxed face stand in —
-    /// never both: one RealityView at a time. The load / readiness rows stay
-    /// inline in both states.
+    /// Only when the backdrop is off does the boxed face stand in at the top — never both: one RealityView at a time.
+    /// Everything that speaks (the wordmark, the greeting, the readiness rows) sits under the avatar (`underAvatar`).
+    @ViewBuilder
     private var hero: some View {
+        if !chatting, !avatarHidden, !backdropActive, chatOnScreen {
+            AvatarSurface(controller: core.avatar)
+                .frame(height: 168)
+                .padding(.horizontal, 56)
+                .padding(.top, 8)
+        }
+    }
+
+    /// Under the avatar, over the composer (Kev, 2026-12-02: "move the LIL M1K3 title to under the avatar too"): the
+    /// wordmark and the seasonal greeting on the blank canvas, then the readiness rows. The download moment sits just
+    /// below it (`BrainArrivalRow`).
+    private var underAvatar: some View {
         VStack(spacing: 6) {
             if !chatting {
-                if !avatarHidden, !backdropActive, chatOnScreen {
-                    AvatarSurface(controller: core.avatar)
-                        .frame(height: 168)
-                        .padding(.horizontal, 56)
-                }
                 // "LIL M1K3": the brain that is in, typed on in the wordmark's own face (Kev, 2026-11-10).
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     let elsewhere = core.homeBrainActive || privateCloudServesNextSend
@@ -661,8 +668,7 @@ struct ChatScreen: View {
                 }
             }
         }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.bottom, 8)
         .animation(.spring(duration: 0.45), value: chatting)
     }
 
