@@ -9,6 +9,9 @@ New in 1.6.1, please try:
 • Switching brains quickly: tap Lil a few times while it's still loading, or switch Lil → Mini → Lil fast. M1K3 should never quit.
 • Voice when the phone locks: start a voice chat, lock the screen. The answer should finish out loud.
 • Ask "what leaves my phone?" and you should get the actual facts, plainly.
+• A brain download now plays out under M1K3's face: a pixel bar, one line at a time, and a little moment when the brain arrives. Tell us if it ever says something untrue or gets stuck.
+• Settings ▸ Library (was Documents): your files and remembered photos on shelves, with search. Tap one to read it.
+• Open voice mode for the first time and M1K3 offers its own voice, a 192 MB download, right there. Try it, or tap Not now.
 
 And the basics:
 • Voice mode, a few turns in a row
