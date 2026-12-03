@@ -13,6 +13,12 @@
 //  .timeLimit, so a regression fails on the bound itself. Confidence now 0.85.
 //  Review: Kev + claude-opus-5-5, 2026-10-13 — the three success-path runs get a 60 s timeout (was 10): a 23 s
 //  CI pool stall timed out a trivial echo script on #598's run. The timeout tests keep their 1 s. Confidence 0.9.
+//  Review: Kev + claude-fable-5.2, 2026-12-03 — the two timeout tests are one. `sleep 30` was a hidden clock
+//  bound (a 35–39 s stall let the script print "finished": 9 red CI runs, 11-15 → 12-01), and the abandon
+//  test's `elapsed < 30` measured 51 s. One hour-long sleep now; timedOut says which side acted and the
+//  .timeLimit (1 minute → 10) proves the wait was abandoned. Still a bet, unchanged and never seen to lose:
+//  "started" must reach the pipe inside the 1 s timeout. Confidence 0.85 (read from the code and the logs,
+//  not reproduced).
 
 import CryptoKit
 import Foundation
@@ -87,47 +93,31 @@ struct UserScriptRunnerTests {
         #expect(outcome.output.contains("before-death"))
     }
 
-    @Test("a script that outlives its timeout reports timedOut with partial output")
+    @Test(
+        "a script that outlives its timeout is abandoned: timedOut, with the output so far",
+        .timeLimit(.minutes(10))
+    )
     func timesOut() async throws {
         let dir = try makeScriptsDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        try write("slow.sh", "#!/bin/sh\necho started\nsleep 30\necho finished\n", in: dir)
+        // A script that will not exit within any test timescale (an hour), so
+        // "the wait was abandoned" and "the script ran to its end" cannot be
+        // confused however long the runner stalls. Deliberately a long `sleep`,
+        // NOT a `while true` busy-loop: NSUserUnixTask children can't be killed,
+        // so a spinner would peg a core for an hour and starve the parallel
+        // suite (it flaked exactly this way once). A sleeping child costs
+        // nothing and self-reaps.
+        let body = "#!/bin/sh\necho started\nsleep 3600\n"
+        try write("slow.sh", body, in: dir)
         let runner = UserScriptRunner(directory: { dir })
-        let outcome = try await runner.run(named: "slow.sh", arguments: [], timeout: 1, expectedSHA256: sha("#!/bin/sh\necho started\nsleep 30\necho finished\n"))
+        let outcome = try await runner.run(named: "slow.sh", arguments: [], timeout: 1, expectedSHA256: sha(body))
+        // Which side acted, not how long it took: timedOut says the timer won.
+        // "The wait was abandoned" is the .timeLimit's to prove: a run() that
+        // waited the child out would still be here in an hour, and fails at ten
+        // minutes. No elapsed bound (30 s measured 51 s on a starved runner).
         #expect(outcome.timedOut)
         #expect(outcome.succeeded == false)
         #expect(outcome.output.contains("started"))
-        #expect(!outcome.output.contains("finished"))
-    }
-
-    @Test("a genuinely non-terminating script's wait is abandoned near the timeout", .timeLimit(.minutes(1)))
-    func abandonsNonTerminatingScript() async throws {
-        let dir = try makeScriptsDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        // A script that will not exit within any test timescale (an hour) —
-        // unlike `sleep 30`, which the abandon-elapsed assertion below couldn't
-        // distinguish from "returned once the process ended" if the timeout
-        // were near 30s (the review's F2 coverage gap). Deliberately a long
-        // `sleep`, NOT a `while true` busy-loop: NSUserUnixTask children can't
-        // be killed, so a spinner would peg a core for an hour and starve the
-        // parallel suite (it flaked exactly this way once). A sleeping child
-        // costs nothing and self-reaps. The .timeLimit trait is the outer
-        // watchdog: a race regression that hangs fails fast instead of hanging CI.
-        let body = "#!/bin/sh\nsleep 3600\n"
-        try write("spin.sh", body, in: dir)
-        let runner = UserScriptRunner(directory: { dir })
-        let start = Date()
-        let outcome = try await runner.run(
-            named: "spin.sh", arguments: [], timeout: 1, expectedSHA256: sha(body)
-        )
-        let elapsed = Date().timeIntervalSince(start)
-        #expect(outcome.timedOut)
-        #expect(outcome.succeeded == false)
-        // Returned near the 1s timeout, NOT after the child's 3600s exit. The
-        // bound is 30 s, not 10: under the parallel suite this test measured
-        // 8.8 s of pool backlog (#296). It stays under the 1-minute .timeLimit
-        // above, so a regression fails HERE with the elapsed time in hand.
-        #expect(elapsed < 30)
     }
 
     @Test("a missing script throws launchFailed")
