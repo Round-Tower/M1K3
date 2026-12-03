@@ -106,6 +106,10 @@ Anything a cold session needs on turn one belongs below, not there.
   `submit.py --confirm` is Kev's, via `!`. So are edits to `metadata_*` files and every
   `fastlane … metadata` deliver: the classifier blocks both even after Kev's yes (2026-10-23).
   Hand him a script or `!` lines, then read the live fields back over the ASC API.
+  A new ASC version inherits the previous What's New in every locale, and precheck only checks it isn't
+  empty: read `whatsNew` back before a submit (1.6.1 sat on the 1.6 notes, 2026-12-03). Translated store
+  copy never promises an English-only matcher (`ToolNeedRouter.saidCues`, the egress ask) and holds
+  privacy lines for a native read (`macos/docs/l10n/store-*-held.json`).
   Rank tracking is `macos/tools/asc/ranks.py`; its Mac ranks come from the web store, because the Search API can't see M1K3 on Mac.
 - Store creative (iOS 27 header + search, iPhone/iPad only): render with
   `macos/tools/site/store_creative.py` (`--check` is the gate), then
@@ -313,3 +317,8 @@ Review: Kev + claude-fable-5.1, 2026-11-09 (Kev: "Lift the freeze pal") — the 
 freeze (10-28 → 11-09) and names the first 1.4 stream (#768, spike first). No other ruling changed. The 11-04 Open
 (auditions vs the freeze) is moot now the freeze is over; the "Auditions are open again" bullet stands. Confidence 0.9:
 the lift is Kev's word in-session; the stream pick was my recommendation, taken.
+
+Review: Kev + claude-opus-5-5, 2026-12-03 (the 1.6.1 release debrief) — the store-copy bullet gains two traps from the
+1.6.1 submit: a new version inherits the old What's New (precheck passes it because it isn't empty), and translated store
+copy must not promise English-only matchers or ship unread privacy lines. No ruling changed. Confidence 0.85: both bit
+today and were caught by hand; the precheck version-string check that would enforce the first is a follow-up.
