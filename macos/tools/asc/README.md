@@ -51,6 +51,25 @@ same source, but the iPhone app itself is checked by hand on a device.
 The stamp proves only that build N runs and serves MCP. Feature checks (a fix's repro, the
 voice on a headset) are still yours to run, and the PR that made the change names them.
 
+**The hands-on list** (moved here 2026-12-03 from the retired September release gate, which no script
+replaced). For a release that changes first run, voice, memory or the brains, on the TestFlight build itself:
+
+- **Mac:** first run on Mini, an ordinary question and a grounded document question. One listen and speak
+  round trip, then revoke and restore the microphone permission and read the recovery copy. Index and delete a
+  throwaway document; create then correct a memory; restart and confirm both. Web search off offers no web route.
+- **Direct DMG:** install on a clean account, open it through Gatekeeper, and check that `m1k3 status` reports
+  the candidate's version.
+- **iPhone or iPad** (a real device: the Simulator proves compile and link only): `tools/screengrab/capture.sh`
+  with `ios` and the device id, then read the plates yourself. First-run Mini chat and one grounded answer;
+  voice with a background and foreground recovery; Mini to Lil only on a device at the memory floor; a fresh
+  install and an upgrade install over existing chats and memories.
+- **Mini on the live path:** the app's own Mini chat eval on the candidate build, not only the fixture probe.
+  A failure blocks unless it is triaged with a scoped waiver.
+- **Evidence:** the commit, tester, device and OS build per candidate, and a video or screenshot for every
+  failure or waiver. A drill touches only data it created.
+- `ci_scripts/ci_post_xcodebuild.sh` lets `M1K3_RELEASE_MLX_SMOKE=0` skip the archive's MLX smoke with a
+  warning. The retired gate's rule was that a release never sets it.
+
 **A brain re-pinned with `pin_weights.py --snapshot-root` owes one more check.** Those bytes came
 from a fresh HF download, so HF's oid check only proves the download matches HF, not that it is
 the copy that was run and evaluated; the second opinion is build N verifying that evaluated copy. Before submitting, load that brain once
@@ -108,6 +127,10 @@ Review: Kev + claude-opus-5.5, 2026-11-05 — `release.py` row: the runbook as o
 shipped without #776 and nothing said so. Confidence 0.8.
 Review: Kev + claude-opus-5.5, 2026-11-05 — `release.py` row after its review fold: the narrowed docs rule, store copy
 called out as a deliberate widening, and `next`'s version-string check. Confidence 0.8.
+Review: Kev + claude-fable-5.2, 2026-12-03 — "The hands-on list" under the runbook: the Mac, DMG, device, Mini
+live-path and evidence checks from the retired Golden Gate release gate, which the runbook's "still yours to run"
+line did not spell out. Moved, not invented; the one addition is the drill rule (2026-11-02). Confidence 0.8: the
+list is as it stood on 2026-10-13 and was not walked on a build this day.
 Review: Kev + claude-fable-5.2, 2026-11-11 — `feedback.py` (#748): the row above. Its first run found a crash on build
 544 that became a fix the same night. Confidence 0.75: live on builds with crash feedback; no build has had screenshot
 feedback yet, so that half has only run on fixtures.
