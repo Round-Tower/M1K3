@@ -1,20 +1,20 @@
-NOVIDADES DA 1.6
+NOVIDADES DA 1.6.1
 
-• Vestido para a ocasião. A partir de 2 de dezembro eu brilho em vermelho vivo e dourado no Natal e no Ano-Novo, e ao longo do ano me visto para o Ano-Novo Lunar, o Ramadã e o Eid, o Dia de São Patrício e o Nowruz. Um interruptor nos Ajustes desliga os visuais.
-• Código ao lado da conversa. Peça uma pequena página da web e ela abre sozinha: numa folha no iPhone, ao lado da conversa no iPad. Toque em Abrir em qualquer bloco de código para ver aquele. As páginas são lacradas: nenhum script roda e nada é carregado da internet.
-• Compartilhar com o M1K3 de qualquer app. Compartilhe um link do Safari ou um texto do app Notas, e ele cai no meu campo de mensagem, sem ser enviado. Abra o M1K3 para ver.
-• Me mande um arquivo. Envie por AirDrop um arquivo de texto, código ou JSON para o M1K3, ou compartilhe do app Arquivos, e ele cai no campo de mensagem, pronto para perguntar. Uma página da web também abre ao lado da conversa.
-• Se algo chegar enquanto eu respondo, aviso que está esperando e coloco no campo de mensagem quando terminar.
+• Veja um cérebro novo chegar. Ele baixa logo abaixo do meu rosto, com uma barra de progresso em pixels e umas frases curtas sobre o que está acontecendo. Pode sair quando quiser; o download continua.
+• Um Mini mais afiado onde não há Apple Intelligence. Em iPhones e iPads com 6 GB de memória ou mais, o Mini roda num cérebro mais novo, que respondeu bem a 381 das nossas 450 perguntas de teste, contra 312 antes. Um download único de cerca de 1 GB; melhor no Wi-Fi.
+• Continuo falando quando o aparelho bloqueia. Comece uma conversa por voz, bloqueie a tela, e eu termino a resposta em voz alta, com o meu rosto na Tela Bloqueada.
+• Biblioteca. Em Ajustes ▸ Library estão os arquivos, as fotos e as conversas que uso para responder, agrupados e com busca. Toque em um para ler.
+• Uma voz natural, oferecida uma vez. Na primeira vez que você abre o modo de voz, eu ofereço: um download, e depois ela funciona offline.
+• Os downloads continuam de onde pararam, e se um não conseguir terminar, aparece um botão Tentar novamente.
+• Correção: trocar de cérebro rápido não me faz mais fechar sozinho.
 
-CASO VOCÊ TENHA PERDIDO (1.4 E 1.5)
+CASO VOCÊ TENHA PERDIDO
 
-• Me mostre. Toque no olho no topo de uma conversa, aponte a câmera e pergunte. Respondo sobre o que vejo, no seu aparelho. No modo de voz, é só perguntar em inglês "what am I looking at?".
-• Eu falo a sua língua: o app está em alemão, francês, espanhol e português do Brasil, além do inglês, e respondo no idioma em que você escreve.
-• Ler um texto. Anexe um arquivo .txt, .md, .csv ou .log do app Arquivos e pergunte sobre ele.
-• Saia enquanto eu respondo. Uma Atividade ao Vivo na Tela de Bloqueio e na Dynamic Island mostra quando a resposta estiver pronta.
-• O Lil resolve um problema de várias etapas em etapas curtas, e quando uma pergunta exige pensar de verdade, digo isso numa linha simples.
-• No modo de voz, a página da web que cito aparece com a citação destacada.
-• Eu falo datas, dinheiro e números como as pessoas falam. Peça para eu falar mais simples e eu falo.
+• Vestido para a ocasião: vermelho vivo e dourado no Natal e no Ano-Novo, e visuais para o Ano-Novo Lunar, o Ramadã e o Eid, o Dia de São Patrício e o Nowruz.
+• Código ao lado da conversa. Peça uma pequena página da web e ela abre, lacrada: nenhum script, nada da internet.
+• Compartilhe com o M1K3 de qualquer app, ou me mande por AirDrop um arquivo de texto, código ou JSON.
+• Me mostre. Toque no olho, aponte a câmera e pergunte.
+• Eu falo alemão, francês, espanhol e português do Brasil, e respondo no idioma em que você escreve.
 • Todo controle tem um nome para o VoiceOver e o Controle por Voz.
 
 NOVO NO M1K3? O QUE EU FAÇO

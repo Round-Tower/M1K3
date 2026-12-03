@@ -1,20 +1,21 @@
-NEW IN 1.6
+NEW IN 1.6.1
 
-• Dressed for the season. From 2 December I glow candy red and gold for Christmas and New Year, and through the year I dress up for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz. One switch in Settings turns the looks off.
-• Code beside the chat. Ask me for a small web page and it opens by itself: in a sheet on iPhone, beside the chat on iPad. Tap Open on any code block to see that one. Pages are sealed: no scripts run and nothing loads from the internet.
-• Share to M1K3 from any app. Share a link from Safari or some text from Notes, and it lands in my box, never sent. Open M1K3 to see it.
-• Send me a file. AirDrop a text, code or JSON file to M1K3, or share it from Files, and it lands in the box, ready to ask about. A web page opens beside the chat too.
-• If something arrives while I'm answering, I tell you it's waiting and put it in the box when I'm done.
+• Watch a new brain arrive. It downloads right under my face, with a pixel progress bar and a few short lines on what's happening. Leave anytime; it keeps going.
+• A sharper Mini where Apple Intelligence isn't available. On iPhones and iPads with 6 GB of memory or more, Mini runs on a newer brain that answered 381 of our 450 test questions well, up from 312. A one-time download of about 1 GB; Wi-Fi is best.
+• I keep talking when your phone locks. Start a voice chat, lock the screen, and I finish the answer out loud, with my face on the Lock Screen.
+• Library. Settings ▸ Library shows the files, photos and chats I answer from, grouped and searchable. Tap one to read it.
+• A natural voice, offered once. The first time you start a voice chat, I offer it: one download, then it works offline.
+• Downloads pick up where they stopped, and if one can't finish you get a Try again button.
+• Plainer privacy answers. Ask me "what leaves my phone?" and I give you the facts, not a reassurance.
+• Fixes: "What did I say earlier?" answers from this chat, and switching brains quickly no longer makes me quit.
 
-IN CASE YOU MISSED IT (1.4 AND 1.5)
+IN CASE YOU MISSED IT
 
-• Show me. Tap the eye at the top of a chat, point your camera and ask. I answer about what I see, on your device. In voice mode, just ask "what am I looking at?"
-• I speak your language: the app is in German, French, Spanish and Brazilian Portuguese as well as English, and I reply in the language you write in.
-• Read a text. Attach a .txt, .md, .csv or .log file from Files and ask about it.
-• Leave while I answer. A Live Activity on the Lock Screen and in the Dynamic Island shows when the answer is ready.
-• Lil works through a multi-step problem in short steps, and I tell you in one plain line when a question needs real thought.
-• In voice mode, the web page I quote pops up with the quote lit up.
-• I say dates, money and numbers the way people do. Ask me to talk plainer and I will.
+• Dressed for the season: candy red and gold for Christmas and New Year, plus looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
+• Code beside the chat. Ask for a small web page and it opens, sealed: no scripts, nothing from the internet.
+• Share to M1K3 from any app, or AirDrop me a text, code or JSON file.
+• Show me. Tap the eye, point your camera and ask.
+• I speak German, French, Spanish and Brazilian Portuguese, and reply in the language you write in.
 • Every control has a name for VoiceOver and Voice Control.
 
 NEW TO M1K3? HERE'S WHAT I DO

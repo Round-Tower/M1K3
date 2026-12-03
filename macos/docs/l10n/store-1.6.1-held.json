@@ -1,0 +1,48 @@
+{
+  "_about": "1.6.1 What's New: the privacy bullet, held out of the 11 non-English store notes until a native speaker reads it (privacy copy is never machine-shipped). Approve a locale by moving its line into macos/fastlane/metadata_<ios|mac>/<locale>/release_notes.txt under the NEW IN 1.6.1 heading, after the Downloads line.",
+  "_note": "The question \"what leaves my phone/Mac?\" may only be recognised in English (EgressDisclosure); a reader should check whether the translated question gets the fixed answer before approving.",
+  "en": {
+    "ios": "• Plainer privacy answers. Ask me \"what leaves my phone?\" and I give you the facts, not a reassurance.",
+    "mac": "• Plainer privacy answers. Ask me \"what leaves my Mac?\" and I give you the facts, not a reassurance."
+  },
+  "ar-SA": {
+    "ios": "إجابات أوضح عن الخصوصية. اسألني «ما الذي يخرج من هاتفي؟» وأعطيك الحقائق، لا كلامًا للطمأنة فقط.",
+    "mac": "إجابات أوضح عن الخصوصية. اسألني «ما الذي يخرج من جهاز Mac؟» وأعطيك الحقائق، لا كلامًا للطمأنة فقط."
+  },
+  "de-DE": {
+    "ios": "Klarere Antworten zum Datenschutz. Frag mich „Was verlässt mein Handy?“, und ich nenne dir die Fakten, statt dich nur zu beruhigen.",
+    "mac": "Klarere Antworten zum Datenschutz. Frag mich „Was verlässt meinen Mac?“, und ich nenne dir die Fakten, statt dich nur zu beruhigen."
+  },
+  "es-ES": {
+    "ios": "Respuestas más claras sobre privacidad. Pregúntame \"¿qué sale de mi móvil?\" y te doy hechos, no palabras para tranquilizarte.",
+    "mac": "Respuestas más claras sobre privacidad. Pregúntame \"¿qué sale de mi Mac?\" y te doy hechos, no palabras para tranquilizarte."
+  },
+  "es-MX": {
+    "ios": "Respuestas más claras sobre privacidad. Pregúntame \"¿qué sale de mi celular?\" y te doy hechos, no palabras para tranquilizarte.",
+    "mac": "Respuestas más claras sobre privacidad. Pregúntame \"¿qué sale de mi Mac?\" y te doy hechos, no palabras para tranquilizarte."
+  },
+  "fr-FR": {
+    "ios": "Des réponses plus claires sur la confidentialité. Demande-moi « qu’est-ce qui quitte mon téléphone ? » et je te donne les faits, pas des paroles rassurantes.",
+    "mac": "Des réponses plus claires sur la confidentialité. Demande-moi « qu'est-ce qui quitte mon Mac ? » et je te donne les faits, pas des paroles rassurantes."
+  },
+  "ja": {
+    "ios": "プライバシーの答えを、もっとわかりやすく。「iPhoneから何が外に出ていくの？」と聞けば、安心させる言葉ではなく、事実を答える。",
+    "mac": "プライバシーの答えを、もっとわかりやすく。「Macから何が外に出ていくの？」と聞けば、安心させる言葉ではなく、事実を答える。"
+  },
+  "ko": {
+    "ios": "개인정보 답변을 더 알기 쉽게. \"내 폰에서 뭐가 밖으로 나가?\" 하고 물어보면, 안심시키는 말 대신 사실을 알려 줄게.",
+    "mac": "개인정보 답변을 더 알기 쉽게. \"내 Mac에서 뭐가 밖으로 나가?\" 하고 물어보면, 안심시키는 말 대신 사실을 알려 줄게."
+  },
+  "pt-BR": {
+    "ios": "Respostas mais claras sobre privacidade. Me pergunte \"o que sai do meu aparelho?\" e eu respondo com fatos, não com frases para tranquilizar.",
+    "mac": "Respostas mais claras sobre privacidade. Me pergunte \"o que sai do meu Mac?\" e eu respondo com fatos, não com frases para tranquilizar."
+  },
+  "ru": {
+    "ios": "Проще о приватности. Спроси меня «что уходит с моего телефона?», и я назову факты, а не буду просто успокаивать.",
+    "mac": "Проще о приватности. Спроси меня «что уходит с моего Mac?», и я назову факты, а не буду просто успокаивать."
+  },
+  "zh-Hans": {
+    "ios": "隐私问题，回答更直白。问我“什么会离开我的手机？”，我给你的是事实，而不是安慰。",
+    "mac": "隐私问题，回答更直白。问我“什么会离开我的 Mac？”，我给你的是事实，而不是安慰。"
+  }
+}

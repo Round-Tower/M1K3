@@ -1,19 +1,16 @@
-NOUVEAU DANS LA 1.6
+NOUVEAU DANS LA 1.6.1
 
-• Habillé pour la saison. Dès le 2 décembre, je brille en rouge bonbon et or pour Noël et le Nouvel An, et tout au long de l'année je m'habille pour le Nouvel An lunaire, le ramadan et l'Aïd, la Saint-Patrick et Norouz. Un interrupteur dans Settings désactive ces looks.
-• Du code à côté de la conversation. Demande-moi une petite page web et elle s'ouvre à côté de la conversation, prête à regarder, pas seulement à lire. Clique sur Ouvrir sur un bloc de code pour voir celui-là. Les pages sont scellées : aucun script ne s'exécute et rien ne se charge depuis internet. Partage ou enregistre une page en fichier .html.
-• Ouvrir avec M1K3. Dans le Finder, fais un clic droit sur un fichier texte, de code ou JSON et choisis Ouvrir avec ▸ M1K3, ou dépose-le sur moi dans le Dock. Il arrive dans le champ de saisie, prêt pour ta question, et ne part jamais tout seul.
-• Si un fichier arrive pendant que je réponds, je te dis qu'il attend et je le mets dans le champ de saisie quand j'ai fini.
+• Un Mini plus futé là où Apple Intelligence n'est pas disponible. Mini tourne maintenant sur un cerveau plus récent. Il a bien répondu à 381 de nos 450 questions de test, contre 312 avant. Un seul téléchargement d'environ 1 Go.
+• Les téléchargements reprennent là où ils s'étaient arrêtés. Si le réseau coupe au milieu du téléchargement d'un cerveau, je reprends à partir de là, pas depuis le début.
 
-AU CAS OÙ TU L'AURAIS RATÉ (1.4 ET 1.5)
+AU CAS OÙ TU L'AURAIS RATÉ
 
-• Je parle ta langue : l'appli est en allemand, en français, en espagnol et en portugais du Brésil, en plus de l'anglais, et je réponds dans la langue dans laquelle tu écris.
-• Lire un texte. Dépose un fichier .txt, .md, .csv ou .log dans la conversation et pose ta question. Le fichier ne va nulle part ailleurs.
-• Lil résout un problème à plusieurs étapes en petites étapes, et quand une question demande une vraie réflexion, je le dis en une ligne simple.
-• En mode vocal, la page web que je cite s'ouvre à côté de moi avec la citation en surbrillance.
-• Je dis les dates, l'argent et les nombres comme les gens. Demande-moi de parler plus simplement et je le ferai.
+• Habillé pour la saison : rouge bonbon et or pour Noël et le Nouvel An, et des looks pour le Nouvel An lunaire, le ramadan et l'Aïd, la Saint-Patrick et Norouz.
+• Du code à côté de la conversation. Demande-moi une petite page web et elle s'ouvre à côté de la conversation, scellée : aucun script, rien depuis internet. Enregistre-la en fichier .html.
+• Ouvrir avec M1K3. Dans le Finder, fais un clic droit sur un fichier texte, de code ou JSON, ou dépose-le sur moi dans le Dock.
+• Je parle allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
+• La Local API : n'importe quelle app qui parle l'OpenAI API peut utiliser le cerveau que tu as chargé, sur ce Mac uniquement. Désactivée par défaut.
 • Chaque commande a un nom pour VoiceOver et Contrôle vocal.
-• La Local API : active-la dans Settings > Server et n'importe quelle app qui parle l'OpenAI API peut utiliser le cerveau que tu as chargé, sur ce Mac uniquement. Désactivée par défaut, avec sa propre clé.
 
 NOUVEAU SUR M1K3 ? VOICI CE QUE JE FAIS
 
