@@ -31,11 +31,11 @@ Anything a cold session needs on turn one belongs below, not there.
 
 ## Standing carry-forwards
 - **Where M1K3 stands is `macos/ROADMAP.md`** (re-swept 2026-12-03: 1.6 live on both stores, 1.6.1 in review;
-  the open board by theme, and the unbuilt ideas with no issue). Read it before proposing what's next, and
-  re-read the store lookup before quoting a version. The code freeze after 1.3.0 (Kev, 2026-10-28: "ratings are
-  the lever") ran 10-28 → 11-09; ratings stay the measure. Ideas still go on #752; Kev decides when one earns an
-  issue. A real store review still jumps the queue (#772 precedent). Before a plan, spec or spike leaves the repo,
-  harvest its ideas and unbuilt gaps into the roadmap first (Kev, 2026-12-03).
+  the open board by theme, and the unbuilt ideas with no issue). The code freeze after 1.3.0 (Kev, 2026-10-28:
+  "ratings are the lever") ran 10-28 → 11-09; ratings stay the measure. Realtime vision on the phone (#768) still
+  ships nothing before its go/no-go measurements (the threshold is in #768). Public launch posts are Kev's to make.
+  Ideas still go on #752; Kev decides when one earns an issue. A real store review still jumps the queue (#772
+  precedent).
 - **Act fast with the house tooling (Kev, 2026-10-13, measured).** Inner loop: `macos/tools/dev/tdd.sh
   <TestTarget> [name]` builds one test bundle and runs only its tests (about 13 s; `swift test --filter`
   takes about 20 s). Run the full `swift test --parallel --disable-xctest` once before a push, never
@@ -316,7 +316,8 @@ the lift is Kev's word in-session; the stream pick was my recommendation, taken.
 
 Review: Kev + claude-fable-5.2, 2026-12-03 (Kev: "make it easier to press on with the next local phase") — the freeze
 bullet named the first 1.4 stream and a launch week that ended in November, four releases back. It now points at
-`macos/ROADMAP.md`, re-swept the same day, and keeps every ruling it held: ratings are the measure, ideas go on #752,
-a store review jumps the queue. One ruling added, Kev's words that day: harvest a retiring doc's ideas and gaps first.
-Confidence 0.85: nothing was dropped but the dated stream pick and post schedule; whether a cold session reads the
-roadmap first is unmeasured.
+`macos/ROADMAP.md`, re-swept the same day, and keeps the rulings still in force: ratings are the measure, #768 ships
+nothing before its go/no-go, Kev posts, ideas go on #752, a store review jumps the queue. Dropped: "first 1.4 stream"
+(1.4 shipped), the November post dates, and the #759 pointer (the roadmap has it). No ruling added.
+Confidence 0.85: an independent read of this bullet against the old one found the #768 line missing from the first
+draft, now restored; whether a cold session reads the roadmap first is unmeasured.

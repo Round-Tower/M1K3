@@ -8,13 +8,13 @@
 > | Stream | Where it ended |
 > |---|---|
 > | 0, the pin | Done: no bump was needed. |
-> | A, multimodal eval fixtures | Shipped. The set is 17 fixtures over 13 images; growing it to about 30 is carried. |
+> | A, multimodal eval fixtures | Shipped. The set is 16 fixtures over 13 images; growing it to about 30 is carried. |
 > | B, the Lil bake-off | Decided: Lil is Qwen3.5-4B (`docs/MODEL_CHOICES.md`). |
 > | C, EmbeddingGemma 2 | Shipped as the one embedder (#547). RAM and throughput on a large store are carried. |
 > | D, multimodal memory | Photo memory shipped (#523); the rest is #836 and #532. |
 > | E, Big hears | Not built: blocked upstream. Carried. |
 > | F, image turns on Lil escalate | Dead: Lil sees. |
-> | G, gemma speed | The window is read from the model's config (#522) and the cross-turn checkpoint shipped (#687). Its other hypotheses stay in §2. |
+> | G, gemma speed | Retired 2026-10-09 (the veto wording landed in #509). The window is read from the model's config (#522), and a cross-turn checkpoint shipped later (#687). Its other hypotheses stay in §2. |
 > | §3, spikes and later ideas | Not built. Carried. |
 
 Drafted 2026-10-06 from a cloud planning session (research only, no code

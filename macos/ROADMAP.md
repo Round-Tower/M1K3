@@ -38,8 +38,9 @@ one replaces and were not re-checked.
 
 - **1.6.1 through review**, then #938: the rank re-read a week after release, and the
   January screenshot re-shoot as a product-page test.
-- **The seasonal events** (#893 A): Christmas only pays if its build is live by about
-  2026-12-10. Ramadan (from Feb 8) is the next one in reach.
+- **The seasonal events** (#893 A): 1.6 carries the Christmas look and has been live
+  since 11-29, so the build is in time. Still owed: re-date the Christmas event, then
+  Kev adds it for review. Ramadan (from Feb 8) is the next one.
 - **Activation is the measured problem** (#919): 14% of installs return on day 1, about
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
 - **The next phase is Kev's to set.** Ideas land on #752 until one earns an issue.
@@ -55,14 +56,20 @@ One line per theme. The issue is the record; nothing here adds to it.
 - **Brains and evals:** auditions #863 (SenseNova-Loop-9B as Big) and #628 (Ternary
   Bonsai 2 as Lil); #642 (8-bit KV cache on Lil); #874 (persona tax per brain); #757 and
   #111 (Mini invents specifics, recites its prompt); #767 (memory gate, phase 2); #744
-  (Mini on iPhone sends document questions to the web); #531, #548, #623 (owed evals).
+  (Mini on iPhone sends document questions to the web); #531, #548 and #623 (eval and
+  embedder follow-ups).
+- **Realtime vision on the phone:** #768. The look shipped (#793, #794). The realtime
+  half is unbuilt, and the issue's go/no-go measurements are unticked: first token under
+  about 2 s on an iPhone 17 Pro, heat and battery over ten minutes, the ambient pass's
+  cost. Nothing of it ships before them.
 - **Voice:** #714 (duplex feel without a duplex model), #852 (accents), #838 (numbers
   said the way people say them), #839 and #855 (the quote page), #747 (even loudness,
   Bluetooth headset mode), #679 (barge-in follow-ups), #680 (voice mode web-searches
   general knowledge), #681 (stutter during long Big answers), #584 and #576 (best voice
   by default, emotional voice), #528.
 - **Routing:** #713 (decision heads). The search head ships as an untrained stub that
-  never vetoes; the trained head missed its gate, and the threshold ruling is Kev's.
+  never vetoes; the trained head missed its gate, and the threshold ruling is Kev's
+  (the numbers are in `docs/evals/2026-10-26-search-head.md`).
 - **Avatar and presence:** #718 (umbrella: look-at #719, frame budget #720, visible
   memory #721, the thinking rain #722), visionOS #723, the parked screensaver (#577,
   #578).
@@ -71,12 +78,12 @@ One line per theme. The issue is the record; nothing here adds to it.
   it and the app never did), #532 (photo memory follow-ups).
 - **Chat:** #717 (typed answer blocks), #763 (shape follows content), #765 (send this
   exchange), #761 (the chat drill as a safe tool), #179 (a tool turn can come out
-  doubled).
+  doubled), #233 (the date tool declares a query it ignores).
 - **Speed:** #745 (the 10-25 speed stream's leftovers), #621 (Big's three seed builds
   block the first voice turn), #624, #121 (the tool palette is a cache key), #530, and
   #710 (the stopping rule, Kev's call).
 - **Platform and safety:** #183 (MCP and Brain at Home races), #74 (WhisperKit's weights
-  outside the integrity choke point), #233, #491, #575 (lock releases and merges before
+  outside the integrity choke point), #491, #575 (lock releases and merges before
   adding contributors).
 - **Android:** #701 (borrow the Mac, don't port it) with #702 to #707, and the older
   epic #534. A Brain at Home client has started under `app/`.
@@ -92,7 +99,8 @@ Checked 2026-12-03 by searching the code and the tracker. Each is here so it is 
 lost; none is scheduled. An idea earns an issue when Kev says so.
 
 **iPhone and iPad parity** (the Mac has each of these; a symbol search found none of
-them in `M1K3iOSApp/`):
+them in `M1K3iOSApp/`). Parity means parity of soul, not of windows: the Mac-shaped half
+is under Closed calls.
 
 - Heartbeat on the phone.
 - The context senses on the phone: battery, calendar, location.
@@ -102,6 +110,8 @@ them in `M1K3iOSApp/`):
 - A Lock Screen or Home Screen widget with the last pulse, and a Control Center
   "Ask M1K3". The Live Activity (`M1K3LiveActivityExtension/`) and the share extension
   (`M1K3ShareExtension/`) both shipped.
+- *Carried:* the Settings tabs reading the same on both platforms, and every consent
+  toggle existing on iOS with the same copy.
 - *Carried:* Kokoro as the phone's default voice waits on a measured 10-minute thermal
   burn with Lil resident; WhisperKit against Apple Speech on the phone was never run.
 
@@ -123,12 +133,22 @@ them in `M1K3iOSApp/`):
   answerability judgement that is not a similarity number.
 - *Carried:* the dream-cycle Tier-2 soak, whose Tier-3 decision is a re-measure, not a
   build.
+- *Carried* from the stated-style review (#699, closed; #764 holds the rest): forgetting
+  an edited fact also deletes the wording it replaced, and a later fact of another kind
+  at the twin bar still supersedes a live style row.
+- *Carried:* Mini's instruction-following scored 9 of 18 on the 10-06 board, and wants
+  an eval gate before any prompt change.
+- *Carried:* two launch checks never run: the context senses on a real first use (the
+  permission prompts, a live calendar answer, coarse and precise location), and the
+  first human voice-turn reading from a real multi-turn chat.
+- *Carried:* the G2P dictionary's RAM (197k small arrays that could be one flat buffer;
+  `docs/VOICE_PERFORMANCE.md`).
 
 **Brain at Home** (`docs/BRAIN_AT_HOME_SPEC.md`):
 
 - *Carried:* the real ceremony on hardware (QR scan, Approve, the Local Network dialog,
-  a streamed answer, Tailscale unreachable); the canary's move to the Keychain; the
-  escalation UI; the spec's §8 calls (naming, serving indicator, thermal etiquette).
+  a streamed answer, Tailscale unreachable); the canary's move to the Keychain;
+  stamping the client's name on LAN MCP calls; the escalation UI; the spec's §8 calls (naming, serving indicator, thermal etiquette).
 - `docs/NOTIFY_AND_PTT.md` is a draft with nothing built: a narrow notify tool for
   paired devices and remote agents, listen-after-announce as the reply, and an opt-in
   mailbox. Its five open calls are Kev's.
@@ -145,6 +165,8 @@ them in `M1K3iOSApp/`):
   the reading-modes ceremony.
 - *Carried:* the constellation window's ideal frame, and a richer demo seed for the held
   store plate.
+- *Carried:* a "Present" or ambient full-screen mode inside the app, as a later
+  companion to the parked screensaver.
 
 **Seeing and hearing** (harvested from the 1.1 plan, `docs/GEMMA_1_1_PLAN.md` §2 and §3):
 
@@ -161,7 +183,7 @@ them in `M1K3iOSApp/`):
 - An unreadable image should say so loudly. Today an image outside the container never
   reaches the model and the answer is blind (the 07-19 VLM gate spike).
 - The vision eval set at about 30 fixtures, with a photo-like scene and a multi-image
-  turn. It has 17 fixtures over 13 images.
+  turn. It has 16 fixtures over 13 images.
 
 **Engineering leftovers** (same plan, §5):
 
@@ -186,12 +208,19 @@ them in `M1K3iOSApp/`):
   file, `fastlane/FEATURING_NOMINATION.md`, is still an App Launch nomination, and
   whether it was ever submitted is not recorded.
 - Read the App Store tags Apple generated and deselect the off-brand ones.
+- The Teams policy key reads a plain preference, not the forced value (#350, closed
+  unshipped; `AppEnvironment+PrivateCloud.swift`). The issue's last word: the fleet
+  lock holds in practice, because a managed preference outranks the user's. What is
+  left is strictness before a Teams pitch: read the forced value and test both cases.
+- *Carried:* Mac press tips and a lobste.rs post; the en-US keyword field's headroom
+  (#571 may hold it).
 - Store metadata for zh-Hant and vi, the rest of the US storefront's locale stack.
 - visionOS listing copy, once visionOS has an archive action.
 
-**Concurrency audit, July: 12 findings still present, none tracked** (highest first;
-the revised fix for each is at
-`git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`):
+**Concurrency audit, July: 15 of 36 findings still open with no issue** (12 present,
+3 partly fixed; highest first). The revised fix for each, and the 22 refuted claims a
+future audit should not raise again without new evidence, are in `FINDINGS.md` and
+`README.md` at `git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/`:
 
 - High: a whole call is buffered in RAM (`StereoCallRecorder.swift`, findings 11 and 26).
 - High, partly fixed: a send can re-enter. Dictation, the mic and the chips are gated;
@@ -200,11 +229,12 @@ the revised fix for each is at
   a recording fails to start (18); ingest reads the file on the main actor (22, 31);
   the word clock polls at 30 Hz (27, `EffectfulSpeechProvider+Streaming.swift`); a
   multi-file drop runs its ingests at once (28, `ContentView.swift`).
-- Low: MCP connections are not cancelled on stop (15); speech callback state is
-  unguarded (3); the Documents list counts chunks one query per row (23); the embedder
-  has no batch path (29); the network-path monitor's hop (34); `ReviewModel.swift`'s
-  isolated deinit (35).
-- Tracked already: the MCP toggle's unordered tasks (8) is #183. The other 21 findings
+- Low: MCP connections are not cancelled on stop, though a silent one now meets a read
+  deadline (15, partly fixed); speech callback state is unguarded (3); the Documents
+  list counts chunks one query per row (23); the embedder has no batch path (29: the
+  audit's padding advice was written for Qwen3 and needs re-deriving for EmbeddingGemma
+  2); the network-path monitor's hop (34); `ReviewModel.swift`'s isolated deinit (35).
+- Tracked already: the MCP toggle's unordered tasks (8) is #183. The other 20 findings
   were fixed (#48, #50, #51, #52, #66, #440).
 
 ## Facts the retired plans leave behind
@@ -212,7 +242,13 @@ the revised fix for each is at
 Measured or read from Apple's own pages, and recorded nowhere else in the repo.
 
 - **Ratings gate search.** A listing with no ratings is invisible for every generic
-  term, whatever its keywords.
+  term, whatever its keywords. The plan's rule: if ratings stay low, the knob is the
+  review prompt's thresholds (`ReviewPromptPolicy.swift`), not more marketing. They were
+  lowered once (10-22: one like, ten turns, one day). The store showed 3 ratings on
+  12-03.
+- **External traffic converts.** On Lexy the page-view to install rate never dropped
+  below 56%, and one institutional purchase was worth about a hundred times a year of
+  consumer search work. The problem to solve is qualified reach.
 - **The Mac store's front door is editorial or external.** Apple Ads do not run on the
   Mac App Store, in-app events do not show there, and custom product pages and product
   page tests are iPhone and iPad only.
@@ -226,13 +262,16 @@ Measured or read from Apple's own pages, and recorded nowhere else in the repo.
   metadata behind it (blog-reported, June 2025). Word order in the app name is folklore.
 - **Custom Apps** cover iOS, iPadOS and macOS; a record is public or private, chosen
   before its first approval and locked after, so a private Teams build is a second
-  record with its own bundle ID. Revisit at the third pilot, or when an Apps and Books
-  purchase shows in the source breakdown.
+  record with its own bundle ID, bought through Apps and Books with Apple's commission.
+  Revisit at the third pilot, or when an Apps and Books purchase shows in the source
+  breakdown.
 - **Not worth buying:** Product Hunt promotion, newsletter sponsorships, Mac
-  download-site placements. The free listings do the same job.
+  download-site placements. The free listings (AlternativeTo, MacUpdate, the
+  awesome-lists) do the same job.
 - **Bonsai-27B is parked** (07-17): 7 of 7 on prompt leaks, but twelve fixtures ran
-  over 120 s. The re-run with thinking suppressed, and the 1-bit variant, were never
-  done. #628 is a different model (Bonsai 2, for Lil).
+  over 120 s. Its two follow-ups have no recorded run: a re-run with thinking
+  suppressed (the eval has that switch now) and the 1-bit variant. #628 is a different
+  model (Bonsai 2, for Lil).
 
 ---
 
@@ -240,8 +279,13 @@ Measured or read from Apple's own pages, and recorded nowhere else in the repo.
 
 So nobody reopens one by accident. Each needs new evidence, not a new mood.
 
-- **Monetization tiers** (Free, Pro, Teams): #369 closed as not planned, and so did the
-  Teams policy key (#350).
+- **Monetization tiers** (Free, Pro, Teams): #369 closed as not planned. The rule it
+  carried outlives it: Pro never gates intelligence, memory or privacy.
+- **Not ported to the phone, by design:** the in-app MCP server, the Brain at Home
+  server, the screensaver, the menu bar, the notch HUD, scripts, launch at login, and
+  call recording's far-end capture. These are the Mac-shaped half, not parity gaps.
+- **visionOS findings banked in July**, so nobody re-runs them: MLX Kokoro by ear
+  (#58) and the camera-less framing (#60).
 - **MoE Big on M1** (Kev, 2026-10-25): both sparse models lost to gemma-4-12B in the app
   (`docs/evals/2026-10-24-moe-big/`). Reopen on M4+ or M5, or for a dense mid-size model
   that sees.
@@ -262,12 +306,13 @@ So nobody reopens one by accident. Each needs new evidence, not a new mood.
 ## Where the long roadmap went
 
 The 513-line roadmap this replaces is at `git show 77c6738a:macos/ROADMAP.md`. Of the
-125 issues and PRs it cited, 118 were closed or merged by 2026-12-03. Retired with it,
+126 issues and PRs it cited, 119 were closed or merged by 2026-12-03. Retired with it,
 and readable the same way: the September growth plan (GROWTH_GOLDEN_GATE, last at
 903bc6a3), the September release gate (GOLDEN_GATE_RELEASE, 6bc9536a) and five unlinked
 July and August spikes under `scratch/`. Their unbuilt ideas and unrecorded facts were
 harvested into the lists above first, and the release gate's hands-on checks moved to
-`tools/asc/README.md`.
+`tools/asc/README.md`. An independent review then compared the old files with this one
+and found what the first pass had dropped (#768 among them); those are folded in above.
 
 `docs/GEMMA_1_1_PLAN.md` stays, marked as a retired plan: 35 files cite it, and its §5
 is the only record of the 1.1 bake-off's reads.
@@ -280,9 +325,13 @@ is the only record of the 1.1 bake-off's reads.
      don't want to lose any valuable ideas and check for gaps that we haven't implemented"). The roadmap
      still said 1.2.1 was current, four releases on. Now: where M1K3 stands, the open board by theme, and
      every unbuilt idea from the old file and the retired plans that has no open issue. Verified this
-     day: the store lookup, the release tags, 87 open issues, the state of all 125 cited issues and PRs,
+     day: the store lookup, the release tags, 87 open issues, the state of all 126 cited issues and PRs,
      and a symbol search for each idea listed as unbuilt. The harvest of the retired plans and the
      concurrency audit's status came from one read-only agent pass; I spot-checked six of its claims in
-     the tree and all held. Not verified: the lines marked "carried".
-     Confidence 0.8: a symbol search can miss a feature built under another name, the harvest is one
-     pass, and the carried lines are five weeks or more old. -->
+     the tree and all held. A second read-only agent then reviewed the commit against the old files; its
+     losses (#768, the #350 state, the ratings rule, the by-design list, a dozen small carried lines)
+     and its corrections (16 vision fixtures, the audit's counts, the Christmas line) are folded in.
+     Not verified: the lines marked "carried", and 1.6.1's review state, which is from the 12-02
+     session chronicle (App Store Connect was not re-read this day).
+     Confidence 0.8: a symbol search can miss a feature built under another name, and the carried
+     lines are five weeks or more old. -->
