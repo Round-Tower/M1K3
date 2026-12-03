@@ -219,8 +219,9 @@ is under Closed calls.
 
 **Concurrency audit, July: 15 of 36 findings still open with no issue** (12 present,
 3 partly fixed; highest first). The revised fix for each, and the 22 refuted claims a
-future audit should not raise again without new evidence, are in `FINDINGS.md` and
-`README.md` at `git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/`:
+future audit should not raise again without new evidence, are in the audit's findings
+file and its README, both under
+`git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`'s folder:
 
 - High: a whole call is buffered in RAM (`StereoCallRecorder.swift`, findings 11 and 26).
 - High, partly fixed: a send can re-enter. Dictation, the mic and the chips are gated;
