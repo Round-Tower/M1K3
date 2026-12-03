@@ -33,7 +33,7 @@ Anything a cold session needs on turn one belongs below, not there.
 - **Where M1K3 stands is `macos/ROADMAP.md`** (re-swept 2026-12-03: 1.6 live on both stores, 1.6.1 in review;
   the open board by theme, and the unbuilt ideas with no issue). The code freeze after 1.3.0 (Kev, 2026-10-28:
   "ratings are the lever") ran 10-28 → 11-09; ratings stay the measure. Realtime vision on the phone (#768) still
-  ships nothing before its go/no-go measurements (the threshold is in #768). Public launch posts are Kev's to make.
+  ships nothing before its go/no-go measurements (the threshold is in #768). Kev posts the launch posts.
   Ideas still go on #752; Kev decides when one earns an issue. A real store review still jumps the queue (#772
   precedent).
 - **Act fast with the house tooling (Kev, 2026-10-13, measured).** Inner loop: `macos/tools/dev/tdd.sh

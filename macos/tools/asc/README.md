@@ -52,7 +52,8 @@ The stamp proves only that build N runs and serves MCP. Feature checks (a fix's 
 voice on a headset) are still yours to run, and the PR that made the change names them.
 
 **The hands-on list** (moved here 2026-12-03 from the retired September release gate, which no script
-replaced). For a release that changes first run, voice, memory or the brains, on the TestFlight build itself:
+replaced). The gate ran all of it on every candidate, for 1.0 and 1.1.0; how much a later release owes is
+Kev's call, and nothing here narrows it. On the TestFlight build itself:
 
 - **Mac:** first run on Mini, an ordinary question and a grounded document question. One listen and speak
   round trip, then revoke and restore the microphone permission and read the recovery copy. Index and delete a
@@ -68,9 +69,10 @@ replaced). For a release that changes first run, voice, memory or the brains, on
   (the env recipe with `M1K3_SELFTEST_CHATEVAL_LIVE_PATH` is in `docs/BENCHMARKS.md`). Keep the log and its JSON
   with the release issue. A failure blocks unless it is triaged with a scoped waiver.
 - **Evidence:** the commit, tester, device and OS build and start time per candidate, in the release issue; the
-  brain in use and a video or screenshot for every failure or waiver. A drill touches only data it created.
-- **If a defect escapes:** expire the build and ship a new candidate (`docs/XCODE_CLOUD_RELEASE.md`, Rollback).
-  Never replace a distributed build in place.
+  brain in use and a video or screenshot for every failure or waiver.
+- **Promotion and rollback:** start with TestFlight Internal. If a defect escapes, expire the build, disable
+  external promotion and ship a new candidate (`docs/XCODE_CLOUD_RELEASE.md`, Rollback). Never replace a
+  distributed build in place.
 - `ci_scripts/ci_post_xcodebuild.sh` lets `M1K3_RELEASE_MLX_SMOKE=0` skip the archive's MLX smoke with a
   warning. The retired gate did not permit that for its release (1.0); whether it ever is, is Kev's call.
 
@@ -133,9 +135,10 @@ Review: Kev + claude-opus-5.5, 2026-11-05 — `release.py` row after its review 
 called out as a deliberate widening, and `next`'s version-string check. Confidence 0.8.
 Review: Kev + claude-fable-5.2, 2026-12-03 — "The hands-on list" under the runbook: the Mac, DMG, device, Mini
 live-path and evidence checks from the retired Golden Gate release gate, which the runbook's "still yours to run"
-line did not spell out. Moved and condensed, not invented; the one addition is the drill rule (2026-11-02), and the
-gate's exact commands were replaced by pointers to the docs that hold them. Confidence 0.8: the list is as it stood
-on 2026-10-13 and was not walked on a build this day.
+line did not spell out. Moved and condensed, nothing added; the gate's exact commands were replaced by pointers to
+the docs that hold them. The first draft narrowed the list to some releases and added a drill rule from outside the
+gate; a review pass on #940 caught both and they are out. Confidence 0.8: the list is as it stood on 2026-10-13 and
+was not walked on a build this day.
 Review: Kev + claude-fable-5.2, 2026-11-11 — `feedback.py` (#748): the row above. Its first run found a crash on build
 544 that became a fix the same night. Confidence 0.75: live on builds with crash feedback; no build has had screenshot
 feedback yet, so that half has only run on fixtures.

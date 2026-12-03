@@ -137,7 +137,11 @@ is under Closed calls.
   an edited fact also deletes the wording it replaced, and a later fact of another kind
   at the twin bar still supersedes a live style row.
 - *Carried:* Mini's instruction-following scored 9 of 18 on the 10-06 board, and wants
-  an eval gate before any prompt change.
+  an eval gate before any prompt change. The Mini palette call is still open: a smaller
+  palette, shorter descriptions, or tool calling disallowed on plain turns.
+- *Carried:* "machine", not "Mac", in M1K3's own voice was ratified 2026-08-03 and the
+  seam exists (`HostPlatform.swift`). Whether the pass ran (re-pin, A/B both brains,
+  sweep the first-person strings) is not recorded.
 - *Carried:* two launch checks never run: the context senses on a real first use (the
   permission prompts, a live calendar answer, coarse and precise location), and the
   first human voice-turn reading from a real multi-turn chat.
@@ -212,16 +216,21 @@ is under Closed calls.
   unshipped; `AppEnvironment+PrivateCloud.swift`). The issue's last word: the fleet
   lock holds in practice, because a managed preference outranks the user's. What is
   left is strictness before a Teams pitch: read the forced value and test both cases.
-- *Carried:* Mac press tips and a lobste.rs post; the en-US keyword field's headroom
-  (#571 may hold it).
+- *Carried:* Mac press tips and a lobste.rs post; Reddit ads, but only after the organic
+  posts land; screenshot captions that echo the keyword set (weak, but free). #571 holds
+  custom product pages and the keyword field; the old plan's detail was 3 to 5 pages per
+  intent (offline chat, PDF, transcribe, voice), and en-US headroom reclaimed from the
+  ko and zh-Hans near-duplicates first.
+- *Carried* from the old "Needs Kev" list: LinkedIn and the first Teams customer (Kev's
+  90-day founder move, one post a week).
 - Store metadata for zh-Hant and vi, the rest of the US storefront's locale stack.
 - visionOS listing copy, once visionOS has an archive action.
 
 **Concurrency audit, July: 15 of 36 findings still open with no issue** (12 present,
 3 partly fixed; highest first). The revised fix for each, and the 22 refuted claims a
-future audit should not raise again without new evidence, are in the audit's findings
-file and its README, both under
-`git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`'s folder:
+future audit should not raise again without new evidence, are at
+`git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`, with the
+audit's `README.md` beside it:
 
 - High: a whole call is buffered in RAM (`StereoCallRecorder.swift`, findings 11 and 26).
 - High, partly fixed: a send can re-enter. Dictation, the mic and the chips are gated;
