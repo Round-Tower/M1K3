@@ -1324,6 +1324,8 @@ class ChatScreenViewModel(
         private val FORMAT_TOKEN_REGEX =
             Regex(
                 "</?\\s*(?:start|end)[_\\s]*(?:of)[_\\s]*(?:turn)\\s*>|" +
+                    // Gemma 4's own turn markers (not Gemma 3's), with an opening one's role.
+                    "<\\|turn>(?:model|user|system)?\\n?|<turn\\|>|" +
                     "</?\\s*tool_?call\\s*>|" +
                     "<\\|im_(?:start|end)\\|?>|<\\|endoftext\\|?>|" +
                     "<eos>|<bos>|" +

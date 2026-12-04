@@ -97,4 +97,19 @@ class GemmaPromptSplitTest {
         assertEquals("First", split.message)
         assertEquals(listOf(GemmaPromptSplit.Turn(fromUser = false, content = "Answer")), split.history)
     }
+
+    @Test
+    fun `Gemma 4's own markers split the same way`() {
+        val rendered =
+            "<bos><|turn>system\nYou are M1K3.<turn|>\n" +
+                "<|turn>user\nHello<turn|>\n<|turn>model\nHi.<turn|>\n" +
+                "<|turn>user\nWhat is rain?<turn|>\n<|turn>model\n"
+        val split = GemmaPromptSplit.split(rendered)
+        assertEquals("You are M1K3.", split.systemInstruction)
+        assertEquals("What is rain?", split.message)
+        assertEquals(
+            listOf(GemmaPromptSplit.Turn(fromUser = true, content = "Hello"), GemmaPromptSplit.Turn(fromUser = false, content = "Hi.")),
+            split.history,
+        )
+    }
 }

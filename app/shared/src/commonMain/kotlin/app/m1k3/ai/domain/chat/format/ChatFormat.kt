@@ -261,22 +261,26 @@ sealed class ChatFormat {
     /**
      * Gemma4 format - Google's Gemma 4 family
      *
-     * Used by: Gemma 4 E2B, Gemma 4 E4B, Gemma 4 26B, Gemma 4 31B
+     * Used by: Gemma 4 E2B (Big M1K3).
      *
-     * Extends Gemma 3 format with:
-     * - System role support (<start_of_turn>system)
-     * - Extended thinking (<start_of_thinking> / <end_of_thinking>)
-     * - Function calling (<tool_call> / <tool_response>)
-     *
-     * Format:
+     * NOT Gemma 3's markers. Gemma 4's tokenizer has `<|turn>` and `<turn|>`
+     * and no `<start_of_turn>` at all; it also has a real system role. Until
+     * 2026-12-04 this format wrote Gemma 3's markers, which Gemma 4 read as
+     * plain text: Big ignored its persona ("I am Gemma 4, a Large Language
+     * Model"), ran on to the token cap, and leaked `<end_of_turn>` into
+     * answers (Pixel 9a eval, 16 of 23). The shape below is the chat template
+     * stored in gemma-4-E2B-it-Q4_K_M.gguf, read off the phone that day:
      * ```
-     * <bos><start_of_turn>system
-     * You are helpful.<end_of_turn>
-     * <start_of_turn>user
-     * Hello<end_of_turn>
-     * <start_of_turn>model
-     * Hi there!<end_of_turn>
+     * <bos><|turn>system
+     * You are helpful.<turn|>
+     * <|turn>user
+     * Hello<turn|>
+     * <|turn>model
+     * Hi there!<turn|>
      * ```
+     * System and user text is trimmed, as the template trims it. Tools on this
+     * path are described in prose inside a system turn; the model's own tool
+     * DSL (`<|tool>`, `<|tool_call>`) is the native chat path's job.
      */
     data object Gemma4 : ChatFormat() {
         override val name = "Gemma4"
@@ -284,25 +288,31 @@ sealed class ChatFormat {
         override val supportsSystemRole = true
 
         override fun formatMessage(role: MessageRole, content: String): String = when (role) {
-            MessageRole.SYSTEM -> "<start_of_turn>system\n$content<end_of_turn>\n"
-            MessageRole.USER -> "<start_of_turn>user\n$content<end_of_turn>\n"
-            MessageRole.ASSISTANT -> "<start_of_turn>model\n$content<end_of_turn>\n"
-            MessageRole.TOOL -> "<start_of_turn>user\n<tool_response>$content</tool_response><end_of_turn>\n"
+            MessageRole.SYSTEM -> "$OPEN" + "system\n${content.trim()}$CLOSE\n"
+            MessageRole.USER -> "$OPEN" + "user\n${content.trim()}$CLOSE\n"
+            MessageRole.ASSISTANT -> "$OPEN" + "model\n$content$CLOSE\n"
+            MessageRole.TOOL -> "$OPEN" + "user\n<tool_response>$content</tool_response>$CLOSE\n"
         }
 
         override fun formatToolSchema(tools: List<Tool>): String = buildString {
-            appendLine("<start_of_turn>system")
+            appendLine("$OPEN" + "system")
             appendLine("You have access to the following tools:")
             appendLine()
             tools.forEach { append(it.toSchemaString()) }
             appendLine()
             appendLine("To use a tool, respond with: <tool_call>{\"tool\": \"tool_id\", \"args\": {...}}</tool_call>")
-            appendLine("<end_of_turn>")
+            appendLine(CLOSE)
         }
 
-        override fun getStopTokens(): List<String> = listOf("<end_of_turn>", "<eos>")
+        override fun getStopTokens(): List<String> = listOf(CLOSE, "<eos>")
 
         override fun getPromptPrefix(): String = "<bos>"
+
+        /** Opens a turn; the role and a newline follow. */
+        const val OPEN = "<|turn>"
+
+        /** Closes a turn. */
+        const val CLOSE = "<turn|>"
     }
 
     // ===== Simple Format =====

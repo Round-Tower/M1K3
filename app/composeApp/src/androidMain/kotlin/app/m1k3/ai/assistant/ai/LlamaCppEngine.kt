@@ -65,6 +65,17 @@ class LlamaCppEngine(
     private var isInitialized = false
     private val initMutex = Mutex()
 
+    /**
+     * One generation on the native context at a time. The chat's own
+     * "is generating" check was the only thing keeping two apart, and since
+     * 2026-12-04 the native side keeps a record of what is in its cache
+     * between calls, which two callers at once would corrupt.
+     */
+    private val generationMutex = Mutex()
+
+    private suspend fun <T> oneAtATime(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { generationMutex.withLock { block() } }
+
     /** Opaque handle to the native llama_context (0 = not initialized). */
     @Volatile
     private var contextHandle: Long = 0L
@@ -203,9 +214,9 @@ class LlamaCppEngine(
         prompt: String,
         config: GenerationConfig,
     ): Result<GenerationResult> =
-        withContext(Dispatchers.IO) {
+        oneAtATime {
             if (!isInitialized) {
-                return@withContext Result.failure(
+                return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized. Call initialize() first."),
                 )
             }
@@ -235,7 +246,7 @@ class LlamaCppEngine(
 
                 if (response.isEmpty()) {
                     logger.w { "Backend returned empty response" }
-                    return@withContext Result.failure(
+                    return@oneAtATime Result.failure(
                         RuntimeException("Model returned empty response. The native context may have been lost."),
                     )
                 }
@@ -280,9 +291,9 @@ class LlamaCppEngine(
         config: GenerationConfig,
         onToken: (String) -> Unit,
     ): Result<Unit> =
-        withContext(Dispatchers.IO) {
+        oneAtATime {
             if (!isInitialized) {
-                return@withContext Result.failure(
+                return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized. Call initialize() first."),
                 )
             }
@@ -319,7 +330,7 @@ class LlamaCppEngine(
 
                 if (response.isEmpty()) {
                     logger.w { "Backend returned empty response during streaming" }
-                    return@withContext Result.failure(
+                    return@oneAtATime Result.failure(
                         RuntimeException("Model returned empty response. The native context may have been lost."),
                     )
                 }
@@ -353,9 +364,9 @@ class LlamaCppEngine(
         onToken: (String) -> Unit,
         enableThinking: Boolean,
     ): Result<NativeChatOutput> =
-        withContext(Dispatchers.IO) {
+        oneAtATime {
             if (!isInitialized) {
-                return@withContext Result.failure(
+                return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized"),
                 )
             }
@@ -386,7 +397,7 @@ class LlamaCppEngine(
 
                 val parsed = nativeChatJson.parseToJsonElement(resultJson).jsonObject
                 parsed["error"]?.let { err ->
-                    return@withContext Result.failure(
+                    return@oneAtATime Result.failure(
                         RuntimeException("Native chat path error: $err"),
                     )
                 }
@@ -574,6 +585,7 @@ class LlamaCppEngine(
     private fun isAlreadyFormatted(prompt: String): Boolean =
         prompt.contains("<start_of_turn>") ||
             prompt.contains("<end_of_turn>") ||
+            prompt.contains("<|turn>") ||
             prompt.contains("<|im_start|>") ||
             prompt.contains("[INST]") ||
             prompt.contains("<|start_header_id|>") ||
@@ -611,7 +623,7 @@ class LlamaCppEngine(
         fun assistantPrefix(format: app.m1k3.ai.domain.chat.format.ChatFormat): String =
             when (format) {
                 is app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3 -> "<start_of_turn>model\n"
-                is app.m1k3.ai.domain.chat.format.ChatFormat.Gemma4 -> "<start_of_turn>model\n"
+                is app.m1k3.ai.domain.chat.format.ChatFormat.Gemma4 -> "<|turn>model\n"
                 is app.m1k3.ai.domain.chat.format.ChatFormat.FalconH1 -> "<|start_header_id|>assistant<|end_header_id|>\n"
                 is app.m1k3.ai.domain.chat.format.ChatFormat.ChatML -> "<|im_start|>assistant\n"
                 is app.m1k3.ai.domain.chat.format.ChatFormat.Llama -> ""
