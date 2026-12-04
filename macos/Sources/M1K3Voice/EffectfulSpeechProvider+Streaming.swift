@@ -24,6 +24,11 @@
 //  (an NSException, "player did not see an IO cycle", seen when the phone left for the background) ends the utterance
 //  and rebuilds the engine for the next, where it aborted the app. Confidence 0.75 (the catch is pinned; the refusal
 //  itself is device-only, drilled on the iPhone).
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 27) — the word clock's 30 Hz tick no longer
+//  reads the player (`isPlaying`, `lastRenderTime`, `playerTime` each take the engine lock the render thread holds).
+//  It asks `SpokenWordClock`, anchored when playback starts and again at each chunk join, where `schedule` already
+//  reads the player once. The arithmetic and the headless session are test-pinned; that the highlight still lands on
+//  the spoken word is a device listen, NOT yet done. Confidence 0.65.
 //
 
 import AVFoundation
@@ -162,6 +167,7 @@ extension EffectfulSpeechProvider {
                     startRefused = true
                     break
                 }
+                session.playbackStarted()
                 heard = true
             }
         } catch {
@@ -226,6 +232,8 @@ final class StreamingPlaybackSession {
     private(set) var teardownCount = 0
     private var completion: CheckedContinuation<Void, Never>?
     private var clockTask: Task<Void, Never>?
+    /// Where playback is, extrapolated from the last real reading: the 30 Hz tick asks this, never the engine.
+    private var wordClock: SpokenWordClock
     private var lastWordIndex: Int?
     private(set) var isCancelled = false
 
@@ -237,6 +245,7 @@ final class StreamingPlaybackSession {
     ) {
         self.player = player
         self.sampleRate = sampleRate
+        wordClock = SpokenWordClock(sampleRate: sampleRate)
         self.onTimeline = onTimeline
         self.onWord = onWord
     }
@@ -254,13 +263,8 @@ final class StreamingPlaybackSession {
         }
 
         if let timeline {
-            // Anchor at schedule time: back-to-back chunks queue at the scheduled
-            // boundary; after a dry gap the player's clock has run on, so the
-            // accumulator re-anchors at NOW (probe-verified player behavior).
-            var anchored = accumulator ?? UtteranceTimelineAccumulator(text: timeline.text, sampleRate: sampleRate)
-            anchored.append(chunk: timeline, sampleCount: samples.count, playerSampleNow: playerSampleNow())
-            accumulator = anchored
-            onTimeline(anchored.global)
+            // The one engine read per chunk: it anchors the timeline and, from the second chunk on, the clock.
+            anchor(timeline, sampleCount: samples.count, playerSample: playerSampleNow(), now: .now)
         }
 
         accountScheduled(sampleCount: samples.count)
@@ -268,6 +272,30 @@ final class StreamingPlaybackSession {
             Task { @MainActor in self?.bufferCompleted() }
         }
         startClockIfNeeded()
+    }
+
+    /// Fold a chunk's timeline in at the moment it is scheduled. Split out of `schedule` so the word-clock tests
+    /// can drive the session headless (an unattached player node cannot schedule).
+    func anchor(_ timeline: SpokenWordTimeline, sampleCount: Int, playerSample: Int64?, now: ContinuousClock.Instant) {
+        // Anchor at schedule time: back-to-back chunks queue at the scheduled
+        // boundary; after a dry gap the player's clock has run on, so the
+        // accumulator re-anchors at NOW (probe-verified player behavior).
+        var anchored = accumulator ?? UtteranceTimelineAccumulator(text: timeline.text, sampleRate: sampleRate)
+        let isFirstChunk = anchored.scheduledSamples == 0
+        anchored.append(chunk: timeline, sampleCount: sampleCount, playerSampleNow: playerSample)
+        accumulator = anchored
+        // The same reading re-anchors the word clock, so its drift never outlives a chunk. Not the first
+        // chunk's: the accumulator ignores that one too (a stale clock from the last utterance).
+        if !isFirstChunk, let playerSample {
+            wordClock.reanchor(sample: playerSample, at: now)
+        }
+        onTimeline(anchored.global)
+    }
+
+    /// The player has started (or was already playing): sample zero of this utterance is `now`. Called after
+    /// every successful `play()`; only the first counts.
+    func playbackStarted(at now: ContinuousClock.Instant = .now) {
+        wordClock.playbackStarted(at: now)
     }
 
     func markStreamEnded() {
@@ -371,10 +399,12 @@ final class StreamingPlaybackSession {
         }
     }
 
-    private func tick() {
-        guard let accumulator, let sample = playerSampleNow() else { return }
-        // playerTime can read slightly negative right after play() — clamp.
-        let seconds = Double(max(sample, 0)) / sampleRate
+    /// One step of the word highlight. It reads no engine state: `player.isPlaying`, `lastRenderTime` and
+    /// `playerTime(forNodeTime:)` take a lock the render thread holds, and asking 30 times a second from the
+    /// main actor was the priority inversion `SpeakingState` exists to avoid (concurrency audit, finding 27).
+    func tick(now: ContinuousClock.Instant = .now) {
+        guard !isCancelled, let accumulator, let sample = wordClock.sample(at: now) else { return }
+        let seconds = Double(sample) / sampleRate
         guard let index = accumulator.global.wordIndex(at: seconds), index != lastWordIndex else { return }
         lastWordIndex = index
         onWord(accumulator.global.words[index].textRange)
