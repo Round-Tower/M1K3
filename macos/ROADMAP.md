@@ -43,6 +43,10 @@ one replaces and were not re-checked.
   Kev adds it for review. Ramadan (from Feb 8) is the next one.
 - **Activation is the measured problem** (#919): 14% of installs return on day 1, about
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
+- **The next release is 2.0** (Kev, 2026-12-04). What it has to be tried for by hand, on
+  the Mac and on the phone, collects in `docs/QA_2_0.md`: a change that needs a device
+  writes its check there and merges, and Kev runs the list before the tag. The version
+  number itself moves in the release commit, as it did for 1.6.1.
 - **Image retrieval has the next build slot** (Kev, 2026-12-04): find a photo by what is
   in it, not by its caption's words. Images already embed into the text space (#846:
   the vision encoder, loaded on the first image and dropped under memory pressure), and
@@ -264,7 +268,8 @@ audit's `README.md` beside it:
   15, 18, 22, 23, 28, 31, 34, 35).
 - The two that change what a device does are fixed too (11 and 26: a call is spooled
   to disk as it records; 27: the word highlight runs off its own clock, with one engine
-  read per sentence join and one per utterance).
+  read per sentence join and one per utterance). Neither is tried on a device yet: their
+  checks are in `docs/QA_2_0.md`.
 - Left by that pair, smaller, not fixed: nothing stops spooling before the disk is full
   (the merge checks for room; the spool does not); a second Stop during a long merge
   still reads as "no audio"; when the engine runs but delivers nothing, the highlight
@@ -370,7 +375,10 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
 <!-- Review: Kev + claude-fable-5.2, 2026-12-04 (later the same day) — the audit's two audio findings
      (11 and 26 the call spool, 27 the word clock) are fixed on their own branch, so the list is down to
      one, with four smaller things a pre-push reviewer found beside them. Confidence 0.6 until the pair is
-     tried on a real call and a real spoken answer: the logic is test-pinned, the device is not. -->
+     tried on a real call and a real spoken answer: the logic is test-pinned, the device is not.
+     Review: Kev + claude-fable-5.2, 2026-12-04 (later still) — Kev: "let's start working on version 2.0 with a
+     QA run list of what I need to test on Mac & iOS". Now names 2.0 as the next release and points at
+     docs/QA_2_0.md. Confidence 0.9: his words; no version number has moved. -->
 <!-- Review: Kev + claude-fable-5.2, 2026-12-04 — the concurrency audit's list: 11 of its 15 open findings
      were fixed this day, so the list is now the 4 that remain and four smaller things two pre-push
      reviewers found beside the fixes. Placed above the 12-03 entry, out of date order, so it does not
