@@ -7,7 +7,7 @@
 //  cannot see is reported as n/a — never folded into a pass rate.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.85, Prior: none (new
-//  file; GEMMA_1_1_PLAN Stream A).
+//  file; the 1.1 vision eval fixtures).
 
 import Foundation
 @testable import M1K3Eval

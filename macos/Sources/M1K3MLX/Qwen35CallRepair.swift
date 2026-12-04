@@ -7,7 +7,7 @@
 //  Qwen3.5-4B (thinking off) writes `<function=datetime>`, then a stray `</parameter>`, then its
 //  real `<parameter=query>…</parameter>`. Upstream's `.qwen35` scanner rightly rejects that as
 //  `malformed_syntax` and keeps rejected calls non-executable, so the turn ends with no call and
-//  the answer is fabricated (root-caused at launch, docs/GEMMA_1_1_PLAN.md Stream B; 2–3 of 3
+//  the answer is fabricated (root-caused at launch on 2026-10-07; 2–3 of 3
 //  datetime trials). A closing tag with no open parameter carries no data: dropping it from a
 //  function's header region, then re-parsing through the SAME upstream processor the live path
 //  runs, accepts the call without loosening any argument rule.

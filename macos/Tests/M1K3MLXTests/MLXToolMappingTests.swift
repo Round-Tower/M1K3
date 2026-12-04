@@ -248,7 +248,7 @@ struct MLXGemmaCallTextTests {
     /// Upstream's `.qwen35` exists because Qwen 3.5 is prompted with the XML dialect but can
     /// sporadically emit Hermes JSON inside the same `<tool_call>` frame, which the strict
     /// `.xmlFunction` parser drops silently. (Not the cause of the 2026-10-07 `datetime` miss —
-    /// that was an orphan `</parameter>`, rejected by both; GEMMA_1_1_PLAN Stream B.)
+    /// that was an orphan `</parameter>`, rejected by both; `Qwen35CallRepair` handles it.)
     @Test("qwen3.5 calls parse in BOTH dialects under .qwen35; strict .xmlFunction drops the JSON one")
     func qwen35AcceptsBothDialects() {
         let json = #"<tool_call>{"name": "datetime", "arguments": {}}</tool_call>"#

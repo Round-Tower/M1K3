@@ -3,7 +3,7 @@
 //  M1K3MLXTests
 //
 //  The orphan-`</parameter>` repair for Qwen3.5 tool calls. The shape is the one root-caused at
-//  launch (docs/GEMMA_1_1_PLAN.md Stream B): `<function=datetime>`, a stray close, then the real
+//  launch on 2026-10-07: `<function=datetime>`, a stray close, then the real
 //  parameter. Upstream's processor does the re-parse, so its validation still governs.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-10-07, Confidence 0.8, Prior: none (new file).

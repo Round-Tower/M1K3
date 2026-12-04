@@ -512,8 +512,8 @@ extension MLXBrainProvider: ToolCallingProvider {
         // Hermes JSON in the same <tool_call> frame; upstream's .qwen35 parser accepts
         // both payloads and is what upstream's own inference selects for qwen3_5.
         // (It does NOT fix the `datetime` miss seen 2026-10-07 — that is an orphan
-        // `</parameter>` which .qwen35 also rejects as malformed; GEMMA_1_1_PLAN
-        // Stream B.) Bonsai-27B is
+        // `</parameter>` which .qwen35 also rejects as malformed;
+        // `Qwen35CallRepair` handles it.) Bonsai-27B is
         // qwen3_5 under a brand id — config model_type + the <function=…>
         // <parameter=…> template verified against HF 2026-07-17, the
         // re-verification the old nil pin demanded. Exact size id: the 8B is

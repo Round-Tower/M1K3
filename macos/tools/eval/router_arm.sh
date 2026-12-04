@@ -22,7 +22,7 @@
 # two MLX processes crawl, and :4242 must be free. This script refuses to start otherwise and
 # never quits the app for you.
 #
-# zsh traps respected (GEMMA_1_1_PLAN.md §5): --kinds=<list> as ONE word (never ${x:+--kinds $x}),
+# zsh traps respected (each cost an aborted eval chain on 2026-10-06): --kinds=<list> as ONE word (never ${x:+--kinds $x}),
 # pkill -f, not kill $(pgrep ...) (two pids = one bad argument), and no variable named `path`
 # (it is tied to PATH).
 #

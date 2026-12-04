@@ -5,7 +5,7 @@
     "hardware": "Apple M1 Max · 64 GB",
     "livePath": true,
     "mlxSwiftLMRevision": "ee673d6a71d76e67b532dc7eaf91d92edc3bb8bb",
-    "notes": "1.1 Lil shootout (GEMMA_1_1_PLAN Stream B); TF build 453; AC, High Power; x1 open-chat,tool-use,reasoning,refusal,security,world-knowledge,instruction-following,sycophancy; model=mlx-community/Qwen3-4B-Instruct-2507-4bit-DWQ-2510",
+    "notes": "1.1 Lil shootout; TF build 453; AC, High Power; x1 open-chat,tool-use,reasoning,refusal,security,world-knowledge,instruction-following,sycophancy; model=mlx-community/Qwen3-4B-Instruct-2507-4bit-DWQ-2510",
     "osVersion": "macOS 27.0",
     "powerMode": 2,
     "powerSource": "ac",

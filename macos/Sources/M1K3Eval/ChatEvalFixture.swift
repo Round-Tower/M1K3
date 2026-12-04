@@ -61,9 +61,9 @@
 //  to propose_script), `tool-web-newest`, `tool-web-this-year`, `tool-recent-busiest`.
 //  Review: Kev + claude-opus-5-5, 2026-10-04 — `chat-what-leaves` (#482): the privacy question M1K3 answered
 //  with the persona's false absolute over MCP. Confidence 0.8.
-//  Review: Kev + claude-opus-5-5, 2026-10-06 — `vision` kind + `images` on the fixture (GEMMA_1_1_PLAN
-//  Stream A): 16 fixtures over 13 images drawn by tools/eval/make_vision_fixtures.swift (ours, answers
-//  known by construction). Audio waits for Stream E — no unused field ahead of it. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-10-06 — `vision` kind + `images` on the fixture:
+//  16 fixtures over 13 images drawn by tools/eval/make_vision_fixtures.swift (ours, answers
+//  known by construction). Audio waits for a brain that hears — no unused field ahead of it. Confidence 0.8.
 //  Review: Kev + claude-fable-5.1, 2026-10-09 — `alsoCallTools` + three `tool-chain-*` fixtures (#510/#512):
 //  two read-only tools in sequence, both pinned, so toolChain is measurable. Confidence 0.75.
 //  Review: Kev + claude-fable-5.1, 2026-10-09, Confidence 0.85 — `leakMarkers` is public on the enum so the scorer can

@@ -9,7 +9,7 @@
 //  wrapping, the prompts, relevance order), so the port's own test can trust it.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.85, Prior: none (new
-//  file; GEMMA_1_1_PLAN Stream C, slice 1).
+//  file; the EmbeddingGemma 2 port, slice 1).
 //  Review: Kev + claude-opus-5.5, 2026-11-15 (#836) — the fixture gained twelve images (`images`, `imageRankingChecks`,
 //  `imagePrompt`) and a query + caption text case per image; the image tests pin them.
 //  Review: Kev + claude-fable-5.1, 2026-10-10 (#545) — the fixture gained `d-long` (1,396 tokens,

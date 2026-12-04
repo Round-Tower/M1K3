@@ -107,7 +107,7 @@ struct BrainTierTests {
         // (its MambaCache layers are never trimmable). #509's exact-seed checkpoints and #511's
         // orphan-</parameter> repair closed that: tier tool-use 19/20 at 5.9 s vs the 2507's 20/20 at
         // 5.5 s; x3 all kinds 292/324 incl. vision 42/48, same ~4.8 GB peak
-        // (docs/evals/2026-10-07-lil-*, GEMMA_1_1_PLAN.md).
+        // (docs/evals/2026-10-07-lil-*, read in docs/evals/2026-10-06-release-1-1-record.md).
         #expect(BrainTier.lil.mlxModelID == "mlx-community/Qwen3.5-4B-MLX-4bit")
         #expect(BrainTier.lil.approxDownloadMB == 3060)
         // big is gemma-4-12B since 2026-07-15: both June blockers cleared on the

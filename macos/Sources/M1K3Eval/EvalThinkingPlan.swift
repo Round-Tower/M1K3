@@ -14,7 +14,7 @@
 //  unaffected either way.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.85, Prior: none (new
-//  file; GEMMA_1_1_PLAN critical pass, item 3).
+//  file; the Lil bake-off's critical pass, item 3, in docs/evals/2026-10-06-release-1-1-record.md).
 //  Review: Kev + claude-opus-5.5, 2026-10-11 — the construction-flag gap is closed (#555); `bareThinks` scopes
 //  the bare arms only.
 //  Review: Kev + claude-opus-5-5, 2026-11-20 — `isLil`, so the live arm falls back to the app's shipped reasoning

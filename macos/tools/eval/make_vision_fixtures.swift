@@ -10,7 +10,7 @@
 // they check are the literals below.
 //
 // Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.8, Prior: none (new
-// file; GEMMA_1_1_PLAN Stream A). Layouts are deliberately plain — the eval
+// file; the 1.1 vision eval fixtures). Layouts are deliberately plain — the eval
 // asks "can the brain read this", not "can it read this through noise".
 
 import AppKit

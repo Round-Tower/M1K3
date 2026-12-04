@@ -13,7 +13,7 @@ snapshots.
 
 Refuses unless: no live M1K3 is running, `:4242` is free, power is AC. Needs cached weights
 (never `hf download` for it) and Kev's hands off the keyboard (input wakes the display).
-Ran 2026-10-10 (#533); see `docs/GEMMA_1_1_PLAN.md`, the stall section, for why it was owed.
+Ran 2026-10-10 (#533); the stall section of `docs/evals/2026-10-06-release-1-1-record.md` says why it was owed.
 
 ## energy_counter_probe.sh — what the app's own energy counter can see
 
