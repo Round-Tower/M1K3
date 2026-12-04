@@ -146,9 +146,10 @@ final class ReviewModel {
     /// transition off a file target (open / clear do).
     ///
     /// The `deinit` below is the belt. This comment used to decline one: a nonisolated deinit can't touch the
-    /// MainActor-isolated `scopedURL`. That overlooked `isolated deinit`, which runs on the main
-    /// actor (`NetworkPathWatch` already has one). The model lives for the app's lifetime today, so nothing changes now; a second, shorter-lived
-    /// instance (a per-window panel) would otherwise strand a sandbox grant each time it was dropped.
+    /// MainActor-isolated `scopedURL`. That overlooked `isolated deinit`, which runs on the main actor
+    /// (`NetworkPathWatch` already has one). The model lives for the app's lifetime today, so nothing
+    /// changes now; a second, shorter-lived instance (a per-window panel) would otherwise strand a
+    /// sandbox grant each time it was dropped.
     func releaseScopedAccess() {
         if let scopedURL {
             scopedURL.stopAccessingSecurityScopedResource()

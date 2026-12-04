@@ -27,7 +27,8 @@ struct ShellConcurrencyWiringScanTests {
     private static func member(_ signature: String, in source: String) throws -> Substring {
         let start = try #require(source.range(of: signature), "no `\(signature)` to scan")
         // The member's own indent: the recorder sits one level deeper, inside `#if os(macOS)`.
-        let lineStart = source[..<start.lowerBound].lastIndex(of: "\n").map { source.index(after: $0) } ?? source.startIndex
+        let head = source[..<start.lowerBound]
+        let lineStart = head.lastIndex(of: "\n").map { source.index(after: $0) } ?? source.startIndex
         let indent = source[lineStart ..< start.lowerBound].prefix { $0 == " " }
         let end = try #require(source.range(of: "\n\(indent)}\n", range: start.upperBound ..< source.endIndex))
         return source[start.lowerBound ..< end.upperBound]
@@ -35,7 +36,10 @@ struct ShellConcurrencyWiringScanTests {
 
     @Test("send refuses a turn already streaming before any of its side effects run (finding 5)")
     func sendGuardsReentryFirst() throws {
-        let send = try Self.member("func send(_ text: String, images: [ImageAttachment] = []) async {", in: Self.source("M1K3App/AppEnvironment.swift"))
+        let send = try Self.member(
+            "func send(_ text: String, images: [ImageAttachment] = []) async {",
+            in: Self.source("M1K3App/AppEnvironment.swift")
+        )
         let guardLine = try #require(send.range(of: "guard isReady, !chat.isResponding else { return }"))
         // Every effect the audit named sits after the guard: auto-route can release the brain mid-answer.
         for effect in ["applyAutoRouteIfEnabled()", "applyCoolHead()", "preemptForLocalTurn()", "avatar.setActivity("] {
@@ -51,7 +55,10 @@ struct ShellConcurrencyWiringScanTests {
         // On success, again after the ready ping's await, and on failure.
         #expect(preload.components(separatedBy: "preloadCompletion(of: mlx)").count - 1 == 3)
         // The progress hop is the fourth writer: a superseded frame's fraction must not move the new bar.
-        #expect(try preload.firstMatch(of: Regex(#"guard ObjectIdentifier\(self\.currentMLXProvider\) == provider, self\.selectionIsMLX else"#)) != nil)
+        let hopGuard = try Regex(
+            #"guard ObjectIdentifier\(self\.currentMLXProvider\) == provider, self\.selectionIsMLX else"#
+        )
+        #expect(preload.firstMatch(of: hopGuard) != nil)
         // Order: the superseded return, then the one `.ready` write, then the re-check, then the warm.
         let superseded = try #require(preload.range(of: "case .superseded:"))
         let ready = try #require(preload.range(of: "modelLoad = .ready"))
@@ -63,7 +70,10 @@ struct ShellConcurrencyWiringScanTests {
         #expect(preload.components(separatedBy: "modelLoad = .ready").count - 1 == 1)
         // The frame's question is asked with real inputs: its own provider, and whether the selection is MLX at all.
         let ask = try Self.member("private func preloadCompletion(of mlx: MLXBrainProvider)", in: environment)
-        #expect(try ask.firstMatch(of: Regex(#"providerIsCurrent:\s*mlx === currentMLXProvider,\s*selectionIsMLX:\s*selectionIsMLX"#)) != nil)
+        let inputs = try Regex(
+            #"providerIsCurrent:\s*mlx === currentMLXProvider,\s*selectionIsMLX:\s*selectionIsMLX"#
+        )
+        #expect(ask.firstMatch(of: inputs) != nil)
     }
 
     @Test("neither shell reads a dropped file on the main actor: the ingester reads it (findings 22 and 31)")
@@ -82,11 +92,14 @@ struct ShellConcurrencyWiringScanTests {
             let source = try Self.source(path)
             #expect(source.contains("env.ingest(url: url)"), "\(path) no longer ingests: update this scan")
             // The old shape, in any spelling: a loop over the files whose body opens a task.
-            let perFileTask = try Regex(#"(for url in urls|urls\.forEach)[^\n]*\{\s*Task(\.detached)?\s*(\([^)]*\)\s*)?\{"#)
+            let perFileTask = try Regex(
+                #"(for url in urls|urls\.forEach)[^\n]*\{\s*Task(\.detached)?\s*(\([^)]*\)\s*)?\{"#
+            )
             #expect(source.firstMatch(of: perFileTask) == nil, "\(path) starts one ingest task per file")
             // Every ingest call sits in a loop that awaits it: one file finishes before the next starts.
             let calls = source.components(separatedBy: "env.ingest(url: url)").count - 1
-            let awaitedInLoop = try source.matches(of: Regex(#"for url in urls \{\s*await env\.ingest\(url: url\)"#)).count
+            let serialLoop = try Regex(#"for url in urls \{\s*await env\.ingest\(url: url\)"#)
+            let awaitedInLoop = source.matches(of: serialLoop).count
             #expect(calls == awaitedInLoop, "\(path): \(calls) ingest calls, \(awaitedInLoop) awaited in a loop")
         }
     }
@@ -97,7 +110,8 @@ struct ShellConcurrencyWiringScanTests {
             "private func startNetworkMonitorIfNeeded() {", in: Self.source("M1K3App/AppEnvironment+BrainUpgrade.swift")
         )
         #expect(start.contains("for await path in updates"))
-        #expect(start.contains("monitor.pathUpdateHandler = { continuation.yield($0) }"), "the handler does more than yield")
+        let yieldsOnly = "monitor.pathUpdateHandler = { continuation.yield($0) }"
+        #expect(start.contains(yieldsOnly), "the handler does more than yield")
         let stop = try Self.member(
             "private func stopBrainUpgradePathMonitor() {", in: Self.source("M1K3App/AppEnvironment+BrainUpgrade.swift")
         )
