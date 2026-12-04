@@ -37,6 +37,18 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 18) — a failed `engine.start()` removes
 //  the tap it just installed; left in place, the retry's `installTap` on the same bus trapped. Confidence 0.7: no
 //  test can make the engine refuse to start.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 11 and 26) — the call no longer lives in
+//  two arrays until stop (about 1.4 GB an hour, doubled while the stereo buffer was built). Each recording has a
+//  `CallCaptureBuffer`: the taps append to it, a utility task flushes it to a per-channel spool about once a
+//  second, and stop() merges the spool a piece at a time through the same validate-and-rename gate. The buffer,
+//  spool and merge are test-pinned; this wiring is verify-by-launch and NOT yet tried on a real call.
+//  Confidence 0.6. Pre-push review fold, same day: a stop that captured audio but could not save it reports
+//  why (`lastStopFailure`), so the shell stops blaming the microphone, and `recoverKeptRecordings()` finishes
+//  calls a failed merge or a crash left as channel files.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (bot review of the PR) — `lastStopFailure` now says whether the audio is
+//  kept on disk or lost (a call that was only ever in memory and could not be written leaves nothing to finish),
+//  `lastStopDroppedTail` reports a recording saved without its last samples, and each stop reports only itself.
+//  Confidence 0.6, unchanged: still not tried on a real call.
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
 // three SDKs): the attribute was blanket-suppressing Sendable diagnostics in the
@@ -58,7 +70,8 @@ import os
 #if os(macOS)
 
     /// Records a stereo call (mic + system audio). `@unchecked Sendable`: mutable
-    /// capture state is guarded by `lock`; the tap/engine callbacks append under it.
+    /// capture state is guarded by `lock`. The tap/engine callbacks append to the recording's
+    /// `CallCaptureBuffer`, which a flush task moves to disk about once a second.
     public final class StereoCallRecorder: NSObject, @unchecked Sendable {
         /// Common capture format both sources are normalised to before interleaving.
         private static let sampleRate: Double = 48000
@@ -70,13 +83,41 @@ import os
         private let engine = AVAudioEngine()
         private var tap: SystemAudioTap?
         private var farConverter: AVAudioConverter?
-        private var nearSamples: [Float] = []
-        private var farSamples: [Float] = []
+        /// How often staged audio moves to the spool: what a crash can cost, and how big the staged arrays get.
+        private static let flushInterval: Duration = .seconds(1)
+        /// This recording's audio: staged in memory for about a second, then on disk. One per recording.
+        private var capture: CallCaptureBuffer?
+        private var flushTask: Task<Void, Never>?
+        private var stopFailure: CallSaveFailure?
+        private var stopDroppedTail = false
         private var recording = false
         private var micConverter: AVAudioConverter?
 
         public var isRecording: Bool {
             lock.withLock { recording }
+        }
+
+        /// Why the last `stop()` returned no file although audio was captured (a full disk, most likely), or
+        /// `nil` when it saved a recording or captured nothing. The shell reads it to say what happened: the
+        /// mic was fine, the save was not. `.keptForRecovery` means `recoverKeptRecordings()` can still
+        /// finish the call; `.lost` means nothing is left.
+        public var lastStopFailure: CallSaveFailure? {
+            lock.withLock { stopFailure }
+        }
+
+        /// Whether the last `stop()` saved a recording that is missing audio: samples still in memory when
+        /// the final write failed. The file ends early, or lacks part of one side.
+        public var lastStopDroppedTail: Bool {
+            lock.withLock { stopDroppedTail }
+        }
+
+        /// Finish recordings an earlier stop could not save (no room to merge) and ones a crash or a
+        /// force-quit left mid-call. File work: call it off the main actor. NEVER call it while this
+        /// recorder is recording: it cannot tell a live call whose writes have been failing for ten minutes
+        /// from an abandoned one. Files written within the last ten minutes are left alone.
+        /// - Returns: the recovered recordings, in the temporary directory like a fresh one.
+        public nonisolated func recoverKeptRecordings() -> [URL] {
+            CallAudioSpool.recoverKept()
         }
 
         /// Start both captures. The mic is required; system audio is best-effort —
@@ -87,11 +128,28 @@ import os
             Self.log.notice("start requested")
             _ = await stop() // reset any prior session
 
-            try await startMic()
-            lock.withLock { recording = true }
+            let capture = CallCaptureBuffer(sampleRate: Self.sampleRate)
+            try await startMic(into: capture)
+            // The flush is its own task, never an audio callback: no file I/O on a capture thread.
+            let flush = Task.detached(priority: .utility) {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.flushInterval)
+                    guard !Task.isCancelled, capture.flush() else { return }
+                }
+            }
+            let stale = lock.withLock { () -> Task<Void, Never>? in
+                defer {
+                    self.capture = capture
+                    flushTask = flush
+                    stopFailure = nil
+                    recording = true
+                }
+                return flushTask
+            }
+            stale?.cancel() // a second start() that slipped past the shell's guard must not leak a flush loop
 
             do {
-                try await startSystemAudio()
+                try await startSystemAudio(into: capture)
                 // A stop() that raced this start leaves no far channel to report.
                 guard lock.withLock({ recording }) else { throw SystemAudioTap.TapError.stopped }
                 Self.log.notice("capturing stereo (mic + system audio)")
@@ -126,39 +184,48 @@ import os
             engine.stop()
             engine.inputNode.removeTap(onBus: 0)
 
-            let (near, far) = lock.withLock {
-                let result = (nearSamples, farSamples)
-                nearSamples = []
-                farSamples = []
-                micConverter = nil
-                return result
+            let (capture, flush) = lock.withLock { () -> (CallCaptureBuffer?, Task<Void, Never>?) in
+                defer {
+                    self.capture = nil
+                    flushTask = nil
+                    micConverter = nil
+                }
+                // This stop's own outcome only: an earlier call's failure must not answer for this one.
+                stopFailure = nil
+                stopDroppedTail = false
+                return (self.capture, flushTask)
             }
+            flush?.cancel()
             // Every tap clear goes through disposeTap (take + stop under one rule): a tap
             // a racing start() published after the first dispose is stopped here, or —
             // if published later still — by that start's own catch (it sees recording=false).
             disposeTap()
-            Self.log.notice("stopped: near=\(near.count, privacy: .public) far=\(far.count, privacy: .public) samples")
-            guard !near.isEmpty || !far.isEmpty else {
-                Self.log.error("nothing captured — no file written (mic delivered 0 samples)")
-                return nil
-            }
             do {
-                let url = try CallAudioWriter.write(near: near, far: far, sampleRate: Self.sampleRate)
+                // The last second still in memory joins the spool, then the two channels merge into the
+                // validated stereo file a piece at a time.
+                guard let url = try capture?.finish() else {
+                    Self.log.error("nothing captured — no file written (mic delivered 0 samples)")
+                    return nil
+                }
+                if let dropped = capture?.droppedTailSamples, dropped > 0 {
+                    lock.withLock { stopDroppedTail = true }
+                }
                 let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
                 Self.log.notice("wrote \(bytes ?? -1, privacy: .public) bytes → \(url.lastPathComponent, privacy: .public)")
                 return url
             } catch {
                 // Keep the specific cause (.formatUnavailable vs .writeFailed) — a disk
                 // fault must not be mis-reported to the user as a mic-permission problem.
-                let total = near.count + far.count
-                Self.log.error("write failed despite \(total, privacy: .public) captured samples: \(error, privacy: .public)")
+                Self.log.error("write failed at stop: \(error, privacy: .public)")
+                let failure = capture?.failure ?? .lost
+                lock.withLock { stopFailure = failure }
                 return nil
             }
         }
 
         // MARK: - Mic (near-end, left)
 
-        private func startMic() async throws {
+        private func startMic(into capture: CallCaptureBuffer) async throws {
             // Mic permission must be SETTLED before we touch the inputNode. On the first
             // launch under a new signing identity the TCC grant isn't established yet, and
             // `outputFormat(forBus:)` in that state returns a degenerate 0-Hz format.
@@ -194,7 +261,7 @@ import os
                 guard let self else { return }
                 let samples = Self.convert(buffer, to: target, using: self.converter())
                 guard !samples.isEmpty else { return }
-                self.lock.withLock { self.nearSamples.append(contentsOf: samples) }
+                capture.appendNear(samples)
             }
             engine.prepare()
             do {
@@ -237,7 +304,7 @@ import os
 
         // MARK: - System audio (far-end, right)
 
-        private func startSystemAudio() async throws {
+        private func startSystemAudio(into capture: CallCaptureBuffer) async throws {
             guard let target = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32,
                 sampleRate: Self.sampleRate, channels: 1, interleaved: false
@@ -254,7 +321,7 @@ import os
                 guard let self else { return }
                 let samples = Self.convert(buffer, to: target, using: self.farConverter(for: buffer.format, to: target))
                 guard !samples.isEmpty else { return }
-                self.lock.withLock { self.farSamples.append(contentsOf: samples) }
+                capture.appendFar(samples)
             }
         }
 

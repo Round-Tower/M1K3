@@ -194,6 +194,15 @@
 //  (`BrainSwitcher.preloadCompletion`); `ingest(url:)` hands the URL to the ingester, which reads off the main
 //  actor; `chunkCounts()` is one grouped query. Pinned by ShellConcurrencyWiringScanTests. Confidence 0.75: the
 //  policies are unit-tested, the wiring is scanned, none of it is tried by launch.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 11 and 26) — a stop that recorded
+//  but could not save says so instead of "check Microphone access", and `recoverParkedRecordings` first merges
+//  the channel files such a stop (or a crash mid-call) left behind. Verify-by-launch, NOT yet tried.
+//  Confidence 0.6.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (bot review of the PR) — a failed save says whether the audio is
+//  kept (finished at the next launch) or lost, and a recording saved without its last samples says so.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (build fix) — the recovered list is a `let` before its loop: the
+//  formatter read a trailing closure in the `for` header as the loop body and renamed the variable to `_`.
+//  No behaviour change. Confidence unchanged.
 
 import AppKit
 import Foundation
@@ -2397,6 +2406,22 @@ extension AppEnvironment {
         recordingStartedAt = nil
         guard let recorded else {
             lastRecordingURL = nil
+            // The mic worked; the save did not (a full disk, most likely). Say which of the two it was.
+            switch recorder.lastStopFailure {
+            case .keptForRecovery:
+                // Both channel files are still on disk and are merged when parked recordings are next
+                // recovered: at launch, or when call transcription is enabled.
+                Self.callLog.error("stop: recorded, not merged; the channel files are kept")
+                lastCallStatus = "The recording couldn’t be saved yet. Free some disk space and M1K3 "
+                    + "will finish it the next time it opens."
+                return
+            case .lost:
+                Self.callLog.error("stop: recorded, could not be written; nothing kept")
+                lastCallStatus = "The recording couldn’t be saved and its audio is lost. The disk may be full."
+                return
+            case nil:
+                break
+            }
             Self.callLog.error("stop: nothing recorded")
             lastCallStatus = "No audio was captured — check Microphone access in System Settings › Privacy & Security."
             return
@@ -2406,6 +2431,12 @@ extension AppEnvironment {
         // temp sweep and can be recovered.
         let url = relocateToRecordings(recorded)
         lastRecordingURL = url
+        if recorder.lastStopDroppedTail {
+            // Saved, but short: the last samples never reached the disk. Said here so it is not silent; the
+            // statuses below may replace the line as the recording is processed.
+            Self.callLog.error("stop: recording saved without its last samples (a write failed at stop)")
+            lastCallStatus = "Recorded, but the end of the call couldn’t be saved. The disk may be full."
+        }
         if batchTranscriber.isAvailable {
             Self.callLog.notice("stop: recorded \(url.lastPathComponent, privacy: .public) → transcribing")
             Task { await processRecording(url: url) }
@@ -3067,6 +3098,17 @@ extension AppEnvironment {
         guard !isRecoveringParked else { return 0 }
         isRecoveringParked = true
         defer { isRecoveringParked = false }
+        // First, calls whose save failed (no room to merge) or that a crash cut short: their two channel
+        // files are merged now and join the parked set. Never while recording: the merge wants the disk.
+        if !isRecording {
+            let recorder = recorder
+            let recovered = await Task.detached(priority: .utility, operation: {
+                recorder.recoverKeptRecordings()
+            }).value
+            for recording in recovered {
+                _ = relocateToRecordings(recording)
+            }
+        }
         let listing = (try? FileManager.default.contentsOfDirectory(atPath: recordingsDir.path)) ?? []
         let pending = ParkedRecordings.pending(in: listing)
         guard !pending.isEmpty else { return 0 }

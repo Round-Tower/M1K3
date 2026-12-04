@@ -51,6 +51,10 @@ merged"; this page is the maintainer's and the agents'.
   branch with local builds on the Mac and phone first, and open the PR when it feels right: a review round
   costs more than a rebuild. A device check a PR still owes when it lands goes into the next build's
   TestFlight notes (`macos/tools/asc/testflight.py notes`), so it gets run, not forgotten (Kev, 2026-10-28).
+  While 2.0 is being built (Kev, 2026-12-04: "a QA run list of what I need to test on Mac & iOS. That'll
+  allow us to get code merged, and continue working"), a change may land ahead of its device try when the
+  same PR writes its check into `macos/docs/QA_2_0.md`. Kev runs that list on the 2.0 build before it is
+  tagged.
 - **CI on a PR:** package-only diffs are gated by `swift test` (~4 min); the
   App-shell and iOS+visionOS xcodebuild jobs run only when their paths change
   (the `shell` / `mobile` filters in `ci.yml`). Every push to master
@@ -83,4 +87,7 @@ the dates and PR numbers inside the bullets are theirs.
 Context: a reviewer's note relayed by Kev on 2026-11-07 ("the per-PR ceremony in CLAUDE.md is extremely heavy —
 a new contributor can't parse it"). Kev: "The PR flow does need some leaning out." The rules were not the
 problem, their placement was: rulings next to the scripts, a short loop in the file every session loads.
+Review: Kev + claude-fable-5.2, 2026-12-04 — the device-before-PR bullet gains the 2.0 exception (Kev's words are
+quoted in it): the check goes into `macos/docs/QA_2_0.md` in the same PR. "In the same PR" and "before it is tagged"
+are my reading. No other ruling changed. Confidence 0.8.
 -->

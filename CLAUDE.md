@@ -62,7 +62,10 @@ Anything a cold session needs on turn one belongs below, not there.
   branch, so retarget a stack's dependants first (`gh pr edit <N> --base master`, #473) and never
   `--delete-branch` a stack base. A shell break on master lands, then is fixed forward. UI, voice or device
   work is tried on the device BEFORE the PR loop (Kev, #655) and any device check a PR still owes goes into
-  the next build's TestFlight notes (Kev, 2026-10-28).
+  the next build's TestFlight notes (Kev, 2026-10-28). **While 2.0 is being built** (Kev, 2026-12-04: "a QA
+  run list of what I need to test on Mac & iOS. That'll allow us to get code merged, and continue working"),
+  a change may land ahead of its device try when the same PR writes its check into `macos/docs/QA_2_0.md`;
+  Kev runs that list on the 2.0 build before it is tagged.
 - `xcodegen` after every checkout; `M1K3.xcodeproj` is a gitignored artifact.
 - A worktree `xcodebuild` needs `-skipPackagePluginValidation -skipMacroValidation`.
 - `swift package clean` before protocol/struct-shape changes (segfault, 3+ hits).
@@ -330,3 +333,9 @@ Review: Kev + claude-opus-5-5, 2026-12-03 (the 1.6.1 release debrief) — the st
 1.6.1 submit: a new version inherits the old What's New (precheck passes it because it isn't empty), and translated store
 copy must not promise English-only matchers or ship unread privacy lines. No ruling changed. Confidence 0.85: both bit
 today and were caught by hand; the precheck version-string check that would enforce the first is a follow-up.
+
+Review: Kev + claude-fable-5.2, 2026-12-04 (Kev: "let's start working on version 2.0 with a QA run list of what I need
+to test on Mac & iOS. That'll allow us to get code merged, and continue working") — the PR-loop bullet gains the 2.0
+exception to device-before-PR: the check is written into `macos/docs/QA_2_0.md` in the same PR and run before the tag.
+The words are Kev's; "in the same PR" and "before it is tagged" are my reading of how the list does that job. The #655
+rule itself is unchanged and comes back when 2.0 ships unless Kev says otherwise. Confidence 0.8.
