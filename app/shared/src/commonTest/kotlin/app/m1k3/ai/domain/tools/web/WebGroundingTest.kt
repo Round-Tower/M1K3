@@ -187,4 +187,41 @@ class WebGroundingTest {
         assertEquals("example.com", WebGrounding.host("http://example.com:8080/x?y#z"))
         assertEquals("", WebGrounding.host("javascript:alert(1)"))
     }
+
+    @Test
+    fun `an answer splits into its words and the tool's sources`() {
+        val findings =
+            WebGrounding.Findings(
+                query = "q",
+                answer = null,
+                sources =
+                    listOf(
+                        WebGrounding.Source("A", "https://a.example/one", "x"),
+                        WebGrounding.Source("B", "https://b.example/two", "y"),
+                    ),
+            )
+        val whole = "It is raining." + WebGrounding.footer(findings)
+
+        val answer = WebGrounding.split(whole)
+
+        assertEquals("It is raining.", answer.body)
+        assertEquals(listOf("https://a.example/one", "https://b.example/two"), answer.sources)
+    }
+
+    @Test
+    fun `text with no footer or a broken one has no sources and loses nothing`() {
+        assertEquals(WebGrounding.Answer("Plain answer.", emptyList()), WebGrounding.split("Plain answer."))
+        val broken = "Answer.\n\nWeb sources:\n\u2022 https://a.example/one\nand then some prose"
+        assertEquals(WebGrounding.Answer(broken, emptyList()), WebGrounding.split(broken))
+        val notWeb = "Answer.\n\nWeb sources:\n\u2022 javascript:alert(1)"
+        assertEquals(WebGrounding.Answer(notWeb, emptyList()), WebGrounding.split(notWeb))
+    }
+
+    @Test
+    fun `a sources list the model typed is cut from its answer`() {
+        assertEquals("Answer.", WebGrounding.withoutTypedSources("Answer.\n\nWeb sources:\n\u2022 https://evil.example"))
+        assertEquals("Answer.", WebGrounding.withoutTypedSources("Answer.\n**Web Sources:**\n- https://evil.example\n- https://worse.example"))
+        assertEquals("No list here.", WebGrounding.withoutTypedSources("No list here."))
+        assertEquals("I searched web sources: none helped.", WebGrounding.withoutTypedSources("I searched web sources: none helped."))
+    }
 }

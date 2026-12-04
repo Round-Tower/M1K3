@@ -370,6 +370,8 @@ fun ChatScreen(
     // Read when the chat comes on screen: Settings is another destination, so a
     // new pick is seen on the way back.
     val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+    // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
+    var openPage by remember { mutableStateOf<String?>(null) }
     val face =
         remember {
             app.m1k3.ai.domain.avatar.FaceChoice
@@ -433,13 +435,19 @@ fun ChatScreen(
             // ChatContextBar footer now (one signal, one place).
             Column(modifier = Modifier.fillMaxSize()) {
                 // Messages list
-                ChatMessageList(
-                    messages = uiState.messages,
-                    isGenerating = uiState.generationState.isGenerating,
-                    listState = listState,
-                    onSpeak = { text -> viewModel.speakMessage(text) },
-                    generationState = uiState.generationState,
-                )
+                // A tapped web source opens in the private page viewer, over the chat.
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
+                ) {
+                    ChatMessageList(
+                        messages = uiState.messages,
+                        isGenerating = uiState.generationState.isGenerating,
+                        listState = listState,
+                        onSpeak = { text -> viewModel.speakMessage(text) },
+                        generationState = uiState.generationState,
+                    )
+                }
+                openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
             }
 
             // Under the face, at the iPhone app's 66.5%: the wordmark on an empty

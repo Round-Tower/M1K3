@@ -144,6 +144,10 @@ class ManifestPrivacyTest {
                 "app.m1k3.ai.assistant.ai.download.HttpModelDownloadManager",
                 "app.m1k3.ai.assistant.ai.download.ModelDownloadWorker",
                 "app.m1k3.ai.assistant.tools.executors.WebSearchExecutor",
+                // Review: Kev + claude-fable-5.2, 2026-12-04: the private page viewer (a WebView, opened by a
+                // tap on a web source) and the name lookup that guards it. ADR 0006, addendum of that date.
+                "app.m1k3.ai.assistant.ui.PrivatePageKt",
+                "app.m1k3.ai.assistant.web.HostLookup",
             )
 
         // Assert each allow-listed class is actually present (catches renames).

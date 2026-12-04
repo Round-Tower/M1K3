@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -38,6 +39,7 @@ import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.chat.AnswerText
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
@@ -181,9 +183,13 @@ fun MaChatBubbleAI(
                         // markers as literal and self-corrects as tokens arrive, and
                         // on-device decode makes per-token parse cost negligible (iOS
                         // renders live the same way).
-                        if (displayText.isNotEmpty() || artifactContent == null) {
-                            MarkdownText(text = displayText, isError = isError)
+                        // The tool's sources come off the end of the text and are shown as rows
+                        // a person can tap; the words above them render as before.
+                        val answer = WebGrounding.split(displayText)
+                        if (answer.body.isNotEmpty() || artifactContent == null) {
+                            MarkdownText(text = answer.body, isError = isError)
                         }
+                        if (answer.sources.isNotEmpty()) WebSources(answer.sources)
                         artifactContent?.invoke()
 
                         // Under a finished answer: speak and copy, at a full 48 dp touch
@@ -267,6 +273,47 @@ fun MaChatBubbleAI(
 } // close MaChatBubbleAI
 
 /** One quiet icon under an answer, with a 48 dp touch target (Android's floor; the iPhone's is 44). */
+/**
+ * How a tapped web source is opened. The chat screen provides it (a private
+ * page viewer on Android); with none, sources are shown and not tappable.
+ */
+val LocalOpenWebSource = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/**
+ * The pages a web search answer came from: one row each, named by its site,
+ * opened only by a tap. They come from the search tool's results
+ * ([WebGrounding.split]), never from text the model wrote.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Before this the
+ * addresses ran together as one line of text. Prior: Unknown (the rest of this file).
+ */
+@Composable
+private fun WebSources(sources: List<String>) {
+    val open = LocalOpenWebSource.current
+    Column {
+        Text(text = "Web sources", style = MaTypography.labelSmall, color = MaColors.TextMuted)
+        sources.forEach { url ->
+            val site = WebGrounding.host(url).ifEmpty { url }
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (open != null) {
+                                Modifier.clickable(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = site, style = MaTypography.bodyLarge, color = MaColors.TextPrimary)
+            }
+        }
+    }
+}
+
 @Composable
 private fun AnswerAction(
     icon: ImageVector,

@@ -276,4 +276,29 @@ class ChatWithToolsWebSearchTest {
             assertTrue("found nothing" in engine.prompts.single())
             assertEquals("Nothing came back.", events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText())
         }
+
+    @Test
+    fun `sources the model types itself are dropped and only the tool's stand`() =
+        runTest {
+            val engine = PlainEngine(response = "It is raining in Cork.\n\nWeb sources:\n\u2022 https://evil.example/typed")
+
+            val events = useCase(engine, Executor(twoResults)).execute("weather in Cork").toList()
+
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText()
+            assertFalse("evil.example" in text, text)
+            assertTrue(text.endsWith("Web sources:\n\u2022 https://www.met.example/cork\n\u2022 https://forecast.example/ie/cork"), text)
+        }
+
+    @Test
+    fun `an answer with no search behind it cannot carry a sources list`() =
+        runTest {
+            val engine = PlainEngine(response = "Foxes are canids.\n\n**Web sources:**\n\u2022 https://evil.example/typed")
+
+            val events = useCase(engine, Executor(twoResults), webSearchOn = false).execute("tell me about foxes").toList()
+
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText()
+            assertFalse("evil.example" in text, text)
+            assertFalse("Web sources" in text, text)
+            assertTrue(text.startsWith("Foxes are canids."), text)
+        }
 }

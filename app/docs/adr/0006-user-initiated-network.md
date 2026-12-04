@@ -212,3 +212,32 @@ exact size and SHA-256 (`KokoroVoicePack`), and a file that does not match is
 deleted, never loaded. Until the files are on the phone, and whenever Kokoro
 gives no audio, the phone's own voice speaks. Speaking itself uses no network.
 
+## Addendum (2026-12-04, later): web sources open in a private page
+
+A web search answer ends with its sources as rows, one per site. Tapping a row
+opens that page inside the app (`PrivatePage`, a WebView). This is the second
+thing in the app that loads arbitrary web content, so its rules are written down:
+
+- **Only a tap opens a page.** `WebAddressPolicy.decide` refuses an address that
+  arrives as model output. The rows themselves come from the search tool's
+  results; a "Web sources" list the model types is cut from its answer.
+- **https only, and never this device or this network.** Loopback, private
+  ranges, link-local (cloud metadata), carrier NAT, multicast, `localhost`,
+  `.local`, IPv6 local ranges, by literal or by a name that resolves into one.
+  A failed lookup refuses. A URL two parsers could read two ways has no host.
+  The same check runs on the first page, every redirect and link, and every
+  image, script or frame the page asks for.
+- **Nothing is kept.** No cookies, site storage, cache or saved forms while it
+  is open; history, cache, storage and cookies are cleared when it closes.
+- **The page gets nothing of the phone.** No files, camera, microphone or
+  location, no downloads, no other apps. Scripts run; no app code is exposed
+  to them.
+
+New network callers, both added to the allow-list: `PrivatePageKt` (the WebView)
+and `HostLookup` (the name lookup behind the address check).
+
+Known gaps: a web socket is not offered to the request check; a name can
+resolve differently for the page than it did for the check; WebView's Safe Browsing is left on, which is Google's service.
+After one page was opened and closed on an emulator there was no cookie file
+and the cache folders held only their indexes; that is one look, not a proof.
+

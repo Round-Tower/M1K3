@@ -170,6 +170,38 @@ object WebGrounding {
         return if (at < 0) text else text.substring(0, at)
     }
 
+    /** An answer as the chat shows it: its words, and the sources under them. */
+    data class Answer(
+        val body: String,
+        val sources: List<String>,
+    )
+
+    /**
+     * Takes the footer [footer] wrote back off an answer. Anything that is not
+     * exactly that shape (a line of prose in it, an address that is not a web
+     * address) is left as text and gives no sources.
+     */
+    fun split(text: String): Answer {
+        val at = text.lastIndexOf(FOOTER_HEAD)
+        if (at < 0) return Answer(text, emptyList())
+        val lines = text.substring(at + FOOTER_HEAD.length).lines()
+        val urls = lines.map { it.removePrefix("• ") }
+        val wellFormed = lines.isNotEmpty() && lines.size <= FOOTER_MAX && lines.all { it.startsWith("• ") } && urls.all(::isWebAddress)
+        return if (wellFormed) Answer(text.substring(0, at), urls) else Answer(text, emptyList())
+    }
+
+    /**
+     * Cuts a "Web sources:" list the MODEL wrote from its answer. Sources come
+     * from the tool or not at all: the chat makes them tappable, and a list the
+     * model typed would be addresses nobody fetched under a heading that says
+     * somebody did.
+     */
+    fun withoutTypedSources(text: String): String {
+        val lines = text.lines()
+        val at = lines.indexOfLast { it.trim().trim('*', '#', '_', ' ').equals("Web sources:", ignoreCase = true) }
+        return if (at < 0) text else lines.take(at).joinToString("\n").trimEnd()
+    }
+
     /** `www.bbc.co.uk` → `bbc.co.uk`; empty for anything that is not an http(s) address. */
     fun host(url: String): String {
         if (!isWebAddress(url)) return ""

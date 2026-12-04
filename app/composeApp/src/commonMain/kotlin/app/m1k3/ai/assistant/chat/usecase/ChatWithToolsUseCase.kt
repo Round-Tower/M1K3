@@ -692,7 +692,9 @@ class ChatWithToolsUseCase(
      * verbatim wiring sentence is replaced with an in-character refusal after
      * the fact. A no-op on every ordinary answer.
      */
-    private fun cleanAnswer(raw: String): String = PersonaLeakGuard.guarded(LlmOutputSanitizer.strip(raw))
+    private fun cleanAnswer(raw: String): String =
+        // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
+        WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(LlmOutputSanitizer.strip(raw)))
 
     private fun buildStats(
         tokenCount: Int,
