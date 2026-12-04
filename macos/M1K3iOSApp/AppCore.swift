@@ -242,6 +242,9 @@
 //  inside the load drops a weak capture that changed nothing (the queued warm already holds `self`). Review fold: the
 //  foreground gate now guards every load (a queued warm whose turn comes in the background, weights on disk, waits for
 //  the return), and Stop in the system's progress UI cancels only the warm its download belongs to. Confidence now 0.85.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 31) — `ingest(url:)` hands the URL to the
+//  ingester, which reads the file off the main actor; the read used to block the UI for a large file. Confidence
+//  0.8, not tried on a device.
 
 import AVFoundation
 #if os(iOS)
@@ -1819,22 +1822,16 @@ final class AppCore {
         ingestingToken = token
         defer { if ingestingToken == token { ingestingToken = nil } }
         do {
-            let result: DocumentIngester.IngestResult
-            if url.pathExtension.lowercased() == "pdf" {
-                let data = try Data(contentsOf: url)
-                result = try await ingester.ingestPDF(
-                    title: title, data: data, sourceRef: url.absoluteString,
-                    progress: { [weak self] step in
-                        Task { @MainActor in
-                            guard let self, self.ingestingToken == token else { return }
-                            self.lastIngestStatus = IngestStatusCopy.reading(title: title, step)
-                        }
+            // The ingester reads the file itself, off the main actor: a Files or iCloud pick can stall the read.
+            let result = try await ingester.ingest(
+                fileURL: url, title: title, sourceRef: url.absoluteString,
+                progress: { [weak self] step in
+                    Task { @MainActor in
+                        guard let self, self.ingestingToken == token else { return }
+                        self.lastIngestStatus = IngestStatusCopy.reading(title: title, step)
                     }
-                )
-            } else {
-                let content = try String(contentsOf: url, encoding: .utf8)
-                result = try await ingester.ingest(title: title, text: content, sourceRef: url.absoluteString)
-            }
+                }
+            )
             if ingestingToken == token { ingestingToken = nil }
             let scans = IngestStatusCopy.scanNote(result.scans).map { " " + $0 } ?? ""
             // String, not Int: a localized Int interpolation groups digits ("1,234"), the old line did not.

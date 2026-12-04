@@ -154,6 +154,9 @@
 //  zero-height anchor, on a fixed material capsule, instead of a row in it (a row grew the safe-area inset mid-reply
 //  and jumped the transcript; an alignmentGuide was ignored and drew it over an offer card), and it is announced again
 //  for each new wait reason. Confidence 0.8 (verified by launch: the transcript holds still when the hint appears).
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 28) — dropped and picked files ingest one
+//  after another in one task, where a task per file let them interleave at every await. Confidence 0.8, not tried
+//  by launch.
 
 import M1K3Avatar
 import M1K3Chat
@@ -500,8 +503,12 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.45), value: showsAmbientBackdrop)
         .glassBackdrop()
         .dropDestination(for: URL.self) { urls, _ in
-            for url in urls {
-                Task { await env.ingest(url: url) }
+            // One task, one file at a time. A task per file ran the ingests interleaved: the first to
+            // finish cleared `isIngesting` under the others, and each finisher overwrote the banner.
+            Task {
+                for url in urls {
+                    await env.ingest(url: url)
+                }
             }
             return true
         } isTargeted: { isDropTargeted = $0 }
@@ -618,8 +625,10 @@ struct ContentView: View {
             allowsMultipleSelection: true
         ) { result in
             if case let .success(urls) = result {
-                for url in urls {
-                    Task { await env.ingest(url: url) }
+                Task {
+                    for url in urls {
+                        await env.ingest(url: url)
+                    }
                 }
             }
         }

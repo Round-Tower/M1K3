@@ -20,6 +20,9 @@
 //  late arrival is checked against the page still on screen (`setPageContext`),
 //  so a slow page's capture can't land on top of the page that replaced it.
 //  Review: Kev + claude-opus-5-5, 2026-11-23 — `closeArtifactIfShowing` (a conversation change closes a generated page). Confidence 0.8.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 35) — an `isolated deinit` releases the
+//  security-scoped grant; the note that declined a deinit had overlooked that an isolated one exists.
+//  Confidence 0.85.
 
 import Foundation
 import M1K3Chat
@@ -142,14 +145,18 @@ final class ReviewModel {
     /// Relinquish any security-scoped file access we're holding. Called on every
     /// transition off a file target (open / clear do).
     ///
-    /// No `deinit` belt: under Swift 6 a nonisolated deinit can't touch the
-    /// MainActor-isolated `scopedURL`, and the workarounds (`nonisolated(unsafe)` /
-    /// `assumeIsolated`) cost more safety than the leak guards against — this model
-    /// lives for the app's lifetime, so a never-cleared grant is reclaimed at exit.
+    /// The `deinit` below is the belt. This comment used to decline one: a nonisolated deinit can't touch the
+    /// MainActor-isolated `scopedURL`. That overlooked `isolated deinit`, which runs on the main
+    /// actor (`NetworkPathWatch` already has one). The model lives for the app's lifetime today, so nothing changes now; a second, shorter-lived
+    /// instance (a per-window panel) would otherwise strand a sandbox grant each time it was dropped.
     func releaseScopedAccess() {
         if let scopedURL {
             scopedURL.stopAccessingSecurityScopedResource()
             self.scopedURL = nil
         }
+    }
+
+    isolated deinit {
+        releaseScopedAccess()
     }
 }

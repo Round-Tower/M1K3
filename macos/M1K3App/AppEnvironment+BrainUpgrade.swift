@@ -42,6 +42,10 @@
 //  cancels the downloads manager's fetch of the same tier: two writers on one `.incomplete` shard. Confidence 0.8.
 //  Review: Kev + claude-opus-5.5, 2026-10-11, Confidence 0.8 — `stageDirectedBrainFetch` also cancels the
 //  downloads manager's own fetch of the same brain (Settings > Brains & downloads), keeping one writer per folder.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 34) — the path monitor's updates go
+//  through one stream and one main-actor consumer, so they land in the order sent; a task per update could land a
+//  metered path and an unmetered one reversed and raise the offer on a hotspot. Confidence 0.8: the shape is
+//  NetworkPathWatch's; a live Wi-Fi to hotspot flip is not run.
 
 import AppKit
 import Foundation
@@ -372,12 +376,19 @@ extension AppEnvironment {
         guard brainUpgrade != .done else { return } // terminal — no offer left to inform
         guard brainUpgradePathMonitor == nil else { return }
         let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
-            guard let self else { return }
-            Task { @MainActor in self.brainUpgradeNetworkPath = path }
-        }
+        // One stream, one consumer, so updates land in the order the monitor sent them. A task per update (the
+        // old shape) gave no order: a Wi-Fi drop then a hotspot could land reversed and leave the stale unmetered
+        // path in place, raising the multi-GB offer on metered data. Only the newest path matters, so the buffer
+        // holds one. The same shape as NetworkPathWatch and MeteredPathWatch.
+        let (updates, continuation) = AsyncStream.makeStream(of: NWPath.self, bufferingPolicy: .bufferingNewest(1))
+        monitor.pathUpdateHandler = { continuation.yield($0) }
         monitor.start(queue: DispatchQueue(label: "app.m1k3.brain-upgrade-path"))
         brainUpgradePathMonitor = monitor
+        brainUpgradePathTask = Task { @MainActor [weak self] in
+            for await path in updates {
+                self?.brainUpgradeNetworkPath = path
+            }
+        }
     }
 
     /// Tear down the path monitor when the ladder is terminal — mirrors
@@ -386,6 +397,8 @@ extension AppEnvironment {
     private func stopBrainUpgradePathMonitor() {
         brainUpgradePathMonitor?.cancel()
         brainUpgradePathMonitor = nil
+        brainUpgradePathTask?.cancel()
+        brainUpgradePathTask = nil
     }
 
     private nonisolated static func freeDiskBytes() -> Int64 {
