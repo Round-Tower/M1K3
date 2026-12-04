@@ -148,6 +148,11 @@ final class CallAudioSpool {
                 [near, far].compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
                 log.notice("recovered a kept call spool → \(url.lastPathComponent, privacy: .public)")
                 recovered.append(url)
+            } catch CallAudioWriterError.emptyCapture {
+                // No frames in either file (a crash right after the first file was created). There is
+                // nothing to recover, and left alone the pair would fail again at every launch.
+                [near, far].compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
+                log.notice("removed an empty kept call spool \(stem, privacy: .public)")
             } catch {
                 log.error("kept call spool \(stem, privacy: .public) still cannot merge: \(error, privacy: .public)")
             }

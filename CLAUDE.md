@@ -65,7 +65,7 @@ Anything a cold session needs on turn one belongs below, not there.
   the next build's TestFlight notes (Kev, 2026-10-28). **While 2.0 is being built** (Kev, 2026-12-04: "a QA
   run list of what I need to test on Mac & iOS. That'll allow us to get code merged, and continue working"),
   a change may land ahead of its device try when the same PR writes its check into `macos/docs/QA_2_0.md`;
-  Kev runs that list on the 2.0 build before it is tagged, and its lines seed the TestFlight notes.
+  Kev runs that list on the 2.0 build before it is tagged.
 - `xcodegen` after every checkout; `M1K3.xcodeproj` is a gitignored artifact.
 - A worktree `xcodebuild` needs `-skipPackagePluginValidation -skipMacroValidation`.
 - `swift package clean` before protocol/struct-shape changes (segfault, 3+ hits).

@@ -193,4 +193,66 @@ struct CallCaptureBufferTests: CallAudioFixtures {
         #expect(near == ramp(0 ..< 960))
         #expect(far == ramp(0 ..< 480, scale: -1) + [Float](repeating: 0, count: 480))
     }
+
+    // MARK: - What a stop can truthfully say
+
+    /// A spool that holds frames but cannot merge them: a disk with no room for the second copy.
+    private final class UnmergeableSpool: CallSpooling {
+        var nearFrames: Int64 = 0
+        var farFrames: Int64 = 0
+        func append(near samples: [Float]) -> Int {
+            nearFrames += Int64(samples.count)
+            return samples.count
+        }
+
+        func append(far samples: [Float]) -> Int {
+            farFrames += Int64(samples.count)
+            return samples.count
+        }
+
+        func finish(into _: URL?) throws -> URL {
+            throw CallAudioWriterError.writeFailed
+        }
+    }
+
+    @Test("a merge that fails is reported as kept: the channel files are still there to finish")
+    func failedMergeIsKept() throws {
+        let capture = try CallCaptureBuffer(sampleRate: 48000, in: scratch(), spool: UnmergeableSpool())
+        capture.appendNear(ramp(0 ..< 480))
+        #expect(capture.failure == nil)
+        #expect(throws: CallAudioWriterError.self) { try capture.finish() }
+        #expect(capture.failure == .keptForRecovery)
+    }
+
+    /// The call never reached a spool, and the memory copy cannot be written either. Nothing is kept, so the
+    /// shell must not promise to finish it later.
+    @Test("a call that was only ever in memory and cannot be written is reported as lost")
+    func unwritableMemoryCallIsLost() throws {
+        let nowhere = try scratch().appendingPathComponent("not-here", isDirectory: true)
+        let capture = CallCaptureBuffer(sampleRate: 48000, in: nowhere, spool: nil)
+        capture.appendNear(ramp(0 ..< 480))
+        #expect(throws: CallAudioWriterError.self) { try capture.finish() }
+        #expect(capture.failure == .lost)
+    }
+
+    @Test("a recording saved without its last samples says how many it is missing")
+    func droppedTailIsReported() throws {
+        let spool = GrudgingSpool(allowance: 300)
+        let capture = try CallCaptureBuffer(sampleRate: 48000, in: scratch(), spool: spool)
+        capture.appendNear(ramp(0 ..< 480))
+        capture.appendFar(ramp(0 ..< 480, scale: -1))
+        #expect(capture.droppedTailSamples == 0)
+        _ = try capture.finish() // near took 300; 180 of near and all 480 of far never reached the disk
+        #expect(capture.failure == nil)
+        #expect(capture.droppedTailSamples == 180 + 480)
+    }
+
+    @Test("a whole call drops nothing and reports no failure")
+    func wholeCallReportsNothing() throws {
+        let capture = try CallCaptureBuffer(sampleRate: 48000, in: scratch())
+        capture.appendNear(ramp(0 ..< 480))
+        _ = try #require(try capture.finish())
+        #expect(capture.failure == nil)
+        #expect(capture.droppedTailSamples == 0)
+    }
 }

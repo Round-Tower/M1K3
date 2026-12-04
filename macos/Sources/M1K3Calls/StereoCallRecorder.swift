@@ -45,6 +45,10 @@
 //  Confidence 0.6. Pre-push review fold, same day: a stop that captured audio but could not save it reports
 //  why (`lastStopFailure`), so the shell stops blaming the microphone, and `recoverKeptRecordings()` finishes
 //  calls a failed merge or a crash left as channel files.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (bot review of the PR) — `lastStopFailure` now says whether the audio is
+//  kept on disk or lost (a call that was only ever in memory and could not be written leaves nothing to finish),
+//  `lastStopDroppedTail` reports a recording saved without its last samples, and each stop reports only itself.
+//  Confidence 0.6, unchanged: still not tried on a real call.
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
 // three SDKs): the attribute was blanket-suppressing Sendable diagnostics in the
@@ -84,7 +88,8 @@ import os
         /// This recording's audio: staged in memory for about a second, then on disk. One per recording.
         private var capture: CallCaptureBuffer?
         private var flushTask: Task<Void, Never>?
-        private var stopFailure: CallAudioWriterError?
+        private var stopFailure: CallSaveFailure?
+        private var stopDroppedTail = false
         private var recording = false
         private var micConverter: AVAudioConverter?
 
@@ -94,14 +99,22 @@ import os
 
         /// Why the last `stop()` returned no file although audio was captured (a full disk, most likely), or
         /// `nil` when it saved a recording or captured nothing. The shell reads it to say what happened: the
-        /// mic was fine, the save was not. The audio is kept on disk for `recoverKeptRecordings()`.
-        public var lastStopFailure: CallAudioWriterError? {
+        /// mic was fine, the save was not. `.keptForRecovery` means `recoverKeptRecordings()` can still
+        /// finish the call; `.lost` means nothing is left.
+        public var lastStopFailure: CallSaveFailure? {
             lock.withLock { stopFailure }
         }
 
+        /// Whether the last `stop()` saved a recording that is missing audio: samples still in memory when
+        /// the final write failed. The file ends early, or lacks part of one side.
+        public var lastStopDroppedTail: Bool {
+            lock.withLock { stopDroppedTail }
+        }
+
         /// Finish recordings an earlier stop could not save (no room to merge) and ones a crash or a
-        /// force-quit left mid-call. File work: call it off the main actor. Files a live recording is still
-        /// writing are not touched.
+        /// force-quit left mid-call. File work: call it off the main actor. NEVER call it while this
+        /// recorder is recording: it cannot tell a live call whose writes have been failing for ten minutes
+        /// from an abandoned one. Files written within the last ten minutes are left alone.
         /// - Returns: the recovered recordings, in the temporary directory like a fresh one.
         public nonisolated func recoverKeptRecordings() -> [URL] {
             CallAudioSpool.recoverKept()
@@ -177,6 +190,9 @@ import os
                     flushTask = nil
                     micConverter = nil
                 }
+                // This stop's own outcome only: an earlier call's failure must not answer for this one.
+                stopFailure = nil
+                stopDroppedTail = false
                 return (self.capture, flushTask)
             }
             flush?.cancel()
@@ -191,6 +207,9 @@ import os
                     Self.log.error("nothing captured — no file written (mic delivered 0 samples)")
                     return nil
                 }
+                if let dropped = capture?.droppedTailSamples, dropped > 0 {
+                    lock.withLock { stopDroppedTail = true }
+                }
                 let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
                 Self.log.notice("wrote \(bytes ?? -1, privacy: .public) bytes → \(url.lastPathComponent, privacy: .public)")
                 return url
@@ -198,7 +217,8 @@ import os
                 // Keep the specific cause (.formatUnavailable vs .writeFailed) — a disk
                 // fault must not be mis-reported to the user as a mic-permission problem.
                 Self.log.error("write failed at stop: \(error, privacy: .public)")
-                lock.withLock { stopFailure = (error as? CallAudioWriterError) ?? .writeFailed }
+                let failure = capture?.failure ?? .lost
+                lock.withLock { stopFailure = failure }
                 return nil
             }
         }

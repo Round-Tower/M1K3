@@ -41,6 +41,14 @@ protocol CallSpooling: AnyObject {
 
 extension CallAudioSpool: CallSpooling {}
 
+/// Why a stop that captured audio returned no recording.
+public enum CallSaveFailure: Sendable, Equatable {
+    /// The merge failed, and both channel files are kept on disk: recovery can still finish the call.
+    case keptForRecovery
+    /// The call was only ever in memory and could not be written. Nothing is left to recover.
+    case lost
+}
+
 final class CallCaptureBuffer: @unchecked Sendable {
     private static let log = Logger(subsystem: "app.m1k3", category: "calls")
     /// After a failed write, how many flushes pass before the next try (about 15 s at one flush a second).
@@ -61,6 +69,19 @@ final class CallCaptureBuffer: @unchecked Sendable {
     private var farBacklog: [Float] = []
     private var flushesToSkip = 0
     private var finished = false
+    private var saveFailure: CallSaveFailure?
+    private var droppedTail = 0
+
+    /// After a `finish()` that threw: whether the audio is still on disk or gone. `nil` otherwise.
+    var failure: CallSaveFailure? {
+        fileLock.withLock { saveFailure }
+    }
+
+    /// After a `finish()` that returned a recording: samples that never reached the disk, so the recording
+    /// ends early (or lacks part of one channel). Zero for a whole call.
+    var droppedTailSamples: Int {
+        fileLock.withLock { droppedTail }
+    }
 
     /// - Parameter spoolDirectory: where the per-channel spool files live; the finished recording lands in
     ///   `directory`. They differ only in tests.
@@ -131,8 +152,14 @@ final class CallCaptureBuffer: @unchecked Sendable {
                 if !flushed {
                     // What reached the disk is the recording; the tail still in memory cannot join it.
                     Self.log.error("call spool write failed at stop; \(unsaved, privacy: .public) samples not saved")
+                    droppedTail = unsaved
                 }
-                return try spool.finish(into: directory)
+                do {
+                    return try spool.finish(into: directory)
+                } catch {
+                    saveFailure = .keptForRecovery // the spool keeps its channel files when a merge fails
+                    throw error
+                }
             }
             // Nothing ever reached the spool (it could not open, or every write failed): the call is still whole
             // in memory (the backlog, then anything staged since), so the array writer saves it.
@@ -144,7 +171,14 @@ final class CallCaptureBuffer: @unchecked Sendable {
                 nearBacklog = []
                 farBacklog = []
             }
-            return try CallAudioWriter.write(near: nearBacklog, far: farBacklog, sampleRate: sampleRate, in: directory)
+            do {
+                return try CallAudioWriter.write(
+                    near: nearBacklog, far: farBacklog, sampleRate: sampleRate, in: directory
+                )
+            } catch {
+                saveFailure = .lost // nothing reached the disk, and the memory copy goes with this buffer
+                throw error
+            }
         }
     }
 

@@ -182,6 +182,19 @@ struct CallAudioSpoolTests: CallAudioFixtures {
         #expect(CallAudioSpool.hasRoom(forMerging: hour, available: nil))
     }
 
+    @Test("a kept pair with no frames in it is removed, not retried at every launch")
+    func emptyKeptPairIsRemoved() throws {
+        let dir = try scratch()
+        let format = try #require(
+            AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 1, interleaved: false)
+        )
+        // A file that was created and never written to: a crash right after the first open.
+        let empty = dir.appendingPathComponent("m1k3-call-EMPTY.near.caf.kept")
+        try AVAudioFile(forWriting: empty, settings: format.settings).close()
+        #expect(CallAudioSpool.recoverKept(in: dir).isEmpty)
+        #expect(listing(dir).isEmpty)
+    }
+
     @Test("only spool file names give up a recording stem")
     func stems() {
         #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.near.caf.partial") == "m1k3-call-AB")

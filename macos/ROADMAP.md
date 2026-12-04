@@ -274,7 +274,9 @@ audit's `README.md` beside it:
   (the merge checks for room; the spool does not); a second Stop during a long merge
   still reads as "no audio"; when the engine runs but delivers nothing, the highlight
   walks the scheduled words in silence; recovery adopts a crashed call's files only
-  when parked recordings are next recovered (launch, or enabling transcription).
+  when parked recordings are next recovered (launch, or enabling transcription); and
+  the kept files sit in the temporary folder, which macOS clears after a few days
+  unopened, so "kept" has a shelf life.
 - Found while fixing those, smaller, not fixed: two separate ingest batches (a second
   drop, a Documents import during a chat drop, Keep) still run at once, and the first
   to finish clears the busy state under the other; a failure in the middle of one batch
