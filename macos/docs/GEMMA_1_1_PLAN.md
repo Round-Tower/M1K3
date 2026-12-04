@@ -1,5 +1,22 @@
 # M1K3 1.1 — the Gemma-shaped release (on-machine session plan)
 
+> **Retired plan, live record (2026-12-03).** 1.1.0 shipped on 2026-10-19. §0 to §4 below are the
+> plan as it was written and are history. **§5 is the record**: the bake-off reads, the stall and
+> tokenizer findings, the think-phase measurements. 35 files cite this document by stream or section,
+> so it stays in place. What it left unbuilt is carried in `macos/ROADMAP.md`.
+>
+> | Stream | Where it ended |
+> |---|---|
+> | 0, the pin | Done: no bump was needed. |
+> | A, multimodal eval fixtures | Shipped. The set is 16 fixtures over 13 images; growing it to about 30 is carried. |
+> | B, the Lil bake-off | Decided: Lil is Qwen3.5-4B (`docs/MODEL_CHOICES.md`). |
+> | C, EmbeddingGemma 2 | Shipped as the one embedder (#547). RAM and throughput on a large store are carried. |
+> | D, multimodal memory | Photo memory shipped (#523); the rest is #836 and #532. |
+> | E, Big hears | Not built: blocked upstream. Carried. |
+> | F, image turns on Lil escalate | Dead: Lil sees. |
+> | G, gemma speed | Retired 2026-10-09 (the veto wording landed in #509). The window is read from the model's config (#522), and a cross-turn checkpoint shipped later (#687). Its other hypotheses stay in §2. |
+> | §3, spikes and later ideas | Not built. Carried. |
+
 Drafted 2026-10-06 from a cloud planning session (research only, no code
 changed). Written for a Claude Code session **on Kev's Mac**: everything below
 that runs MLX, launches the app or measures RAM needs Apple Silicon. Read
@@ -245,6 +262,11 @@ Stream D (the caption-memory slice) is the 1.2 headline, not a 1.1 line; Stream 
 E2B is 1.2 (Kev: "add it later"); the Qwen3.5 cross-turn checkpoint needs the scripted-chat prefill curve
 measured first; the display-off A/B is a measurement task, not a release item. Confidence 0.85 (the in-list
 matches the open branches and the landed PRs; the out-list is the §5 open-next list, re-read today).
+Review: Kev + claude-fable-5.2, 2026-12-03 — the retirement banner at the top, and nothing else: the body is
+unchanged. Kev asked for old plans to be cleared without losing ideas; a harvest found this file cited by 35
+others and its §5 recorded nowhere else, so it stays and says what it now is. The stream outcomes come from that
+harvest (one read-only agent pass, spot-checked). Confidence 0.8.
+
 Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.8, Prior: the plan above was
 drafted the same day in a cloud planning session (research only); this section and
 the in-place corrections are the on-machine session's.
