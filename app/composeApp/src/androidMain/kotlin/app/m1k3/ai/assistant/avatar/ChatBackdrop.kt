@@ -48,6 +48,10 @@ import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
  * ([LifeBackdrop]) goes behind the face. It follows the avatar's activity and
  * ignores the receded freeze on purpose: thinking and speaking are when Kev
  * asked for it to move. Seen running on the Pixel 9a. Confidence 0.6.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — the reduce-motion and
+ * battery-saver reads are shared with the voice screen, which draws the Life
+ * field too. No behaviour change here. Confidence unchanged.
  */
 @Composable
 fun ChatBackdrop(
@@ -110,8 +114,8 @@ private const val FACE_HEIGHT_FRACTION = 0.52f
 /** Where the wordmark sits, as a fraction of the screen's height: the iPhone app's 66.5%. */
 const val WORDMARK_HEIGHT_FRACTION = 0.665f
 
-private fun animationsOff(context: Context): Boolean =
+internal fun animationsOff(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-private fun powerSaving(context: Context): Boolean =
+internal fun powerSaving(context: Context): Boolean =
     (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true

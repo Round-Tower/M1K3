@@ -44,6 +44,7 @@ import app.m1k3.ai.assistant.avatar.AvatarState
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarState
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
+import app.m1k3.ai.assistant.avatar.lifeMood
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.assistant.voice.VoiceLoopController
@@ -148,6 +149,18 @@ fun VoiceScreen(
                     Brush.verticalGradient(listOf(MaColors.BgPrimary, MaColors.Black)),
                 ),
     ) {
+        // The Life field behind the face: quicker while M1K3 listens and
+        // thinks, in between while it speaks, still for reduce motion and
+        // battery saver.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val motionAllowed =
+            androidx.compose.runtime.remember(context, state) {
+                !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
+            }
+        app.m1k3.ai.assistant.avatar.LifeBackdrop(
+            mood = avatarState.activity.lifeMood(),
+            animate = motionAllowed,
+        )
         Column(
             modifier = Modifier.fillMaxSize().padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

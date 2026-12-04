@@ -241,7 +241,11 @@ private fun BrainCard(
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = if (isDownloaded) "Downloaded" else "~${tier.downloadSizeMb} MB download on first use",
+                    text = if (isDownloaded) {
+                            "Downloaded"
+                        } else {
+                            "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(tier.downloadSizeMb)} download on first use"
+                        },
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -422,6 +426,6 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
             modifier = Modifier.clickable(onClick = onNavigateToLicenses),
         )
-        SectionFooter("M1K3 — a local, private AI companion. Everything runs on your device.")
+        SectionFooter("M1K3: an AI with a face that lives on your devices.")
     }
 }
