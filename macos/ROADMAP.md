@@ -251,26 +251,28 @@ is under Closed calls.
 - Store metadata for zh-Hant and vi, the rest of the US storefront's locale stack.
 - visionOS listing copy, once visionOS has an archive action.
 
-**Concurrency audit, July: 15 of 36 findings still open with no issue** (12 present,
-3 partly fixed; highest first). The revised fix for each, and the 22 refuted claims a
-future audit should not raise again without new evidence, are at
+**Concurrency audit, July: 4 of 36 findings still open with no issue** (highest first).
+The revised fix for each, and the 22 refuted claims a future audit should not raise
+again without new evidence, are at
 `git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`, with the
 audit's `README.md` beside it:
 
 - High: a whole call is buffered in RAM (`StereoCallRecorder.swift`, findings 11 and 26).
-- High, partly fixed: a send can re-enter. Dictation, the mic and the chips are gated;
-  the main send path in `AppEnvironment.swift` is not (finding 5).
-- Medium: a stale preload can still write ready (7); the audio tap stays installed when
-  a recording fails to start (18); ingest reads the file on the main actor (22, 31);
-  the word clock polls at 30 Hz (27, `EffectfulSpeechProvider+Streaming.swift`); a
-  multi-file drop runs its ingests at once (28, `ContentView.swift`).
-- Low: MCP connections are not cancelled on stop, though a silent one now meets a read
-  deadline (15, partly fixed); speech callback state is unguarded (3); the Documents
-  list counts chunks one query per row (23); the embedder has no batch path (29: the
-  audit's padding advice was written for Qwen3 and needs re-deriving for EmbeddingGemma
-  2); the network-path monitor's hop (34); `ReviewModel.swift`'s isolated deinit (35).
-- Tracked already: the MCP toggle's unordered tasks (8) is #183. The other 20 findings
-  were fixed (#48, #50, #51, #52, #66, #440).
+- Medium: the word clock polls the audio engine at 30 Hz on the main actor (27,
+  `EffectfulSpeechProvider+Streaming.swift`). Both of these change what a device does,
+  so they are tried on one before any PR.
+- Low: the embedder has no batch path (29: the audit's padding advice was written for
+  Qwen3 and needs re-deriving for EmbeddingGemma 2, which attends in both directions).
+- Tracked already: the MCP toggle's unordered tasks (8) is #183. The other 31 findings
+  were fixed: 20 earlier (#48, #50, #51, #52, #66, #440) and 11 on 2026-12-04 (3, 5, 7,
+  15, 18, 22, 23, 28, 31, 34, 35).
+- Found while fixing those, smaller, not fixed: two separate ingest batches (a second
+  drop, a Documents import during a chat drop, Keep) still run at once, and the first
+  to finish clears the busy state under the other; a failure in the middle of one batch
+  is overwritten by the next file's result; importing a call transcript still reads
+  its file on the main actor; a superseded brain preload stops the dial-up loop the new
+  brain's preload started. One ingest queue with a batch summary would close the first
+  two.
 
 ## Facts the retired plans leave behind
 
@@ -361,6 +363,11 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
      CLAUDE.md, PLAN.md, the session chronicle and live git/gh state). Prior: Kev + claude-sonnet-5
      (this file, first pass). Its 32 Review entries, 2026-07-30 → 2026-10-28, are in git history at
      77c6738a with the text they reviewed. -->
+<!-- Review: Kev + claude-fable-5.2, 2026-12-04 — the concurrency audit's list: 11 of its 15 open findings
+     were fixed this day, so the list is now the 4 that remain and four smaller things two pre-push
+     reviewers found beside the fixes. Placed above the 12-03 entry, out of date order, so it does not
+     collide with the plan-retirement PR's edit at the end of that entry. Confidence 0.85: the 11 are
+     test-pinned or scanned; none is tried by launch. -->
 <!-- Review: Kev + claude-fable-5.2, 2026-12-03 — the slim rewrite (Kev: "Slim rewrite", and "we also
      don't want to lose any valuable ideas and check for gaps that we haven't implemented"). The roadmap
      still said 1.2.1 was current, four releases on. Now: where M1K3 stands, the open board by theme, and

@@ -49,6 +49,19 @@ struct KnowledgeStoreFetchTests {
         #expect(chunks.map(\.ordinal) == [0, 1, 2])
     }
 
+    @Test("chunkCounts() counts every item's chunks in one pass; an item with none is absent")
+    func countsPerItem() throws {
+        let store = try KnowledgeStore()
+        let three = try seed(store, title: "Notes", kind: .note, chunks: ["a", "b", "c"])
+        let one = try seed(store, title: "Doc", kind: .document, chunks: ["x"])
+        let none = try seed(store, title: "Empty", kind: .document, chunks: [])
+        let counts = try store.chunkCounts()
+        #expect(counts[three] == 3)
+        #expect(counts[one] == 1)
+        #expect(counts[none] == nil)
+        #expect(counts.count == 2)
+    }
+
     @Test("allItems respects the limit")
     func listLimit() throws {
         let store = try KnowledgeStore()

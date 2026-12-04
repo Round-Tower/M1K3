@@ -211,6 +211,46 @@ struct BrainSwitcherTests {
         #expect(!BrainSwitcher.preloadIsNoOp(load: .idle, readyProviderMatches: false, inFlightForProvider: false))
     }
 
+    /// The launch warm is awaited directly, so a brain switch cannot cancel it. Launch restores Big, the user picks
+    /// Lil, Big's load returns uncancelled: it used to write `.ready` over Lil's download bar and warm a persona
+    /// prefix on weights the switch had just released (concurrency audit 2026-07-16, finding 7).
+    @Test("a preload frame whose provider is no longer the selection writes nothing")
+    func supersededPreloadWritesNothing() {
+        let stale = BrainSwitcher.preloadCompletion(cancelled: false, providerIsCurrent: false, selectionIsMLX: true)
+        #expect(stale == .superseded)
+        #expect(stale.mayWriteLoadState == false)
+    }
+
+    /// Picking Mini keeps the outgoing MLX provider in place and only releases its memory, so identity alone
+    /// still matches. The untracked launch warm of Big then finished under Mini, marked the released provider
+    /// ready and rebuilt its persona prefix.
+    @Test("a preload that finishes after the selection left MLX writes nothing, though its provider still matches")
+    func preloadFinishingUnderMiniWritesNothing() {
+        for providerIsCurrent in [true, false] {
+            let underMini = BrainSwitcher.preloadCompletion(
+                cancelled: false, providerIsCurrent: providerIsCurrent, selectionIsMLX: false
+            )
+            #expect(underMini == .superseded)
+            #expect(underMini.mayWriteLoadState == false)
+        }
+    }
+
+    @Test("a cancelled preload is abandoned whichever provider is current; the current, uncancelled one is ready")
+    func preloadCompletionOtherwise() {
+        for selectionIsMLX in [true, false] {
+            for providerIsCurrent in [true, false] {
+                let cancelled = BrainSwitcher.preloadCompletion(
+                    cancelled: true, providerIsCurrent: providerIsCurrent, selectionIsMLX: selectionIsMLX
+                )
+                #expect(cancelled == .abandoned)
+                #expect(cancelled.mayWriteLoadState == false)
+            }
+        }
+        let current = BrainSwitcher.preloadCompletion(cancelled: false, providerIsCurrent: true, selectionIsMLX: true)
+        #expect(current == .ready)
+        #expect(current.mayWriteLoadState)
+    }
+
     // 2026-10-20: the Kokoro graph compile (31 s) ran beside Big's load and the swap to Lil. The launch voice restore
     // waits for an MLX brain to settle; Mini has nothing to wait for.
     @Test("the launch voice restore waits while an MLX brain is still coming up")

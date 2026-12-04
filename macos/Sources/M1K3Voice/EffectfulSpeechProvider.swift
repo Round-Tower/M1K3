@@ -97,6 +97,9 @@
 //  Confidence 0.8.
 //  Review: Kev + claude-fable-5.2, 2026-11-12 — both player starts go through `AudioPlayerStart`; a refused start is
 //  logged and rebuilds the engine (`notePlayerStartRefused`). Confidence 0.75.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 3) — the four callbacks live in
+//  `SpeechCallbackBox` (a mutex), so a swap on the main actor and a fire from the audio thread no longer race on a
+//  plain stored property. Callers are unchanged. Confidence 0.85.
 
 import AVFoundation
 import Foundation
@@ -157,12 +160,31 @@ public final class EffectfulSpeechProvider: NSObject, SpeechProviderWithWordTimi
     /// Used only when the effect/render path fails — M1K3 still speaks, just dry.
     private let plainFallback: AVSpeechProvider
 
-    public var onSpeakingStarted: (@Sendable () -> Void)?
-    public var onSpeakingEnded: (@Sendable () -> Void)?
+    /// The four callbacks live behind one lock (`SpeechCallbackBox`): a provider swap writes them
+    /// from the façade's caller while the main actor and the streaming session read them.
+    private let callbacks = SpeechCallbackBox()
+
+    public var onSpeakingStarted: (@Sendable () -> Void)? {
+        get { callbacks.onSpeakingStarted }
+        set { callbacks.onSpeakingStarted = newValue }
+    }
+
+    public var onSpeakingEnded: (@Sendable () -> Void)? {
+        get { callbacks.onSpeakingEnded }
+        set { callbacks.onSpeakingEnded = newValue }
+    }
+
     /// Word-timing seam (SpeechProviderWithWordTiming): the utterance timeline as
     /// soon as it is known (growing per chunk), and the word currently being heard.
-    public var onTimelineReady: (@Sendable (SpokenWordTimeline) -> Void)?
-    public var onWordSpoken: (@Sendable (Range<Int>) -> Void)?
+    public var onTimelineReady: (@Sendable (SpokenWordTimeline) -> Void)? {
+        get { callbacks.onTimelineReady }
+        set { callbacks.onTimelineReady = newValue }
+    }
+
+    public var onWordSpoken: (@Sendable (Range<Int>) -> Void)? {
+        get { callbacks.onWordSpoken }
+        set { callbacks.onWordSpoken = newValue }
+    }
 
     @MainActor private var engineConfigured = false
     /// Set when the engine must be fully rebuilt before its next use: a playback
