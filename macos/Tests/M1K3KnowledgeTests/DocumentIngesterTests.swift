@@ -187,6 +187,69 @@ struct DocumentIngesterTests {
         #expect(try store.searchFTS(query: "conveyor").isEmpty == false)
     }
 
+    // MARK: - File URLs (the read happens off the caller's actor)
+
+    private func scratchFile(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("ingest-\(UUID().uuidString)-\(name)")
+    }
+
+    @Test("ingest(fileURL:) reads a text file and indexes it")
+    func textFileURL() async throws {
+        let store = try KnowledgeStore()
+        let ingester = DocumentIngester(store: store, embedder: HashingEmbeddingService())
+        let url = scratchFile("note.txt")
+        try "The hydraulic seal failed under load.".write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = try await ingester.ingest(fileURL: url, title: "Note", sourceRef: url.absoluteString)
+        #expect(result.chunkCount >= 1)
+        #expect(try store.searchFTS(query: "hydraulic").isEmpty == false)
+    }
+
+    @Test("ingest(fileURL:) routes a PDF by its extension, whatever the case")
+    func pdfFileURL() async throws {
+        let store = try KnowledgeStore()
+        let ingester = DocumentIngester(store: store, embedder: HashingEmbeddingService())
+        let url = scratchFile("sop.PDF")
+        try makePDF(pages: ["1.1 Cleaning\nClean the conveyor seal before each shift."]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = try await ingester.ingest(fileURL: url, title: "SOP", sourceRef: url.absoluteString)
+        #expect(result.chunkCount >= 1)
+        #expect(try store.searchFTS(query: "conveyor").isEmpty == false)
+    }
+
+    @Test("ingest(fileURL:) throws on a file that is not UTF-8 text, and indexes nothing")
+    func nonUTF8FileURL() async throws {
+        let store = try KnowledgeStore()
+        let ingester = DocumentIngester(store: store, embedder: HashingEmbeddingService())
+        let url = scratchFile("binary.txt")
+        try Data([0xFF, 0xFE, 0xFD, 0xC0, 0x80]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        await #expect(throws: (any Error).self) {
+            try await ingester.ingest(fileURL: url, title: "Binary")
+        }
+        #expect(try store.allItems().isEmpty)
+    }
+
+    @Test("ingest(fileURL:) on an indexed PDF dedupes before the read: the file can be gone")
+    func pdfFileURLDedupesBeforeReading() async throws {
+        let store = try KnowledgeStore()
+        let ingester = DocumentIngester(store: store, embedder: HashingEmbeddingService())
+        let url = scratchFile("once.pdf")
+        try makePDF(pages: ["Clean the conveyor seal before each shift."]).write(to: url)
+        let first = try await ingester.ingest(fileURL: url, title: "SOP", sourceRef: "sha:once")
+        try FileManager.default.removeItem(at: url)
+        let second = try await ingester.ingest(fileURL: url, title: "SOP", sourceRef: "sha:once")
+        #expect(second.wasDeduped)
+        #expect(second.itemID == first.itemID)
+    }
+
+    @MainActor
+    @Test("the file read runs off the caller's actor, even when the caller is the main actor")
+    func fileReadLeavesTheMainActor() async throws {
+        let readOnMain = try await DocumentIngester.offCallerActor { Thread.isMainThread }
+        #expect(readOnMain == false)
+    }
+
     // MARK: - Memory kind (provenance, not size)
 
     @Test("ingest with kind/source stamps the item — the memory write path")

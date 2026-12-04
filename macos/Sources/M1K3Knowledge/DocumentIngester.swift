@@ -22,6 +22,9 @@
 //  `emptyText` (memory and MCP callers reach it too); every scanned page failing throws `scanUnreadable`,
 //  which blames the reader, not the file.
 //  Review: claude-opus-5-5, 2026-11-20 — user-visible English reaches the string catalog; English unchanged. Confidence 0.8.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 22 and 31) — `ingest(fileURL:)` reads
+//  the file off the caller's actor (`@concurrent`) and answers a re-dropped PDF from the index before reading it.
+//  Confidence 0.85.
 
 import Foundation
 
@@ -185,5 +188,41 @@ public struct DocumentIngester: Sendable {
         var result = try await ingest(title: title, pages: extracted.pages, sourceRef: sourceRef)
         result.scans = extracted.scans
         return result
+    }
+
+    /// Ingest a file the user picked or dropped: a `.pdf` by its bytes, anything else as UTF-8 text.
+    /// The read happens HERE, off the caller's actor, so a main-actor shell never blocks on a large
+    /// file or a slow volume (both shells used to read the whole file on the main thread before their
+    /// busy state could draw a frame). Security-scoped access stays the caller's, held across the
+    /// await: the grant is process-wide.
+    ///
+    /// `@concurrent` pins the whole of this function off the caller's actor (the dedupe's store read
+    /// included), whatever the package's default isolation becomes: under `NonisolatedNonsendingByDefault`
+    /// a plain nonisolated async function would run on the caller's actor, which here is the main one.
+    @concurrent
+    @discardableResult
+    public func ingest(
+        fileURL: URL,
+        title: String,
+        sourceRef: String? = nil,
+        progress: (@Sendable (PDFTextExtractor.ScanProgress) -> Void)? = nil
+    ) async throws -> IngestResult {
+        guard fileURL.pathExtension.lowercased() == "pdf" else {
+            let text = try await Self.offCallerActor { try String(contentsOf: fileURL, encoding: .utf8) }
+            return try await ingest(title: title, text: text, sourceRef: sourceRef)
+        }
+        // The same dedupe `ingestPDF` runs before its scan, one step earlier: an indexed file costs no read.
+        if let sourceRef, let existing = try indexedWithText(sourceRef: sourceRef, kind: .document) {
+            return existing
+        }
+        // Mapped where the volume allows it: a 300 MB scan is paged in as PDFKit reads it, not copied whole.
+        let data = try await Self.offCallerActor { try Data(contentsOf: fileURL, options: .mappedIfSafe) }
+        return try await ingestPDF(title: title, data: data, sourceRef: sourceRef, progress: progress)
+    }
+
+    /// Runs a blocking read off the caller's actor: the seam the test drives from the main actor.
+    @concurrent
+    static func offCallerActor<T: Sendable>(_ read: @Sendable () throws -> T) async throws -> T {
+        try read()
     }
 }
