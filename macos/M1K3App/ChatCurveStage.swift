@@ -9,7 +9,7 @@
 //  default) with the production stub tool palette. Per message it reports the rendered prompt
 //  length, the tool session's `reuse: X/Y`, the generation's `prompt=…tok prefill=…ms`, and the
 //  process's peak RSS; the slope per message is the curve. The first step of the Qwen3.5
-//  cross-turn checkpoint decision (docs/GEMMA_1_1_PLAN.md): measure before building.
+//  cross-turn checkpoint decision: measure before building.
 //
 //  The two figures are read off the app's own `.notice` log lines via OSLogStore (the parsing is
 //  TDD'd in M1K3Eval's ChatCurveTests), so no inference code changes. Report: <M1K3_SELFTEST_OUT>.json,

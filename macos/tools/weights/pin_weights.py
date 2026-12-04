@@ -82,7 +82,7 @@ SHIPPED_REPOS = {
     # (docs/evals/2026-11-29-lfm3-*). Pinned at 91f34088, the commit the audition ran;
     # 4 GB phones keep LFM2.5 until a soak there says LFM3 fits.
     "LiquidAI/LFM3-1.7B-MLX-4bit": LLM_CACHE,
-    # The retrieval embedder since 2026-10-10 (Stream C): EmbeddingGemma 2, 8-bit —
+    # The retrieval embedder since 2026-10-10: EmbeddingGemma 2, 8-bit —
     # one checkpoint for text now and images/audio later. Replaced
     # Qwen3-Embedding-0.6B-4bit-DWQ (retired: offered in Settings ▸ Free up
     # space, never deleted automatically). Pinned at the revision the Swift port's

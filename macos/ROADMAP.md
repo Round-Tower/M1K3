@@ -18,9 +18,9 @@ one replaces and were not re-checked.
 
 ## Where M1K3 stands
 
-- **On the stores: 1.6**, live on Mac and iOS since 2026-11-29 (lookup read 12-03).
-  **1.6.1** (build 559, tag `release-1.6.1-20261202-fe8ede7a`) is waiting for review on
-  both platforms. Read `itunes.apple.com/lookup?id=6780230835` before quoting either.
+- **On the stores: 1.6.1**, live on Mac and iOS since 2026-12-03 (build 559, tag
+  `release-1.6.1-20261202-fe8ede7a`; lookup read 12-04). 1.6 was live from 11-29. Read
+  `itunes.apple.com/lookup?id=6780230835` before quoting a version.
 - **Since the last sweep (1.2.1, 2026-10-26):** 1.3.0 (live 11-06), 1.4.0 (tagged 11-11
   to 11-13), 1.5.0 (11-15 to 11-22), 1.6.0 (tagged 11-24), 1.6.1 (tagged 12-02). What
   each one carried is in the store notes, `fastlane/metadata_mac/en-US/release_notes.txt`,
@@ -36,14 +36,23 @@ one replaces and were not re-checked.
 
 ## Now
 
-- **1.6.1 through review**, then #938: the rank re-read a week after release, and the
-  January screenshot re-shoot as a product-page test.
+- **1.6.1 is out**, so #938 is next: the rank re-read a week after release (from
+  12-10), and the January screenshot re-shoot as a product-page test.
 - **The seasonal events** (#893 A): 1.6 carries the Christmas look and has been live
   since 11-29, so the build is in time. Still owed: re-date the Christmas event, then
   Kev adds it for review. Ramadan (from Feb 8) is the next one.
 - **Activation is the measured problem** (#919): 14% of installs return on day 1, about
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
-- **The next phase is Kev's to set.** Ideas land on #752 until one earns an issue.
+- **Image retrieval has the next build slot** (Kev, 2026-12-04): find a photo by what is
+  in it, not by its caption's words. Images already embed into the text space (#846:
+  the vision encoder, loaded on the first image and dropped under memory pressure), and
+  nothing calls it yet. Still to build, in order: the image floor, measured on fixtures
+  with images and signed in `EmbedderFloors` (`challenger` first; never the text floors),
+  with a fixture showing image vectors do not crowd out text hits (#836, slice 3); then
+  Photo memory as the first caller (#532: the `modality` column, thumbnails in answers).
+  The gate is #836's: "the whiteboard photo about pricing" is found by the picture.
+- **Beyond that, the next phase is Kev's to set.** Ideas land on #752 until one earns an
+  issue.
 
 ---
 
@@ -172,7 +181,7 @@ is under Closed calls.
 - *Carried:* a "Present" or ambient full-screen mode inside the app, as a later
   companion to the parked screensaver.
 
-**Seeing and hearing** (harvested from the 1.1 plan, `docs/GEMMA_1_1_PLAN.md` §2 and §3):
+**Seeing and hearing** (harvested from the retired 1.1 plan):
 
 - Big hears: audio into gemma-4-12B, an ask-a-recording path for call recordings and
   voice memos, and an audio eval kind. Blocked upstream (mlx-swift-lm #400 and #392,
@@ -189,16 +198,32 @@ is under Closed calls.
 - The vision eval set at about 30 fixtures, with a photo-like scene and a multi-image
   turn. It has 16 fixtures over 13 images.
 
-**Engineering leftovers** (same plan, §5):
+**Engineering leftovers** (same plan; its record is `docs/evals/2026-10-06-release-1-1-record.md`):
 
 - Exact-seed checkpoints do not re-seed after a fresh or image send, so the next step
   prefills the whole transcript again (`ExactPrefixReuse.swift` calls it open).
-- The orphan closing-parameter tag was never filed upstream, so `Qwen35CallRepair.swift`
-  cannot retire. The paste-ready draft is in the plan.
+- The orphan closing-parameter tag is not filed upstream, and will not be (Kev,
+  2026-12-04: wait for it to be fixed there). `Qwen35CallRepair.swift` stays until a
+  pinned release no longer needs it. The draft is still in the record, under "Shipped +
+  measured", if that call changes.
+- The exact-seed checkpoint's bookkeeping (which checkpoint is copied, consumed or
+  dropped) is private state in the tool session (`MLXToolCalling.swift`). The decisions
+  are pure and tested (`ExactPrefixReuse`); the ledger has no seam of its own.
+- The eval's think clock records think time on the live arm only. The bare kinds
+  (grounded, refusal, security, reasoning) get none, so only `thinkChars` can be trusted
+  there.
+- Multilingual routing: the tool router's embedder is English-only (`ToolNeedRouter.swift`).
+  The plan's idea was to share EmbeddingGemma 2's text core, if routing latency holds.
+  #713 names the limit as a later option and nothing tracks it.
 - EmbeddingGemma 2: RAM and embed throughput on a large store are unmeasured, and the
   1.23 GB file is read whole (a text-only split would fix that). #548 covers neither.
 - The eval's Mini defaults to the ReAct floor, which drops images, unless an env switch
   is set; the app defaults to native tools. An eval should wire like the app.
+- A speed spike for the next small-gemma audition (E4B or E2B). E4B ran at 5.6 times
+  the old Lil's median turn on 2026-10-06. The plan's exit was within 2 times on the same
+  fixtures, with prefill split from decode first, to tell the runtime's share from the
+  model's. Reusing a persona seed past the sliding window shipped for Big (#620), and a
+  trimmed-persona arm is in #874.
 - *Carried:* E2B's candidate slots (a phone brain, a Mini vision stand-in, cheap speech
   recognition against WhisperKit). #530 tracks only its manifest pin.
 
@@ -324,8 +349,13 @@ harvested into the lists above first, and the release gate's hands-on checks mov
 `tools/asc/README.md`. An independent review then compared the old files with this one
 and found what the first pass had dropped (#768 among them); those are folded in above.
 
-`docs/GEMMA_1_1_PLAN.md` stays, marked as a retired plan: 35 files cite it, and its §5
-is the only record of the 1.1 bake-off's reads.
+The 1.1 release plan retired on 2026-12-04 (its last version:
+`git show cc708632:macos/docs/GEMMA_1_1_PLAN.md`). Its §5 is
+the only home of the bake-off's tables, so that section moved, word for word, to
+`docs/evals/2026-10-06-release-1-1-record.md`; the 36 files that cited the plan now name
+the work or the record. Its unfinished items were read against the code and the tracker
+that day, as 44 separate checks: 14 were already built, 3 were overtaken, 11 have an open
+issue (#548, #532, #836, #531), and 16 are in the lists above.
 
 <!-- Signed: Kev + claude-sonnet-5, 2026-07-19, Confidence 0.9 (the first roadmap, synthesized from
      CLAUDE.md, PLAN.md, the session chronicle and live git/gh state). Prior: Kev + claude-sonnet-5
@@ -344,4 +374,14 @@ is the only record of the 1.1 bake-off's reads.
      Not verified: the lines marked "carried", and 1.6.1's review state, which is from the 12-02
      session chronicle (App Store Connect was not re-read this day).
      Confidence 0.8: a symbol search can miss a feature built under another name, and the carried
-     lines are five weeks or more old. -->
+     lines are five weeks or more old.
+     Review: Kev + claude-fable-5.2, 2026-12-04 — Kev: 1.6.1 "was reviewed and is in distribution" (store lookup
+     read this day: 1.6.1 on Mac and iOS, released 12-03), and the 1.1 plan retires with its record moved to
+     docs/evals. Four carried lines added from a second check of the plan's unfinished items (one read-only
+     agent pass; of the claims I re-read, its one "stale header" claim was wrong, so its DONE rows are its word).
+     Confidence 0.8.
+     Review: Kev + claude-fable-5.2, 2026-12-04 (later) — two calls Kev made on the plan's leftovers: "Let's give
+     image [retrieval] a slot, and not file the repair issue and just wait". Image retrieval moves into Now, with
+     what #846 built and what #836 and #532 still hold (read from the PR, the issue and a caller search this
+     day); the orphan-tag line says the issue will not be filed. Confidence 0.9: Kev's words; the build order
+     is #836's own slices. -->

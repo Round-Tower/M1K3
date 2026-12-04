@@ -41,14 +41,14 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-28, Confidence 0.8 — kernelTag → mlx-swift-0.33 with the 0.33.0 /
 //  mlx-swift-lm 3.33.0 pair (LFM3): stores re-index once on next launch, by design (the guard caught it again).
 //  The EmbeddingGemma 2 floors still match (identity is prefix + prompt suffix, tag-tolerant); EG2REF owed.
-//  Review: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.8 — EmbeddingGemma 2 (Stream C slice 2): the
+//  Review: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.8 — EmbeddingGemma 2: the
 //  `embeddingGemma2` preset loads our own text-core port (EmbeddingGemma2.swift, its own resolve → loadWeights path),
 //  and `prompting` picks the card prompts per model — Gemma prefixes BOTH sides, so `embed` composes the
 //  document prefix and `embedPrompted` is the raw path the reference stage checks. Qwen stays the default
 //  until slice 3's A/B; the 2026-06-13 "NOT EmbeddingGemma" note above is about v1 and the upstream file.
 //  Fold (review): `prompting:` is an explicit init parameter (a directory load can't be routed by name), and
 //  the Gemma arm's fingerprint carries `gemmaPromptVersion` because its document prefix lives in stored vectors.
-//  Review: Kev + claude-fable-5.1, 2026-10-10 (Stream C slice 3) — `preset(named:)` resolves `qwen` / `gemma` /
+//  Review: Kev + claude-fable-5.1, 2026-10-10 — `preset(named:)` resolves `qwen` / `gemma` /
 //  a Hub id for the eval harness. Measured the same day: Gemma separates less than Qwen on every fixture family
 //  (docs/evals/2026-10-10-retrieval-evals-*.txt).
 //  Review: Kev + claude-fable-5.1, 2026-10-10 (Kev's ruling: ONE embedder) — the default is EmbeddingGemma 2:
@@ -285,7 +285,7 @@ public final class MLXEmbeddingService: EmbeddingService, @unchecked Sendable {
     /// dropped on a system memory warning or `unloadVision()`. Throws `EmbeddingGemma2Error.notEmbeddingGemma2`
     /// for any other model, `noVisionTower` for a checkpoint without one, and `visionFailed` for an MLX error.
     ///
-    /// The iOS / visionOS shell never constructs this service (it embeds with hashing until Stream D lands);
+    /// The iOS / visionOS shell never constructs this service (it embeds with hashing until multimodal memory lands);
     /// the first caller there must sit behind `AppCore.mlxAvailable`, like every MLX path — the Simulator and
     /// Apple GPU family 5 trap in mlx-swift rather than throw.
     public func embedImage(_ data: Data) async throws -> [Float] {

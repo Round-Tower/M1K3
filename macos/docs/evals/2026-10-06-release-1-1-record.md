@@ -1,258 +1,32 @@
-# M1K3 1.1 — the Gemma-shaped release (on-machine session plan)
+# The 1.1 release record (2026-10-06 → 2026-10-11)
 
-> **Retired plan, live record (2026-12-03).** 1.1.0 shipped on 2026-10-19. §0 to §4 below are the
-> plan as it was written and are history. **§5 is the record**: the bake-off reads, the stall and
-> tokenizer findings, the think-phase measurements. 35 files cite this document by stream or section,
-> so it stays in place. What it left unbuilt is carried in `macos/ROADMAP.md`.
->
-> | Stream | Where it ended |
-> |---|---|
-> | 0, the pin | Done: no bump was needed. |
-> | A, multimodal eval fixtures | Shipped. The set is 16 fixtures over 13 images; growing it to about 30 is carried. |
-> | B, the Lil bake-off | Decided: Lil is Qwen3.5-4B (`docs/MODEL_CHOICES.md`). |
-> | C, EmbeddingGemma 2 | Shipped as the one embedder (#547). RAM and throughput on a large store are carried. |
-> | D, multimodal memory | Photo memory shipped (#523); the rest is #836 and #532. |
-> | E, Big hears | Not built: blocked upstream. Carried. |
-> | F, image turns on Lil escalate | Dead: Lil sees. |
-> | G, gemma speed | Retired 2026-10-09 (the veto wording landed in #509). The window is read from the model's config (#522), and a cross-turn checkpoint shipped later (#687). Its other hypotheses stay in §2. |
-> | §3, spikes and later ideas | Not built. Carried. |
+What was measured on the way to 1.1.0 (shipped 2026-10-19): the Lil bake-off that made
+Qwen3.5-4B the default brain, the overnight stall and the tokenizer tax, how Mini came to
+see, and Lil's think phase. The scorecards it reads are the `2026-10-06-*`, `2026-10-07-*`,
+`2026-10-10-*` and `2026-10-11-*` files beside it; the decisions are in
+`docs/MODEL_CHOICES.md`.
 
-Drafted 2026-10-06 from a cloud planning session (research only, no code
-changed). Written for a Claude Code session **on Kev's Mac**: everything below
-that runs MLX, launches the app or measures RAM needs Apple Silicon. Read
-`macos/CLAUDE.md` first; the standing carry-forwards in the root `CLAUDE.md`
-(land.sh, one PR per stream per day, `challenger` before thresholds, quit the
-live app before an eval) all apply.
+This text was §5 of the 1.1 release plan and is kept word for word, with its signatures. The
+plan retired on 2026-12-04. Its other sections (what changed upstream, where the code stood,
+the stream checklists, later ideas) were plans, not measurements, and are in git history:
+`git show cc708632:macos/docs/GEMMA_1_1_PLAN.md`. What it left unbuilt is carried in
+`macos/ROADMAP.md`.
 
-**Direction (Kev, 2026-10-06):** 1.1 is Gemma-shaped. Get Qwen 3.5 running too,
-as the honest competitor in the bake-off.
+Read it as a record. The checkboxes under "Open next" are as they stood on 2026-10-11, not a
+live list, and "§2", "§3" and "below" point into the retired plan. The stream letters:
 
-**Status (2026-10-06, evening):** Stream 0 done (no bump needed). Stream A code + tests
-written on `feat/chateval-multimodal-fixtures`, `swift test` and the vision baseline
-owed. Stream B shootout running, full ×3 bake-off queued overnight. Findings that
-change the plan are in **§5 Progress and learnings** — read it before acting on §1–§2.
-
-**Status (2026-10-07, 00:30):** #497 landed (`0c64af9d`): vision eval kind, tier thinking, peak RAM,
-E4B vision + template heal, EmbeddingGemma 2 reference. The ×3 bake-off proper is running overnight
-(incumbent → Qwen3.5 → E4B, one brain per launch). New: **Stream G** (gemma-4 speed) and an **E2B**
-entry — both from Kev: "Lil has been tuned specifically for this up until now, but we need to keep
-our minds open."
-
----
-
-## 0. What changed upstream (the why)
-
-| Release | What it is | Why it matters to M1K3 |
+| Stream | What it was | Where it ended |
 |---|---|---|
-| **EmbeddingGemma 2** (2026-10-06, Apache 2.0) | 740M modular embedder on Gemma 4: 270M text/code core + optional 170M vision + 300M audio encoders. One **768-d** space for text, code, image, video, audio. MRL → 512/256/128. 8K context. ~191 MB RAM text-only, ~567 MB all modalities. MTEB Code +14% over v1. Runs on transformers, sentence-transformers ≥6.1, MLX (Python), llama.cpp, Ollama, LiteRT. | Replaces Qwen3-Embedding-0.6B with a smaller text core, and makes **memory multimodal**. No mlx-swift support found yet. |
-| **Gemma 4 checkpoint refresh** (2026-07-15/16) | Every Gemma 4 checkpoint re-issued: tool-calling + truncated-response fixes, less "laziness", bigger vision token budget (sharper OCR). **Corrected 2026-10-06:** for E4B and 12B the weights did NOT change (`model.safetensors` hash identical before/after) — the refresh is the **chat template** (`chat_template.jinja`, "null handling, reasoning preservation, turn-tag balance", 07-15) plus `response_template` in `tokenizer_config.json` (07-20). | Plausibly fixes the **E4B "No response" bug** (`docs/MODEL_CHOICES.md:86`, observed 06-22 — the model reasoned itself into an empty answer). Needs a re-run **with the new template** — a post-refresh *conversion* is not the point (see §5). |
-| **Gemma 4 12B** (2026-06-03, already Big) | Encoder-free: 48×48 image patches and 40 ms / 640-sample audio frames linearly projected into token space. 256K ctx. | Its **audio input is unused** — the VLM load path already keeps the audio embedder resident (`MLXBrainProvider.swift:1070`). |
-| **Qwen3.5 small** (2026-03: 0.8B/2B/4B/9B) | Natively multimodal, GatedDeltaNet hybrid. | We left Qwen3.5-4B for its prefill cost; mlx-swift-lm **#225 (asyncEval prefill) fixed that** and is already in our pin (`Package.swift:129`). Cheap to re-audition. |
+| 0 | Check the MLX pin | Done: no bump was needed. |
+| A | Multimodal eval fixtures | Shipped (#497): 16 vision fixtures over 13 images. |
+| B | The Lil bake-off | Decided: Lil is Qwen3.5-4B (#517). |
+| C | EmbeddingGemma 2, text core | Shipped as the one embedder (#547). |
+| D | Multimodal memory | Photo memory shipped (#523) and the vision encoder is ported (#836). Unbuilt: image retrieval and its floor (#836); the `modality` column, thumbnails in answers and the caption follow-ups (#532). |
+| E | Big hears (audio into gemma-4-12B) | Not built: blocked upstream. |
+| F | Image turns on Lil escalate | Dead: Lil sees. |
+| G | gemma-4 speed | Retired 2026-10-09; the window is read from the model's config (#522). |
 
-> Not confirmed: a *new* small-Gemma fix released on 10-06. If one exists, fold
-> its checkpoint into Stream B instead of the July refresh.
-
-## 1. Where the code stands (verified 2026-10-06 on master `369b468`)
-
-- **Tiers** — `Sources/M1K3Inference/BrainTier.swift`
-  - mini = Apple FM (L200) · pocket = `LFM2.5-1.2B-Instruct-4bit` (L204)
-  - lil = `Qwen3.5-4B-MLX-4bit` (L217, ~3.06 GB, **sees, default on ≥16 GB**; the 2507 until 2026-10-08)
-  - big = `gemma-4-12B-it-4bit` (L224, ~7.4 GB peak, Mac ≥16 GB, never on mobile L362)
-  - defaults: `recommendedByMemory` L450-485; gates: `minimumPhysicalMemoryGB` L344-364
-- **Vision** — Big via MLXVLM (`usesVLMLoadPath`, exact allow-list `"gemma-4-12b"`, `MLXBrainProvider.swift:1082`); Mini via AFM attachments. E4B is excluded: upstream `Gemma4Unified` sanitize lacks the KV-shared-layer fix → `keyNotFound layers.24.self_attn.v_proj`.
-- **Embeddings** — `Sources/M1K3MLX/MLXEmbeddingService.swift` (Qwen3-Embedding-0.6B, 1024 → MRL 512, L91-92). EmbeddingGemma v1 was rejected: its `sanitize` fatals on load with our pin (L18-23). Fingerprint `mlx/<name>/d<dim>/mlx-swift-0.32` (L66-73) drives an automatic, atomic re-index (`KnowledgeStore.reindexEmbeddings` L186-240; `AppEnvironment.swift` L1673-1708, L2110, L2233, L2332-2360). Per-embedder similarity floors: `Sources/M1K3Knowledge/EmbedderFloors.swift` (qwen3Instructed L46).
-- **Pins** — `Sources/M1K3MLX/PinnedWeights.swift` (regen: `tools/weights/pin_weights.py`, ADR 0002). mlx-swift-lm 3.32.3; mlx-swift 0.32.3 (the tag pair since 2026-10-07; was main `ee673d6a` / 0.31.6). `M1K3MLX` links MLXEmbedders + MLXLLM + MLXVLM.
-- **Eval** — `ChatEvalFixture` (`Sources/M1K3Eval/ChatEvalFixture.swift:241`) has `prompt` + `seedDoc` only: **no image/audio field**. Runner: `tools/eval/run_chateval.py --direct --model lil=<id> --save-to docs/evals/<name>.json` (see `docs/BENCHMARKS.md` "Reproducing it", the macOS 27 stdout route). Retrieval fixtures: `Sources/M1K3Knowledge/*EvalFixtures.swift`.
-- **Audio-to-model** — not shipped (`scratch/gemma4-audio-spike/SPIKE.md`: E4B batch-only, 30 s cap).
-
----
-
-## 2. Streams, in order
-
-Each stream is roughly one day = one PR. Streams A and B can run the same day
-(A is code, B is mostly waiting on evals). Mark each `[ ]` as you go.
-
-### Stream 0 — Check the pin before B and C (an hour)
-
-Any upstream fix B or C needs (the E4B KV-shared-layer sanitize, a Gemma-4
-embedder, Qwen3.5 vision) arrives through mlx-swift-lm. `macos/CLAUDE.md` says the
-tag 3.32.3 carries everything our revision pin needs, and that moving to it means
-also moving mlx-swift to ≥ 0.32.3 in the same change.
-- [x] Diff `ee673d6a..3.32.3` (and `..main`) for: `Gemma4Unified` sanitize / shared KV layers, `EmbeddingGemma` / Gemma 4 embedders in MLXEmbedders, `qwen3_5` in MLXVLM. **Done 2026-10-06 — no bump needed for B; verdict in §5.**
-- [ ] (not needed for 1.1 so far) If a bump is worth it, run it probe-first (`swift package resolve`). Then run the **gemma-4 native tool-call smoke** (`M1K3_SELFTEST_CHATEVAL_BRAINS=big M1K3_SELFTEST_CHATEVAL_KINDS=tool-use`) and a voice launch check, because Kokoro links raw MLX. The bump is its own PR (dependencies risk surface).
-
-### Stream A — Multimodal eval fixtures (do first; everything else is judged by it)
-
-Goal: ChatEval can score image and audio turns per brain.
-
-- [x] `swift package clean` — n/a: fresh worktree `.build`.
-- [x] Add `images: [String]` to `ChatEvalFixture`, defaulted empty (no call site changes). **`audio` deferred to Stream E** — an unused field ahead of its runner is dead code; add it with the wiring.
-- [x] New `TaskKind.vision`. (`audio` kind deferred with the field — `everyKindCovered` would demand ≥ 5 fixtures for it.)
-- [~] 16 vision fixtures over 13 images (receipts ×2, bar chart, two macOS-style dialogs, Swift + Python code screenshots, whiteboard, dense policy page, counting, bus timetable, parking sign, settings UI). **Module resources** (`Sources/M1K3Eval/Resources/VisionFixtures`), not test resources — the app's eval stage reads them at runtime. Drawn by `tools/eval/make_vision_fixtures.swift` (ours by construction, answers known). Toward ~30: add a photo-like scene + a multi-image turn next.
-- [x] Route fixture images through the real path: `AgentRAGResponder.answerStreaming(_:images:history:onActivity:)` — the chat UI's own call. n/a via `ChatEvalScore.notApplicable` (see §5: an all-skip score used to read as a pass).
-- [x] Unit tests: `VisionFixturesTests` (images only on vision, every asset resolves to a PNG, blind markers, n/a excluded from report counts) + Python (`brains_page`, `run_chateval.summarise`) n/a exclusion. Python green; **`swift test` + app build owed** (deferred off the bake-off's CPU).
-- [ ] Verify-by-launch: one vision run on mini (`_AFM_NATIVE_TOOLS=1`, see §5) + big. Save as `docs/evals/2026-10-XX-vision-baseline.json`.
-
-Gate: `swift test` green; baseline JSON committed.
-
-### Stream B — The Lil bake-off (Gemma 4 E4B vs Qwen3.5-4B vs incumbent)
-
-Goal: decide whether the default brain can see (and hear).
-
-Candidates (**verify exact hub ids on `mlx-community` before running; never `hf download` to pre-seed** — cache poison):
-- incumbent: `mlx-community/Qwen3-4B-Instruct-2507-4bit-DWQ-2510`
-- `gemma-4-E4B-it` 4-bit **with Google's post-07-15 chat template** → `mlx-community/gemma-4-e4b-it-OptiQ-4bit` (template sha `0a2c8073…` = Google's current; mixed 4/8-bit, 6.56 GB on disk vs 5.17 GB uniform — not apples-to-apples on size). `mlx-community/gemma-4-e4b-it-4bit` (07-06) still serves the **stale** template (`2f1b4d75…`) — don't run it bare (§5).
-- `Qwen3.5-4B` 4-bit → `mlx-community/Qwen3.5-4B-MLX-4bit` (base_model `Qwen/Qwen3.5-4B`, 3.06 GB, `qwen3_5`, vision config present). Thinking model — the template pre-opens `<think>`; already handled (`templatePreOpensThink`; tool format `.qwen35` since 2026-10-07, was `.xmlFunction`).
-- phone tier side-bout: `Qwen3.5-2B` vs pocket `LFM2.5-1.2B` (and `LFM2.5-2.6B`, already a noted candidate)
-
-Steps:
-- [x] Quit the live app (the runner does it, `--no-relaunch` per run, `open` at the end of the chain).
-- [~] **2026-10-06 shootout** (×1, fast kinds: open-chat, tool-use, reasoning, refusal, security, world-knowledge, instruction-following, sycophancy) → `docs/evals/2026-10-06-lil-shootout-<model>-x1-ac.json`; then the full ×3 all-kinds chain overnight → `…-lil-bakeoff-<model>-x3-ac.json`. Order: E4B-OptiQ, Qwen3.5-4B, incumbent. App = TF build 453 (`--commit tf-build-453`: no GitCommitSHA in store builds).
-- [ ] Text + tools, per candidate: `python3 tools/eval/run_chateval.py --direct --name lil-bakeoff-<model> --brains lil --model lil=<id> --repeats 3 --save-to docs/evals/2026-10-XX-lil-bakeoff-<model>.json`
-- [ ] E4B specifically: re-check the no-response bug with the open-chat fixtures and "How are things M1K3?" (`MODEL_CHOICES.md:86`). Record whether the July refresh fixed it.
-- [ ] Qwen3.5-4B: confirm prefill is no longer CPU-heavy (Activity Monitor + `tools/eval/power_receipt.py`). Tool dialect is `.qwen35` (since 2026-10-07; was `.xmlFunction`).
-- [ ] Vision (needs Stream A): extending `usesVLMLoadPath` is required for each.
-  - E4B: ~~blocked on the `Gemma4Unified` KV-shared-layer sanitize~~ — **probably unblocked at our pin** (§5): E4B is `model_type=gemma4` → MLXVLM `Gemma4`, fixed upstream by #384 (2026-07-15, in our pin). One launch with E4B on the VLM path decides it; then widen `usesVLMLoadPath` and fix the stale comment at `MLXBrainProvider.swift:1077`.
-  - Qwen3.5-4B: MLXVLM **has** `qwen3_5` at our pin (`Libraries/MLXVLM/Models/Qwen35.swift`) — vision is reachable by widening `usesVLMLoadPath`. Main's #642 (drop MTP tensors in VLM sanitize) only matters for checkpoints carrying an MTP head.
-- [ ] Record per candidate: pass rate by kind, ⌀latency, tok/s, **peak RAM**, power. Update `docs/MODEL_CHOICES.md` decision log.
-- [ ] `challenger` on the conclusion before any tier swap.
-
-Decision rule (challenged 2026-10-06; Kev added the RAM + vision-load gates): swap Lil only if
-1. **vision load is proven first** — one launch shows the candidate loading through the VLM path
-   (`usesVLMLoadPath` widened) and answering a vision fixture; until then no text result counts;
-2. **peak RAM is recorded and within a cap** (proposal: ≤ 4 GB for Lil on a 16 GB Mac — set it
-   before the run, not after);
-3. the winner is ≥ incumbent on text/tool kinds (within noise over 3 repeats) **and** adds vision.
-Not adopted (2026-10-06): a written paired per-fixture margin and a latency cap — note E4B's
-median turn is 5.6× the incumbent's (real cost, see §5), so latency stays a judgement call. E4B's ~5.25 GB vs 2.15 GB is acceptable on 16 GB Macs; on mobile it means raising the 8 GB floor or keeping Qwen on phones.
-
-If Lil swaps: new pin via `pin_weights.py`, new `BrainTier` backing, MODEL_CHOICES + `site/brains` regenerated, release notes. That is its own PR (risk surface: dependencies/weights → `--passes 2`, inferred).
-
-### Stream C — EmbeddingGemma 2, text core first
-
-Goal: swap the embedder; prove it on retrieval before any multimodal work.
-
-- [x] **Spike (half day):** does `MLXEmbedders` at our pin know a Gemma-4-based embedder? **Confirmed no** (2026-10-06: MLXEmbedders has Bert / Gemma3 / LFM2Bidirectional / NomicBert / Qwen3 at pin and at main; #654 — EmbeddingGemma v1 bidirectional attention — still open). **2026-10-10:** upstream's answer is ml-explore/mlx-swift-lm#684 "Add EmbeddingGemma 2 full support" (open, +3,465 lines, refactors MLXVLM's Gemma4) — too big to carry, so the text core is **ported** (`Sources/M1K3MLX/EmbeddingGemma2.swift`, ~500 lines from mlx-vlm 3d87e884's `language.py`). It is not an MLXEmbedders `EmbeddingModel` (that output type has no public init outside the module); `EmbeddingGemma2Embedder` owns resolve → `loadWeights` → tokenizer → mean-pool → L2.
-- [x] Load **only the text core** (270M). **Layout:** one `model.safetensors` (1.23 GB, 1,816 tensors; 851 `language_model.*`), so it is a key filter at load (`sanitize` drops `vision_tower.` / `audio_tower.` / `embed_vision.` / `embed_audio.`), and the whole file is read once — a text-only split checkpoint is a follow-up.
-- [x] `MLXEmbeddingService.embeddingGemma2` (`mlx-community/embeddinggemma-2-8bit`) at **dimension 512** (MRL); fingerprint `mlx/mlx-community/embeddinggemma-2-8bit/d512/<kernel>/prompt-v1` (the Gemma document prefix lives in stored vectors, so it carries a prompt version) triggers the existing re-index. Default stays Qwen until the A/B below. **Unpinned until then:** `WeightIntegrityScan.enforce` lets an unpinned repo through unverified and the load floats on `main` — `pin_weights.py` it with the default switch.
-- [x] Prompts: `EmbeddingText.forGemmaQuery` / `forGemmaDocument` (card-verbatim, BOTH sides prefixed), picked by `MLXEmbeddingService.prompting`; `embedPrompted` is the raw path.
-- [x] **Reference check (in-app):** `M1K3_SELFTEST_EG2REF=1` with the fixture on stdin (`EmbeddingGemma2RefStage`) — tokens, cos768, cos512 and the production composition against mlx-vlm's vectors, pass at ≥ 0.999. **2026-10-10 PASS** (`docs/evals/2026-10-10-embeddinggemma2-reference.txt`): tokens 12/12, min cosine 0.99985 at 768 / 512 / composed, relevance order holds, embed median 28 ms, warm load 6.4 s (the 1.2 GB file is read whole), ~1 min 1.5 GB download cold.
-- [x] **Retrieval A/B, 2026-10-10** (`M1K3_SELFTEST_EMBEDDER=gemma|qwen`, the same MEMEVAL / ABSEP / KEYEVAL fixtures; `docs/evals/2026-10-10-retrieval-evals-{gemma,qwen}.txt`). Production arms (each embedder's own query composition):
-
-  | family | Gemma 2 (8-bit, 512) | Qwen3-Embedding (4-bit DWQ, 512) |
-  |---|---|---|
-  | memory: pos min / neg max / margin | 0.707 / 0.628 / **0.079** | 0.436 / 0.259 / **0.177** |
-  | chunks: in min / off max / margin | 0.779 / 0.548 / **0.231** | 0.509 / 0.231 / **0.278** |
-  | keyword probes: pos min / noise max / margin | 0.700 / 0.643 / **0.057** | 0.421 / 0.201 / **0.219** |
-  | recall at a floor inside the dead zone | 22/22 · 6/6 · 10/10 | 22/22 · 6/6 · 10/10 |
-  | embed, warm | ~28 ms | ~16 ms |
-
-  Gemma's cone is compressed (noise at 0.5–0.65, positives at 0.7–0.9): clean separation on every family, but a narrower dead zone on every family, and slower (head widths 256/512 miss mlx's fused attention kernel). Read only the instructed (production) arms across embedders: Gemma's "bare" arm embeds the query with its document prefix, Qwen's with none, so the bare rows are not comparable. **It does not clear the gate below.** Its floors, if ever used, would be roughly memory 0.67 / chunk 0.66 / keyword 0.67 — a different cone, not a re-tune of Qwen's.
-- [x] `EmbedderFloors.embeddingGemma2` derived from the distributions above, `challenger`-reviewed (2026-10-10).
-- [x] `grounded-Q` ChatEval on Lil through the Gemma retriever: 7/8 (the Qwen baseline is 21/24 = 7/8 per repeat; `docs/evals/2026-10-10-lil-grounded-codegen-after-526.json`). MEMSTAT probe classes under both embedders (`docs/evals/2026-10-10-memstat-*.txt`): Gemma's 0.95 dedupe eats 0/10 contradictions and 5/5 restatements vs Qwen's 0.90 eating 3/10 and 4/5. Still owed: RAM and embed throughput on a large knowledge store; a store-level off-topic top-score stage (the challenger's ask); why the ingest probe eats nothing under either embedder.
-- [x] Pinned (`pin_weights.py --only mlx-community/embeddinggemma-2-8bit`, revision 7505ef2f); default switched; users get the re-index on next launch (deferred under heat already).
-
-Gate: retrieval ≥ Qwen3-Embedding on every fixture family, re-index verified on a real store, floors signed. **2026-10-10: not met on any family.** Proposed: keep Qwen for text, Gemma as a second index for Stream D. **Kev's ruling (same day): ONE embedder, not two** — fewer downloads, one thing to maintain. So EmbeddingGemma 2 is the default (`MLXEmbeddingService.embeddingGemma2`), with its own floors (`EmbedderFloors.embeddingGemma2`: memory 0.67 / chunk 0.70 / edge 0.75 / dedupe 0.95 / forget-suggestion 0.67, challenged — and the seam closed so EVERY embedder-dependent bar reads them) and pinned at 7505ef2f; Qwen is retired (constructible for the A/B). Width stays 512 (MRL applies to every modality, so Stream D's shared space needs no re-index). Decision log: `docs/MODEL_CHOICES.md` 2026-10-10. Verify owed: grounded-Q ChatEval on a re-indexed store; the thin keyword margin is the watch item, per-query normalisation the lever.
-
-### Stream D — Multimodal memory (the 1.1 headline, after C)
-
-Goal: images, screenshots and audio live in the knowledge graph beside text.
-
-- [x] Lazy-load the vision encoder (+170M) only when an image is ingested or queried; drop it under memory pressure. **2026-11-15 (#836):** `MLXEmbeddingService.embedImage` loads the tower (bf16, +320 MB) on the first image and drops it on a memory warning or `unloadVision()`; the image path is `<bos><boi><image>×n<eoi><eos>` with no prefix and its own `image-v2` fingerprint (layout + preprocessing) (`imageFingerprint`); the text fingerprint and vectors are bit-identical (digest `15bfaaad809770ea` on master and the branch). In-app parity against mlx-vlm: 12 generated images, min cosine 0.99993 at 768 and 512, top-1 12/12. Numbers, the floor inputs and a PROPOSED (unsigned) text→image floor: `docs/evals/2026-11-15-eg2-vision/README.md`. Still owed: a phone run, real photos for the floor, the `modality` column.
-- [ ] GRDB migration in `KnowledgeStore.swift`: `modality` column + thumbnail/blob reference (migrations live inside `*Store.swift` → land.sh reads them; plan two passes).
-- [ ] Ingest: attachments already in chat (`AttachmentStore`) → embedded on add. Query: text → finds images ("the whiteboard photo about pricing").
-- [ ] Retrieval fixtures with images; floors per modality pair (text↔image will sit lower than text↔text — measure, don't guess).
-- [ ] UI: image results render as thumbnails in grounded answers; citations still work.
-- [ ] Privacy copy: everything on-device; nothing new leaves the machine. PCC paths unchanged (ADR 0010).
-
-#### Stream D, 1.1 slice: caption memory (built 2026-10-09, branch `feat/caption-memory`, not yet merged or launched)
-
-The part of Stream D that needs **no new embedder and no migration**. Challenger-shaped: opt-in, reference-only, neutral.
-
-- **Trigger:** "Remember this photo" under a sent image, on Mac and iOS. The tap is the consent. Never automatic, never "when idle" (a caption queues on the model's actor ahead of the next turn, and no idle scheduler exists).
-- **Brains:** MLX Lil and Big only, on the brain already selected (never load one to caption). Mini and Pocket are refused by name: "Switch to Lil to remember photos."
-- **Generation:** `ImageCaptioning` capability on `MLXBrainProvider` (neutral instructions only, thinking forced off, 220 tokens), run under the same `withInstructions` + `backgroundUtility` wrapper the call summaries use. Forwarded by `SwappableInferenceProvider` and the app's `RuntimeInferenceProvider`.
-- **Storage:** string-backed `KnowledgeKind.image` ("Photo"), `source: .captioned`, `sourceRef = "attachment:<filename>"` (filename only; re-send dedupes; the delete cascade keys on it). In `groundingDocumentKinds`, in both launch sweeps (one `KnowledgeKind.launchSweepKinds`, pinned against `allStaticKinds`), never donated to Spotlight, withheld from MCP list/search/get.
-- **Delete:** deleting a chat forgets its Photo memories (`ChatSession.onAttachmentsDiscarded` -> `PhotoMemory.forget`), gated like the file discard.
-- **UI:** the row shows the caption head (first 60 characters), a `photo` icon, no quarantine button (restore re-tags to `.document`, which is donatable). Privacy line in the Documents empty state: descriptions stay on this device.
-
-Still waits for Stream C (an image embedder) and the rest of Stream D: `modality` column and thumbnail/blob reference (the migration), text-to-image retrieval beyond caption words, per-modality floors, thumbnails inside grounded answers, lazy vision-encoder loading, automatic or idle captioning (needs a scheduler and cancellation checks), Mini/AFM captioning (needs its own summary-style AFM instance), "also forgets N photos" in the delete confirmation, a Mac Photo row that shows the full caption, and a vision eval for caption accuracy (42/48 means roughly 1 caption in 8 can be wrong; the row shows the caption so the user can delete it).
-
-Verify-by-launch owed: attach `whiteboard-pricing.png` on Lil, tap Remember, ask "the whiteboard photo about pricing", delete the chat and confirm the Photo row is gone, and feel the next turn while a caption runs.
-
-### Stream E — Big hears: Gemma 12B audio (batch)
-
-- [ ] Spike: feed a WAV through MLXVLM `UserInput` audio to gemma-4-12B. Upstream state 2026-10-06: #400 (Gemma4Unified audio + video in the processor) and #392 (native audio encoder) both **open** — expect to carry or wait. Does mlx-swift-lm's `Gemma4Unified` wire the audio embedder end to end? Measure length cap, RAM, latency.
-- [ ] If it works: an `ask_recording` path for call recordings (`Sources/M1K3Calls/StereoCallRecorder.swift`) and voice memos — "what did they commit to?". Batch only; the mic stays on WhisperKit / Apple Speech.
-- [ ] Wire Stream A's `audio` kind; score against transcript-based `CallSummaryEval`.
-
-### Stream F — Quick win: image turns on Lil escalate
-
-**Moot, 2026-10-09:** Lil is Qwen3.5-4B and sees (#517, vision 42/48) — an image turn on Lil stays on
-Lil. Nothing below ships; kept for the record.
-
-Independent of B; ship it if B doesn't swap Lil within the week.
-- [ ] Read `Sources/M1K3Inference/AttachmentRouting.swift`: what happens today when an image is attached while Lil is active?
-- [ ] Route that turn to Big when RAM allows (same gate as `delegate_deep`), else Mini's AFM vision; tell the user which brain looked.
-
-### Stream G — gemma-4 speed: the sliding window and prefix reuse (keep an open mind)
-
-**Retired, 2026-10-09:** the veto wording landed in #509 (the reuse log names both untrimmable
-causes — a wrapped window, a recurrent layer — and checkpoint mode covers the exact ones), and no
-shipped brain is misconfigured: Big's 1024 is measured on the 12B it runs, Lil has no window. What
-is left is a spike for the next gemma audition (E4B/E2B), not 1.1 work.
-
-Why: Lil's runtime has been tuned around a dense Qwen3 — trimmable caches, cross-turn prefix
-reuse, quantised KV. Every gemma-4 candidate pays a tax that is partly **ours**, not the model's:
-E4B ran 5.6× the incumbent's latency at ×1. Before a gemma is ruled out of Lil or mobile on speed,
-split what is the runtime from what is the model.
-
-Facts (read 2026-10-07 on `695600b9`):
-- `slidingWindow(forModelID:)` returns **1024 for any id containing "gemma-4"**
-  (`MLXBrainProvider.swift:1158`). E4B's `config.json` says **512**; 12B's 1024 is measured
-  (GemmaMTPSpike). E2B unread.
-- The persona prefix is ~1878 tokens, over either window, so `prefixIsReusable` (L1174) declines to
-  build it and **every turn re-prefills the whole persona** (the 2026-08-09 measurement: 12.5 s per
-  build on 12B). The veto exists because a wrapped `RotatingKVCache` reports `isTrimmable == false`
-  and MLXToolCalling's `reusable` gate needs a trim.
-- No quantised KV on gemma: Gemma4Text calls `cache.update` directly (upstream fatalError).
-
-Hypotheses, ranked, each with the check that confirms or kills it:
-1. **Snapshot-and-copy beats trim.** Reuse needs a *copy* of the post-prefix cache, not a trim of a
-   used one. If a wrapped `RotatingKVCache` round-trips through `state` + `metaState`, a long persona
-   is reusable every turn. Check: those setters in mlx-swift-lm @ `ee673d6a` (`KVCache.swift`); then a
-   spike where greedy answers are identical with and without the restored snapshot on 3 fixtures.
-2. **Prefill dominates.** Check: TTFT vs decode tok/s, E4B vs incumbent, from the overnight
-   transcripts. If decode dominates instead, 1 buys little — the cost is the VLM path or full-width KV.
-3. **The real window, per model**, from `config.json`'s `sliding_window`, not the name. Correctness
-   first (E4B is 512), and it feeds 1 and prefill step sizing (L1149).
-4. **A leaner persona for small tiers.** Under 1024 tokens, 12B's reuse works today with no runtime
-   change. A persona-quality trade-off — `challenger` first.
-
-Exit: E4B median live-path latency within **2×** the incumbent's on the same fixtures (5.6× today);
-greedy-identical answers with reuse on and off; `slidingWindow` read from config with a test per
-family. Then re-run the E4B (and E2B) columns. Not a 1.1 blocker: it decides whether a gemma loses
-Lil on merit or on our plumbing.
-
----
-
-## 3. Spikes and later ideas (not 1.1 commitments)
-
-- **Two-stage retrieval (MRL):** scan at 128-d, rerank top-K at full width. ~6× smaller scan; matters on iPhone as memory grows. Two floors → `challenger`.
-- **"What am I looking at?":** ScreenCaptureKit front-window capture → Mini/Big vision, as a hotkey and an MCP tool; opt-in per capture; optionally embedded into memory. Screen-recording permission = risk surface.
-- **One embedder for the router:** `ToolNeedRouter` (NLEmbedding, English-only) could share EmbeddingGemma 2's resident text core → multilingual routing. Only if routing latency holds.
-- **The Gemma ladder:** if E4B wins Lil, Lil and Big share the `gemma4` dialect + template → one persona LoRA for both (`docs/lora-vs-qlora-and-memory.md`). gemma-4-26B-A4B stays the parked delegation brain for ≥32 GB (ROADMAP L305-310); as a front Big it lost to gemma-4-12B in-app and MoE Big is closed on M1 (2026-10-25, `evals/2026-10-24-moe-big/`).
-- **Musician's sketchbook:** audio-encoder search over voice memos / loops ("find takes like this hum"). Two-hour spike first — unknown how well the encoder handles music vs speech.
-- **Mood-board search:** image-embedding search over a chosen Photos album ("warm, grainy, 70s"). Natural Vision Pro "senses" fit — visionOS main-camera access is enterprise-only, so photos/windows, not live camera.
-
-## 4. Session rules of thumb
-
-- Bake-offs on the Mac with the live app quit; Debug verify-by-launch per `CLAUDE.md` (never exec the binary for UI checks; the eval `--direct` route is the exception, it is headless).
-- Every eval JSON goes to `docs/evals/` with `--notes` provenance; MODEL_CHOICES gets the signed decision.
-- Batch same-day fixes into one PR; land at the end of a stretch with `macos/tools/ci/land.sh <PR>` (no `--passes`: the gate infers it — weights/dependencies infer 2).
-- Two push-wait-fold rounds per PR max; overflow → follow-up issue.
-
-## 5. Progress and learnings (2026-10-06)
+## Progress and learnings (2026-10-06)
 
 Review: Kev + claude-fable-5.1, 2026-10-09 — the 1.1 triage (the release commit is held until 1.0.0 clears
 review). IN: the voice-mode window backdrop, Mini sees (pixels attached in-process, not the sandboxed file
@@ -891,14 +665,14 @@ What it says:
    (6 fixtures died in 700 ms on a resolve error with the weights local); Lil spells numbers out
    ("fifteen", "Eighteen") and the `contains expected` check misses them (3 reasoning fails across arms).
 
-## Sources
-
-- EmbeddingGemma 2: [Google blog](https://blog.google/innovation-and-ai/technology/developers-tools/embeddinggemma-2/) · [developer guide](https://developers.googleblog.com/en/embeddinggemma-2-the-developer-guide/) · [MarkTechPost](https://www.marktechpost.com/2026/10/06/google-deepmind-releases-embeddinggemma-2-a-740m-open-multimodal-embedding-model-built-on-gemma-4/) · [AI Weekly](https://aiweekly.co/alerts/google-ships-embeddinggemma-2-740m-multimodal-embedder-apache-20) · [Sentence Transformers guide](https://ai.google.dev/gemma/docs/embeddinggemma/inference-embeddinggemma-with-sentence-transformers)
-- Gemma 4: [July 2026 refresh](https://runaihome.com/blog/gemma-4-july-2026-flash-attention-4-prefill-ollama-update/) · [releases](https://ai.google.dev/gemma/docs/releases) · [model card](https://ai.google.dev/gemma/docs/core/model_card_4) · [12B intro](https://blog.google/innovation-and-ai/technology/developers-tools/introducing-gemma-4-12b/) · [12B on DataNorth](https://datanorth.ai/news/google-releases-gemma-4-12b)
-- Qwen3.5 small: [MarkTechPost](https://www.marktechpost.com/2026/03/02/alibaba-just-released-qwen-3-5-small-models-a-family-of-0-8b-to-9b-parameters-built-for-on-device-applications/) · [mlx-swift-lm releases](https://github.com/ml-explore/mlx-swift-lm/releases)
-
 Review: Kev + claude-fable-5.1, 2026-10-09 — Stream D's 1.1 slice (caption memory) written up above; the migration, the image embedder and the thumbnails wait for Stream C.
 Review: Kev + claude-fable-5.1, 2026-10-11 05:10 — Lil's think phase measured overnight (five arms, #553): auto barely thinks; forced thinking is bimodal with 6 cap-hit empties; every prompt steer loses. Decoder-side think budget proposed, challenger pending. Confidence 0.8 on the read (×1, Debug build; the ms column is only trusted on the chat path).
 Review: Kev + claude-opus-5.5, 2026-10-11 11:55 — #555 measured with the app's router on: 20/44 → 37/44, 11 empty answers → 0, median turn 133 s → 16 s. The overnight runaway was the plain route ignoring Auto, not Qwen3.5. Confidence 0.9 on the cause (paired arms, same machine state; ×1, Debug).
 Review: Kev + claude-opus-5.5, 2026-10-28 — the Gemma-ladder line records that gemma-4-26B-A4B lost to gemma-4-12B in-app and MoE Big is closed on M1 (2026-10-25). Confidence 0.9.
 Review: Kev + claude-opus-5.5, 2026-11-15 (#836) — Stream D's lazy-vision box checked: the vision encoder is ported (mlx-swift-lm#684, credited) and verified in-app; the floor is measured and proposed, not signed. Confidence 0.75.
+Review: Kev + claude-fable-5.2, 2026-12-04 — Kev: "code shouldn't reference the plan file it came from." The plan
+retired and this record took its place: the header above is new, the heading lost its "5.", and everything from
+"Progress and learnings" down is the plan's text unchanged. Dropped with the plan: its banner, §0 to §4 and the
+source links (all in git history at cc708632). The 2026-12-03 Review above speaks of a banner and of the file
+staying; both are superseded by this entry. Confidence 0.85: the move is mechanical; the stream table is the
+2026-12-03 harvest's, re-checked against the tracker today.

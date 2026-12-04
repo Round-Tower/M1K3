@@ -2,8 +2,7 @@
 //  EmbeddingGemma2RefStage.swift
 //  M1K3App
 //
-//  The numeric proof of the EmbeddingGemma 2 port (GEMMA_1_1_PLAN Stream C,
-//  slice 2): inside the app (the metallib wall), tokenise and embed every case
+//  The numeric proof of the EmbeddingGemma 2 port: inside the app (the metallib wall), tokenise and embed every case
 //  of Tests/M1K3MLXTests/Fixtures/embeddinggemma2-reference.json through the
 //  Swift text core and compare with mlx-vlm's ids and vectors — at 768, at the
 //  MRL-512 width the store uses, and through the production `embed` /

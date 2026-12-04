@@ -2,7 +2,7 @@
 //  ImageCaptionIngester.swift
 //  M1K3Knowledge
 //
-//  Caption memory (Stream D, 1.1 slice). When the user taps "Remember this
+//  Caption memory. When the user taps "Remember this
 //  photo" on a chat image, a neutral caption is written (M1K3Chat's
 //  ImageCaptionPolicy owns the prompt) and lands here as a `.image` item.
 //

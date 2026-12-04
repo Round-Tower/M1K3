@@ -25,8 +25,8 @@
 //  - Attention scale is 1.0 (q/k RMSNorms carry it); v is RMS-normed with no learned weight.
 //  - The soft tokens REPLACE the image placeholder embeddings after the text scaling (no sqrt(hidden)).
 //
-//  Signed: Kev + claude-opus-5.5, 2026-11-15, Confidence 0.75. Prior: none (new file; #836, GEMMA_1_1_PLAN
-//  Stream D). Open: numeric parity is proven by the in-app reference stage, not by `swift test`.
+//  Signed: Kev + claude-opus-5.5, 2026-11-15, Confidence 0.75. Prior: none (new file; #836).
+//  Open: numeric parity is proven by the in-app reference stage, not by `swift test`.
 
 import Foundation
 import MLX

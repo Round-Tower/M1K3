@@ -116,7 +116,7 @@
 //  with the cache; the persona slot stores it.
 //  Review: Kev + claude-opus-5-5, 2026-10-09 — note only: the 2026-07-16 entry's "the Instruct variant
 //  is the wired lil" is superseded. Lil is Qwen3.5-4B since 2026-10-08 (#517), which reads the toggle.
-//  Review: Kev + claude-fable-5.1, 2026-10-09 — Stream G hygiene: the sliding window is read from config.json
+//  Review: Kev + claude-fable-5.1, 2026-10-09 — the sliding window is read from config.json
 //  (`slidingWindow(forModelID:configDirectory:)`); the name-keyed 1024 is the pre-load fallback. E4B is 512.
 //  Review: same day (#522 review fold) — `prefixIsReusable(tokens:window:)` IS the gate renderPersonaPrefix
 //  ships (the id-keyed overloads had no production caller); the config read is a flatMap. 12B stays 1024.

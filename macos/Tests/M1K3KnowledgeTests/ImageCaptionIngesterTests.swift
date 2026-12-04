@@ -2,7 +2,7 @@
 //  ImageCaptionIngesterTests.swift
 //  M1K3KnowledgeTests
 //
-//  Caption memory (Stream D, 1.1 slice): a neutral caption of a chat photo is
+//  Caption memory: a neutral caption of a chat photo is
 //  ingested as a string-backed `.image` ("Photo") item. The challenger's
 //  safeguards are pinned here: the kind is in grounding and in BOTH launch
 //  sweeps, never donated to Spotlight, sourceRef is the attachment FILENAME

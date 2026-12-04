@@ -5,7 +5,7 @@
     "hardware": "Apple M1 Max · 64 GB",
     "livePath": true,
     "mlxSwiftLMRevision": "ee673d6a71d76e67b532dc7eaf91d92edc3bb8bb",
-    "notes": "1.1 Lil bake-off proper (GEMMA_1_1_PLAN Stream B): x3, all kinds, tier thinking, full answers, one brain per launch; debug build of feat/chateval-multimodal-fixtures @ 695600b9; AC, High Power; model=mlx-community/gemma-4-e4b-it-4bit",
+    "notes": "1.1 Lil bake-off proper: x3, all kinds, tier thinking, full answers, one brain per launch; debug build of feat/chateval-multimodal-fixtures @ 695600b9; AC, High Power; model=mlx-community/gemma-4-e4b-it-4bit",
     "osVersion": "macOS 27.0",
     "powerMode": 2,
     "powerSource": "ac",

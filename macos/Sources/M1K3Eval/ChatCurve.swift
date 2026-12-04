@@ -2,8 +2,8 @@
 //  ChatCurve.swift
 //  M1K3Eval
 //
-//  The chat-curve instrument's pure half (GEMMA_1_1_PLAN.md, "Qwen3.5 cross-turn
-//  checkpoint: measure a scripted chat's prefill curve FIRST"). A fixed script of twenty
+//  The chat-curve instrument's pure half: before a Qwen3.5 cross-turn
+//  checkpoint was built, a scripted chat's prefill curve was measured first. A fixed script of twenty
 //  short messages is driven through the live responder with the history accumulating;
 //  each message yields the rendered prompt length, how much of it the tool session
 //  reused from its cache, the prefill the generation paid, and the process's peak RSS.

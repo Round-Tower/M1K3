@@ -615,7 +615,7 @@ def test_any_landing_below_the_inference_needs_a_why_even_off_a_risk_surface():
     # unblocks itself past the review — the verdict gate reads nothing on a head with no
     # pass. The 2026-10-08 ruling let it through on a diff with no risk surface; it now
     # needs a stated reason like any other downgrade.
-    docs = ["macos/docs/GEMMA_1_1_PLAN.md", "macos/docs/evals/x.json"]
+    docs = ["macos/docs/BENCHMARKS.md", "macos/docs/evals/x.json"]
     assert m.downgrade_refused(0, ["README.md"], why=None)
     assert m.downgrade_refused(0, docs, why=None)
     assert m.downgrade_refused(0, docs, why="x")  # a reason, not a token

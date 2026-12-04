@@ -2,7 +2,7 @@
 //  ImageCaptionPolicy.swift
 //  M1K3Chat
 //
-//  Caption memory (Stream D, 1.1 slice): the pure rules for "Remember this
+//  Caption memory: the pure rules for "Remember this
 //  photo". Decisions from the challenger's report (2026-10-09):
 //    - Trigger: the user's tap on a sent image. Never automatic, never "when
 //      idle" -- a caption queues on the model's actor ahead of the next turn
