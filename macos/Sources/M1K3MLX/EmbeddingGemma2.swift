@@ -29,7 +29,7 @@
 //  - RMSNorm weights scale directly (Gemma 4), not `1 + w` (Gemma 3).
 //
 //  Signed: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.8, Prior: none (new
-//  file; GEMMA_1_1_PLAN Stream C slice 2). Port of mlx-vlm 3d87e884's
+//  file; slice 2 of the embedder swap). Port of mlx-vlm 3d87e884's
 //  `embedding_gemma2/language.py`; structure cross-read against upstream #684.
 //  Open: numeric parity is proven by the in-app reference stage, not here;
 //  the whole 1.2 GB checkpoint is read before the encoders are dropped (a

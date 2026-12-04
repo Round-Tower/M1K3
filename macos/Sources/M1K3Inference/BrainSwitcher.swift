@@ -20,6 +20,9 @@
 //  Review: Kev + claude-fable-5.1, 2026-09-06 — `rows(…afm:)` lists `BrainTier.offered(afm:)` — never two brains
 //  called Mini, never the AFM Mini on a blocked Mac. Default `.available` keeps every existing caller byte-identical.
 //  Confidence now 0.85.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 7) — `preloadCompletion`: a finished
+//  warm-up that was neither cancelled nor still the selection is superseded and writes no load state. Confidence
+//  0.85.
 
 import Foundation
 
@@ -117,6 +120,38 @@ public enum BrainSwitcher {
         inFlightForProvider: Bool
     ) -> Bool {
         inFlightForProvider || (load == .ready && readyProviderMatches)
+    }
+
+    /// What a preload frame may do when its load returns (or fails).
+    public enum PreloadCompletion: Equatable, Sendable {
+        /// The frame's provider is still the one an MLX selection runs on, and nobody cancelled it: write the outcome.
+        case ready
+        /// Cancelled by a brain switch: hand the load state back to the current selection.
+        case abandoned
+        /// Not cancelled, but the selection moved on while it loaded: to another provider, or off MLX
+        /// altogether. It writes nothing: no load state, no ready provider, no progress, no persona warm.
+        case superseded
+
+        /// Only a `.ready` frame may write a load OUTCOME (ready, failed or a progress fraction). An abandoned
+        /// frame hands the state back instead (`abandonPreload`), which is not an outcome.
+        public var mayWriteLoadState: Bool {
+            self == .ready
+        }
+    }
+
+    /// Cancellation alone does not cover every stale frame: the launch warm is awaited directly from the app
+    /// delegate and the chat view's `.task`, so `selectBrain` has no task of theirs to cancel. A frame whose
+    /// provider is no longer the selection is superseded whether or not it was cancelled.
+    ///
+    /// Identity alone misses one switch: picking Mini keeps the outgoing MLX provider in place (only its memory
+    /// is released), so a frame for it still matches. Left to finish as `.ready` it would mark a released
+    /// provider ready and rebuild the persona prefix the switch had just dropped, for a brain nobody selected
+    /// (both pre-push reviewers, 2026-12-04). So the selection must also still be an MLX brain.
+    public static func preloadCompletion(
+        cancelled: Bool, providerIsCurrent: Bool, selectionIsMLX: Bool
+    ) -> PreloadCompletion {
+        if cancelled { return .abandoned }
+        return providerIsCurrent && selectionIsMLX ? .ready : .superseded
     }
 
     /// Whether the launch-time M1K3 Voice restore may start yet. Its Kokoro graph compile is a burst of MLX work

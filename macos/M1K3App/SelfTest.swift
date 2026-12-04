@@ -29,8 +29,8 @@
 //  Review: Kev + claude-fable-5.1, 2026-10-10 (#418) — the native-tool-call check records a rejected call as its own
 //  failure detail (`ToolTurn.rejectedToolCalls`).
 //  Review: Kev + claude-fable-5.1, 2026-10-10 — dispatches EmbeddingGemma2RefStage (M1K3_SELFTEST_EG2REF=1, the
-//  Stream C port's reference check; fixture on stdin); no other change.
-//  Review: Kev + claude-fable-5.1, 2026-10-10 (Stream C slice 3) — MEMEVAL / ABSEP / KEYEVAL measure the
+//  EmbeddingGemma 2 port's reference check; fixture on stdin); no other change.
+//  Review: Kev + claude-fable-5.1, 2026-10-10 — MEMEVAL / ABSEP / KEYEVAL measure the
 //  embedder `M1K3_SELFTEST_EMBEDDER` names (`candidateEmbedder()`); KEYEVAL's "instructed" arm is the
 //  embedder's own `embedQuery` (Qwen's instruction or Gemma's prefix): the Gemma A/B reads production's composition.
 //  Review: Kev + claude-fable-5.1, 2026-10-10 (one embedder: EmbeddingGemma 2) — the MLX embed smoke names the
@@ -506,7 +506,7 @@ enum SelfTest {
 
         // 8d. Optional EmbeddingGemma 2 reference check (M1K3_SELFTEST_EG2REF=1,
         //     fixture JSON on stdin): tokens and vectors of the Swift text-core
-        //     port against mlx-vlm's — the numeric half of Stream C slice 2 that
+        //     port against mlx-vlm's — the numeric half of the port that
         //     the metallib wall keeps out of `swift test`. EmbeddingGemma2RefStage.swift.
         if EmbeddingGemma2RefStage.isRequested {
             await EmbeddingGemma2RefStage.run(emit: emit)

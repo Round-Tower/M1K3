@@ -38,6 +38,12 @@
 //  rotation needs no restart. Confidence 0.85 (pinned; live 401 driven in the PR). Then
 //  (#448 review) `access: LoopbackAccess` is REQUIRED — `.token` or an explicit `.open` —
 //  so a new construction site can't get an open door by leaving an argument out.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 15) — `stop()` now closes connections
+//  still waiting on a request, and a connection accepted by one run serves nothing in the next (a run generation);
+//  a request already parsed still gets its reply, and an initialize caught mid-rebuild by a stop builds nothing
+//  (503). Before, a connection that had sent half a request stayed open after the server was switched off, and
+//  finishing an initialize on it rebuilt a session. Confidence 0.8: pinned over loopback, not tried from the
+//  app's toggle.
 //
 
 import Foundation
@@ -79,6 +85,23 @@ public actor LocalMCPHTTPServer {
     private let access: LoopbackAccess
     private var listener: NWListener?
     private var session: (server: Server, transport: StatelessHTTPServerTransport)?
+    /// Accepted connections still waiting on their request. Cancelling the listener does not close
+    /// them, so `stop()` does: a held socket must not outlive "off". A connection leaves the set once
+    /// its request has parsed: its answer is in flight and is still delivered.
+    private var waitingConnections: [ObjectIdentifier: NWConnection] = [:]
+    /// Bumped by `start()` and by `stop()`. A connection accepted by one run is never served by the
+    /// next, and an initialize that was mid-rebuild when the server stopped builds nothing (`serving`).
+    private var runGeneration: UInt64 = 0
+
+    /// Whether the run that accepted a connection is still the one serving.
+    private func serving(_ accepted: UInt64) -> Bool {
+        isRunning && runGeneration == accepted
+    }
+
+    /// How many accepted connections are still waiting on their request (tests wait on it).
+    var waitingConnectionCount: Int {
+        waitingConnections.count
+    }
 
     /// Monotonic source of process-unique JSON-RPC ids. The shared stateless
     /// transport routes responses by request id GLOBALLY; clients all start at
@@ -143,6 +166,7 @@ public actor LocalMCPHTTPServer {
         }
         self.listener = listener
         session = try await makeSession()
+        runGeneration &+= 1
         isRunning = true
     }
 
@@ -191,6 +215,12 @@ public actor LocalMCPHTTPServer {
     public func stop() async {
         listener?.cancel()
         listener = nil
+        runGeneration &+= 1
+        // Cancelling fails each pending receive, which ends that connection's loop.
+        for connection in waitingConnections.values {
+            connection.cancel()
+        }
+        waitingConnections.removeAll()
         if let session {
             await session.server.stop()
             await session.transport.disconnect()
@@ -202,6 +232,17 @@ public actor LocalMCPHTTPServer {
     // MARK: - Connection handling
 
     private func handle(_ connection: NWConnection) async {
+        // Accepted in the same breath as a stop (or before start finished): not ours to serve. `listener`
+        // is cleared at the top of stop(), before it suspends, so a connection that arrives while stop() is
+        // still tearing the session down is refused too (`isRunning` alone is still true then).
+        guard isRunning, listener != nil else {
+            connection.cancel()
+            return
+        }
+        let accepted = runGeneration
+        let key = ObjectIdentifier(connection)
+        waitingConnections[key] = connection
+        defer { waitingConnections[key] = nil }
         connection.start(queue: .global(qos: .userInitiated))
         // A socket that never finishes its request must not hold this Task
         // forever: cancelling the connection makes the pending receive return
@@ -217,6 +258,9 @@ public actor LocalMCPHTTPServer {
         var buffer = Data()
         while isRunning {
             guard let chunk = await receiveChunk(connection) else { break }
+            // stop() may have run while that receive was pending (and a start() after it): off means
+            // off, so a request that completed in the window is dropped, not answered by a rebuilt session.
+            guard serving(accepted) else { break }
             buffer.append(chunk)
             guard let parsed = HTTPWireCodec.parseRequest(buffer) else {
                 if buffer.count > 1_048_576 {
@@ -228,7 +272,12 @@ public actor LocalMCPHTTPServer {
                 continue
             }
             deadline.cancel()
-            let response = await respond(to: parsed.request, duplicateHeaders: parsed.duplicateHeaders)
+            // No longer waiting: a stop() from here on (respond's own rebuild failure included) leaves
+            // this connection to deliver its answer, as before.
+            waitingConnections[key] = nil
+            let response = await respond(
+                to: parsed.request, duplicateHeaders: parsed.duplicateHeaders, accepted: accepted
+            )
             await send(HTTPWireCodec.encode(response), over: connection)
             break // Connection: close — one request per connection
         }
@@ -236,7 +285,9 @@ public actor LocalMCPHTTPServer {
         connection.cancel()
     }
 
-    private func respond(to request: HTTPRequest, duplicateHeaders: [String] = []) async -> HTTPResponse {
+    private func respond(
+        to request: HTTPRequest, duplicateHeaders: [String] = [], accepted: UInt64
+    ) async -> HTTPResponse {
         // The door first: a refused request never reaches the initialize
         // sniff below, so a forgery can neither evict the live session nor
         // plant a visitor name.
@@ -253,21 +304,7 @@ public actor LocalMCPHTTPServer {
         // A new client's initialize must land on a FRESH SDK server.
         if let body = request.body, HTTPWireCodec.isInitializeRequest(body: body) {
             onClientInitialize?(HTTPWireCodec.clientName(fromInitializeBody: body))
-            if let session {
-                await session.server.stop()
-                await session.transport.disconnect()
-            }
-            session = nil
-            do {
-                session = try await makeSession()
-            } catch {
-                // A factory throw must not leave a zombie listener returning
-                // 500s while claiming to run — stop honestly and tell the host.
-                Self.log.error("MCP session rebuild failed: \(error.localizedDescription, privacy: .public)")
-                await stop()
-                onAbnormalStop?("MCP session rebuild failed: \(error)")
-                return .error(statusCode: 500, MCPError.internalError("MCP session rebuild failed"))
-            }
+            if let failure = await rebuildSession(accepted: accepted) { return failure }
         }
         guard let transport = session?.transport else {
             return .error(statusCode: 500, MCPError.internalError("MCP session unavailable"))
@@ -285,6 +322,44 @@ public actor LocalMCPHTTPServer {
         }
         let response = await transport.handleRequest(isolated.request)
         return MCPRequestIDRemap.restore(response, to: isolated.clientID)
+    }
+
+    /// Replace the session for a new client's initialize.
+    /// - Returns: the response to send instead when the rebuild did not happen, or `nil` when the new session is in.
+    private func rebuildSession(accepted: UInt64) async -> HTTPResponse? {
+        if let session {
+            await session.server.stop()
+            await session.transport.disconnect()
+        }
+        // Each await above and below frees the actor, so stop() (and a start() after it) can run in
+        // between. A rebuild that carried on would put a live session on a server that reads OFF, or
+        // clear the NEXT run's session. Check before every write.
+        guard serving(accepted) else { return Self.stoppedMidRequest }
+        session = nil
+        do {
+            let fresh = try await makeSession()
+            guard serving(accepted) else {
+                await fresh.0.stop()
+                await fresh.1.disconnect()
+                return Self.stoppedMidRequest
+            }
+            session = fresh
+            return nil
+        } catch {
+            // The server was switched off while the factory ran: nothing to stop, nothing abnormal.
+            guard serving(accepted) else { return Self.stoppedMidRequest }
+            // A factory throw must not leave a zombie listener returning
+            // 500s while claiming to run — stop honestly and tell the host.
+            Self.log.error("MCP session rebuild failed: \(error.localizedDescription, privacy: .public)")
+            await stop()
+            onAbnormalStop?("MCP session rebuild failed: \(error)")
+            return .error(statusCode: 500, MCPError.internalError("MCP session rebuild failed"))
+        }
+    }
+
+    /// The answer to a request whose server was switched off while it was being handled.
+    private static var stoppedMidRequest: HTTPResponse {
+        .error(statusCode: 503, MCPError.internalError("MCP server stopped"))
     }
 
     private func receiveChunk(_ connection: NWConnection) async -> Data? {

@@ -53,7 +53,7 @@
 //  the arm `toolRouterAllTiers` owes before it defaults on. Verify-by-launch owed (the app build).
 //  Review: Kev + claude-fable-5.1, 2026-09-29, Confidence 0.8 — an MLX override naming an imported
 //  audition loads from its folder (AuditionStore), so `--model lil=<org/repo>` A/Bs anything imported.
-//  Review: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.75 — the `vision` arm (GEMMA_1_1_PLAN Stream A):
+//  Review: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.75 — the `vision` arm:
 //  the fixture's bundled PNGs ride the production `answerStreaming(_:images:…)` path; a provider that
 //  can't take images scores n/a. Verify-by-launch owed: one run on mini + big (does AFM's agent path
 //  keep the attachment? the blind markers will say).

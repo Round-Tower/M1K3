@@ -34,6 +34,9 @@
 //  Review asked what M1K3 does with screen recordings. The tap asks only for System
 //  Audio Recording (NSAudioCaptureUsageDescription), excludes M1K3's own process, and
 //  is converted to 48 kHz mono like the mic. Confidence now 0.7 (verify-by-launch).
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 18) — a failed `engine.start()` removes
+//  the tap it just installed; left in place, the retry's `installTap` on the same bus trapped. Confidence 0.7: no
+//  test can make the engine refuse to start.
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
 // three SDKs): the attribute was blanket-suppressing Sendable diagnostics in the
@@ -194,7 +197,18 @@ import os
                 self.lock.withLock { self.nearSamples.append(contentsOf: samples) }
             }
             engine.prepare()
-            try engine.start()
+            do {
+                try engine.start()
+            } catch {
+                // The tap is installed but `recording` is still false, so stop()'s claim guard returns before its
+                // removeTap. Left in place, the retry's installTap on the same bus traps: a route error during a
+                // live call became a crash on the second tap of Record. Removing a tap we just installed is safe
+                // under either belief about removing one that is absent.
+                input.removeTap(onBus: 0)
+                lock.withLock { micConverter = nil }
+                Self.log.error("mic engine did not start; tap removed: \(error, privacy: .public)")
+                throw error
+            }
         }
 
         /// Stop and forget the published tap (SystemAudioTap.stop is idempotent).

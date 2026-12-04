@@ -2,7 +2,7 @@
 //  MLXBrainProvider+ImageCaptioning.swift
 //  M1K3MLX
 //
-//  Caption memory's generation seam (Stream D, 1.1 slice): an image in, a
+//  Caption memory's generation seam: an image in, a
 //  neutral caption out, on the model that is already resident.
 //
 //  Why not the existing paths: `generate(prompt:)` is text-only, and the tool

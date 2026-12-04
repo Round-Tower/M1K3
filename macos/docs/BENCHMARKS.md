@@ -97,7 +97,7 @@ chat through `AgentRAGResponder` with the history accumulating, and reports per 
 rendered prompt tokens, the tool session's cache reuse (`reuse: X/Y`), the tokens and
 milliseconds actually prefilled, and peak RSS, plus the slope per message. A flat prefill
 slope means the cache carries across turns; a rising one is the cost a cross-turn checkpoint
-would buy back (`docs/GEMMA_1_1_PLAN.md`). Quit the live app first (two MLX processes crawl).
+would buy back. Quit the live app first (two MLX processes crawl).
 Run the built app's binary directly, report on stdout:
 
 ```bash

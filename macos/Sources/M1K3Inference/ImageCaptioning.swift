@@ -3,7 +3,7 @@
 //  M1K3Inference
 //
 //  The one narrow seam for "describe this picture, neutrally, in the
-//  background" (caption memory, Stream D 1.1 slice). It exists because the
+//  background" (caption memory). It exists because the
 //  two obvious routes are both wrong: `generate(prompt:)` honours
 //  `InferenceIntent.instructions` but is text-only, and the tool-turn session
 //  carries images but seeds from the PERSONA snapshot and never reads the

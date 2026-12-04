@@ -12,6 +12,11 @@
 //  Signed: Kev + claude-fable-5, 2026-08-24, Confidence 0.85 (real TLS-PSK
 //  round-trips; LAN behaviour on hardware remains verify-owed).
 //  Prior: BrainServeListenerTests (the loopback precedent).
+//  Review: Kev + claude-fable-5.2, 2026-12-03 — every deadline on the happy paths is 300 s (client connect
+//  and idle, and the listener's request deadline; the defaults are 10 s and 180 s), under a 10-minute
+//  .timeLimit per test. healthRoundTripsOverTLSPSK read `.timedOut` on five starved CI runs, 11-03 → 12-03.
+//  The wrong-key test keeps its 5 s client timeout. Confidence 0.75: read from the logs and the two
+//  deadlines, not reproduced; which of the two fired is not known (the review pass found the listener's).
 //
 
 import Foundation
@@ -21,6 +26,15 @@ import Testing
 
 private let key = Data((0 ..< 32).map { UInt8($0 &+ 7) })
 private let credential = PSKCredential(identity: "loopback-device", key: key)
+
+/// Scheduler tolerance, not the thing under test. Every test in the package starts at once, and
+/// the first test here read `.timedOut` five times in a month, 36–54 s into a starved run, the
+/// code correct. Two 10 s defaults can produce that: the client's own, and the LISTENER's request
+/// deadline, whose dropped connection the client also reports as `.timedOut`. So both ends get
+/// this, and the stream's idle watchdog too (180 s by default). The wrong-key test keeps its own
+/// short client timeout, where timing out IS an accepted outcome. The suite's .timeLimit is the
+/// outer watchdog: a dial that truly hangs fails there.
+private let schedulerTolerance: Duration = .seconds(300)
 
 private func startListener(
     admit: @escaping @Sendable () async -> RemoteTurnDecision = { .serve },
@@ -40,21 +54,23 @@ private func startListener(
         credentials: [credential],
         handlers: BrainServeHandlers(
             admit: admit, generate: generate, healthJSON: health, mcp: nil, pair: pair
-        )
+        ),
+        requestTimeout: schedulerTolerance
     )
     try await listener.start()
     let port = await listener.boundPort
     return try (listener, #require(port))
 }
 
-@Suite(.serialized)
+@Suite(.serialized, .timeLimit(.minutes(10)))
 struct BrainLinkLoopbackTests {
     @Test func healthRoundTripsOverTLSPSK() async throws {
         let (listener, port) = try await startListener()
         defer { Task { await listener.stop() } }
         let (head, body) = try await BrainConnection.request(
             BrainLinkFrames.get("/v1/health", host: "127.0.0.1"),
-            host: "127.0.0.1", port: port, credential: credential
+            host: "127.0.0.1", port: port, credential: credential,
+            timeout: schedulerTolerance
         )
         #expect(head.status == 200)
         let health = BrainHealth.parse(body)
@@ -71,7 +87,8 @@ struct BrainLinkLoopbackTests {
                 "/v1/generate", host: "127.0.0.1",
                 body: BrainLinkFrames.generateBody(prompt: "say hi", maxTokens: nil)
             ),
-            host: "127.0.0.1", port: port, credential: credential
+            host: "127.0.0.1", port: port, credential: credential,
+            connectTimeout: schedulerTolerance, idleTimeout: schedulerTolerance
         )
         for try await token in stream {
             assembled += token
@@ -88,7 +105,8 @@ struct BrainLinkLoopbackTests {
                 "/v1/generate", host: "127.0.0.1",
                 body: BrainLinkFrames.generateBody(prompt: "hi", maxTokens: nil)
             ),
-            host: "127.0.0.1", port: port, credential: credential
+            host: "127.0.0.1", port: port, credential: credential,
+            connectTimeout: schedulerTolerance, idleTimeout: schedulerTolerance
         )
         await #expect(throws: BrainLinkError.refused(BrainRefusal(reason: .cooling, retryAfterSeconds: 120))) {
             for try await _ in stream {}
@@ -104,7 +122,8 @@ struct BrainLinkLoopbackTests {
                 "/v1/generate", host: "127.0.0.1",
                 body: BrainLinkFrames.generateBody(prompt: "hi", maxTokens: nil)
             ),
-            host: "127.0.0.1", port: port, credential: credential
+            host: "127.0.0.1", port: port, credential: credential,
+            connectTimeout: schedulerTolerance, idleTimeout: schedulerTolerance
         )
         var thrown: Error?
         do {
@@ -153,7 +172,8 @@ struct BrainLinkLoopbackTests {
                 "/v1/pair", host: "127.0.0.1",
                 body: BrainLinkFrames.pairBody(deviceName: "Kev’s iPad")
             ),
-            host: "127.0.0.1", port: port, credential: credential
+            host: "127.0.0.1", port: port, credential: credential,
+            timeout: schedulerTolerance
         )
         #expect(head.status == 200)
         #expect(PairResponse.parse(body) == .pendingApproval)

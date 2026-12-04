@@ -6,6 +6,11 @@
 //  operation is cancelled and surfaces TimeoutError; a quick one passes
 //  through; an operation's own error wins over the clock.
 //
+//  Signed: Kev + claude-fable-5.2, 2026-12-03, Confidence 0.9 — my part only: the two losing
+//  sleeps are an hour, and the cancel test lost its poll. Reproduced outside the suite with the
+//  pool blocked for 3 s: a 2 s loser gave TimeoutError with the handler never run, an hour-long
+//  one gave it run every time. Prior: Unknown
+//
 
 import Foundation
 @testable import M1K3MCPKit
@@ -22,12 +27,19 @@ struct AsyncTimeoutTests {
         #expect(value == 42)
     }
 
-    @Test("an operation that outlives the deadline throws TimeoutError, fast")
+    /// ⚠️ THE OPERATION'S SLEEP IS A CLOCK BOUND TOO. A fake that sleeps N seconds bets the pool
+    /// never stalls for N: when it does, the sleep ends by itself, nothing is left to cancel, and
+    /// the test fails with the code correct. This suite measured 66 s on a starved runner
+    /// (2026-12-03), past the 10 s and 60 s these sleeps used to be. An hour means the only way
+    /// out of the operation is cancellation.
+    private static let neverByItself: Duration = .seconds(3600)
+
+    @Test("an operation that outlives the deadline throws TimeoutError and never finishes")
     func timesOut() async {
         let finished = Mutex(false)
         await #expect(throws: TimeoutError.self) {
             _ = try await withTimeout(seconds: 0.1) {
-                try await Task.sleep(for: .seconds(60)) // far past the deadline; cancelled, so never reached
+                try await Task.sleep(for: Self.neverByItself) // cancelled, so the next line is never reached
                 finished.withLock { $0 = true }
                 return "should never arrive"
             }
@@ -45,21 +57,18 @@ struct AsyncTimeoutTests {
         await #expect(throws: TimeoutError.self) {
             _ = try await withTimeout(seconds: 0.1) {
                 await withTaskCancellationHandler {
-                    try? await Task.sleep(for: .seconds(10))
+                    try? await Task.sleep(for: Self.neverByItself)
                 } onCancel: {
                     cancelled.withLock { $0 = true }
                 }
                 return "done"
             }
         }
-        // The loser's cancel handler runs when that task is scheduled: on a starved CI runner
-        // the 0.1 s deadline can fire before the operation even starts, so the handler lands
-        // just AFTER the throw (#598's run: a 23 s stall). Wait for it; 30 s separates the
-        // two outcomes (tools/ci/check_wall_clock_bounds.py's floor).
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-        while !cancelled.withLock({ $0 }), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        // No wait and no clock: the task group does not return until the operation has ended,
+        // the operation can only end by being cancelled, and the handler runs as part of that
+        // cancel (or at once, if the cancel landed before the operation started). The 30 s poll
+        // that stood here waited for a handler that would never come: with a 10 s sleep and a
+        // stall longer than that, the operation had already finished uncancelled.
         #expect(cancelled.withLock { $0 } == true)
     }
 

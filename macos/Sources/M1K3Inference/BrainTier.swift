@@ -554,7 +554,7 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     /// embedder and any earlier brain) — on a 16 GB Mac, the smallest Mac that recommends
     /// Lil (`recommended`). Measured on master, ×3 all kinds, one brain per launch: the
     /// incumbent Qwen3-4B 4.8 GB and Qwen3.5-4B 4.8 GB both fit; gemma-4 E4B's 10.3 GB is what
-    /// the cap rejects (GEMMA_1_1_PLAN.md §5, MODEL_CHOICES.md 2026-10-08). A Lil candidate
+    /// the cap rejects (MODEL_CHOICES.md 2026-10-08). A Lil candidate
     /// over it is not Lil, whatever it scores. `run_chateval.py summarise` flags a lil run that
     /// exceeds it; `lilOwnPeakCapMB` is the same number in the mebibytes MLX reports.
     public static let lilOwnPeakCapGB: Double = 5

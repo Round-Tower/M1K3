@@ -1,4 +1,4 @@
-"""EmbeddingGemma 2 reference vectors for M1K3's Swift port (Stream C, slice 1).
+"""EmbeddingGemma 2 reference vectors for M1K3's Swift port.
 
 Embeds a fixed set of query/document strings with mlx-vlm (the implementation
 mlx-community validated their conversions with) and writes token ids + vectors,
@@ -26,7 +26,7 @@ tower. The image prompt is NONE: the model card says prefixes apply to text only
 is not needed: the processor's arithmetic is reproduced here and pinned by the Swift test.
 
 Signed: Kev + claude-opus-5-5, 2026-10-06, Confidence 0.8, Prior: none (new file;
-GEMMA_1_1_PLAN Stream C, slice 1). Pinned by EmbeddingGemma2ReferenceTests.
+the EmbeddingGemma 2 port, slice 1). Pinned by EmbeddingGemma2ReferenceTests.
 Review: Kev + claude-fable-5.1, 2026-10-10 (#545 review) — `d-long` / `q-long`: a ~900-token
 document so the Swift port's sliding-window mask (the one path the short cases never reach)
 is checked against the reference too. Regenerated with the same pinned venv.

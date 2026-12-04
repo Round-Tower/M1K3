@@ -28,6 +28,9 @@
 //  Not yet seen by Kev's eye.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the item and chunk counts are inflected keys, not
 //  English plural ternaries. English unchanged (renders byte-identical for 0, 1, 2, 21, 1234).
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 23 and 28) — rows read their chunk count
+//  from a map loaded once per reload (it was a query per row per body pass), and picked files ingest one after
+//  another. Confidence 0.8, not tried by launch.
 
 import M1K3Knowledge
 import SwiftUI
@@ -38,6 +41,8 @@ struct DocumentsView: View {
 
     @State private var docs: [KnowledgeItem] = []
     @State private var quarantinedDocs: [KnowledgeItem] = []
+    /// Chunk count per document, read once per `reload()`: the rows never query the store from `body`.
+    @State private var chunkCounts: [UUID: Int] = [:]
     @State private var showInternal = false
     @State private var showImporter = false
 
@@ -56,7 +61,7 @@ struct DocumentsView: View {
                     ForEach(docs) { doc in
                         DocumentRow(
                             doc: doc,
-                            chunks: env.chunkCount(for: doc.id),
+                            chunks: chunkCounts[doc.id] ?? 0,
                             onDelete: { delete(doc) },
                             onTag: { quarantine(doc) }
                         )
@@ -66,7 +71,7 @@ struct DocumentsView: View {
                             ForEach(quarantinedDocs) { doc in
                                 DocumentRow(
                                     doc: doc,
-                                    chunks: env.chunkCount(for: doc.id),
+                                    chunks: chunkCounts[doc.id] ?? 0,
                                     onDelete: { delete(doc) },
                                     onTag: { restore(doc) }
                                 )
@@ -94,8 +99,13 @@ struct DocumentsView: View {
             allowsMultipleSelection: true
         ) { result in
             if case let .success(urls) = result {
-                for url in urls {
-                    Task { await env.ingest(url: url); reload() }
+                // One task, one file at a time: a task per file let the first to finish clear the busy
+                // state while the others were still reading (the same serial shape as the chat drop).
+                Task {
+                    for url in urls {
+                        await env.ingest(url: url)
+                        reload()
+                    }
                 }
             }
         }
@@ -133,6 +143,7 @@ struct DocumentsView: View {
     private func reload() {
         docs = env.documents()
         quarantinedDocs = showInternal ? env.documents(kind: .quarantined) : []
+        chunkCounts = env.chunkCounts()
     }
 
     private func delete(_ doc: KnowledgeItem) {

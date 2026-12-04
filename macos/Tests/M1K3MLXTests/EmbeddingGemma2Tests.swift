@@ -2,7 +2,7 @@
 //  EmbeddingGemma2Tests.swift
 //  M1K3MLXTests
 //
-//  The pure half of the EmbeddingGemma 2 port (GEMMA_1_1_PLAN Stream C, slice 2):
+//  The pure half of the EmbeddingGemma 2 port:
 //  the configuration decoded from the real 8-bit checkpoint's config.json, the
 //  parameter paths the module declares against the checkpoint's weight index,
 //  the text-core key filter, and the model-card prompts. The numeric half runs

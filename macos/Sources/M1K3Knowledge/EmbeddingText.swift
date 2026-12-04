@@ -29,7 +29,7 @@
 //  measures it before any call site adopts it). Doc-side composition and the
 //  fingerprint salt are untouched. Confidence 0.85.
 //  Review: Kev + claude-fable-5.1, 2026-10-10 — `forGemmaQuery` / `forGemmaDocument`, EmbeddingGemma 2's
-//  card prompts (Stream C slice 2); the Qwen composer and the salt are untouched. Confidence 0.85.
+//  card prompts; the Qwen composer and the salt are untouched. Confidence 0.85.
 //  Review: Kev + claude-fable-5.1, 2026-10-10 (#545 pass 2) — the doc now points at the Gemma prompt
 //  version in the service instead of claiming the model id is salt enough.
 //

@@ -189,6 +189,11 @@
 //  artifact (ArtifactOpenPolicy), not `.first`; `surfaceLandedAnswerArtifact` lets the voice route open it too;
 //  `openCodeBlock` serves the Open button. Verify-by-launch owed. Confidence 0.75.
 //  Review: Kev + claude-opus-5-5, 2026-11-23 — the voice route opens only the answer its own send produced (LandedAnswer).
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 5, 7, 22, 23) — `send` refuses a turn
+//  already streaming before any side effect; a preload whose provider is no longer the selection writes nothing
+//  (`BrainSwitcher.preloadCompletion`); `ingest(url:)` hands the URL to the ingester, which reads off the main
+//  actor; `chunkCounts()` is one grouped query. Pinned by ShellConcurrencyWiringScanTests. Confidence 0.75: the
+//  policies are unit-tested, the wiring is scanned, none of it is tried by launch.
 
 import AppKit
 import Foundation
@@ -849,6 +854,8 @@ final class AppEnvironment {
     /// Live network-path snapshot for OfferEligibility (expensive/constrained).
     @ObservationIgnored var brainUpgradePathMonitor: NWPathMonitor?
     @ObservationIgnored var brainUpgradeNetworkPath: NWPath?
+    /// The one consumer of the path monitor's updates (ordered delivery); cancelled with the monitor.
+    @ObservationIgnored var brainUpgradePathTask: Task<Void, Never>?
     /// A BrainPicker pick being fetched in the background (session-scoped,
     /// overrides the ladder's rung as `brainUpgradeTarget` while set — see
     /// `stageDirectedBrainFetch`). Cleared by `cancelBrainUpgradeFetch`, so a
@@ -1424,24 +1431,19 @@ final class AppEnvironment {
         ingestingToken = token
         defer { if ingestingToken == token { ingestingToken = nil } }
         do {
-            let result: DocumentIngester.IngestResult
-            if url.pathExtension.lowercased() == "pdf" {
-                let data = try Data(contentsOf: url)
-                // A scanned PDF's pages are read on the device (Vision); the banner follows along.
-                result = try await ingester.ingestPDF(
-                    title: title, data: data, sourceRef: url.absoluteString,
-                    progress: { [weak self] step in
-                        Task { @MainActor in
-                            guard let self, self.ingestingToken == token else { return }
-                            self.lastIngestFailed = false
-                            self.lastIngestStatus = IngestStatusCopy.reading(title: title, step)
-                        }
+            // The ingester reads the file itself, off the main actor: a big PDF used to block this thread
+            // for the whole read, before "Reading it now…" could draw. A scanned PDF's pages are read on
+            // the device (Vision); the banner follows along.
+            let result = try await ingester.ingest(
+                fileURL: url, title: title, sourceRef: url.absoluteString,
+                progress: { [weak self] step in
+                    Task { @MainActor in
+                        guard let self, self.ingestingToken == token else { return }
+                        self.lastIngestFailed = false
+                        self.lastIngestStatus = IngestStatusCopy.reading(title: title, step)
                     }
-                )
-            } else {
-                let text = try String(contentsOf: url, encoding: .utf8)
-                result = try await ingester.ingest(title: title, text: text, sourceRef: url.absoluteString)
-            }
+                }
+            )
             if ingestingToken == token { ingestingToken = nil }
             let dedup = result.wasDeduped ? " (already indexed)" : ""
             let scans = IngestStatusCopy.scanNote(result.scans).map { " " + $0 } ?? ""
@@ -1546,7 +1548,11 @@ final class AppEnvironment {
         // other entry points funnel here too — the menu-bar "Continue in chat", or a
         // dictation that finishes just as readiness flips — so one guard protects them
         // all. (The dedicated ask paths — MenuBarAsk, MCP — guard themselves.)
-        guard isReady else { return }
+        // A turn already streaming is refused HERE, before anything below runs. `ChatSession.send` drops a second
+        // send by itself, but this function would carry on as if a turn had finished: auto-route could release the
+        // brain that is mid-answer, and the post-turn block would read the half-streamed message (artifact panel,
+        // struggle signals, avatar to idle). Callers gate too; this is the one guard none of them can forget.
+        guard isReady, !chat.isResponding else { return }
         // Auto-routing (opt-in) picks the brain per the ladder before the turn.
         // No-op when off or when the pick is unchanged, so the default path is intact.
         applyAutoRouteIfEnabled()
@@ -1906,6 +1912,18 @@ final class AppEnvironment {
         UserDefaults.standard.set(false, forKey: Self.hasChosenBrainKey)
     }
 
+    /// Whether the selection is a brain that runs on MLX (the same reading `launchVoiceRestoreMayStart` takes).
+    private var selectionIsMLX: Bool {
+        selectedRuntime == .mlx || selectedBrain.mlxModelID != nil
+    }
+
+    /// What a preload frame for `mlx` may do now: the one place the frame asks, at each of its write sites.
+    private func preloadCompletion(of mlx: MLXBrainProvider) -> BrainSwitcher.PreloadCompletion {
+        BrainSwitcher.preloadCompletion(
+            cancelled: Task.isCancelled, providerIsCurrent: mlx === currentMLXProvider, selectionIsMLX: selectionIsMLX
+        )
+    }
+
     /// Warm the current brain's MLX weights, folding download progress into
     /// `modelLoad` so the UI shows a real bar. Idempotent: returns fast once the
     /// model is cached. Runs off the main actor; progress hops back to update state.
@@ -1914,6 +1932,9 @@ final class AppEnvironment {
         // every chat remount). Each used to run a full preload: re-zero the bar, front Mini, start another prefix
         // warm (2026-10-20). A provider already ready, or already loading, is left alone. Switching brains cancels
         // the prior warm-up first; on cancellation we write nothing — whoever is the current selection owns modelLoad.
+        // Cancellation does not reach every frame: the launch warm is awaited directly (the app delegate, the chat
+        // view's `.task`), so a switch has no task of theirs to cancel. A frame whose provider is no longer the
+        // selection is superseded and writes nothing either (`BrainSwitcher.preloadCompletion`).
         // A run cancelled before it began (a fast .mlx → Mini flip) must not write a load state under Mini.
         guard !Task.isCancelled else { return }
         let mlx = currentMLXProvider
@@ -1951,6 +1972,8 @@ final class AppEnvironment {
                 // write below; the guard makes that stale hop a no-op instead of
                 // regressing the bar to 99% forever.
                 Task { @MainActor in
+                    // A superseded frame's fractions must not move the new brain's bar.
+                    guard ObjectIdentifier(self.currentMLXProvider) == provider, self.selectionIsMLX else { return }
                     // While downloading, reflect the fraction. The moment the
                     // download completes (fraction reaches 1.0) the slow part
                     // begins — loading the weights into Metal, with no honest
@@ -1962,9 +1985,18 @@ final class AppEnvironment {
                     }
                 }
             }
-            if Task.isCancelled {
+            switch preloadCompletion(of: mlx) {
+            case .abandoned:
                 abandonPreload(token: token, provider: mlx)
                 return
+            case .superseded:
+                // The selection moved on while this loaded (to another brain, or to Mini, which keeps this
+                // provider but releases its memory). `.ready` here would open the gate over the new brain's
+                // download, and the persona warm below would rebuild what the switch just released.
+                Self.brainLog.notice("preload superseded [\(mlx.modelIdentifier, privacy: .public)]: wrote nothing")
+                return
+            case .ready:
+                break
             }
             readyProvider = provider
             modelLoad = .ready
@@ -1977,13 +2009,16 @@ final class AppEnvironment {
                     appActive: NSApplication.shared.isActive
                 )
             }
+            // The ping above can suspend (a backgrounded app asking the notification centre): ask again.
+            guard preloadCompletion(of: mlx) == .ready else { return }
             warmPersonaPrefixAfterLoad(mlx)
         } catch is CancellationError {
             // Deliberately switched away mid-load — leave modelLoad to the current
             // selection (the didSet already cleared the bar).
             abandonPreload(token: token, provider: mlx)
         } catch {
-            if !Task.isCancelled {
+            // A superseded frame's failure is not the current brain's: only the current, uncancelled frame reports.
+            if preloadCompletion(of: mlx).mayWriteLoadState {
                 // A 404/gated-repo/disk-full/checksum failure is non-transient, so
                 // Retry never fires onRetry — it lands here and only set UI state.
                 Self.brainLog.error("brain load failed [\(mlx.modelIdentifier, privacy: .public)]: \(error.localizedDescription, privacy: .public)")
@@ -2185,9 +2220,9 @@ final class AppEnvironment {
         ((try? store.allItems(kind: kind)) ?? []).sorted { $0.createdAt > $1.createdAt }
     }
 
-    /// Chunk count for one item (shown in the document list).
-    func chunkCount(for id: UUID) -> Int {
-        (try? store.chunks(forItem: id).count) ?? 0
+    /// Chunk count per item (shown in the document list): one grouped query for the whole list.
+    func chunkCounts() -> [UUID: Int] {
+        (try? store.chunkCounts()) ?? [:]
     }
 
     /// Delete an item and everything it owns; refresh the counts.

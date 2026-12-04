@@ -2,7 +2,7 @@
 //  ImageCaptionPolicyTests.swift
 //  M1K3ChatTests
 //
-//  Caption memory (Stream D, 1.1 slice), the challenger's shape pinned:
+//  Caption memory, the challenger's shape pinned:
 //    - only MLX Lil and Big caption; Mini (its instruction override would evict
 //      chat's persona prewarm) and Pocket (text-only) are refused BY NAME;
 //    - the trigger is the user's tap, never automatic (no scheduler exists, and
