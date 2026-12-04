@@ -65,6 +65,13 @@ private val logger = Logger.withTag("Companion3DView")
  * the surface beat the model read; the viewer now attaches before the surface
  * exists. Confidence 0.7: (1) is read off Filament's bytecode and one crash
  * log, (3) off a logged viewport on the Pixel 9a.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * teardown no longer hangs off the lifecycle owner, the loop does not start
+ * behind a paused screen, and the unreachable setDesiredSize branch is gone.
+ * Known and left: if a still-composed view were ever detached and attached
+ * again (a pager, movable content; nothing does today) the fox would stay
+ * blank and the 2D face would not take over. Confidence unchanged.
  */
 @Composable
 fun Companion3DView(
@@ -110,7 +117,11 @@ fun Companion3DView(
                     val ok =
                         runCatching {
                             holder.load(bytes)
-                            holder.resume()
+                            // Not behind a system sheet or a paused screen: the
+                            // lifecycle observer starts the loop on the next resume.
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                holder.resume()
+                            }
                         }.onFailure { logger.e(it) { "fox load failed" } }.isSuccess
                     if (!ok) onFailure()
                 }
@@ -128,10 +139,12 @@ fun Companion3DView(
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            holder.destroy()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Teardown belongs to this composable leaving, not to the lifecycle owner
+    // changing under a view that is still on screen.
+    DisposableEffect(Unit) {
+        onDispose { holder.destroy() }
     }
 }
 
@@ -178,13 +191,11 @@ private class FoxSceneHolder {
         val helper =
             UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
                 isOpaque = false
-                // If the view's surface already exists when the helper attaches,
-                // Filament sizes the viewport from this "desired size", which is
-                // 0 by 0 unless set: a fox drawn into nothing (seen 2026-12-04
-                // on the Pixel 9a: 2 renderables in the scene, viewport 0x0).
-                if (textureView.width > 0 && textureView.height > 0) {
-                    setDesiredSize(textureView.width, textureView.height)
-                }
+                // No setDesiredSize: this helper must attach BEFORE the view has a
+                // surface (the factory does that), so that Filament hears the real
+                // size arrive. Attached after, it sizes the viewport from its unset
+                // "desired size", 0 by 0: a fox drawn into nothing (Pixel 9a,
+                // 2026-12-04: 2 renderables in the scene, viewport 0x0).
             }
         val viewer = ModelViewer(textureView = textureView, uiHelper = helper)
         modelViewer = viewer

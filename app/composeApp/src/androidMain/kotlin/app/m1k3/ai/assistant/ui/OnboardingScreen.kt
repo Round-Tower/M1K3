@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,6 +79,11 @@ import org.koin.androidx.compose.koinViewModel
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Seen on the
  * emulator; not on a phone. Prior: Unknown (the three-step orange screen this
  * replaces carried no signature).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * a failed download can go back to the list ("Pick another brain"), the bar
+ * reads megabytes so it is never empty while bytes arrive, and the typed line
+ * respects reduce motion. Confidence unchanged; not yet seen on a phone.
  */
 @Composable
 fun OnboardingScreen(
@@ -131,7 +137,8 @@ fun OnboardingScreen(
             ) { step ->
                 when (step) {
                     OnboardingStep.YourEngine -> PickBrain(state = state, onPick = viewModel::onBrainPicked)
-                    OnboardingStep.Awakening -> BrainArriving(state = state, onRetry = viewModel::retryDownload)
+                    OnboardingStep.Awakening ->
+                        BrainArriving(state = state, onRetry = viewModel::retryDownload, onPickAnother = viewModel::onPickAnother)
                 }
             }
 
@@ -222,7 +229,10 @@ private fun BrainCard(
 private fun BrainArriving(
     state: OnboardingUiState,
     onRetry: () -> Unit,
+    onPickAnother: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduceMotion = androidx.compose.runtime.remember(context) { app.m1k3.ai.assistant.avatar.animationsOff(context) }
     val name = state.selectedTier?.displayName?.removeSuffix(" M1K3") ?: "M1K3"
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -243,11 +253,12 @@ private fun BrainArriving(
                     textAlign = TextAlign.Center,
                 )
                 Button(onClick = onRetry) { Text("Try again") }
+                TextButton(onClick = onPickAnother) { Text("Pick another brain") }
             }
 
             else -> {
                 val (phase, facts) = arrival(download)
-                BrainArrivalRow(phase = phase, name = name, sees = false, facts = facts)
+                BrainArrivalRow(phase = phase, name = name, sees = false, facts = facts, animate = !reduceMotion)
             }
         }
     }
@@ -256,7 +267,14 @@ private fun BrainArriving(
 private fun arrival(download: OnboardingDownloadState): Pair<BrainArrival.Phase, String?> =
     when (download) {
         is OnboardingDownloadState.Downloading -> {
-            val fraction = download.progressPercent / 100.0
+            // From the megabytes when they are known: a whole-number percent sits at
+            // 0 for the first 28 MB of Big, and a started download must not look stalled.
+            val fraction =
+                if (download.totalMb > 0) {
+                    (download.downloadedMb.toDouble() / download.totalMb).coerceIn(0.0, 1.0)
+                } else {
+                    download.progressPercent / 100.0
+                }
             val phase = BrainArrival.phase(downloadFraction = fraction, isLoading = true) ?: BrainArrival.Phase.Waking
             phase to brainArrivalFacts(fraction, download.downloadedMb.toLong(), download.totalMb.toLong())
         }

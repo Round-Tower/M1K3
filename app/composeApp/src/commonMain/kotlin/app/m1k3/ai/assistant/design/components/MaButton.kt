@@ -52,7 +52,9 @@ fun MaButtonPrimary(
         shape = RoundedCornerShape(MaRadius.sm),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaColors.accent(),
-            contentColor = MaColors.White,
+            // The accent is light on this dark theme (white ink, or a pastel from
+            // the wallpaper): white on it is about 1.2:1.
+            contentColor = MaColors.onAccent(),
             disabledContainerColor = MaColors.accent().copy(alpha = 0.5f),
             disabledContentColor = MaColors.textDisabled()
         ),

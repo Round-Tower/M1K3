@@ -18,7 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -43,6 +46,10 @@ import kotlinx.coroutines.delay
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. The sizes and
  * timings are the iPhone's; how they read in Silkscreen on a Pixel is a hand
  * check. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * the download row speaks as one thing, with real progress and a polite live
+ * region. Confidence unchanged.
  */
 
 /** The pixel font at [size]. Twelve is the floor: below it Silkscreen stops reading. */
@@ -143,8 +150,21 @@ fun BrainArrivalRow(
             BrainArrival.Phase.Arrived -> BrainArrival.BLOCK_COUNT
         }
 
+    val fraction =
+        when (phase) {
+            is BrainArrival.Phase.Fetching -> phase.fraction.toFloat().coerceIn(0f, 1f)
+            BrainArrival.Phase.Waking -> null
+            BrainArrival.Phase.Arrived -> 1f
+        }
     Column(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(line, facts).joinToString(", ") },
+        // One spoken thing: the whole line (not the half-typed one), the numbers,
+        // and progress as progress. Polite, so "Lil is ready" is announced.
+        modifier =
+            modifier.clearAndSetSemantics {
+                contentDescription = listOfNotNull(line, facts).joinToString(", ")
+                liveRegion = LiveRegionMode.Polite
+                progressBarRangeInfo = fraction?.let { ProgressBarRangeInfo(it, 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

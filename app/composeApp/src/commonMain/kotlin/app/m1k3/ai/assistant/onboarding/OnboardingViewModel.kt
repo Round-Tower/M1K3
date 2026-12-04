@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -59,10 +60,13 @@ class OnboardingViewModel(
 
     // ===== Download =====
 
+    private var downloadJob: Job? = null
+
     private fun startDownload(model: LlmModel) {
+        downloadJob?.cancel()
         _uiState.update { it.copy(downloadState = OnboardingDownloadState.Starting) }
 
-        viewModelScope.launch {
+        downloadJob = viewModelScope.launch {
             downloadModel(model).collect { progress ->
                 _uiState.update { it.copy(downloadState = progress) }
 
@@ -78,9 +82,24 @@ class OnboardingViewModel(
         }
     }
 
+    /** "Try again" after a failure. Ignored otherwise: a second tap must not start a second download. */
     fun retryDownload() {
+        if (_uiState.value.downloadState !is OnboardingDownloadState.Failed) return
         val tier = _uiState.value.selectedTier ?: return
         startDownload(tier.model)
+    }
+
+    /**
+     * Back to the list after a failure: the brain that was picked may never fit
+     * (no room, or too big for this connection), and retrying it for ever was the
+     * only exit. Only after a failure: stopping a download that is running needs
+     * a cancel on the download itself, which this view model does not have.
+     */
+    fun onPickAnother() {
+        if (_uiState.value.downloadState !is OnboardingDownloadState.Failed) return
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update { it.copy(step = OnboardingStep.YourEngine, downloadState = OnboardingDownloadState.Idle) }
     }
 
     // ===== Helpers =====

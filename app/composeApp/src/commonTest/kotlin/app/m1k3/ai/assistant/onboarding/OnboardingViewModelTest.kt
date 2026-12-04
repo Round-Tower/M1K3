@@ -18,7 +18,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -146,6 +145,51 @@ class OnboardingViewModelTest {
         vm.onBrainPicked(M1K3Tier.Mini)
         vm.onBrainPicked(M1K3Tier.Big)
         assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun `after a failed download another brain can be picked`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model ->
+                asked += model
+                flowOf(if (asked.size == 1) OnboardingDownloadState.Failed("no room") else OnboardingDownloadState.Starting)
+            },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+        assertIs<OnboardingDownloadState.Failed>(vm.uiState.value.downloadState)
+
+        vm.onPickAnother()
+        assertEquals(OnboardingStep.YourEngine, vm.uiState.value.step)
+        assertIs<OnboardingDownloadState.Idle>(vm.uiState.value.downloadState)
+
+        vm.onBrainPicked(M1K3Tier.Mini)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun `there is no way back to the list while a download is running`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Downloading(10, 28, 280)))
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.onPickAnother()
+        assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
+    }
+
+    @Test
+    fun `try again does nothing unless the download failed`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Downloading(10, 28, 280)) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.retryDownload()
+        vm.retryDownload()
         assertEquals(1, asked.size)
     }
 

@@ -16,6 +16,11 @@ import kotlin.random.Random
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8 for the rules
  * (pure and tested), 0.5 for the tempo and brightness numbers, which are a
  * first guess to be judged on a phone. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * rest now feeds on a slow beat as well: the settled check sees still and
+ * period-2 fields only, so a lone glider or a pulsar could be all that moved
+ * for ever. Confidence unchanged.
  */
 class LifeField private constructor(
     val cols: Int,
@@ -124,10 +129,13 @@ enum class LifeMood(
     val generationsPerSecond: Float,
     /** The alpha of a live cell. Kept low: the field sits behind text. */
     val brightness: Float,
-    /** Feed a new pattern in every this many generations; 0 means only when the field has settled. */
+    /** Feed a new pattern in every this many generations, as well as whenever the field has settled. */
     val feedEvery: Int,
 ) {
-    REST(generationsPerSecond = 2f, brightness = 0.07f, feedEvery = 0),
+    // At rest the settled check does most of the feeding. The slow beat (two
+    // minutes) is for what that check cannot see: a field left with only a
+    // period-3 pulsar, or one glider circling the wrapped grid for ever.
+    REST(generationsPerSecond = 2f, brightness = 0.07f, feedEvery = 240),
     SPEAKING(generationsPerSecond = 5f, brightness = 0.11f, feedEvery = 24),
     THINKING(generationsPerSecond = 9f, brightness = 0.14f, feedEvery = 8),
 }

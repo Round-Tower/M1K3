@@ -130,6 +130,15 @@ class LifeFieldTest {
     }
 
     @Test
+    fun `a lone glider at rest is fed in the end`() {
+        // It never repeats within two generations, so only the slow beat catches it.
+        var run = LifeRun(field = LifeField.empty(40, 40).stamped(LifePatterns.glider, atCol = 2, atRow = 2))
+        val random = Random(5)
+        repeat(LifeMood.REST.feedEvery) { run = run.advance(LifeMood.REST, random) }
+        assertTrue(run.field.population > 5)
+    }
+
+    @Test
     fun `a field that only blinks counts as settled`() {
         val blinker = field(20, 20, 2 to 3, 3 to 3, 4 to 3)
         var run = LifeRun(field = blinker)

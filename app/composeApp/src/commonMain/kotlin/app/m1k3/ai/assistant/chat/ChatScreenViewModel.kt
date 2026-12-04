@@ -357,6 +357,15 @@ class ChatScreenViewModel(
             return
         }
 
+        // A brain that is still loading cannot be released (its handle is not set
+        // yet), so a switch now would load a second multi-GB model beside it and
+        // let the first one's "ready" unlock an engine that is not. A download may
+        // still start while one loads (above): it switches only when it lands.
+        if (_uiState.value.engineState is EngineState.Loading) {
+            logger.i { "Brain still loading, switch to ${model.displayName} ignored" }
+            return
+        }
+
         performModelSwitch(model, factory)
     }
 

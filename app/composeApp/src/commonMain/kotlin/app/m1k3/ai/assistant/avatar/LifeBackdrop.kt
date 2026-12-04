@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.avatar.LifeField
 import app.m1k3.ai.domain.avatar.LifeMood
@@ -38,6 +41,11 @@ import kotlin.random.Random
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.5. A first cut of
  * Kev's idea from the same day; whether it helps or distracts behind a chat
  * is his call on a phone. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * the loop stops while the app is in the background (it is a timer, so it was
+ * ticking unseen), and the opening hold runs once instead of restarting on
+ * every mood change. Confidence 0.55.
  */
 @Composable
 fun LifeBackdrop(
@@ -55,10 +63,21 @@ fun LifeBackdrop(
         val rows = ceil(heightPx / cell).toInt().coerceAtLeast(1)
 
         var run by remember(rows) { mutableStateOf(LifeRun(LifeField.opening(COLUMNS, rows))) }
-        LaunchedEffect(rows, mood, animate) {
-            if (!animate) return@LaunchedEffect
-            // The face it starts from is worth a look before it dissolves.
-            if (run.generation == 0) delay(OPENING_HOLD_MS)
+        // The loop is a timer, not a frame callback, so it would tick on with the
+        // app in the background: stop it when the screen is not at least started.
+        val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        val running = animate && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+        // The face it starts from is worth a look before it dissolves. Held once:
+        // a mood change restarts the loop below, and must not restart the hold.
+        var held by remember(rows) { mutableStateOf(false) }
+        LaunchedEffect(rows, running) {
+            if (running && !held) {
+                delay(OPENING_HOLD_MS)
+                held = true
+            }
+        }
+        LaunchedEffect(rows, mood, running, held) {
+            if (!running || !held) return@LaunchedEffect
             val random = Random(run.generation + 1)
             while (true) {
                 delay((1000f / mood.generationsPerSecond).toLong())

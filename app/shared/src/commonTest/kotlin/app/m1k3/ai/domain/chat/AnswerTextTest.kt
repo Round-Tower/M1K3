@@ -1,0 +1,33 @@
+package app.m1k3.ai.domain.chat
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class AnswerTextTest {
+    @Test
+    fun `plain text is shown as it is, trimmed`() {
+        assertEquals("Here's the plan", AnswerText.displayed("  Here's the plan\n"))
+    }
+
+    @Test
+    fun `reasoning is never shown or copied`() {
+        assertEquals("Here's the plan", AnswerText.displayed("<think>the user seems anxious</think>Here's the plan"))
+        assertEquals("Done.", AnswerText.displayed("< think >a\nb</ think >\nDone."))
+        assertEquals("Done.", AnswerText.displayed("<THINK>x</THINK>Done."))
+    }
+
+    @Test
+    fun `artifact markup is never shown or copied`() {
+        assertEquals("Here it is:", AnswerText.displayed("Here it is:\n<artifact type=\"html\"><p>hi</p></artifact>"))
+    }
+
+    @Test
+    fun `both are removed from one answer`() {
+        assertEquals("A\n\nB", AnswerText.displayed("<think>t</think>A\n<artifact>x</artifact>\nB"))
+    }
+
+    @Test
+    fun `an answer that is only reasoning shows nothing`() {
+        assertEquals("", AnswerText.displayed("<think>all of it</think>"))
+    }
+}

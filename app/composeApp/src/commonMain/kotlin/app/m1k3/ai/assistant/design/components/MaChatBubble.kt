@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import app.m1k3.ai.assistant.design.effects.glassmorphic
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
+import app.m1k3.ai.domain.chat.AnswerText
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
@@ -172,45 +174,33 @@ fun MaChatBubbleAI(
                     Column(
                         verticalArrangement = Arrangement.spacedBy(MaSpacing.sm),
                     ) {
-                        if (artifactContent != null) {
-                            val strippedText =
-                                text
-                                    .replace(
-                                        Regex("<artifact[^>]*>[\\s\\S]*?</artifact>", RegexOption.IGNORE_CASE),
-                                        "",
-                                    ).trim()
-                            if (strippedText.isNotEmpty()) {
-                                // Live markdown even while streaming — the parser treats
-                                // unclosed markers as literal and self-corrects as tokens
-                                // arrive, and on-device decode makes per-token parse cost
-                                // negligible (iOS renders live the same way).
-                                MarkdownText(text = strippedText, isError = isError)
-                            }
-                            artifactContent()
-                        } else {
-                            // Strip any remaining < *think *> blocks before display
-                            val displayText =
-                                text
-                                    .replace(
-                                        Regex("< *think *>[\\s\\S]*?</ *think *>", RegexOption.IGNORE_CASE),
-                                        "",
-                                    ).trim()
-                            // Live markdown while streaming (see note above).
+                        // What the person sees, with reasoning and artifact markup taken
+                        // out. Copy takes this same string, never the raw one.
+                        val displayText = AnswerText.displayed(text)
+                        // Live markdown even while streaming — the parser treats unclosed
+                        // markers as literal and self-corrects as tokens arrive, and
+                        // on-device decode makes per-token parse cost negligible (iOS
+                        // renders live the same way).
+                        if (displayText.isNotEmpty() || artifactContent == null) {
                             MarkdownText(text = displayText, isError = isError)
                         }
+                        artifactContent?.invoke()
 
-                        // Under a finished answer: speak and copy, at a full 44 dp touch
+                        // Under a finished answer: speak and copy, at a full 48 dp touch
                         // target each (the iPhone app's action row; share, keep and
                         // ratings are not on Android yet). `inferenceStats` and the
                         // timestamp stay on the model and off the chat (doctrine 7).
-                        if (!isStreaming && !isError && text.isNotBlank()) {
+                        if (!isStreaming && !isError && displayText.isNotBlank()) {
+                            // LocalClipboard (its replacement) takes a platform ClipEntry, which
+                            // common code cannot build; plain text is all this needs.
+                            @Suppress("DEPRECATION")
                             val clipboard = LocalClipboardManager.current
                             Row(horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs)) {
                                 if (onSpeak != null) {
                                     AnswerAction(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onSpeak)
                                 }
                                 AnswerAction(Icons.Outlined.ContentCopy, "Copy") {
-                                    clipboard.setText(AnnotatedString(text))
+                                    clipboard.setText(AnnotatedString(displayText))
                                 }
                             }
                         }
@@ -276,7 +266,7 @@ fun MaChatBubbleAI(
     } // close Row
 } // close MaChatBubbleAI
 
-/** One quiet icon under an answer, with a 44 dp touch target. */
+/** One quiet icon under an answer, with a 48 dp touch target (Android's floor; the iPhone's is 44). */
 @Composable
 private fun AnswerAction(
     icon: ImageVector,
@@ -286,9 +276,9 @@ private fun AnswerAction(
     Box(
         modifier =
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .clickable(onClickLabel = label, onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

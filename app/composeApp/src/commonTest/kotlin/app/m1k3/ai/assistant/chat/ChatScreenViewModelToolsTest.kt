@@ -154,6 +154,28 @@ class ChatScreenViewModelToolsTest {
         }
 
     @Test
+    fun `a switch while the brain is still loading is ignored`() =
+        runTest {
+            var built = 0
+            val viewModel =
+                createViewModel(
+                    preferences = TestPreferencesStore(),
+                    engineFactory = {
+                        built += 1
+                        MockBaseLlmEngine()
+                    },
+                )
+            // Not initialised yet: the engine state is still Loading.
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Loading)
+
+            viewModel.switchModel(LlmModel.FalconH1_90M)
+            advanceUntilIdle()
+
+            assertEquals(LlmModel.default, viewModel.uiState.value.currentModel)
+            assertEquals(0, built)
+        }
+
+    @Test
     fun `switchModel sets engine to Ready on success`() =
         runTest {
             val viewModel =

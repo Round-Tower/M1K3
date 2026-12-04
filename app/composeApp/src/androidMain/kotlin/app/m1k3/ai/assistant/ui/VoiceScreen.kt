@@ -196,7 +196,8 @@ fun VoiceScreen(
                     Text(
                         text = error,
                         style = MaTypography.bodySmall,
-                        color = MaColors.accent(),
+                        // Not the accent: with Material You that can be green, and an error must not read as good news.
+                        color = MaColors.Error,
                         textAlign = TextAlign.Center,
                     )
                 }

@@ -55,6 +55,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import app.m1k3.ai.assistant.chat.brainArrival
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -357,7 +361,7 @@ fun ChatScreen(
     val avatarState = collectedAvatarState ?: app.m1k3.ai.assistant.avatar.AvatarState()
     val preConversation = uiState.messages.none { it.isUser }
     val composing = inputFocused || uiState.inputText.isNotEmpty()
-    val arrival = brainArrival(uiState)
+    val arrival = uiState.brainArrival()
 
     // The face is the backdrop for the whole chat (the iPhone app's layout):
     // it sits under a see-through top bar and the transcript scrolls over it.
@@ -450,24 +454,29 @@ fun ChatScreen(
                         tag = app.m1k3.ai.domain.chat.BrainWordmark.tag(currentBrainCaption, elsewhere = false),
                     )
                 }
+                // Before a conversation the arrival has the space under the face. Once
+                // there is a transcript it moves to one line beside the brain chip.
                 AnimatedVisibility(visible = arrival != null && preConversation, enter = fadeIn(), exit = fadeOut()) {
-                    arrival?.let { (phase, facts) ->
+                    arrival?.let { status ->
                         app.m1k3.ai.assistant.design.components.BrainArrivalRow(
-                            phase = phase,
-                            name = currentBrainCaption,
+                            phase = status.phase,
+                            name = status.name,
                             // No Android brain is wired to read photos yet, so the row never says one can.
                             sees = false,
-                            facts = facts,
+                            facts = status.facts,
                         )
                     }
                 }
-                (uiState.modelDownload as? ModelDownloadState.Failed)?.let { failed ->
-                    Text(
-                        text = "The download stopped. ${failed.error}",
-                        style = MaTypography.bodySmall,
-                        color = MaColors.Error,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
+                if (preConversation) {
+                    (uiState.modelDownload as? ModelDownloadState.Failed)?.let { failed ->
+                        Text(
+                            text = "The download stopped. ${failed.error}",
+                            style = MaTypography.bodySmall,
+                            color = MaColors.Error,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                        )
+                    }
                 }
             }
 
@@ -509,12 +518,25 @@ fun ChatScreen(
                 }
                 BrainChip(
                     current = uiState.currentModel,
-                    enabled = !uiState.generationState.isGenerating,
+                    // Only with a ready brain and nothing generating: a switch while one
+                    // is still loading would load a second model beside it.
+                    enabled = uiState.isInputEnabled,
+                    hasChat = !preConversation,
+                    // With a transcript on screen the row under the face is hidden, so
+                    // the download or wake-up is said here instead.
+                    status =
+                        if (preConversation) {
+                            null
+                        } else {
+                            arrival?.line
+                                ?: (uiState.modelDownload as? ModelDownloadState.Failed)?.let { "The download stopped. ${it.error}" }
+                        },
+                    statusIsError = uiState.modelDownload is ModelDownloadState.Failed,
                     onPick = { model ->
                         haptics.medium()
                         viewModel.switchModel(model)
                     },
-                    modifier = Modifier.padding(start = MaSpacing.md, bottom = MaSpacing.sm),
+                    modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
                 )
                 ChatInputBar(
                     text = uiState.inputText,
@@ -678,28 +700,6 @@ fun ChatBubble(
 }
 
 /**
- * The brain's download or wake-up, as the row under the face shows it: the
- * phase and the facts line, or null when there is nothing to show.
- */
-private fun brainArrival(uiState: app.m1k3.ai.assistant.chat.ChatUiState): Pair<BrainArrival.Phase, String?>? =
-    when (val download = uiState.modelDownload) {
-        is ModelDownloadState.Starting -> BrainArrival.Phase.Fetching(0.0) to null
-        is ModelDownloadState.InProgress -> {
-            val fraction = download.progressPercent / 100.0
-            val phase = BrainArrival.phase(downloadFraction = fraction, isLoading = true) ?: BrainArrival.Phase.Waking
-            phase to brainArrivalFacts(fraction, download.downloadedMB, download.totalMB)
-        }
-        is ModelDownloadState.Complete -> BrainArrival.Phase.Arrived to null
-        is ModelDownloadState.Failed -> null
-        null ->
-            if (uiState.engineState is app.m1k3.ai.assistant.chat.EngineState.Loading) {
-                BrainArrival.Phase.Waking to null
-            } else {
-                null
-            }
-    }
-
-/**
  * The status line above the composer: which brain is answering, and a menu to
  * change it. The iPhone app's status-line chip. A brain that is not on the
  * device yet downloads when it is picked, and the row under the face shows it.
@@ -708,57 +708,108 @@ private fun brainArrival(uiState: app.m1k3.ai.assistant.chat.ChatUiState): Pair<
 private fun BrainChip(
     current: LlmModel,
     enabled: Boolean,
+    hasChat: Boolean,
+    status: String?,
+    statusIsError: Boolean,
     onPick: (LlmModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    // Changing brain starts a new chat (the view model clears the transcript), so
+    // with a chat on screen the pick is confirmed first.
+    var pending by remember { mutableStateOf<M1K3Tier?>(null) }
     val tiers = M1K3Tier.all()
     val name = tiers.find { it.model == current }?.displayName?.removeSuffix(" M1K3") ?: current.displayName
-    Box(modifier = modifier) {
-        Row(
-            modifier =
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(enabled = enabled, onClickLabel = "Change brain") { open = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                    .testTag("brain_chip"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Memory,
-                contentDescription = null,
-                tint = MaColors.textSecondary(),
-                modifier = Modifier.size(14.dp),
-            )
-            Text(text = name, style = MaTypography.labelMedium, color = MaColors.textSecondary())
-            Icon(
-                imageVector = Icons.Default.UnfoldMore,
-                contentDescription = null,
-                tint = MaColors.textMuted(),
-                modifier = Modifier.size(14.dp),
-            )
-        }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            tiers.forEach { tier ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(tier.displayName.removeSuffix(" M1K3"), style = MaTypography.bodyLarge)
-                            Text(tier.tagline, style = MaTypography.bodySmall, color = MaColors.textMuted())
-                        }
-                    },
-                    trailingIcon = {
-                        if (tier.model == current) Icon(Icons.Default.Check, contentDescription = "Selected")
-                    },
-                    onClick = {
-                        open = false
-                        onPick(tier.model)
-                    },
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
+    ) {
+        Box {
+            Row(
+                modifier =
+                    Modifier
+                        // The capsule stays small; the touch target around it is 48 dp.
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            enabled = enabled,
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClickLabel = "Change brain",
+                        ) { open = true }
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("brain_chip"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Memory,
+                    contentDescription = null,
+                    tint = MaColors.textSecondary(),
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(text = name, style = MaTypography.labelMedium, color = MaColors.textSecondary())
+                Icon(
+                    imageVector = Icons.Default.UnfoldMore,
+                    contentDescription = null,
+                    tint = MaColors.textMuted(),
+                    modifier = Modifier.size(14.dp),
                 )
             }
+            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                tiers.forEach { tier ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(tier.displayName.removeSuffix(" M1K3"), style = MaTypography.bodyLarge)
+                                Text(tier.tagline, style = MaTypography.bodySmall, color = MaColors.textMuted())
+                            }
+                        },
+                        trailingIcon = {
+                            if (tier.model == current) Icon(Icons.Default.Check, contentDescription = "Selected")
+                        },
+                        onClick = {
+                            open = false
+                            when {
+                                tier.model == current -> Unit
+                                hasChat -> pending = tier
+                                else -> onPick(tier.model)
+                            }
+                        },
+                    )
+                }
+            }
         }
+        if (status != null) {
+            Text(
+                text = status,
+                style = MaTypography.labelMedium,
+                color = if (statusIsError) MaColors.Error else MaColors.textSecondary(),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            )
+        }
+    }
+    pending?.let { tier ->
+        val short = tier.displayName.removeSuffix(" M1K3")
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Switch to $short?") },
+            text = { Text("Changing brain starts a new chat. This one is cleared.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pending = null
+                        onPick(tier.model)
+                    },
+                ) { Text("Switch") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Keep this chat") }
+            },
+        )
     }
 }
 
