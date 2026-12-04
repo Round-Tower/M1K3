@@ -63,4 +63,57 @@ class SpeechTextPolishTest {
         assertEquals("", SpeechTextPolish.polish(""))
         assertEquals("", SpeechTextPolish.polish("   "))
     }
+
+    // Kev, listening to Big on the Pixel 9a (2026-12-04): "it's speaking some
+    // markdown formatting". The answer was a bulleted list with bold leads.
+
+    @Test
+    fun `list markers are not spoken`() {
+        val raw = "I can help with:\n*   **Research:** finding things out.\n-   Writing.\n+ Planning."
+        assertEquals("I can help with:\nResearch: finding things out.\nWriting.\nPlanning.", SpeechTextPolish.polish(raw))
+    }
+
+    @Test
+    fun `numbered lists keep their numbers`() {
+        assertEquals("1. Tea.\n2. Toast.", SpeechTextPolish.polish("1. **Tea.**\n2. Toast."))
+    }
+
+    @Test
+    fun `heading markers go and the heading stays`() {
+        assertEquals("Rain\nWater falling from clouds.", SpeechTextPolish.polish("## Rain\nWater falling from clouds."))
+    }
+
+    @Test
+    fun `a rule between sections is dropped`() {
+        assertEquals("One.\n\nTwo.", SpeechTextPolish.polish("One.\n\n---\n\nTwo."))
+        assertEquals("One.\n\nTwo.", SpeechTextPolish.polish("One.\n***\nTwo."))
+    }
+
+    @Test
+    fun `bold italic and a bold cut off mid-stream leave no asterisks`() {
+        assertEquals("Very important.", SpeechTextPolish.polish("***Very important.***"))
+        assertEquals("Key point: it rains.", SpeechTextPolish.polish("**Key point: it rains."))
+    }
+
+    @Test
+    fun `arithmetic and names with underscores are left alone`() {
+        assertEquals("2 * 3 is 6.", SpeechTextPolish.polish("2 * 3 is 6."))
+        assertEquals("Call get_current_time first.", SpeechTextPolish.polish("Call get_current_time first."))
+    }
+
+    @Test
+    fun `a table is spoken as sentences, without its pipes or separator row`() {
+        val raw = "| Drink | Caffeine |\n|---|---|\n| Tea | less |\n| Coffee | more. |"
+        assertEquals("Drink, Caffeine.\nTea, less.\nCoffee, more.", SpeechTextPolish.polish(raw))
+    }
+
+    @Test
+    fun `a quoted line loses its marker`() {
+        assertEquals("Stay hungry.", SpeechTextPolish.polish("> Stay hungry."))
+    }
+
+    @Test
+    fun `strikethrough marks go`() {
+        assertEquals("Not this, that.", SpeechTextPolish.polish("~~Not this~~, that."))
+    }
 }
