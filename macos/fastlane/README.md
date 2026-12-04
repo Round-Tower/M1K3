@@ -13,8 +13,9 @@ Three tools, each doing only what it's best at (the prior knowledge-server's pro
 
 ```bash
 cd macos
-bundle install                      # one-time
+bundle install                      # after a Gemfile.lock change; gems go to ~/.gem/m1k3-bundle (macos/.bundle/config)
 bundle exec fastlane mac metadata       # push name/subtitle/keywords/description
+bundle exec fastlane ios metadata       # the same for iPhone + iPad (metadata_ios/)
 bundle exec fastlane mac screenshots    # push screenshots_mac/
 bundle exec fastlane mac deliver_all    # both
 bundle exec fastlane mac beta_metadata  # update TestFlight "What to Test"
@@ -22,6 +23,10 @@ bundle exec fastlane mac previews       # Mac App Preview: previews_mac/en-US/*.
 bundle exec fastlane ios previews       # iPhone 6.9" App Preview: previews_ios/en-US/*.mov (886×1920)
 #   …previews dry_run:true             # check the files + show the target version (read-only), upload nothing
 ```
+
+The bundle lives in `~/.gem/m1k3-bundle`, not Homebrew's gem home: there, installing rdoc writes through
+`plugins/rdoc_plugin.rb`, a symlink into the read-only Ruby Cellar, and `bundle install` dies with EACCES
+(2026-12-03, the 1.6.1 What's New deliver). One shared folder serves every worktree.
 
 App Previews: the videos are gitignored binaries — render + encode them in
 `marketing/motion` (`PREVIEW-CAPTURE.md`, `tools/encode_preview.py`) and copy
