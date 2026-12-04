@@ -19,6 +19,10 @@ package app.m1k3.ai.domain.tools.web
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Kev asked for
  * "websearch tool calling" on both engines. The rules are unit-tested; answer
  * quality with real results is a device and eval check. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later), after two independent reads (security, code review) —
+ * a typed sources list is cut from its first heading, and a bare leading
+ * "search" or "google" stays in the query.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -50,11 +54,17 @@ object WebGrounding {
 
     private val cue =
         Regex(
-            """^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:search(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+for)?|look\s+up|google|find\s+out)\s+""",
+            """^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:search\s+(?:(?:the\s+)?(?:web|internet|online)(?:\s+for)?|for)|look\s+up|google\s+for|find\s+out)\s+""",
             RegexOption.IGNORE_CASE,
         )
 
-    /** The words sent to the search service: the question, without a leading "search the web for". */
+    /**
+     * The words sent to the search service: the question, without a leading
+     * "search the web for". Only forms that can be nothing but a command come
+     * off: a bare leading "search" or "google" stays, because "Google earnings
+     * today" and "search engines compared" are about those words, and a
+     * search service copes with a spare "search" better than a missing "Google".
+     */
     fun query(prompt: String): String {
         val asked = prompt.trim()
         val stripped = cue.replaceFirst(asked, "").trim()
@@ -195,10 +205,16 @@ object WebGrounding {
      * from the tool or not at all: the chat makes them tappable, and a list the
      * model typed would be addresses nobody fetched under a heading that says
      * somebody did.
+     *
+     * Cut from the FIRST such heading, and run at every exit a finished answer
+     * takes (tools on and off): after it no "Web sources:" line is left, so the
+     * only one [split] can find in a stored answer is the one [footer] added.
+     * Cutting at the last heading left an earlier typed list standing (found by
+     * the security read, 2026-12-04).
      */
     fun withoutTypedSources(text: String): String {
         val lines = text.lines()
-        val at = lines.indexOfLast { it.trim().trim('*', '#', '_', ' ').equals("Web sources:", ignoreCase = true) }
+        val at = lines.indexOfFirst { it.trim().trim('*', '#', '_', ' ').equals("Web sources:", ignoreCase = true) }
         return if (at < 0) text else lines.take(at).joinToString("\n").trimEnd()
     }
 

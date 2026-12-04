@@ -162,4 +162,19 @@ class KokoroVoiceStoreTest {
             assertFalse(File(dir, "model.onnx").exists())
             assertFalse(File(dir, "voice.bin").exists())
         }
+
+    @Test
+    fun `an old record does not vouch for a newly fetched file`() =
+        runTest {
+            // A record with no file beside it (a restored backup keeps the small record and not the model).
+            File(dir, "${model.localName}.sha256").writeText(model.sha256)
+            val wrong = ByteArray(modelBytes.size) { 7 }
+            val store = store(served = mapOf(model.localName to wrong, voice.localName to voiceBytes))
+
+            store.installNow()
+
+            assertFalse(store.isInstalled)
+            assertFalse(File(dir, "${model.localName}.sha256").exists(), "the old record is gone, so nothing reads as checked")
+            assertFalse(File(dir, model.localName).exists())
+        }
 }

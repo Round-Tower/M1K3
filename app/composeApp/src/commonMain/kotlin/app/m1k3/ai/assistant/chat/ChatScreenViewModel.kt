@@ -402,6 +402,11 @@ class ChatScreenViewModel(
      * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the rule is
      * unit-tested (ChatScreenViewModelBigEngineTest); Prior: Unknown (the rest
      * of this file is unsigned).
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — a code review found the
+     * one case where that promise broke: llama.cpp picked while its file still
+     * had to be downloaded was saved before the download. It is now saved when
+     * the engine is built.
      */
     fun pickBigEngine(choice: BigEngineChoice) {
         val factory = engineFactory ?: return
@@ -415,15 +420,23 @@ class ChatScreenViewModel(
         val answering = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu)
         if (state.currentModel == big && choice == answering) return
 
-        preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
-        _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = menu) }
-        logger.i { "Big's engine: ${choice.label}" }
+        val save = {
+            preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
+            _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = menu) }
+            logger.i { "Big's engine: ${choice.label}" }
+        }
 
         // LiteRT reads its own file (the menu row vouches for it); only llama.cpp needs Big's GGUF.
         if (choice == BigEngineChoice.LLAMA_CPP && isModelDownloaded?.invoke(big) == false) {
-            startModelDownload(big, factory)
+            // Saved when the file has arrived and the engine is being built, not before:
+            // a download that fails leaves the old engine answering and the menu saying so.
+            startModelDownload(big) { model ->
+                save()
+                factory(model)
+            }
             return
         }
+        save()
         performModelSwitch(big, factory)
     }
 
@@ -606,6 +619,26 @@ class ChatScreenViewModel(
     /**
      * Load auto voice reply preference from storage.
      */
+    /**
+     * True while the full-screen voice mode is running its turns through this
+     * view model. Its own loop speaks each answer, so chat must not speak the
+     * answer as well, and must not chime into the start of that voice.
+     */
+    @Volatile
+    var voiceModeActive: Boolean = false
+
+    /**
+     * An answer has landed: the short sound, or the voice, never both. Settings
+     * may have changed "Speak replies aloud" since this chat opened, so it is
+     * read again here.
+     */
+    private fun answerLanded() {
+        loadAutoVoiceReplyPreference()
+        val voiceMode = voiceModeActive
+        cue(EarconCues.answerLanded(willBeSpoken = voiceMode || _uiState.value.shouldAutoSpeak))
+        if (!voiceMode) autoSpeakIfEnabled()
+    }
+
     private fun loadAutoVoiceReplyPreference() {
         val enabled = preferences.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false)
         _uiState.update { it.copy(autoVoiceReply = enabled) }
@@ -1213,11 +1246,7 @@ class ChatScreenViewModel(
 
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 
-        // Auto voice reply: speak the response if enabled
-        // Settings may have changed it since this chat opened.
-        loadAutoVoiceReplyPreference()
-        cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
-        autoSpeakIfEnabled()
+        answerLanded()
     }
 
     private fun handleGenerationSuccess(
@@ -1243,7 +1272,11 @@ class ChatScreenViewModel(
         // Legacy (tools-off) path — cover it with the same persona-leak guard
         // the tool path applies in ChatWithToolsUseCase.cleanAnswer, so a user
         // who turns tools off in Settings isn't left with an unguarded answer.
-        val finalText = PersonaLeakGuard.guarded(cleanFormatTokens(thinkParser.visibleText))
+        // And the same cut of a "Web sources" list the model typed: the chat makes that
+        // footer tappable, and with tools off there is no search for it to have come from.
+        val finalText =
+            app.m1k3.ai.domain.tools.web.WebGrounding
+                .withoutTypedSources(PersonaLeakGuard.guarded(cleanFormatTokens(thinkParser.visibleText)))
 
         _uiState.update { state ->
             val updatedMessages = state.messages.toMutableList()
@@ -1283,11 +1316,7 @@ class ChatScreenViewModel(
 
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
 
-        // Auto voice reply: speak the response if enabled
-        // Settings may have changed it since this chat opened.
-        loadAutoVoiceReplyPreference()
-        cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
-        autoSpeakIfEnabled()
+        answerLanded()
     }
 
     private fun handleGenerationFailure(e: Throwable) {

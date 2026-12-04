@@ -30,6 +30,11 @@ private val logger = Logger.withTag("KokoroVoiceStore")
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. The rules are
  * unit-tested against a fake downloader. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later), after two independent reads (security, code review) —
+ * a fetch deletes the old record before the file (tested), and a new download
+ * waits for a cancelled one to finish stopping (not tested: the race is
+ * between threads and the test dispatcher cannot show it).
  */
 class KokoroVoiceStore(
     private val modelsDir: File,
@@ -53,13 +58,20 @@ class KokoroVoiceStore(
     @Synchronized
     fun install() {
         if (job?.isActive == true || allChecked()) return
-        job = scope.launch { installNow() }
+        // A download just cancelled may still be letting go: wait for it, so its
+        // last word ("not installed") cannot land on top of this one's progress.
+        val previous = job
+        job =
+            scope.launch {
+                previous?.join()
+                installNow()
+            }
     }
 
+    /** The job is kept, cancelled, so the next [install] can wait for it to finish stopping. */
     @Synchronized
     fun cancel() {
         job?.cancel()
-        job = null
     }
 
     fun remove() {
@@ -97,6 +109,8 @@ class KokoroVoiceStore(
         index: Int,
         pinned: KokoroVoicePack.PinnedFile,
     ): Boolean {
+        // The record first: an old one beside a new, unchecked file of the right size would read as checked.
+        marker(pinned).delete()
         file(pinned).delete()
         var failure: String? = null
         download(pinned).collect { progress ->

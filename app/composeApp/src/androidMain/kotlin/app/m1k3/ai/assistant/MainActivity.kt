@@ -345,7 +345,12 @@ private fun MaAppContent() {
                             )
                         }
                     DisposableEffect(Unit) {
-                        onDispose { sttEngine.release() }
+                        // While this screen is up its loop speaks the answers; chat must not speak them too.
+                        chatViewModel.voiceModeActive = true
+                        onDispose {
+                            chatViewModel.voiceModeActive = false
+                            sttEngine.release()
+                        }
                     }
                     VoiceScreen(
                         controller = controller,

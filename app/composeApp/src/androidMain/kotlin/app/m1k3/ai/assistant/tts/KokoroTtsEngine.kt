@@ -16,8 +16,11 @@ import app.m1k3.ai.domain.tts.g2p.KokoroG2P
 import app.m1k3.ai.domain.tts.g2p.KokoroVoiceStyle
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,6 +51,10 @@ private val logger = Logger.withTag("KokoroTtsEngine")
  * APK's assets, where it never was, with a hand-written phonemizer.
  * Prior: Unknown.
  *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later), after two independent reads (security, code review) —
+ * [release] no longer closes the session under a running pass. Reasoned from
+ * the code, not reproduced: "Remove" while speaking has not been tried on a device.
+ *
  * @param context for the dictionary asset (null in unit tests: nothing loads)
  * @param store where the downloaded files are (null in unit tests)
  */
@@ -75,6 +82,9 @@ class KokoroTtsEngine(
     /** One load at a time, and one forward pass at a time: the session is not shared between two answers. */
     private val loadLock = Mutex()
     private val runLock = Mutex()
+
+    /** Closes a released session once the pass using it has finished. */
+    private val closer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override suspend fun loadModel(): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -144,7 +154,12 @@ class KokoroTtsEngine(
                 for (piece in KokoroSpeechPlan.utterances(text, box.g2p)) {
                     coroutineContext.ensureActive()
                     val started = System.nanoTime()
-                    val samples = runLock.withLock { infer(box, piece, pace) }
+                    val samples =
+                        runLock.withLock {
+                            // Released (the voice was removed) while this piece waited its turn: its session is closed.
+                            check(loaded === box) { "the voice was removed" }
+                            infer(box, piece, pace)
+                        }
                     val tookMs = (System.nanoTime() - started) / 1_000_000
                     logger.i { "piece of ${piece.inputIds.size - 2} tokens: ${samples.size * 1000L / sampleRate} ms of audio in $tookMs ms" }
                     if (samples.isNotEmpty()) onChunk(AudioSample(samples, sampleRate))
@@ -158,12 +173,27 @@ class KokoroTtsEngine(
             }
         }
 
+    /**
+     * Lets go of the model. The session is closed only when no forward pass is
+     * inside it: closing under a running pass is a use-after-free in native
+     * code (found by a code review, 2026-12-04, for "Remove" tapped while M1K3
+     * is speaking; not reproduced on a device). A pass in progress finishes
+     * first, and the next piece finds the voice gone.
+     */
     override fun release() {
-        val box = loaded
+        val box = loaded ?: return
         loaded = null
         isLoaded = false
         // The environment is shared with the embedder: only the session is ours to close.
-        box?.let { runCatching { it.session.close() } }
+        if (runLock.tryLock()) {
+            try {
+                runCatching { box.session.close() }
+            } finally {
+                runLock.unlock()
+            }
+        } else {
+            closer.launch { runLock.withLock { runCatching { box.session.close() } } }
+        }
     }
 
     private fun infer(

@@ -72,6 +72,12 @@ import java.io.ByteArrayInputStream
  * on an emulator, not yet on a phone. Not covered: a web socket (WebView does
  * not offer it to the request callback), and a name that changes what it
  * resolves to between our lookup and the page's. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later), after two independent reads (security, code review) —
+ * a page that keeps sending the viewer on is stopped after twenty hops (each
+ * hop is loaded afresh, which restarts WebView's own count). Also not covered,
+ * and now said: a preconnect or DNS prefetch, and where an image or script
+ * request is redirected to. Turning cookies off is app-wide, not per view.
  */
 @Composable
 fun PrivatePage(
@@ -196,7 +202,7 @@ private fun privateWebView(
             ): Boolean {
                 if (!request.isForMainFrame) return false
                 val target = request.url.toString()
-                scope.launch { if (guard.allows(target)) web.loadUrl(target) }
+                scope.launch { if (guard.mayFollow() && guard.allows(target)) web.loadUrl(target) }
                 return true
             }
 
@@ -211,6 +217,11 @@ private fun privateWebView(
                 url: String,
                 favicon: android.graphics.Bitmap?,
             ) = onShowing(url)
+
+            override fun onPageFinished(
+                web: WebView,
+                url: String,
+            ) = guard.pageSettled()
         }
     view.webChromeClient =
         object : WebChromeClient() {

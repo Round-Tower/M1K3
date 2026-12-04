@@ -124,4 +124,25 @@ class ChatScreenViewModelEarconTest {
             assertEquals(1, spoken.size)
             assertEquals(emptyList(), played)
         }
+
+    @Test
+    fun `in voice mode the voice loop speaks the answer so chat neither chimes nor speaks it again`() =
+        runTest {
+            // Found by the code review, 2026-12-04: the landing sound played into the start of
+            // M1K3's voice, and with "Speak replies aloud" on the answer was spoken twice.
+            val played = mutableListOf<Earcon>()
+            val spoken = mutableListOf<String>()
+            val prefs = TestPreferencesStore().apply { setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, true) }
+            val vm = viewModel(MockBaseLlmEngine.withGreeting(), played, preferences = prefs, speak = { spoken += it })
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.voiceModeActive = true
+
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+
+            assertEquals(emptyList(), played)
+            assertEquals(emptyList(), spoken)
+        }
 }

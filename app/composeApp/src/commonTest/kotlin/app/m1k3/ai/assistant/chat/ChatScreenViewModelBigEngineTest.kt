@@ -266,4 +266,38 @@ class ChatScreenViewModelBigEngineTest {
             bigEngineMenu = menu,
         )
     }
+
+    @Test
+    fun `llama cpp picked without its file is not saved until the file has arrived`() =
+        runTest {
+            // Found by the code review, 2026-12-04: the pick was saved before the download, so a
+            // download that failed left the menu saying llama.cpp while LiteRT still answered.
+            val prefs = TestPreferencesStore().apply { setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LITERT_CPU.key) }
+            var report: ((ModelDownloadState) -> Unit)? = null
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = allRows,
+                    initialModel = LlmModel.Gemma4_E2B,
+                    isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                    downloadModel = { _, onState ->
+                        report = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+
+            viewModel.pickBigEngine(BigEngineChoice.LLAMA_CPP)
+            advanceUntilIdle()
+
+            assertEquals(BigEngineChoice.LITERT_CPU.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
+            assertEquals(BigEngineChoice.LITERT_CPU, viewModel.uiState.value.bigEngine)
+
+            report!!(ModelDownloadState.Failed("Big", "no network"))
+            advanceUntilIdle()
+
+            assertEquals(BigEngineChoice.LITERT_CPU.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
+            assertEquals(BigEngineChoice.LITERT_CPU, viewModel.uiState.value.bigEngine)
+        }
 }

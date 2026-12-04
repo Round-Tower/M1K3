@@ -236,8 +236,21 @@ thing in the app that loads arbitrary web content, so its rules are written down
 New network callers, both added to the allow-list: `PrivatePageKt` (the WebView)
 and `HostLookup` (the name lookup behind the address check).
 
-Known gaps: a web socket is not offered to the request check; a name can
-resolve differently for the page than it did for the check; WebView's Safe Browsing is left on, which is Google's service.
+Known gaps: a web socket, a preconnect and a DNS prefetch are not offered to
+the request check; a name can resolve differently for the page than it did for
+the check; WebView's Safe Browsing is left on, which
+is Google's service. Cookies are turned off for the whole app's WebView, not
+only this one: it is the only WebView there is, and a second one would have to
+know that.
+
+An independent security read the same evening found two of the claims above
+false as first written, and both were fixed before anything was pushed. Some
+spellings of local addresses passed; they are now read by value. And a "Web sources"
+list the model typed could still become rows with tools off, while an answer
+streamed, or with two headings; the list is now cut at every answer exit, from
+its first heading, and rows are read only from a finished answer. The rows are
+still text in the stored answer, not a field of their own: that cut is what
+keeps them honest.
 After one page was opened and closed on an emulator there was no cookie file
 and the cache folders held only their indexes; that is one look, not a proof.
 

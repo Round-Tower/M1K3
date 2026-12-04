@@ -17,6 +17,13 @@ package app.m1k3.ai.domain.tools.web
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.75. The address
  * ranges are the Mac's; the strict host reader and "https only" are mine.
  * Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — an independent security
+ * read got local addresses past this file in some spellings. An IPv6 address
+ * is now read into its eight groups and judged by value,
+ * with the IPv4 address inside mapped, compatible, NAT64 and 6to4 forms held to
+ * the IPv4 rules, and multicast, old site-local, local-use NAT64 and Teredo
+ * added. Text with a colon that is not an address is refused. Confidence 0.8.
  */
 object WebAddressPolicy {
     /** Why an address is being opened. */
@@ -134,9 +141,10 @@ object WebAddressPolicy {
     fun isPrivateAddress(address: String): Boolean {
         val literal = address.lowercase().substringBefore('%')
         if (literal.isEmpty()) return false
-        if (literal.startsWith("::ffff:")) ipv4(literal.removePrefix("::ffff:"))?.let { return isPrivateIpv4(it) }
         ipv4(literal)?.let { return isPrivateIpv4(it) }
-        return isPrivateIpv6(literal)
+        if (':' !in literal) return false
+        // A colon and not an address: refused, not waved through.
+        return ipv6(literal)?.let(::isPrivateIpv6) ?: true
     }
 
     private fun isPrivateIpv4(ip: Long): Boolean {
@@ -156,10 +164,81 @@ object WebAddressPolicy {
         }
     }
 
-    private fun isPrivateIpv6(host: String): Boolean =
-        host == "::1" || host == "::" ||
-            host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb") ||
-            host.startsWith("fc") || host.startsWith("fd")
+    /** [groups] is the address as its eight 16-bit groups. */
+    private fun isPrivateIpv6(groups: IntArray): Boolean {
+        fun zero(range: IntRange) = range.all { groups[it] == 0 }
+
+        fun ipv4In(
+            high: Int,
+            low: Int,
+        ) = (groups[high].toLong() shl 16) or groups[low].toLong()
+        // An IPv4 address carried inside an IPv6 one is held to the IPv4 rules.
+        val inside: Long? =
+            when {
+                zero(0..4) && groups[5] == 0xFFFF -> ipv4In(6, 7) // IPv4-mapped, ::ffff:a.b.c.d
+                zero(0..5) -> ipv4In(6, 7) // IPv4-compatible; also :: and ::1 (both in 0.0.0.0/8)
+                groups[0] == 0x64 && groups[1] == 0xFF9B && zero(2..5) -> ipv4In(6, 7) // NAT64, 64:ff9b::/96
+                groups[0] == 0x2002 -> ipv4In(1, 2) // 6to4
+                else -> null
+            }
+        if (inside != null) return isPrivateIpv4(inside)
+        val first = groups[0]
+        return (first and 0xFFC0) == 0xFE80 || // link-local
+            (first and 0xFFC0) == 0xFEC0 || // site-local (retired, still routed inside some networks)
+            (first and 0xFE00) == 0xFC00 || // unique local
+            (first and 0xFF00) == 0xFF00 || // multicast
+            (first == 0x64 && groups[1] == 0xFF9B && groups[2] == 1) || // local-use NAT64, 64:ff9b:1::/48
+            (first == 0x2001 && groups[1] == 0) // Teredo: the IPv4 address inside is scrambled, so all of it
+    }
+
+    /**
+     * An IPv6 address (lower case, no brackets, no zone) as its eight groups;
+     * null when it is not one. Reads `::` once, and a dotted IPv4 tail.
+     */
+    private fun ipv6(text: String): IntArray? {
+        if (text.count { it == ':' } < 2) return null
+        val gap = text.indexOf("::")
+        if (gap >= 0 && text.indexOf("::", gap + 1) >= 0) return null
+
+        fun groups(part: String): List<Int>? {
+            if (part.isEmpty()) return emptyList()
+            val pieces = part.split(':')
+            val out = mutableListOf<Int>()
+            pieces.forEachIndexed { index, piece ->
+                if ('.' in piece) {
+                    if (index != pieces.lastIndex) return null
+                    val tail = dottedQuad(piece) ?: return null
+                    out += ((tail shr 16) and 0xFFFF).toInt()
+                    out += (tail and 0xFFFF).toInt()
+                } else {
+                    if (piece.length !in 1..4 || piece.any { it !in "0123456789abcdef" }) return null
+                    out += piece.toInt(16)
+                }
+            }
+            return out
+        }
+        if (gap < 0) return groups(text)?.takeIf { it.size == 8 }?.toIntArray()
+        val head = groups(text.substring(0, gap)) ?: return null
+        // A dotted tail belongs at the very end, so never in the part before the gap.
+        if ('.' in text.substring(0, gap)) return null
+        val tail = groups(text.substring(gap + 2)) ?: return null
+        if (head.size + tail.size > 7) return null
+        return (head + List(8 - head.size - tail.size) { 0 } + tail).toIntArray()
+    }
+
+    /** `a.b.c.d`, four plain decimal parts: the only IPv4 spelling allowed inside an IPv6 address. */
+    private fun dottedQuad(text: String): Long? {
+        val parts = text.split('.')
+        if (parts.size != 4) return null
+        var ip = 0L
+        for (part in parts) {
+            if (part.length !in 1..3 || !part.all(Char::isDigit)) return null
+            val value = part.toInt()
+            if (value > 255) return null
+            ip = (ip shl 8) or value.toLong()
+        }
+        return ip
+    }
 
     /**
      * An IPv4 address the way `inet_aton` reads it: one to four parts, each

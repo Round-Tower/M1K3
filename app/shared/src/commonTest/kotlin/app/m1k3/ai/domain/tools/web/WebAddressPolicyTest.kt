@@ -138,4 +138,64 @@ class WebAddressPolicyTest {
             assertEquals(WebAddressPolicy.Fetch.BLOCK, WebAddressPolicy.subresource(it), it)
         }
     }
+
+    @Test
+    fun `an IPv6 address is read as its bytes however it is spelled`() {
+        listOf(
+            // 127.0.0.1, 169.254.169.254 and 192.168.1.1 written as IPv4-mapped hex
+            "::ffff:7f00:1",
+            "::ffff:a9fe:a9fe",
+            "::ffff:c0a8:101",
+            "0:0:0:0:0:ffff:127.0.0.1",
+            // IPv4-compatible, and loopback and the unspecified address spelled long
+            "::127.0.0.1",
+            "0:0:0:0:0:0:0:1",
+            "::0001",
+            "0::1",
+            "0::",
+            // multicast, the old site-local range
+            "ff02::1",
+            "fec0::1",
+            // a private IPv4 address carried inside NAT64 and 6to4, local-use NAT64, Teredo
+            "64:ff9b::7f00:1",
+            "64:ff9b::10.0.0.1",
+            "2002:7f00:1::1",
+            "2002:c0a8:101::",
+            "64:ff9b:1::1",
+            "2001:0:1::1",
+            // not an address at all: refused, not waved through
+            "1::2::3",
+            "12345::1",
+            ":::",
+            "fe80:",
+            "::ffff:1.2.3",
+            "::g",
+        ).forEach { assertTrue(WebAddressPolicy.isPrivateAddress(it), it) }
+        listOf(
+            "2606:4700:4700::1111",
+            "2a00:1450:4009:81f::200e",
+            "2001:4860:4860::8888",
+            "::ffff:808:808",
+            "64:ff9b::808:808",
+            "2002:808:808::1",
+        ).forEach { assertFalse(WebAddressPolicy.isPrivateAddress(it), it) }
+    }
+
+    @Test
+    fun `a local address spelled as IPv6 does not open`() =
+        runTest {
+            listOf(
+                "https://[::ffff:7f00:1]/",
+                "https://[::ffff:a9fe:a9fe]/latest/meta-data",
+                "https://[0:0:0:0:0:0:0:1]:8443/",
+                "https://[::127.0.0.1]/",
+                "https://[ff02::1]/",
+                "https://[0::]/",
+            ).forEach { url ->
+                val decision = WebAddressPolicy.decide(url, WebAddressPolicy.Asked.USER_TAP) { error("a literal is never looked up") }
+                assertEquals(WebAddressPolicy.Decision.Refused(WebAddressPolicy.Refusal.PRIVATE_ADDRESS), decision, url)
+            }
+            val public = WebAddressPolicy.decide("https://[2606:4700:4700::1111]/", WebAddressPolicy.Asked.USER_TAP) { error("a literal is never looked up") }
+            assertIs<WebAddressPolicy.Decision.Open>(public)
+        }
 }

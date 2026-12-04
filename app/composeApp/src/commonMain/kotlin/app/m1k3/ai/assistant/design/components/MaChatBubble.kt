@@ -178,16 +178,19 @@ fun MaChatBubbleAI(
                     ) {
                         // What the person sees, with reasoning and artifact markup taken
                         // out. Copy takes this same string, never the raw one.
+                        // The tool's sources come off the end of the STORED text, before anything
+                        // is hidden from it (so hiding a tag cannot assemble a footer), and never
+                        // while the answer is still streaming: a finished answer has had any list
+                        // the model typed cut from it, a streaming one has not yet.
+                        val answer = if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text)
                         val displayText = AnswerText.displayed(text)
+                        val bodyText = AnswerText.displayed(answer.body)
                         // Live markdown even while streaming — the parser treats unclosed
                         // markers as literal and self-corrects as tokens arrive, and
                         // on-device decode makes per-token parse cost negligible (iOS
                         // renders live the same way).
-                        // The tool's sources come off the end of the text and are shown as rows
-                        // a person can tap; the words above them render as before.
-                        val answer = WebGrounding.split(displayText)
-                        if (answer.body.isNotEmpty() || artifactContent == null) {
-                            MarkdownText(text = answer.body, isError = isError)
+                        if (bodyText.isNotEmpty() || artifactContent == null) {
+                            MarkdownText(text = bodyText, isError = isError)
                         }
                         if (answer.sources.isNotEmpty()) WebSources(answer.sources)
                         artifactContent?.invoke()
@@ -286,6 +289,12 @@ val LocalOpenWebSource = staticCompositionLocalOf<((String) -> Unit)?> { null }
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Before this the
  * addresses ran together as one line of text. Prior: Unknown (the rest of this file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — "never from text the
+ * model wrote" was not true on three routes an independent security read
+ * found (tools off, while streaming, two headings). The list is now cut at
+ * every answer exit and the rows are read from the stored text of a finished
+ * answer only. It still rests on that cut: the sources are text, not a field.
  */
 @Composable
 private fun WebSources(sources: List<String>) {
