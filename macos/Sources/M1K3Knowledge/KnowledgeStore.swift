@@ -37,6 +37,8 @@
 //  `deleteMeta(keys:)` likewise. `deleteItem(id:)`'s SQL is unchanged in effect. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-12-02 — `itemCount(excluding:)`: the iPhone Library's count leaves out the kinds
 //  it does not shelve (memories, hidden). The bare `itemCount()` is unchanged. Confidence 0.9.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 23) — `chunkCounts()`: every item's chunk
+//  count in one grouped query, for lists that used to decode each item's chunks to count them. Confidence 0.9.
 
 import Foundation
 import GRDB
@@ -388,6 +390,21 @@ public final class KnowledgeStore: @unchecked Sendable {
     public func chunkCount() throws -> Int {
         try dbQueue.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM knowledge_chunks") ?? 0
+        }
+    }
+
+    /// Chunk count per item, in ONE grouped query. For a list that shows a count beside each row: counting
+    /// through `chunks(forItem:)` decodes every chunk's full text, once per row per render. An item with no
+    /// chunks has no entry.
+    public func chunkCounts() throws -> [UUID: Int] {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT item_id, COUNT(*) AS n FROM knowledge_chunks GROUP BY item_id")
+            var counts: [UUID: Int] = [:]
+            for row in rows {
+                guard let raw: String = row["item_id"], let id = UUID(uuidString: raw) else { continue }
+                counts[id] = row["n"] ?? 0
+            }
+            return counts
         }
     }
 
