@@ -584,6 +584,52 @@ struct LocalMCPHTTPServerTests {
         releaseSignal.yield()
     }
 
+    /// The run-generation guards inside the rebuild: stop() lands while the session factory is still running.
+    /// Without the guard after the factory, the fresh session went live on a server that read OFF and the
+    /// initialize got a 200. Without the one in the catch, a factory failure AFTER the stop called stop() again
+    /// and told the host the server had stopped abnormally.
+    @Test(
+        "an initialize caught mid-rebuild by stop() answers 503: nothing goes live, nothing is reported abnormal",
+        .timeLimit(.minutes(2)),
+        arguments: [false, true]
+    )
+    func stopDuringARebuild(factoryThrows: Bool) async throws {
+        let built = Counter()
+        let abnormal = Counter()
+        let (entered, enteredSignal) = AsyncStream.makeStream(of: Void.self)
+        let (release, releaseSignal) = AsyncStream.makeStream(of: Void.self)
+        let (server, port) = try await startOnFreePort { port in
+            LocalMCPHTTPServer(port: port, access: .open, onAbnormalStop: { _ in abnormal.increment() }) {
+                if built.incrementAndGet() > 1 {
+                    // The rebuild for the client's initialize (start() built the first): hold it here.
+                    enteredSignal.yield()
+                    for await _ in release {
+                        break
+                    }
+                    if factoryThrows { throw MCPVoiceError("factory down") }
+                }
+                let transport = StatelessHTTPServerTransport()
+                let mcp = await makeM1K3Server(registry: MCPToolRegistry([]))
+                try await mcp.start(transport: transport)
+                return (mcp, transport)
+            }
+        }
+        defer { releaseSignal.finish() }
+        async let reply = rawPost(initializeBody, port: port, host: "127.0.0.1:\(port)")
+        for await _ in entered {
+            break
+        }
+
+        await server.stop()
+        releaseSignal.yield()
+
+        let answered = try await reply
+        #expect(answered.status == 503, "status \(answered.status) body \(answered.body)")
+        #expect(await server.isRunning == false)
+        #expect(abnormal.value == 0, "a stop the user asked for was reported as abnormal")
+        #expect(built.value == 2)
+    }
+
     @Test(
         "an initialize finished after stop() is not served and builds no session",
         .timeLimit(.minutes(2))
