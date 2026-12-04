@@ -224,8 +224,9 @@ final class CallAudioSpool {
         let available = values?.volumeAvailableCapacityForImportantUsage
         guard hasRoom(forMerging: frames, available: available) else {
             let needed = bytesNeeded(forMerging: frames)
+            let free = available ?? -1
             log.error(
-                "no room to merge the call: need \(needed, privacy: .public) bytes, \(available ?? -1, privacy: .public) free"
+                "no room to merge the call: need \(needed, privacy: .public) bytes, \(free, privacy: .public) free"
             )
             throw CallAudioWriterError.writeFailed
         }

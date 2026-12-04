@@ -12,9 +12,11 @@
 //  tries again after a pause (`retryEvery` flushes), so one bad second does not turn the rest of a long call
 //  back into an in-memory recording. What a write did not take waits in a backlog on the FILE side: it never
 //  goes back into the arrays the audio threads append to, because copying a long backlog under their lock
-//  would make a tap drop buffers, and a dropped buffer shifts one speaker against the other. `finish()` always tries once more. If nothing ever reached the spool, the
-//  call is still whole in memory and the array writer saves it. If some did and the last write still fails, the
-//  recording is what reached the disk and the tail is lost (logged with its size): the one case this cannot save.
+//  would make a tap drop buffers, and a dropped buffer shifts one speaker against the other.
+//
+//  `finish()` always tries once more. If nothing ever reached the spool, the call is still whole in memory and
+//  the array writer saves it. If some did and the last write still fails, the recording is what reached the disk
+//  and the tail is lost (logged with its size): the one case this cannot save.
 //
 //  One object per recording: a late flush from a finished recording's task holds that recording's buffer, never
 //  the next one's.
