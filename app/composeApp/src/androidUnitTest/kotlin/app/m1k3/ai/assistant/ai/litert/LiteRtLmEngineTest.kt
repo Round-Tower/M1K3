@@ -2,7 +2,9 @@ package app.m1k3.ai.assistant.ai.litert
 
 import app.m1k3.ai.assistant.ai.NoModelAvailableException
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.platform.DeviceTier
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -33,6 +35,8 @@ class LiteRtLmEngineTest {
         dir.deleteRecursively()
     }
 
+    private val tuning = InferenceTuning.resolve(DeviceTier.HIGH_END, LlmModel.Gemma4_E2B_LiteRt)
+
     private fun engine(
         withFile: Boolean = true,
         backend: LiteRtBackend = LiteRtBackend.CPU,
@@ -42,6 +46,7 @@ class LiteRtLmEngineTest {
             model = LlmModel.Gemma4_E2B_LiteRt,
             modelsDir = dir,
             cacheDir = dir,
+            tuning = tuning,
             runtime = runtime,
             backend = backend,
         )
@@ -114,6 +119,26 @@ class LiteRtLmEngineTest {
         }
 
     @Test
+    fun `a zero token cap means the engine decides, with the cap llama dot cpp would use`() =
+        runTest {
+            // The chat sends maxTokens = 0 for "engine decides". LiteRT-LM throws on 0
+            // (Pixel 9a, 2026-12-04: every turn failed), and both engines must answer
+            // under the same cap or their timings do not compare.
+            val engine = engine()
+            engine.initialize()
+            engine.generateStreaming(rendered, GenerationConfig(maxTokens = 0)) {}
+            assertEquals(tuning.maxTokens, assertNotNull(runtime.model.lastRequest).maxOutputTokens)
+            assertEquals(tuning.maxTokens, engine.getOptimalMaxTokens())
+        }
+
+    @Test
+    fun `the context it loads with is the tuned one`() =
+        runTest {
+            engine().initialize()
+            assertEquals(tuning.nCtx, runtime.lastContextTokens)
+        }
+
+    @Test
     fun `text streams out piece by piece and generate returns it whole`() =
         runTest {
             runtime.model.pieces = listOf("Hi", " there", ".")
@@ -174,6 +199,7 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
     val model = FakeLoadedModel()
     var loadError: Throwable? = null
     var loadCalls = 0
+    var lastContextTokens: Int? = null
     var loadedPath: String? = null
     var loadedBackend: LiteRtBackend? = null
 
@@ -187,6 +213,7 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
         loadError?.let { throw it }
         loadedPath = modelPath
         loadedBackend = backend
+        lastContextTokens = maxContextTokens
         return model
     }
 }

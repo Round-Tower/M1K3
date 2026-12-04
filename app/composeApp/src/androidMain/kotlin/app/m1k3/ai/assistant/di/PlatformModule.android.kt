@@ -621,8 +621,20 @@ private fun engineForModel(
             model = model,
             modelsDir = java.io.File(context.filesDir, "models"),
             cacheDir = context.cacheDir,
+            tuning =
+                app.m1k3.ai.domain.ai.InferenceTuning.resolve(
+                    app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(deviceRamGb(context)),
+                    model,
+                ),
             overrideModelPath = overrideModelPath,
         )
     } else {
         LlamaCppEngine(context, model, overrideModelPath = overrideModelPath)
     }
+
+/** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */
+private fun deviceRamGb(context: android.content.Context): Int {
+    val info = android.app.ActivityManager.MemoryInfo()
+    (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
+    return (info.totalMem / (1024 * 1024 * 1024)).toInt()
+}

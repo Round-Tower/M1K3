@@ -5,6 +5,7 @@ import app.m1k3.ai.assistant.ai.GenerationResult
 import app.m1k3.ai.assistant.ai.NoModelAvailableException
 import app.m1k3.ai.domain.ai.GemmaPromptSplit
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import co.touchlab.kermit.Logger
@@ -38,11 +39,19 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.6. The logic is
  * tested; the library calls behind the seam are checked only by running them
  * on a phone. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — first run on the
+ * Pixel 9a: the model loaded on CPU in 6.8 s, then every turn threw, because
+ * the chat's "engine decides" token cap is 0 and LiteRT-LM refuses 0. The cap
+ * and the context size now come from [InferenceTuning], the same numbers
+ * llama.cpp runs under. Confidence 0.6.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
     private val modelsDir: File,
     private val cacheDir: File,
+    /** The same device-and-model tuning llama.cpp gets: its context size and reply cap, so the two compare. */
+    private val tuning: InferenceTuning,
     private val runtime: LiteRtRuntime = GoogleLiteRtRuntime,
     private val backend: LiteRtBackend = LiteRtBackendOverride.preferred ?: LiteRtBackend.CPU,
     private val overrideModelPath: String? = null,
@@ -67,7 +76,7 @@ class LiteRtLmEngine(
                 }
                 try {
                     val started = System.currentTimeMillis()
-                    loaded = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, model.maxContextTokens)
+                    loaded = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx)
                     logger.i { "loaded ${model.id} on $backend in ${System.currentTimeMillis() - started} ms" }
                     Result.success(Unit)
                 } catch (e: CancellationException) {
@@ -126,7 +135,7 @@ class LiteRtLmEngine(
         loaded?.cancel()
     }
 
-    override fun getOptimalMaxTokens(): Int = DEFAULT_MAX_TOKENS
+    override fun getOptimalMaxTokens(): Int = tuning.maxTokens
 
     override fun release() {
         val model = loaded ?: return
@@ -135,8 +144,6 @@ class LiteRtLmEngine(
     }
 
     private companion object {
-        /** The app's usual reply cap; a turn's own config overrides it. */
-        const val DEFAULT_MAX_TOKENS = 512
         const val CHARS_PER_TOKEN = 4
     }
 }
@@ -178,7 +185,8 @@ data class LiteRtRequest(
             topP = config.topP ?: 0.95f,
             topK = config.topK ?: 64,
             repetitionPenalty = config.repetitionPenalty,
-            maxOutputTokens = config.maxTokens ?: defaultMaxTokens,
+            // 0 is the chat's "engine decides" (GenerationConfigBuilder); LiteRT-LM throws on it.
+            maxOutputTokens = config.maxTokens?.takeIf { it > 0 } ?: defaultMaxTokens,
             thinking = thinking,
         )
     }
