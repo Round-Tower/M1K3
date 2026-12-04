@@ -15,20 +15,29 @@ import Foundation
 import Synchronization
 import Testing
 
+/// A lock the test closures can share. A bare `Mutex` is noncopyable, and CI's older compiler (Xcode 26)
+/// refuses to capture one in a task-group closure; a Sendable class holding it is fine everywhere.
+private final class Locked<Value: Sendable>: Sendable {
+    private let state: Mutex<Value>
+    init(_ value: Value) { state = Mutex(value) }
+    var value: Value { state.withLock { $0 } }
+    func update(_ change: @Sendable (inout Value) -> Void) { state.withLock { change(&$0) } }
+}
+
 struct SpeechCallbackBoxTests {
     @Test("each callback round-trips, and clearing one leaves the others")
     func roundTrip() {
         let box = SpeechCallbackBox()
-        let fired = Mutex<[String]>([])
-        box.onSpeakingStarted = { fired.withLock { $0.append("started") } }
-        box.onSpeakingEnded = { fired.withLock { $0.append("ended") } }
-        box.onTimelineReady = { _ in fired.withLock { $0.append("timeline") } }
-        box.onWordSpoken = { range in fired.withLock { $0.append("word \(range.lowerBound)") } }
+        let fired = Locked<[String]>([])
+        box.onSpeakingStarted = { fired.update { $0.append("started") } }
+        box.onSpeakingEnded = { fired.update { $0.append("ended") } }
+        box.onTimelineReady = { _ in fired.update { $0.append("timeline") } }
+        box.onWordSpoken = { range in fired.update { $0.append("word \(range.lowerBound)") } }
 
         box.onSpeakingStarted?()
         box.onWordSpoken?(3 ..< 7)
         box.onSpeakingEnded?()
-        #expect(fired.withLock { $0 } == ["started", "word 3", "ended"])
+        #expect(fired.value == ["started", "word 3", "ended"])
         #expect(box.onTimelineReady != nil)
 
         box.onSpeakingStarted = nil
@@ -40,13 +49,13 @@ struct SpeechCallbackBoxTests {
     @Test("writers swapping the callbacks while readers fire them: every read is a whole closure")
     func concurrentSwapAndFire() async {
         let box = SpeechCallbackBox()
-        let fires = Mutex(0)
+        let fires = Locked(0)
         await withTaskGroup(of: Void.self) { group in
             for writer in 0 ..< 4 {
                 group.addTask {
                     for round in 0 ..< 500 {
                         // Alternate a live closure and nil, as a provider swap does.
-                        let live: @Sendable () -> Void = { fires.withLock { $0 += 1 } }
+                        let live: @Sendable () -> Void = { fires.update { $0 += 1 } }
                         if (round + writer).isMultiple(of: 2) {
                             box.onSpeakingStarted = live
                         } else {
@@ -65,9 +74,9 @@ struct SpeechCallbackBoxTests {
                 }
             }
         }
-        box.onSpeakingStarted = { fires.withLock { $0 += 1 } }
-        let before = fires.withLock { $0 }
+        box.onSpeakingStarted = { fires.update { $0 += 1 } }
+        let before = fires.value
         box.onSpeakingStarted?()
-        #expect(fires.withLock { $0 } == before + 1)
+        #expect(fires.value == before + 1)
     }
 }

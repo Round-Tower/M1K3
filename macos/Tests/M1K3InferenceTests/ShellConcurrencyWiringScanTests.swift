@@ -127,8 +127,9 @@ struct ShellConcurrencyWiringScanTests {
     @Test("a mic engine that fails to start takes its tap with it (finding 18)")
     func failedMicStartRemovesItsTap() throws {
         // OS glue no package test can drive: the engine cannot be made to refuse a start here.
+        // Anchored on the name alone: the function's parameters are free to change.
         let start = try Self.member(
-            "private func startMic() async throws {", in: Self.source("Sources/M1K3Calls/StereoCallRecorder.swift")
+            "private func startMic(", in: Self.source("Sources/M1K3Calls/StereoCallRecorder.swift")
         )
         let begin = try #require(start.range(of: "try engine.start()"))
         let removal = try #require(start.range(of: "input.removeTap(onBus: 0)"), "no tap removal in startMic")
