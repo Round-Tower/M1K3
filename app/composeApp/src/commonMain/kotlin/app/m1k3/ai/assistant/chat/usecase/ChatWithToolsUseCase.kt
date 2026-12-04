@@ -22,6 +22,7 @@ import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolResult
 import app.m1k3.ai.domain.tools.services.ToolCallGrammarBuilder
 import app.m1k3.ai.domain.tools.services.ToolRegistry
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +138,17 @@ class ChatWithToolsUseCase(
                 println(
                     "DEBUG(ChatWithTools) TOOLS: ${relevantTools.size} relevant for '${prompt.take(40)}': ${relevantTools.map { it.id }}",
                 )
+
+                // 2·web. A web search is DISPATCHED, not asked for: the search runs
+                // first and the model answers once from what came back. No brain has
+                // to write a tool call, so llama.cpp, LiteRT-LM and Gemini Nano all
+                // take this one path (see [WebGrounding]).
+                if (relevantTools.any { it.id == WEB_SEARCH }) {
+                    toolRegistry.getExecutor(WEB_SEARCH)?.let { search ->
+                        runWebSearchTurn(search, prompt, context, deviceContext, scope = this)
+                        return@channelFlow
+                    }
+                }
 
                 // 2a. NATIVE CHAT path — when the engine supports chat templates
                 // and we have tools, let llama.cpp's common_chat_templates_apply do
@@ -306,6 +318,110 @@ class ChatWithToolsUseCase(
                 send(ChatEvent.Failed(mapExceptionToError(e)))
             }
         }
+
+    /**
+     * WEB SEARCH TURN — search, then answer.
+     *
+     * 1. The query is the user's question (minus a leading "search the web for").
+     * 2. The search runs; a failure or a throw is a failed SEARCH, never a failed
+     *    turn: the model is told the search failed and answers anyway.
+     * 3. The results go into the user message as untrusted text, and the model
+     *    answers once with no tool schema and no grammar.
+     * 4. "Web sources" under the answer are built from the tool's results. The
+     *    raw tool output is not pasted under the answer (the tool pill has it).
+     *
+     * Before this, a web turn was the model's own text (often "let me search")
+     * followed by the raw result list, with no second generation, and it leaned
+     * on llama.cpp's grammar for the call. Known limit: the query is this
+     * message alone, so a follow-up ("and tomorrow?") searches for those words.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the flow is
+     * unit-tested (ChatWithToolsWebSearchTest); answer quality on real results
+     * is an eval and device check. Prior: Unknown (the rest of this file is unsigned).
+     */
+    private suspend fun runWebSearchTurn(
+        search: app.m1k3.ai.domain.tools.services.ToolExecutor,
+        prompt: String,
+        context: EnrichedContext,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        val query = WebGrounding.query(prompt)
+        scope.send(ChatEvent.ToolsStarted(listOf(WEB_SEARCH)))
+
+        val call = ToolCall(toolId = WEB_SEARCH, arguments = mapOf("query" to query), rawText = "[searched before the answer]")
+        val result: ToolResult =
+            withContext(Dispatchers.IO) {
+                try {
+                    search.execute(call)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.w(e) { "web search threw" }
+                    ToolResult.Failure(
+                        toolId = WEB_SEARCH,
+                        error = app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(e),
+                        executionTimeMs = Clock.System.now().toEpochMilliseconds() - startTime,
+                    )
+                }
+            }
+        scope.send(ChatEvent.ToolsExecuted(results = listOf(result), hasPendingConfirmations = false))
+
+        val findings = (result as? ToolResult.Success)?.let { WebGrounding.findings(query, it.data) }
+        val block = findings?.let { WebGrounding.promptBlock(it) } ?: WebGrounding.failedBlock(query)
+        logger.i { "web turn: ${findings?.sources?.size ?: 0} source(s), block ${block.length} chars, search ${result.executionTimeMs} ms" }
+
+        val fullPrompt = buildPromptWithTools(WebGrounding.userMessage(block, prompt), context, deviceContext, relevantTools = emptyList())
+        val queryType = QueryType.fromIntentCategory(context.intentCategory)
+        val config = (configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null)
+
+        scope.send(ChatEvent.Generating)
+        var tokenCount = 0
+        val thinkParser = StreamingThinkTagParser()
+        val generated =
+            aiEngine.generateStreaming(
+                prompt = fullPrompt,
+                config = config,
+                onToken = { token ->
+                    if (token.isNotEmpty()) {
+                        tokenCount++
+                        thinkParser.feed(token)
+                        scope.trySend(
+                            ChatEvent.Streaming(
+                                partialText = PersonaLeakGuard.guarded(thinkParser.visibleText),
+                                tokenCount = tokenCount,
+                                thinkingPartial = thinkParser.thinkingContent,
+                                isThinking = thinkParser.isThinking,
+                            ),
+                        )
+                    }
+                },
+            )
+
+        generated
+            .onSuccess {
+                val duration = Clock.System.now().toEpochMilliseconds() - startTime
+                thinkParser.finalize()
+                val answer = cleanAnswer(thinkParser.visibleText).trim()
+                val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
+                scope.send(
+                    ChatEvent.Complete(
+                        ChatResponse(
+                            text = answer + footer,
+                            stats = buildStats(tokenCount, duration, context),
+                            context = context,
+                            toolResults = listOf(result),
+                            // Not the raw result list: the answer already read it.
+                            toolResultsFormatted = null,
+                        ),
+                    ),
+                )
+            }.onFailure { e ->
+                logger.e(e) { "Generation failed on a web turn" }
+                scope.send(ChatEvent.Failed(mapExceptionToError(e)))
+            }
+    }
 
     /**
      * NATIVE CHAT PATH — render via the model's own Jinja template,
@@ -592,6 +708,10 @@ class ChatWithToolsUseCase(
             ragSources = context.ragSources,
             ragConfidence = context.ragConfidence,
         )
+    }
+
+    private companion object {
+        const val WEB_SEARCH = "web_search"
     }
 
     private fun mapExceptionToError(e: Throwable): ChatError {

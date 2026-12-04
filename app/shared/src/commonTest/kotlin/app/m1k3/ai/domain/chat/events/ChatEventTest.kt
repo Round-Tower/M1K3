@@ -179,6 +179,7 @@ class ChatEventTest {
                 is ChatEvent.ContextRetrieved -> true
                 is ChatEvent.Generating -> true
                 is ChatEvent.Streaming -> true
+                is ChatEvent.ToolsStarted -> true
                 is ChatEvent.ToolsExecuted -> true
                 is ChatEvent.Complete -> true
                 is ChatEvent.Failed -> true

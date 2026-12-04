@@ -576,7 +576,9 @@ class ChatScreenViewModel(
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
-                speak(SpeechTextPolish.polish(text).ifBlank { text })
+                // The "Web sources" lines are for reading: a list of addresses is not said aloud.
+                val spoken = app.m1k3.ai.domain.tools.web.WebGrounding.withoutFooter(text)
+                speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
             } catch (e: Exception) {
                 logger.e(e) { "TTS playback failed" }
             } finally {
@@ -1011,6 +1013,12 @@ class ChatScreenViewModel(
                                         isThinking = event.isThinking,
                                     ),
                             )
+                        }
+                    }
+
+                    is ChatEvent.ToolsStarted -> {
+                        _uiState.update {
+                            it.copy(toolState = it.toolState.copy(isExecuting = true, runningToolId = event.toolIds.firstOrNull()))
                         }
                     }
 

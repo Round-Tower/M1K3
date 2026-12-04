@@ -52,9 +52,10 @@ data class ChatContextBarState(
 
                 uiState.toolState.isExecuting -> {
                     val toolId =
-                        uiState.toolState.executedTools
-                            .lastOrNull()
-                            ?.toolId ?: "tool"
+                        uiState.toolState.runningToolId
+                            ?: uiState.toolState.executedTools
+                                .lastOrNull()
+                                ?.toolId ?: "tool"
                     ChatContextBarStatus.ToolRunning(toolId)
                 }
 
