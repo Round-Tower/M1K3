@@ -28,7 +28,9 @@
 //  reads the player (`isPlaying`, `lastRenderTime`, `playerTime` each take the engine lock the render thread holds).
 //  It asks `SpokenWordClock`, anchored when playback starts and again at each chunk join, where `schedule` already
 //  reads the player once. The arithmetic and the headless session are test-pinned; that the highlight still lands on
-//  the spoken word is a device listen, NOT yet done. Confidence 0.65.
+//  the spoken word is a device listen, NOT yet done. Confidence 0.65. Pre-push review fold, same day: words only move
+//  forward (a re-anchor can land behind the extrapolation), and one calibrating read 200 ms in removes the lead a
+//  clock started at `play()` has over the first rendered sample.
 //
 
 import AVFoundation
@@ -234,6 +236,11 @@ final class StreamingPlaybackSession {
     private var clockTask: Task<Void, Never>?
     /// Where playback is, extrapolated from the last real reading: the 30 Hz tick asks this, never the engine.
     private var wordClock: SpokenWordClock
+    /// The player's sample position, or `nil` when it is not playing. Read once per chunk join and once per
+    /// utterance (`calibrate`), never on the 30 Hz path. Tests replace it; `nil` means the real player.
+    private let readPlayerSample: (() -> Int64?)?
+    private var playbackStartedAt: ContinuousClock.Instant?
+    private var calibrated = false
     private var lastWordIndex: Int?
     private(set) var isCancelled = false
 
@@ -241,10 +248,12 @@ final class StreamingPlaybackSession {
         player: AVAudioPlayerNode,
         sampleRate: Double,
         onTimeline: @escaping (SpokenWordTimeline) -> Void,
-        onWord: @escaping (Range<Int>) -> Void
+        onWord: @escaping (Range<Int>) -> Void,
+        readPlayerSample: (() -> Int64?)? = nil
     ) {
         self.player = player
         self.sampleRate = sampleRate
+        self.readPlayerSample = readPlayerSample
         wordClock = SpokenWordClock(sampleRate: sampleRate)
         self.onTimeline = onTimeline
         self.onWord = onWord
@@ -296,6 +305,20 @@ final class StreamingPlaybackSession {
     /// every successful `play()`; only the first counts.
     func playbackStarted(at now: ContinuousClock.Instant = .now) {
         wordClock.playbackStarted(at: now)
+        if playbackStartedAt == nil { playbackStartedAt = now }
+    }
+
+    /// How long after the start the one calibrating read is taken: long enough for the first audio to render.
+    static let calibrateAfter: Duration = .milliseconds(200)
+
+    /// `play()` returns before the first sample renders (an IO period or more, longer on Bluetooth), so a clock
+    /// started there runs that much ahead of the audio. One real reading, a moment in, takes the lead out.
+    /// A single-chunk utterance (every Apple-voice answer) has no chunk join to do it.
+    private func calibrateOnce(now: ContinuousClock.Instant) {
+        guard !calibrated, let playbackStartedAt, playbackStartedAt.duration(to: now) >= Self.calibrateAfter
+        else { return }
+        calibrated = true
+        if let sample = playerSampleNow() { wordClock.reanchor(sample: sample, at: now) }
     }
 
     func markStreamEnded() {
@@ -399,18 +422,24 @@ final class StreamingPlaybackSession {
         }
     }
 
-    /// One step of the word highlight. It reads no engine state: `player.isPlaying`, `lastRenderTime` and
-    /// `playerTime(forNodeTime:)` take a lock the render thread holds, and asking 30 times a second from the
-    /// main actor was the priority inversion `SpeakingState` exists to avoid (concurrency audit, finding 27).
+    /// One step of the word highlight. It asks the clock, not the engine: `player.isPlaying`, `lastRenderTime`
+    /// and `playerTime(forNodeTime:)` take a lock the render thread holds, and asking 30 times a second from
+    /// the main actor was the priority inversion `SpeakingState` exists to avoid (concurrency audit, finding
+    /// 27). The one exception is `calibrateOnce`: a single read per utterance.
     func tick(now: ContinuousClock.Instant = .now) {
-        guard !isCancelled, let accumulator, let sample = wordClock.sample(at: now) else { return }
+        guard !isCancelled, let accumulator else { return }
+        calibrateOnce(now: now)
+        guard let sample = wordClock.sample(at: now) else { return }
         let seconds = Double(sample) / sampleRate
-        guard let index = accumulator.global.wordIndex(at: seconds), index != lastWordIndex else { return }
+        // Forward only. A real reading can put the clock a little BEHIND the extrapolation it replaces; without
+        // this the previous word would fire again and the highlight would flick back.
+        guard let index = accumulator.global.wordIndex(at: seconds), index > (lastWordIndex ?? -1) else { return }
         lastWordIndex = index
         onWord(accumulator.global.words[index].textRange)
     }
 
     private func playerSampleNow() -> Int64? {
+        if let readPlayerSample { return readPlayerSample() }
         guard player.isPlaying,
               let nodeTime = player.lastRenderTime,
               let playerTime = player.playerTime(forNodeTime: nodeTime)

@@ -91,12 +91,18 @@ struct StreamingWordClockTests {
         var ranges: [Range<Int>] = []
     }
 
-    private func makeSession(spoken: Heard) -> StreamingPlaybackSession {
+    private func makeSession(spoken: Heard, readPlayerSample: (() -> Int64?)? = nil) -> StreamingPlaybackSession {
         // The node is attached to no engine: `isPlaying` is false and there is no render time to read.
         StreamingPlaybackSession(
             player: AVAudioPlayerNode(), sampleRate: 24000, onTimeline: { _ in },
-            onWord: { spoken.ranges.append($0) }
+            onWord: { spoken.ranges.append($0) }, readPlayerSample: readPlayerSample
         )
+    }
+
+    /// Counts how often the session asks the player where it is.
+    private final class PlayerReads {
+        var count = 0
+        var answer: Int64?
     }
 
     @Test("words fire from elapsed time alone, with a player that is not playing")
@@ -133,6 +139,51 @@ struct StreamingWordClockTests {
         session.anchor(chunk, sampleCount: 72000, playerSample: 36000, now: start + .milliseconds(2500))
         session.tick(now: start + .milliseconds(2500))
         #expect(spoken.ranges == [0 ..< 3, 4 ..< 7])
+    }
+
+    /// play() returns before the first sample renders, so a clock started there leads the audio. A real reading
+    /// then lands BEHIND the extrapolation. Without the forward-only rule the word before would fire again.
+    @Test("a reading that puts the clock back never re-fires a word")
+    func wordsOnlyMoveForward() {
+        let spoken = Heard()
+        let session = makeSession(spoken: spoken)
+        session.anchor(chunk, sampleCount: 72000, playerSample: nil, now: start)
+        session.playbackStarted(at: start)
+        session.tick(now: start + .milliseconds(1050)) // just into "two"
+        #expect(spoken.ranges == [4 ..< 7])
+
+        // The next chunk's reading: the player is 100 ms behind the wall clock, so it is still inside "one".
+        session.anchor(chunk, sampleCount: 72000, playerSample: 22800, now: start + .milliseconds(1050))
+        session.tick(now: start + .milliseconds(1060))
+        #expect(spoken.ranges == [4 ..< 7], "the highlight flicked back to a word already spoken")
+        session.tick(now: start + .milliseconds(2200)) // 2.1 s by the player: "three"
+        #expect(spoken.ranges == [4 ..< 7, 8 ..< 13])
+    }
+
+    @Test("one calibrating read per utterance, a moment after the start, and never on the ticks after it")
+    func calibratesOnce() {
+        let spoken = Heard()
+        let reads = PlayerReads()
+        let session = makeSession(spoken: spoken) {
+            reads.count += 1
+            return reads.answer
+        }
+        session.anchor(chunk, sampleCount: 72000, playerSample: nil, now: start)
+        session.playbackStarted(at: start)
+        session.tick(now: start + .milliseconds(100)) // too early: the first audio may not have rendered
+        #expect(reads.count == 0)
+
+        // 300 ms by the wall clock, but the player has rendered only 180 ms of audio.
+        reads.answer = 4320
+        session.tick(now: start + .milliseconds(300))
+        #expect(reads.count == 1)
+        // The clock now follows the player: at 1.1 s of wall time it is 0.98 s in, still on "one".
+        session.tick(now: start + .milliseconds(1100))
+        #expect(spoken.ranges == [0 ..< 3])
+        for step in 0 ..< 60 {
+            session.tick(now: start + .milliseconds(1200 + step * 33))
+        }
+        #expect(reads.count == 1, "the tick went back to polling the player")
     }
 
     @Test("a cancelled session fires no more words")
