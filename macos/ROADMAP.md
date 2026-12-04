@@ -251,21 +251,25 @@ is under Closed calls.
 - Store metadata for zh-Hant and vi, the rest of the US storefront's locale stack.
 - visionOS listing copy, once visionOS has an archive action.
 
-**Concurrency audit, July: 4 of 36 findings still open with no issue** (highest first).
+**Concurrency audit, July: 1 of 36 findings still open with no issue.**
 The revised fix for each, and the 22 refuted claims a future audit should not raise
 again without new evidence, are at
 `git show 77c6738a:macos/scratch/concurrency-audit-2026-07-16/FINDINGS.md`, with the
 audit's `README.md` beside it:
 
-- High: a whole call is buffered in RAM (`StereoCallRecorder.swift`, findings 11 and 26).
-- Medium: the word clock polls the audio engine at 30 Hz on the main actor (27,
-  `EffectfulSpeechProvider+Streaming.swift`). Both of these change what a device does,
-  so they are tried on one before any PR.
 - Low: the embedder has no batch path (29: the audit's padding advice was written for
   Qwen3 and needs re-deriving for EmbeddingGemma 2, which attends in both directions).
 - Tracked already: the MCP toggle's unordered tasks (8) is #183. The other 31 findings
   were fixed: 20 earlier (#48, #50, #51, #52, #66, #440) and 11 on 2026-12-04 (3, 5, 7,
   15, 18, 22, 23, 28, 31, 34, 35).
+- The two that change what a device does are fixed too (11 and 26: a call is spooled
+  to disk as it records; 27: the word highlight runs off its own clock, with one engine
+  read per sentence join and one per utterance).
+- Left by that pair, smaller, not fixed: nothing stops spooling before the disk is full
+  (the merge checks for room; the spool does not); a second Stop during a long merge
+  still reads as "no audio"; when the engine runs but delivers nothing, the highlight
+  walks the scheduled words in silence; recovery adopts a crashed call's files only
+  when parked recordings are next recovered (launch, or enabling transcription).
 - Found while fixing those, smaller, not fixed: two separate ingest batches (a second
   drop, a Documents import during a chat drop, Keep) still run at once, and the first
   to finish clears the busy state under the other; a failure in the middle of one batch
@@ -363,6 +367,10 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
      CLAUDE.md, PLAN.md, the session chronicle and live git/gh state). Prior: Kev + claude-sonnet-5
      (this file, first pass). Its 32 Review entries, 2026-07-30 → 2026-10-28, are in git history at
      77c6738a with the text they reviewed. -->
+<!-- Review: Kev + claude-fable-5.2, 2026-12-04 (later the same day) — the audit's two audio findings
+     (11 and 26 the call spool, 27 the word clock) are fixed on their own branch, so the list is down to
+     one, with four smaller things a pre-push reviewer found beside them. Confidence 0.6 until the pair is
+     tried on a real call and a real spoken answer: the logic is test-pinned, the device is not. -->
 <!-- Review: Kev + claude-fable-5.2, 2026-12-04 — the concurrency audit's list: 11 of its 15 open findings
      were fixed this day, so the list is now the 4 that remain and four smaller things two pre-push
      reviewers found beside the fixes. Placed above the 12-03 entry, out of date order, so it does not
