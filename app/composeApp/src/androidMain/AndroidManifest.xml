@@ -48,6 +48,13 @@
         android:largeHeap="true"
         android:theme="@style/Theme.M1K3">
 
+        <!-- LiteRT-LM's GPU backend loads the vendor's OpenCL through these.
+             Optional: the app installs and runs without them (the audition's
+             CPU backend, and every shipped brain, do not use them). ADR 0008. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+
         <!--
           Belt-and-braces opt-out for Firebase SDK auto-collection. We do
           not intentionally use Firebase Analytics / Crashlytics — these

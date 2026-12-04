@@ -70,6 +70,8 @@ import org.koin.dsl.module
  * prefs-driven resolution done a second time, separately, for the engine).
  */
 private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel {
+    // An eval run may name an audition model (debug builds only; ADR 0008).
+    app.m1k3.ai.assistant.eval.EvalAudition.model?.let { return it }
     val tierKey =
         prefs.getString(
             app.m1k3.ai.assistant.platform.PreferenceKeys.SELECTED_M1K3_TIER,
@@ -614,6 +616,13 @@ private fun engineForModel(
 ): BaseLlmEngine =
     if (model == LlmModel.Qwen35_0B8 && miniBrain is MiniBrain.SystemModel) {
         GeminiNanoEngine(context)
+    } else if (model.runtime == app.m1k3.ai.domain.ai.LlmRuntime.LITERT_LM) {
+        app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+            model = model,
+            modelsDir = java.io.File(context.filesDir, "models"),
+            cacheDir = context.cacheDir,
+            overrideModelPath = overrideModelPath,
+        )
     } else {
         LlamaCppEngine(context, model, overrideModelPath = overrideModelPath)
     }

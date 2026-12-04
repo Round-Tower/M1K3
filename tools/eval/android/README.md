@@ -92,7 +92,7 @@ globally unique across every file the run merges (checked, fails loudly).
 adb shell am start -n app.m1k3/.ai.assistant.MainActivity \
   --es m1k3.eval.fixtures <device-path> \
   --es m1k3.eval.out <device-path> \
-  [--es m1k3.eval.model qwen35_0b8|qwen35_2b|gemma4_e2b] \
+  [--es m1k3.eval.model qwen35_0b8|qwen35_2b|gemma4_e2b|gemma4_e2b_litert_cpu|gemma4_e2b_litert_gpu] \
   [--ez m1k3.eval.thinking true|false] \
   [--es m1k3.eval.cpu_variant libggml-cpu-android_<variant>.so]
 ```

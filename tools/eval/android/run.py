@@ -61,7 +61,7 @@ VARIANT_FILENAMES = {
 }
 
 # Mirrors EvalModelKey (Kotlin) — the m1k3.eval.model extra's accepted values.
-MODEL_KEYS = {"qwen35_0b8", "qwen35_2b", "gemma4_e2b"}
+MODEL_KEYS = {"qwen35_0b8", "qwen35_2b", "gemma4_e2b", "gemma4_e2b_litert_cpu", "gemma4_e2b_litert_gpu"}
 
 DEFAULT_CELL_TIMEOUT_S = 20 * 60
 POLL_INTERVAL_S = 3

@@ -96,6 +96,11 @@ kotlin {
             implementation(libs.filament.android)
             implementation(libs.filament.gltfio)
             implementation(libs.filament.utils)
+
+            // LiteRT-LM — the second inference runtime, under audition against
+            // llama.cpp (docs/adr/0008-litert-lm-second-engine.md). Reached
+            // only for LlmModel.Gemma4_E2B_LiteRt, which no picker offers.
+            implementation(libs.litertlm.android)
         }
         commonMain.dependencies {
             implementation(compose.runtime)

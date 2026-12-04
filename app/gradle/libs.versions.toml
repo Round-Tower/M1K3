@@ -46,6 +46,9 @@ mlkit-genai-prompt = "1.0.0-beta4"
 # (incompatible with this toolchain); Filament core is version-independent
 # of Compose/Kotlin metadata. Latest verified on Maven Central 2026-08-23.
 filament = "1.75.0"
+# LiteRT-LM — Google's on-device LLM runtime, a second engine under AUDITION
+# beside our llama.cpp bridge (docs/adr/0008-litert-lm-second-engine.md).
+litertlm = "0.20.1"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -79,6 +82,7 @@ mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "
 filament-android = { module = "com.google.android.filament:filament-android", version.ref = "filament" }
 filament-gltfio = { module = "com.google.android.filament:gltfio-android", version.ref = "filament" }
 filament-utils = { module = "com.google.android.filament:filament-utils-android", version.ref = "filament" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
