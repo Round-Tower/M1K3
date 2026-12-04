@@ -620,7 +620,8 @@ private fun engineForModel(
         app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
             model = model,
             modelsDir = java.io.File(context.filesDir, "models"),
-            cacheDir = context.cacheDir,
+            // Its own folder: the compiled-model caches it writes can be large.
+            cacheDir = java.io.File(context.cacheDir, "litertlm").apply { mkdirs() },
             tuning =
                 app.m1k3.ai.domain.ai.InferenceTuning.resolve(
                     app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(deviceRamGb(context)),

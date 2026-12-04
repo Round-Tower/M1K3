@@ -265,6 +265,10 @@ object EvalHarness {
 
         write(report)
         Log.i(TAG, "wrote ${report.results.size} result(s) to ${request.outPath}")
+        // An audition is for this run only. finish() leaves the process alive, and
+        // the next launch from the home screen must get the brain that was saved.
+        EvalAudition.model = null
+        app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
         activity.finish()
     }
 

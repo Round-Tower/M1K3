@@ -16,9 +16,7 @@ import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.cancellation.CancellationException
 
 private val logger = Logger.withTag("GoogleLiteRtRuntime")
 
@@ -35,6 +33,14 @@ private val logger = Logger.withTag("GoogleLiteRtRuntime")
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.5 until it has
  * answered on a phone. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — it answered on the
+ * Pixel 9a (CPU, 24 fixtures; onMessage delivers pieces, not the text so far).
+ * From the code review: a failed initialize closes the engine, the
+ * callback-to-coroutine rules moved to [LiteRtTurn] (first of done or error
+ * wins; a cancelled answer is given time to stop before close), and a stop
+ * pressed while the conversation is being built is kept. Confidence 0.6: the
+ * cancel path has not been exercised on a phone.
  */
 @OptIn(ExperimentalApi::class)
 object GoogleLiteRtRuntime : LiteRtRuntime {
@@ -60,7 +66,13 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
                     cacheDir = cacheDir,
                 ),
             )
-        engine.initialize()
+        try {
+            engine.initialize()
+        } catch (t: Throwable) {
+            // A backend that will not start (GPU with no OpenCL) must not keep the engine's memory.
+            runCatching { engine.close() }
+            throw t
+        }
         return Loaded(engine)
     }
 
@@ -71,54 +83,65 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
         @Volatile
         private var current: Conversation? = null
 
+        @Volatile
+        private var turn: LiteRtTurn? = null
+
         override suspend fun answer(
             request: LiteRtRequest,
             onText: (String) -> Unit,
         ): LiteRtBenchmark? {
             val split = request.split
-            val conversation =
-                engine.createConversation(
-                    ConversationConfig(
-                        systemInstruction = split.systemInstruction.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
-                        initialMessages = split.history.map { if (it.fromUser) Message.user(it.content) else Message.model(it.content) },
-                        samplerConfig =
-                            SamplerConfig(
-                                topK = request.topK,
-                                topP = request.topP.toDouble(),
-                                temperature = request.temperature.toDouble(),
-                            ),
-                        maxOutputToken = request.maxOutputTokens,
-                        thinkingConfig = ThinkingConfig(enableThinking = request.thinking),
-                    ),
-                )
-            current = conversation
+            // Before the conversation exists, so a stop pressed while it is being
+            // built (which prefills the history) is not lost.
+            val turn = LiteRtTurn(onText)
+            this.turn = turn
+            var conversation: Conversation? = null
             try {
-                suspendCancellableCoroutine { continuation ->
-                    continuation.invokeOnCancellation { runCatching { conversation.cancelProcess() } }
+                conversation =
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = split.systemInstruction.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
+                            initialMessages = split.history.map { if (it.fromUser) Message.user(it.content) else Message.model(it.content) },
+                            samplerConfig =
+                                SamplerConfig(
+                                    topK = request.topK,
+                                    topP = request.topP.toDouble(),
+                                    temperature = request.temperature.toDouble(),
+                                ),
+                            maxOutputToken = request.maxOutputTokens,
+                            thinkingConfig = ThinkingConfig(enableThinking = request.thinking),
+                        ),
+                    )
+                current = conversation
+                if (turn.stopped) return null
+                try {
                     conversation.sendMessageAsync(
                         Message.user(split.message),
                         object : MessageCallback {
                             override fun onMessage(message: Message) {
-                                val text =
+                                turn.text(
                                     message.contents.contents
                                         .filterIsInstance<Content.Text>()
-                                        .joinToString("") { it.text }
-                                if (text.isNotEmpty()) onText(text)
+                                        .joinToString("") { it.text },
+                                )
                             }
 
-                            override fun onDone() {
-                                if (continuation.isActive) continuation.resume(Unit)
-                            }
+                            override fun onDone() = turn.done()
 
-                            override fun onError(throwable: Throwable) {
-                                // A stop is reported as an error; what streamed stands.
-                                if (!continuation.isActive) return
-                                if (stopped) continuation.resume(Unit) else continuation.resumeWithException(throwable)
-                            }
+                            // A stop is reported as an error; what streamed stands.
+                            override fun onError(throwable: Throwable) = turn.failed(throwable)
                         },
                         emptyMap(),
                         RepetitionPenaltyConfig(repetitionPenalty = request.repetitionPenalty),
                     )
+                } catch (t: Throwable) {
+                    turn.failed(t)
+                }
+                try {
+                    turn.await()
+                } catch (cancelled: CancellationException) {
+                    runCatching { conversation.cancelProcess() }
+                    throw cancelled
                 }
                 return runCatching { conversation.getBenchmarkInfo() }
                     .onFailure { logger.w(it) { "no benchmark info" } }
@@ -133,19 +156,18 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
                         )
                     }
             } finally {
+                // The native side may still be decoding after a cancel: let it say it
+                // has stopped before the conversation is closed under it.
+                turn.settle(STOP_SETTLE_MS)
                 current = null
-                stopped = false
-                runCatching { conversation.close() }
+                this.turn = null
+                conversation?.let { runCatching { it.close() } }
             }
         }
 
-        @Volatile
-        private var stopped = false
-
         override fun cancel() {
-            val conversation = current ?: return
-            stopped = true
-            runCatching { conversation.cancelProcess() }
+            turn?.stop()
+            current?.let { runCatching { it.cancelProcess() } }
         }
 
         override fun close() {
@@ -153,4 +175,7 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
             runCatching { engine.close() }
         }
     }
+
+    /** How long a cancelled answer may take to report that it has stopped, before its conversation is closed anyway. */
+    private const val STOP_SETTLE_MS = 2_000L
 }
