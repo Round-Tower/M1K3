@@ -18,9 +18,9 @@ one replaces and were not re-checked.
 
 ## Where M1K3 stands
 
-- **On the stores: 1.6**, live on Mac and iOS since 2026-11-29 (lookup read 12-03).
-  **1.6.1** (build 559, tag `release-1.6.1-20261202-fe8ede7a`) is waiting for review on
-  both platforms. Read `itunes.apple.com/lookup?id=6780230835` before quoting either.
+- **On the stores: 1.6.1**, live on Mac and iOS since 2026-12-03 (build 559, tag
+  `release-1.6.1-20261202-fe8ede7a`; lookup read 12-04). 1.6 was live from 11-29. Read
+  `itunes.apple.com/lookup?id=6780230835` before quoting a version.
 - **Since the last sweep (1.2.1, 2026-10-26):** 1.3.0 (live 11-06), 1.4.0 (tagged 11-11
   to 11-13), 1.5.0 (11-15 to 11-22), 1.6.0 (tagged 11-24), 1.6.1 (tagged 12-02). What
   each one carried is in the store notes, `fastlane/metadata_mac/en-US/release_notes.txt`,
@@ -36,8 +36,8 @@ one replaces and were not re-checked.
 
 ## Now
 
-- **1.6.1 through review**, then #938: the rank re-read a week after release, and the
-  January screenshot re-shoot as a product-page test.
+- **1.6.1 is out**, so #938 is next: the rank re-read a week after release (from
+  12-10), and the January screenshot re-shoot as a product-page test.
 - **The seasonal events** (#893 A): 1.6 carries the Christmas look and has been live
   since 11-29, so the build is in time. Still owed: re-date the Christmas event, then
   Kev adds it for review. Ramadan (from Feb 8) is the next one.
@@ -172,7 +172,7 @@ is under Closed calls.
 - *Carried:* a "Present" or ambient full-screen mode inside the app, as a later
   companion to the parked screensaver.
 
-**Seeing and hearing** (harvested from the 1.1 plan, `docs/GEMMA_1_1_PLAN.md` §2 and §3):
+**Seeing and hearing** (harvested from the retired 1.1 plan):
 
 - Big hears: audio into gemma-4-12B, an ask-a-recording path for call recordings and
   voice memos, and an audio eval kind. Blocked upstream (mlx-swift-lm #400 and #392,
@@ -189,12 +189,21 @@ is under Closed calls.
 - The vision eval set at about 30 fixtures, with a photo-like scene and a multi-image
   turn. It has 16 fixtures over 13 images.
 
-**Engineering leftovers** (same plan, §5):
+**Engineering leftovers** (same plan; its record is `docs/evals/2026-10-06-release-1-1-record.md`):
 
 - Exact-seed checkpoints do not re-seed after a fresh or image send, so the next step
   prefills the whole transcript again (`ExactPrefixReuse.swift` calls it open).
 - The orphan closing-parameter tag was never filed upstream, so `Qwen35CallRepair.swift`
-  cannot retire. The paste-ready draft is in the plan.
+  cannot retire. The paste-ready draft is in the record, under "Shipped + measured".
+- The exact-seed checkpoint's bookkeeping (which checkpoint is copied, consumed or
+  dropped) is private state in the tool session (`MLXToolCalling.swift`). The decisions
+  are pure and tested (`ExactPrefixReuse`); the ledger has no seam of its own.
+- The eval's think clock records think time on the live arm only. The bare kinds
+  (grounded, refusal, security, reasoning) get none, so only `thinkChars` can be trusted
+  there.
+- Multilingual routing: the tool router's embedder is English-only (`ToolNeedRouter.swift`).
+  The plan's idea was to share EmbeddingGemma 2's text core, if routing latency holds.
+  #713 names the limit as a later option and nothing tracks it.
 - EmbeddingGemma 2: RAM and embed throughput on a large store are unmeasured, and the
   1.23 GB file is read whole (a text-only split would fix that). #548 covers neither.
 - The eval's Mini defaults to the ReAct floor, which drops images, unless an env switch
@@ -324,8 +333,12 @@ harvested into the lists above first, and the release gate's hands-on checks mov
 `tools/asc/README.md`. An independent review then compared the old files with this one
 and found what the first pass had dropped (#768 among them); those are folded in above.
 
-`docs/GEMMA_1_1_PLAN.md` stays, marked as a retired plan: 35 files cite it, and its §5
-is the only record of the 1.1 bake-off's reads.
+The 1.1 release plan (GEMMA_1_1_PLAN) retired on 2026-12-04, last at cc708632. Its §5 is
+the only home of the bake-off's tables, so that section moved, word for word, to
+`docs/evals/2026-10-06-release-1-1-record.md`; the 36 files that cited the plan now name
+the work or the record. Its unfinished items (44 checks across 30 entries) were read
+against the code and the tracker that day: 14 were already built, 3 were overtaken, 11
+have an open issue (#548, #532, #836, #531), and 16 are in the lists above.
 
 <!-- Signed: Kev + claude-sonnet-5, 2026-07-19, Confidence 0.9 (the first roadmap, synthesized from
      CLAUDE.md, PLAN.md, the session chronicle and live git/gh state). Prior: Kev + claude-sonnet-5
@@ -344,4 +357,9 @@ is the only record of the 1.1 bake-off's reads.
      Not verified: the lines marked "carried", and 1.6.1's review state, which is from the 12-02
      session chronicle (App Store Connect was not re-read this day).
      Confidence 0.8: a symbol search can miss a feature built under another name, and the carried
-     lines are five weeks or more old. -->
+     lines are five weeks or more old.
+     Review: Kev + claude-fable-5.2, 2026-12-04 — Kev: 1.6.1 "was reviewed and is in distribution" (store lookup
+     read this day: 1.6.1 on Mac and iOS, released 12-03), and the 1.1 plan retires with its record moved to
+     docs/evals. Three carried lines added from a second check of the plan's 30 unfinished items (one read-only
+     agent pass; of the claims I re-read, its one "stale header" claim was wrong, so its DONE rows are its word).
+     Confidence 0.8. -->
