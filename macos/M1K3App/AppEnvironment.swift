@@ -198,6 +198,9 @@
 //  but could not save says so instead of "check Microphone access", and `recoverParkedRecordings` first merges
 //  the channel files such a stop (or a crash mid-call) left behind. Verify-by-launch, NOT yet tried.
 //  Confidence 0.6.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (build fix) — the recovered list is a `let` before its loop: the
+//  formatter read a trailing closure in the `for` header as the loop body and renamed the variable to `_`.
+//  No behaviour change. Confidence unchanged.
 
 import AppKit
 import Foundation
@@ -3082,8 +3085,11 @@ extension AppEnvironment {
         // files are merged now and join the parked set. Never while recording: the merge wants the disk.
         if !isRecording {
             let recorder = recorder
-            for _ in await Task.detached(priority: .utility) { recorder.recoverKeptRecordings() }.value {
-                _ = relocateToRecordings(url)
+            let recovered = await Task.detached(priority: .utility, operation: {
+                recorder.recoverKeptRecordings()
+            }).value
+            for recording in recovered {
+                _ = relocateToRecordings(recording)
             }
         }
         let listing = (try? FileManager.default.contentsOfDirectory(atPath: recordingsDir.path)) ?? []
