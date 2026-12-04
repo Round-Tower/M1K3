@@ -13,11 +13,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -27,9 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,6 +72,7 @@ import app.m1k3.ai.assistant.chat.ModelDownloadState
 import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isGenerating
 import app.m1k3.ai.assistant.chat.isInputEnabled
+import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.chat.toEmoji
 import app.m1k3.ai.assistant.chat.toUserMessage
 import app.m1k3.ai.assistant.design.components.MaChatBubbleAI
@@ -88,7 +94,9 @@ import app.m1k3.ai.assistant.ui.components.ChatMessageList
 import app.m1k3.ai.assistant.ui.components.ClearConversationDialog
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.assistant.design.components.brainArrivalFacts
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.chat.BrainArrival
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.stt.isListening
@@ -105,7 +113,7 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
  *
  * **Architecture:**
  * - Uses ChatScreenViewModel for state management
- * - Delegates to extracted components (ChatInputBar, ChatHeroSplash, etc.)
+ * - Delegates to extracted components (ChatInputBar, ChatBackdrop, etc.)
  * - Minimal UI logic - ViewModel handles business logic
  *
  * **Responsibilities:**
@@ -344,19 +352,43 @@ fun ChatScreen(
             ?.removeSuffix(" M1K3")
             ?: uiState.currentModel.displayName
 
+    val collectedAvatarState by (avatarVM?.avatarState ?: kotlinx.coroutines.flow.MutableStateFlow(null))
+        .collectFlowAsState()
+    val avatarState = collectedAvatarState ?: app.m1k3.ai.assistant.avatar.AvatarState()
+    val preConversation = uiState.messages.none { it.isUser }
+    val composing = inputFocused || uiState.inputText.isNotEmpty()
+    val arrival = brainArrival(uiState)
+
+    // The face is the backdrop for the whole chat (the iPhone app's layout):
+    // it sits under a see-through top bar and the transcript scrolls over it.
+    Box(modifier = Modifier.fillMaxSize().background(MaColors.bgPrimary())) {
+    app.m1k3.ai.assistant.avatar.ChatBackdrop(
+        state = avatarState,
+        // "Resident", not "free to type": the input locks during every answer, and a
+        // flag that flips per turn would tear the 3D view down and build it again.
+        brainReady = uiState.engineState.isReady,
+        // A transcript on screen is something to read, whether or not M1K3 is still
+        // writing it: the face stays back for as long as there are messages over it.
+        // (The iPhone rule recedes for thinking, generating and typing; seen on the
+        // Pixel, a full-bright face behind finished answers made them hard to read.)
+        isReading = uiState.generationState.isGenerating || !preConversation,
+        isTyping = composing,
+    )
     Scaffold(
         topBar = {
             TopAppBar(
-                // No title text — the wordmark lives in the empty-state hero;
+                // No title: the wordmark lives under the face on an empty chat;
                 // once chatting, the transcript owns the screen.
                 title = {},
-                actions = {
+                navigationIcon = {
                     IconButton(
                         onClick = { showClearDialog = true },
                         enabled = uiState.messages.isNotEmpty() && !uiState.generationState.isGenerating,
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = "New chat")
                     }
+                },
+                actions = {
                     IconButton(
                         onClick = onNavigateToVoiceMode,
                         enabled = uiState.isInputEnabled,
@@ -367,17 +399,20 @@ fun ChatScreen(
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaColors.bgPrimary()),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
             )
         },
-        containerColor = MaColors.bgPrimary(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
     ) { scaffoldPadding ->
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(top = scaffoldPadding.calculateTopPadding())
-                    .animateContentSize(),
+                    .padding(top = scaffoldPadding.calculateTopPadding()),
         ) {
             // Layer 1: Messages list (behind overlays)
             // Note: ContextWindowIndicator retired — its % lives in the
@@ -389,26 +424,51 @@ fun ChatScreen(
                     isGenerating = uiState.generationState.isGenerating,
                     listState = listState,
                     onSpeak = { text -> viewModel.speakMessage(text) },
-                    brainCaption = currentBrainCaption,
-                    brainReady = uiState.isInputEnabled,
-                    onStarterTap = { prompt ->
-                        avatarVM?.processMessage(prompt, isUserMessage = true)
-                        viewModel.updateInputText(prompt)
-                        viewModel.sendMessage()
-                    },
                     generationState = uiState.generationState,
                 )
             }
 
-            // Download progress overlay
-            uiState.modelDownload?.let { downloadState ->
-                ModelDownloadOverlay(
-                    state = downloadState,
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 120.dp),
-                )
+            // Under the face, at the iPhone app's 66.5%: the wordmark on an empty
+            // chat (gone once chatting or composing), and the brain's download
+            // or wake-up while there is one. One place for that state, here.
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = MaSpacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MaSpacing.lg),
+            ) {
+                // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
+                Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
+                AnimatedVisibility(
+                    visible = preConversation && !composing,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    app.m1k3.ai.assistant.design.components.M1K3Wordmark(
+                        tag = app.m1k3.ai.domain.chat.BrainWordmark.tag(currentBrainCaption, elsewhere = false),
+                    )
+                }
+                AnimatedVisibility(visible = arrival != null && preConversation, enter = fadeIn(), exit = fadeOut()) {
+                    arrival?.let { (phase, facts) ->
+                        app.m1k3.ai.assistant.design.components.BrainArrivalRow(
+                            phase = phase,
+                            name = currentBrainCaption,
+                            // No Android brain is wired to read photos yet, so the row never says one can.
+                            sees = false,
+                            facts = facts,
+                        )
+                    }
+                }
+                (uiState.modelDownload as? ModelDownloadState.Failed)?.let { failed ->
+                    Text(
+                        text = "The download stopped. ${failed.error}",
+                        style = MaTypography.bodySmall,
+                        color = MaColors.Error,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
             }
 
             // Bottom overlay: context bar + input bar with gradient
@@ -419,21 +479,23 @@ fun ChatScreen(
                     isListening = sttState.isListening,
                     partialTranscript = partialTranscript,
                 )
-            // Floating "island" cluster: input + footer share one rounded
-            // elevated surface, set off from the nav bar with breathing room
-
-            val islandShape = RoundedCornerShape(MaRadius.xxl)
+            // The composer sits straight on the backdrop, as on the iPhone app:
+            // no card around it, just a fade to black so text scrolling under
+            // it stays readable.
             Column(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to androidx.compose.ui.graphics.Color.Transparent,
+                                0.28f to MaColors.bgPrimary().copy(alpha = 0.94f),
+                                1f to MaColors.bgPrimary(),
+                            ),
+                        ).navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.sm)
-                        .clip(islandShape)
-                        .background(MaColors.bgElevated(), islandShape)
-                        .border(1.dp, MaColors.borderSubtle(), islandShape),
+                        .padding(top = MaSpacing.xl, bottom = MaSpacing.xs),
             ) {
                 // Dictation surface: while the mic is live, the transcript gets a
                 // roomy caption at the top of the island instead of being crammed
@@ -445,6 +507,15 @@ fun ChatScreen(
                 ) {
                     DictationCaption(partialTranscript)
                 }
+                BrainChip(
+                    current = uiState.currentModel,
+                    enabled = !uiState.generationState.isGenerating,
+                    onPick = { model ->
+                        haptics.medium()
+                        viewModel.switchModel(model)
+                    },
+                    modifier = Modifier.padding(start = MaSpacing.md, bottom = MaSpacing.sm),
+                )
                 ChatInputBar(
                     text = uiState.inputText,
                     onTextChange = { viewModel.updateInputText(it) },
@@ -503,6 +574,8 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
     }
 
     // Expose clear callback to parent (legacy hook — parent may show its own dialog)
@@ -605,78 +678,84 @@ fun ChatBubble(
 }
 
 /**
- * Download progress overlay for large model downloads.
+ * The brain's download or wake-up, as the row under the face shows it: the
+ * phase and the facts line, or null when there is nothing to show.
+ */
+private fun brainArrival(uiState: app.m1k3.ai.assistant.chat.ChatUiState): Pair<BrainArrival.Phase, String?>? =
+    when (val download = uiState.modelDownload) {
+        is ModelDownloadState.Starting -> BrainArrival.Phase.Fetching(0.0) to null
+        is ModelDownloadState.InProgress -> {
+            val fraction = download.progressPercent / 100.0
+            val phase = BrainArrival.phase(downloadFraction = fraction, isLoading = true) ?: BrainArrival.Phase.Waking
+            phase to brainArrivalFacts(fraction, download.downloadedMB, download.totalMB)
+        }
+        is ModelDownloadState.Complete -> BrainArrival.Phase.Arrived to null
+        is ModelDownloadState.Failed -> null
+        null ->
+            if (uiState.engineState is app.m1k3.ai.assistant.chat.EngineState.Loading) {
+                BrainArrival.Phase.Waking to null
+            } else {
+                null
+            }
+    }
+
+/**
+ * The status line above the composer: which brain is answering, and a menu to
+ * change it. The iPhone app's status-line chip. A brain that is not on the
+ * device yet downloads when it is picked, and the row under the face shows it.
  */
 @Composable
-private fun ModelDownloadOverlay(
-    state: ModelDownloadState,
+private fun BrainChip(
+    current: LlmModel,
+    enabled: Boolean,
+    onPick: (LlmModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .background(
-                    color = MaColors.bgElevated(),
-                    shape = RoundedCornerShape(12.dp),
-                ).border(
-                    width = 1.dp,
-                    color = MaColors.OrangeDim,
-                    shape = RoundedCornerShape(12.dp),
-                ).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when (state) {
-            is ModelDownloadState.Starting -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = MaColors.Orange,
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    "Preparing ${state.modelName}...",
-                    style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodyMedium,
-                    color = MaColors.textPrimary(),
-                )
-            }
-
-            is ModelDownloadState.InProgress -> {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Downloading ${state.modelName}",
-                        style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodyMedium,
-                        color = MaColors.textPrimary(),
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    LinearProgressIndicator(
-                        progress = { state.progressPercent / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaColors.Orange,
-                        trackColor = MaColors.bgSecondary(),
-                    )
-                    Text(
-                        "${state.downloadedMB}MB / ${state.totalMB}MB (${state.progressPercent}%)",
-                        style = app.m1k3.ai.assistant.design.tokens.MaTypography.labelSmall,
-                        color = MaColors.textMuted(),
-                    )
-                }
-            }
-
-            is ModelDownloadState.Complete -> {
-                Text(
-                    "${state.modelName} ready!",
-                    style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodyMedium,
-                    color = MaColors.Success,
-                )
-            }
-
-            is ModelDownloadState.Failed -> {
-                Text(
-                    "Download failed: ${state.error}",
-                    style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodyMedium,
-                    color = MaColors.Error,
+    var open by remember { mutableStateOf(false) }
+    val tiers = M1K3Tier.all()
+    val name = tiers.find { it.model == current }?.displayName?.removeSuffix(" M1K3") ?: current.displayName
+    Box(modifier = modifier) {
+        Row(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(enabled = enabled, onClickLabel = "Change brain") { open = true }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .testTag("brain_chip"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Memory,
+                contentDescription = null,
+                tint = MaColors.textSecondary(),
+                modifier = Modifier.size(14.dp),
+            )
+            Text(text = name, style = MaTypography.labelMedium, color = MaColors.textSecondary())
+            Icon(
+                imageVector = Icons.Default.UnfoldMore,
+                contentDescription = null,
+                tint = MaColors.textMuted(),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            tiers.forEach { tier ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(tier.displayName.removeSuffix(" M1K3"), style = MaTypography.bodyLarge)
+                            Text(tier.tagline, style = MaTypography.bodySmall, color = MaColors.textMuted())
+                        }
+                    },
+                    trailingIcon = {
+                        if (tier.model == current) Icon(Icons.Default.Check, contentDescription = "Selected")
+                    },
+                    onClick = {
+                        open = false
+                        onPick(tier.model)
+                    },
                 )
             }
         }
@@ -818,7 +897,7 @@ private fun ChatScreenGeneratingPreview() {
 
 /**
  * The live dictation surface shown at the top of the input island while the
- * mic is listening: a pulsing orange dot + the growing transcript, given room
+ * mic is listening: a pulsing accent dot + the growing transcript, given room
  * to breathe (up to a few lines) rather than clipped into the input pill.
  */
 @Composable
@@ -849,7 +928,7 @@ private fun DictationCaption(partial: String) {
                     .size(9.dp)
                     .alpha(dotAlpha)
                     .clip(RoundedCornerShape(50))
-                    .background(MaColors.Orange),
+                    .background(MaColors.accent()),
         )
         Text(
             text = partial.ifBlank { "Listening…" },

@@ -183,7 +183,7 @@ fun VoiceScreen(
                     Text(
                         text = error,
                         style = MaTypography.bodySmall,
-                        color = MaColors.Orange,
+                        color = MaColors.accent(),
                         textAlign = TextAlign.Center,
                     )
                 }

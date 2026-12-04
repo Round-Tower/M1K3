@@ -37,9 +37,6 @@ fun ChatMessageList(
     isGenerating: Boolean,
     listState: LazyListState,
     onSpeak: ((String) -> Unit)? = null,
-    brainCaption: String = "",
-    brainReady: Boolean = false,
-    onStarterTap: (String) -> Unit = {},
     generationState: app.m1k3.ai.assistant.chat.GenerationState = app.m1k3.ai.assistant.chat.GenerationState.Idle,
     modifier: Modifier = Modifier,
 ) {
@@ -48,9 +45,8 @@ fun ChatMessageList(
         modifier =
             modifier
                 .testTag("message_list")
-                .animateContentSize()
                 .fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         // top: ChatScreen now owns a real Scaffold/TopAppBar, which already
         // insets the list correctly — this is just breathing room below it
         // (was 180.dp, compensating for the old floating avatar toolbar).
@@ -61,40 +57,19 @@ fun ChatMessageList(
                 bottom = 200.dp,
             ),
     ) {
-        // Hero splash: while the user hasn't typed yet, replace the
-        // small status card with a full-bleed avatar + greeting so the
-        // app's personality lands first. Any AI-generated welcome
-        // messages still render below the hero.
+        // The face and the wordmark are ChatScreen's backdrop now, not a list
+        // item: the list is only ever messages. An old persisted status row is
+        // skipped until the user has spoken, as before.
         val preConversation = messages.none { it.isUser }
-        if (preConversation) {
-            item {
-                ChatHeroSplash(
-                    brainCaption = brainCaption,
-                    brainReady = brainReady,
-                    onStarterTap = onStarterTap,
-                )
-            }
-            items(messages.filter { !it.isStatusMessage }) { message ->
-                val isLastAiMessage = !message.isUser && message == messages.lastOrNull { !it.isUser }
-                val streamingState = generationState as? app.m1k3.ai.assistant.chat.GenerationState.Streaming
-                ChatBubble(
-                    message = message,
-                    onSpeak = onSpeak,
-                    isStreaming = isLastAiMessage && streamingState != null,
-                    isThinking = isLastAiMessage && (streamingState?.isThinking == true),
-                )
-            }
-        } else {
-            items(messages) { message ->
-                val isLastAiMessage = !message.isUser && message == messages.lastOrNull { !it.isUser }
-                val streamingState = generationState as? app.m1k3.ai.assistant.chat.GenerationState.Streaming
-                ChatBubble(
-                    message = message,
-                    onSpeak = onSpeak,
-                    isStreaming = isLastAiMessage && streamingState != null,
-                    isThinking = isLastAiMessage && (streamingState?.isThinking == true),
-                )
-            }
+        items(if (preConversation) messages.filter { !it.isStatusMessage } else messages) { message ->
+            val isLastAiMessage = !message.isUser && message == messages.lastOrNull { !it.isUser }
+            val streamingState = generationState as? app.m1k3.ai.assistant.chat.GenerationState.Streaming
+            ChatBubble(
+                message = message,
+                onSpeak = onSpeak,
+                isStreaming = isLastAiMessage && streamingState != null,
+                isThinking = isLastAiMessage && (streamingState?.isThinking == true),
+            )
         }
 
         // Typing indicator while AI is generating

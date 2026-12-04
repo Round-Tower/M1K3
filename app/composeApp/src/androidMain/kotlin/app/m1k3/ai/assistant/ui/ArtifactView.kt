@@ -68,7 +68,7 @@ fun ArtifactView(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, MaColors.OrangeDim, RoundedCornerShape(12.dp))
+            .border(1.dp, MaColors.accent().copy(alpha = 0.5f), RoundedCornerShape(12.dp))
             .background(MaColors.bgElevated())
     ) {
         AndroidView(

@@ -56,8 +56,8 @@ class OnboardingViewModelTest {
     // ===== Initial state =====
 
     @Test
-    fun `initial step is Welcome`() {
-        assertEquals(OnboardingStep.Welcome, vmFor().uiState.value.step)
+    fun `it opens on the brain pick`() {
+        assertEquals(OnboardingStep.YourEngine, vmFor().uiState.value.step)
     }
 
     @Test
@@ -66,51 +66,39 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `initial recommended tier is null`() {
-        assertNull(vmFor().uiState.value.recommendedTier)
+    fun `the recommended brain is known on arrival`() {
+        assertIs<M1K3Tier.Lil>(vmFor(deviceTier = DeviceTier.BUDGET).uiState.value.recommendedTier)
     }
 
-    // ===== Welcome → YourEngine =====
-
-    @Test
-    fun `onWelcomeContinue transitions to YourEngine`() {
-        val vm = vmFor()
-        vm.onWelcomeContinue()
-        assertEquals(OnboardingStep.YourEngine, vm.uiState.value.step)
-    }
+    // ===== The recommendation =====
 
     @Test
     fun `FLAGSHIP maps to Big M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.FLAGSHIP)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Big>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `HIGH_END maps to Big M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.HIGH_END)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Big>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `BUDGET maps to Lil M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.BUDGET)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Lil>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `LOW_END maps to Mini M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.LOW_END)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Mini>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `recommended tier is also selected by default`() {
         val vm = vmFor(deviceTier = DeviceTier.BUDGET)
-        vm.onWelcomeContinue()
         assertEquals(vm.uiState.value.recommendedTier, vm.uiState.value.selectedTier)
     }
 
@@ -119,7 +107,6 @@ class OnboardingViewModelTest {
     @Test
     fun `onTierSelected updates selectedTier`() {
         val vm = vmFor()
-        vm.onWelcomeContinue()
         vm.onTierSelected(M1K3Tier.Mini)
         assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
     }
@@ -127,10 +114,39 @@ class OnboardingViewModelTest {
     @Test
     fun `tier selection does not change recommendedTier`() {
         val vm = vmFor(deviceTier = DeviceTier.HIGH_END)
-        vm.onWelcomeContinue()
         val recommended = vm.uiState.value.recommendedTier
         vm.onTierSelected(M1K3Tier.Mini)
         assertEquals(recommended, vm.uiState.value.recommendedTier)
+    }
+
+    // ===== Picking a brain =====
+
+    @Test
+    fun `picking a brain selects it and starts its download at once`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
+        assertEquals(listOf(M1K3Tier.Mini.model), asked)
+    }
+
+    @Test
+    fun `a second pick while one is downloading is ignored`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.onBrainPicked(M1K3Tier.Big)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(1, asked.size)
     }
 
     // ===== Install → Awakening =====
@@ -141,7 +157,6 @@ class OnboardingViewModelTest {
             deviceTier = DeviceTier.BUDGET,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
     }
@@ -153,7 +168,6 @@ class OnboardingViewModelTest {
         val vm = vmFor(
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertTrue(vm.uiState.value.isComplete)
     }
@@ -163,7 +177,6 @@ class OnboardingViewModelTest {
         val vm = vmFor(
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertIs<OnboardingDownloadState.Complete>(vm.uiState.value.downloadState)
     }
@@ -173,7 +186,6 @@ class OnboardingViewModelTest {
         val vm = vmFor(
             downloadFlow = flowOf(OnboardingDownloadState.Failed("Network error"))
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         val state = vm.uiState.value.downloadState as OnboardingDownloadState.Failed
         assertEquals("Network error", state.error)
@@ -186,7 +198,6 @@ class OnboardingViewModelTest {
                 OnboardingDownloadState.Downloading(50, 310, 620)
             )
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         val state = vm.uiState.value.downloadState as OnboardingDownloadState.Downloading
         assertEquals(50, state.progressPercent)
@@ -201,7 +212,6 @@ class OnboardingViewModelTest {
             prefs = prefs,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertTrue(prefs.getBoolean(PreferenceKeys.ONBOARDING_COMPLETE, false))
     }
@@ -214,7 +224,6 @@ class OnboardingViewModelTest {
             prefs = prefs,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertEquals("lil", prefs.getString(PreferenceKeys.SELECTED_M1K3_TIER, null))
     }

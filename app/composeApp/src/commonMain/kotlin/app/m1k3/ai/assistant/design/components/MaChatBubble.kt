@@ -1,5 +1,16 @@
 package app.m1k3.ai.assistant.design.components
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -38,7 +49,7 @@ import kotlin.time.Instant
  * M1K3 Bubble Components
  *
  * Message bubbles for chat conversations:
- * - MaChatBubbleUser: Orange-accented user messages (right-aligned)
+ * - MaChatBubbleUser: accent-tinted user messages (right-aligned)
  * - MaChatBubbleAI: Glassmorphic AI messages (left-aligned)
  *
  * Features:
@@ -50,13 +61,11 @@ import kotlin.time.Instant
  */
 
 /**
- * User message bubble
- *
- * Styled with M1K3 orange accent border and dark background.
- * Right-aligned for conversational clarity.
+ * The user's message: trailing, a soft tint of the accent, 18 dp corners and no
+ * border or timestamp. The iPhone app's bubble (padding 14 by 10, accent at 20%).
  *
  * @param text Message content
- * @param timestamp Unix timestamp (milliseconds)
+ * @param timestamp Unix timestamp (milliseconds); read out by screen readers, not drawn
  * @param modifier Optional modifier
  */
 @Composable
@@ -65,48 +74,27 @@ fun MaChatBubbleUser(
     timestamp: Long,
     modifier: Modifier = Modifier,
 ) {
-    val bubbleShape =
-        RoundedCornerShape(
-            topStart = MaRadius.xl,
-            topEnd = MaRadius.xl,
-            bottomStart = MaRadius.xl,
-            bottomEnd = MaRadius.xs, // Sharp corner on sender side
-        )
+    val bubbleShape = RoundedCornerShape(18.dp)
 
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaSpacing.base, vertical = MaSpacing.xs),
+                .padding(horizontal = MaSpacing.base),
         horizontalArrangement = Arrangement.End,
     ) {
-        Column(
-            horizontalAlignment = Alignment.End,
+        Text(
+            text = text,
+            style = MaTypography.bodyLarge,
+            color = MaColors.textPrimary(),
             modifier =
                 Modifier
                     .widthIn(max = 320.dp)
                     .clip(bubbleShape)
-                    .background(MaColors.OrangeFaint)
-                    .border(
-                        width = 1.dp,
-                        color = MaColors.OrangeDim,
-                        shape = bubbleShape,
-                    ).padding(horizontal = MaSpacing.md, vertical = MaSpacing.md),
-        ) {
-            Text(
-                text = text,
-                style = MaTypography.bodyLarge,
-                color = MaColors.textPrimary(),
-            )
-
-            // Timestamp
-            Text(
-                text = formatTimestamp(timestamp),
-                style = MaTypography.labelSmall,
-                color = MaColors.textDisabled(),
-                modifier = Modifier.padding(top = MaSpacing.xs),
-            )
-        }
+                    .background(MaColors.accent().copy(alpha = 0.2f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics { stateDescription = "Sent at ${formatTimestamp(timestamp)}" },
+        )
     }
 }
 
@@ -140,16 +128,11 @@ fun MaChatBubbleAI(
     isStreaming: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bubbleShape =
-        RoundedCornerShape(
-            topStart = MaRadius.xl,
-            topEnd = MaRadius.xl,
-            bottomStart = MaRadius.xs, // Sharp corner on sender side
-            bottomEnd = MaRadius.xl,
-        )
-
-    val borderColor = if (isError) MaColors.Error.copy(alpha = 0.3f) else MaColors.borderSubtle()
-    val bgColor = if (isError) MaColors.ErrorBg else MaColors.bgGlass()
+    // Flat text straight on the backdrop, as on the iPhone app. Only an error
+    // gets a surface, so it cannot be mistaken for an answer.
+    val bubbleShape = RoundedCornerShape(18.dp)
+    val borderColor = MaColors.Error.copy(alpha = 0.3f)
+    val bgColor = MaColors.ErrorBg
 
     Row(
         modifier =
@@ -161,8 +144,8 @@ fun MaChatBubbleAI(
             horizontalAlignment = Alignment.Start,
             modifier =
                 Modifier
-                    .widthIn(max = 340.dp)
-                    .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.xs),
+                    .widthIn(max = 760.dp)
+                    .padding(horizontal = MaSpacing.base),
         ) {
             // ThinkingPill slot — passed from ChatScreen (androidMain) so no platform crossing
             thinkingPill?.invoke()
@@ -172,19 +155,19 @@ fun MaChatBubbleAI(
 
             Column(
                 modifier =
-                    Modifier
-                        .clip(bubbleShape)
-                        .background(bgColor)
-                        .border(
-                            width = 1.dp,
-                            color = borderColor,
-                            shape = bubbleShape,
-                        ),
+                    if (isError) {
+                        Modifier
+                            .clip(bubbleShape)
+                            .background(bgColor)
+                            .border(width = 1.dp, color = borderColor, shape = bubbleShape)
+                    } else {
+                        // No clip on flat text: a rounded clip with no padding eats the first and last letters.
+                        Modifier
+                    },
             ) {
                 Box(
                     modifier =
-                        Modifier
-                            .padding(horizontal = MaSpacing.md, vertical = MaSpacing.md),
+                        if (isError) Modifier.padding(horizontal = 14.dp, vertical = 10.dp) else Modifier,
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(MaSpacing.sm),
@@ -216,38 +199,19 @@ fun MaChatBubbleAI(
                             MarkdownText(text = displayText, isError = isError)
                         }
 
-                        // Timestamp — only once the turn is final; while streaming the
-                        // time isn't settled and a live-updating label just adds jitter.
-                        if (!isStreaming) {
-                            Text(
-                                text = formatTimestamp(timestamp),
-                                style = MaTypography.labelSmall,
-                                color = MaColors.textDisabled(),
-                                modifier = Modifier.padding(top = MaSpacing.xs),
-                            )
-                        }
-
-                        // Speak button row. `inferenceStats` (tokens/sec, duration) is an
-                        // engineering noun (doctrine principle 7) — kept as an instrument
-                        // on the ChatMessage model for a hidden debug surface, but it never
-                        // renders on the chat face itself.
-                        if (onSpeak != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
-                            ) {
-                                Text(
-                                    text = "\uD83D\uDD0A", // speaker icon
-                                    style = MaTypography.labelSmall,
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .clickable(
-                                                indication = null,
-                                                interactionSource = remember { MutableInteractionSource() },
-                                            ) { onSpeak() }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
+                        // Under a finished answer: speak and copy, at a full 44 dp touch
+                        // target each (the iPhone app's action row; share, keep and
+                        // ratings are not on Android yet). `inferenceStats` and the
+                        // timestamp stay on the model and off the chat (doctrine 7).
+                        if (!isStreaming && !isError && text.isNotBlank()) {
+                            val clipboard = LocalClipboardManager.current
+                            Row(horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs)) {
+                                if (onSpeak != null) {
+                                    AnswerAction(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onSpeak)
+                                }
+                                AnswerAction(Icons.Outlined.ContentCopy, "Copy") {
+                                    clipboard.setText(AnnotatedString(text))
+                                }
                             }
                         }
 
@@ -267,7 +231,7 @@ fun MaChatBubbleAI(
                                     modifier =
                                         Modifier
                                             .clip(RoundedCornerShape(MaRadius.sm))
-                                            .background(MaColors.Orange.copy(alpha = 0.15f))
+                                            .background(MaColors.accent().copy(alpha = 0.15f))
                                             .clickable { isExpanded = !isExpanded }
                                             .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.xs),
                                     horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs),
@@ -311,6 +275,30 @@ fun MaChatBubbleAI(
         } // close outer Column (widthIn)
     } // close Row
 } // close MaChatBubbleAI
+
+/** One quiet icon under an answer, with a 44 dp touch target. */
+@Composable
+private fun AnswerAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = MaColors.textSecondary(),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 /**
  * Format Unix timestamp to "HH:MM" format

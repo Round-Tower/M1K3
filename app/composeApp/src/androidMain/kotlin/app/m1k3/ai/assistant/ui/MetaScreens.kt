@@ -62,7 +62,7 @@ fun LicensesScreen(onBack: () -> Unit = {}) {
             text = "Open Source",
             style = MaTypography.displayMedium,
             fontWeight = FontWeight.Bold,
-            color = MaColors.Orange,
+            color = MaColors.accent(),
         )
         Spacer(modifier = Modifier.height(MaSpacing.xs))
         Text(
@@ -227,7 +227,7 @@ private fun LicenseSection(
         Text(
             text = title.uppercase(),
             style = MaTypography.labelSmall,
-            color = MaColors.Orange,
+            color = MaColors.accent(),
             modifier = Modifier.padding(start = MaSpacing.xs, bottom = MaSpacing.xs),
         )
 
@@ -303,7 +303,7 @@ private fun LicenseBadge(
         when (type) {
             LicenseType.CC0, LicenseType.MIT -> MaColors.Success.copy(alpha = 0.12f) to MaColors.Success
             LicenseType.APACHE -> MaColors.Info.copy(alpha = 0.12f) to MaColors.Info
-            LicenseType.CCBY -> MaColors.Orange.copy(alpha = 0.12f) to MaColors.Orange
+            LicenseType.CCBY -> MaColors.accent().copy(alpha = 0.12f) to MaColors.accent()
             LicenseType.BSD -> MaColors.TextMuted.copy(alpha = 0.12f) to MaColors.TextMuted
         }
 

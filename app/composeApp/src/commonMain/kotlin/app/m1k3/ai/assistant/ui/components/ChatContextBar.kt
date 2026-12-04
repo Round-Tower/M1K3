@@ -172,7 +172,7 @@ private fun ToolRunningChip(toolId: String) {
         modifier =
             Modifier
                 .clip(RoundedCornerShape(MaRadius.xs))
-                .background(MaColors.Orange.copy(alpha = 0.14f))
+                .background(MaColors.accent().copy(alpha = 0.14f))
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -182,12 +182,12 @@ private fun ToolRunningChip(toolId: String) {
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(MaColors.Orange.copy(alpha = alpha)),
+                    .background(MaColors.accent().copy(alpha = alpha)),
         )
         Text(
             text = toolId.replace('_', ' '),
             style = MaTypography.labelSmall,
-            color = MaColors.Orange,
+            color = MaColors.accent(),
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = slide.dp),
         )
@@ -201,7 +201,7 @@ private fun ListeningPill(partial: String) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MaRadius.lg))
-                .background(MaColors.Orange.copy(alpha = 0.14f))
+                .background(MaColors.accent().copy(alpha = 0.14f))
                 .padding(horizontal = MaSpacing.md, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
@@ -210,7 +210,7 @@ private fun ListeningPill(partial: String) {
         Text(
             text = "Listening",
             style = MaTypography.labelSmall,
-            color = MaColors.Orange,
+            color = MaColors.accent(),
             fontWeight = FontWeight.Medium,
         )
         if (partial.isNotBlank()) {
@@ -240,6 +240,7 @@ private fun Waveform(
             ),
         label = "waveformPhase",
     )
+    val barColor = MaColors.accent()
     Canvas(modifier = modifier) {
         val barWidth = size.width / (barCount * 2f - 1f)
         val centerY = size.height / 2f
@@ -250,7 +251,7 @@ private fun Waveform(
             val half = maxHalfHeight * amp
             val x = i * (barWidth * 2f)
             drawLine(
-                color = MaColors.Orange,
+                color = barColor,
                 start = Offset(x + barWidth / 2f, centerY - half),
                 end = Offset(x + barWidth / 2f, centerY + half),
                 strokeWidth = barWidth,

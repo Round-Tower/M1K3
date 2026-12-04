@@ -150,7 +150,7 @@ fun ThinkingPill(
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = "Copy thinking",
-                        tint = if (showCopied) MaColors.Orange else MaColors.textDisabled(),
+                        tint = if (showCopied) MaColors.accent() else MaColors.textDisabled(),
                         modifier = Modifier.size(14.dp),
                     )
                 }

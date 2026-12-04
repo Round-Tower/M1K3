@@ -29,20 +29,22 @@ class OnboardingViewModel(
     private val prefs: PreferencesStoreInterface
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState())
+    // First run opens on the brain pick, with this device's recommendation already in hand
+    // (the iPhone app's first screen is "Pick a brain." too; there is no welcome page to tap past).
+    private val _uiState = MutableStateFlow(
+        M1K3Tier.forDevice(getDeviceTier()).let { recommended ->
+            OnboardingUiState(recommendedTier = recommended, selectedTier = recommended)
+        }
+    )
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     // ===== Step navigation =====
 
-    fun onWelcomeContinue() {
-        val recommended = M1K3Tier.forDevice(getDeviceTier())
-        _uiState.update {
-            it.copy(
-                step = OnboardingStep.YourEngine,
-                recommendedTier = recommended,
-                selectedTier = recommended
-            )
-        }
+    /** Picking a brain starts its download at once: the card says so. A second pick mid-download is ignored. */
+    fun onBrainPicked(tier: M1K3Tier) {
+        if (_uiState.value.step != OnboardingStep.YourEngine) return
+        onTierSelected(tier)
+        onInstallConfirmed()
     }
 
     fun onTierSelected(tier: M1K3Tier) {

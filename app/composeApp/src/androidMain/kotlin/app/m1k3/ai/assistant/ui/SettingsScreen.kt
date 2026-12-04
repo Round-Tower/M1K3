@@ -52,7 +52,7 @@ import org.koin.compose.koinInject
  * workspace room, not a destination in its own right).
  *
  * Uses plain Material 3 (ListItem/Switch/Card) throughout — the container is
- * the platform's, M1K3's layer is the pixel face + orange + the copy, and
+ * the platform's, M1K3's layer is the pixel face + the copy, and
  * neither of those belongs on a settings form (macos/docs/DESIGN_DOCTRINE.md).
  *
  * No "ML Kit GenAI" / "AICore Model" rows: that engine path

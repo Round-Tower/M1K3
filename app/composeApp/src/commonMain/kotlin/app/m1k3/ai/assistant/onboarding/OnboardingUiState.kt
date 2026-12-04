@@ -5,14 +5,13 @@ import app.m1k3.ai.domain.ai.M1K3Tier
 /**
  * OnboardingUiState — State machine for the first-launch experience.
  *
- * Three steps:
- * 1. [OnboardingStep.Welcome] — "Your local intelligence machine."
- * 2. [OnboardingStep.YourEngine] — Hardware-matched tier reveal.
- * 3. [OnboardingStep.Awakening] — Model download + ethos while M1K3 wakes up.
+ * Two steps, as on the iPhone app:
+ * 1. [OnboardingStep.YourEngine] — "Pick a brain." (the device's recommendation is marked).
+ * 2. [OnboardingStep.Awakening] — the brain downloads and wakes under the face.
  */
 data class OnboardingUiState(
-    val step: OnboardingStep = OnboardingStep.Welcome,
-    /** Recommended tier for this device (set on entry to YourEngine step) */
+    val step: OnboardingStep = OnboardingStep.YourEngine,
+    /** Recommended tier for this device */
     val recommendedTier: M1K3Tier? = null,
     /** Tier the user actually chose (defaults to recommendedTier) */
     val selectedTier: M1K3Tier? = null,
@@ -22,7 +21,6 @@ data class OnboardingUiState(
 )
 
 enum class OnboardingStep {
-    Welcome,
     YourEngine,
     Awakening
 }

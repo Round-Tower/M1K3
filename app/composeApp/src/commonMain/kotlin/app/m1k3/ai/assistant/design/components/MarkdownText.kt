@@ -83,7 +83,7 @@ private fun RenderBlock(
                 else -> MaTypography.titleSmall
             }
             Text(
-                text = buildInlineAnnotatedString(node.children, MaColors.Orange, inlineCodeBg),
+                text = buildInlineAnnotatedString(node.children, MaColors.accent(), inlineCodeBg),
                 style = style,
                 fontWeight = FontWeight.Bold
             )
@@ -118,7 +118,7 @@ private fun RenderBlock(
                 Text(
                     text = bullet,
                     style = MaTypography.bodyLarge,
-                    color = MaColors.Orange,
+                    color = MaColors.accent(),
                     modifier = Modifier.width(if (node.ordered) 24.dp else 16.dp)
                 )
                 Text(
@@ -208,7 +208,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.InlineCode -> {
             withStyle(SpanStyle(
                 fontFamily = MaFontFamilyMono,
-                color = MaColors.Orange,
+                color = textColor,
                 background = inlineCodeBg,
                 fontSize = 13.sp
             )) {

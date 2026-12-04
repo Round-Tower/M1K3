@@ -27,14 +27,14 @@ import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 /**
  * M1K3 Button Components
  *
- * M1K3 orange branded buttons with variants:
- * - MaButtonPrimary: Filled orange button (primary actions)
+ * Buttons in the system accent, with variants:
+ * - MaButtonPrimary: Filled accent button (primary actions)
  * - MaButtonSecondary: Outlined button (secondary actions)
  * - MaButtonText: Text-only button (tertiary actions)
  */
 
 /**
- * Primary filled button with M1K3 orange
+ * Primary filled button in the accent
  *
  * Use for primary/call-to-action buttons (e.g., "Chat", "Send", "Confirm")
  */
@@ -51,9 +51,9 @@ fun MaButtonPrimary(
         enabled = enabled,
         shape = RoundedCornerShape(MaRadius.sm),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaColors.Orange,
+            containerColor = MaColors.accent(),
             contentColor = MaColors.White,
-            disabledContainerColor = MaColors.OrangeDim,
+            disabledContainerColor = MaColors.accent().copy(alpha = 0.5f),
             disabledContentColor = MaColors.textDisabled()
         ),
         contentPadding = PaddingValues(
@@ -123,7 +123,7 @@ fun MaButtonText(
         modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.textButtonColors(
-            contentColor = MaColors.Orange,
+            contentColor = MaColors.accent(),
             disabledContentColor = MaColors.textDisabled()
         ),
         contentPadding = PaddingValues(

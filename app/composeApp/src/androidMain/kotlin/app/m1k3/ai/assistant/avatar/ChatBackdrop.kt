@@ -1,0 +1,97 @@
+package app.m1k3.ai.assistant.avatar
+
+import android.content.Context
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
+
+/**
+ * The face behind the chat: one full-screen avatar across the whole
+ * conversation, as on the iPhone app (`ChatBackdrop`), instead of a boxed hero
+ * that leaves when the first message is sent. It blooms at rest and recedes
+ * (dimmer, softer, still) while M1K3 is working ([isReading]) or the user is
+ * writing ([isTyping]); the rule is [ChatBackdropTreatment], shared with the tests.
+ *
+ * It stays mounted for the life of the chat screen, which also means the 3D
+ * view is created once and torn down once. Decorative: screen readers skip it.
+ *
+ * Verify-by-launch: the treatment rule is unit-tested; the blur (Android 12+
+ * only), the fade and the 3D view under them are a hand check on a phone.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.65. Seen on the
+ * emulator only, where the GPU is software. Prior: none (new file); the face
+ * itself is [PhosphorFoxHero].
+ */
+@Composable
+fun ChatBackdrop(
+    state: AvatarState,
+    brainReady: Boolean,
+    isReading: Boolean,
+    isTyping: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val reduceMotion = remember(context) { animationsOff(context) }
+    val lowPower = remember(context, state.activity) { powerSaving(context) }
+    val treatment =
+        ChatBackdropTreatment.resolve(
+            isReading = isReading,
+            isTyping = isTyping,
+            reduceMotion = reduceMotion,
+            lowPower = lowPower,
+        )
+    val fade = if (reduceMotion) 0 else 450
+    val opacity by animateFloatAsState(treatment.opacity, tween(fade), label = "backdropOpacity")
+    val scale by animateFloatAsState(treatment.scale, tween(fade), label = "backdropScale")
+    val blur by animateFloatAsState(treatment.blur, tween(fade), label = "backdropBlur")
+
+    Box(modifier = modifier.fillMaxSize().clearAndSetSemantics { }) {
+        PhosphorFoxHero(
+            state = state,
+            brainReady = brainReady,
+            animate = treatment.animatesMotion,
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp, start = 24.dp, end = 24.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight(FACE_HEIGHT_FRACTION)
+                    .graphicsLayer {
+                        alpha = opacity
+                        scaleX = scale
+                        scaleY = scale
+                    }.blur(blur.dp),
+        )
+    }
+}
+
+/** The face takes the top of the screen; the wordmark sits under it at [WORDMARK_HEIGHT_FRACTION]. */
+private const val FACE_HEIGHT_FRACTION = 0.52f
+
+/** Where the wordmark sits, as a fraction of the screen's height: the iPhone app's 66.5%. */
+const val WORDMARK_HEIGHT_FRACTION = 0.665f
+
+private fun animationsOff(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+private fun powerSaving(context: Context): Boolean =
+    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true

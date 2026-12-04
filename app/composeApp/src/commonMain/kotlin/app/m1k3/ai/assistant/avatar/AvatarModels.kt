@@ -68,7 +68,7 @@ enum class AvatarEmotion(
     EXCITED(
         displayName = "Excited",
         emoji = "🤩",
-        primaryColor = MaColors.Orange, // M1K3 orange
+        primaryColor = MaColors.MoodExcited, // #FF9900, as on the iPhone app
         description = "Enthusiastic, energized, thrilled",
     ),
     NEUTRAL(

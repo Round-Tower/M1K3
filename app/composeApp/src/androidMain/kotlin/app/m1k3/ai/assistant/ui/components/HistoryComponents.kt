@@ -73,7 +73,7 @@ fun HistorySearchBar(
                     MaTypography.bodyMedium.copy(
                         color = MaColors.textPrimary(),
                     ),
-                cursorBrush = SolidColor(MaColors.Orange),
+                cursorBrush = SolidColor(MaColors.accent()),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
                         Text(
@@ -337,7 +337,7 @@ fun SearchResultCard(
                     text = result.role.uppercase(),
                     style = MaTypography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (result.role == "user") MaColors.Orange else MaColors.TextSecondary,
+                    color = if (result.role == "user") MaColors.accent() else MaColors.TextSecondary,
                 )
 
                 Text(

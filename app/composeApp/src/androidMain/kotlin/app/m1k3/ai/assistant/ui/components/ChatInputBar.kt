@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui.components
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -105,7 +108,7 @@ fun ChatInputBar(
         targetValue =
             when {
                 !enabled -> borderSubtle
-                isFocused -> MaColors.Orange.copy(alpha = 0.6f)
+                isFocused -> MaColors.accent().copy(alpha = 0.6f)
                 else -> borderLight
             },
         animationSpec = tween(durationMillis = 250),
@@ -122,7 +125,7 @@ fun ChatInputBar(
         label = "sendButtonScale",
     )
 
-    val pillShape = RoundedCornerShape(MaRadius.xl)
+    val pillShape = RoundedCornerShape(22.dp)
 
     Column(
         modifier =
@@ -135,7 +138,8 @@ fun ChatInputBar(
                 Modifier
                     .fillMaxWidth()
                     .clip(pillShape)
-                    .background(color = MaColors.bgElevated(), shape = pillShape)
+                    // Solid, not see-through: the transcript scrolls under the composer.
+                    .background(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = pillShape)
                     .border(
                         width = if (isFocused) 1.5.dp else 1.dp,
                         color = borderColor,
@@ -169,7 +173,7 @@ fun ChatInputBar(
                         MaTypography.bodyLarge.copy(
                             color = if (enabled) MaColors.textPrimary() else MaColors.textDisabled(),
                         ),
-                    cursorBrush = SolidColor(MaColors.Orange),
+                    cursorBrush = SolidColor(MaColors.accent()),
                     maxLines = 8,
                     // Return inserts a newline; sending is the button's job (iOS /
                     // ChatGPT behaviour). No more surprise-send-on-Enter, and the
@@ -189,7 +193,7 @@ fun ChatInputBar(
                                     style = MaTypography.bodyLarge,
                                     color =
                                         if (isListening) {
-                                            MaColors.Orange.copy(alpha = 0.7f)
+                                            MaColors.accent().copy(alpha = 0.7f)
                                         } else {
                                             MaColors.textMuted()
                                         },
@@ -212,7 +216,8 @@ fun ChatInputBar(
                                     .padding(end = MaSpacing.xs, bottom = MaSpacing.xs)
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(MaColors.Orange, CircleShape)
+                                    .background(MaColors.Error, CircleShape)
+                                    .semantics { contentDescription = "Stop" }
                                     .clickable(
                                         onClick = {
                                             haptics.medium()
@@ -243,7 +248,7 @@ fun ChatInputBar(
                                     .size(40.dp)
                                     .scale(sendButtonScale)
                                     .clip(CircleShape)
-                                    .background(MaColors.Orange, CircleShape)
+                                    .background(MaColors.accent(), CircleShape)
                                     .clickable(
                                         enabled = hasText && enabled,
                                         onClick = {
@@ -259,7 +264,7 @@ fun ChatInputBar(
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = "Send",
-                                tint = MaColors.White,
+                                tint = MaColors.onAccent(),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -289,7 +294,7 @@ fun ChatInputBar(
                                     .scale(micPulse)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isListening) MaColors.Orange else MaColors.Orange.copy(alpha = 0.15f),
+                                        if (isListening) MaColors.accent() else MaColors.accent().copy(alpha = 0.15f),
                                         CircleShape,
                                     ).clickable(
                                         enabled = enabled,
@@ -302,7 +307,7 @@ fun ChatInputBar(
                                     ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            MicIcon(color = if (isListening) MaColors.White else MaColors.Orange)
+                            MicIcon(color = if (isListening) MaColors.onAccent() else MaColors.accent())
                         }
                     }
                 }

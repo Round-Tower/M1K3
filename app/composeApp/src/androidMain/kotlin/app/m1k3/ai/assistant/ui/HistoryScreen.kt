@@ -215,7 +215,7 @@ private fun HistoryContent(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MaColors.Orange)
+                CircularProgressIndicator(color = MaColors.accent())
             }
         }
 
@@ -295,7 +295,7 @@ private fun HistoryScreenLoadingPreview() {
                         .padding(paddingValues),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MaColors.Orange)
+                CircularProgressIndicator(color = MaColors.accent())
             }
         }
     }

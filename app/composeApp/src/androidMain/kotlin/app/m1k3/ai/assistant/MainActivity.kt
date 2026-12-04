@@ -223,7 +223,7 @@ private fun MaApp() {
     // no Surface to paint on, so they fell through to the native window
     // background instead of M1K3's dark scheme (finding: "no theme
     // decision" — macos/docs/DESIGN_DOCTRINE.md principle 4).
-    MaTheme {
+    MaTheme(accent = app.m1k3.ai.assistant.design.theme.rememberSystemAccent()) {
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -299,7 +299,7 @@ private fun MaAppBody() {
 private fun MaAppContent() {
     val database = koinInject<MaDatabase>()
 
-    MaTheme {
+    MaTheme(accent = app.m1k3.ai.assistant.design.theme.rememberSystemAccent()) {
         val navController = rememberNavController()
         val appAvatarVM = rememberAvatarViewModel()
 
