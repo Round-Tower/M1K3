@@ -24,6 +24,10 @@
 //  sample-exact against the array writer in tests. Pre-push review fold, same day: files are closed before they
 //  are validated, the gate requires every written frame on disk (not just one), a spool shorter than its count
 //  is logged, and a read that returns nothing before the end throws instead of padding silence mid-channel.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (second pre-push review) — that throw is taken back: an empty read
+//  before the stated end can only be the tail of an unclosed file from a crash, and throwing made such a call
+//  unrecoverable. It ends the channel instead. The array writer closes its file before validation, as the merge
+//  does. Confidence 0.85.
 //
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
@@ -102,6 +106,7 @@ public enum CallAudioWriter {
                 channels[1][frame] = frame < far.count ? far[frame] : 0
             }
             try file.write(from: buffer)
+            file.close()
         } catch let error as CallAudioWriterError {
             throw error // propagate the precise cause (.formatUnavailable) honestly
         } catch {
@@ -210,9 +215,11 @@ public enum CallAudioWriter {
                   let source = mono.floatChannelData
             else { throw CallAudioWriterError.formatUnavailable }
             try file.read(into: mono, frameCount: want)
-            // Nothing read before the end of the file: padding here would put silence in the MIDDLE of the
-            // channel and shift everything after it against the other speaker.
-            guard mono.frameLength > 0 else { throw CallAudioWriterError.writeFailed }
+            // Nothing read before the stated end: the file is shorter than it says, which only an unclosed
+            // file from a crash can be, and only at its tail. That is the end of this channel: the rest is
+            // silence (its position has not moved, so every later read is empty too and nothing shifts).
+            // Throwing would leave a crashed call unrecoverable for ever.
+            guard mono.frameLength > 0 else { break }
             (out + Int(filled)).update(from: source[0], count: Int(mono.frameLength))
             filled += mono.frameLength
         }

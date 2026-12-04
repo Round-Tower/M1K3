@@ -10,7 +10,9 @@
 //
 //  A flush that fails (a full disk, a passing I/O error) keeps what was not written in memory, in order, and
 //  tries again after a pause (`retryEvery` flushes), so one bad second does not turn the rest of a long call
-//  back into an in-memory recording. `finish()` always tries once more. If nothing ever reached the spool, the
+//  back into an in-memory recording. What a write did not take waits in a backlog on the FILE side: it never
+//  goes back into the arrays the audio threads append to, because copying a long backlog under their lock
+//  would make a tap drop buffers, and a dropped buffer shifts one speaker against the other. `finish()` always tries once more. If nothing ever reached the spool, the
 //  call is still whole in memory and the array writer saves it. If some did and the last write still fails, the
 //  recording is what reached the disk and the tail is lost (logged with its size): the one case this cannot save.
 //
@@ -24,6 +26,19 @@
 import Foundation
 import os
 
+/// What the capture buffer needs from a spool. `CallAudioSpool` is the real one; tests use a spool that
+/// refuses part of a write.
+protocol CallSpooling: AnyObject {
+    var nearFrames: Int64 { get }
+    var farFrames: Int64 { get }
+    /// - Returns: how many of `samples` were written; fewer than all means a write failed.
+    func append(near samples: [Float]) -> Int
+    func append(far samples: [Float]) -> Int
+    func finish(into destination: URL?) throws -> URL
+}
+
+extension CallAudioSpool: CallSpooling {}
+
 final class CallCaptureBuffer: @unchecked Sendable {
     private static let log = Logger(subsystem: "app.m1k3", category: "calls")
     /// After a failed write, how many flushes pass before the next try (about 15 s at one flush a second).
@@ -31,27 +46,38 @@ final class CallCaptureBuffer: @unchecked Sendable {
 
     private let sampleRate: Double
     private let directory: URL
-    /// Guards the staged arrays. Taken on the audio threads: held for an append or a swap, never across I/O.
+    /// Guards the staged arrays. Taken on the audio threads: held for an append or a swap, never across I/O
+    /// and never across a copy that grows with the call.
     private let lock = NSLock()
     private var near: [Float] = []
     private var far: [Float] = []
-    /// Guards the spool and everything that touches a file. Never taken on an audio thread.
+    /// Guards the spool, the backlog and everything that touches a file. Never taken on an audio thread.
     private let fileLock = NSLock()
-    private var spool: CallAudioSpool?
+    private var spool: CallSpooling?
+    /// Taken from the staged arrays and not yet on disk, oldest first. Empty unless a write has failed.
+    private var nearBacklog: [Float] = []
+    private var farBacklog: [Float] = []
     private var flushesToSkip = 0
     private var finished = false
 
     /// - Parameter spoolDirectory: where the per-channel spool files live; the finished recording lands in
     ///   `directory`. They differ only in tests.
-    init(sampleRate: Double, in directory: URL = FileManager.default.temporaryDirectory, spoolDirectory: URL? = nil) {
-        self.sampleRate = sampleRate
-        self.directory = directory
+    convenience init(
+        sampleRate: Double, in directory: URL = FileManager.default.temporaryDirectory, spoolDirectory: URL? = nil
+    ) {
+        var spool: CallSpooling?
         do {
             spool = try CallAudioSpool(sampleRate: sampleRate, in: spoolDirectory ?? directory)
         } catch {
-            spool = nil
             Self.log.error("call spool unavailable; recording in memory: \(error, privacy: .public)")
         }
+        self.init(sampleRate: sampleRate, in: directory, spool: spool)
+    }
+
+    init(sampleRate: Double, in directory: URL, spool: CallSpooling?) {
+        self.sampleRate = sampleRate
+        self.directory = directory
+        self.spool = spool
     }
 
     func appendNear(_ samples: [Float]) {
@@ -62,9 +88,9 @@ final class CallCaptureBuffer: @unchecked Sendable {
         lock.withLock { far.append(contentsOf: samples) }
     }
 
-    /// Samples staged in memory and not yet on disk, both channels.
+    /// Samples in memory and not yet on disk, both channels: what is staged and what a failed write left.
     var stagedCount: Int {
-        lock.withLock { near.count + far.count }
+        fileLock.withLock { unsavedCount }
     }
 
     /// Move what has been staged to the spool.
@@ -95,7 +121,7 @@ final class CallCaptureBuffer: @unchecked Sendable {
             // reserved here: nothing appends after this, and a call held in memory must not be allocated twice.
             let flushed = writeStaged(reservingReplacement: false)
             if let spool, spool.nearFrames > 0 || spool.farFrames > 0 {
-                let unsaved = stagedCount
+                let unsaved = unsavedCount
                 let spooled = "near=\(spool.nearFrames) far=\(spool.farFrames)"
                 Self.log.notice(
                     "stopped: \(spooled, privacy: .public) frames spooled, \(unsaved, privacy: .public) samples unsaved"
@@ -107,45 +133,59 @@ final class CallCaptureBuffer: @unchecked Sendable {
                 return try spool.finish(into: directory)
             }
             // Nothing ever reached the spool (it could not open, or every write failed): the call is still whole
-            // in memory, so the array writer saves it.
-            let (nearAll, farAll) = takeStaged(reservingReplacement: false)
-            let held = "near=\(nearAll.count) far=\(farAll.count)"
+            // in memory (the backlog, then anything staged since), so the array writer saves it.
+            takeStagedIntoBacklog(reservingReplacement: false)
+            let held = "near=\(nearBacklog.count) far=\(farBacklog.count)"
             Self.log.notice("stopped: \(held, privacy: .public) samples, all in memory")
-            guard !nearAll.isEmpty || !farAll.isEmpty else { return nil }
-            return try CallAudioWriter.write(near: nearAll, far: farAll, sampleRate: sampleRate, in: directory)
+            guard !nearBacklog.isEmpty || !farBacklog.isEmpty else { return nil }
+            defer {
+                nearBacklog = []
+                farBacklog = []
+            }
+            return try CallAudioWriter.write(near: nearBacklog, far: farBacklog, sampleRate: sampleRate, in: directory)
         }
     }
 
-    /// Hand the staged samples to the spool. What a write did not take goes back in front, in order.
-    /// - Returns: whether everything staged was written.
+    /// Called with `fileLock` held.
+    private var unsavedCount: Int {
+        nearBacklog.count + farBacklog.count + lock.withLock { near.count + far.count }
+    }
+
+    /// Hand everything not yet on disk to the spool, oldest first. What a write does not take stays in the
+    /// backlog, so the next try starts at exactly the first unwritten sample of each channel.
+    /// Called with `fileLock` held.
+    /// - Returns: whether everything was written.
     private func writeStaged(reservingReplacement: Bool) -> Bool {
         guard let spool else { return false }
-        let (nearTaken, farTaken) = takeStaged(reservingReplacement: reservingReplacement)
-        let nearWritten = spool.append(near: nearTaken)
+        takeStagedIntoBacklog(reservingReplacement: reservingReplacement)
+        let nearWritten = spool.append(near: nearBacklog)
+        nearBacklog.removeFirst(nearWritten)
         // A near failure leaves far untried: the disk that refused one will refuse the other.
-        let farWritten = nearWritten == nearTaken.count ? spool.append(far: farTaken) : 0
-        guard nearWritten < nearTaken.count || farWritten < farTaken.count else { return true }
-        lock.withLock {
-            if nearWritten < nearTaken.count { near.insert(contentsOf: nearTaken[nearWritten...], at: 0) }
-            if farWritten < farTaken.count { far.insert(contentsOf: farTaken[farWritten...], at: 0) }
-        }
-        return false
+        guard nearBacklog.isEmpty else { return false }
+        let farWritten = spool.append(far: farBacklog)
+        farBacklog.removeFirst(farWritten)
+        return farBacklog.isEmpty
     }
 
-    private func takeStaged(reservingReplacement: Bool) -> ([Float], [Float]) {
+    /// Called with `fileLock` held.
+    private func takeStagedIntoBacklog(reservingReplacement: Bool) {
         var nearNext: [Float] = []
         var farNext: [Float] = []
         if reservingReplacement {
-            // Fresh arrays are sized outside the lock, so the swap inside it allocates nothing and the next
-            // second of appends does not regrow from empty on an audio thread.
+            // Fresh arrays are sized outside the audio lock, so the swap inside it allocates nothing and the
+            // next second of appends does not regrow from empty on an audio thread. Capped at two seconds:
+            // the arrays only ever hold the time between two flushes.
+            let cap = Int(sampleRate * 2)
             let hint = lock.withLock { (near.count, far.count) }
-            nearNext.reserveCapacity(hint.0)
-            farNext.reserveCapacity(hint.1)
+            nearNext.reserveCapacity(min(hint.0, cap))
+            farNext.reserveCapacity(min(hint.1, cap))
         }
         lock.withLock {
             swap(&near, &nearNext)
             swap(&far, &farNext)
         }
-        return (nearNext, farNext)
+        // With no backlog (every flush that succeeds), the taken array simply becomes it: no copy.
+        if nearBacklog.isEmpty { nearBacklog = nearNext } else { nearBacklog.append(contentsOf: nearNext) }
+        if farBacklog.isEmpty { farBacklog = farNext } else { farBacklog.append(contentsOf: farNext) }
     }
 }

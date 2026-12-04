@@ -30,7 +30,8 @@
 //  reads the player once. The arithmetic and the headless session are test-pinned; that the highlight still lands on
 //  the spoken word is a device listen, NOT yet done. Confidence 0.65. Pre-push review fold, same day: words only move
 //  forward (a re-anchor can land behind the extrapolation), and one calibrating read 200 ms in removes the lead a
-//  clock started at `play()` has over the first rendered sample.
+//  clock started at `play()` has over the first rendered sample. That read is believed only within half a second
+//  of the clock's own estimate: further off, it is the player counting from another utterance.
 //
 
 import AVFoundation
@@ -318,7 +319,21 @@ final class StreamingPlaybackSession {
         guard !calibrated, let playbackStartedAt, playbackStartedAt.duration(to: now) >= Self.calibrateAfter
         else { return }
         calibrated = true
-        if let sample = playerSampleNow() { wordClock.reanchor(sample: sample, at: now) }
+        if let sample = playerSampleNow(), isPlausible(sample, at: now) {
+            wordClock.reanchor(sample: sample, at: now)
+        }
+    }
+
+    /// How far a real reading may sit from the clock's own estimate and still be believed.
+    static let plausibleDriftSeconds = 0.5
+
+    /// A reading far from the estimate is not a correction, it is another clock: the player still counting
+    /// from the utterance before (its deferred stop lost a race), or restarted from zero by an engine rebuild.
+    /// Taking one would run the highlight to the last word, or freeze it. Start-up latency and a dry gap
+    /// both move the two clocks apart by far less than this.
+    private func isPlausible(_ sample: Int64, at now: ContinuousClock.Instant) -> Bool {
+        guard let estimate = wordClock.sample(at: now) else { return true } // before the start: the clock ignores it
+        return abs(sample - estimate) <= Int64(sampleRate * Self.plausibleDriftSeconds)
     }
 
     func markStreamEnded() {

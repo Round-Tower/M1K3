@@ -187,9 +187,11 @@ final class CallAudioSpool {
     private func append(_ samples: [Float], to file: inout AVAudioFile?, at url: URL) -> Int {
         guard !samples.isEmpty else { return 0 }
         var written = 0
+        var lengthBefore: Int64?
         do {
             let open = try file ?? AVAudioFile(forWriting: url, settings: format.settings)
             file = open
+            lengthBefore = open.length
             while written < samples.count {
                 let count = min(Self.pieceFrames, samples.count - written)
                 guard let buffer = AVAudioPCMBuffer(
@@ -203,6 +205,11 @@ final class CallAudioSpool {
                 written += count
             }
         } catch {
+            // A write that throws may still have put part of its piece on disk. Count what the file gained,
+            // so the retry starts after it and no frame is written twice.
+            if let file, let lengthBefore {
+                written = max(written, min(samples.count, Int(file.length - lengthBefore)))
+            }
             Self.log.error(
                 "call spool write failed after \(written, privacy: .public) frames: \(error, privacy: .public)"
             )
@@ -213,15 +220,27 @@ final class CallAudioSpool {
     /// The merge writes a second copy of the call while the spool files still exist. Refuse it up front when
     /// the volume cannot hold that: a merge that dies halfway helps nobody, and the spool files are kept.
     private static func requireRoom(forMerging frames: Int64, in directory: URL) throws {
-        let needed = frames * 2 * Int64(MemoryLayout<Float>.size) + 64 * 1024 * 1024
         let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        guard let available = values?.volumeAvailableCapacityForImportantUsage else { return } // unknown: try
-        guard available >= needed else {
+        let available = values?.volumeAvailableCapacityForImportantUsage
+        guard hasRoom(forMerging: frames, available: available) else {
+            let needed = bytesNeeded(forMerging: frames)
             log.error(
-                "no room to merge the call: need \(needed, privacy: .public) bytes, \(available, privacy: .public) free"
+                "no room to merge the call: need \(needed, privacy: .public) bytes, \(available ?? -1, privacy: .public) free"
             )
             throw CallAudioWriterError.writeFailed
         }
+    }
+
+    /// The stereo file is two Float32 samples a frame, plus a margin so the merge does not take the last byte.
+    static func bytesNeeded(forMerging frames: Int64) -> Int64 {
+        frames * 2 * Int64(MemoryLayout<Float>.size) + 64 * 1024 * 1024
+    }
+
+    /// Whether a merge of `frames` fits in `available` bytes. An unknown figure (`nil`) is not a refusal:
+    /// the merge is tried, and a failure keeps the files.
+    static func hasRoom(forMerging frames: Int64, available: Int64?) -> Bool {
+        guard let available else { return true }
+        return available >= bytesNeeded(forMerging: frames)
     }
 
     private func keepLiveFiles(because error: Error) {

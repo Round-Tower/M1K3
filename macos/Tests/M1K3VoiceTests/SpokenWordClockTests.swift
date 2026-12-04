@@ -186,6 +186,20 @@ struct StreamingWordClockTests {
         #expect(reads.count == 1, "the tick went back to polling the player")
     }
 
+    /// The player was not stopped after the utterance before (its deferred stop lost a race), so the reading
+    /// is that utterance's position, seconds ahead. Believing it would run the highlight to the last word.
+    @Test("a calibrating read far from the clock's own estimate is another clock, and is ignored")
+    func staleCalibrationIsIgnored() {
+        let spoken = Heard()
+        let session = makeSession(spoken: spoken) { 60000 } // 2.5 s in, 300 ms after the start
+        session.anchor(chunk, sampleCount: 72000, playerSample: nil, now: start)
+        session.playbackStarted(at: start)
+        session.tick(now: start + .milliseconds(300))
+        #expect(spoken.ranges == [0 ..< 3], "the stale reading moved the highlight to the last word")
+        session.tick(now: start + .milliseconds(1100))
+        #expect(spoken.ranges == [0 ..< 3, 4 ..< 7])
+    }
+
     @Test("a cancelled session fires no more words")
     func cancelledSessionIsSilent() {
         let spoken = Heard()

@@ -184,6 +184,33 @@ struct CallAudioSpoolTests {
         #expect(try Data(contentsOf: spool.finish()).prefix(4) == Data("caff".utf8))
     }
 
+    @Test("one quiet channel is not enough: a pair is adopted only when BOTH files have gone quiet")
+    func oneQuietChannelIsNotAbandoned() throws {
+        let dir = try scratch()
+        let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
+        _ = spool.append(near: ramp(0 ..< 4800))
+        _ = spool.append(far: ramp(0 ..< 4800, scale: -1))
+        // The far side fell silent an hour ago; the near side was written a second ago. Still a live call.
+        let farFile = try #require(listing(dir).first { $0.hasSuffix(".far.caf.partial") })
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: dir.appendingPathComponent(farFile).path
+        )
+        #expect(CallAudioSpool.recoverKept(in: dir).isEmpty)
+        #expect(listing(dir).allSatisfy { $0.hasSuffix(".caf.partial") })
+        withExtendedLifetime(spool) {}
+    }
+
+    @Test("the merge is refused up front when the volume cannot hold a second copy of the call")
+    func roomForTheMerge() {
+        let hour = Int64(48000 * 3600)
+        let needed = CallAudioSpool.bytesNeeded(forMerging: hour)
+        #expect(needed > hour * 8) // two Float32 samples a frame, and a margin
+        #expect(CallAudioSpool.hasRoom(forMerging: hour, available: needed))
+        #expect(!CallAudioSpool.hasRoom(forMerging: hour, available: needed - 1))
+        // An unknown figure is not a refusal: the merge is tried, and a failure keeps the files.
+        #expect(CallAudioSpool.hasRoom(forMerging: hour, available: nil))
+    }
+
     @Test("only spool file names give up a recording stem")
     func stems() {
         #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.near.caf.partial") == "m1k3-call-AB")
@@ -306,6 +333,79 @@ struct CallAudioSpoolTests {
         #expect(capture.flush())
         #expect(try capture.finish() == nil)
         #expect(listing(dir).isEmpty)
+    }
+
+    /// A spool that takes only so many frames per write, then refuses: a disk that fills mid-write.
+    private final class GrudgingSpool: CallSpooling {
+        var near: [Float] = []
+        var far: [Float] = []
+        var allowance: Int
+        init(allowance: Int) {
+            self.allowance = allowance
+        }
+
+        var nearFrames: Int64 {
+            Int64(near.count)
+        }
+
+        var farFrames: Int64 {
+            Int64(far.count)
+        }
+
+        private func take(_ samples: [Float], into channel: inout [Float]) -> Int {
+            let count = min(allowance, samples.count)
+            allowance -= count
+            channel.append(contentsOf: samples[..<count])
+            return count
+        }
+
+        func append(near samples: [Float]) -> Int {
+            take(samples, into: &near)
+        }
+
+        func append(far samples: [Float]) -> Int {
+            take(samples, into: &far)
+        }
+
+        func finish(into _: URL?) throws -> URL {
+            URL(fileURLWithPath: "/dev/null")
+        }
+    }
+
+    /// The disk takes part of a write and refuses the rest. The retry must start at the first unwritten
+    /// sample of EACH channel: a frame written twice, or dropped, shifts one speaker against the other.
+    @Test("a write that is only partly taken resumes exactly where it stopped, on both channels")
+    func partWrittenFlushResumesExactly() throws {
+        let spool = GrudgingSpool(allowance: 300)
+        let capture = try CallCaptureBuffer(sampleRate: 48000, in: scratch(), spool: spool)
+        capture.appendNear(ramp(0 ..< 480))
+        capture.appendFar(ramp(0 ..< 480, scale: -1))
+        #expect(capture.flush())
+        // Near took 300 and refused the rest; far was never tried.
+        #expect(spool.near == ramp(0 ..< 300))
+        #expect(spool.far.isEmpty)
+        #expect(capture.stagedCount == 180 + 480)
+
+        // More audio arrives while the disk is full. It queues behind what is waiting.
+        capture.appendNear(ramp(480 ..< 960))
+        capture.appendFar(ramp(480 ..< 960, scale: -1))
+        for _ in 0 ..< CallCaptureBuffer.retryEvery {
+            #expect(capture.flush())
+        }
+        #expect(spool.near.count == 300, "a flush inside the pause touched the spool")
+
+        spool.allowance = 700 // room for the rest of near (660) and a little of far (40)
+        #expect(capture.flush())
+        #expect(spool.near == ramp(0 ..< 960))
+        #expect(spool.far == ramp(0 ..< 40, scale: -1))
+
+        spool.allowance = .max
+        for _ in 0 ... CallCaptureBuffer.retryEvery {
+            #expect(capture.flush())
+        }
+        #expect(spool.near == ramp(0 ..< 960))
+        #expect(spool.far == ramp(0 ..< 960, scale: -1))
+        #expect(capture.stagedCount == 0)
     }
 
     @Test("a failed flush is retried after a pause, and the audio it held lands in order")
