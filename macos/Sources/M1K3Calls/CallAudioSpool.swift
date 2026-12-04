@@ -229,8 +229,10 @@ final class CallAudioSpool {
             let kept = url.deletingPathExtension().appendingPathExtension(Self.keptExtension)
             try? FileManager.default.moveItem(at: url, to: kept)
         }
+        // A local copy: the log message is an autoclosure, and the formatter strips an explicit `self.` there.
+        let name = stem
         Self.log.error(
-            "call merge failed; its audio is kept as \(stem, privacy: .public).*.kept: \(error, privacy: .public)"
+            "call merge failed; its audio is kept as \(name, privacy: .public).*.kept: \(error, privacy: .public)"
         )
     }
 
