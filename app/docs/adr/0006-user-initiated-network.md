@@ -198,3 +198,17 @@ Enforcement gained two checks:
 Both check names only. Not covered: a library that reports under another name.
 ML Kit's own counters, which ride Google Play Services (see the manifest
 comment), are unchanged and still outside this ADR's control.
+
+## Addendum (2026-12-04, later): M1K3's voice
+
+Settings > Voice > "M1K3's voice" has a Download button. Tapping it fetches two
+files from Hugging Face (`onnx-community/Kokoro-82M-v1.0-ONNX`, 93 MB together):
+the Kokoro model and Daniel's voice. It is user-initiated (the size and the host
+are on the row before the tap) and it goes through `HttpModelDownloadManager`,
+so there is no new network caller and the allow-list is unchanged.
+
+Unlike the brains, each file is pinned to one commit of the repository with its
+exact size and SHA-256 (`KokoroVoicePack`), and a file that does not match is
+deleted, never loaded. Until the files are on the phone, and whenever Kokoro
+gives no audio, the phone's own voice speaks. Speaking itself uses no network.
+

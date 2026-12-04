@@ -104,4 +104,24 @@ class ChatScreenViewModelEarconTest {
 
             assertEquals(emptyList(), played)
         }
+
+    @Test
+    fun `speak replies aloud turned on in Settings is honoured by the next answer`() =
+        runTest {
+            val played = mutableListOf<Earcon>()
+            val spoken = mutableListOf<String>()
+            val prefs = TestPreferencesStore()
+            val vm = viewModel(MockBaseLlmEngine.withGreeting(), played, preferences = prefs, speak = { spoken += it })
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            // Settings writes the preference; the chat was already open.
+            prefs.setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, true)
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+
+            assertEquals(1, spoken.size)
+            assertEquals(emptyList(), played)
+        }
 }

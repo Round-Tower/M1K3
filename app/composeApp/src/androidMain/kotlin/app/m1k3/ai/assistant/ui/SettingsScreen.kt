@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +49,6 @@ import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.ai.ModelDownloadManager
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
-import app.m1k3.ai.domain.tts.Voice
 import org.koin.compose.koinInject
 
 /**
@@ -385,9 +384,6 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
 
 @Composable
 private fun VoiceSection(prefs: PreferencesStoreInterface) {
-    var selectedVoiceId by remember {
-        mutableStateOf(prefs.getString(PreferenceKeys.SELECTED_VOICE, Voice.default.id) ?: Voice.default.id)
-    }
     var speakRepliesAloud by remember {
         mutableStateOf(prefs.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false))
     }
@@ -397,27 +393,7 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
 
     Column {
         SectionHeader("Voice")
-        ListItem(
-            headlineContent = { Text("Voice") },
-            supportingContent = {
-                Text(Voice.all().find { it.id == selectedVoiceId }?.displayName ?: Voice.default.displayName)
-            },
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Voice.all().forEach { voice ->
-                FilterChip(
-                    selected = voice.id == selectedVoiceId,
-                    onClick = {
-                        selectedVoiceId = voice.id
-                        prefs.setString(PreferenceKeys.SELECTED_VOICE, voice.id)
-                    },
-                    label = { Text(voice.displayName) },
-                )
-            }
-        }
+        OwnVoiceRow()
         ListItem(
             headlineContent = { Text("Speak replies aloud") },
             trailingContent = {
@@ -512,4 +488,53 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
         )
         SectionFooter("M1K3: an AI with a face that lives on your devices.")
     }
+}
+
+/**
+ * M1K3's own voice (Daniel, on Kokoro): a download the user asks for, with its
+ * size said first. Until it is on the phone, the phone's voice speaks.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.6. This row replaces
+ * three voice chips (Daniel, Bella, Emma) that changed nothing: no Kokoro model
+ * was ever in the app, so the phone's voice spoke whichever was picked.
+ * Prior: Unknown.
+ */
+@Composable
+private fun OwnVoiceRow() {
+    val store: app.m1k3.ai.assistant.tts.KokoroVoiceStore = org.koin.compose.koinInject()
+    val state by store.state.collectAsState()
+    val size = app.m1k3.ai.domain.tts.KokoroVoicePack.sizeLabel
+    ListItem(
+        modifier = Modifier.testTag("own_voice"),
+        headlineContent = { Text("M1K3's voice") },
+        supportingContent = {
+            when (val now = state) {
+                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
+                    Text("M1K3 speaks with this phone's voice until its own is downloaded ($size, from Hugging Face).")
+                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
+                    Column {
+                        Text("Downloading: ${(now.fraction * 100).toInt()}%")
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { now.fraction },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
+                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
+                    Text("On this phone ($size). It speaks without the network.")
+                is app.m1k3.ai.domain.tts.VoicePackState.Failed -> Text(now.message)
+            }
+        },
+        trailingContent = {
+            when (state) {
+                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
+                    androidx.compose.material3.TextButton(onClick = store::install) { Text("Download") }
+                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
+                    androidx.compose.material3.TextButton(onClick = store::cancel) { Text("Cancel") }
+                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
+                    androidx.compose.material3.TextButton(onClick = store::remove) { Text("Remove") }
+                is app.m1k3.ai.domain.tts.VoicePackState.Failed ->
+                    androidx.compose.material3.TextButton(onClick = store::install) { Text("Try again") }
+            }
+        },
+    )
 }

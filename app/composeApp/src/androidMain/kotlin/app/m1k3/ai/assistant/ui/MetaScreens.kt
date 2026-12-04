@@ -135,6 +135,21 @@ fun LicensesScreen(onBack: () -> Unit = {}) {
                     LicenseEntry("Koin", "Apache 2.0", LicenseType.APACHE, "Insert-Koin.io", version = "4.1.0"),
                     LicenseEntry("SQLDelight", "Apache 2.0", LicenseType.APACHE, "CashApp", version = "2.0.2"),
                     LicenseEntry("ONNX Runtime", "Apache 2.0", LicenseType.APACHE, "Microsoft", version = "1.23.2"),
+                    // Signed: Kev + claude-fable-5.2, 2026-12-04, for these two entries only (M1K3's voice). Prior: Unknown.
+                    LicenseEntry(
+                        "Kokoro-82M",
+                        "Apache 2.0",
+                        LicenseType.APACHE,
+                        "hexgrad",
+                        description = "M1K3's voice, with Daniel's voice file. Downloaded when you ask for it.",
+                    ),
+                    LicenseEntry(
+                        "misaki British English dictionary",
+                        "Apache 2.0",
+                        LicenseType.APACHE,
+                        "hexgrad",
+                        description = "How M1K3's voice pronounces 197,000 words.",
+                    ),
                     LicenseEntry("Ktor", "Apache 2.0", LicenseType.APACHE, "JetBrains", version = "3.3.1"),
                     LicenseEntry("kotlinx-serialization", "Apache 2.0", LicenseType.APACHE, "JetBrains", version = "1.7.3"),
                     LicenseEntry("kotlinx-coroutines", "Apache 2.0", LicenseType.APACHE, "JetBrains", version = "1.10.2"),

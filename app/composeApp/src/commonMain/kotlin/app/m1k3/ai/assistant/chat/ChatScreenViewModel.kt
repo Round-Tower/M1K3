@@ -1214,6 +1214,8 @@ class ChatScreenViewModel(
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 
         // Auto voice reply: speak the response if enabled
+        // Settings may have changed it since this chat opened.
+        loadAutoVoiceReplyPreference()
         cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
         autoSpeakIfEnabled()
     }
@@ -1282,6 +1284,8 @@ class ChatScreenViewModel(
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
 
         // Auto voice reply: speak the response if enabled
+        // Settings may have changed it since this chat opened.
+        loadAutoVoiceReplyPreference()
         cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
         autoSpeakIfEnabled()
     }

@@ -204,7 +204,20 @@ actual val platformModule =
          * Note: Call loadModel() before first synthesis.
          */
         single<TtsEngine> {
-            KokoroTtsEngine(get<Context>())
+            KokoroTtsEngine(get<Context>(), get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>())
+        }
+
+        /**
+         * M1K3's own voice as files on this phone: fetched through the one
+         * model downloader when the user asks in Settings, checked against
+         * pinned hashes, removable.
+         */
+        single {
+            val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
+            app.m1k3.ai.assistant.tts.KokoroVoiceStore(
+                modelsDir = java.io.File(get<Context>().filesDir, "models").also { it.mkdirs() },
+                download = { file -> downloads.download("kokoro:${file.localName}", "M1K3's voice", file.url, file.localName) },
+            ).also { store -> store.onRemove = { get<TtsEngine>().release() } }
         }
 
         /**
@@ -245,6 +258,7 @@ actual val platformModule =
                         ) ?: Voice.default.id
                     Voice.findById(voiceId) ?: Voice.default
                 },
+                available = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().isInstalled },
             ))
         }
 
