@@ -21,7 +21,7 @@ live list, and "§2", "§3" and "below" point into the retired plan. The stream 
 | A | Multimodal eval fixtures | Shipped (#497): 16 vision fixtures over 13 images. |
 | B | The Lil bake-off | Decided: Lil is Qwen3.5-4B (#517). |
 | C | EmbeddingGemma 2, text core | Shipped as the one embedder (#547). |
-| D | Multimodal memory | Photo memory shipped (#523) and the vision encoder is ported (#836); the rest is #836 and #532. |
+| D | Multimodal memory | Photo memory shipped (#523) and the vision encoder is ported (#836). Unbuilt: image retrieval and its floor (#836); the `modality` column, thumbnails in answers and the caption follow-ups (#532). |
 | E | Big hears (audio into gemma-4-12B) | Not built: blocked upstream. |
 | F | Image turns on Lil escalate | Dead: Lil sees. |
 | G | gemma-4 speed | Retired 2026-10-09; the window is read from the model's config (#522). |

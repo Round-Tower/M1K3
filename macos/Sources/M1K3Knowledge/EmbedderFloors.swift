@@ -20,7 +20,7 @@
 //  derived from the deterministic hashing arm over the SAME fixture sets
 //  that set the qwen floors, pinned in HashingFloorTests; the edge bar is
 //  deliberately unmeasured-conservative — see its comment). Prior: Unknown
-//  Review: Kev + claude-fable-5.1, 2026-10-10 (Stream C, Kev's one-embedder ruling) — `embeddingGemma2`
+//  Review: Kev + claude-fable-5.1, 2026-10-10 (Kev's one-embedder ruling) — `embeddingGemma2`
 //  floors from the same fixture sets. Confidence 0.75: clean on every family but thin (0.03) margins on
 //  the memory register; edge and dedupe are unmeasured/provisional. The challenger closed the seam: the
 //  struct now carries EVERY embedder-dependent bar (`dedupe`, `forgetSuggestion`), the Gemma identity is

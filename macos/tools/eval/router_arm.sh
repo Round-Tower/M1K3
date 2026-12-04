@@ -22,9 +22,9 @@
 # two MLX processes crawl, and :4242 must be free. This script refuses to start otherwise and
 # never quits the app for you.
 #
-# zsh traps respected (each cost an aborted eval chain on 2026-10-06): --kinds=<list> as ONE word (never ${x:+--kinds $x}),
-# pkill -f, not kill $(pgrep ...) (two pids = one bad argument), and no variable named `path`
-# (it is tied to PATH).
+# zsh traps respected (the first two aborted eval chains on 2026-10-06): --kinds=<list> as ONE
+# word (never ${x:+--kinds $x}), pkill -f, not kill $(pgrep ...) (two pids = one bad argument),
+# and no variable named `path` (it is tied to PATH).
 #
 # Signed: Kev + claude-fable-5.1, 2026-10-09, Confidence 0.6 (dry-run and the refusals checked;
 # the launches themselves are tonight's first real run). Prior: none (new file).

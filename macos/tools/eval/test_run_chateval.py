@@ -416,7 +416,7 @@ def test_summary_leaves_out_not_applicable_trials(tmp_path):
 
 
 def test_summary_has_a_per_kind_table_with_a_content_column(tmp_path):
-    # Stream B step 5 (2026-10-09): "code-gen 24/30, grounded-Q 18/24" were hand counts off the
+    # 2026-10-09: "code-gen 24/30, grounded-Q 18/24" were hand counts off the
     # JSON, and the latency-only split was hand-counted on top. One table, four columns.
     ok = {"fixtureID": "a", "kind": "open-chat", "latencyMS": 9, "checks": [{"name": "non-empty", "outcome": "pass"}]}
     slow = {"fixtureID": "b", "kind": "code-gen", "latencyMS": 200000,

@@ -688,7 +688,7 @@ summary). The numbers it sits on are the ×3 bake-off's own; no decision changed
 **Ruling (Kev):** one embedder for the Mac, not two — fewer downloads, one thing to maintain.
 `mlx-community/embeddinggemma-2-8bit` (text core ported in `M1K3MLX/EmbeddingGemma2.swift`,
 cosine ≥ 0.9998 vs mlx-vlm's reference; one 1.23 GB checkpoint that also carries the image and
-audio encoders Stream D will load) replaces `Qwen3-Embedding-0.6B-4bit-DWQ` as the default.
+audio encoders multimodal memory will load) replaces `Qwen3-Embedding-0.6B-4bit-DWQ` as the default.
 Qwen stays constructible for the A/B harness (`M1K3_SELFTEST_EMBEDDER=qwen`) — unpinned and
 eval-only from here (`WeightIntegrityScan` lets an unpinned repo load unverified; nothing
 user-reachable selects it) — and its folder becomes retired (offered in Free up space, never
@@ -715,7 +715,7 @@ edge, dedupe and forget-suggestion bars lived as Qwen constants in MemoryStore, 
 and ForgetResolver, and the RecallMemory intent used recall's Qwen default — all now resolve
 from `EmbedderFloors` for the embedder in use (hashing and Qwen keep their old values). The
 lever if the thin memory margin bites live is per-query normalisation, not a lower bar.
-Vector width stays 512: MRL truncation applies to every modality, so the shared space Stream D
+Vector width stays 512: MRL truncation applies to every modality, so the shared space multimodal memory
 needs holds at 512 and no third re-index follows.
 
 **Cost to users:** one re-index on next launch (the fingerprint moved), deferred under heat as

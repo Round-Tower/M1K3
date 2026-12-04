@@ -208,6 +208,11 @@ is under Closed calls.
   1.23 GB file is read whole (a text-only split would fix that). #548 covers neither.
 - The eval's Mini defaults to the ReAct floor, which drops images, unless an env switch
   is set; the app defaults to native tools. An eval should wire like the app.
+- A speed spike for the next small-gemma audition (E4B or E2B). E4B ran at 5.6 times
+  the old Lil's median turn on 2026-10-06. The plan's exit was within 2 times on the same
+  fixtures, with prefill split from decode first, to tell the runtime's share from the
+  model's. Reusing a persona seed past the sliding window shipped for Big (#620), and a
+  trimmed-persona arm is in #874.
 - *Carried:* E2B's candidate slots (a phone brain, a Mini vision stand-in, cheap speech
   recognition against WhisperKit). #530 tracks only its manifest pin.
 
@@ -333,12 +338,13 @@ harvested into the lists above first, and the release gate's hands-on checks mov
 `tools/asc/README.md`. An independent review then compared the old files with this one
 and found what the first pass had dropped (#768 among them); those are folded in above.
 
-The 1.1 release plan (GEMMA_1_1_PLAN) retired on 2026-12-04, last at cc708632. Its §5 is
+The 1.1 release plan retired on 2026-12-04 (its last version:
+`git show cc708632:macos/docs/GEMMA_1_1_PLAN.md`). Its §5 is
 the only home of the bake-off's tables, so that section moved, word for word, to
 `docs/evals/2026-10-06-release-1-1-record.md`; the 36 files that cited the plan now name
-the work or the record. Its unfinished items (44 checks across 30 entries) were read
-against the code and the tracker that day: 14 were already built, 3 were overtaken, 11
-have an open issue (#548, #532, #836, #531), and 16 are in the lists above.
+the work or the record. Its unfinished items were read against the code and the tracker
+that day, as 44 separate checks: 14 were already built, 3 were overtaken, 11 have an open
+issue (#548, #532, #836, #531), and 16 are in the lists above.
 
 <!-- Signed: Kev + claude-sonnet-5, 2026-07-19, Confidence 0.9 (the first roadmap, synthesized from
      CLAUDE.md, PLAN.md, the session chronicle and live git/gh state). Prior: Kev + claude-sonnet-5
@@ -360,6 +366,6 @@ have an open issue (#548, #532, #836, #531), and 16 are in the lists above.
      lines are five weeks or more old.
      Review: Kev + claude-fable-5.2, 2026-12-04 — Kev: 1.6.1 "was reviewed and is in distribution" (store lookup
      read this day: 1.6.1 on Mac and iOS, released 12-03), and the 1.1 plan retires with its record moved to
-     docs/evals. Three carried lines added from a second check of the plan's 30 unfinished items (one read-only
+     docs/evals. Four carried lines added from a second check of the plan's unfinished items (one read-only
      agent pass; of the claims I re-read, its one "stale header" claim was wrong, so its DONE rows are its word).
      Confidence 0.8. -->

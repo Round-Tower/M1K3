@@ -643,7 +643,7 @@ struct MLXBrainProviderTests {
         #expect(MLXBrainProvider.conversationTailCheckpointsEnabled(arguments: [:]))
     }
 
-    /// Stream G hygiene: the window comes from config.json, not the repo name.
+    /// The window comes from config.json, not the repo name.
     /// E4B's config says 512; the name-keyed 1024 was wrong for it.
     @Test("the sliding window is read from config.json per family; the name is only the pre-load fallback",
           arguments: [

@@ -1,4 +1,4 @@
-"""EmbeddingGemma 2 reference vectors for M1K3's Swift port (Stream C, slice 1).
+"""EmbeddingGemma 2 reference vectors for M1K3's Swift port.
 
 Embeds a fixed set of query/document strings with mlx-vlm (the implementation
 mlx-community validated their conversions with) and writes token ids + vectors,

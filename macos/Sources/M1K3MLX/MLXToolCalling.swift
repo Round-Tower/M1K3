@@ -61,7 +61,7 @@
 //  hold `GenerationActivity`, so an agent step isn't throttled when the display sleeps between steps.
 //  Review: Kev + claude-opus-5-5, 2026-10-07, Confidence 0.85 — qwen3_5 resolves to upstream's `.qwen35`
 //  (XML or Hermes-JSON inside `<tool_call>`), not the strict `.xmlFunction`, which drops a JSON-dialect call
-//  silently. It did NOT fix the `datetime` misses (an orphan `</parameter>`, rejected by both — plan Stream B).
+//  silently. It did NOT fix the `datetime` misses (an orphan `</parameter>`, rejected by both; `Qwen35CallRepair` handles those).
 //  History still replays in XML; granite/nanbeige stay `.xmlFunction`.
 //  Review: Kev + claude-opus-5-5, 2026-10-07 (checkpoints), Confidence 0.75 — MLXToolTurnSession gains
 //  checkpoint mode (ExactPrefixReuse) for an exact seed on an untrimmable cache: each send extends a copy
