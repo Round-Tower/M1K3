@@ -18,6 +18,10 @@
 //  Signed: Kev + claude-opus-4-8, 2026-06-21, Confidence 0.85, Prior: Unknown
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the error text resolves from M1K3Calls' catalog
 //  (`bundle: .module`). English unchanged.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 11 and 26) — `merge(nearFile:farFile:)`:
+//  the same stereo file from two mono channel files, a fixed number of frames at a time, for `CallAudioSpool`.
+//  Validation and the rename are one shared gate (`surface`). `write(near:far:)` is unchanged. Confidence 0.85:
+//  sample-exact against the array writer in tests.
 //
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
@@ -101,6 +105,59 @@ public enum CallAudioWriter {
             throw CallAudioWriterError.writeFailed
         }
 
+        return try surface(partial, in: directory)
+    }
+
+    /// Merge two mono channel files (a `CallAudioSpool`'s) into the same validated stereo `.caf` that
+    /// `write(near:far:)` produces, a fixed number of frames at a time, so a long call never has to fit in memory.
+    /// Each channel starts at frame zero; the shorter is silence-padded at the tail. A `nil` URL is a channel that
+    /// never delivered.
+    /// - Throws: `.emptyCapture` when neither file holds a frame; `.formatUnavailable` / `.writeFailed` on an OS
+    ///   fault (no orphan file is left behind). The source files are the caller's to remove.
+    @discardableResult
+    public static func merge(
+        nearFile: URL?,
+        farFile: URL?,
+        sampleRate: Double,
+        in directory: URL = FileManager.default.temporaryDirectory,
+        chunkFrames: AVAudioFrameCount = 65536
+    ) throws -> URL {
+        let near = try nearFile.map(reader)
+        let far = try farFile.map(reader)
+        let frames = max(near?.length ?? 0, far?.length ?? 0)
+        guard frames > 0 else { throw CallAudioWriterError.emptyCapture }
+        guard chunkFrames > 0, let fileFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sampleRate, channels: 2, interleaved: false
+        ) else { throw CallAudioWriterError.formatUnavailable }
+
+        let partial = directory.appendingPathComponent("m1k3-call-\(UUID().uuidString).caf.partial")
+        defer { try? FileManager.default.removeItem(at: partial) }
+
+        do {
+            let file = try AVAudioFile(forWriting: partial, settings: fileFormat.settings)
+            guard let stereo = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunkFrames),
+                  let out = stereo.floatChannelData
+            else { throw CallAudioWriterError.formatUnavailable }
+            var written: Int64 = 0
+            while written < frames {
+                let count = AVAudioFrameCount(min(Int64(chunkFrames), frames - written))
+                stereo.frameLength = count
+                try fill(out[0], frames: count, from: near)
+                try fill(out[1], frames: count, from: far)
+                try file.write(from: stereo)
+                written += Int64(count)
+            }
+        } catch let error as CallAudioWriterError {
+            throw error
+        } catch {
+            throw CallAudioWriterError.writeFailed
+        }
+        return try surface(partial, in: directory)
+    }
+
+    /// Validate a written `.partial` and rename it into place: the one gate every recording passes.
+    private static func surface(_ partial: URL, in directory: URL) throws -> URL {
         // Guard the silent zero-frame write (and the crash-mid-write orphan) — only a
         // file with real frames is allowed to surface as a recording.
         guard validFrameCount(at: partial) > 0 else { throw CallAudioWriterError.writeFailed }
@@ -112,6 +169,34 @@ public enum CallAudioWriter {
             throw CallAudioWriterError.writeFailed
         }
         return finalURL
+    }
+
+    private static func reader(_ url: URL) throws -> AVAudioFile {
+        do {
+            return try AVAudioFile(forReading: url)
+        } catch {
+            throw CallAudioWriterError.writeFailed
+        }
+    }
+
+    /// The next `frames` of one channel: read from its file while it has any, silence after.
+    private static func fill(_ out: UnsafeMutablePointer<Float>, frames: AVAudioFrameCount, from file: AVAudioFile?) throws {
+        var filled: AVAudioFrameCount = 0
+        // A read may return fewer frames than asked: keep reading until this piece is full or the file ends, so
+        // silence only ever goes at the tail.
+        while let file, filled < frames, file.framePosition < file.length {
+            let want = AVAudioFrameCount(min(Int64(frames - filled), file.length - file.framePosition))
+            guard let mono = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: want),
+                  let source = mono.floatChannelData
+            else { throw CallAudioWriterError.formatUnavailable }
+            try file.read(into: mono, frameCount: want)
+            guard mono.frameLength > 0 else { break }
+            (out + Int(filled)).update(from: source[0], count: Int(mono.frameLength))
+            filled += mono.frameLength
+        }
+        if filled < frames {
+            (out + Int(filled)).update(repeating: 0, count: Int(frames - filled))
+        }
     }
 
     /// Frame count of a written file, or 0 if it can't be opened — the validation
