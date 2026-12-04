@@ -43,7 +43,16 @@ one replaces and were not re-checked.
   Kev adds it for review. Ramadan (from Feb 8) is the next one.
 - **Activation is the measured problem** (#919): 14% of installs return on day 1, about
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
-- **The next phase is Kev's to set.** Ideas land on #752 until one earns an issue.
+- **Image retrieval has the next build slot** (Kev, 2026-12-04): find a photo by what is
+  in it, not by its caption's words. Images already embed into the text space (#846:
+  the vision encoder, loaded on the first image and dropped under memory pressure), and
+  nothing calls it yet. Still to build, in order: the image floor, measured on fixtures
+  with images and signed in `EmbedderFloors` (`challenger` first; never the text floors),
+  with a fixture showing image vectors do not crowd out text hits (#836, slice 3); then
+  Photo memory as the first caller (#532: the `modality` column, thumbnails in answers).
+  The gate is #836's: "the whiteboard photo about pricing" is found by the picture.
+- **Beyond that, the next phase is Kev's to set.** Ideas land on #752 until one earns an
+  issue.
 
 ---
 
@@ -193,8 +202,10 @@ is under Closed calls.
 
 - Exact-seed checkpoints do not re-seed after a fresh or image send, so the next step
   prefills the whole transcript again (`ExactPrefixReuse.swift` calls it open).
-- The orphan closing-parameter tag was never filed upstream, so `Qwen35CallRepair.swift`
-  cannot retire. The paste-ready draft is in the record, under "Shipped + measured".
+- The orphan closing-parameter tag is not filed upstream, and will not be (Kev,
+  2026-12-04: wait for it to be fixed there). `Qwen35CallRepair.swift` stays until a
+  pinned release no longer needs it. The draft is still in the record, under "Shipped +
+  measured", if that call changes.
 - The exact-seed checkpoint's bookkeeping (which checkpoint is copied, consumed or
   dropped) is private state in the tool session (`MLXToolCalling.swift`). The decisions
   are pure and tested (`ExactPrefixReuse`); the ledger has no seam of its own.
@@ -368,4 +379,9 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
      read this day: 1.6.1 on Mac and iOS, released 12-03), and the 1.1 plan retires with its record moved to
      docs/evals. Four carried lines added from a second check of the plan's unfinished items (one read-only
      agent pass; of the claims I re-read, its one "stale header" claim was wrong, so its DONE rows are its word).
-     Confidence 0.8. -->
+     Confidence 0.8.
+     Review: Kev + claude-fable-5.2, 2026-12-04 (later) — two calls Kev made on the plan's leftovers: "Let's give
+     image [retrieval] a slot, and not file the repair issue and just wait". Image retrieval moves into Now, with
+     what #846 built and what #836 and #532 still hold (read from the PR, the issue and a caller search this
+     day); the orphan-tag line says the issue will not be filed. Confidence 0.9: Kev's words; the build order
+     is #836's own slices. -->
