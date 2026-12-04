@@ -16,6 +16,7 @@ import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ChatError
@@ -100,6 +101,12 @@ class ChatScreenViewModel(
     // Brain section shows as selected — regardless of which tier onboarding
     // actually installed and this engine actually loaded.
     private val initialModel: LlmModel = LlmModel.default,
+    /**
+     * DEBUG builds only: the engines Big can run on (platform-injected; the rows
+     * say whether each one's model file is on the device). Empty in a release
+     * build, where [pickBigEngine] does nothing. See [BigEngineChoice].
+     */
+    private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -179,7 +186,16 @@ class ChatScreenViewModel(
 
     // ===== State =====
 
-    private val _uiState = MutableStateFlow(ChatUiState(currentModel = initialModel))
+    private val _uiState =
+        MutableStateFlow(
+            bigEngineMenu().let { menu ->
+                ChatUiState(
+                    currentModel = initialModel,
+                    bigEngineMenu = menu,
+                    bigEngine = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu),
+                )
+            },
+        )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     // Session tracking
@@ -367,6 +383,44 @@ class ChatScreenViewModel(
         }
 
         performModelSwitch(model, factory)
+    }
+
+    /**
+     * DEBUG builds: choose the engine that answers for Big, and load Big on it.
+     *
+     * The pick is saved first, then Big is (re)built through the engine factory,
+     * which reads the saved pick: the brain stays "Big" whichever runtime reads
+     * it. Like any brain switch this starts a new chat. A row that is not in the
+     * menu, or whose model file is missing, does nothing; so does a pick while a
+     * brain is loading or answering (nothing is saved then, so the menu cannot
+     * say one engine while another is in memory).
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the rule is
+     * unit-tested (ChatScreenViewModelBigEngineTest); Prior: Unknown (the rest
+     * of this file is unsigned).
+     */
+    fun pickBigEngine(choice: BigEngineChoice) {
+        val factory = engineFactory ?: return
+        val menu = bigEngineMenu()
+        if (menu.none { it.choice == choice && it.available }) return
+        val state = _uiState.value
+        if (state.generationState.isGenerating) return
+        if (state.engineState is EngineState.Loading) return
+
+        val big = LlmModel.Gemma4_E2B
+        val answering = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu)
+        if (state.currentModel == big && choice == answering) return
+
+        preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
+        _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = menu) }
+        logger.i { "Big's engine: ${choice.label}" }
+
+        // LiteRT reads its own file (the menu row vouches for it); only llama.cpp needs Big's GGUF.
+        if (choice == BigEngineChoice.LLAMA_CPP && isModelDownloaded?.invoke(big) == false) {
+            startModelDownload(big, factory)
+            return
+        }
+        performModelSwitch(big, factory)
     }
 
     /**

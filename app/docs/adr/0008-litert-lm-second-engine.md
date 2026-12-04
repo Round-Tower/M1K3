@@ -110,6 +110,30 @@ flattered it.
 Kev's call: whether a sub-second first word on Big is worth 20 MB of APK and a second engine to
 maintain. The measurement says the speed is real; it does not say the answers are as good.
 
+## Update, 2026-12-04 (evening): a debug switch
+
+Kev, on reading the numbers: "why not both? Like, can we abstract this, and is it Bundle size
+we're worries about?", then "add a debug selector menu so I can easily switch".
+
+Both engines already sit behind `BaseLlmEngine`, so "both" needed no new abstraction, only a
+choice. In a **debug build** the chat's brain menu now has a section, "Debug · Big runs on", with
+three rows: llama.cpp, LiteRT · CPU, LiteRT · GPU (`BigEngineChoice`). The pick is saved apart from
+the tier, so the phone's brain is still "Big" whichever runtime reads it, and it is resolved in the
+one place that builds engines (`engineForModel`). The chip names the engine under Big, so a number
+is never read off the wrong one. A LiteRT row is disabled until the `.litertlm` file is in the
+app's models folder (it is put there by hand; the app does not download it). An eval run ignores
+the pick: its own model key decides the engine.
+
+This changes decision 2 only in reach: LiteRT-LM is still an audition and still absent from a
+release build's menu. Decision 3 stands: it is not Big's default.
+
+On bundle size: the 20 MB of native code is already in the APK, debug and release, since the
+engine was added. Stripping it from release builds while it is an audition is possible (a
+debug-only dependency behind the `LiteRtRuntime` seam) and not done.
+
+Not tried: the three rows on the Pixel from the menu (the menu was seen on an emulator, where the
+LiteRT rows are disabled because the file is not there).
+
 ## Not measured
 
 - Tools through LiteRT's native calling; vision and audio (the model file has both encoders).

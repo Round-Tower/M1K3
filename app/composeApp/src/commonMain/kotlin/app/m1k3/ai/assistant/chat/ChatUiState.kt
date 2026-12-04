@@ -49,6 +49,10 @@ data class ChatUiState(
     val chatStatus: ChatStatus? = null,
     /** Currently selected LLM model */
     val currentModel: LlmModel = LlmModel.default,
+    /** DEBUG builds: the engines Big can run on here (empty in a release build, which shows no menu). */
+    val bigEngineMenu: List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> = emptyList(),
+    /** The engine that answers when Big is the brain. Always llama.cpp in a release build. */
+    val bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
     /** TTS speaking state */
     val isSpeaking: Boolean = false,
     /** TTS model loading state (first-load latency indicator) */

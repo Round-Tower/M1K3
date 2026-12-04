@@ -97,6 +97,7 @@ import app.m1k3.ai.assistant.ui.components.ChatInputBarContainer
 import app.m1k3.ai.assistant.ui.components.ChatMessageList
 import app.m1k3.ai.assistant.ui.components.ClearConversationDialog
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.assistant.design.components.brainArrivalFacts
 import app.m1k3.ai.domain.ai.M1K3Tier
@@ -518,6 +519,12 @@ fun ChatScreen(
                 }
                 BrainChip(
                     current = uiState.currentModel,
+                    engine = uiState.bigEngine,
+                    engineMenu = uiState.bigEngineMenu,
+                    onPickEngine = { choice ->
+                        haptics.medium()
+                        viewModel.pickBigEngine(choice)
+                    },
                     // Only with a ready brain and nothing generating: a switch while one
                     // is still loading would load a second model beside it.
                     enabled = uiState.isInputEnabled,
@@ -707,6 +714,10 @@ fun ChatBubble(
 @Composable
 private fun BrainChip(
     current: LlmModel,
+    /** The engine that answers for Big, and the debug menu's rows (empty in a release build: no section). */
+    engine: BigEngineChoice,
+    engineMenu: List<BigEngineChoice.Option>,
+    onPickEngine: (BigEngineChoice) -> Unit,
     enabled: Boolean,
     hasChat: Boolean,
     status: String?,
@@ -718,8 +729,13 @@ private fun BrainChip(
     // Changing brain starts a new chat (the view model clears the transcript), so
     // with a chat on screen the pick is confirmed first.
     var pending by remember { mutableStateOf<M1K3Tier?>(null) }
+    var pendingEngine by remember { mutableStateOf<BigEngineChoice?>(null) }
     val tiers = M1K3Tier.all()
-    val name = tiers.find { it.model == current }?.displayName?.removeSuffix(" M1K3") ?: current.displayName
+    val onBig = current == M1K3Tier.Big.model
+    val name =
+        (tiers.find { it.model == current }?.displayName?.removeSuffix(" M1K3") ?: current.displayName) +
+            // Debug builds say which engine is under Big, so a measurement is never read off the wrong one.
+            if (onBig && engineMenu.isNotEmpty()) " · ${engine.label}" else ""
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -779,6 +795,41 @@ private fun BrainChip(
                         },
                     )
                 }
+                if (engineMenu.isNotEmpty()) {
+                    androidx.compose.material3.HorizontalDivider()
+                    Text(
+                        text = "Debug · Big runs on",
+                        style = MaTypography.labelMedium,
+                        color = MaColors.textMuted(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    engineMenu.forEach { option ->
+                        val selected = onBig && option.choice == engine
+                        androidx.compose.material3.DropdownMenuItem(
+                            enabled = option.available,
+                            modifier = Modifier.testTag("big_engine_${option.choice.key}"),
+                            text = {
+                                Column {
+                                    Text(option.choice.label, style = MaTypography.bodyLarge)
+                                    if (!option.available) {
+                                        Text("Model file not on this device", style = MaTypography.bodySmall, color = MaColors.textMuted())
+                                    }
+                                }
+                            },
+                            trailingIcon = {
+                                if (selected) Icon(Icons.Default.Check, contentDescription = "Selected")
+                            },
+                            onClick = {
+                                open = false
+                                when {
+                                    selected -> Unit
+                                    hasChat -> pendingEngine = option.choice
+                                    else -> onPickEngine(option.choice)
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
         if (status != null) {
@@ -808,6 +859,24 @@ private fun BrainChip(
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Keep this chat") }
+            },
+        )
+    }
+    pendingEngine?.let { choice ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingEngine = null },
+            title = { Text("Run Big on ${choice.label}?") },
+            text = { Text("Changing engine starts a new chat. This one is cleared.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pendingEngine = null
+                        onPickEngine(choice)
+                    },
+                ) { Text("Switch") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingEngine = null }) { Text("Keep this chat") }
             },
         )
     }
