@@ -1,19 +1,18 @@
-NEW IN 1.6
+NEW IN 1.6.1
 
-• Dressed for the season. From 2 December I glow candy red and gold for Christmas and New Year, and through the year I dress up for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz. One switch in Settings turns the looks off.
-• Code beside the chat. Ask me for a small web page and it opens beside the chat, ready to look at, not just read. Click Open on any code block to see that one. Pages are sealed: no scripts run and nothing loads from the internet. Share or save a page as an .html file.
-• Open With M1K3. Right-click a text, code or JSON file in Finder and choose Open With ▸ M1K3, or drop it on me in the Dock. It lands in the box, ready to ask about, and never sends by itself.
-• If a file arrives while I'm answering, I tell you it's waiting and put it in the box when I'm done.
+• A sharper Mini where Apple Intelligence isn't available. Mini now runs on a newer brain that answered 381 of our 450 test questions well, up from 312. A one-time download of about 1 GB.
+• Downloads pick up where they stopped. If the network drops halfway through a brain download, I carry on from there, not from the start.
+• Plainer privacy answers. Ask me "what leaves my Mac?" and I give you the facts, not a reassurance.
+• "What did I say earlier?" now answers from this chat.
 
-IN CASE YOU MISSED IT (1.4 AND 1.5)
+IN CASE YOU MISSED IT
 
-• I speak your language: the app is in German, French, Spanish and Brazilian Portuguese as well as English, and I reply in the language you write in.
-• Read a text. Drop a .txt, .md, .csv or .log file on the chat and ask about it. The file goes nowhere else.
-• Lil works through a multi-step problem in short steps, and I tell you in one plain line when a question needs real thought.
-• In voice mode, the web page I quote opens beside me with the quote lit up.
-• I say dates, money and numbers the way people do. Ask me to talk plainer and I will.
+• Dressed for the season: candy red and gold for Christmas and New Year, plus looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
+• Code beside the chat. Ask for a small web page and it opens beside the chat, sealed: no scripts, nothing from the internet. Save it as an .html file.
+• Open With M1K3. Right-click a text, code or JSON file in Finder, or drop it on me in the Dock.
+• I speak German, French, Spanish and Brazilian Portuguese, and reply in the language you write in.
+• The Local API: any app that speaks the OpenAI API can use your loaded brain, on this Mac only. Off by default.
 • Every control has a name for VoiceOver and Voice Control.
-• The Local API: switch it on in Settings > Server and any app that speaks the OpenAI API can use the brain you have loaded, on this Mac only. Off by default, with its own key.
 
 NEW TO M1K3? HERE'S WHAT I DO
 

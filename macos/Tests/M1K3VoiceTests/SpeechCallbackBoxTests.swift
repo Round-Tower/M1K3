@@ -19,9 +19,17 @@ import Testing
 /// refuses to capture one in a task-group closure; a Sendable class holding it is fine everywhere.
 private final class Locked<Value: Sendable>: Sendable {
     private let state: Mutex<Value>
-    init(_ value: Value) { state = Mutex(value) }
-    var value: Value { state.withLock { $0 } }
-    func update(_ change: @Sendable (inout Value) -> Void) { state.withLock { change(&$0) } }
+    init(_ value: Value) {
+        state = Mutex(value)
+    }
+
+    var value: Value {
+        state.withLock { $0 }
+    }
+
+    func update(_ change: @Sendable (inout Value) -> Void) {
+        state.withLock { change(&$0) }
+    }
 }
 
 struct SpeechCallbackBoxTests {

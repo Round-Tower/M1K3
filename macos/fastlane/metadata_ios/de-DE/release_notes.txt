@@ -1,20 +1,20 @@
-NEU IN 1.6
+NEU IN 1.6.1
 
-• Festlich angezogen. Ab dem 2. Dezember leuchte ich zu Weihnachten und Neujahr in Bonbonrot und Gold, und übers Jahr kleide ich mich für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz. Ein Schalter in den Einstellungen schaltet die Looks ab.
-• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich von allein: auf dem iPhone in einem Fenster von unten, auf dem iPad neben dem Chat. Tipp bei einem Codeblock auf „Öffnen“, um genau den zu sehen. Die Seiten sind abgeschottet: Es laufen keine Skripte, und nichts wird aus dem Internet geladen.
-• Aus jeder App mit M1K3 teilen. Teile einen Link aus Safari oder einen Text aus Notizen, und er landet in meinem Nachrichtenfeld, ohne gesendet zu werden. Öffne M1K3, um ihn zu sehen.
-• Schick mir eine Datei. Sende eine Text-, Code- oder JSON-Datei per AirDrop an M1K3 oder teile sie aus Dateien, und sie landet im Nachrichtenfeld, bereit für deine Frage. Auch eine Webseite öffnet sich neben dem Chat.
-• Kommt etwas an, während ich antworte, sage ich dir, dass es wartet, und lege es ins Nachrichtenfeld, sobald ich fertig bin.
+• Sieh zu, wie ein neues Hirn ankommt. Es lädt direkt unter meinem Gesicht, mit einem Pixel-Fortschrittsbalken und ein paar kurzen Zeilen dazu, was gerade passiert. Geh ruhig jederzeit weg, der Download läuft weiter.
+• Mini wird klüger, wo es kein Apple Intelligence gibt. Auf iPhones und iPads mit 6 GB Arbeitsspeicher oder mehr läuft Mini auf einem neueren Hirn. Es hat 381 unserer 450 Testfragen gut beantwortet, vorher waren es 312. Ein einmaliger Download von etwa 1 GB, am besten über WLAN.
+• Ich rede weiter, wenn sich dein Handy sperrt. Starte den Sprachmodus, sperr den Bildschirm, und ich spreche die Antwort laut zu Ende, mit meinem Gesicht auf dem Sperrbildschirm.
+• Neu: die „Library“. Unter Einstellungen ▸ Library siehst du die Dateien, Fotos und Chats, aus denen ich antworte, gruppiert und durchsuchbar. Tipp auf einen Eintrag, um ihn zu lesen.
+• Eine natürliche Stimme, einmal angeboten. Wenn du den Sprachmodus zum ersten Mal startest, biete ich sie dir an: ein Download, danach funktioniert sie auch offline.
+• Downloads machen da weiter, wo sie aufgehört haben. Wird einer nicht fertig, bekommst du die Taste „Erneut versuchen“.
+• Behoben: Wechselst du schnell das Hirn, stürze ich nicht mehr ab.
 
-FALLS DU ES VERPASST HAST (1.4 UND 1.5)
+FALLS DU ES VERPASST HAST
 
-• Zeig's mir. Tippe oben im Chat auf das Auge, richte die Kamera aus und frag. Ich antworte auf das, was ich sehe, auf deinem Gerät. Im Sprachmodus frag einfach auf Englisch „what am I looking at?“.
-• Ich spreche deine Sprache: Die App gibt es auf Deutsch, Französisch, Spanisch und brasilianischem Portugiesisch, zusätzlich zu Englisch, und ich antworte in der Sprache, in der du schreibst.
-• Einen Text lesen. Häng eine .txt-, .md-, .csv- oder .log-Datei aus Dateien an und frag danach.
-• Geh, während ich antworte. Eine Live-Aktivität auf dem Sperrbildschirm und in der Dynamic Island zeigt, wann die Antwort fertig ist.
-• Lil arbeitet ein Problem mit mehreren Schritten in kurzen Schritten durch, und braucht eine Frage echtes Nachdenken, sage ich das in einer schlichten Zeile.
-• Wenn ich im Sprachmodus eine Webseite zitiere, klappt sie auf, das Zitat hervorgehoben.
-• Ich sage Daten, Geldbeträge und Zahlen, wie Menschen sie sagen. Bitte mich, schlichter zu reden, und ich tue es.
+• Festlich angezogen: Bonbonrot und Gold zu Weihnachten und Neujahr, dazu Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
+• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich, abgeschottet: keine Skripte, nichts aus dem Internet.
+• Teile aus jeder App mit M1K3, oder schick mir eine Text-, Code- oder JSON-Datei per AirDrop.
+• Zeig's mir. Tippe auf das Auge, richte die Kamera aus und frag.
+• Ich spreche Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch und antworte in der Sprache, in der du schreibst.
 • Jedes Bedienelement hat einen Namen für VoiceOver und Sprachsteuerung.
 
 NEU BEI M1K3? DAS MACHE ICH

@@ -1,20 +1,20 @@
-NOUVEAU DANS LA 1.6
+NOUVEAU DANS LA 1.6.1
 
-• Habillé pour la saison. Dès le 2 décembre, je brille en rouge bonbon et or pour Noël et le Nouvel An, et tout au long de l’année je m’habille pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz. Un interrupteur dans les Réglages désactive ces looks.
-• Du code à côté de la conversation. Demande-moi une petite page web et elle s’ouvre toute seule : dans une feuille sur iPhone, à côté de la conversation sur iPad. Touche Ouvrir sur un bloc de code pour voir celui-là. Les pages sont scellées : aucun script ne s’exécute et rien ne se charge depuis internet.
-• Partager vers M1K3 depuis n’importe quelle app. Partage un lien depuis Safari ou un texte depuis Notes, et il arrive dans mon champ de saisie, sans jamais partir. Ouvre M1K3 pour le voir.
-• Envoie-moi un fichier. Envoie un fichier texte, de code ou JSON à M1K3 par AirDrop, ou partage-le depuis Fichiers : il arrive dans le champ de saisie, prêt pour ta question. Une page web s’ouvre aussi à côté de la conversation.
-• Si quelque chose arrive pendant que je réponds, je te dis que ça attend et je le mets dans le champ de saisie quand j’ai fini.
+• Regarde un nouveau cerveau arriver. Il se télécharge juste sous mon visage, avec une barre de progression en pixels et quelques lignes courtes sur ce qui se passe. Pars quand tu veux, le téléchargement continue.
+• Un Mini plus futé là où Apple Intelligence n’est pas disponible. Sur les iPhone et iPad dotés de 6 Go de mémoire ou plus, Mini tourne sur un cerveau plus récent. Il a bien répondu à 381 de nos 450 questions de test, contre 312 avant. Un seul téléchargement d’environ 1 Go, de préférence en Wi-Fi.
+• Je continue à parler quand ton téléphone se verrouille. Passe en mode vocal, verrouille l’écran, et je finis la réponse à voix haute, avec mon visage sur l’écran verrouillé.
+• Nouveau : la « Library ». Dans Réglages ▸ Library, tu vois les fichiers, photos et conversations à partir desquels je réponds, regroupés et avec une recherche. Touches-en un pour le lire.
+• Une voix naturelle, proposée une fois. La première fois que tu passes en mode vocal, je te la propose : un téléchargement, puis elle marche hors ligne.
+• Les téléchargements reprennent là où ils s’étaient arrêtés. Si l’un d’eux ne peut pas finir, tu as un bouton Réessayer.
+• Corrigé : changer vite de cerveau ne me fait plus planter.
 
-AU CAS OÙ TU L’AURAIS RATÉ (1.4 ET 1.5)
+AU CAS OÙ TU L’AURAIS RATÉ
 
-• Montre-moi. Touche l’œil en haut d’une conversation, pointe ta caméra et pose ta question. Je réponds sur ce que je vois, sur ton appareil. En mode vocal, demande simplement en anglais « what am I looking at? ».
-• Je parle ta langue : l’appli est en allemand, en français, en espagnol et en portugais du Brésil, en plus de l’anglais, et je réponds dans la langue dans laquelle tu écris.
-• Lire un texte. Joins un fichier .txt, .md, .csv ou .log depuis Fichiers et pose ta question.
-• Pars pendant que je réponds. Une Activité en direct sur l’écran verrouillé et dans la Dynamic Island indique quand la réponse est prête.
-• Lil résout un problème à plusieurs étapes en petites étapes, et quand une question demande une vraie réflexion, je le dis en une ligne simple.
-• En mode vocal, la page web que je cite s’affiche avec la citation en surbrillance.
-• Je dis les dates, l’argent et les nombres comme les gens. Demande-moi de parler plus simplement et je le ferai.
+• Habillé pour la saison : rouge bonbon et or pour Noël et le Nouvel An, et des looks pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz.
+• Du code à côté de la conversation. Demande-moi une petite page web et elle s’ouvre, scellée : aucun script, rien depuis internet.
+• Partage vers M1K3 depuis n’importe quelle app, ou envoie-moi par AirDrop un fichier texte, de code ou JSON.
+• Montre-moi. Touche l’œil, pointe ta caméra et pose ta question.
+• Je parle allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
 • Chaque commande a un nom pour VoiceOver et Contrôle vocal.
 
 NOUVEAU SUR M1K3 ? VOICI CE QUE JE FAIS

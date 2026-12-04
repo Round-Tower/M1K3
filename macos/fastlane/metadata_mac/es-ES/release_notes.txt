@@ -1,19 +1,16 @@
-NOVEDADES DE LA 1.6
+NOVEDADES DE LA 1.6.1
 
-• Vestido para la ocasión. Desde el 2 de diciembre brillo en rojo caramelo y dorado por Navidad y Año Nuevo, y a lo largo del año me visto para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz. Un interruptor en Settings apaga los aspectos.
-• Código junto al chat. Pídeme una página web pequeña y se abre junto al chat, lista para verla, no solo para leerla. Haz clic en Abrir en cualquier bloque de código para ver ese. Las páginas están selladas: no se ejecuta ningún script y no se carga nada de internet. Comparte o guarda una página como archivo .html.
-• Abrir con M1K3. Haz clic derecho en un archivo de texto, de código o JSON en el Finder y elige Abrir con ▸ M1K3, o suéltalo sobre mí en el Dock. Llega al campo de mensaje, listo para preguntar, y nunca se envía solo.
-• Si llega un archivo mientras respondo, te aviso de que está esperando y lo pongo en el campo de mensaje cuando termine.
+• Un Mini más listo donde no hay Apple Intelligence. Mini ahora funciona con un cerebro más nuevo. Respondió bien 381 de nuestras 450 preguntas de prueba, frente a 312 antes. Una sola descarga de 1 GB aproximadamente.
+• Las descargas siguen donde se quedaron. Si la red se cae a mitad de la descarga de un cerebro, sigo desde ahí, no desde el principio.
 
-POR SI TE LO PERDISTE (1.4 Y 1.5)
+POR SI TE LO PERDISTE
 
-• Hablo tu idioma: la app está en alemán, francés, español y portugués de Brasil, además de inglés, y respondo en el idioma en que escribes.
-• Leer un texto. Suelta un archivo .txt, .md, .csv o .log en el chat y pregunta por él. El archivo no va a ningún otro sitio.
-• Lil trabaja un problema de varios pasos en pasos cortos, y cuando una pregunta necesita pensarse de verdad, lo digo en una línea sencilla.
-• En el modo de voz, la página web que cito se abre a mi lado con la cita resaltada.
-• Digo las fechas, el dinero y los números como lo hacen las personas. Pídeme que hable más claro y lo haré.
+• Vestido para la ocasión: rojo caramelo y dorado por Navidad y Año Nuevo, y aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
+• Código junto al chat. Pídeme una página web pequeña y se abre junto al chat, sellada: sin scripts, nada de internet. Guárdala como archivo .html.
+• Abrir con M1K3. Haz clic derecho en un archivo de texto, de código o JSON en el Finder, o suéltalo sobre mí en el Dock.
+• Hablo alemán, francés, español y portugués de Brasil, y respondo en el idioma en que escribes.
+• La Local API: cualquier app que hable la OpenAI API puede usar tu cerebro cargado, solo en este Mac. Desactivada por defecto.
 • Cada control tiene un nombre para VoiceOver y Control por voz.
-• La Local API: actívala en Settings > Server y cualquier app que hable la OpenAI API puede usar el cerebro que tengas cargado, solo en este Mac. Desactivada por defecto, con su propia clave.
 
 ¿NUEVO EN M1K3? ESTO ES LO QUE HAGO
 

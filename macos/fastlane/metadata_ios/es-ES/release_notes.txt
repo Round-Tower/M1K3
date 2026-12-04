@@ -1,20 +1,20 @@
-NOVEDADES DE LA 1.6
+NOVEDADES DE LA 1.6.1
 
-• Vestido para la ocasión. Desde el 2 de diciembre brillo en rojo caramelo y dorado por Navidad y Año Nuevo, y a lo largo del año me visto para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz. Un interruptor en Ajustes apaga los aspectos.
-• Código junto al chat. Pídeme una página web pequeña y se abre sola: en una hoja en el iPhone, junto al chat en el iPad. Toca Abrir en cualquier bloque de código para ver ese. Las páginas están selladas: no se ejecuta ningún script y no se carga nada de internet.
-• Compartir con M1K3 desde cualquier app. Comparte un enlace desde Safari o un texto desde Notas, y llega a mi campo de mensaje sin enviarse. Abre M1K3 para verlo.
-• Envíame un archivo. Manda por AirDrop un archivo de texto, de código o JSON a M1K3, o compártelo desde Archivos, y llega al campo de mensaje, listo para preguntar. También se abre una página web junto al chat.
-• Si llega algo mientras respondo, te aviso de que está esperando y lo pongo en el campo de mensaje cuando termine.
+• Mira cómo llega un cerebro nuevo. Se descarga justo debajo de mi cara, con una barra de progreso de píxeles y unas líneas cortas sobre lo que pasa. Puedes salir cuando quieras: la descarga sigue.
+• Un Mini más listo donde no hay Apple Intelligence. En iPhone y iPad con 6 GB de memoria o más, Mini funciona con un cerebro más nuevo. Respondió bien 381 de nuestras 450 preguntas de prueba, frente a 312 antes. Una sola descarga de 1 GB aproximadamente; mejor con wifi.
+• Sigo hablando cuando se bloquea tu móvil. Entra en el modo de voz, bloquea la pantalla y termino la respuesta en voz alta, con mi cara en la pantalla bloqueada.
+• Nuevo: "Library". En Ajustes ▸ Library ves los archivos, fotos y chats que uso para responder, agrupados y con búsqueda. Toca uno para leerlo.
+• Una voz natural, ofrecida una vez. La primera vez que entras en el modo de voz, te la ofrezco: una descarga y después funciona sin conexión.
+• Las descargas siguen donde se quedaron. Si una no puede terminar, tienes un botón Reintentar.
+• Corregido: si cambias rápido de cerebro, ya no me cierro.
 
-POR SI TE LO PERDISTE (1.4 Y 1.5)
+POR SI TE LO PERDISTE
 
-• Enséñame. Toca el ojo en la parte superior de un chat, apunta la cámara y pregunta. Te respondo sobre lo que veo, en tu dispositivo. En el modo de voz, pregunta en inglés "what am I looking at?".
-• Hablo tu idioma: la app está en alemán, francés, español y portugués de Brasil, además de inglés, y respondo en el idioma en que escribes.
-• Leer un texto. Adjunta un archivo .txt, .md, .csv o .log desde Archivos y pregunta por él.
-• Vete mientras respondo. Una Actividad en vivo en la pantalla de bloqueo y en la Dynamic Island muestra cuándo está lista la respuesta.
-• Lil trabaja un problema de varios pasos en pasos cortos, y cuando una pregunta necesita pensarse de verdad, lo digo en una línea sencilla.
-• En el modo de voz, la página web que cito aparece con la cita resaltada.
-• Digo las fechas, el dinero y los números como lo hacen las personas. Pídeme que hable más claro y lo haré.
+• Vestido para la ocasión: rojo caramelo y dorado por Navidad y Año Nuevo, y aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
+• Código junto al chat. Pídeme una página web pequeña y se abre sellada: sin scripts, nada de internet.
+• Comparte con M1K3 desde cualquier app, o mándame por AirDrop un archivo de texto, de código o JSON.
+• Enséñame. Toca el ojo, apunta la cámara y pregunta.
+• Hablo alemán, francés, español y portugués de Brasil, y respondo en el idioma en que escribes.
 • Cada control tiene un nombre para VoiceOver y Control por voz.
 
 ¿NUEVO EN M1K3? ESTO ES LO QUE HAGO
