@@ -462,6 +462,46 @@ abstract class Verify16KbAlignmentTask : DefaultTask() {
     }
 }
 
+// ============================================================================
+// No telemetry components in the merged manifest (ADR-0006)
+// ============================================================================
+// A library can register a provider, service or receiver of its own through
+// manifest merging, and a provider runs at app start before any of our code.
+// ONNX Runtime's Android package does exactly that with a telemetry initialiser
+// (removed in AndroidManifest.xml). This task reads the MERGED manifest and
+// fails the build if any component whose class name says "telemetry" is in it,
+// so the next one is caught at build time. It checks names, nothing more: a
+// library that phones home under another name is not caught here.
+//
+// Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Found while
+// smoke-testing a dependency bump: "ORTTelemetry" in the launch log. Seen to
+// fail on the unpatched manifest and pass on the patched one. Prior: none.
+
+abstract class VerifyNoTelemetryComponentsTask : DefaultTask() {
+    @get:InputFile
+    abstract val mergedManifest: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val text = mergedManifest.get().asFile.readText()
+        val component = Regex("<(provider|service|receiver|activity)\\b[^>]*?android:name=\"([^\"]+)\"", RegexOption.DOT_MATCHES_ALL)
+        val found =
+            component
+                .findAll(text)
+                .map { "${it.groupValues[1]} ${it.groupValues[2]}" }
+                .filter { it.contains("telemetry", ignoreCase = true) }
+                .toList()
+        if (found.isNotEmpty()) {
+            throw GradleException(
+                "Telemetry components in the merged manifest: ${found.joinToString()}. " +
+                    "M1K3 sends no telemetry (docs/adr/0006-user-initiated-network.md). " +
+                    "Remove each with tools:node=\"remove\" in AndroidManifest.xml, or drop the dependency.",
+            )
+        }
+        logger.lifecycle("🔎 No telemetry components in the merged manifest")
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val capName = variant.name.replaceFirstChar { it.uppercase() }
@@ -469,10 +509,15 @@ androidComponents {
             tasks.register<Verify16KbAlignmentTask>("verify16KbAlignment$capName") {
                 apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
             }
+        val verifyNoTelemetry =
+            tasks.register<VerifyNoTelemetryComponentsTask>("verifyNoTelemetryComponents$capName") {
+                mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            }
         // AGP registers assemble<Variant> after onVariants fires — wire lazily.
         afterEvaluate {
             tasks.named("assemble$capName") {
                 dependsOn(verifyTask)
+                dependsOn(verifyNoTelemetry)
             }
         }
     }

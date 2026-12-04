@@ -164,6 +164,32 @@ class ManifestPrivacyTest {
         )
     }
 
+    /**
+     * AC6: No library's telemetry provider is registered. A provider runs at
+     * app start, before any of our code. ONNX Runtime's Android package ships
+     * one (`ai.onnxruntime.TelemetryInitializer`, which starts a telemetry HTTP
+     * client); the manifest removes it, and this fails if it or one like it is
+     * back on a real install. The build-time twin is `verifyNoTelemetryComponents`.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: Unknown
+     * (the rest of this file is unsigned).
+     */
+    @Test
+    fun androidManifest_registersNoTelemetryProvider() {
+        val providers =
+            packageManager
+                .getPackageInfo(packageName, PackageManager.GET_PROVIDERS)
+                .providers
+                .orEmpty()
+                .map { it.name }
+        val telemetry = providers.filter { it.contains("telemetry", ignoreCase = true) }
+        assertTrue(
+            telemetry.isEmpty(),
+            "Telemetry providers registered: ${telemetry.joinToString()}. M1K3 sends no telemetry " +
+                "(ADR-0006). Remove each with tools:node=\"remove\" in AndroidManifest.xml.",
+        )
+    }
+
     // ========== Helper ==========
 
     private fun hasPermission(permission: String): Boolean {

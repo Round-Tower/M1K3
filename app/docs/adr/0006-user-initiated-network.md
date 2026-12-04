@@ -175,3 +175,26 @@ Mac product (`macos/docs/CONTEXT_TOOLS_PLAN.md`) had already parked on a securit
 audit: ambient facts spoken in a chat risk getting distilled into permanent
 memory without the consent model that owns deliberate writes. Only the user-name
 feature survives (`UserNameProvider`, no network, no ambient permission).
+
+## Addendum (2026-12-04)
+
+ONNX Runtime's Android package registers a content provider,
+`ai.onnxruntime.TelemetryInitializer`, through manifest merging. A provider runs
+at app start, and this one loads the native library and builds a telemetry HTTP
+client. It was in the app at 1.29.0 and is still in 1.32.0. On a debug launch of
+1.32.0 it logged "Unable to initialize telemetry" (the native half is not in the
+published library) and sent nothing, but what it does on another version is not
+ours to control, so it is removed from the merged manifest.
+
+Enforcement gained two checks:
+
+- `verifyNoTelemetryComponents<Variant>` (in `composeApp/build.gradle.kts`, run
+  by every assemble) fails the build if the merged manifest holds a provider,
+  service, receiver or activity whose class name contains "telemetry". Seen to
+  fail without the manifest removal and pass with it.
+- `ManifestPrivacyTest.androidManifest_registersNoTelemetryProvider` asserts
+  the same of a real install.
+
+Both check names only. Not covered: a library that reports under another name.
+ML Kit's own counters, which ride Google Play Services (see the manifest
+comment), are unchanged and still outside this ADR's control.

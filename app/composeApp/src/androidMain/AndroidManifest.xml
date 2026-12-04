@@ -91,6 +91,18 @@
             </intent-filter>
         </activity>
 
+        <!--
+          ONNX Runtime's Android package registers a provider that starts a
+          telemetry HTTP client when the app launches (present in 1.29.0 and
+          1.32.0). M1K3 sends no telemetry (ADR-0006), so the provider is taken
+          out of the merged manifest. `verifyNoTelemetryComponents` fails the
+          build if it, or anything named like it, comes back.
+        -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
         <!-- WorkManager foreground service for model downloads -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
