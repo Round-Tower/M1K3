@@ -367,7 +367,16 @@ fun ChatScreen(
     // The face is the backdrop for the whole chat (the iPhone app's layout):
     // it sits under a see-through top bar and the transcript scrolls over it.
     Box(modifier = Modifier.fillMaxSize().background(MaColors.bgPrimary())) {
+    // Read when the chat comes on screen: Settings is another destination, so a
+    // new pick is seen on the way back.
+    val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+    val face =
+        remember {
+            app.m1k3.ai.domain.avatar.FaceChoice
+                .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
+        }
     app.m1k3.ai.assistant.avatar.ChatBackdrop(
+        face = face,
         state = avatarState,
         // "Resident", not "free to type": the input locks during every answer, and a
         // flag that flips per turn would tear the 3D view down and build it again.

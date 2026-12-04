@@ -1,5 +1,11 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.avatar.FaceChoice
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -101,6 +107,7 @@ fun SettingsScreen(
                     modelDownloadManager = modelDownloadManager,
                 )
             }
+            item { FaceSection(prefs = prefs) }
             item { GroundingSection(prefs = prefs) }
             item { VoiceSection(prefs = prefs) }
             item { YouSection(prefs = prefs) }
@@ -258,6 +265,67 @@ private fun BrainCard(
                 )
             }
         }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Face
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * The face behind the chat: the iPhone app's picker (a row of text cards and one
+ * line saying what the pick is). No live preview on a card: a phone runs one 3D
+ * view at a time, and the chat behind Settings already has it.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Kev asked for "an
+ * avatar selector". The list is [FaceChoice] (unit-tested); the cards were seen
+ * on an emulator. Prior: Unknown (the rest of this file is unsigned).
+ */
+@Composable
+private fun FaceSection(prefs: PreferencesStoreInterface) {
+    var selected by remember {
+        mutableStateOf(FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)))
+    }
+
+    Column {
+        SectionHeader("Face")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FaceChoice.picker().forEach { choice ->
+                val isSelected = choice == selected
+                val colors = androidx.compose.material3.MaterialTheme.colorScheme
+                androidx.compose.material3.Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 64.dp)
+                            .testTag("face_${choice.key}")
+                            .selectable(
+                                selected = isSelected,
+                                role = androidx.compose.ui.semantics.Role.RadioButton,
+                                onClick = {
+                                    selected = choice
+                                    prefs.setString(FaceChoice.PREF_KEY, choice.key)
+                                },
+                            ),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                    border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text(
+                            text = choice.displayName,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+        SectionFooter(selected.footer)
     }
 }
 

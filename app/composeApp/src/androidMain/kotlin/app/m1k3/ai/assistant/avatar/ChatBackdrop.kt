@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
+import app.m1k3.ai.domain.avatar.FaceChoice
 
 /**
  * The face behind the chat: one full-screen avatar across the whole
@@ -52,6 +53,11 @@ import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
  * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — the reduce-motion and
  * battery-saver reads are shared with the voice screen, which draws the Life
  * field too. No behaviour change here. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (evening) — takes the face the
+ * user picked in Settings ([FaceChoice]): the fox as before, the pixel face
+ * (the 3D view is never built), or none (the Life field alone). Seen on an
+ * emulator for all three. Confidence 0.65.
  */
 @Composable
 fun ChatBackdrop(
@@ -60,6 +66,7 @@ fun ChatBackdrop(
     isReading: Boolean,
     isTyping: Boolean,
     modifier: Modifier = Modifier,
+    face: FaceChoice = FaceChoice.default,
 ) {
     val context = LocalContext.current
     val reduceMotion = remember(context) { animationsOff(context) }
@@ -85,9 +92,12 @@ fun ChatBackdrop(
             animate = !reduceMotion && !lowPower,
             dim = if (isReading || isTyping) LIFE_DIM_BEHIND_TEXT else 1f,
         )
-        PhosphorFoxHero(
+        // "None" is no face at all: the Life field is the whole backdrop.
+        if (face.showsFace) PhosphorFoxHero(
             state = state,
             brainReady = brainReady,
+            // The pixel face is the 3D gate's own fallback, so "not wanted" is all it takes.
+            userEnabled = face.wants3D,
             animate = treatment.animatesMotion,
             modifier =
                 Modifier
