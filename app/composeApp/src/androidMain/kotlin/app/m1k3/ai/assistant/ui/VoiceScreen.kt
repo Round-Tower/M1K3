@@ -118,8 +118,25 @@ fun VoiceScreen(
         }
     }
 
+    // M1K3's short sounds for voice mode (EarconCues): a chime on the way in, a
+    // mark when the mic opens again and when the user's turn ends, one on the
+    // way out. The player holds the setting and the never-over-speech rule.
+    val earcons: app.m1k3.ai.assistant.sound.EarconPlayer = org.koin.compose.koinInject()
+    val soundTrail = remember { VoiceSoundTrail() }
+    LaunchedEffect(state) {
+        app.m1k3.ai.domain.sound.EarconCues
+            .forVoice(from = soundTrail.last, to = state, listensSoFar = soundTrail.listens)
+            ?.let(earcons::play)
+        if (state is VoiceLoopState.Listening && soundTrail.last !is VoiceLoopState.Listening) soundTrail.listens += 1
+        soundTrail.last = state
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            // Closing the screen is how voice mode ends; the loop rarely shows Ended first.
+            app.m1k3.ai.domain.sound.EarconCues
+                .forVoice(from = soundTrail.last, to = VoiceLoopState.Ended, listensSoFar = soundTrail.listens)
+                ?.let(earcons::play)
             controller.exit()
             // Leaving mid-turn (e.g. tapping X while still Listening/Speaking) would
             // otherwise strand the SHARED avatar state at that activity forever — the
@@ -256,4 +273,10 @@ fun VoiceScreen(
             )
         }
     }
+}
+
+/** Where voice mode's sounds have got to: the last state heard, and how often the mic has opened. Plain fields: nothing redraws for it. */
+private class VoiceSoundTrail {
+    var last: VoiceLoopState? = null
+    var listens: Int = 0
 }

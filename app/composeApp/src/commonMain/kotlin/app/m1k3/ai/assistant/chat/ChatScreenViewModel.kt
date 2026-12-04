@@ -18,6 +18,8 @@ import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.sound.Earcon
+import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
@@ -107,6 +109,8 @@ class ChatScreenViewModel(
      * build, where [pickBigEngine] does nothing. See [BigEngineChoice].
      */
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
+    /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
+    private val playEarcon: ((Earcon) -> Unit)? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -612,6 +616,11 @@ class ChatScreenViewModel(
      *
      * Called after generation completes. Checks shouldAutoSpeak guard.
      */
+    /** One of M1K3's short sounds, if there is one for this moment and a player to play it. */
+    private fun cue(earcon: Earcon?) {
+        if (earcon != null) playEarcon?.invoke(earcon)
+    }
+
     private fun autoSpeakIfEnabled() {
         val state = _uiState.value
         if (!state.shouldAutoSpeak) return
@@ -1017,6 +1026,7 @@ class ChatScreenViewModel(
                     }
 
                     is ChatEvent.ToolsStarted -> {
+                        cue(Earcon.TOOL_CALL)
                         _uiState.update {
                             it.copy(toolState = it.toolState.copy(isExecuting = true, runningToolId = event.toolIds.firstOrNull()))
                         }
@@ -1032,6 +1042,7 @@ class ChatScreenViewModel(
                     }
 
                     is ChatEvent.Failed -> {
+                        cue(Earcon.ERROR)
                         val chatError = event.error
                         _uiState.update { state ->
                             val updatedMessages = state.messages.dropLast(1)
@@ -1203,6 +1214,7 @@ class ChatScreenViewModel(
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 
         // Auto voice reply: speak the response if enabled
+        cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
         autoSpeakIfEnabled()
     }
 
@@ -1270,11 +1282,13 @@ class ChatScreenViewModel(
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
 
         // Auto voice reply: speak the response if enabled
+        cue(EarconCues.answerLanded(willBeSpoken = _uiState.value.shouldAutoSpeak))
         autoSpeakIfEnabled()
     }
 
     private fun handleGenerationFailure(e: Throwable) {
         logger.e(e as? Exception ?: RuntimeException(e)) { "Generation failed" }
+        cue(Earcon.ERROR)
         val chatError = mapExceptionToError(e as? Exception ?: RuntimeException(e))
         _uiState.update { state ->
             val updatedMessages = state.messages.dropLast(1)

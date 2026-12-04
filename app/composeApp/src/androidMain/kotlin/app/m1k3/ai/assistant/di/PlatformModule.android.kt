@@ -214,9 +214,20 @@ actual val platformModule =
          * "/encoder/bert/Expand invalid shape" failure mode — this is the
          * floor that never fails silently under it).
          */
+        /** Whether M1K3 is speaking right now, and the sounds that must never play over it. */
+        single { app.m1k3.ai.assistant.sound.SpeakingState() }
+        single {
+            val prefs = get<PreferencesStoreInterface>()
+            val speaking = get<app.m1k3.ai.assistant.sound.SpeakingState>()
+            app.m1k3.ai.assistant.sound.EarconPlayer(
+                enabled = { prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true) },
+                isSpeaking = { speaking.isSpeaking },
+            )
+        }
+
         single<Speaker> {
             val prefs = get<PreferencesStoreInterface>()
-            KokoroOrPlatformSpeaker(
+            get<app.m1k3.ai.assistant.sound.SpeakingState>().tracking(KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
                 platform = TextToSpeechSpeaker(get<Context>()),
                 playAudio = { audio ->
@@ -234,7 +245,7 @@ actual val platformModule =
                         ) ?: Voice.default.id
                     Voice.findById(voiceId) ?: Voice.default
                 },
-            )
+            ))
         }
 
         // ===== AI Engine Layer =====
@@ -527,6 +538,7 @@ actual val platformModule =
                         .DownloadHandle { job.cancel() }
                 },
                 onSpeakText = { text -> get<Speaker>().speak(text) },
+                playEarcon = { earcon -> get<app.m1k3.ai.assistant.sound.EarconPlayer>().play(earcon) },
                 userNameProvider = {
                     app.m1k3.ai.assistant.context
                         .UserNameProvider(context)

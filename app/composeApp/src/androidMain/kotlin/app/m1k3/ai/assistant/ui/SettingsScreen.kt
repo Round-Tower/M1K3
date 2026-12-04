@@ -391,6 +391,9 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
     var speakRepliesAloud by remember {
         mutableStateOf(prefs.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false))
     }
+    var soundEffects by remember {
+        mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true))
+    }
 
     Column {
         SectionHeader("Voice")
@@ -427,6 +430,19 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
                 )
             },
         )
+        ListItem(
+            headlineContent = { Text("Sound effects") },
+            trailingContent = {
+                Switch(
+                    checked = soundEffects,
+                    onCheckedChange = {
+                        soundEffects = it
+                        prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
+                    },
+                )
+            },
+        )
+        SectionFooter("Short sounds when an answer lands, something fails, or the mic opens in voice mode. Never while M1K3 is speaking.")
     }
 }
 
