@@ -499,6 +499,147 @@ struct LocalMCPHTTPServerTests {
         #expect(ContinuousClock.now - started < .seconds(30), "closed by the watchdog, not the server")
     }
 
+    @Test("stop() closes a connection still waiting on its request, with nothing more sent", .timeLimit(.minutes(2)))
+    func stopClosesASilentConnection() async throws {
+        // A read deadline far past the test, and the client sends nothing after the stop: only stop()'s own
+        // cancel can be what closes this socket.
+        let (server, port) = try await startOnFreePort { port in
+            LocalMCPHTTPServer(port: port, access: .open, readDeadline: 600) {
+                let transport = StatelessHTTPServerTransport()
+                let mcp = await makeM1K3Server(registry: MCPToolRegistry([]))
+                try await mcp.start(transport: transport)
+                return (mcp, transport)
+            }
+        }
+        let connection = try NWConnection(host: "127.0.0.1", port: #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        connection.start(queue: .global(qos: .userInitiated))
+        defer { connection.cancel() }
+        let head = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Length: 400\r\n\r\n"
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: Data(head.utf8), completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+        while await server.waitingConnectionCount == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        await server.stop()
+        #expect(await server.waitingConnectionCount == 0)
+
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(60))
+            connection.cancel()
+        }
+        let started = ContinuousClock.now
+        let reply: Data? = await withCheckedContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                continuation.resume(returning: data)
+            }
+        }
+        watchdog.cancel()
+        #expect(reply?.isEmpty ?? true)
+        #expect(ContinuousClock.now - started < .seconds(30), "closed by the watchdog, not by stop()")
+    }
+
+    @Test("a tool call already running when the server stops still gets an HTTP reply", .timeLimit(.minutes(2)))
+    func stopLetsAnInFlightRequestAnswer() async throws {
+        let (entered, enteredSignal) = AsyncStream.makeStream(of: Void.self)
+        let (release, releaseSignal) = AsyncStream.makeStream(of: Void.self)
+        let (server, port) = try await startOnFreePort { port in
+            LocalMCPHTTPServer(port: port, access: .open) {
+                let registry = MCPToolRegistry([
+                    MCPToolDefinition(
+                        tool: Tool(name: "held", description: "waits to be released", inputSchema: ["type": "object"]),
+                        handler: { _ in
+                            enteredSignal.yield()
+                            for await _ in release {
+                                break
+                            }
+                            return "released"
+                        }
+                    ),
+                ])
+                let transport = StatelessHTTPServerTransport()
+                let mcp = await makeM1K3Server(registry: registry)
+                try await mcp.start(transport: transport)
+                return (mcp, transport)
+            }
+        }
+        defer { releaseSignal.finish() }
+        _ = try await post(initializeBody, port: port)
+        async let reply = rawPost(
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"held"}}"#, port: port, host: "127.0.0.1:\(port)"
+        )
+        // The handler is running, so the request has parsed and left the waiting set.
+        for await _ in entered {
+            break
+        }
+        await server.stop()
+        // Whatever the answer says (the session under it is gone), the client gets a whole HTTP response:
+        // stop() closes sockets still WAITING for a request, never one whose answer is on its way.
+        let answered = try await reply
+        #expect(answered.status > 0, "the connection was cut with no response")
+        releaseSignal.yield()
+    }
+
+    @Test(
+        "an initialize finished after stop() is not served and builds no session",
+        .timeLimit(.minutes(2))
+    )
+    func stopClosesWaitingConnections() async throws {
+        let sessionsBuilt = Counter()
+        // A read deadline far past the test: only stop() can be what closes the socket.
+        let (server, port) = try await startOnFreePort { port in
+            LocalMCPHTTPServer(port: port, access: .open, readDeadline: 600) {
+                sessionsBuilt.increment()
+                let transport = StatelessHTTPServerTransport()
+                let mcp = await makeM1K3Server(registry: MCPToolRegistry([]))
+                try await mcp.start(transport: transport)
+                return (mcp, transport)
+            }
+        }
+        let connection = try NWConnection(host: "127.0.0.1", port: #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        connection.start(queue: .global(qos: .userInitiated))
+        defer { connection.cancel() }
+        // Half an initialize, then silence: the server holds the connection, waiting for the rest.
+        let head = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Type: application/json\r\n"
+            + "Accept: application/json\r\nContent-Length: \(initializeBody.utf8.count)\r\nConnection: close\r\n\r\n"
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: Data(head.utf8), completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+        // No clock bet: wait for the server to say it holds the connection (the time limit is the watchdog).
+        while await server.waitingConnectionCount == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        await server.stop()
+
+        // The rest of the request, after stop. Before the fix the held connection survived stop() and
+        // this initialize rebuilt a session on a server whose toggle read OFF.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            connection.send(content: Data(initializeBody.utf8), completion: .contentProcessed { _ in continuation.resume() })
+        }
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(60))
+            connection.cancel()
+        }
+        let started = ContinuousClock.now
+        let reply: Data? = await withCheckedContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                continuation.resume(returning: data)
+            }
+        }
+        watchdog.cancel()
+        #expect(reply?.isEmpty ?? true, "a stopped server answered a request")
+        #expect(ContinuousClock.now - started < .seconds(30), "closed by the watchdog, not by stop()")
+        #expect(sessionsBuilt.value == 1, "stop() left a connection that rebuilt the session")
+        #expect(await server.isRunning == false)
+        #expect(await server.waitingConnectionCount == 0)
+    }
+
     @Test("a browser page from a foreign origin is refused even with a correct Host")
     func forgedOriginRefused() async throws {
         let (server, port) = try await startOnFreePort { makeServer(port: $0) }
