@@ -22,20 +22,20 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val Phosphor = Color(0xFFFFB347) // hot amber — the tube colour
-private val PhosphorDeep = Color(0xFFD97706) // M1K3 orange, the glow floor
+private val Phosphor = Color(0xFFE8E8E8) // white phosphor: the site's ink, as on the iPhone app
+private val PhosphorDeep = Color(0xFF8A8A8A) // the glow's floor, the site's dim ink
 
 /**
- * The amber-monochrome CRT skin, drawn *over* the [Companion3DView]
+ * The white-phosphor CRT skin, drawn *over* the [Companion3DView]
  * TextureView: repeating scanlines (semi-transparent black darkens the fox
- * beneath), an edge vignette, an additive amber phosphor bloom at centre, a
+ * beneath), an edge vignette, a faint additive phosphor bloom at centre, a
  * slow drifting hum-bar, and a mains flicker — all breathing with the
  * [CrtTreatment] the avatar's activity dials.
  *
  * On first mount it plays a CRT **power-on**: a fade-up from black plus a
  * bright band that sweeps down the tube. Pure texture — it never samples the
  * fox (a separate render surface), so there is no chromatic-aberration pass;
- * the aberration lives in the additive amber offset instead.
+ * the aberration lives in the additive glow instead.
  *
  * The 60 fps clock is read inside the [Canvas] draw lambda, so it forces a
  * redraw but never a recomposition.
@@ -44,19 +44,29 @@ private val PhosphorDeep = Color(0xFFD97706) // M1K3 orange, the glow floor
  * Rationale: overlay texture is the only CRT pass a separate SurfaceView/
  * TextureView permits without rendering the fox to an offscreen target;
  * bloom for the tube glow lives in Filament, the tube *feel* lives here.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 — amber became white phosphor to
+ * match the iPhone app (scanlines, vignette 0.38, a 5% white band), and the
+ * centre glow dropped from 22% to 8% because white adds up faster than amber.
+ * Confidence 0.6: the fox has not been seen on a phone with these values.
  */
 @Composable
 fun CrtOverlay(
     treatment: CrtTreatment,
     modifier: Modifier = Modifier,
+    animate: Boolean = true,
 ) {
     var elapsed by remember { mutableStateOf(0.0) }
-    LaunchedEffect(Unit) {
+    // The tube's clock stops while [animate] is off and picks up where it left
+    // off: a frozen face behind text being read, not a restart each time.
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
+        val resumeFrom = elapsed
         var start = -1L
         while (true) {
             withFrameNanos { now ->
                 if (start < 0) start = now
-                elapsed = (now - start) / 1_000_000_000.0
+                elapsed = resumeFrom + (now - start) / 1_000_000_000.0
             }
         }
     }
@@ -77,15 +87,15 @@ fun CrtOverlay(
         val flickerPhase = sin(2.0 * PI * treatment.flickerHz * t).toFloat()
         val flickerDip = 0.04f * (0.5f + 0.5f * flickerPhase)
 
-        // --- additive amber phosphor bloom (centre), lifted by activity ---
+        // --- additive phosphor bloom (centre), lifted by activity ---
         val glow = treatment.phosphorGlow * on
         drawRect(
             brush =
                 Brush.radialGradient(
                     colors =
                         listOf(
-                            Phosphor.copy(alpha = 0.22f * glow),
-                            PhosphorDeep.copy(alpha = 0.10f * glow),
+                            Phosphor.copy(alpha = 0.08f * glow),
+                            PhosphorDeep.copy(alpha = 0.04f * glow),
                             Color.Transparent,
                         ),
                     center = Offset(w / 2f, h * 0.46f),
@@ -133,7 +143,7 @@ fun CrtOverlay(
             brush =
                 Brush.radialGradient(
                     0.55f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.55f),
+                    1.0f to Color.Black.copy(alpha = 0.38f),
                     center = Offset(w / 2f, h / 2f),
                     radius = maxOf(w, h) * 0.72f,
                 ),
@@ -152,7 +162,7 @@ fun CrtOverlay(
             drawRect(
                 brush =
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Phosphor.copy(alpha = 0.6f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Phosphor.copy(alpha = 0.22f), Color.Transparent),
                         startY = sweepY - sweepH,
                         endY = sweepY + sweepH,
                     ),

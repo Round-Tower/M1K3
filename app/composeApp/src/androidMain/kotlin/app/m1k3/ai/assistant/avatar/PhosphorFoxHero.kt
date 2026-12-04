@@ -27,6 +27,10 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  *
  * MurphySig: kev+claude-opus-4-8 / confidence 0.75 / 2026-08-23
  * Prior: ChatHeroSplash (pixel-face hero); companion-fox-3d-plan.md.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 — gains [animate], so the chat's
+ * backdrop can hold the face still while there is text to read (the iPhone
+ * app's receded treatment). The gate is unchanged. Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -34,6 +38,7 @@ fun PhosphorFoxHero(
     brainReady: Boolean,
     modifier: Modifier = Modifier,
     userEnabled: Boolean = true,
+    animate: Boolean = true,
 ) {
     val context = LocalContext.current
     val decision =
@@ -53,11 +58,13 @@ fun PhosphorFoxHero(
                 Box(modifier) {
                     Companion3DView(
                         modifier = Modifier.matchParentSize(),
+                        animate = animate,
                         onFailure = { foxFailed = true },
                     )
                     CrtOverlay(
                         treatment = treatment,
                         modifier = Modifier.matchParentSize(),
+                        animate = animate,
                     )
                 }
             }
