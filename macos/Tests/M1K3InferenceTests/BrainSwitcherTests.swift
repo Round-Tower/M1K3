@@ -226,10 +226,13 @@ struct BrainSwitcherTests {
     /// ready and rebuilt its persona prefix.
     @Test("a preload that finishes after the selection left MLX writes nothing, though its provider still matches")
     func preloadFinishingUnderMiniWritesNothing() {
-        let underMini = BrainSwitcher.preloadCompletion(cancelled: false, providerIsCurrent: true, selectionIsMLX: false)
-        #expect(underMini == .superseded)
-        #expect(underMini.mayWriteLoadState == false)
-        #expect(BrainSwitcher.preloadCompletion(cancelled: false, providerIsCurrent: false, selectionIsMLX: false) == .superseded)
+        for providerIsCurrent in [true, false] {
+            let underMini = BrainSwitcher.preloadCompletion(
+                cancelled: false, providerIsCurrent: providerIsCurrent, selectionIsMLX: false
+            )
+            #expect(underMini == .superseded)
+            #expect(underMini.mayWriteLoadState == false)
+        }
     }
 
     @Test("a cancelled preload is abandoned whichever provider is current; the current, uncancelled one is ready")

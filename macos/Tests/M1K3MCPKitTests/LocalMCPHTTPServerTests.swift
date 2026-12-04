@@ -470,7 +470,8 @@ struct LocalMCPHTTPServerTests {
             }
         }
         defer { Task { await server.stop() } }
-        let connection = try NWConnection(host: "127.0.0.1", port: #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        let endpoint = try #require(NWEndpoint.Port(rawValue: port))
+        let connection = NWConnection(host: "127.0.0.1", port: endpoint, using: .tcp)
         connection.start(queue: .global(qos: .userInitiated))
         defer { connection.cancel() }
         // Half a request, then silence.
@@ -511,7 +512,8 @@ struct LocalMCPHTTPServerTests {
                 return (mcp, transport)
             }
         }
-        let connection = try NWConnection(host: "127.0.0.1", port: #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        let endpoint = try #require(NWEndpoint.Port(rawValue: port))
+        let connection = NWConnection(host: "127.0.0.1", port: endpoint, using: .tcp)
         connection.start(queue: .global(qos: .userInitiated))
         defer { connection.cancel() }
         let head = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Length: 400\r\n\r\n"
@@ -568,9 +570,8 @@ struct LocalMCPHTTPServerTests {
         }
         defer { releaseSignal.finish() }
         _ = try await post(initializeBody, port: port)
-        async let reply = rawPost(
-            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"held"}}"#, port: port, host: "127.0.0.1:\(port)"
-        )
+        let call = #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"held"}}"#
+        async let reply = rawPost(call, port: port, host: "127.0.0.1:\(port)")
         // The handler is running, so the request has parsed and left the waiting set.
         for await _ in entered {
             break
@@ -599,7 +600,8 @@ struct LocalMCPHTTPServerTests {
                 return (mcp, transport)
             }
         }
-        let connection = try NWConnection(host: "127.0.0.1", port: #require(NWEndpoint.Port(rawValue: port)), using: .tcp)
+        let endpoint = try #require(NWEndpoint.Port(rawValue: port))
+        let connection = NWConnection(host: "127.0.0.1", port: endpoint, using: .tcp)
         connection.start(queue: .global(qos: .userInitiated))
         defer { connection.cancel() }
         // Half an initialize, then silence: the server holds the connection, waiting for the rest.

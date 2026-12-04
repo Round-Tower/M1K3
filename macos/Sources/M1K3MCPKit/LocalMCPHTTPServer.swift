@@ -275,7 +275,9 @@ public actor LocalMCPHTTPServer {
             // No longer waiting: a stop() from here on (respond's own rebuild failure included) leaves
             // this connection to deliver its answer, as before.
             waitingConnections[key] = nil
-            let response = await respond(to: parsed.request, duplicateHeaders: parsed.duplicateHeaders, accepted: accepted)
+            let response = await respond(
+                to: parsed.request, duplicateHeaders: parsed.duplicateHeaders, accepted: accepted
+            )
             await send(HTTPWireCodec.encode(response), over: connection)
             break // Connection: close — one request per connection
         }
@@ -302,33 +304,7 @@ public actor LocalMCPHTTPServer {
         // A new client's initialize must land on a FRESH SDK server.
         if let body = request.body, HTTPWireCodec.isInitializeRequest(body: body) {
             onClientInitialize?(HTTPWireCodec.clientName(fromInitializeBody: body))
-            if let session {
-                await session.server.stop()
-                await session.transport.disconnect()
-            }
-            // Each await above and below frees the actor, so stop() (and a start() after it) can run in
-            // between. A rebuild that carried on would put a live session on a server that reads OFF, or
-            // clear the NEXT run's session. Check before every write.
-            guard serving(accepted) else { return Self.stoppedMidRequest }
-            session = nil
-            do {
-                let fresh = try await makeSession()
-                guard serving(accepted) else {
-                    await fresh.0.stop()
-                    await fresh.1.disconnect()
-                    return Self.stoppedMidRequest
-                }
-                session = fresh
-            } catch {
-                // The server was switched off while the factory ran: nothing to stop, nothing abnormal.
-                guard serving(accepted) else { return Self.stoppedMidRequest }
-                // A factory throw must not leave a zombie listener returning
-                // 500s while claiming to run — stop honestly and tell the host.
-                Self.log.error("MCP session rebuild failed: \(error.localizedDescription, privacy: .public)")
-                await stop()
-                onAbnormalStop?("MCP session rebuild failed: \(error)")
-                return .error(statusCode: 500, MCPError.internalError("MCP session rebuild failed"))
-            }
+            if let failure = await rebuildSession(accepted: accepted) { return failure }
         }
         guard let transport = session?.transport else {
             return .error(statusCode: 500, MCPError.internalError("MCP session unavailable"))
@@ -346,6 +322,39 @@ public actor LocalMCPHTTPServer {
         }
         let response = await transport.handleRequest(isolated.request)
         return MCPRequestIDRemap.restore(response, to: isolated.clientID)
+    }
+
+    /// Replace the session for a new client's initialize.
+    /// - Returns: the response to send instead when the rebuild did not happen, or `nil` when the new session is in.
+    private func rebuildSession(accepted: UInt64) async -> HTTPResponse? {
+        if let session {
+            await session.server.stop()
+            await session.transport.disconnect()
+        }
+        // Each await above and below frees the actor, so stop() (and a start() after it) can run in
+        // between. A rebuild that carried on would put a live session on a server that reads OFF, or
+        // clear the NEXT run's session. Check before every write.
+        guard serving(accepted) else { return Self.stoppedMidRequest }
+        session = nil
+        do {
+            let fresh = try await makeSession()
+            guard serving(accepted) else {
+                await fresh.0.stop()
+                await fresh.1.disconnect()
+                return Self.stoppedMidRequest
+            }
+            session = fresh
+            return nil
+        } catch {
+            // The server was switched off while the factory ran: nothing to stop, nothing abnormal.
+            guard serving(accepted) else { return Self.stoppedMidRequest }
+            // A factory throw must not leave a zombie listener returning
+            // 500s while claiming to run — stop honestly and tell the host.
+            Self.log.error("MCP session rebuild failed: \(error.localizedDescription, privacy: .public)")
+            await stop()
+            onAbnormalStop?("MCP session rebuild failed: \(error)")
+            return .error(statusCode: 500, MCPError.internalError("MCP session rebuild failed"))
+        }
     }
 
     /// The answer to a request whose server was switched off while it was being handled.
