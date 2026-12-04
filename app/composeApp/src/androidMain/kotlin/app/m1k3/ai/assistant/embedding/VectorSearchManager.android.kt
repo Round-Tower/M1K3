@@ -6,7 +6,7 @@ import io.github.jbellis.jvector.graph.GraphIndexBuilder
 import io.github.jbellis.jvector.graph.GraphSearcher
 import io.github.jbellis.jvector.vector.VectorSimilarityFunction
 import io.github.jbellis.jvector.vector.types.VectorFloat
-import io.github.jbellis.jvector.graph.OnHeapGraphIndex
+import io.github.jbellis.jvector.graph.ImmutableGraphIndex
 import io.github.jbellis.jvector.graph.RandomAccessVectorValues
 import io.github.jbellis.jvector.vector.VectorizationProvider
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +35,7 @@ class VectorSearchManager(
     private val mutex = Mutex()
 
     // JVector HNSW graph integration
-    private var jVectorIndex: OnHeapGraphIndex? = null
+    private var jVectorIndex: ImmutableGraphIndex? = null
     private var isIndexStale = false
     private var idToOrdinal = mutableMapOf<String, Int>()
     private var ordinalToId = mutableMapOf<Int, String>()
@@ -112,7 +112,12 @@ class VectorSearchManager(
             16,
             100,
             1.2f,
-            1.2f
+            1.2f,
+            // jvector 4 asks whether to add HNSW-style upper layers. No: one flat
+            // layer, which is what jvector 3 built here. (Signed: Kev +
+            // claude-fable-5.2, 2026-12-04, Confidence 0.6: compiles against 4.0.2,
+            // the search itself is a device check. Prior: Unknown.)
+            false
         )
 
         jVectorIndex = builder.build(vectorValues)
@@ -229,7 +234,7 @@ class VectorSearchManager(
             vectorValues,
             VectorSimilarityFunction.COSINE,
             currentIndex,
-            null
+            io.github.jbellis.jvector.util.Bits.ALL
         )
 
         val hits = result.nodes.mapNotNull { node ->

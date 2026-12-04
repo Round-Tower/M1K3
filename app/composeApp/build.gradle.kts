@@ -163,10 +163,23 @@ kotlin {
 
 android {
     namespace = "app.m1k3.ai.assistant"
-    compileSdk =
-        libs.versions.android.compileSdk
-            .get()
-            .toInt()
+    // compileSdk carries a minor level since Compose Multiplatform 1.13, which
+    // needs 37.1 or later (the build fails at checkDebugAarMetadata on plain 37).
+    // Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8: builds and
+    // passes the unit gate on AGP 9.5.3; targetSdk is still 36. Prior: Unknown.
+    compileSdk {
+        version =
+            release(
+                libs.versions.android.compileSdk
+                    .get()
+                    .toInt(),
+            ) {
+                minorApiLevel =
+                    libs.versions.android.compileSdkMinor
+                        .get()
+                        .toInt()
+            }
+    }
 
     // Pin NDK to keep llama.cpp submodule build reproducible across machines.
     ndkVersion = libs.versions.ndk.get()
@@ -215,7 +228,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/androidMain/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = "4.1.2"
         }
     }
 
