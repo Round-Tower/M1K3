@@ -30,6 +30,10 @@ import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
  * (dimmer, softer, still) while M1K3 is working ([isReading]) or the user is
  * writing ([isTyping]); the rule is [ChatBackdropTreatment], shared with the tests.
  *
+ * Behind the face is [LifeBackdrop], Conway's Game of Life in dim pixels
+ * (Kev's idea, 2026-12-04), which is also what a phone sees when the 3D
+ * face has to fall back.
+ *
  * It stays mounted for the life of the chat screen, which also means the 3D
  * view is created once and torn down once. Decorative: screen readers skip it.
  *
@@ -39,6 +43,11 @@ import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.65. Seen on the
  * emulator only, where the GPU is software. Prior: none (new file); the face
  * itself is [PhosphorFoxHero].
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (same day) — the Life field
+ * ([LifeBackdrop]) goes behind the face. It follows the avatar's activity and
+ * ignores the receded freeze on purpose: thinking and speaking are when Kev
+ * asked for it to move. Seen running on the Pixel 9a. Confidence 0.6.
  */
 @Composable
 fun ChatBackdrop(
@@ -64,6 +73,14 @@ fun ChatBackdrop(
     val blur by animateFloatAsState(treatment.blur, tween(fade), label = "backdropBlur")
 
     Box(modifier = modifier.fillMaxSize().clearAndSetSemantics { }) {
+        // Behind the face: the Life field. It keeps moving while M1K3 thinks and
+        // speaks (that is when it is meant to be seen), and holds still only for
+        // reduce motion and battery saver.
+        LifeBackdrop(
+            mood = state.activity.lifeMood(),
+            animate = !reduceMotion && !lowPower,
+            dim = if (isReading || isTyping) LIFE_DIM_BEHIND_TEXT else 1f,
+        )
         PhosphorFoxHero(
             state = state,
             brainReady = brainReady,
@@ -83,6 +100,9 @@ fun ChatBackdrop(
         )
     }
 }
+
+/** The Life field's brightness behind a transcript or a draft, as a share of its own. */
+private const val LIFE_DIM_BEHIND_TEXT = 0.6f
 
 /** The face takes the top of the screen; the wordmark sits under it at [WORDMARK_HEIGHT_FRACTION]. */
 private const val FACE_HEIGHT_FRACTION = 0.52f
