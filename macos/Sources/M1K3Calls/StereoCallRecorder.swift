@@ -42,7 +42,9 @@
 //  `CallCaptureBuffer`: the taps append to it, a utility task flushes it to a per-channel spool about once a
 //  second, and stop() merges the spool a piece at a time through the same validate-and-rename gate. The buffer,
 //  spool and merge are test-pinned; this wiring is verify-by-launch and NOT yet tried on a real call.
-//  Confidence 0.6.
+//  Confidence 0.6. Pre-push review fold, same day: a stop that captured audio but could not save it reports
+//  why (`lastStopFailure`), so the shell stops blaming the microphone, and `recoverKeptRecordings()` finishes
+//  calls a failed merge or a crash left as channel files.
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
 // three SDKs): the attribute was blanket-suppressing Sendable diagnostics in the
@@ -82,11 +84,27 @@ import os
         /// This recording's audio: staged in memory for about a second, then on disk. One per recording.
         private var capture: CallCaptureBuffer?
         private var flushTask: Task<Void, Never>?
+        private var stopFailure: CallAudioWriterError?
         private var recording = false
         private var micConverter: AVAudioConverter?
 
         public var isRecording: Bool {
             lock.withLock { recording }
+        }
+
+        /// Why the last `stop()` returned no file although audio was captured (a full disk, most likely), or
+        /// `nil` when it saved a recording or captured nothing. The shell reads it to say what happened: the
+        /// mic was fine, the save was not. The audio is kept on disk for `recoverKeptRecordings()`.
+        public var lastStopFailure: CallAudioWriterError? {
+            lock.withLock { stopFailure }
+        }
+
+        /// Finish recordings an earlier stop could not save (no room to merge) and ones a crash or a
+        /// force-quit left mid-call. File work: call it off the main actor. Files a live recording is still
+        /// writing are not touched.
+        /// - Returns: the recovered recordings, in the temporary directory like a fresh one.
+        public nonisolated func recoverKeptRecordings() -> [URL] {
+            CallAudioSpool.recoverKept()
         }
 
         /// Start both captures. The mic is required; system audio is best-effort —
@@ -106,11 +124,16 @@ import os
                     guard !Task.isCancelled, capture.flush() else { return }
                 }
             }
-            lock.withLock {
-                self.capture = capture
-                flushTask = flush
-                recording = true
+            let stale = lock.withLock { () -> Task<Void, Never>? in
+                defer {
+                    self.capture = capture
+                    flushTask = flush
+                    stopFailure = nil
+                    recording = true
+                }
+                return flushTask
             }
+            stale?.cancel() // a second start() that slipped past the shell's guard must not leak a flush loop
 
             do {
                 try await startSystemAudio(into: capture)
@@ -175,6 +198,7 @@ import os
                 // Keep the specific cause (.formatUnavailable vs .writeFailed) — a disk
                 // fault must not be mis-reported to the user as a mic-permission problem.
                 Self.log.error("write failed at stop: \(error, privacy: .public)")
+                lock.withLock { stopFailure = (error as? CallAudioWriterError) ?? .writeFailed }
                 return nil
             }
         }

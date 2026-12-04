@@ -21,13 +21,16 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 11 and 26) — `merge(nearFile:farFile:)`:
 //  the same stereo file from two mono channel files, a fixed number of frames at a time, for `CallAudioSpool`.
 //  Validation and the rename are one shared gate (`surface`). `write(near:far:)` is unchanged. Confidence 0.85:
-//  sample-exact against the array writer in tests.
+//  sample-exact against the array writer in tests. Pre-push review fold, same day: files are closed before they
+//  are validated, the gate requires every written frame on disk (not just one), a spool shorter than its count
+//  is logged, and a read that returns nothing before the end throws instead of padding silence mid-channel.
 //
 
 // NOT @preconcurrency (dropped 2026-07-16, proven dead by full-SIL compile on all
 // three SDKs) — see StereoCallRecorder for the rationale.
 import AVFoundation
 import Foundation
+import os
 
 public enum CallAudioWriterError: Error, Sendable, LocalizedError {
     /// Nothing was captured (both channels empty) — no file is written.
@@ -105,7 +108,7 @@ public enum CallAudioWriter {
             throw CallAudioWriterError.writeFailed
         }
 
-        return try surface(partial, in: directory)
+        return try surface(partial, in: directory, frames: Int64(frames))
     }
 
     /// Merge two mono channel files (a `CallAudioSpool`'s) into the same validated stereo `.caf` that
@@ -120,10 +123,17 @@ public enum CallAudioWriter {
         farFile: URL?,
         sampleRate: Double,
         in directory: URL = FileManager.default.temporaryDirectory,
-        chunkFrames: AVAudioFrameCount = 65536
+        chunkFrames: AVAudioFrameCount = 65536,
+        expecting counted: (near: Int64, far: Int64)? = nil
     ) throws -> URL {
         let near = try nearFile.map(reader)
         let far = try farFile.map(reader)
+        if let counted, (near?.length ?? 0, far?.length ?? 0) != (counted.near, counted.far) {
+            // The spool counted more frames than its files hold: some never reached the disk. Say so, then
+            // merge what is there (refusing would only keep the same short files).
+            let onDisk = "near \(near?.length ?? 0)/\(counted.near), far \(far?.length ?? 0)/\(counted.far)"
+            log.error("call spool is short: \(onDisk, privacy: .public) frames")
+        }
         let frames = max(near?.length ?? 0, far?.length ?? 0)
         guard frames > 0 else { throw CallAudioWriterError.emptyCapture }
         guard chunkFrames > 0, let fileFormat = AVAudioFormat(
@@ -148,19 +158,27 @@ public enum CallAudioWriter {
                 try file.write(from: stereo)
                 written += Int64(count)
             }
+            file.close()
         } catch let error as CallAudioWriterError {
             throw error
         } catch {
             throw CallAudioWriterError.writeFailed
         }
-        return try surface(partial, in: directory)
+        return try surface(partial, in: directory, frames: frames)
     }
 
+    private static let log = Logger(subsystem: "app.m1k3", category: "calls")
+
     /// Validate a written `.partial` and rename it into place: the one gate every recording passes.
-    private static func surface(_ partial: URL, in directory: URL) throws -> URL {
+    private static func surface(_ partial: URL, in directory: URL, frames: Int64) throws -> URL {
         // Guard the silent zero-frame write (and the crash-mid-write orphan) — only a
-        // file with real frames is allowed to surface as a recording.
-        guard validFrameCount(at: partial) > 0 else { throw CallAudioWriterError.writeFailed }
+        // file with real frames is allowed to surface as a recording. And all of them: a file shorter than
+        // what was written lost audio on its way to the disk, and must not pass for the whole call.
+        let onDisk = validFrameCount(at: partial)
+        guard onDisk > 0, onDisk == frames else {
+            log.error("recording failed validation: \(onDisk, privacy: .public) of \(frames, privacy: .public) frames")
+            throw CallAudioWriterError.writeFailed
+        }
 
         let finalURL = directory.appendingPathComponent("m1k3-call-\(UUID().uuidString).caf")
         do {
@@ -180,7 +198,9 @@ public enum CallAudioWriter {
     }
 
     /// The next `frames` of one channel: read from its file while it has any, silence after.
-    private static func fill(_ out: UnsafeMutablePointer<Float>, frames: AVAudioFrameCount, from file: AVAudioFile?) throws {
+    private static func fill(
+        _ out: UnsafeMutablePointer<Float>, frames: AVAudioFrameCount, from file: AVAudioFile?
+    ) throws {
         var filled: AVAudioFrameCount = 0
         // A read may return fewer frames than asked: keep reading until this piece is full or the file ends, so
         // silence only ever goes at the tail.
@@ -190,7 +210,9 @@ public enum CallAudioWriter {
                   let source = mono.floatChannelData
             else { throw CallAudioWriterError.formatUnavailable }
             try file.read(into: mono, frameCount: want)
-            guard mono.frameLength > 0 else { break }
+            // Nothing read before the end of the file: padding here would put silence in the MIDDLE of the
+            // channel and shift everything after it against the other speaker.
+            guard mono.frameLength > 0 else { throw CallAudioWriterError.writeFailed }
             (out + Int(filled)).update(from: source[0], count: Int(mono.frameLength))
             filled += mono.frameLength
         }

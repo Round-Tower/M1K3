@@ -10,100 +10,242 @@
 //
 //  Each channel starts at frame zero and the shorter one is padded with silence at the tail: the same alignment
 //  the array writer has always had. The spool files end in `.partial`, so `ParkedRecordings` never offers one as
-//  a recording. Salvaging them after a crash is not built: they sit in the temporary directory until the system
-//  sweeps it.
+//  a recording.
+//
+//  The merge needs room for a second copy of the call. When it fails (a full disk), the two channel files are
+//  KEPT (renamed `.kept`), never deleted: they are then the only copy. `recoverKept` merges kept pairs later,
+//  and also adopts spool files nothing has written to for ten minutes, which is what a crash or a force-quit
+//  leaves. A CAF file whose writer never closed still reads to its last write (probed 2026-12-04: 40 appends,
+//  copied while open, 1,920,000 of 1,920,000 frames).
 //
 //  Not Sendable: one owner calls it from one place at a time (`CallCaptureBuffer` holds it under its file lock).
 //
-//  Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.75 (the file round trip is test-pinned; a real
-//  hour-long call is not run). Prior: none (new file).
+//  Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.75 (the file round trip, the kept files and their
+//  recovery are test-pinned; a real hour-long call, a real full disk and a real crash are not run).
+//  Prior: none (new file).
 //
 
 import AVFoundation
 import Foundation
+import os
 
-public final class CallAudioSpool {
+final class CallAudioSpool {
+    private static let log = Logger(subsystem: "app.m1k3", category: "calls")
+    /// The largest piece handed to one file write: a long tail held in memory never becomes one huge buffer.
+    private static let pieceFrames = 65536
+    static let nearSuffix = ".near.caf"
+    static let farSuffix = ".far.caf"
+    static let liveExtension = "partial"
+    static let keptExtension = "kept"
+    /// A spool file nothing has written to for this long has no recorder behind it (a live one is appended to
+    /// about once a second).
+    static let abandonedAfter: TimeInterval = 600
+
     private let sampleRate: Double
     private let directory: URL
     private let format: AVAudioFormat
-    private let nearURL: URL
-    private let farURL: URL
+    private let stem: String
     private var nearFile: AVAudioFile?
     private var farFile: AVAudioFile?
     private var finished = false
 
-    /// Frames appended so far, per channel.
-    public private(set) var nearFrames: Int64 = 0
-    public private(set) var farFrames: Int64 = 0
+    /// Frames written so far, per channel.
+    private(set) var nearFrames: Int64 = 0
+    private(set) var farFrames: Int64 = 0
+
+    private var nearURL: URL {
+        Self.url(stem, Self.nearSuffix, Self.liveExtension, in: directory)
+    }
+
+    private var farURL: URL {
+        Self.url(stem, Self.farSuffix, Self.liveExtension, in: directory)
+    }
 
     /// - Throws: `.formatUnavailable` when the OS cannot build the mono format. No file is created until the first
     ///   append, so a channel that never delivers leaves nothing behind.
-    public init(sampleRate: Double, in directory: URL = FileManager.default.temporaryDirectory) throws {
+    init(sampleRate: Double, in directory: URL = FileManager.default.temporaryDirectory) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false
         ) else { throw CallAudioWriterError.formatUnavailable }
         self.sampleRate = sampleRate
         self.directory = directory
         self.format = format
-        let id = UUID().uuidString
-        nearURL = directory.appendingPathComponent("\(ParkedRecordings.recordingPrefix)\(id).near.caf.partial")
-        farURL = directory.appendingPathComponent("\(ParkedRecordings.recordingPrefix)\(id).far.caf.partial")
+        stem = "\(ParkedRecordings.recordingPrefix)\(UUID().uuidString)"
     }
 
     deinit {
         // A spool dropped without `finish()` (a capture that failed over to memory) leaves no file behind.
-        if !finished { removeSpoolFiles() }
+        if !finished { removeLiveFiles() }
     }
 
-    /// Append the near (mic) channel's next samples. An empty array is a no-op.
-    public func append(near samples: [Float]) throws {
-        nearFrames += try append(samples, to: &nearFile, at: nearURL)
+    /// Append the near (mic) channel's next samples.
+    /// - Returns: how many of `samples` were written. Fewer than all means a write failed: the rest are still
+    ///   the caller's, and a later append may try them again.
+    func append(near samples: [Float]) -> Int {
+        let written = append(samples, to: &nearFile, at: nearURL)
+        nearFrames += Int64(written)
+        return written
     }
 
-    /// Append the far (system audio) channel's next samples. An empty array is a no-op.
-    public func append(far samples: [Float]) throws {
-        farFrames += try append(samples, to: &farFile, at: farURL)
+    /// Append the far (system audio) channel's next samples. Returns as `append(near:)` does.
+    func append(far samples: [Float]) -> Int {
+        let written = append(samples, to: &farFile, at: farURL)
+        farFrames += Int64(written)
+        return written
     }
 
-    /// Close both channels and merge them into the finished stereo recording. The spool files are removed whether
-    /// the merge succeeds or throws; a spool is finished once.
+    /// Close both channels and merge them into the finished stereo recording, in `destination` (the spool's own
+    /// directory unless a test says otherwise). A spool is finished once.
+    ///
+    /// On success the spool files are removed. On ANY failure they are kept, renamed `.kept`: by then they are
+    /// the only copy of the call, and `recoverKept` can merge them when there is room.
     /// - Throws: `.emptyCapture` when nothing was appended; `.formatUnavailable` / `.writeFailed` as the writer does.
-    public func finish() throws -> URL {
+    func finish(into destination: URL? = nil) throws -> URL {
         finished = true
-        // AVAudioFile flushes and closes when released: release both before anything reads them.
         let near = nearFile == nil ? nil : nearURL
         let far = farFile == nil ? nil : farURL
+        // Closed explicitly, so both are whole on disk before anything reads them.
+        nearFile?.close()
+        farFile?.close()
         nearFile = nil
         farFile = nil
-        defer { removeSpoolFiles() }
-        return try CallAudioWriter.merge(nearFile: near, farFile: far, sampleRate: sampleRate, in: directory)
+        guard near != nil || far != nil else { throw CallAudioWriterError.emptyCapture }
+        do {
+            try Self.requireRoom(forMerging: max(nearFrames, farFrames), in: destination ?? directory)
+            let url = try CallAudioWriter.merge(
+                nearFile: near, farFile: far, sampleRate: sampleRate, in: destination ?? directory,
+                expecting: (nearFrames, farFrames)
+            )
+            removeLiveFiles()
+            return url
+        } catch {
+            keepLiveFiles(because: error)
+            throw error
+        }
     }
 
-    private func append(_ samples: [Float], to file: inout AVAudioFile?, at url: URL) throws -> Int64 {
+    // MARK: - Kept and abandoned spools
+
+    /// Merge every kept pair in `directory` (a merge that failed earlier), and every pair of spool files a crash
+    /// left behind, into finished recordings. A pair that merges is removed; one that still cannot (no room yet)
+    /// stays for the next call. Files with a live recorder behind them are not touched.
+    /// - Returns: the recordings recovered.
+    static func recoverKept(
+        in directory: URL = FileManager.default.temporaryDirectory, now: Date = Date()
+    ) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        var recovered: [URL] = []
+        for stem in Set(names.compactMap(stem(ofSpoolFile:))).sorted() {
+            adoptIfAbandoned(stem, in: directory, now: now)
+            let near = existing(url(stem, nearSuffix, keptExtension, in: directory))
+            let far = existing(url(stem, farSuffix, keptExtension, in: directory))
+            guard near != nil || far != nil else { continue }
+            do {
+                let rate = try (near ?? far).map { try AVAudioFile(forReading: $0).processingFormat.sampleRate } ?? 0
+                let frames = try [near, far].compactMap { $0 }.map { try AVAudioFile(forReading: $0).length }.max() ?? 0
+                try requireRoom(forMerging: frames, in: directory)
+                let url = try CallAudioWriter.merge(nearFile: near, farFile: far, sampleRate: rate, in: directory)
+                [near, far].compactMap { $0 }.forEach { try? FileManager.default.removeItem(at: $0) }
+                log.notice("recovered a kept call spool → \(url.lastPathComponent, privacy: .public)")
+                recovered.append(url)
+            } catch {
+                log.error("kept call spool \(stem, privacy: .public) still cannot merge: \(error, privacy: .public)")
+            }
+        }
+        return recovered
+    }
+
+    /// The recording stem of a spool file name (live or kept), or `nil` for anything else.
+    static func stem(ofSpoolFile name: String) -> String? {
+        guard name.hasPrefix(ParkedRecordings.recordingPrefix) else { return nil }
+        for suffix in [nearSuffix, farSuffix] {
+            for ext in [liveExtension, keptExtension] where name.hasSuffix("\(suffix).\(ext)") {
+                return String(name.dropLast(suffix.count + ext.count + 1))
+            }
+        }
+        return nil
+    }
+
+    /// Live spool files nothing has written to for `abandonedAfter` become kept files. Both of a pair must be
+    /// quiet: one channel can fall silent for a long time while the other is still recording.
+    private static func adoptIfAbandoned(_ stem: String, in directory: URL, now: Date) {
+        let live = [nearSuffix, farSuffix].compactMap { existing(url(stem, $0, liveExtension, in: directory)) }
+        guard !live.isEmpty else { return }
+        let newest = live.compactMap {
+            (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date
+        }.max()
+        guard let newest, now.timeIntervalSince(newest) >= abandonedAfter else { return }
+        for url in live {
+            let kept = url.deletingPathExtension().appendingPathExtension(keptExtension)
+            try? FileManager.default.moveItem(at: url, to: kept)
+        }
+        log.notice("adopted an abandoned call spool \(stem, privacy: .public)")
+    }
+
+    // MARK: - Files
+
+    private func append(_ samples: [Float], to file: inout AVAudioFile?, at url: URL) -> Int {
         guard !samples.isEmpty else { return 0 }
+        var written = 0
         do {
             let open = try file ?? AVAudioFile(forWriting: url, settings: format.settings)
             file = open
-            guard let buffer = AVAudioPCMBuffer(
-                pcmFormat: open.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)
-            ), let channel = buffer.floatChannelData else { throw CallAudioWriterError.formatUnavailable }
-            buffer.frameLength = AVAudioFrameCount(samples.count)
-            samples.withUnsafeBufferPointer { source in
-                if let base = source.baseAddress { channel[0].update(from: base, count: samples.count) }
+            while written < samples.count {
+                let count = min(Self.pieceFrames, samples.count - written)
+                guard let buffer = AVAudioPCMBuffer(
+                    pcmFormat: open.processingFormat, frameCapacity: AVAudioFrameCount(count)
+                ), let channel = buffer.floatChannelData else { throw CallAudioWriterError.formatUnavailable }
+                buffer.frameLength = AVAudioFrameCount(count)
+                samples.withUnsafeBufferPointer { source in
+                    if let base = source.baseAddress { channel[0].update(from: base + written, count: count) }
+                }
+                try open.write(from: buffer)
+                written += count
             }
-            try open.write(from: buffer)
-            return Int64(samples.count)
-        } catch let error as CallAudioWriterError {
-            throw error
         } catch {
+            Self.log.error(
+                "call spool write failed after \(written, privacy: .public) frames: \(error, privacy: .public)"
+            )
+        }
+        return written
+    }
+
+    /// The merge writes a second copy of the call while the spool files still exist. Refuse it up front when
+    /// the volume cannot hold that: a merge that dies halfway helps nobody, and the spool files are kept.
+    private static func requireRoom(forMerging frames: Int64, in directory: URL) throws {
+        let needed = frames * 2 * Int64(MemoryLayout<Float>.size) + 64 * 1024 * 1024
+        let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let available = values?.volumeAvailableCapacityForImportantUsage else { return } // unknown: try
+        guard available >= needed else {
+            log.error(
+                "no room to merge the call: need \(needed, privacy: .public) bytes, \(available, privacy: .public) free"
+            )
             throw CallAudioWriterError.writeFailed
         }
     }
 
-    private func removeSpoolFiles() {
+    private func keepLiveFiles(because error: Error) {
+        for url in [nearURL, farURL] where FileManager.default.fileExists(atPath: url.path) {
+            let kept = url.deletingPathExtension().appendingPathExtension(Self.keptExtension)
+            try? FileManager.default.moveItem(at: url, to: kept)
+        }
+        Self.log.error(
+            "call merge failed; its audio is kept as \(stem, privacy: .public).*.kept: \(error, privacy: .public)"
+        )
+    }
+
+    private func removeLiveFiles() {
         nearFile = nil
         farFile = nil
         try? FileManager.default.removeItem(at: nearURL)
         try? FileManager.default.removeItem(at: farURL)
+    }
+
+    private static func url(_ stem: String, _ suffix: String, _ ext: String, in directory: URL) -> URL {
+        directory.appendingPathComponent("\(stem)\(suffix).\(ext)")
+    }
+
+    private static func existing(_ url: URL) -> URL? {
+        FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 }

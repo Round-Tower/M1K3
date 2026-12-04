@@ -194,6 +194,10 @@
 //  (`BrainSwitcher.preloadCompletion`); `ingest(url:)` hands the URL to the ingester, which reads off the main
 //  actor; `chunkCounts()` is one grouped query. Pinned by ShellConcurrencyWiringScanTests. Confidence 0.75: the
 //  policies are unit-tested, the wiring is scanned, none of it is tried by launch.
+//  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, findings 11 and 26) — a stop that recorded
+//  but could not save says so instead of "check Microphone access", and `recoverParkedRecordings` first merges
+//  the channel files such a stop (or a crash mid-call) left behind. Verify-by-launch, NOT yet tried.
+//  Confidence 0.6.
 
 import AppKit
 import Foundation
@@ -2397,6 +2401,13 @@ extension AppEnvironment {
         recordingStartedAt = nil
         guard let recorded else {
             lastRecordingURL = nil
+            if let failure = recorder.lastStopFailure {
+                // The mic worked; the save did not (a full disk, most likely). The audio is still on disk in
+                // two channel files and is merged the next time parked recordings are recovered.
+                Self.callLog.error("stop: recorded but not saved: \(failure, privacy: .public)")
+                lastCallStatus = "The recording couldn’t be saved — free some disk space and M1K3 will finish it."
+                return
+            }
             Self.callLog.error("stop: nothing recorded")
             lastCallStatus = "No audio was captured — check Microphone access in System Settings › Privacy & Security."
             return
@@ -3067,6 +3078,14 @@ extension AppEnvironment {
         guard !isRecoveringParked else { return 0 }
         isRecoveringParked = true
         defer { isRecoveringParked = false }
+        // First, calls whose save failed (no room to merge) or that a crash cut short: their two channel
+        // files are merged now and join the parked set. Never while recording: the merge wants the disk.
+        if !isRecording {
+            let recorder = recorder
+            for _ in await Task.detached(priority: .utility) { recorder.recoverKeptRecordings() }.value {
+                _ = relocateToRecordings(url)
+            }
+        }
         let listing = (try? FileManager.default.contentsOfDirectory(atPath: recordingsDir.path)) ?? []
         let pending = ParkedRecordings.pending(in: listing)
         guard !pending.isEmpty else { return 0 }

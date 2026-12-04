@@ -32,11 +32,14 @@ struct CallAudioSpoolTests {
     private func channels(of url: URL) throws -> (near: [Float], far: [Float]) {
         let file = try AVAudioFile(forReading: url)
         #expect(file.processingFormat.channelCount == 2)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        let buffer = try #require(
+            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
+        )
         try file.read(into: buffer)
         let data = try #require(buffer.floatChannelData)
         let count = Int(buffer.frameLength)
-        return (Array(UnsafeBufferPointer(start: data[0], count: count)), Array(UnsafeBufferPointer(start: data[1], count: count)))
+        let near = Array(UnsafeBufferPointer(start: data[0], count: count))
+        return (near, Array(UnsafeBufferPointer(start: data[1], count: count)))
     }
 
     /// A ramp that never repeats inside a test, so a dropped, doubled or reordered piece shows.
@@ -50,10 +53,10 @@ struct CallAudioSpoolTests {
     func roundTrip() throws {
         let dir = try scratch()
         let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
-        try spool.append(near: ramp(0 ..< 1000))
-        try spool.append(far: ramp(0 ..< 300, scale: -1))
-        try spool.append(near: ramp(1000 ..< 2500))
-        try spool.append(far: ramp(300 ..< 1700, scale: -1))
+        #expect(spool.append(near: ramp(0 ..< 1000)) == 1000)
+        #expect(spool.append(far: ramp(0 ..< 300, scale: -1)) == 300)
+        _ = spool.append(near: ramp(1000 ..< 2500))
+        _ = spool.append(far: ramp(300 ..< 1700, scale: -1))
         #expect(spool.nearFrames == 2500)
         #expect(spool.farFrames == 1700)
 
@@ -69,8 +72,8 @@ struct CallAudioSpoolTests {
         let far = ramp(0 ..< 7300, scale: -1)
         let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
         for start in stride(from: 0, to: 7300, by: 900) {
-            try spool.append(near: Array(near[min(start, near.count) ..< min(start + 900, near.count)]))
-            try spool.append(far: Array(far[start ..< min(start + 900, far.count)]))
+            _ = spool.append(near: Array(near[min(start, near.count) ..< min(start + 900, near.count)]))
+            _ = spool.append(far: Array(far[start ..< min(start + 900, far.count)]))
         }
         let spooled = try channels(of: spool.finish())
         let written = try channels(of: CallAudioWriter.write(near: near, far: far, sampleRate: 48000, in: dir))
@@ -82,8 +85,8 @@ struct CallAudioSpoolTests {
     func leavesOnlyTheRecording() throws {
         let dir = try scratch()
         let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
-        try spool.append(near: ramp(0 ..< 480))
-        try spool.append(far: ramp(0 ..< 480))
+        _ = spool.append(near: ramp(0 ..< 480))
+        _ = spool.append(far: ramp(0 ..< 480))
         #expect(listing(dir).count == 2)
         #expect(ParkedRecordings.pending(in: listing(dir)).isEmpty)
 
@@ -96,8 +99,8 @@ struct CallAudioSpoolTests {
     func nearOnly() throws {
         let dir = try scratch()
         let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
-        try spool.append(near: ramp(1 ..< 961))
-        try spool.append(far: [])
+        _ = spool.append(near: ramp(1 ..< 961))
+        _ = spool.append(far: [])
         #expect(listing(dir).count == 1) // no file for a channel with nothing in it
         let (near, far) = try channels(of: spool.finish())
         #expect(near == ramp(1 ..< 961))
@@ -117,10 +120,77 @@ struct CallAudioSpoolTests {
         let dir = try scratch()
         do {
             let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
-            try spool.append(near: ramp(0 ..< 480))
+            _ = spool.append(near: ramp(0 ..< 480))
             #expect(listing(dir).count == 1)
         }
         #expect(listing(dir).isEmpty)
+    }
+
+    // MARK: - Kept and abandoned spools
+
+    @Test("a merge that fails keeps the call's audio, and recovery finishes it later")
+    func failedMergeKeepsTheAudio() throws {
+        let dir = try scratch()
+        let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
+        _ = spool.append(near: ramp(0 ..< 2400))
+        _ = spool.append(far: ramp(0 ..< 1200, scale: -1))
+        // The merge has nowhere to write (a stand-in for a full disk).
+        let nowhere = dir.appendingPathComponent("not-here", isDirectory: true)
+        #expect(throws: CallAudioWriterError.self) { try spool.finish(into: nowhere) }
+
+        // Both channels are still there, renamed so nothing mistakes them for a live spool or a recording.
+        let kept = listing(dir).sorted()
+        #expect(kept.count == 2)
+        #expect(kept.allSatisfy { $0.hasSuffix(".caf.kept") })
+        #expect(ParkedRecordings.pending(in: kept).isEmpty)
+
+        let recovered = CallAudioSpool.recoverKept(in: dir)
+        #expect(recovered.count == 1)
+        let (near, far) = try channels(of: #require(recovered.first))
+        #expect(near == ramp(0 ..< 2400))
+        #expect(far == ramp(0 ..< 1200, scale: -1) + [Float](repeating: 0, count: 1200))
+        #expect(listing(dir) == recovered.map(\.lastPathComponent)) // the kept pair is gone
+        #expect(CallAudioSpool.recoverKept(in: dir).isEmpty) // and is not recovered twice
+    }
+
+    @Test("spool files a crash left behind are recovered once nothing has written to them for ten minutes")
+    func abandonedSpoolIsRecovered() throws {
+        let dir = try scratch()
+        // A recording that never stopped: the writer is still open, as it is when the app dies mid-call.
+        let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
+        _ = spool.append(near: ramp(0 ..< 4800))
+        _ = spool.append(far: ramp(0 ..< 4800, scale: -1))
+
+        // Still being written a second ago: a live recording's files are left alone.
+        #expect(CallAudioSpool.recoverKept(in: dir).isEmpty)
+        #expect(listing(dir).allSatisfy { $0.hasSuffix(".caf.partial") })
+
+        let later = Date().addingTimeInterval(CallAudioSpool.abandonedAfter + 1)
+        let recovered = CallAudioSpool.recoverKept(in: dir, now: later)
+        let (near, far) = try channels(of: #require(recovered.first))
+        #expect(near == ramp(0 ..< 4800))
+        #expect(far == ramp(0 ..< 4800, scale: -1))
+        withExtendedLifetime(spool) {}
+    }
+
+    @Test("spool files and the finished recording are all CAF, whatever their names end in")
+    func filesAreCAF() throws {
+        let dir = try scratch()
+        let spool = try CallAudioSpool(sampleRate: 48000, in: dir)
+        _ = spool.append(near: ramp(0 ..< 480))
+        let live = try #require(listing(dir).first)
+        // CAF has no 4 GB ceiling; AIFF or WAV would cut a long call short.
+        #expect(try Data(contentsOf: dir.appendingPathComponent(live)).prefix(4) == Data("caff".utf8))
+        #expect(try Data(contentsOf: spool.finish()).prefix(4) == Data("caff".utf8))
+    }
+
+    @Test("only spool file names give up a recording stem")
+    func stems() {
+        #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.near.caf.partial") == "m1k3-call-AB")
+        #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.far.caf.kept") == "m1k3-call-AB")
+        #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.caf") == nil)
+        #expect(CallAudioSpool.stem(ofSpoolFile: "m1k3-call-AB.caf.partial") == nil) // the merge's own staging file
+        #expect(CallAudioSpool.stem(ofSpoolFile: "other.near.caf.kept") == nil)
     }
 
     // MARK: - Merge
@@ -141,7 +211,9 @@ struct CallAudioSpoolTests {
         let frames = max(counts[0], counts[1])
         #expect(small.near == near + [Float](repeating: 0, count: frames - counts[0]))
         #expect(small.far == far + [Float](repeating: 0, count: frames - counts[1]))
-        let whole = try channels(of: CallAudioWriter.merge(nearFile: nearURL, farFile: farURL, sampleRate: 48000, in: dir))
+        let whole = try channels(
+            of: CallAudioWriter.merge(nearFile: nearURL, farFile: farURL, sampleRate: 48000, in: dir)
+        )
         #expect(small.near == whole.near)
         #expect(small.far == whole.far)
     }
@@ -158,10 +230,14 @@ struct CallAudioSpoolTests {
     /// A mono file like the spool's. Zero samples makes a valid file with no frames.
     private func mono(_ samples: [Float], named name: String, in dir: URL) throws -> URL {
         let url = dir.appendingPathComponent(name)
-        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 1, interleaved: false))
+        let format = try #require(
+            AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 1, interleaved: false)
+        )
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
         guard !samples.isEmpty else { return url }
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)))
+        let buffer = try #require(
+            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count))
+        )
         buffer.frameLength = AVAudioFrameCount(samples.count)
         let channel = try #require(buffer.floatChannelData)
         for (index, sample) in samples.enumerated() {
@@ -232,6 +308,27 @@ struct CallAudioSpoolTests {
         #expect(listing(dir).isEmpty)
     }
 
+    @Test("a failed flush is retried after a pause, and the audio it held lands in order")
+    func failedFlushRetries() throws {
+        let dir = try scratch()
+        let late = dir.appendingPathComponent("appears-later", isDirectory: true)
+        let capture = CallCaptureBuffer(sampleRate: 48000, in: dir, spoolDirectory: late)
+        capture.appendNear(ramp(0 ..< 480))
+        #expect(capture.flush()) // fails: nowhere to write
+        try FileManager.default.createDirectory(at: late, withIntermediateDirectories: true)
+        capture.appendNear(ramp(480 ..< 960))
+        // The pause: these flushes do not touch the disk, so nothing moves yet.
+        for _ in 0 ..< CallCaptureBuffer.retryEvery {
+            #expect(capture.flush())
+        }
+        #expect(capture.stagedCount == 960)
+        #expect(capture.flush()) // the retry
+        #expect(capture.stagedCount == 0)
+        capture.appendNear(ramp(960 ..< 1440))
+        let (near, _) = try channels(of: #require(try capture.finish()))
+        #expect(near == ramp(0 ..< 1440))
+    }
+
     @Test("finish is once: a second call returns nothing, and a late flush stops")
     func finishIsOnce() throws {
         let capture = try CallCaptureBuffer(sampleRate: 48000, in: scratch())
@@ -249,7 +346,8 @@ struct CallAudioSpoolTests {
         capture.appendNear(ramp(0 ..< 960))
         capture.appendFar(ramp(0 ..< 480, scale: -1))
         // The first write is where a missing directory shows: the flush fails and the audio stays in memory.
-        #expect(!capture.flush())
+        // It still answers "keep calling": a failed write is retried, not given up on.
+        #expect(capture.flush())
         #expect(capture.stagedCount == 1440)
         let (near, far) = try channels(of: #require(try capture.finish()))
         #expect(near == ramp(0 ..< 960))
