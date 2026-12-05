@@ -19,6 +19,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.m1k3.ai.assistant.design.tokens.*
+import app.m1k3.ai.domain.chat.BionicText
 import app.m1k3.ai.domain.chat.markdown.MarkdownNode
 import app.m1k3.ai.domain.chat.markdown.MarkdownParser
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -53,7 +54,7 @@ fun MarkdownText(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(chatParagraphGap())
+        verticalArrangement = Arrangement.spacedBy(replyParagraphGap())
     ) {
         for (node in nodes) {
             RenderBlock(node, textColor, codeBlockBg, inlineCodeBg)
@@ -68,8 +69,9 @@ private fun RenderBlock(
     codeBlockBg: Color,
     inlineCodeBg: Color
 ) {
-    // Chat text's size and spacing come from one table (LocalChatTypography), not from bodyLarge.
-    val body = chatBodyStyle()
+    // An answer is set in the reading mode the person picked (LocalReadingMode): face, size and spacing.
+    val mode = LocalReadingMode.current
+    val body = replyBodyStyle(mode)
     when (node) {
         is MarkdownNode.Paragraph -> {
             Text(
@@ -86,7 +88,7 @@ private fun RenderBlock(
             }
             Text(
                 text = buildInlineAnnotatedString(node.children, MaColors.accent(), inlineCodeBg),
-                style = style,
+                style = style.copy(fontFamily = replyFontFamily(mode)),
                 fontWeight = FontWeight.Bold
             )
         }
@@ -165,28 +167,32 @@ private fun buildInlineAnnotatedString(
     nodes: List<MarkdownNode>,
     textColor: Color,
     inlineCodeBg: Color
-) = buildAnnotatedString {
-    for (node in nodes) {
-        appendInlineNode(node, textColor, inlineCodeBg)
+): androidx.compose.ui.text.AnnotatedString {
+    val bionic = LocalReadingMode.current.boldsWordStarts
+    return buildAnnotatedString {
+        for (node in nodes) {
+            appendInlineNode(node, textColor, inlineCodeBg, bionic)
+        }
     }
 }
 
 private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
     node: MarkdownNode,
     textColor: Color,
-    inlineCodeBg: Color
+    inlineCodeBg: Color,
+    bionic: Boolean = false,
 ) {
     when (node) {
         is MarkdownNode.Text -> {
             withStyle(SpanStyle(color = textColor)) {
-                append(node.content)
+                if (bionic) appendBionic(node.content) else append(node.content)
             }
         }
 
         is MarkdownNode.Bold -> {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
                 }
             }
         }
@@ -194,7 +200,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.Italic -> {
             withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
                 }
             }
         }
@@ -202,7 +208,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.BoldItalic -> {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
                 }
             }
         }
@@ -224,6 +230,20 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
                 append(node.toString())
             }
         }
+    }
+}
+
+/**
+ * Plain text with the start of each word bold (the bionic reading mode). Code spans never pass through here.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for the reading modes in this file only (this
+ * function, and the answer's face, size and spacing read from LocalReadingMode). Prior: Unknown.
+ * Confidence 0.8: the four modes were seen on an emulator.
+ */
+internal fun androidx.compose.ui.text.AnnotatedString.Builder.appendBionic(text: String) {
+    for (run in BionicText.runs(text)) {
+        if (run.bold.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(run.bold) }
+        append(run.rest)
     }
 }
 

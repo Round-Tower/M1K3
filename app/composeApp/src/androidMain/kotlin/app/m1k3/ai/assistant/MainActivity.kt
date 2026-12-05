@@ -312,11 +312,22 @@ private fun MaAppContent() {
                 startDestination = Screen.Chat.route,
             ) {
                 composable(Screen.Chat.route) {
-                    ChatScreen(
-                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                        onNavigateToVoiceMode = { navController.navigate(Screen.VoiceMode.route) },
-                        projectId = "default",
-                    )
+                    // Read when the chat comes on screen, like the face: Settings is another
+                    // destination, so a new reading mode is seen on the way back.
+                    val readingPrefs = koinInject<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
+                    val readingMode =
+                        remember {
+                            app.m1k3.ai.domain.chat.ReadingMode.fromKey(
+                                readingPrefs.getString(app.m1k3.ai.domain.chat.ReadingMode.PREF_KEY, null),
+                            )
+                        }
+                    CompositionLocalProvider(app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides readingMode) {
+                        ChatScreen(
+                            onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                            onNavigateToVoiceMode = { navController.navigate(Screen.VoiceMode.route) },
+                            projectId = "default",
+                        )
+                    }
                 }
 
                 composable(Screen.VoiceMode.route) {

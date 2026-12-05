@@ -17,6 +17,11 @@ import app.m1k3.ai.assistant.R
  * Signed: Kev + claude-fable-5.2, 2026-12-05, for JetBrains Mono's bundling only.
  * Prior: Unknown (unsigned file). Every font is now in the APK; nothing is
  * fetched. Confidence 0.85: built and seen on an emulator, not on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later) — OpenDyslexic is bundled
+ * (Regular and Bold, v0.920, OFL 1.1), the same two files the Mac and iPhone
+ * apps ship (macos/M1K3App/Resources/Fonts), for the dyslexia-friendly
+ * reading mode.
  */
 
 // Silkscreen font for M1K3 branding
@@ -44,8 +49,16 @@ private val dotoFontFamily =
         Font(R.font.doto_bold, FontWeight.Bold),
     )
 
+// OpenDyslexic for the dyslexia-friendly reading mode. Its Bold is weight 800; it stands in for Bold.
+private val openDyslexicFontFamily =
+    FontFamily(
+        Font(R.font.opendyslexic_regular, FontWeight.Normal),
+        Font(R.font.opendyslexic_bold, FontWeight.Bold),
+    )
+
 // Actual font family implementations
 actual val MaFontFamilyBrand: FontFamily = silkscreenFontFamily
 actual val MaFontFamilyBody: FontFamily = FontFamily.Default // Roboto on Android
 actual val MaFontFamilyMono: FontFamily = jetbrainsMonoFontFamily
 actual val MaFontFamilyCaption: FontFamily = dotoFontFamily
+actual val MaFontFamilyDyslexia: FontFamily = openDyslexicFontFamily

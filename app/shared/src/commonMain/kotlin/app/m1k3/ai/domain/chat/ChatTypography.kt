@@ -16,6 +16,13 @@ package app.m1k3.ai.domain.chat
  * changed: [candidates] are drawn side by side for him to pick from, and
  * [default] stays [TODAY] until he does.
  * Confidence: 0.8 on the table; none on which candidate is right, that is Kev's eye.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later) — Kev saw the three drawn
+ * side by side: "all look good. I think in parity with the iPhone on text".
+ * [default] is [IPHONE] now. The other two candidates and the specimens that
+ * drew them are gone (16 on 24 with letters +0.5, and 16 on 26 with letters
+ * +0.2 and 12 between paragraphs, if they are wanted back). [DYSLEXIA] is new:
+ * the iPhone's numbers for OpenDyslexic, read by [ReadingMode].
  */
 data class ChatTypography(
     /** What the setting is called when it is shown to be picked. */
@@ -27,17 +34,15 @@ data class ChatTypography(
     val paragraphGapDp: Float,
 ) {
     companion object {
-        /** Material 3's body-large as it ships: 16 on 24, letters spaced out by half a point. */
-        val TODAY = ChatTypography("Today", bodySizeSp = 16f, lineHeightSp = 24f, trackingSp = 0.5f, paragraphGapDp = 8f)
-
         /** The iPhone app's default: the system's 17-point body, no added letter spacing. */
         val IPHONE = ChatTypography("As the iPhone", bodySizeSp = 17f, lineHeightSp = 24f, trackingSp = 0f, paragraphGapDp = 8f)
 
-        /** The Mac app's proportions (15 pt with 5 pt between lines, letters a touch open, 12 pt between paragraphs). */
-        val ROOMIER = ChatTypography("Roomier", bodySizeSp = 16f, lineHeightSp = 26f, trackingSp = 0.2f, paragraphGapDp = 12f)
+        /**
+         * The iPhone's setting for OpenDyslexic: 15 pt, 6 pt between lines, letters half a point apart.
+         * The font's own line is 1.82 em (27.3 at 15), so 6 more makes a line of 33.
+         */
+        val DYSLEXIA = ChatTypography("Dyslexia-friendly", bodySizeSp = 15f, lineHeightSp = 33f, trackingSp = 0.5f, paragraphGapDp = 8f)
 
-        val candidates: List<ChatTypography> = listOf(TODAY, IPHONE, ROOMIER)
-
-        val default: ChatTypography = TODAY
+        val default: ChatTypography = IPHONE
     }
 }

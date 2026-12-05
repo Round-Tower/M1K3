@@ -11,37 +11,28 @@ import kotlin.test.assertTrue
  * The table exists so three settings can be drawn side by side for him to pick from. These pin
  * that nothing changes until he does.
  * Confidence: 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later) — Kev saw the three side by side: "all look
+ * good. I think in parity with the iPhone on text". The default is the iPhone's setting now, and
+ * the first test pins that instead of "nothing changes".
  */
 class ChatTypographyTest {
     @Test
-    fun `until Kev picks, chat text is set exactly as it was`() {
-        val today = ChatTypography.default
+    fun `chat text is set as the iPhone sets it`() {
+        val picked = ChatTypography.default
 
-        assertEquals(ChatTypography.TODAY, today)
-        assertEquals(16f, today.bodySizeSp)
-        assertEquals(24f, today.lineHeightSp)
-        assertEquals(0.5f, today.trackingSp)
-        assertEquals(8f, today.paragraphGapDp)
+        assertEquals(ChatTypography.IPHONE, picked)
+        assertEquals(17f, picked.bodySizeSp)
+        assertEquals(24f, picked.lineHeightSp)
+        assertEquals(0f, picked.trackingSp)
+        assertEquals(8f, picked.paragraphGapDp)
     }
 
     @Test
-    fun `the candidates are three different settings with names to pick by`() {
-        val candidates = ChatTypography.candidates
-
-        assertEquals(3, candidates.size)
-        assertEquals(3, candidates.toSet().size)
-        assertEquals(3, candidates.map { it.name }.toSet().size)
-        assertTrue(ChatTypography.TODAY in candidates, "today's setting is one of the three, to compare against")
-    }
-
-    @Test
-    fun `no candidate sets lines tighter than today or text smaller`() {
-        // Long answers on a phone: a candidate may loosen the lines, never crowd them.
-        val today = ChatTypography.TODAY
-        for (candidate in ChatTypography.candidates) {
-            assertTrue(candidate.bodySizeSp >= today.bodySizeSp, candidate.name)
-            assertTrue(candidate.lineHeightSp >= today.lineHeightSp, candidate.name)
-            assertTrue(candidate.lineHeightSp / candidate.bodySizeSp >= 1.4f, candidate.name)
+    fun `no setting crowds its lines`() {
+        // Long answers on a phone: a line is at least 1.4 times the text's size.
+        for (type in listOf(ChatTypography.IPHONE, ChatTypography.DYSLEXIA)) {
+            assertTrue(type.lineHeightSp / type.bodySizeSp >= 1.4f, type.name)
         }
     }
 }

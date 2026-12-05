@@ -24,6 +24,11 @@ package app.m1k3.ai.assistant.ui
  * library that used to fetch it is gone from the build, and so is its entry. The line above
  * that says JetBrains Mono is "not covered" is superseded by this. Still not shipped with the
  * app: the OFL's own text for any of the three fonts; the screen credits them by name only.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (reading modes) — OpenDyslexic is bundled (Regular
+ * and Bold, v0.920, the Mac app's two files) and credited: OFL 1.1, copyright Abbie Gonzalez,
+ * both read from the font's own name table and the OFL file beside it in macos/M1K3App. That is
+ * four bundled fonts now, still credited by name only.
  */
 
 internal enum class LicenseType { CC0, CCBY, APACHE, MIT, BSD, OFL, TERMS }
@@ -74,6 +79,13 @@ internal object LicenseCatalogue {
                     listOf(
                         LicenseEntry("Doto", "OFL 1.1", LicenseType.OFL, "The Doto Project Authors"),
                         LicenseEntry("JetBrains Mono", "OFL 1.1", LicenseType.OFL, "The JetBrains Mono Project Authors"),
+                        LicenseEntry(
+                            "OpenDyslexic",
+                            "OFL 1.1",
+                            LicenseType.OFL,
+                            "Abbie Gonzalez",
+                            description = "The dyslexia-friendly reading face.",
+                        ),
                         LicenseEntry("Silkscreen", "OFL 1.1", LicenseType.OFL, "The Silkscreen Project Authors"),
                     ),
             ),

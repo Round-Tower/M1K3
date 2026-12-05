@@ -43,7 +43,7 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
-import app.m1k3.ai.assistant.design.tokens.LocalChatTypography
+import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
 import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -565,19 +565,18 @@ private fun MaChatBubbleConversationPreview() {
 }
 
 // ============================================================
-// Type specimens: the same exchange in each candidate setting
+// Reading-mode specimens: the same exchange in each mode
 // ============================================================
 // Signed: Kev + claude-fable-5.2, 2026-12-05, for the specimens only. Prior: Unknown.
-// Kev: "the default text, we need to look at the typography of the app". Each of these draws
-// one of ChatTypography.candidates so the three can be put side by side for him to pick.
-// Drawn on a device with:
+// First these drew three candidate type settings for Kev to pick from (he picked the iPhone's).
+// Now each draws one ReadingMode, so the four can be seen without a brain loaded:
 //   am start -n app.m1k3/androidx.compose.ui.tooling.PreviewActivity \
-//     --es composable app.m1k3.ai.assistant.design.components.MaChatBubbleKt.ChatTypeSpecimenTodayPreview
+//     --es composable app.m1k3.ai.assistant.design.components.MaChatBubbleKt.ReadingSpecimenBionicPreview
 
 @Composable
-private fun ChatTypeSpecimen(type: app.m1k3.ai.domain.chat.ChatTypography) {
+private fun ReadingSpecimen(mode: app.m1k3.ai.domain.chat.ReadingMode) {
     MaTheme {
-        androidx.compose.runtime.CompositionLocalProvider(LocalChatTypography provides type) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalReadingMode provides mode) {
             Column(
                 modifier =
                     Modifier
@@ -588,9 +587,7 @@ private fun ChatTypeSpecimen(type: app.m1k3.ai.domain.chat.ChatTypography) {
                 verticalArrangement = Arrangement.spacedBy(MaSpacing.base),
             ) {
                 Text(
-                    text =
-                        "${type.name}: ${type.bodySizeSp.toInt()} on ${type.lineHeightSp.toInt()}, " +
-                            "letters +${type.trackingSp}, paragraphs ${type.paragraphGapDp.toInt()}",
+                    text = "${mode.displayName}: ${mode.detail}",
                     style = MaTypography.labelMedium,
                     color = MaColors.textSecondary(),
                     modifier = Modifier.padding(horizontal = MaSpacing.base),
@@ -610,7 +607,7 @@ private fun ChatTypeSpecimen(type: app.m1k3.ai.domain.chat.ChatTypography) {
                         2. Leave the bag alone for four minutes. No squeezing.
                         3. Milk goes in last, so you can see the colour.
 
-                        Black tea wants water at a full boil; green tea is the one that likes it cooler, around 80 degrees. If it still tastes thin, the fix is more tea, not more time: a longer steep only makes it bitter.
+                        Black tea wants water at a full boil; green tea likes it cooler, around 80 degrees. Try `4 min` first.
                         """.trimIndent(),
                     timestamp = PreviewFixtures.sampleAiMessageTimestamp,
                 )
@@ -629,12 +626,16 @@ private fun ChatTypeSpecimen(type: app.m1k3.ai.domain.chat.ChatTypography) {
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ChatTypeSpecimenTodayPreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.TODAY)
+fun ReadingSpecimenDefaultPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.STANDARD)
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ChatTypeSpecimenIPhonePreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.IPHONE)
+fun ReadingSpecimenSerifPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.SERIF)
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ChatTypeSpecimenRoomierPreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.ROOMIER)
+fun ReadingSpecimenDyslexiaPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.DYSLEXIA)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ReadingSpecimenBionicPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.BIONIC)

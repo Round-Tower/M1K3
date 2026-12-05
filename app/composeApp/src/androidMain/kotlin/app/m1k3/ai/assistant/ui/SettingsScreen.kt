@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.ui
 
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.ReadingMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -107,6 +108,7 @@ fun SettingsScreen(
                 )
             }
             item { FaceSection(prefs = prefs) }
+            item { ReadingSection(prefs = prefs) }
             item { GroundingSection(prefs = prefs) }
             item { VoiceSection(prefs = prefs) }
             item { YouSection(prefs = prefs) }
@@ -325,6 +327,91 @@ private fun FaceSection(prefs: PreferencesStoreInterface) {
             }
         }
         SectionFooter(selected.footer)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Reading
+// ─────────────────────────────────────────────────────────────
+
+private const val READING_SAMPLE =
+    "M1K3's answers are set like this. The quick brown fox **jumps** over the lazy dog, then stops to read the label."
+
+/**
+ * How M1K3's answers are typeset: the iPhone app's "Reply typeface" picker
+ * (Default, Serif, Dyslexia-friendly, Bionic reader), a sample drawn in the pick,
+ * and one line saying what it does. The chat reads the pick when it next comes
+ * on screen.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, Confidence 0.75. Kev: "in parity
+ * with the iPhone on text - we also need our Default Serif font, dyslexia, bionic
+ * reader". The list is [ReadingMode] (unit-tested); two rows of two cards and the
+ * sample are mine, seen on an emulator. Prior: Unknown (the rest of this file is
+ * unsigned).
+ */
+@Composable
+private fun ReadingSection(prefs: PreferencesStoreInterface) {
+    var selected by remember {
+        mutableStateOf(ReadingMode.fromKey(prefs.getString(ReadingMode.PREF_KEY, null)))
+    }
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+
+    Column {
+        SectionHeader("Reading")
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReadingMode.entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { mode ->
+                        val isSelected = mode == selected
+                        androidx.compose.material3.Surface(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .testTag("reading_${mode.key}")
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                                        onClick = {
+                                            selected = mode
+                                            prefs.setString(ReadingMode.PREF_KEY, mode.key)
+                                        },
+                                    ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                            border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text(
+                                    text = mode.displayName,
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reading_sample"),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            color = colors.surfaceContainerHigh,
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides selected,
+            ) {
+                app.m1k3.ai.assistant.design.components.MarkdownText(
+                    text = READING_SAMPLE,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+        SectionFooter(selected.detail)
     }
 }
 

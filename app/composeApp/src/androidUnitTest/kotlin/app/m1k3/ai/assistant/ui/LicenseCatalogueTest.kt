@@ -71,7 +71,7 @@ class LicenseCatalogueTest {
     fun `every bundled font is credited under the Open Font License`() {
         val families =
             File("src/androidMain/res/font")
-                .listFiles { file -> file.extension == "ttf" }
+                .listFiles { file -> file.extension in setOf("ttf", "otf") }
                 .orEmpty()
                 .map { it.name.substringBefore('_') }
                 .distinct()

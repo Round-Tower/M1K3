@@ -13,3 +13,4 @@ actual val MaFontFamilyBrand: FontFamily = FontFamily.Default
 actual val MaFontFamilyBody: FontFamily = FontFamily.Default
 actual val MaFontFamilyMono: FontFamily = FontFamily.Monospace
 actual val MaFontFamilyCaption: FontFamily = FontFamily.Default
+actual val MaFontFamilyDyslexia: FontFamily = FontFamily.Default // not bundled in this target
