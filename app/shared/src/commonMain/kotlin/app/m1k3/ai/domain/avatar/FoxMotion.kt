@@ -1,0 +1,134 @@
+package app.m1k3.ai.domain.avatar
+
+/**
+ * The fox's three clips, by the names they carry in `companions/fox.glb`.
+ *
+ * Which one plays follows the Apple apps (`CompanionSpec.swift`, the fox
+ * dialect): it looks around at rest and while thinking (Survey reads as
+ * attentive), walks while M1K3 talks, and keeps Run for a reaction. The
+ * Android app used to play whatever came first in the file, which is Run.
+ */
+enum class FoxClip(
+    val modelName: String,
+) {
+    SURVEY("Survey"),
+    WALK("Walk"),
+    RUN("Run"),
+    ;
+
+    companion object {
+        fun forMood(mood: LifeMood): FoxClip =
+            when (mood) {
+                LifeMood.REST, LifeMood.THINKING -> SURVEY
+                LifeMood.SPEAKING -> WALK
+            }
+    }
+}
+
+/**
+ * What the fox's skeleton should show on one frame: [clip] at [seconds], and
+ * while a change of clip is fading in, [fadeFrom] at [fadeFromSeconds] under it.
+ * [weight] is the new clip's share, 1 when no fade is running (gltfio's
+ * `applyCrossFade` alpha).
+ */
+data class FoxPose(
+    val clip: FoxClip,
+    val seconds: Float,
+    val fadeFrom: FoxClip? = null,
+    val fadeFromSeconds: Float = 0f,
+    val weight: Float = 1f,
+)
+
+/**
+ * The fox's own clock, so the renderer, not Filament's model viewer, decides
+ * when time passes. Time moves only while the fox is animating, so a still fox
+ * holds its pose exactly, and one frame never moves it more than
+ * [MAX_STEP_SECONDS], so a stalled main thread or a return from the background
+ * is a small step instead of a leap. Immutable.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file).
+ * Context: Kev: "the fox is still not running smoothly on my pixel". ModelViewer
+ * played Run on its own clock, and behind a conversation every fifteenth frame was
+ * drawn, so it ran at about four frames a second.
+ * Confidence: 0.8 on the rules (tested); the fade length is a first guess.
+ */
+data class FoxClock(
+    private val clip: FoxClip? = null,
+    private val seconds: Float = 0f,
+    private val fadeFrom: FoxClip? = null,
+    private val fadeFromSeconds: Float = 0f,
+    private val fadeElapsed: Float = 0f,
+) {
+    val pose: FoxPose
+        get() {
+            val from = fadeFrom
+            return if (from == null) {
+                FoxPose(clip ?: FoxClip.SURVEY, seconds)
+            } else {
+                FoxPose(clip ?: FoxClip.SURVEY, seconds, from, fadeFromSeconds, (fadeElapsed / FADE_SECONDS).coerceIn(0f, 1f))
+            }
+        }
+
+    /** One frame on: [dtSeconds] since the last, toward [wanted]. Nothing changes unless [animating]. */
+    fun advance(
+        dtSeconds: Float,
+        wanted: FoxClip,
+        animating: Boolean,
+    ): FoxClock {
+        if (!animating) return this
+        val step = dtSeconds.coerceIn(0f, MAX_STEP_SECONDS)
+        if (clip == null) return FoxClock(clip = wanted, seconds = step)
+        if (wanted != clip) {
+            return FoxClock(
+                clip = wanted,
+                seconds = step,
+                fadeFrom = clip,
+                fadeFromSeconds = seconds + step,
+                fadeElapsed = step,
+            )
+        }
+        val elapsed = fadeElapsed + step
+        val fading = fadeFrom != null && elapsed < FADE_SECONDS
+        return FoxClock(
+            clip = clip,
+            seconds = seconds + step,
+            fadeFrom = if (fading) fadeFrom else null,
+            fadeFromSeconds = if (fading) fadeFromSeconds + step else 0f,
+            fadeElapsed = if (fading) elapsed else 0f,
+        )
+    }
+
+    companion object {
+        /** The longest step one frame may take: a tenth of a second. */
+        const val MAX_STEP_SECONDS = 0.1f
+
+        /** How long a change of clip takes to fade in. */
+        const val FADE_SECONDS = 0.35f
+    }
+}
+
+/**
+ * Whether the fox's renderer should draw this display frame. While animating,
+ * every frame; while still, only the few it takes to settle a change (a load, a
+ * resize, a return to the app), then none at all: the view keeps showing the
+ * last frame it was given.
+ */
+object FoxFrames {
+    /** Frames drawn after a change while the fox is still. */
+    const val SETTLE = 3
+
+    fun wanted(
+        animating: Boolean,
+        settleLeft: Int,
+    ): Boolean = animating || settleLeft > 0
+
+    /**
+     * The shortest gap between two drawn frames: a 60 Hz frame less a little
+     * slack, so a 60 Hz screen draws every frame and a 120 Hz one every other.
+     */
+    const val MIN_INTERVAL_NANOS = 15_000_000L
+
+    /** Whether a display frame [sinceLastDrawNanos] after the last drawn one should be drawn; null before the first. */
+    fun due(sinceLastDrawNanos: Long?): Boolean = sinceLastDrawNanos == null || sinceLastDrawNanos >= MIN_INTERVAL_NANOS
+}

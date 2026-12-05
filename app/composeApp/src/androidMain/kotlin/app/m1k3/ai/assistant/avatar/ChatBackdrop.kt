@@ -16,7 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,6 +66,11 @@ import app.m1k3.ai.domain.avatar.FaceChoice
  *
  * Review: Kev + claude-fable-5.2, 2026-12-05 — passes a debug build's "force
  * the fox" switch through to the 3D gate. Confidence unchanged.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later) — the Life field keeps clear
+ * of the face's box (Kev: "the pixelation draws over the avatar too"), and three
+ * previews with the fox forced on, for measuring its cost on a device with no
+ * brain. Confidence 0.65.
  */
 @Composable
 fun ChatBackdrop(
@@ -87,6 +97,8 @@ fun ChatBackdrop(
     val scale by animateFloatAsState(treatment.scale, tween(fade), label = "backdropScale")
     val blur by animateFloatAsState(treatment.blur, tween(fade), label = "backdropBlur")
 
+    // The face's box on screen, so the Life field can keep clear of it.
+    var faceBounds by remember { mutableStateOf<Rect?>(null) }
     Box(modifier = modifier.fillMaxSize().clearAndSetSemantics { }) {
         // Behind the face: the Life field. It keeps moving while M1K3 thinks and
         // speaks (that is when it is meant to be seen), and holds still only for
@@ -95,30 +107,63 @@ fun ChatBackdrop(
             mood = state.activity.lifeMood(),
             animate = !reduceMotion && !lowPower,
             dim = if (isReading || isTyping) LIFE_DIM_BEHIND_TEXT else 1f,
+            keepClearOf = if (face.showsFace) faceBounds else null,
         )
         // "None" is no face at all: the Life field is the whole backdrop.
-        if (face.showsFace) PhosphorFoxHero(
-            state = state,
-            brainReady = brainReady,
-            // The pixel face is the 3D gate's own fallback, so "not wanted" is all it takes.
-            userEnabled = face.wants3D,
-            forced = forceFox,
-            animate = treatment.animatesMotion,
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 56.dp, start = 24.dp, end = 24.dp)
-                    .fillMaxWidth()
-                    .fillMaxHeight(FACE_HEIGHT_FRACTION)
-                    .graphicsLayer {
-                        alpha = opacity
-                        scaleX = scale
-                        scaleY = scale
-                    }.blur(blur.dp),
-        )
+        if (face.showsFace) {
+            PhosphorFoxHero(
+                state = state,
+                brainReady = brainReady,
+                // The pixel face is the 3D gate's own fallback, so "not wanted" is all it takes.
+                userEnabled = face.wants3D,
+                forced = forceFox,
+                animate = treatment.animatesMotion,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 56.dp, start = 24.dp, end = 24.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight(FACE_HEIGHT_FRACTION)
+                        .onGloballyPositioned { faceBounds = it.boundsInRoot() }
+                        .graphicsLayer {
+                            alpha = opacity
+                            scaleX = scale
+                            scaleY = scale
+                        }.blur(blur.dp),
+            )
+        }
     }
 }
+
+// Previews with the fox forced on, for looking and for measuring frame cost on a
+// device with no brain loaded (debug builds start them with PreviewActivity).
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropFoxPreview() =
+    app.m1k3.ai.assistant.design.theme.MaTheme {
+        ChatBackdrop(state = AvatarState(), brainReady = true, isReading = false, isTyping = false, forceFox = true)
+    }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropFoxSpeakingPreview() =
+    app.m1k3.ai.assistant.design.theme.MaTheme {
+        ChatBackdrop(
+            state = AvatarState(activity = AvatarActivity.SPEAKING),
+            brainReady = true,
+            isReading = false,
+            isTyping = false,
+            forceFox = true,
+        )
+    }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropFoxRecededPreview() =
+    app.m1k3.ai.assistant.design.theme.MaTheme {
+        ChatBackdrop(state = AvatarState(), brainReady = true, isReading = true, isTyping = false, forceFox = true)
+    }
 
 /** The Life field's brightness behind a transcript or a draft, as a share of its own. */
 private const val LIFE_DIM_BEHIND_TEXT = 0.6f

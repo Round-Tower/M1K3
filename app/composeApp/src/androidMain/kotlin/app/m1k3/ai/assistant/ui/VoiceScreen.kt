@@ -44,6 +44,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -128,6 +130,10 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * caption follows a long answer instead of showing its first four lines, a tap on the face
  * wakes a parked mic, and everything keeps clear of the status and gesture bars.
  * Confidence: 0.7. Seen in every state on an emulator; not yet on Kev's phone or by his eye.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox pass) — the Life field keeps clear
+ * of the face's box (Kev: "it seems the pixelation draws over the avatar too").
+ * Confidence unchanged.
  */
 @Composable
 fun VoiceScreen(
@@ -263,9 +269,11 @@ internal fun VoiceScreenContent(
         // The Life field behind the face: quicker while M1K3 listens and
         // thinks, in between while it speaks, still for reduce motion and
         // battery saver.
+        var faceBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         app.m1k3.ai.assistant.avatar.LifeBackdrop(
             mood = avatarState.activity.lifeMood(),
             animate = motionAllowed,
+            keepClearOf = faceBounds,
         )
         Column(
             modifier =
@@ -305,7 +313,8 @@ internal fun VoiceScreenContent(
                         Modifier
                             .widthIn(max = FACE_MAX_WIDTH)
                             .fillMaxWidth()
-                            .aspectRatio(PixelFace.COLS.toFloat() / PixelFace.ROWS),
+                            .aspectRatio(PixelFace.COLS.toFloat() / PixelFace.ROWS)
+                            .onGloballyPositioned { faceBounds = it.boundsInRoot() },
                 )
             }
 

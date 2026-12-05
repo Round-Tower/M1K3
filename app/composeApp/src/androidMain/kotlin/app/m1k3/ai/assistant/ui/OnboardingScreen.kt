@@ -41,6 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -109,6 +112,10 @@ import org.koin.androidx.compose.koinViewModel
  * behind first run, dimmed as it is behind a chat with text, quicker while the
  * brain downloads. A pick ticks and "Say hello" plays the done chord, as on the
  * iPhone. Seen on an emulator; not heard or felt by anyone yet.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox pass) — the Life field keeps clear
+ * of the face's box (Kev: "it seems the pixelation draws over the avatar too").
+ * Confidence unchanged.
  */
 @Composable
 fun OnboardingScreen(
@@ -161,10 +168,14 @@ internal fun OnboardingContent(
             androidx.compose.runtime.remember(context) {
                 !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
             }
+        var faceBounds by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+        }
         app.m1k3.ai.assistant.avatar.LifeBackdrop(
             mood = state.lifeMood,
             animate = motionAllowed,
             dim = ONBOARDING_LIFE_DIM,
+            keepClearOf = faceBounds,
         )
         Column(
             modifier =
@@ -179,7 +190,11 @@ internal fun OnboardingContent(
             Spacer(Modifier.height(40.dp))
             PixelFaceAvatar(
                 state = AvatarState(),
-                modifier = Modifier.size(width = 208.dp, height = 176.dp).alpha(0.85f),
+                modifier =
+                    Modifier
+                        .size(width = 208.dp, height = 176.dp)
+                        .alpha(0.85f)
+                        .onGloballyPositioned { faceBounds = it.boundsInRoot() },
             )
             Spacer(Modifier.height(20.dp))
             Text(

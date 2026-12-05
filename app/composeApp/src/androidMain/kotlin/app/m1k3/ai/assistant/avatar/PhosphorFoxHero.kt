@@ -14,6 +14,7 @@ import app.m1k3.ai.domain.avatar.Companion3DDecision
 import app.m1k3.ai.domain.avatar.Companion3DInputs
 import app.m1k3.ai.domain.avatar.Companion3DPolicy
 import app.m1k3.ai.domain.avatar.CrtTreatment
+import app.m1k3.ai.domain.avatar.FoxClip
 
 /**
  * The empty-chat hero's face. Shows the 3D **Phosphor Fox** under a CRT skin
@@ -36,6 +37,10 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * time it is read (with the system's own low-memory line beside it), and a
  * debug build can force the fox on ([forced]) to measure what it costs. The
  * gate's bar is unchanged. Confidence 0.75.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — tells the fox which clip to play
+ * ([FoxClip]: Survey at rest and thinking, Walk while speaking). It played Run,
+ * the file's first clip, whatever M1K3 was doing. Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -68,6 +73,8 @@ fun PhosphorFoxHero(
                     Companion3DView(
                         modifier = Modifier.matchParentSize(),
                         animate = animate,
+                        // Looks around at rest and while thinking, walks while M1K3 talks.
+                        clip = FoxClip.forMood(state.activity.lifeMood()),
                         onFailure = { foxFailed = true },
                     )
                     CrtOverlay(

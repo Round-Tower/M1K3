@@ -13,12 +13,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.m1k3.ai.assistant.design.tokens.MaColors
+import app.m1k3.ai.domain.avatar.LifeClearing
 import app.m1k3.ai.domain.avatar.LifeField
 import app.m1k3.ai.domain.avatar.LifeMood
 import app.m1k3.ai.domain.avatar.LifeRun
@@ -46,6 +50,12 @@ import kotlin.random.Random
  * the loop stops while the app is in the background (it is a timer, so it was
  * ticking unseen), and the opening hold runs once instead of restarting on
  * every mood change. Confidence 0.55.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — keeps clear of a face
+ * ([keepClearOf], the face's box on screen; [LifeClearing] is the rule). Kev:
+ * "it seems the pixelation draws over the avatar too": the field wraps
+ * everywhere, the fox is a see-through wireframe, and the cells showed through it.
+ * Cells behind the face are not drawn at all. Confidence 0.6 until seen on a phone.
  */
 @Composable
 fun LifeBackdrop(
@@ -54,8 +64,17 @@ fun LifeBackdrop(
     animate: Boolean = true,
     /** Scales the brightness down, for when there is text over the field. */
     dim: Float = 1f,
+    /** A face's box on screen (root coordinates): no cells show behind it. */
+    keepClearOf: Rect? = null,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize().clearAndSetSemantics { }) {
+    var placed by remember { mutableStateOf(Rect.Zero) }
+    BoxWithConstraints(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .clearAndSetSemantics { }
+                .onGloballyPositioned { placed = it.boundsInRoot() },
+    ) {
         val widthPx = constraints.maxWidth
         val heightPx = constraints.maxHeight
         if (widthPx <= 0 || heightPx <= 0) return@BoxWithConstraints
@@ -86,18 +105,26 @@ fun LifeBackdrop(
         }
 
         val brightness by animateFloatAsState(mood.brightness * dim, tween(600), label = "lifeBrightness")
+        val clearing =
+            keepClearOf?.let {
+                LifeClearing.around(it.left, it.top, it.right, it.bottom, placed.left, placed.top, widthPx.toFloat(), heightPx.toFloat())
+            }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val gap = cell * GAP_FRACTION
             val square = Size(cell - gap, cell - gap)
             val now = run
             for (row in 0 until rows) {
                 for (col in 0 until COLUMNS) {
-                    val alpha =
+                    val lit =
                         when {
                             now.field.isAlive(col, row) -> brightness
                             now.justDied(col, row) -> brightness * AFTERGLOW
                             else -> continue
                         }
+                    val shows =
+                        clearing?.visibility((col + 0.5f) * cell / size.width, (row + 0.5f) * cell / size.height) ?: 1f
+                    if (shows <= 0f) continue
+                    val alpha = lit * shows
                     drawRect(
                         color = MaColors.Ink.copy(alpha = alpha),
                         topLeft = Offset(col * cell + gap / 2, row * cell + gap / 2),

@@ -13,9 +13,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.avatar.FoxClip
+import app.m1k3.ai.domain.avatar.FoxClock
+import app.m1k3.ai.domain.avatar.FoxFrames
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
+import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import kotlinx.coroutines.Dispatchers
@@ -72,17 +76,30 @@ private val logger = Logger.withTag("Companion3DView")
  * Known and left: if a still-composed view were ever detached and attached
  * again (a pager, movable content; nothing does today) the fox would stay
  * blank and the 2D face would not take over. Confidence unchanged.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "the fox is still not running
+ * smoothly on my pixel". Two things, read off Filament 1.81's bytecode and measured on
+ * the emulator. ModelViewer plays the model's FIRST clip on its own clock by default
+ * (autoPlayAnimations), and the first clip in fox.glb is Run; and behind a conversation
+ * the loop drew one display frame in fifteen, so the fox ran at about four frames a
+ * second. Now the clip follows what M1K3 is doing ([FoxClip], the Apple apps' Survey /
+ * Walk), on the fox's own clock ([FoxClock]) that stops when the face is still, and a
+ * still fox draws the few frames it takes to settle and then none ([FoxFrames]): the
+ * view keeps its last picture. The "STATIC" note above was not true of this Filament.
+ * Confidence 0.7: measured on an emulator, where the fox itself did not appear before
+ * or after this change (a host-GPU matter, unexplained); smoothness is Kev's eye on the Pixel.
  */
 @Composable
 fun Companion3DView(
     modifier: Modifier = Modifier,
     animate: Boolean = true,
+    clip: FoxClip = FoxClip.SURVEY,
     onFailure: () -> Unit = {},
 ) {
     val holder = remember { FoxSceneHolder() }
-    // Behind a chat that is being read or written the picture holds still: the
-    // loop drops to a few frames a second and leaves the cores to the brain.
-    androidx.compose.runtime.SideEffect { holder.frameStride = if (animate) 1 else IDLE_FRAME_STRIDE }
+    // Behind a chat that is being read or written the picture holds still: no
+    // frames at all, and the cores go to the brain.
+    androidx.compose.runtime.SideEffect { holder.setMotion(animate, clip) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -91,6 +108,10 @@ fun Companion3DView(
         factory = { context ->
             TextureView(context).also { textureView ->
                 textureView.isOpaque = false
+                // A new size needs a new picture, even from a still fox.
+                textureView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                    if (r - l != or - ol || b - t != ob - ot) holder.poke()
+                }
                 // Attach now, before the view has a surface, so Filament hears the
                 // surface arrive with its real size. Only the model waits for the read.
                 val attached =
@@ -164,9 +185,6 @@ private const val YAW_DEGREES = 38f
 /** ModelViewer's default lens is 28 mm; 62 brings the fox to about twice the size. */
 private const val FOCAL_LENGTH_MM = 62f
 
-/** One drawn frame in fifteen while the face holds still: about four a second at 60 Hz. */
-private const val IDLE_FRAME_STRIDE = 15
-
 private class FoxSceneHolder {
     private var modelViewer: ModelViewer? = null
     private var choreographer: Choreographer? = null
@@ -174,10 +192,41 @@ private class FoxSceneHolder {
     private var loaded = false
     private var running = false
     private var destroyed = false
-    private var frameCount = 0L
+    private var looping = false
+    private var lastDrawNanos = 0L
+    private var helper: UiHelper? = null
+    private var animating = true
+    private var wantedClip = FoxClip.SURVEY
+    private var clock = FoxClock()
+    private var lastFrameNanos = 0L
+    private var settleLeft = FoxFrames.SETTLE
+    private var clipIndex: Map<FoxClip, Int> = emptyMap()
 
-    /** Draw every Nth display frame: 1 is every frame. */
-    var frameStride = 1
+    /** What the face is doing: moving or held still, and which clip it wants. */
+    fun setMotion(
+        animate: Boolean,
+        clip: FoxClip,
+    ) {
+        val changed = animate != animating || clip != wantedClip
+        animating = animate
+        wantedClip = clip
+        if (changed) poke()
+    }
+
+    /** Something changed: draw again, even if only the few frames a still fox takes to settle. */
+    fun poke() {
+        settleLeft = FoxFrames.SETTLE
+        ensureLooping()
+    }
+
+    private fun ensureLooping() {
+        if (destroyed || !running || !loaded || looping) return
+        val cb = frameCallback ?: return
+        looping = true
+        logger.d { "fox loop starts: animating=$animating" }
+        lastFrameNanos = 0L
+        choreographer?.postFrameCallback(cb)
+    }
 
     // ModelViewer destroys ITSELF when its view leaves the window (its own
     // detach listener calls destroy()). Once the view has been in a window,
@@ -198,6 +247,7 @@ private class FoxSceneHolder {
                 // 2026-12-04: 2 renderables in the scene, viewport 0x0).
             }
         val viewer = ModelViewer(textureView = textureView, uiHelper = helper)
+        this.helper = helper
         modelViewer = viewer
         everInWindow = textureView.isAttachedToWindow
         // Registered after ModelViewer's own listener, so it runs after it: by
@@ -251,10 +301,21 @@ private class FoxSceneHolder {
         frameCallback =
             object : Choreographer.FrameCallback {
                 override fun doFrame(frameTimeNanos: Long) {
-                    if (destroyed || !running) return
-                    frameCount += 1
-                    if (frameCount % frameStride.coerceAtLeast(1) == 0L) {
-                        modelViewer?.render(frameTimeNanos)
+                    val mv = modelViewer
+                    // Keep drawing until the model's resources have all arrived.
+                    val stillLoading = mv != null && mv.progress < 1f
+                    if (destroyed || !running || mv == null || !(stillLoading || FoxFrames.wanted(animating, settleLeft))) {
+                        looping = false
+                        logger.d { "fox loop stops: still, load ${mv?.progress}" }
+                        return
+                    }
+                    val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
+                    lastFrameNanos = frameTimeNanos
+                    clock = clock.advance(dt, wantedClip, animating)
+                    val since = if (lastDrawNanos == 0L) null else frameTimeNanos - lastDrawNanos
+                    if (FoxFrames.due(since) && drawFrame(mv, frameTimeNanos)) {
+                        lastDrawNanos = frameTimeNanos
+                        if (!animating && !stillLoading) settleLeft -= 1
                     }
                     choreographer?.postFrameCallback(this)
                 }
@@ -264,8 +325,24 @@ private class FoxSceneHolder {
     fun load(glb: ByteArray) {
         val mv = modelViewer ?: return
         if (destroyed) return
+        // The fox's clips are played on its own clock (pose), not on ModelViewer's.
+        mv.autoPlayAnimations = false
         mv.loadModelGlb(ByteBuffer.wrap(glb))
         mv.transformToUnitCube()
+        // ModelViewer adds the model to its scene from inside its own render, which
+        // this view does not call (drawFrame); the glb's buffers are embedded, so it
+        // is all here now.
+        mv.asset?.let { mv.scene.addEntities(it.entities) }
+        aimCamera(mv)
+        val animator = mv.animator
+        clipIndex =
+            if (animator == null) {
+                emptyMap()
+            } else {
+                val byName = (0 until animator.animationCount).associateBy { animator.getAnimationName(it) }
+                FoxClip.entries.mapNotNull { clip -> byName[clip.modelName]?.let { clip to it } }.toMap()
+            }
+        if (clipIndex.size < FoxClip.entries.size) logger.w { "fox clips found: ${clipIndex.keys}" }
         turnAboutCentre(mv, YAW_DEGREES)
         // Closer: the face is the chat's backdrop now, not a 180 dp hero.
         mv.cameraFocalLength = FOCAL_LENGTH_MM
@@ -297,17 +374,66 @@ private class FoxSceneHolder {
         transforms.setTransform(instance, turned)
     }
 
+    /**
+     * One frame, drawn through Filament's renderer directly. ModelViewer.render
+     * would first ask its frame pacer, which turns a frame down whenever it judges
+     * the GPU behind: on the emulator that was every frame (the fox never drew),
+     * and on a busy phone it drops some and keeps others, which reads as stutter.
+     * This keeps the rate down itself ([FoxFrames.due]) instead.
+     */
+    private fun drawFrame(
+        mv: ModelViewer,
+        frameTimeNanos: Long,
+    ): Boolean {
+        if (helper?.isReadyToRender != true) return false
+        val swapChain = mv.swapChain ?: return false
+        pose(mv)
+        val renderer = mv.renderer
+        if (!renderer.beginFrame(swapChain, frameTimeNanos)) return false
+        renderer.render(mv.view)
+        renderer.endFrame()
+        return true
+    }
+
+    /** Set the skeleton to the clock's pose: the clip, and the one fading out under it. */
+    private fun pose(mv: ModelViewer) {
+        val animator = mv.animator ?: return
+        val pose = clock.pose
+        val current = clipIndex[pose.clip] ?: return
+        animator.applyAnimation(current, pose.seconds)
+        val from = pose.fadeFrom?.let { clipIndex[it] }
+        if (from != null) animator.applyCrossFade(from, pose.fadeFromSeconds, pose.weight)
+        animator.updateBoneMatrices()
+    }
+
+    /**
+     * Where ModelViewer's own render would have put the camera on every frame: its
+     * default orbit manipulator's home, looking at the fitted model. Set once, as
+     * this view draws through the renderer directly ([drawFrame]).
+     */
+    private fun aimCamera(mv: ModelViewer) {
+        val eye = DoubleArray(3)
+        val target = DoubleArray(3)
+        val up = DoubleArray(3)
+        Manipulator
+            .Builder()
+            .targetPosition(0f, 0f, OBJECT_Z)
+            .build(Manipulator.Mode.ORBIT)
+            .getLookAt(eye, target, up)
+        mv.camera.lookAt(eye[0], eye[1], eye[2], target[0], target[1], target[2], up[0], up[1], up[2])
+    }
+
     /** Start (or resume) the render loop — no-op unless attached + loaded. */
     fun resume() {
         if (destroyed || running || !loaded) return
-        val cb = frameCallback ?: return
         running = true
-        choreographer?.postFrameCallback(cb)
+        poke()
     }
 
     /** Stop rendering while backgrounded; safe to call repeatedly. */
     fun pause() {
         running = false
+        looping = false
         frameCallback?.let { choreographer?.removeFrameCallback(it) }
     }
 
@@ -331,6 +457,7 @@ private class FoxSceneHolder {
     private fun stopForGood() {
         destroyed = true
         running = false
+        looping = false
         frameCallback?.let { choreographer?.removeFrameCallback(it) }
         frameCallback = null
         choreographer = null
