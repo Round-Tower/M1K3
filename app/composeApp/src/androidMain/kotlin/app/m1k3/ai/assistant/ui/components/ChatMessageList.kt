@@ -44,7 +44,7 @@ fun ChatMessageList(
     listState: LazyListState,
     onSpeak: ((String) -> Unit)? = null,
     generationState: app.m1k3.ai.assistant.chat.GenerationState = app.m1k3.ai.assistant.chat.GenerationState.Idle,
-    /** Sends a "Search the web for …" message; null hides the chip. */
+    /** Puts a "Search the web for …" draft in the composer; null hides the chip. */
     onSearchWeb: ((String) -> Unit)? = null,
     webSearchOn: Boolean = false,
     modifier: Modifier = Modifier,

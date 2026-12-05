@@ -455,7 +455,8 @@ fun ChatScreen(
                         listState = listState,
                         onSpeak = { text -> viewModel.speakMessage(text) },
                         generationState = uiState.generationState,
-                        onSearchWeb = { text -> viewModel.sendText(text) },
+                        // A draft, not a send: the person reads what would leave the phone first.
+                        onSearchWeb = { text -> viewModel.updateInputText(text) },
                         webSearchOn = viewModel.isWebSearchOn(),
                     )
                 }

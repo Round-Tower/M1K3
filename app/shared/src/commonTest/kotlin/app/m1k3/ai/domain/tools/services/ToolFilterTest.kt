@@ -905,6 +905,11 @@ class ToolFilterTest {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
             assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
         }
+        // "check that" after a private question means "check your answer", not "search the web".
+        for (q in listOf("check that", "look")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
     }
 
     @Test

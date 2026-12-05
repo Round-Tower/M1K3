@@ -60,7 +60,9 @@ interface Speaker {
  * Prior: Unknown
  * Context: the turn's words are a [SegmentTranscript]. A partial is the whole segment so far, and
  * appending each one showed every word twice on Kev's Pixel. A benign recogniser end (heard
- * nothing) no longer sets [lastError]; a segment cut short by an error keeps its words.
+ * nothing) no longer sets [lastError]; a segment cut short by an error keeps its words; a real
+ * failure ends the listen with them instead of restarting into the same failure; and leaving a
+ * listen cancels it, so its late final cannot reach the next one (review pass).
  * Confidence: 0.85
  */
 class VoiceLoopController(
@@ -154,7 +156,13 @@ class VoiceLoopController(
                 // Hearing nothing is a boundary, not a failure to show.
                 if (!s.benign) _lastError.value = s.message
                 logger.w { "voice mic error: ${s.message} benign=${s.benign}" }
-                if (transcript.commitLive().isNotBlank()) {
+                val heard = transcript.commitLive()
+                if (!s.benign) {
+                    // A real failure (no permission, no network, the service gone twice):
+                    // restarting would fail again at once. End the listen with what was heard.
+                    tickJob?.cancel()
+                    dispatch(VoiceLoopEvent.Endpointed(heard))
+                } else if (heard.isNotBlank()) {
                     // Mid-turn: the error is the recogniser's segment boundary; keep its words.
                     stt.startListening()
                 } else {
@@ -183,7 +191,9 @@ class VoiceLoopController(
         sttJob = null
         tickJob?.cancel()
         tickJob = null
-        stt.stopListening()
+        // Cancel, not stop: the turn already took its words, and a stopped listen's late final
+        // would land in the next listen and ask the question twice (review pass, 2026-12-05).
+        stt.cancel()
     }
 
     private fun startEndpointTick() {

@@ -118,6 +118,27 @@ class WebGroundingTest {
         assertTrue(plain.startsWith("Here's what's on:"), plain)
         assertEquals("It is raining in Cork.", WebGrounding.plainAnswer("It is raining in Cork."))
         assertEquals("1 < 2 and 3 > 2", WebGrounding.plainAnswer("1 < 2 and 3 > 2"))
+        // Not tags: words and code (review pass, 2026-12-05).
+        assertEquals("if x<y and y>z", WebGrounding.plainAnswer("if x<y and y>z"))
+        assertEquals("a List<String> of names", WebGrounding.plainAnswer("a List<String> of names"))
+    }
+
+    @Test
+    fun `an artifact spelled in entities is not rendered`() {
+        val plain = WebGrounding.plainAnswer("See &lt;artifact id=\"x\" type=\"html\"&gt;&lt;b&gt;hi&lt;/b&gt;&lt;/artifact&gt; ok")
+        assertFalse("<artifact" in plain, plain)
+        assertTrue("hi" in plain, plain)
+    }
+
+    @Test
+    fun `only a bare ask that names searching may open the web`() {
+        for (ask in listOf("web search?", "search it", "look it up", "google that", "check online", "search the web")) {
+            assertTrue(WebGrounding.asksBareSearch(ask), ask)
+        }
+        // "check that" means "check your answer": the message before stays on the phone.
+        for (not in listOf("check that", "check", "look!", "look for me", "check on me")) {
+            assertFalse(WebGrounding.asksBareSearch(not), not)
+        }
     }
 
     @Test
@@ -136,7 +157,13 @@ class WebGroundingTest {
         )) {
             assertTrue(WebGrounding.offersSearch(no), no)
         }
-        for (fine in listOf("It is raining in Cork.", "Your battery is at 80%.", "I don't have a body, but thanks!")) {
+        for (fine in listOf(
+            "It is raining in Cork.",
+            "Your battery is at 80%.",
+            "I don't have a body, but thanks!",
+            "I don't have current access to your calendar.",
+            "I can't live without coffee either.",
+        )) {
             assertFalse(WebGrounding.offersSearch(fine), fine)
         }
     }

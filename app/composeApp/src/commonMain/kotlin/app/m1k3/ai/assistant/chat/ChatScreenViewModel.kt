@@ -291,13 +291,6 @@ class ChatScreenViewModel(
     /** Whether "Web search in chat" is on (Settings → Grounding). */
     fun isWebSearchOn(): Boolean = preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true)
 
-    /** Sends [text] as the person's message (the search chip), whatever is in the composer. */
-    fun sendText(text: String) {
-        if (_uiState.value.generationState.isGenerating) return
-        updateInputText(text)
-        sendMessage()
-    }
-
     /**
      * Send a message and generate AI response.
      */

@@ -42,6 +42,7 @@ class VoiceLoopControllerTest {
         override val state: StateFlow<SttState> = _state.asStateFlow()
         var startCount = 0
         var stopCount = 0
+        var cancelCount = 0
 
         override fun startListening() {
             startCount++
@@ -52,7 +53,10 @@ class VoiceLoopControllerTest {
             stopCount++
         }
 
-        override fun cancel() {}
+        override fun cancel() {
+            cancelCount++
+            _state.value = SttState.Idle
+        }
 
         override fun release() {}
 
@@ -230,6 +234,54 @@ class VoiceLoopControllerTest {
         scope.runCurrent()
 
         assertEquals("turn on the torch", asked)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a real mic failure ends the listen with the words heard, not a restart`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        // Held mid-answer, so the only listens counted are the failed one and any restart of it.
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        var asked: String? = null
+        val controller =
+            buildController(stt, speaker, scope) { q ->
+                asked = q
+                Result.success("ok")
+            }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what is the"))
+        scope.runCurrent()
+        stt.emit(SttState.Error("Network error"))
+        scope.runCurrent()
+
+        assertEquals(1, stt.startCount) // no restart into the same failure
+        assertEquals("what is the", asked)
+        assertEquals("Network error", controller.lastError.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `leaving a listen cancels it rather than waiting for its final`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val controller = buildController(stt, FakeSpeaker(), scope) { Result.success("ok") }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what time is it"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+
+        assertTrue(stt.cancelCount >= 1, "cancelled ${stt.cancelCount}")
+        assertEquals(0, stt.stopCount)
 
         controller.exit()
         scope.advanceUntilIdle()

@@ -120,6 +120,20 @@ object WebGrounding {
      */
     fun asksOutright(message: String): Boolean = cue.containsMatchIn(message.trim())
 
+    /**
+     * A bare ask that names searching or the web ("web search?", "search it", "look it up",
+     * "google that", "check online"), and so may open the web. "check that" and "look" are bare
+     * asks to [query] but name no search: they mean "check your answer", and opening the web on
+     * them sent the message before ("my ferritin was 12, is that low?") out (review pass,
+     * 2026-12-05).
+     */
+    fun asksBareSearch(message: String): Boolean {
+        val m = message.trim()
+        return bareNounAsk.matches(m) || (bareAsk.matches(m) && NAMES_SEARCH.containsMatchIn(m))
+    }
+
+    private val NAMES_SEARCH = Regex("""\b(?:search|google|up|web|internet|online)\b""", RegexOption.IGNORE_CASE)
+
     private val bareAsk =
         Regex(
             """^(?:please\s+)?(?:(?:can|could|would)\s+(?:you|u)\s+)?(?:search|look|google|check)(?:\s+(?:it|that|this))?(?:\s+up)?(?:\s+(?:for|on))?(?:\s+(?:it|that|this|me))?(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+(?:for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
@@ -139,20 +153,25 @@ object WebGrounding {
      * web turn with a page). A `<` that opens no tag ("1 < 2") stays.
      */
     fun plainAnswer(text: String): String {
-        if ('<' !in text) return text
-        val unwrapped = ARTIFACT_TAG.replace(text) { m -> "\n" + m.groupValues[1] + "\n" }
-        val flat =
-            HIDDEN_BLOCK
-                .replace(unwrapped, "")
-                .replace(LIST_ITEM, "\n• ")
-                .replace(BLOCK_END, "\n")
-                .replace(ANY_TAG, "")
+        if ('<' !in text && '&' !in text) return text
+        // Entities first: an `&lt;artifact&gt;` copied from a web page must not decode into a
+        // rendered page after the tags are gone (review pass, 2026-12-05).
+        val decoded =
+            text
                 .replace("&nbsp;", " ")
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
                 .replace("&quot;", "\"")
                 .replace("&#39;", "'")
                 .replace("&amp;", "&")
+        if ('<' !in decoded) return decoded
+        val unwrapped = ARTIFACT_TAG.replace(decoded) { m -> "\n" + m.groupValues[1] + "\n" }
+        val flat =
+            HIDDEN_BLOCK
+                .replace(unwrapped, "")
+                .replace(LIST_ITEM, "\n• ")
+                .replace(BLOCK_END, "\n")
+                .replace(HTML_TAG, "")
         return flat
             .lines()
             .map { it.trim() }
@@ -165,7 +184,12 @@ object WebGrounding {
     private val HIDDEN_BLOCK = Regex("""<(script|style|head)\b[^<>]{0,300}>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
     private val LIST_ITEM = Regex("""<li\b[^<>]{0,300}>""", RegexOption.IGNORE_CASE)
     private val BLOCK_END = Regex("""<br\s*/?>|</(?:p|div|h[1-6]|tr|ul|ol|section|article|li)\s*>""", RegexOption.IGNORE_CASE)
-    private val ANY_TAG = Regex("""</?[A-Za-z!][^<>]{0,300}>""")
+    /** Only real HTML tag names: "x<y and y>z" and `List<String>` are words, not tags. */
+    private val HTML_TAG =
+        Regex(
+            """</?(?:artifact|a|abbr|article|aside|b|blockquote|body|br|button|canvas|caption|code|div|em|figure|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|meta|nav|ol|p|pre|script|section|small|span|strong|style|sub|sup|svg|table|tbody|td|th|thead|title|tr|u|ul)\b[^<>]{0,300}>|<!--[\s\S]{0,2000}?-->|<!DOCTYPE[^<>]{0,300}>""",
+            RegexOption.IGNORE_CASE,
+        )
     private val BLANK_RUN = Regex("""\n{3,}""")
 
     /**
@@ -178,8 +202,9 @@ object WebGrounding {
     /**
      * What the "Search the web" chip under an answer sends, or null when there is no chip: the
      * answer said it has no live data, it did not come from the web, web search is on, and the
-     * [question] it answered has words of its own. The chip sends "Search the web for <question>",
-     * so the person sees exactly what leaves the phone before it does.
+     * [question] it answered has words of its own. The chip puts "Search the web for <question>"
+     * in the composer as a draft (the Mac's #794): the person reads it and sends it themselves,
+     * so nothing they have not seen leaves the phone (review pass, 2026-12-05).
      */
     fun searchOffer(
         question: String?,
@@ -194,7 +219,7 @@ object WebGrounding {
 
     private val NO_LIVE_DATA =
         Regex(
-            """\bi\s+(?:don['\u2019]?t|do\s+not|can['\u2019]?t|cannot|can\s+not)\s+(?:have\s+)?(?:access\s+to\s+)?(?:any\s+)?(?:real[-\s]?time|live|up[-\s]to[-\s]date|current|recent)\b""" +
+            """\bi\s+(?:don['\u2019]?t|do\s+not|can['\u2019]?t|cannot|can\s+not)\s+(?:have|access|get)\s+(?:access\s+to\s+)?(?:any\s+)?(?:real[-\s]?time|live|up[-\s]to[-\s]date)\b""" +
                 """|\bi(?:\s+am|['\u2019]m)?\s+(?:can['\u2019]?t|cannot|can\s+not|unable\s+to)\s+(?:browse|search|access)\s+(?:the\s+)?(?:internet|web|online)\b""",
             RegexOption.IGNORE_CASE,
         )

@@ -134,6 +134,21 @@ class AndroidSttEngineTest {
     }
 
     @Test
+    fun `a cancelled listen's late final cannot reach the next one`() {
+        val stt = engine()
+        stt.startListening()
+        val old = made.last().listener
+        old.onPartialResults(bundle("what time is it"))
+        stt.cancel()
+        stt.startListening()
+
+        old.onResults(bundle("what time is it"))
+
+        assertEquals(2, made.single().starts)
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+        @Test
     fun `a missing permission is not retried`() {
         val stt = engine()
         stt.startListening()

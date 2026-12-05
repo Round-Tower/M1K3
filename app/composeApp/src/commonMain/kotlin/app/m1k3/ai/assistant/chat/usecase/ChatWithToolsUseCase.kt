@@ -168,14 +168,18 @@ class ChatWithToolsUseCase(
 
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
-            is ChatEvent.ToolsExecuted ->
+            is ChatEvent.ToolsExecuted -> {
+                // A model-parsed call can name a tool that does not exist; its "name" may be any text.
+                val known = toolRegistry.getAllTools().map { it.id }.toSet()
                 event.results.forEach { r ->
                     val sources =
                         (r as? ToolResult.Success)
                             ?.takeIf { it.toolId == WEB_SEARCH }
                             ?.let { (it.data?.get("results") as? List<*>)?.size ?: 0 }
-                    trace = trace.ran(TurnTrace.ToolRun(r.toolId, ok = r is ToolResult.Success, ms = r.executionTimeMs, sources = sources))
+                    val id = r.toolId.takeIf { it in known } ?: "unknown"
+                    trace = trace.ran(TurnTrace.ToolRun(id, ok = r is ToolResult.Success, ms = r.executionTimeMs, sources = sources))
                 }
+            }
 
             is ChatEvent.Complete -> {
                 val text = event.response.text

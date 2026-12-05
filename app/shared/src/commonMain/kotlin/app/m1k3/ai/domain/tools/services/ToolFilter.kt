@@ -65,7 +65,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * no longer counts as an ask anywhere in a message. Confidence 0.75.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (Kev's Pixel: "web search?" searched nothing) — a
  * bare ask (WebGrounding.isBareAsk, now also "web search?") is an ask; it searches the message
- * before it. [webGate] names the gate's reason for the turn's log line. Confidence 0.8.
+ * before it. [webGate] names the gate's reason for the turn's log line. Only a bare ask that
+ * names searching counts ("check that" sent the message before out; review pass). Confidence 0.8.
  */
 class ToolFilter {
     companion object {
@@ -392,7 +393,7 @@ class ToolFilter {
 
     /** A search asked for outright, or a bare "web search?" that means the question before it. */
     private fun asksForSearch(query: String): Boolean =
-        WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || WebGrounding.isBareAsk(query)
+        WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || WebGrounding.asksBareSearch(query)
 
     /** The weather opens the web, unless it is someone else's ("where my sister lives"). */
     private fun isWeatherAsk(query: String): Boolean {
