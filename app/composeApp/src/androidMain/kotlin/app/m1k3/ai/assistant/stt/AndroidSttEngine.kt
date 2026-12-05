@@ -86,6 +86,7 @@ private class PlatformRecognizer(
 class AndroidSttEngine internal constructor(
     private val context: Context,
     private val newRecognizer: () -> Recognizer,
+    private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) : SttEngine {
     constructor(context: Context) : this(
         context,
@@ -110,12 +111,12 @@ class AndroidSttEngine internal constructor(
     private var reconnects = 0
     private var lastPartial = ""
 
-    /** A cancel ran since the last listen began: the next one may hear its ERROR_CLIENT echo. */
-    private var cancelledSinceBegin = false
+    /** When the last running listen was cancelled (elapsed ms); the next listen may hear its echo. */
+    private var cancelledAt: Long? = null
 
     private inner class SessionListener(
         private val id: Int,
-        private val overCancel: Boolean,
+        private val cancelledAt: Long?,
     ) : RecognitionListener {
         private var ready = false
         private var echoesDropped = 0
@@ -149,7 +150,7 @@ class AndroidSttEngine internal constructor(
 
         override fun onError(error: Int) {
             if (!current("error ${SttErrorPolicy.name(error)}")) return
-            if (SttErrorPolicy.isCancelEcho(error, ready, overCancel, echoesDropped)) {
+            if (SttErrorPolicy.isCancelEcho(error, ready, cancelledAt?.let { now() - it }, echoesDropped)) {
                 echoesDropped++
                 logger.d { "stt: dropped a cancel's echo (session $id)" }
                 return
@@ -216,12 +217,15 @@ class AndroidSttEngine internal constructor(
     private fun begin() {
         try {
             val r = recognizer ?: newRecognizer().also { recognizer = it }
-            val overCancel = running || cancelledSinceBegin
-            if (running) r.cancel()
-            cancelledSinceBegin = false
+            if (running) {
+                r.cancel()
+                cancelledAt = now()
+            }
+            val lastCancel = cancelledAt
+            cancelledAt = null
             session++
             lastPartial = ""
-            r.setListener(SessionListener(session, overCancel))
+            r.setListener(SessionListener(session, lastCancel))
             _state.value = SttState.Listening()
             r.start(listenIntent())
             running = true
@@ -254,7 +258,7 @@ class AndroidSttEngine internal constructor(
         try {
             if (running) {
                 recognizer?.cancel()
-                cancelledSinceBegin = true
+                cancelledAt = now()
             }
             logger.d { "stt: cancelled (session $session)" }
         } catch (e: Exception) {

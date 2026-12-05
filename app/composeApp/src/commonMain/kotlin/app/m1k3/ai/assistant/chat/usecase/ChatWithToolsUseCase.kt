@@ -114,6 +114,13 @@ class ChatWithToolsUseCase(
      * so toggling it takes effect on the very next message, not the next launch.
      */
     private val webSearchEnabled: () -> Boolean = { true },
+    /**
+     * Whether this turn's answer will be said aloud (voice mode). A spoken turn is asked for a few
+     * sentences ([SpokenTurn.ask]), its budget is capped, and an answer the cap cut off ends on a
+     * whole sentence. Read once per turn, when it starts. A constructor parameter, not a setter: the
+     * view model rebuilds this use case on a model switch, and a setter was lost there (pre-push review).
+     */
+    private val spokenTurns: () -> Boolean = { false },
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -121,13 +128,6 @@ class ChatWithToolsUseCase(
      * 2026-12-05). Blank means [systemPrompt].
      */
     var webSystemPrompt: String = ""
-
-    /**
-     * Whether this turn's answer will be said aloud (voice mode). A spoken turn is asked for a few
-     * sentences ([SpokenTurn.ask]), its budget is capped, and an answer the cap cut off ends on a
-     * whole sentence. Read once per turn, when it starts.
-     */
-    var spokenTurns: () -> Boolean = { false }
 
     /** Reads the web gate's reason for the turn's log line (pure; the registry's filter decides). */
     private val gateReader = ToolFilter()
@@ -143,9 +143,15 @@ class ChatWithToolsUseCase(
         /** The question as the model reads it: with the spoken clause on a voice turn. */
         fun asked(question: String): String = if (spoken) SpokenTurn.ask(question) else question
 
+        /** The budget a voice turn was given ([capped]); the cut check reads this one, not a constant. */
+        var cap: Int = SpokenTurn.MAX_TOKENS
+
         /** The turn's config, capped on a voice turn. */
-        fun capped(config: GenerationConfig): GenerationConfig =
-            if (spoken) config.copy(maxTokens = SpokenTurn.cap(config.maxTokens)) else config
+        fun capped(config: GenerationConfig): GenerationConfig {
+            if (!spoken) return config
+            cap = SpokenTurn.cap(config.maxTokens)
+            return config.copy(maxTokens = cap)
+        }
     }
 
     /** Strips web_search from a candidate tool list when the user has turned it off. */
@@ -192,12 +198,14 @@ class ChatWithToolsUseCase(
      */
     private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
         if (!spoken || event !is ChatEvent.Complete) return event
-        if (event.response.stats.tokenCount < SpokenTurn.MAX_TOKENS) return event
+        // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
         val text = event.response.text
-        val whole = SpokenTurn.wholeSentences(text)
-        if (whole == text.trimEnd()) return event
+        val body = WebGrounding.withoutFooter(text)
+        if (!SpokenTurn.ranIntoCap(event.response.stats.tokenCount, body.length, cap)) return event
+        val whole = SpokenTurn.wholeSentences(body)
+        if (whole == body.trimEnd()) return event
         trace = trace.trimmedToSentence()
-        return ChatEvent.Complete(event.response.copy(text = whole))
+        return ChatEvent.Complete(event.response.copy(text = whole + text.substring(body.length)))
     }
 
     private fun TraceBox.observe(event: ChatEvent) {
@@ -487,16 +495,17 @@ class ChatWithToolsUseCase(
         // person: the filter never saw it, so it is held here, and drafted into the composer for the
         // person to read and send (#945's review passes; the Mac's #794 shape).
         val borrowed = WebGrounding.borrowedQuestion(prompt, context.recentUserMessages, startTime)
-        if (borrowed != null && gateReader.isAboutSomeone(borrowed)) {
+        if (borrowed != null && !gateReader.sendsOnItsOwn(borrowed)) {
             box.trace = box.trace.routed("held")
             scope.send(
                 ChatEvent.Complete(
                     ChatResponse(
-                        text = WebGrounding.HELD_REPLY,
+                        // Voice mode has no message box in view: the search is said, not drafted.
+                        text = if (box.spoken) WebGrounding.HELD_REPLY_SPOKEN else WebGrounding.HELD_REPLY,
                         stats = buildStats(0, 0, context),
                         context = context,
                         toolResults = null,
-                        composerDraft = WebGrounding.searchDraft(borrowed),
+                        composerDraft = WebGrounding.searchDraft(borrowed).takeUnless { box.spoken },
                     ),
                 ),
             )

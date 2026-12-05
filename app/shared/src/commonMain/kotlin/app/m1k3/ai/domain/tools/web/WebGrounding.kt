@@ -37,6 +37,8 @@ package app.m1k3.ai.domain.tools.web
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review nits) — [plainStreaming] holds back a tag
  * still being typed, and [hasHtml] says whether a tag was removed (not just an entity decoded), for
  * the turn's `html=stripped`. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (security read) — [HELD_REPLY_SPOKEN] for voice mode, where
+ * the draft has no box to land in; [plainAnswer] strips again when a split tag closes up. Confidence 0.85.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -119,7 +121,11 @@ object WebGrounding {
      * waits in the composer as a draft, so the person reads what would leave before it does.
      */
     const val HELD_REPLY =
-        "That one's about a person, so I've kept it on the phone. The search is in the message box: read it, and send it if you want."
+        "That one might be personal, so I've kept it on the phone. The search is in the message box: read it, and send it if you want."
+
+    /** [HELD_REPLY] in voice mode, where no message box is in view: say the search instead. */
+    const val HELD_REPLY_SPOKEN =
+        "That one might be personal, so I've kept it on the phone. To search it, say search the web for, and the words you want sent."
 
     /** How old the question before a bare "search the web" may be: ten minutes. */
     const val FOLLOW_UP_WINDOW_MS = 10 * 60 * 1000L
@@ -190,12 +196,19 @@ object WebGrounding {
                 .replace("&amp;", "&")
         if ('<' !in decoded) return decoded
         val unwrapped = ARTIFACT_TAG.replace(decoded) { m -> "\n" + m.groupValues[1] + "\n" }
-        val flat =
+        var flat =
             HIDDEN_BLOCK
                 .replace(unwrapped, "")
                 .replace(LIST_ITEM, "\n• ")
                 .replace(BLOCK_END, "\n")
                 .replace(HTML_TAG, "")
+        // A tag split by another (`<artif<b>act>`) closes up when the inner one goes: strip again
+        // until nothing changes, a few passes at most (security read, 2026-12-05).
+        repeat(TAG_PASSES) {
+            val again = HTML_TAG.replace(ARTIFACT_TAG.replace(flat) { m -> "\n" + m.groupValues[1] + "\n" }, "")
+            if (again == flat) return@repeat
+            flat = again
+        }
         return flat
             .lines()
             .map { it.trim() }
@@ -219,6 +232,8 @@ object WebGrounding {
         val decoded = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
         return HTML_TAG.containsMatchIn(decoded) || ARTIFACT_TAG.containsMatchIn(decoded) || HIDDEN_BLOCK.containsMatchIn(decoded)
     }
+
+    private const val TAG_PASSES = 3
 
     private val OPEN_TAG_AT_END = Regex("""<(?:[/!]|[/!]?[A-Za-z][^<>]{0,300})$""")
 

@@ -53,10 +53,13 @@ class AndroidSttEngineTest {
 
     private val made = mutableListOf<FakeRecognizer>()
 
+    private var clock = 1_000_000L
+
     private fun engine() =
         AndroidSttEngine(
             context = ApplicationProvider.getApplicationContext(),
             newRecognizer = { FakeRecognizer().also { made += it } },
+            now = { clock },
         )
 
     private fun bundle(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
@@ -185,5 +188,20 @@ class AndroidSttEngineTest {
         made.last().listener.onError(SpeechRecognizer.ERROR_CLIENT)
 
         assertEquals(2, made.size, "rebuilt once, as any dropped service is")
+    }
+
+    // Pre-push review: the voice loop cancels at the start of a turn and listens again seconds
+    // later. A real ERROR_CLIENT then must not be taken for the old cancel's echo, or the listen hangs.
+    @Test
+    fun `a client error long after a cancel is real`() {
+        val stt = engine()
+        stt.startListening()
+        stt.cancel()
+        clock += 6_000
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_CLIENT)
+
+        assertEquals(2, made.size, "rebuilt, not dropped")
     }
 }

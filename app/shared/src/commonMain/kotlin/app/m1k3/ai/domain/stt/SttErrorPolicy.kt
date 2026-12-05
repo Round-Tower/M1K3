@@ -32,16 +32,21 @@ enum class SttErrorKind {
 object SttErrorPolicy {
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),
-     * before the new listen is ready, on a listen started right over a cancel, and only the first.
-     * The platform calls whichever listener is set, so session numbers cannot drop it. Anything
-     * else is real; a dropped real error would leave the listen waiting, so only one is dropped.
+     * before the new listen is ready, within [ECHO_WINDOW_MS] of the cancel ([msSinceCancel], null
+     * when none), and only the first. The platform calls whichever listener is set, so session
+     * numbers cannot drop it. Anything else is real: a dropped real error leaves the listen waiting
+     * with nothing to wake it, so the window is short (the voice loop cancels at the start of a turn
+     * and listens again seconds later, after the answer is spoken; pre-push review).
      */
     fun isCancelEcho(
         code: Int,
         readyYet: Boolean,
-        startedOverCancel: Boolean,
+        msSinceCancel: Long?,
         echoesDropped: Int,
-    ): Boolean = code == 5 && startedOverCancel && !readyYet && echoesDropped == 0
+    ): Boolean = code == 5 && !readyYet && echoesDropped == 0 && msSinceCancel != null && msSinceCancel in 0..ECHO_WINDOW_MS
+
+    /** How long after a cancel its ERROR_CLIENT may still arrive. */
+    const val ECHO_WINDOW_MS = 1_500L
 
     fun kind(code: Int): SttErrorKind =
         when (code) {

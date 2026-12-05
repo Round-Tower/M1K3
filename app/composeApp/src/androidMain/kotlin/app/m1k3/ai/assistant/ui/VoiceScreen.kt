@@ -254,7 +254,7 @@ fun VoiceScreen(
         motionAllowed = motionAllowed,
         brainReady = brainReady,
         wants3D = face.wants3D,
-        forceFox = FoxForce.forced(androidx.compose.ui.platform.LocalContext.current),
+        forceFox = FoxForce.forced(context),
         foxSteer = foxSteer,
         onAction = { action ->
             when (action) {

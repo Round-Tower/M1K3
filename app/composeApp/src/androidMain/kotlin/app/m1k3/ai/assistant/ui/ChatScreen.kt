@@ -405,9 +405,7 @@ fun ChatScreen(
         var forceFox by app.m1k3.ai.assistant.avatar.FoxForce::on
         app.m1k3.ai.assistant.avatar.ChatBackdrop(
             face = face,
-            forceFox =
-                app.m1k3.ai.assistant.avatar.FoxForce
-                    .forced(androidx.compose.ui.platform.LocalContext.current),
+            forceFox = app.m1k3.ai.assistant.avatar.FoxForce.forced(context),
             steer = foxSteer,
             state = avatarState,
             // "Resident", not "free to type": the input locks during every answer, and a

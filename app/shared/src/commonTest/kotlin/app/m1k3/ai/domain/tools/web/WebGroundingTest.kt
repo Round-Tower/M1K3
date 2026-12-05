@@ -463,4 +463,13 @@ class WebGroundingTest {
         assertTrue(WebGrounding.hasHtml("<p>Hello</p>"))
         assertTrue(WebGrounding.hasHtml("&lt;artifact type=\"text/html\"&gt;hi&lt;/artifact&gt;"))
     }
+
+    // polish-2 security read: a tag split by another tag came back whole after one pass.
+    @Test
+    fun `a tag split by another tag does not reassemble`() {
+        val out = WebGrounding.plainAnswer("""<artif<b>act id="x">hi</artif<b>act>""")
+
+        assertFalse("<artifact" in out, out)
+        assertTrue("hi" in out, out)
+    }
 }

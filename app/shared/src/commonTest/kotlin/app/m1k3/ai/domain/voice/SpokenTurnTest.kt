@@ -2,6 +2,7 @@ package app.m1k3.ai.domain.voice
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -55,5 +56,40 @@ class SpokenTurnTest {
     @Test
     fun `a decimal point is not the end of a sentence`() {
         assertEquals("It is 3.5 km long.", SpokenTurn.wholeSentences("It is 3.5 km long. And then the"))
+    }
+
+    // Pre-push review of polish-2: GenerationConfigBuilder sends 0 ("engine decides"), which the cap
+    // passed through, so the app's spoken turns were never capped.
+    @Test
+    fun `a budget of zero means the engine decides, and is capped too`() {
+        assertEquals(SpokenTurn.MAX_TOKENS, SpokenTurn.cap(0))
+        assertEquals(SpokenTurn.MAX_TOKENS, SpokenTurn.cap(-1))
+    }
+
+    @Test
+    fun `an answer near the cap counts as cut, and so does a long one`() {
+        assertTrue(SpokenTurn.ranIntoCap(tokens = 150, chars = 300, cap = 160))
+        assertTrue(SpokenTurn.ranIntoCap(tokens = 40, chars = 600, cap = 160), "an engine that streams chunks under-counts")
+        assertFalse(SpokenTurn.ranIntoCap(tokens = 60, chars = 250, cap = 160))
+    }
+
+    @Test
+    fun `abbreviations are not sentence ends`() {
+        assertEquals("I saw him.", SpokenTurn.wholeSentences("I saw him. Then Dr. Smith at the"))
+        assertEquals("It's lovely.", SpokenTurn.wholeSentences("It's lovely. On St. Patrick's Day the"))
+        assertEquals("Try fruit.", SpokenTurn.wholeSentences("Try fruit. Like apples, e.g. the"))
+        assertEquals("I said no.", SpokenTurn.wholeSentences("I said no. And then"), "no. ends a sentence")
+    }
+
+    @Test
+    fun `a list number is not a sentence end`() {
+        assertEquals("Three places.", SpokenTurn.wholeSentences("Three places.\n1. Cork\n2. Kerry is"))
+    }
+
+    @Test
+    fun `a bolded or bracketed end counts`() {
+        assertEquals("**It is open.**", SpokenTurn.wholeSentences("**It is open.** And the"))
+        assertEquals("_Yes._", SpokenTurn.wholeSentences("_Yes._ And"))
+        assertEquals("**Done.**", SpokenTurn.wholeSentences("**Done.**"))
     }
 }
