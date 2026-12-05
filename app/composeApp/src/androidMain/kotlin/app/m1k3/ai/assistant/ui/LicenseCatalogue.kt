@@ -29,6 +29,9 @@ package app.m1k3.ai.assistant.ui
  * and Bold, v0.920, the Mac app's two files) and credited: OFL 1.1, copyright Abbie Gonzalez,
  * both read from the font's own name table and the OFL file beside it in macos/M1K3App. That is
  * four bundled fonts now, still credited by name only.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox clips) — the fox's entry says what M1K3 changed
+ * (two animations of its own, Sit and Lie), as CC BY 4.0 asks. Confidence unchanged.
  */
 
 internal enum class LicenseType { CC0, CCBY, APACHE, MIT, BSD, OFL, TERMS }
@@ -69,7 +72,9 @@ internal object LicenseCatalogue {
                             license = "CC0 1.0 + CC BY 4.0",
                             licenseType = LicenseType.CCBY,
                             author = "PixelMannen (model), tomkranis (rigging and animation)",
-                            description = "The model is CC0 1.0. The rigging and animation are CC BY 4.0.",
+                            description =
+                                "The model is CC0 1.0. The rigging and animation are CC BY 4.0. " +
+                                    "Changed: M1K3 added the Sit and Lie animations, on the same rig.",
                         ),
                     ),
             ),
