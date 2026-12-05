@@ -13,6 +13,15 @@ import java.util.Locale
  *
  * Pure Kotlin implementation (no Android-specific APIs needed).
  * Supports multiple format options.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for the argument handling only.
+ * Prior: Unknown (unsigned file).
+ * Context: a format the tool does not know used to fail the whole call, and the
+ * failure was the answer the person saw. On LiteRT, where nothing holds the
+ * model's arguments to the schema, that was the answer to "what time is it" in
+ * both of the day's eval runs on the Pixel. A format is a preference: an
+ * unknown one now gets the long form.
+ * Confidence: 0.8. Not yet re-run on the phone.
  */
 class GetTimeExecutor : ToolExecutor {
 
@@ -24,7 +33,7 @@ class GetTimeExecutor : ToolExecutor {
         val startTime = System.currentTimeMillis()
 
         return try {
-            val format = call.getArgumentOrDefault("format", "long")
+            val format = call.getArgumentOrDefault("format", "long").trim().lowercase(Locale.ROOT)
             val now = Date()
 
             val (pattern, output) = when (format) {
@@ -52,11 +61,9 @@ class GetTimeExecutor : ToolExecutor {
         }
     }
 
-    override fun validateArguments(arguments: Map<String, String>): Result<Unit> {
-        val format = arguments["format"]
-        if (format != null && format !in listOf("short", "long", "date")) {
-            return Result.failure(IllegalArgumentException("format must be 'short', 'long', or 'date'"))
-        }
-        return Result.success(Unit)
-    }
+    /**
+     * Nothing here is worth refusing the time over: [execute] gives the long
+     * form for a format it does not know, and ignores arguments it never asked for.
+     */
+    override fun validateArguments(arguments: Map<String, String>): Result<Unit> = Result.success(Unit)
 }
