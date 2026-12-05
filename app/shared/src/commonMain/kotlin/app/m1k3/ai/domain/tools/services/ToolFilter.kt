@@ -54,6 +54,13 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * 0/40 private sent (was 12), explicit asks 10/10; the cost is loose or lowercase lookups (11 of
  * 30 searched), which a bare "search that" recovers. Whether names search at all is Kev's call
  * (ADR 0006). Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (review pass on that fold) — topic words still let
+ * names out ("any news from Sarah about the biopsy", "WHATS THE LATEST ON TOM'S SURGERY", "Is Mum
+ * nearby?"), and a lowercase name cannot be told from a topic. So the web now opens only on an
+ * outright ask, a message that is only a public name (not in ALL CAPS or Title Case), or the
+ * weather (not someone else's). "latest news" alone no longer searches; "search the news" does.
+ * Possessives are read in any case and alphabet; web search no longer beats "open the web
+ * browser". Confidence 0.75: fails closed; the cost is searches the user must ask for.
  */
 class ToolFilter {
     companion object {
@@ -139,24 +146,34 @@ class ToolFilter {
                     """(?:\s+(?i:about))?\s*[?.!]*\s*$""",
             )
 
-        /** A capitalised word with a possessive: "Tom's", "Siobhan's". Contractions are not people. */
-        private val POSSESSIVE_REGEX = Regex("""\b([A-Z][a-z]+)['\u2019]s\b""")
-        private val CONTRACTIONS =
-            setOf("what", "who", "where", "when", "why", "how", "it", "that", "there", "here", "he", "she", "let")
+        /** Words before an "'s" that are not a person: contractions and times ("what's", "today's"). */
+        private val NOT_PEOPLE =
+            setOf(
+                "what", "who", "where", "when", "why", "how", "it", "that", "there", "here", "he", "she", "let",
+                "today", "tonight", "tomorrow", "yesterday", "week", "month", "year",
+            )
 
         /** People in one's own life, named by relation: never a public name. */
         private val RELATIONS =
             setOf(
-                "mum", "mam", "mom", "mummy", "mammy", "mommy", "dad", "da", "daddy", "gran", "granny", "grandma",
-                "grandad", "grandpa", "nana", "nan", "auntie", "aunty", "uncle", "sis", "bro",
+                "mum", "mam", "mom", "mummy", "mammy", "mommy", "mother", "dad", "da", "daddy", "father", "gran", "granny",
+                "grandma", "granda", "grandad", "grandpa", "nana", "nan", "aunt", "auntie", "aunty", "uncle", "sis", "sister",
+                "bro", "brother", "wife", "husband", "partner", "boyfriend", "girlfriend", "son", "daughter", "cousin",
+                "niece", "nephew",
             )
 
         /**
-         * What may still open the web for a question about a person: an ask for the web itself,
-         * anywhere in the message ("search my name on the internet": the asking is the consent),
-         * or the weather where they are.
+         * An outright ask for the web that is not at the start, or not in [WebGrounding.asksOutright]'s
+         * words: "search my name on the internet", "do a quick search on ...", "Google how to ...".
+         * Only an ask opens the web for anything but a bare public name or the weather (ADR 0006;
+         * review pass, 2026-12-05).
          */
-        private val PERSONAL_TOPICS = setOf("search", "google", "googled", "online", "internet", "web", "lookup", "weather", "forecast", "nearby")
+        private val OUTRIGHT_REGEX =
+            Regex(
+                """^\s*(?:search|google)\b|\b(?:search|look)\s+(?:the\s+)?(?:web|internet|online)\b|""" +
+                    """\bon\s+the\s+(?:web|internet)\b|\bdo\s+an?\s+(?:quick\s+)?(?:web\s+)?search\b|\bgoogle\s+(?:it|that|this)\b""",
+                RegexOption.IGNORE_CASE,
+            )
 
         /** The device, app and system triggers: verbs that say what kind of thing is asked, not which tool. */
         private val GENERIC_VERBS =
@@ -165,12 +182,16 @@ class ToolFilter {
                 "set", "change", "turn", "toggle", "enable", "disable", "dont",
             )
 
-        /** Words that make a question about a person: the one asking, or someone they mean (security and challenger passes, 2026-12-05). */
-        private val PERSONAL =
-            setOf(
-                "i", "im", "me", "my", "mine", "myself", "we", "us", "our", "ours",
-                "he", "she", "him", "her", "his", "hers",
-            )
+        /** Words that make a question about the person asking (security pass, 2026-12-05). */
+        private val FIRST_PERSON = setOf("i", "im", "me", "my", "mine", "myself", "we", "us", "our", "ours")
+
+        /** Words that make it about someone they mean (challenger pass, 2026-12-05). */
+        private val THIRD_PERSON = setOf("he", "she", "him", "her", "his", "hers")
+
+        /** A web search asked for outright, or about the weather, passes the threshold on that alone. */
+        private const val ASKED_SCORE = 0.4f
+
+        private val WHITESPACE_REGEX = Regex("\\s+")
 
         /** What a lookup adds to web search's score: enough to pass the threshold on its own. */
         private const val LOOKUP_BOOST = 0.4f
@@ -219,14 +240,19 @@ class ToolFilter {
         // web search, so it keeps its trigger.
         // A question about oneself ("who is my GP") is for the phone's own memories: "who" alone
         // does not send it to the web, though an explicit ask or a topic word still does.
-        val webAllowed =
-            !isAboutSomeone(query) ||
-                WebGrounding.asksOutright(query) ||
-                normalizedQuery.split(WORD_SPLIT_REGEX).any { it in PERSONAL_TOPICS }
+        // "what is <a name>" is a lookup, unless a device tool was named ("what time is it in Tokyo").
+        val deviceNamed =
+            scored.any { (tool, score, named) -> named && score >= MIN_SCORE_THRESHOLD && tool.category != ToolCategory.KNOWLEDGE }
+        val lookup = !deviceNamed && isLookup(query)
+
+        // What leaves the phone is asked for (ADR 0006): an outright ask, a message that is only a
+        // public name, or the weather. A topic word ("news", "recipe") is not an ask: it carried names
+        // out ("any news from Sarah about the biopsy"), and a lowercase name cannot be told from a topic.
+        val asked = WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || isWeatherAsk(query)
         val eligible =
             scored.filter { (tool, _, named) ->
                 when (tool.category) {
-                    ToolCategory.KNOWLEDGE -> webAllowed
+                    ToolCategory.KNOWLEDGE -> asked || lookup
                     // "what", "tell", "show" ask about anything: a device question must name its tool.
                     ToolCategory.DEVICE_INFO -> named
                     // Action verbs ("turn", "open", "set") are the signal for these, as before.
@@ -234,42 +260,59 @@ class ToolFilter {
                 }
             }
 
-        // "what is <a name>" is a lookup, unless a device tool was named ("what time is it in Tokyo").
-        val deviceNamed =
-            eligible.any { (tool, score, named) -> named && score >= MIN_SCORE_THRESHOLD && tool.category != ToolCategory.KNOWLEDGE }
-        val lookup = !deviceNamed && isLookup(query)
-
-        // Filter by minimum threshold, sort by score descending, take maxTools
         return eligible
             .map { (tool, score, _) ->
-                tool to if (lookup && tool.category == ToolCategory.KNOWLEDGE) (score + LOOKUP_BOOST).coerceAtMost(1f) else score
+                tool to
+                    when {
+                        tool.category != ToolCategory.KNOWLEDGE -> score
+                        lookup -> (score + LOOKUP_BOOST).coerceAtMost(1f)
+                        else -> score.coerceAtLeast(ASKED_SCORE)
+                    }
             }.filter { it.second >= MIN_SCORE_THRESHOLD }
             .sortedByDescending { it.second }
             .take(maxTools)
     }
 
     /**
-     * Whether [query] asks what, who or where a named thing is: "what is Mariachi
-     * Rumble?", "who was Ada Lovelace", "what's \"Severance\" about". The name is a
-     * capitalised word after the question (not "I") or anything in quotes. A name
-     * typed all in lower case is not seen: "what is love" and "what is mariachi
-     * rumble" look the same without a dictionary.
+     * Whether [query] is nothing but "what/who is <a public name>": "What is Mariachi Rumble?",
+     * "who was Ada Lovelace", "what's \"Severance\" about". The name is capitalised or quoted. A
+     * name typed all in lower case is not seen ("what is love" and "what is mariachi rumble" look
+     * the same without a dictionary), and neither is one in a message typed all in capitals or
+     * Title Case, where every word looks like a name ("Who Is Ciara Dating").
      */
     fun isLookup(query: String): Boolean {
         // A question about a person is for the phone's own memories, never a search service.
         if (isAboutSomeone(query)) return false
+        val letters = query.filter { it.isLetter() }
+        if (letters.isNotEmpty() && letters.none { it.isLowerCase() }) return false
+        val words = query.split(WHITESPACE_REGEX).map { w -> w.filter { it.isLetter() } }.filter { it.length >= 2 }
+        if (words.size >= 3 && words.all { it[0].isUpperCase() }) return false
         return LOOKUP_REGEX.matches(query)
     }
 
-    /**
-     * Whether [query] is about a person: the one asking ("my", "I"), someone they mean ("her",
-     * "Tom's"), or family by relation ("Mum"). Such a question opens the web only when asked
-     * outright or about the weather.
-     */
-    private fun isAboutSomeone(query: String): Boolean {
+    /** The weather opens the web, unless it is someone else's ("where my sister lives"). */
+    private fun isWeatherAsk(query: String): Boolean {
         val words = query.lowercase().split(WORD_SPLIT_REGEX)
-        if (words.any { it in PERSONAL || it in RELATIONS }) return true
-        return POSSESSIVE_REGEX.findAll(query).any { it.groupValues[1].lowercase() !in CONTRACTIONS }
+        if ("weather" in words) return !isAboutSomeoneElse(query)
+        return "forecast" in words && !isAboutSomeone(query)
+    }
+
+    /**
+     * Whether [query] is about a person: the one asking ("my", "I"), or [isAboutSomeoneElse].
+     * Such a question opens the web only when asked outright, or about one's own weather.
+     */
+    private fun isAboutSomeone(query: String): Boolean =
+        query.lowercase().split(WORD_SPLIT_REGEX).any { it in FIRST_PERSON } || isAboutSomeoneElse(query)
+
+    /** Someone the asker means: "her", "Tom's" (any case or alphabet), or family by relation ("Mum"). */
+    private fun isAboutSomeoneElse(query: String): Boolean {
+        val lower = query.lowercase()
+        if (lower.split(WORD_SPLIT_REGEX).any { it in THIRD_PERSON || it in RELATIONS }) return true
+        return lower.split(WHITESPACE_REGEX).any { raw ->
+            val word = raw.trim { !it.isLetter() && it != '\'' && it != '\u2019' }
+            val stem = word.removeSuffix("'s").removeSuffix("\u2019s")
+            stem != word && stem.isNotEmpty() && stem.all { it.isLetter() } && stem !in NOT_PEOPLE
+        }
     }
 
     /** Whether any of the tool's own words (from its id or description) appear in the query. */

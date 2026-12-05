@@ -663,12 +663,16 @@ class ToolFilterTest {
     }
 
     @Test
-    fun `Recipe query matches web_search`() {
+    fun `a topic word alone does not search, asking does`() {
+        // Review pass, 2026-12-05: "news", "latest" and "recipe" carried names out ("any news from Sarah
+        // about the biopsy"), and a lowercase name cannot be told from a topic. ADR 0006: the user asks.
         val tools = createToolsWithWebSearch()
-        val results = filter.filterByRelevance("a recipe for pasta carbonara", tools, maxTools = 3)
-
-        assertTrue(results.isNotEmpty(), "Recipe query should match web_search")
-        assertEquals("web_search", results[0].first.id)
+        for (q in listOf("a recipe for pasta carbonara", "what's the latest news")) {
+            assertTrue(filter.filterByRelevance(q, tools, maxTools = 3).none { it.first.id == "web_search" }, q)
+        }
+        for (q in listOf("search the web for the latest news", "do a quick search on bin collection days", "what's the weather in Dublin")) {
+            assertEquals("web_search", filter.filterByRelevance(q, tools, maxTools = 3).firstOrNull()?.first?.id, q)
+        }
     }
 
     @Test
@@ -766,7 +770,7 @@ class ToolFilterTest {
     }
 
     @Test
-    fun `who and where questions about a name are lookups too`() {
+    fun `who questions about a name are lookups too`() {
         for (q in listOf("who was Ada Lovelace", "What's \"Severance\" about")) {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
             assertEquals("web_search", results.firstOrNull()?.first?.id, q)
@@ -860,7 +864,7 @@ class ToolFilterTest {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
             assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
         }
-        for (q in listOf("can you look up my flight BA123", "what's the forecast for me tomorrow", "search my name on the internet", "can u look up my bus")) {
+        for (q in listOf("can you look up my flight BA123", "what's the weather for me tomorrow", "search my name on the internet", "can u look up my bus")) {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
             assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
         }
@@ -872,6 +876,32 @@ class ToolFilterTest {
             "Who is Cillian Murphy?", "what's \"Past Lives\" about", "What is the Steam Deck")) {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
             assertEquals("web_search", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `private text gets no way out through a topic word, casing or a relation`() {
+        // Review pass, 2026-12-05: each of these still reached DuckDuckGo after the challenger fold.
+        val private =
+            listOf(
+                "what's my online banking password", "What's my Google password", "Is Mum nearby?", "what's my sales forecast",
+                "what's the latest on tom's surgery", "WHATS THE LATEST ON TOM'S SURGERY", "What's the latest on Se\u00e1n's surgery",
+                "any news on McKenna's biopsy", "Any news from Sarah about the biopsy", "the recipe Siobhan sent",
+                "Who Is Ciara Dating", "WHO IS CIARA DATING", "What Is The Wi-Fi Password", "Who is Aunt Mary?",
+                "what's the weather like where my sister lives",
+            )
+        for (q in private) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a web search never takes over a device command`() {
+        for (q in listOf("open the web browser", "Open browser to google.com")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("open_browser", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
         }
     }
 }
