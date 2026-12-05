@@ -61,6 +61,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * weather (not someone else's). "latest news" alone no longer searches; "search the news" does.
  * Possessives are read in any case and alphabet; web search no longer beats "open the web
  * browser". Confidence 0.75: fails closed; the cost is searches the user must ask for.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (PR #944's two passes) — a bare "on the internet"
+ * no longer counts as an ask anywhere in a message. Confidence 0.75.
  */
 class ToolFilter {
     companion object {
@@ -164,14 +166,16 @@ class ToolFilter {
 
         /**
          * An outright ask for the web that is not at the start, or not in [WebGrounding.asksOutright]'s
-         * words: "search my name on the internet", "do a quick search on ...", "Google how to ...".
+         * words: "search my name on the internet" (by its leading verb), "do a quick search on ...",
+         * "Google how to ...".
          * Only an ask opens the web for anything but a bare public name or the weather (ADR 0006;
          * review pass, 2026-12-05).
          */
         private val OUTRIGHT_REGEX =
             Regex(
                 """^\s*(?:search|google)\b|\b(?:search|look)\s+(?:the\s+)?(?:web|internet|online)\b|""" +
-                    """\bon\s+the\s+(?:web|internet)\b|\bdo\s+an?\s+(?:quick\s+)?(?:web\s+)?search\b|\bgoogle\s+(?:it|that|this)\b""",
+                    // Not a bare "on the internet": "my sister posted the photos on the internet" is no ask (PR #944 review).
+                    """\bdo\s+an?\s+(?:quick\s+)?(?:web\s+)?search\b|\bgoogle\s+(?:it|that|this)\b""",
                 RegexOption.IGNORE_CASE,
             )
 

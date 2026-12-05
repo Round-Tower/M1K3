@@ -889,6 +889,8 @@ class ToolFilterTest {
                 "any news on McKenna's biopsy", "Any news from Sarah about the biopsy", "the recipe Siobhan sent",
                 "Who Is Ciara Dating", "WHO IS CIARA DATING", "What Is The Wi-Fi Password", "Who is Aunt Mary?",
                 "what's the weather like where my sister lives",
+                // PR #944's review passes: "on the internet" read as an ask anywhere in a message.
+                "my sister posted the photos on the internet", "Did Tom find his ex on the web",
             )
         for (q in private) {
             val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)

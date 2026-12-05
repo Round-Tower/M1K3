@@ -79,7 +79,7 @@ import app.m1k3.ai.domain.tts.VoicePackState
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * First run, in the iPhone app's shape (`OnboardingView.swift`): the face over
+ * First run, in the iPhone app's shape (`M1K3iOSApp/OnboardingScreen.swift`): the face over
  * a near-black gradient, the wordmark, then "Pick a brain." Picking one starts
  * its download, and the brain arrives under the face (the pixel-block bar and
  * one typed line at a time) before the chat opens.
