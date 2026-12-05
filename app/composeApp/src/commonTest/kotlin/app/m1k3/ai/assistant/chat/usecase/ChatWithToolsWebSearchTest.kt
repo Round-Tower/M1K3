@@ -174,6 +174,41 @@ class ChatWithToolsWebSearchTest {
         )
     }
 
+    // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): "what is Mariachi Rumble?" then "search
+    // the web" searched DuckDuckGo for the words "search the web".
+    @Test
+    fun `a bare search the web searches the question before it`() =
+        runTest {
+            val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+            listOf("what is Mariachi Rumble?", "search the web").forEachIndexed { i, text ->
+                database.messageQueries.insertMessage(
+                    id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
+                    timestamp = 1_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                    sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
+                    sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+                )
+            }
+            val executor = Executor(twoResults)
+            val registry = Registry(webSearch, executor)
+            val useCase =
+                ChatWithToolsUseCase(
+                    aiEngine = PlainEngine(),
+                    contextRetrieval =
+                        ContextRetrievalUseCase(
+                            deviceInfo = MockDeviceInfoProvider.midRange(),
+                            preferences = TestPreferencesStore(),
+                            database = database,
+                            projectId = "default",
+                        ),
+                    processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                    toolRegistry = registry,
+                )
+
+            useCase.execute("search the web").toList()
+
+            assertEquals("what is Mariachi Rumble?", executor.calls.single().arguments["query"])
+        }
+
     @Test
     fun `the search runs first and its results are what the model reads`() =
         runTest {

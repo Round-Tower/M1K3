@@ -65,11 +65,35 @@ object WebGrounding {
      * today" and "search engines compared" are about those words, and a
      * search service copes with a spare "search" better than a missing "Google".
      */
-    fun query(prompt: String): String {
+    fun query(
+        prompt: String,
+        earlierQuestions: List<String> = emptyList(),
+    ): String {
         val asked = prompt.trim()
+        if (isBareAsk(asked)) {
+            // "search the web" on its own means: search for what I just asked.
+            val before = earlierQuestions.lastOrNull { it.isNotBlank() && !isBareAsk(it.trim()) }
+            if (before != null) return query(before)
+        }
         val stripped = cue.replaceFirst(asked, "").trim()
         return stripped.ifEmpty { asked }.take(QUERY_MAX)
     }
+
+    /**
+     * Whether [message] asks for a search and names nothing to search for: "search
+     * the web", "look it up", "google it please", "can you search for it?".
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-05, for this and the fallback in [query].
+     * Prior: Unknown. Kev's Pixel: "what is Mariachi Rumble?" then "search the web",
+     * which searched DuckDuckGo for the words "search the web". Confidence 0.8.
+     */
+    fun isBareAsk(message: String): Boolean = bareAsk.matches(message.trim())
+
+    private val bareAsk =
+        Regex(
+            """^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:search|look|google|check)(?:\s+(?:it|that|this))?(?:\s+up)?(?:\s+(?:for|on))?(?:\s+(?:it|that|this|me))?(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+(?:for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** Reads the `data` map `web_search` returns. Anything missing or of the wrong shape is skipped. */
     fun findings(

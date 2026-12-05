@@ -37,6 +37,12 @@ data class EnrichedContext(
     val hasRagContext: Boolean,
     val hasMemoryContext: Boolean,
     val retrievalErrors: List<String> = emptyList(),
+    /**
+     * The user's recent messages, oldest first, as they were typed (the current one
+     * may be last). A bare "search the web" searches the question before it from here.
+     * Added 2026-12-05 (Kev + claude-opus-5.5); Prior: Unknown for the rest of this type.
+     */
+    val recentUserMessages: List<String> = emptyList(),
 ) {
     /**
      * Whether any retrieval source failed. Generation may still succeed —

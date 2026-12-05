@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolParameter
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -739,5 +740,55 @@ class ToolFilterTest {
             results.isEmpty() || results[0].second >= 0.3f,
             "Tools with score < 0.3 should be filtered",
         )
+    }
+
+    // ===== Lookups (Kev's Pixel, 2026-12-05) =====
+    // Signed: Kev + claude-opus-5.5, 2026-12-05, for these tests only. Prior: Unknown (the rest of
+    // this file is unsigned). Kev: "websearch is not working well". On his Pixel "what is Mariachi
+    // Rumble?" got battery, time and volume (each lifted by the word "what" alone) and no search.
+
+    @Test
+    fun `a bare what does not bring in device tools`() {
+        val results = filter.filterByRelevance("what is the meaning of life", createToolsWithWebSearch(), maxTools = 3)
+
+        assertTrue(results.isEmpty(), "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `what is a named thing is a web lookup, not a device question`() {
+        val results = filter.filterByRelevance("what is Mariachi Rumble?", createToolsWithWebSearch(), maxTools = 3)
+
+        assertEquals(listOf("web_search"), results.map { it.first.id })
+    }
+
+    @Test
+    fun `who and where questions about a name are lookups too`() {
+        for (q in listOf("who was Ada Lovelace", "where is Skellig Michael", "What's \"Severance\" about")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("web_search", results.firstOrNull()?.first?.id, q)
+        }
+    }
+
+    @Test
+    fun `a device question with a name in it stays with the device`() {
+        val results = filter.filterByRelevance("What time is it in Tokyo", createToolsWithWebSearch(), maxTools = 3)
+
+        assertEquals("get_current_time", results.first().first.id)
+        assertTrue(results.none { it.first.id == "web_search" }, "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `a generic verb alone does not bring in app or system tools`() {
+        val results = filter.filterByRelevance("set the table for dinner", createTestTools(), maxTools = 3)
+
+        assertTrue(results.none { it.first.id == "set_volume" }, "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `a lookup is a question about a name, not any sentence with a capital`() {
+        assertTrue(filter.isLookup("what is Mariachi Rumble?"))
+        assertFalse(filter.isLookup("what is love"))
+        assertFalse(filter.isLookup("I think Mariachi Rumble is fun"))
+        assertFalse(filter.isLookup("what is I"))
     }
 }

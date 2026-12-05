@@ -334,6 +334,11 @@ class ChatWithToolsUseCase(
      * followed by the raw result list, with no second generation, and it leaned
      * on llama.cpp's grammar for the call. Known limit: the query is this
      * message alone, so a follow-up ("and tomorrow?") searches for those words.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — a bare ask ("search the web", "look it
+ * up") now searches the user's question before it (WebGrounding.isBareAsk; Kev's Pixel
+ * searched DuckDuckGo for the words "search the web"). A follow-up with words of its
+ * own ("and tomorrow?") still searches for those words. Confidence 0.75.
      *
      * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the flow is
      * unit-tested (ChatWithToolsWebSearchTest); answer quality on real results
@@ -347,7 +352,8 @@ class ChatWithToolsUseCase(
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
-        val query = WebGrounding.query(prompt)
+        // A bare "search the web" searches the question before it.
+        val query = WebGrounding.query(prompt, context.recentUserMessages)
         scope.send(ChatEvent.ToolsStarted(listOf(WEB_SEARCH)))
 
         val call = ToolCall(toolId = WEB_SEARCH, arguments = mapOf("query" to query), rawText = "[searched before the answer]")

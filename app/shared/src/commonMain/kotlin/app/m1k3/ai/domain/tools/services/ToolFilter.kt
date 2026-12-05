@@ -27,6 +27,16 @@ import app.m1k3.ai.domain.tools.ToolCategory
  * - "Open camera" → open_camera (0.8 score)
  *
  * @see ToolRegistry.getRelevantTools
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05, for [isLookup], [isNamed] and their use in
+ * [filterByRelevance] only. Prior: Unknown (the rest of this file is unsigned).
+ * Context: Kev: "websearch is not working well". On his Pixel "what is Mariachi Rumble?"
+ * got get_battery_level, get_current_time and get_volume (the word "what" alone lifts every
+ * device tool to the threshold) and no web search, so Big answered that the term "isn't
+ * immediately clear". Now a generic verb needs the tool's own words beside it, and a question
+ * about a name is a web lookup unless a device tool was named.
+ * Confidence: 0.65. A heuristic: tested on the cases here and the old suite, not on a blind
+ * set; challenger and a blind set are owed before the PR (CLAUDE.md, #713).
  */
 class ToolFilter {
     companion object {
@@ -95,6 +105,20 @@ class ToolFilter {
         private val APPS_TRIGGER_REGEX = Regex("\\b(open|launch|start)\\b")
         private val DEVICE_INFO_TRIGGER_REGEX = Regex("\\b(what|current|get|show|tell)\\b")
         private val SYSTEM_TRIGGER_REGEX = Regex("\\b(set|change|turn|toggle|enable|disable|don|dont)\\b")
+        /** "what is / who was / where's ..." and the rest of the question. */
+        private val LOOKUP_REGEX =
+            Regex("""^\s*(?:what|who|where)(?:['\u2019]s|\s+(?:is|are|was|were))\s+(.+)$""", RegexOption.IGNORE_CASE)
+
+        /** The device, app and system triggers: verbs that say what kind of thing is asked, not which tool. */
+        private val GENERIC_VERBS =
+            setOf(
+                "open", "launch", "start", "what", "whats", "current", "get", "show", "tell",
+                "set", "change", "turn", "toggle", "enable", "disable", "dont",
+            )
+
+        /** What a lookup adds to web search's score: enough to pass the threshold on its own. */
+        private const val LOOKUP_BOOST = 0.4f
+
         private val KNOWLEDGE_TRIGGER_REGEX =
             Regex("\\b(search|find|look|lookup|weather|news|who|google|latest|forecast|recipe|directions|nearby)\\b")
     }
@@ -119,19 +143,57 @@ class ToolFilter {
 
         val normalizedQuery = query.lowercase().trim()
 
-        // Score all tools
+        // Score all tools, and note which are named by their own words.
         val scored =
             tools.map { tool ->
                 val keywords = extractToolKeywords(tool)
-                val score = scoreTool(normalizedQuery, tool, keywords)
-                tool to score
+                Triple(tool, scoreTool(normalizedQuery, tool, keywords), isNamed(normalizedQuery, tool, keywords))
             }
 
+        // A generic verb ("what", "open", "set") is not enough on its own: a device, app or
+        // system tool must also be named by its own words. Search words are the signal for
+        // web search, so it keeps its trigger.
+        val eligible = scored.filter { (tool, _, named) -> named || tool.category == ToolCategory.KNOWLEDGE }
+
+        // "what is <a name>" is a lookup, unless a device tool was named ("what time is it in Tokyo").
+        val deviceNamed = eligible.any { (tool, _, named) -> named && tool.category != ToolCategory.KNOWLEDGE }
+        val lookup = !deviceNamed && isLookup(query)
+
         // Filter by minimum threshold, sort by score descending, take maxTools
-        return scored
-            .filter { it.second >= MIN_SCORE_THRESHOLD }
+        return eligible
+            .map { (tool, score, _) ->
+                tool to if (lookup && tool.category == ToolCategory.KNOWLEDGE) (score + LOOKUP_BOOST).coerceAtMost(1f) else score
+            }.filter { it.second >= MIN_SCORE_THRESHOLD }
             .sortedByDescending { it.second }
             .take(maxTools)
+    }
+
+    /**
+     * Whether [query] asks what, who or where a named thing is: "what is Mariachi
+     * Rumble?", "who was Ada Lovelace", "what's \"Severance\" about". The name is a
+     * capitalised word after the question (not "I") or anything in quotes. A name
+     * typed all in lower case is not seen: "what is love" and "what is mariachi
+     * rumble" look the same without a dictionary.
+     */
+    fun isLookup(query: String): Boolean {
+        val subject = LOOKUP_REGEX.find(query)?.groupValues?.get(1) ?: return false
+        if (subject.any { it == '"' || it == '\u201C' || it == '\u201D' }) return true
+        return subject
+            .split(WORD_SPLIT_REGEX)
+            .any { word -> word.length >= 2 && word[0].isUpperCase() }
+    }
+
+    /** Whether any of the tool's own words (from its id or description) appear in the query. */
+    private fun isNamed(
+        query: String,
+        tool: Tool,
+        keywords: List<String>,
+    ): Boolean {
+        // The trigger verbs themselves do not name a tool, even when one is in its id (set_volume).
+        val words = query.split(WORD_SPLIT_REGEX).filter { it.length >= MIN_KEYWORD_LENGTH && it !in GENERIC_VERBS }
+        val idKeywords = tool.id.split("_").filter { it.length >= MIN_KEYWORD_LENGTH }.map { it.lowercase() }.toSet()
+        return idKeywords.any { it in words } ||
+            keywords.filter { it !in idKeywords }.any { keyword -> words.any { it == keyword || it.startsWith(keyword) } }
     }
 
     /**

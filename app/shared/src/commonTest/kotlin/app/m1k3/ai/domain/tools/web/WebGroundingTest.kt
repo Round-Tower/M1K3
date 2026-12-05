@@ -29,6 +29,45 @@ class WebGroundingTest {
         assertEquals("search", WebGrounding.query("search"))
     }
 
+    // Signed: Kev + claude-opus-5.5, 2026-12-05, for the tests below. Kev's Pixel: "what is Mariachi
+    // Rumble?" then "search the web", which searched DuckDuckGo for the words "search the web".
+    @Test
+    fun `a bare ask to search searches the question before it`() {
+        val earlier = listOf("hi there M1K3", "what is Mariachi Rumble?", "search the web")
+
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("search the web", earlier))
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("Can you look it up?", earlier))
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("google it please", earlier))
+    }
+
+    @Test
+    fun `the question before is searched without its own cue`() {
+        val earlier = listOf("look up the tides at Bray", "search online")
+
+        assertEquals("the tides at Bray", WebGrounding.query("search online", earlier))
+    }
+
+    @Test
+    fun `a bare ask with nothing before it is searched as asked`() {
+        assertEquals("search the web", WebGrounding.query("search the web", listOf("search the web")))
+        assertEquals("search the web", WebGrounding.query("search the web"))
+    }
+
+    @Test
+    fun `an ask with its own subject ignores what came before`() {
+        assertEquals("tides at Bray", WebGrounding.query("search the web for tides at Bray", listOf("what is Mariachi Rumble?")))
+    }
+
+    @Test
+    fun `bare asks are told apart from asks with a subject`() {
+        for (bare in listOf("search the web", "Search online.", "look it up", "look that up please", "google it", "can you search for it?", "check online")) {
+            assertTrue(WebGrounding.isBareAsk(bare), bare)
+        }
+        for (real in listOf("search the web for tides", "look up Bray", "what is Mariachi Rumble?", "google Severance")) {
+            assertFalse(WebGrounding.isBareAsk(real), real)
+        }
+    }
+
     @Test
     fun `a long question is cut to a query's length`() {
         assertTrue(WebGrounding.query("who " + "x".repeat(500)).length <= WebGrounding.QUERY_MAX)
