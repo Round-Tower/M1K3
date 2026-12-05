@@ -39,6 +39,22 @@
  * device picking one of the higher armv8.6+/armv9.x tiers — Kev's to
  * confirm on a Pixel; x86_64 is deliberately unchanged by this commit (see
  * CMakeLists.txt) so it carries no new risk either way.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — llama.cpp moves from e85caa81e
+ * (2026-08-22) to v1.1.1 (1579b0254, 2026-12-04), 2,430 commits on. What the
+ * chat path had to change: the rendered prompt is a list of parts, joined
+ * with str() and tokenized whole as before; JSON goes in through common_json,
+ * not nlohmann; reasoning_format is asked for when the template is applied;
+ * the parser params no longer take parse_tool_calls; the PEG parser is an
+ * arena already and is copied across (F1 still holds at 1.1.1).
+ * Checked: the debug build links for arm64-v8a and x86_64 and the 16 KB check
+ * passes; on an x86_64 emulator Mini answered all 24 eval questions with no
+ * error and no tripwire, and called the right tool on all four tool questions.
+ * NOT checked: any arm64 phone, Lil or Big, or a paired run against the old
+ * pin. Left for later: the batch calls (llama_batch_get_one, llama_decode,
+ * llama_encode) are deprecated at 1.1.1 and warn at compile time, and the
+ * user's parts of the prompt could be tokenized without special-token parsing.
+ * Confidence 0.6 until the Pixel's paired eval has run.
  */
 
 #include "ma_core.h"
@@ -789,14 +805,18 @@ char *ma_core_generate_chat(
     inputs.add_generation_prompt = true;
     inputs.use_jinja             = true;
     inputs.enable_thinking       = enable_thinking != 0;
+    /* F2 (docs/MODEL_CONTRACTS.md): reasoning_format defaults NONE, so <think>
+     * blocks were never split out; AUTO matches llama-server. Since llama.cpp
+     * 1.x this is asked for when the template is applied (it shapes the parser
+     * the template builds), not on the parser's own params. */
+    inputs.reasoning_format      = COMMON_REASONING_FORMAT_AUTO;
 
     try {
-        auto messages_parsed = nlohmann::ordered_json::parse(messages_json);
-        inputs.messages = common_chat_msgs_parse_oaicompat(messages_parsed);
+        /* llama.cpp 1.x reads these through its own JSON type, not nlohmann's. */
+        inputs.messages = common_chat_msgs_parse_oaicompat(common_json::parse(std::string(messages_json)));
 
         if (tools_json && *tools_json) {
-            auto tools_parsed = nlohmann::ordered_json::parse(tools_json);
-            inputs.tools = common_chat_tools_parse_oaicompat(tools_parsed);
+            inputs.tools = common_chat_tools_parse_oaicompat(common_json::parse(std::string(tools_json)));
         }
     } catch (const std::exception &e) {
         LOGE("generate_chat: JSON parse failed: %s", e.what());
@@ -812,17 +832,21 @@ char *ma_core_generate_chat(
         return heap_cstr("{\"error\":\"template apply failed\"}");
     }
 
+    /* Since llama.cpp 1.x the rendered prompt is a list of parts (template text
+     * and user input). It is joined and tokenized whole here, exactly as before
+     * the bump; tokenizing the user's parts without special-token parsing is a
+     * hardening this file does not do yet. */
+    const std::string prompt_text = params.prompt.str();
+
     LOGI("generate_chat: format=%s, prompt=%zu bytes, grammar=%zu bytes, triggers=%zu",
          common_chat_format_name(params.format),
-         params.prompt.size(),
+         prompt_text.size(),
          params.grammar.size(),
          params.grammar_triggers.size());
 
     /* Dump first chunk of the generated PEG parser to verify markers match model output. */
     try {
-        common_peg_arena arena;
-        arena.load(params.parser);
-        std::string dump = arena.dump(arena.root());
+        std::string dump = params.parser.dump(params.parser.root());
         LOGI("generate_chat: parser head: <<%.*s>>",
              (int) std::min<size_t>(dump.size(), 600), dump.data());
     } catch (const std::exception & e) {
@@ -834,7 +858,7 @@ char *ma_core_generate_chat(
     const int n_prompt_max = n_ctx - max_tokens - 10;
 
     std::vector<llama_token> prompt_tokens(n_ctx);
-    int n_prompt = tokenize_prompt(vocab, params.prompt.c_str(), (int32_t) params.prompt.size(), prompt_tokens);
+    int n_prompt = tokenize_prompt(vocab, prompt_text.c_str(), (int32_t) prompt_text.size(), prompt_tokens);
 
     if (n_prompt < 0) {
         LOGE("generate_chat: tokenization failed (n=%d)", n_prompt);
@@ -965,27 +989,24 @@ char *ma_core_generate_chat(
         LOGI("generate_chat: accumulated tail: <<%.*s>>",
              (int) (accumulated.size() - tail_off),
              accumulated.data() + tail_off);
-        const size_t ptail_n   = std::min<size_t>(params.prompt.size(), 200);
-        const size_t ptail_off = params.prompt.size() - ptail_n;
+        const size_t ptail_n   = std::min<size_t>(prompt_text.size(), 200);
+        const size_t ptail_off = prompt_text.size() - ptail_n;
         LOGI("generate_chat: prompt tail: <<%.*s>>",
-             (int) ptail_n, params.prompt.data() + ptail_off);
+             (int) ptail_n, prompt_text.data() + ptail_off);
     }
 
     try {
         common_chat_parser_params pparams(params);
-        pparams.parse_tool_calls = true;
         /* F1 (docs/MODEL_CONTRACTS.md): the converting ctor above copies only
          * `format` + `generation_prompt` — NOT the PEG parser the template
          * produced. With an empty arena common_chat_parse silently falls back
          * to a content-only parser: tool_calls always empty, reasoning never
          * split out, content returned with the generation prompt prepended
          * (the April "exactly 30c of <|im_start|>assistant\n<think>" mystery).
-         * We were building this arena above only to dump it to logcat. */
-        pparams.parser.load(params.parser);
-        /* F2: reasoning_format defaults NONE, so <think> blocks were never
-         * extracted natively; AUTO matches llama-server's behaviour. */
-        pparams.reasoning_format = COMMON_REASONING_FORMAT_AUTO;
-        common_chat_msg msg = common_chat_parse(accumulated, /*is_partial=*/false, pparams);
+         * Still true at llama.cpp 1.1.1 (chat.h, common_chat_parser_params);
+         * the parser is now an arena already, so it is copied, not loaded. */
+        pparams.parser = params.parser;
+        common_chat_msg msg = common_chat_parse(common_chat_input(accumulated), /*is_partial=*/false, pparams);
 
         LOGI("generate_chat: parsed content (%zu c): <<%.*s>>",
              msg.content.size(),

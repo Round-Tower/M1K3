@@ -7,6 +7,12 @@
 > document establishes each contract from primary sources, then audits our code
 > against it line by line.
 >
+> **2026-12-05: the llama.cpp pin moved** from `e85caa81e` to `v1.1.1`
+> (`1579b0254`). Every `chat.h` / `chat.cpp` line number below is the OLD pin's.
+> Re-read at the new pin: F1 (the parser is not copied by the converting
+> constructor) still holds; F2's `reasoning_format` now lives on the template
+> inputs. Nothing else in this audit has been re-read at the new pin.
+>
 > Status: **in progress — 2026-08-22.** The audit below stands as written;
 > §8 tracks what has since landed. Findings are ranked in §5 with a proposed
 > fix and the eval fixture that would prove each one.
