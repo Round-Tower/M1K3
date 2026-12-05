@@ -68,10 +68,12 @@ class AndroidToolRegistry(
                         ToolParameter(
                             name = "format",
                             type = ParameterType.STRING,
-                            // The four GetTimeExecutor.FORMATS; a test holds the two together.
-                            description = "Time format: 12h, 24h, date, or full (default: full)",
+                            // These words are in every tier's prompt. They are the words the evals were
+                            // run on: change them only with an eval. GetTimeExecutor.FORMATS knows all
+                            // three, and a test holds the two together.
+                            description = "Time format: 12h, 24h, or full (default: 12h)",
                             required = false,
-                            defaultValue = "full",
+                            defaultValue = "12h",
                         ),
                     ),
                 category = ToolCategory.DEVICE_INFO,

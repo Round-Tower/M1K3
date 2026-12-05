@@ -87,6 +87,7 @@ class GetTimeExecutorTest {
         val registry = java.io.File("src/androidMain/kotlin/app/m1k3/ai/assistant/tools/AndroidToolRegistry.kt").readText()
         val offered = Regex("Time format: ([^\"]*?) \\(default").find(registry)?.groupValues?.get(1).orEmpty()
 
+        assertEquals("12h, 24h, or full", offered, "these words are in every tier's prompt: change them only with an eval")
         for (format in GetTimeExecutor.FORMATS) assertTrue(format in offered, "'$format' is not offered in: $offered")
     }
 }

@@ -26,8 +26,10 @@ import java.util.Locale
  * had blamed LiteRT for sending a format outside the schema. The schema was the
  * fault: the registry offered "12h, 24h, or full" and this tool knew only
  * short, long and date, so a model that did as it was told was refused. The
- * two now offer and know the same four (12h, 24h, date, full), 24h really is
- * 24-hour, and the result records the format used, not the text sent.
+ * tool now knows the three the registry offers (12h, 24h, full) and "date",
+ * 24h really is 24-hour, and the result records the format used, not the text
+ * sent. The registry's words are unchanged: they are in every tier's prompt,
+ * and my first fold reworded them without an eval.
  */
 class GetTimeExecutor : ToolExecutor {
 
@@ -78,10 +80,14 @@ class GetTimeExecutor : ToolExecutor {
     override fun validateArguments(arguments: Map<String, String>): Result<Unit> = Result.success(Unit)
 
     companion object {
-        /** The formats the model is offered (AndroidToolRegistry says the same four; a test holds them together). */
-        val FORMATS: List<String> = listOf("12h", "24h", "date", "full")
+        /** The formats the model is offered (AndroidToolRegistry's words; a test holds the two together). */
+        val FORMATS: List<String> = listOf("12h", "24h", "full")
 
-        /** The format to use for what was asked: one of [FORMATS], "full" for anything else or nothing. */
+        /**
+         * The format to use for what was asked: one of [FORMATS] or "date" (known, not offered),
+         * and "full" for anything else or nothing. Nothing asked gets "full", not the "12h" the
+         * schema calls its default: "what's the date?" with no format must still get a date.
+         */
         fun formatFor(asked: String?): String =
             when (val wanted = asked?.trim()?.lowercase(Locale.ROOT)) {
                 "12h", "short" -> "12h"
