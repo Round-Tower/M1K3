@@ -15,6 +15,17 @@ package app.m1k3.ai.assistant.stt
  * wired for real-time text preview in input field. Main uncertainty: ERROR_RECOGNIZER_BUSY
  * on rapid retaps needs UX guard (already handled via isListening check).
  * Open: Should we debounce mic button to prevent accidental double-taps?
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — error 11 (ERROR_SERVER_DISCONNECTED) ended
+ * every listen on Kev's Pixel a few seconds in; the system log said "Connection to speech
+ * recognition service lost" each time. startListening destroyed and rebuilt the recogniser,
+ * the voice loop restarts it after every segment, and every session shared ONE listener, so a
+ * destroyed recogniser's last callbacks landed on the new listen. Now: one recogniser, reused;
+ * a listener per session that drops callbacks from any earlier one; a dropped or busy service
+ * is rebuilt once per listen without a word to the user (words already heard end the listen as
+ * a Result, so they are never lost); hearing nothing is a benign Error. Kinds and messages live
+ * in the domain (SttErrorPolicy). The recogniser sits behind [Recognizer] so this is tested
+ * (AndroidSttEngineTest). Confidence 0.75: the fix matches the log; the Pixel has not run it yet.
  */
 
 import android.content.Context
@@ -25,10 +36,39 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import app.m1k3.ai.domain.stt.SttEngine
+import app.m1k3.ai.domain.stt.SttErrorKind
+import app.m1k3.ai.domain.stt.SttErrorPolicy
 import app.m1k3.ai.domain.stt.SttState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** The slice of [SpeechRecognizer] the engine uses; a seam for tests. */
+internal interface Recognizer {
+    fun setListener(listener: RecognitionListener)
+
+    fun start(intent: Intent)
+
+    fun stop()
+
+    fun cancel()
+
+    fun destroy()
+}
+
+private class PlatformRecognizer(
+    private val recognizer: SpeechRecognizer,
+) : Recognizer {
+    override fun setListener(listener: RecognitionListener) = recognizer.setRecognitionListener(listener)
+
+    override fun start(intent: Intent) = recognizer.startListening(intent)
+
+    override fun stop() = recognizer.stopListening()
+
+    override fun cancel() = recognizer.cancel()
+
+    override fun destroy() = recognizer.destroy()
+}
 
 /**
  * Android Speech-to-Text engine using SpeechRecognizer.
@@ -38,138 +78,184 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Must be created on the main thread.
  */
-class AndroidSttEngine(
-    private val context: Context
+class AndroidSttEngine internal constructor(
+    private val context: Context,
+    private val newRecognizer: () -> Recognizer,
 ) : SttEngine {
+    constructor(context: Context) : this(
+        context,
+        { PlatformRecognizer(SpeechRecognizer.createSpeechRecognizer(context)) },
+    )
 
     companion object {
         private const val TAG = "AndroidSttEngine"
+
+        /** Rebuilds allowed within one listen before the drop is shown. */
+        private const val MAX_RECONNECTS = 1
     }
 
     private val _state = MutableStateFlow<SttState>(SttState.Idle)
     override val state: StateFlow<SttState> = _state.asStateFlow()
 
-    private var recognizer: SpeechRecognizer? = null
+    private var recognizer: Recognizer? = null
 
-    private val recognitionListener = object : RecognitionListener {
+    /** The live session; callbacks carrying any other number are from a listen that is over. */
+    private var session = 0
+
+    /** Whether the recogniser has a listen running (so stop/cancel mean something to it). */
+    private var running = false
+    private var reconnects = 0
+    private var lastPartial = ""
+
+    private inner class SessionListener(
+        private val id: Int,
+    ) : RecognitionListener {
+        private fun current(event: String): Boolean {
+            if (id == session) return true
+            Log.d(TAG, "stt: dropped $event from ended session $id (now $session)")
+            return false
+        }
+
         override fun onReadyForSpeech(params: Bundle?) {
-            Log.d(TAG, "Ready for speech")
-            _state.value = SttState.Listening()
+            if (!current("ready")) return
+            Log.d(TAG, "stt: ready (session $id)")
+            if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
 
         override fun onBeginningOfSpeech() {
-            Log.d(TAG, "Speech begun")
+            if (current("begin")) Log.d(TAG, "stt: speech begun (session $id)")
         }
 
-        override fun onRmsChanged(rmsdB: Float) {
-            // Could drive a volume indicator animation
-        }
+        override fun onRmsChanged(rmsdB: Float) {}
 
         override fun onBufferReceived(buffer: ByteArray?) {}
 
         override fun onEndOfSpeech() {
-            Log.d(TAG, "End of speech")
+            if (!current("end")) return
+            Log.d(TAG, "stt: end of speech (session $id)")
             _state.value = SttState.Processing
         }
 
         override fun onError(error: Int) {
-            val message = when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected"
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Speech timeout"
-                SpeechRecognizer.ERROR_AUDIO -> "Audio recording error"
-                SpeechRecognizer.ERROR_NETWORK -> "Network error"
-                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network timeout"
-                SpeechRecognizer.ERROR_CLIENT -> "Client error"
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required"
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy"
-                SpeechRecognizer.ERROR_SERVER -> "Server error"
-                else -> "Recognition error ($error)"
-            }
-            Log.w(TAG, "STT error: $message ($error)")
-            _state.value = SttState.Error(message)
+            if (!current("error ${SttErrorPolicy.name(error)}")) return
+            handleError(error)
         }
 
         override fun onResults(results: Bundle?) {
-            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val text = matches?.firstOrNull() ?: ""
-            Log.d(TAG, "Result: $text")
-            _state.value = if (text.isNotBlank()) {
-                SttState.Result(text)
-            } else {
-                SttState.Error("No speech detected")
-            }
+            if (!current("results")) return
+            running = false
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+            Log.d(TAG, "stt: result, ${text.length} chars (session $id)")
+            _state.value =
+                if (text.isNotBlank()) SttState.Result(text) else SttState.Error(SttErrorPolicy.message(7), benign = true)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val partial = matches?.firstOrNull() ?: ""
+            if (!current("partial")) return
+            val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (partial.isNotBlank()) {
+                lastPartial = partial
                 _state.value = SttState.Listening(partialText = partial)
             }
         }
 
-        override fun onEvent(eventType: Int, params: Bundle?) {}
+        override fun onEvent(
+            eventType: Int,
+            params: Bundle?,
+        ) {}
+    }
+
+    private fun handleError(code: Int) {
+        running = false
+        val kind = SttErrorPolicy.kind(code)
+        Log.w(TAG, "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects")
+        when {
+            kind == SttErrorKind.RECONNECT && lastPartial.isNotBlank() -> {
+                // Keep what was heard; the caller decides whether to listen on.
+                _state.value = SttState.Result(lastPartial)
+            }
+
+            kind == SttErrorKind.RECONNECT && reconnects < MAX_RECONNECTS -> {
+                reconnects++
+                recognizer?.destroy()
+                recognizer = null
+                begin()
+            }
+
+            else -> {
+                _state.value = SttState.Error(SttErrorPolicy.message(code), benign = kind == SttErrorKind.SILENCE)
+            }
+        }
     }
 
     override fun startListening() {
         if (_state.value is SttState.Listening || _state.value is SttState.Processing) {
-            Log.w(TAG, "Already listening/processing")
+            Log.w(TAG, "stt: already listening/processing")
             return
         }
+        reconnects = 0
+        begin()
+    }
 
+    private fun begin() {
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also {
-                it.setRecognitionListener(recognitionListener)
-            }
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-
+            val r = recognizer ?: newRecognizer().also { recognizer = it }
+            if (running) r.cancel()
+            session++
+            lastPartial = ""
+            r.setListener(SessionListener(session))
             _state.value = SttState.Listening()
-            recognizer?.startListening(intent)
-            Log.d(TAG, "Started listening")
+            r.start(listenIntent())
+            running = true
+            Log.d(TAG, "stt: listening (session $session, reconnects $reconnects)")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to start listening", e)
+            Log.e(TAG, "stt: failed to start", e)
+            running = false
             _state.value = SttState.Error("Failed to start: ${e.message}")
         }
     }
 
+    private fun listenIntent() =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+
     override fun stopListening() {
+        if (!running) return
         try {
-            recognizer?.stopListening()
-            Log.d(TAG, "Stopped listening")
+            recognizer?.stop()
+            Log.d(TAG, "stt: stopped (session $session)")
         } catch (e: Exception) {
-            Log.w(TAG, "Error stopping", e)
+            Log.w(TAG, "stt: error stopping", e)
         }
     }
 
     override fun cancel() {
         try {
-            recognizer?.cancel()
-            _state.value = SttState.Idle
-            Log.d(TAG, "Cancelled")
+            if (running) recognizer?.cancel()
+            Log.d(TAG, "stt: cancelled (session $session)")
         } catch (e: Exception) {
-            Log.w(TAG, "Error cancelling", e)
-            _state.value = SttState.Idle
+            Log.w(TAG, "stt: error cancelling", e)
         }
+        running = false
+        session++ // whatever the cancelled listen still says is ignored
+        _state.value = SttState.Idle
     }
 
     override fun release() {
         try {
             recognizer?.destroy()
-            recognizer = null
-            _state.value = SttState.Idle
-            Log.d(TAG, "Released")
+            Log.d(TAG, "stt: released")
         } catch (e: Exception) {
-            Log.w(TAG, "Error releasing", e)
+            Log.w(TAG, "stt: error releasing", e)
         }
+        recognizer = null
+        running = false
+        session++
+        _state.value = SttState.Idle
     }
 
-    override fun isAvailable(): Boolean {
-        return SpeechRecognizer.isRecognitionAvailable(context)
-    }
+    override fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 }
