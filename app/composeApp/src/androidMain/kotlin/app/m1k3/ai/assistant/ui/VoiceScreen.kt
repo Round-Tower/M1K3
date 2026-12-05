@@ -71,7 +71,10 @@ import app.m1k3.ai.assistant.avatar.AvatarActivity
 import app.m1k3.ai.assistant.avatar.AvatarState
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarState
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
-import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
+import app.m1k3.ai.assistant.avatar.FoxForce
+import app.m1k3.ai.assistant.avatar.FoxSteer
+import app.m1k3.ai.assistant.avatar.PhosphorFoxHero
+import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.avatar.lifeMood
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
@@ -138,6 +141,11 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — [autoListen]: voice mode
  * opened by a Talk action that the home screen did not send starts paused, so another
  * app cannot open the microphone by sending it. Confidence 0.8.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox in voice) — Kev: "voice mode always shows the pixel
+ * face". It drew the pixel face whatever the choice and the memory said. The face is now the chat's
+ * [PhosphorFoxHero], behind the same gate and debug switch, so the fox walks while M1K3 talks; a
+ * sideways drag turns it, and a tap on the face still works the mic. Confidence 0.7: unseen on the Pixel.
  */
 @Composable
 fun VoiceScreen(
@@ -146,8 +154,17 @@ fun VoiceScreen(
     modifier: Modifier = Modifier,
     /** Whether listening starts at once (false: paused until Talk is tapped). */
     autoListen: Boolean = true,
+    /** A brain is resident: the fox's gate never mounts it while one loads. */
+    brainReady: Boolean = false,
 ) {
     val state by controller.state.collectAsState()
+    val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+    val face =
+        remember {
+            app.m1k3.ai.domain.avatar.FaceChoice
+                .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
+        }
+    val foxSteer = remember { FoxSteer() }
     val lastError by controller.lastError.collectAsState()
     val context = LocalContext.current
     val avatarVM = LocalSharedAvatarVM.current
@@ -233,6 +250,10 @@ fun VoiceScreen(
         lastError = lastError,
         avatarState = avatarState,
         motionAllowed = motionAllowed,
+        brainReady = brainReady,
+        wants3D = face.wants3D,
+        forceFox = FoxForce.on,
+        foxSteer = foxSteer,
         onAction = { action ->
             when (action) {
                 VoiceMicAction.START_LISTENING -> startListening()
@@ -261,6 +282,10 @@ internal fun VoiceScreenContent(
     onAction: (VoiceMicAction) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
+    brainReady: Boolean = false,
+    wants3D: Boolean = false,
+    forceFox: Boolean = false,
+    foxSteer: FoxSteer? = null,
 ) {
     val mic = VoiceControls.mic(state)
     val faceTap = VoiceControls.faceTap(state)
@@ -311,11 +336,18 @@ internal fun VoiceScreenContent(
                                     onClick = feel(Touch.QUIET) { onAction(faceTap) },
                                 )
                             },
-                        ).semantics { contentDescription = voiceAccessibilityLabel(state) },
+                        ).foxSteering(foxSteer, enabled = motionAllowed)
+                        .semantics { contentDescription = voiceAccessibilityLabel(state) },
                 contentAlignment = Alignment.Center,
             ) {
-                PixelFaceAvatar(
+                // The chat's face: the fox when the gate clears it, the pixel face when not.
+                PhosphorFoxHero(
                     state = avatarState,
+                    brainReady = brainReady,
+                    userEnabled = wants3D,
+                    forced = forceFox,
+                    animate = motionAllowed,
+                    steer = foxSteer,
                     modifier =
                         Modifier
                             .widthIn(max = FACE_MAX_WIDTH)

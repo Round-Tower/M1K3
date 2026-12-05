@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import app.m1k3.ai.assistant.avatar.foxSteering
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -371,7 +372,16 @@ fun ChatScreen(
 
     // The face is the backdrop for the whole chat (the iPhone app's layout):
     // it sits under a see-through top bar and the transcript scrolls over it.
-    Box(modifier = Modifier.fillMaxSize().background(MaColors.bgPrimary())) {
+    // A sideways drag on an empty chat turns the fox; once there are messages the face is a
+    // backdrop to read over, and the chat keeps every touch.
+    val foxSteer = remember { app.m1k3.ai.assistant.avatar.FoxSteer() }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaColors.bgPrimary())
+                .foxSteering(foxSteer, enabled = preConversation && !composing),
+    ) {
     // Read when the chat comes on screen: Settings is another destination, so a
     // new pick is seen on the way back.
     val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -383,12 +393,12 @@ fun ChatScreen(
                 .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
         }
     // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
-    // Held in memory only, never saved: if the forced fox gets the app killed, the next launch must
-    // come back without it, not walk into the same kill.
-    var forceFox by remember { mutableStateOf(false) }
+    // Held in memory only, never saved (FoxForce), and shared with voice mode.
+    var forceFox by app.m1k3.ai.assistant.avatar.FoxForce::on
     app.m1k3.ai.assistant.avatar.ChatBackdrop(
         face = face,
         forceFox = forceFox && uiState.bigEngineMenu.isNotEmpty(),
+        steer = foxSteer,
         state = avatarState,
         // "Resident", not "free to type": the input locks during every answer, and a
         // flag that flips per turn would tear the 3D view down and build it again.

@@ -13,10 +13,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.avatar.FoxChoreography
 import app.m1k3.ai.domain.avatar.FoxClip
 import app.m1k3.ai.domain.avatar.FoxClock
 import app.m1k3.ai.domain.avatar.FoxFrames
 import app.m1k3.ai.domain.avatar.FoxRender
+import app.m1k3.ai.domain.avatar.LifeMood
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
@@ -95,18 +97,29 @@ private val logger = Logger.withTag("Companion3DView")
  * half scale), with a smaller, shallower bloom and no anti-aliasing ([FoxRender]): the CRT
  * skin pixelates it anyway, and Big shares the GPU. The memory gate is unchanged until its
  * cost is measured on the Pixel. Confidence 0.65: unseen on a device yet.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later still) — Kev: "max the fox rotatable" and "can you
+ * add more animations pal? Like sit, and lay down?" The view takes what M1K3 is doing ([LifeMood]),
+ * and [FoxChoreography] picks the clip (Sit and Lie are new in fox.glb; a file without them falls
+ * back to Survey). A [FoxSteer] turns the fox about the same centre as its resting three-quarter
+ * view, and the loop keeps drawing while it turns. Each change of clip is logged. Confidence 0.7:
+ * the rules are tested; the look and feel are a Pixel check.
  */
 @Composable
 fun Companion3DView(
     modifier: Modifier = Modifier,
     animate: Boolean = true,
-    clip: FoxClip = FoxClip.SURVEY,
+    mood: LifeMood = LifeMood.REST,
+    steer: FoxSteer? = null,
     onFailure: () -> Unit = {},
 ) {
     val holder = remember { FoxSceneHolder() }
     // Behind a chat that is being read or written the picture holds still: no
     // frames at all, and the cores go to the brain.
-    androidx.compose.runtime.SideEffect { holder.setMotion(animate, clip) }
+    androidx.compose.runtime.SideEffect {
+        holder.setMotion(animate, mood)
+        holder.setSteer(steer)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -204,21 +217,34 @@ private class FoxSceneHolder {
     private var lastDrawNanos = 0L
     private var helper: UiHelper? = null
     private var animating = true
-    private var wantedClip = FoxClip.SURVEY
+    private var mood = LifeMood.REST
+    private var choreography = FoxChoreography()
+    private var shownClip: FoxClip? = null
+    private var steer: FoxSteer? = null
+    private var fitted: FloatArray? = null
+    private var turnedTo = Float.NaN
     private var clock = FoxClock()
     private var lastFrameNanos = 0L
     private var settleLeft = FoxFrames.SETTLE
     private var clipIndex: Map<FoxClip, Int> = emptyMap()
 
-    /** What the face is doing: moving or held still, and which clip it wants. */
+    /** What the face is doing: moving or held still, and what M1K3 is up to. */
     fun setMotion(
         animate: Boolean,
-        clip: FoxClip,
+        mood: LifeMood,
     ) {
-        val changed = animate != animating || clip != wantedClip
+        val changed = animate != animating || mood != this.mood
         animating = animate
-        wantedClip = clip
+        this.mood = mood
         if (changed) poke()
+    }
+
+    /** The finger's turntable, if this fox can be turned here. */
+    fun setSteer(steer: FoxSteer?) {
+        if (steer === this.steer) return
+        this.steer?.onChange = null
+        this.steer = steer
+        steer?.onChange = { poke() }
     }
 
     /** Something changed: draw again, even if only the few frames a still fox takes to settle. */
@@ -327,14 +353,30 @@ private class FoxSceneHolder {
                     val mv = modelViewer
                     // Keep drawing until the model's resources have all arrived.
                     val stillLoading = mv != null && mv.progress < 1f
-                    if (destroyed || !running || mv == null || !(stillLoading || FoxFrames.wanted(animating, settleLeft))) {
+                    val turning = steer?.spin?.moving == true
+                    if (destroyed || !running || mv == null || !(stillLoading || turning || FoxFrames.wanted(animating, settleLeft))) {
                         looping = false
                         logger.d { "fox loop stops: still, load ${mv?.progress}" }
                         return
                     }
                     val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
                     lastFrameNanos = frameTimeNanos
-                    clock = clock.advance(dt, wantedClip, animating)
+                    // Taken every frame, so a flick on a still fox is not saved up for later.
+                    val zoom = steer?.takeZoom() == true
+                    if (animating) {
+                        choreography = choreography.advance(dt, mood)
+                        if (zoom) choreography = choreography.zoom()
+                    }
+                    val clip = choreography.clip
+                    if (clip != shownClip) {
+                        logger.d { "fox clip: $clip (mood $mood)" }
+                        shownClip = clip
+                    }
+                    clock = clock.advance(dt, clip, animating)
+                    steer?.let { s ->
+                        s.advance(dt)
+                        turn(mv, s.spin.degrees)
+                    }
                     val since = if (lastDrawNanos == 0L) null else frameTimeNanos - lastDrawNanos
                     if (FoxFrames.due(since) && drawFrame(mv, frameTimeNanos)) {
                         lastDrawNanos = frameTimeNanos
@@ -366,35 +408,39 @@ private class FoxSceneHolder {
                 FoxClip.entries.mapNotNull { clip -> byName[clip.modelName]?.let { clip to it } }.toMap()
             }
         if (clipIndex.size < FoxClip.entries.size) logger.w { "fox clips found: ${clipIndex.keys}" }
-        turnAboutCentre(mv, YAW_DEGREES)
+        fitted =
+            mv.asset?.root?.let { root ->
+                FloatArray(16).also { mv.engine.transformManager.getTransform(mv.engine.transformManager.getInstance(root), it) }
+            }
+        turn(mv, 0f)
         // Closer: the face is the chat's backdrop now, not a 180 dp hero.
         mv.cameraFocalLength = FOCAL_LENGTH_MM
         loaded = true
     }
 
     /**
-     * A fixed three-quarter turn, about the centre of the unit cube the model
-     * was fitted to (ModelViewer's object position), not about the model's own
-     * root: the Khronos Fox's pivot is not its centre, and a turn about the
-     * root swings it out of frame (the 2026-08 "invisible fox").
+     * The resting three-quarter turn plus the finger's [spin], about the centre of
+     * the unit cube the model was fitted to (ModelViewer's object position), not
+     * about the model's own root: the Khronos Fox's pivot is not its centre, and a
+     * turn about the root swings it out of frame (the 2026-08 "invisible fox").
      */
-    private fun turnAboutCentre(
+    private fun turn(
         mv: ModelViewer,
-        degrees: Float,
+        spin: Float,
     ) {
+        if (spin == turnedTo) return
         val root = mv.asset?.root ?: return
+        val base = fitted ?: return
         val transforms = mv.engine.transformManager
-        val instance = transforms.getInstance(root)
-        val fitted = FloatArray(16)
-        transforms.getTransform(instance, fitted)
         val turn = FloatArray(16)
         Matrix.setIdentityM(turn, 0)
         Matrix.translateM(turn, 0, 0f, 0f, OBJECT_Z)
-        Matrix.rotateM(turn, 0, degrees, 0f, 1f, 0f)
+        Matrix.rotateM(turn, 0, YAW_DEGREES + spin, 0f, 1f, 0f)
         Matrix.translateM(turn, 0, 0f, 0f, -OBJECT_Z)
         val turned = FloatArray(16)
-        Matrix.multiplyMM(turned, 0, turn, 0, fitted, 0)
-        transforms.setTransform(instance, turned)
+        Matrix.multiplyMM(turned, 0, turn, 0, base, 0)
+        transforms.setTransform(transforms.getInstance(root), turned)
+        turnedTo = spin
     }
 
     /**
@@ -422,9 +468,10 @@ private class FoxSceneHolder {
     private fun pose(mv: ModelViewer) {
         val animator = mv.animator ?: return
         val pose = clock.pose
-        val current = clipIndex[pose.clip] ?: return
+        // A fox.glb without the newer clips stands and looks around instead.
+        val current = clipIndex[pose.clip] ?: clipIndex[FoxClip.SURVEY] ?: return
         animator.applyAnimation(current, pose.seconds)
-        val from = pose.fadeFrom?.let { clipIndex[it] }
+        val from = pose.fadeFrom?.let { clipIndex[it] ?: clipIndex[FoxClip.SURVEY] }
         if (from != null) animator.applyCrossFade(from, pose.fadeFromSeconds, pose.weight)
         animator.updateBoneMatrices()
     }
@@ -485,6 +532,8 @@ private class FoxSceneHolder {
         frameCallback = null
         choreographer = null
         modelViewer = null
+        steer?.onChange = null
+        steer = null
     }
 
     companion object {

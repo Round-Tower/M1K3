@@ -71,6 +71,9 @@ import app.m1k3.ai.domain.avatar.FaceChoice
  * of the face's box (Kev: "the pixelation draws over the avatar too"), and three
  * previews with the fox forced on, for measuring its cost on a device with no
  * brain. Confidence 0.65.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox turntable) — passes the chat's [FoxSteer] to the
+ * fox, so a sideways drag on an empty chat turns it. Confidence unchanged.
  */
 @Composable
 fun ChatBackdrop(
@@ -81,6 +84,7 @@ fun ChatBackdrop(
     modifier: Modifier = Modifier,
     face: FaceChoice = FaceChoice.default,
     forceFox: Boolean = false,
+    steer: FoxSteer? = null,
 ) {
     val context = LocalContext.current
     val reduceMotion = remember(context) { animationsOff(context) }
@@ -118,6 +122,7 @@ fun ChatBackdrop(
                 userEnabled = face.wants3D,
                 forced = forceFox,
                 animate = treatment.animatesMotion,
+                steer = steer,
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)

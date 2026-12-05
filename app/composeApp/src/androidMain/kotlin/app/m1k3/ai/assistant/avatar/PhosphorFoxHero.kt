@@ -14,7 +14,6 @@ import app.m1k3.ai.domain.avatar.Companion3DDecision
 import app.m1k3.ai.domain.avatar.Companion3DInputs
 import app.m1k3.ai.domain.avatar.Companion3DPolicy
 import app.m1k3.ai.domain.avatar.CrtTreatment
-import app.m1k3.ai.domain.avatar.FoxClip
 
 /**
  * The empty-chat hero's face. Shows the 3D **Phosphor Fox** under a CRT skin
@@ -44,6 +43,10 @@ import app.m1k3.ai.domain.avatar.FoxClip
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (later) — passes the phone's own low-memory
  * line to the gate, whose bar is now measured against it (Companion3DPolicy). Confidence 0.75.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later still) — hands the fox what M1K3 is doing, not a
+ * clip (the fox's choreography now picks: it sits and lies down when left alone), and a [steer] that
+ * lets a finger turn it. Used by voice mode as well as the chat now. Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -54,6 +57,8 @@ fun PhosphorFoxHero(
     animate: Boolean = true,
     /** Debug builds: show the fox whatever the memory reading says. */
     forced: Boolean = false,
+    /** A finger's turntable for the fox, where it can be turned. */
+    steer: FoxSteer? = null,
 ) {
     val context = LocalContext.current
     val decision =
@@ -76,8 +81,10 @@ fun PhosphorFoxHero(
                     Companion3DView(
                         modifier = Modifier.matchParentSize(),
                         animate = animate,
-                        // Looks around at rest and while thinking, walks while M1K3 talks.
-                        clip = FoxClip.forMood(state.activity.lifeMood()),
+                        // The fox's choreography picks the clip from this: it walks while M1K3
+                        // talks, stands attentive while it thinks, and settles when left alone.
+                        mood = state.activity.lifeMood(),
+                        steer = steer,
                         onFailure = { foxFailed = true },
                     )
                     CrtOverlay(

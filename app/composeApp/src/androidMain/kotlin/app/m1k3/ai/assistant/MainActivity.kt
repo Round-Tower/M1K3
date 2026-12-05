@@ -44,6 +44,7 @@ import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.rememberAvatarViewModel
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.collectAsState
+import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.di.allModules
@@ -485,10 +486,12 @@ private fun MaAppContent() {
                         }
                     }
                     val autoListen = remember { !MainActivity.consumeVoicePaused() }
+                    val chatState by chatViewModel.collectAsState()
                     VoiceScreen(
                         controller = controller,
                         onExit = { navController.navigateUp() },
                         autoListen = autoListen,
+                        brainReady = chatState.engineState.isReady,
                     )
                 }
 
