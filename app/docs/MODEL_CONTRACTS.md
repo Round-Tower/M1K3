@@ -13,6 +13,15 @@
 > constructor) still holds; F2's `reasoning_format` now lives on the template
 > inputs. Nothing else in this audit has been re-read at the new pin.
 >
+> Two things ARE known to differ at 1.1.1, both from the review of the bump:
+> the parsers match a template's control markers by token id, so the bridge now
+> hands the parser each sampled piece with its id (parsed as plain text, Qwen's
+> and Gemma 4's tool calls came back empty and only the Kotlin fallback
+> extractor found them); and both templates now ask for a NON-lazy grammar when
+> tools are present, so row k below ("ours are lazy") no longer holds. Whether
+> the generation prompt should be fed to that grammar first, as upstream's
+> sampler does, is unchecked; tool turns pass on an emulator without it.
+>
 > Status: **in progress — 2026-08-22.** The audit below stands as written;
 > §8 tracks what has since landed. Findings are ranked in §5 with a proposed
 > fix and the eval fixture that would prove each one.

@@ -55,6 +55,15 @@
  * llama_encode) are deprecated at 1.1.1 and warn at compile time, and the
  * user's parts of the prompt could be tokenized without special-token parsing.
  * Confidence 0.6 until the Pixel's paired eval has run.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later, from the security pass on
+ * the entry above) — the port parsed the answer as plain text. 1.1.1's parsers
+ * match control markers by token id, so Gemma 4 (Big) would have returned no
+ * tool calls and no split-out reasoning, silently; Mini's parser matches text,
+ * which is why the smoke run above passed. The loop now keeps each piece's
+ * token id and the generation prompt is tokenized for the parser. Also: the
+ * result is dumped with invalid UTF-8 replaced, not thrown across JNI.
+ * Correction to the entry above: the emulator is arm64-v8a, not x86_64.
  */
 
 #include "ma_core.h"
@@ -918,6 +927,14 @@ char *ma_core_generate_chat(
 
     /* --- Generation loop (mirrors ma_core_generate) --- */
     std::string accumulated;
+    /* The same text as `accumulated`, with the token id each piece came from.
+     * llama.cpp 1.1.1's parsers match a template's control markers by TOKEN ID
+     * (peg-parser.cpp, common_peg_token_parser), not by their text: Gemma 4's
+     * parser is built from p.token("<|tool_call>"), p.token("<|channel>") and
+     * friends. Parsed from plain text every id is LLAMA_TOKEN_NULL, none of
+     * those can match, and the answer comes back with no tool calls and no
+     * split-out reasoning, without an error. */
+    common_chat_input sampled;
     std::string utf8_buf;
     char piece_buf[256];
     const int n_max = std::min(max_tokens, n_ctx - n_prompt - 4);
@@ -952,6 +969,7 @@ char *ma_core_generate_chat(
         piece_buf[n_piece] = '\0';
 
         accumulated += piece_buf;
+        sampled.append(std::string(piece_buf), token);
         utf8_buf    += piece_buf;
 
         if (cb && is_complete_utf8(utf8_buf.c_str(), utf8_buf.size())) {
@@ -1006,7 +1024,11 @@ char *ma_core_generate_chat(
          * Still true at llama.cpp 1.1.1 (chat.h, common_chat_parser_params);
          * the parser is now an arena already, so it is copied, not loaded. */
         pparams.parser = params.parser;
-        common_chat_msg msg = common_chat_parse(common_chat_input(accumulated), /*is_partial=*/false, pparams);
+        /* The converting ctor also drops the generation prompt's token ids; the
+         * parser reads that prefix by id too (upstream does the same in
+         * chat.cpp, common_chat_templates_apply's caller). */
+        pparams.generation_prompt = common_chat_input_tokenize(vocab, params.generation_prompt);
+        common_chat_msg msg = common_chat_parse(sampled, /*is_partial=*/false, pparams);
 
         LOGI("generate_chat: parsed content (%zu c): <<%.*s>>",
              msg.content.size(),
@@ -1044,7 +1066,11 @@ char *ma_core_generate_chat(
          accumulated.size(),
          result.contains("tool_calls") ? result["tool_calls"].size() : 0);
 
-    return heap_cstr(result.dump());
+    /* A piece cut mid-character by the token cap or a stop leaves `raw` ending
+     * in half a code point. dump() throws on invalid UTF-8 by default, and an
+     * exception that leaves this function crosses the JNI edge and aborts the
+     * app. Replace the bad bytes instead. */
+    return heap_cstr(result.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace));
 }
 
 /* ---------------------------------------------------------------------- */
