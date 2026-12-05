@@ -590,6 +590,9 @@ actual val platformModule =
                     ModelDownloadWorker.observeAsFlow(ctx, model) // observe by name, not UUID
                 },
                 prefs = get<PreferencesStoreInterface>(),
+                // M1K3's own voice, offered during setup and fetched only when asked for.
+                voiceState = get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().state,
+                installVoice = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().install() },
             )
         }
 

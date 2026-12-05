@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.m1k3.ai.assistant.avatar.AvatarState
@@ -52,15 +56,19 @@ import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
 import app.m1k3.ai.assistant.design.components.BrainArrivalRow
 import app.m1k3.ai.assistant.design.components.brainArrivalFacts
 import app.m1k3.ai.assistant.design.components.pixelStyle
+import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.assistant.onboarding.OnboardingDownloadState
 import app.m1k3.ai.assistant.onboarding.OnboardingStep
 import app.m1k3.ai.assistant.onboarding.OnboardingUiState
 import app.m1k3.ai.assistant.onboarding.OnboardingViewModel
+import app.m1k3.ai.assistant.onboarding.OnboardingVoiceOffer
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.chat.BrainArrival
-import kotlinx.coroutines.delay
+import app.m1k3.ai.domain.tts.KokoroVoicePack
+import app.m1k3.ai.domain.tts.VoicePackState
 import org.koin.androidx.compose.koinViewModel
 
 /**
@@ -72,9 +80,8 @@ import org.koin.androidx.compose.koinViewModel
  * What is M1K3's here is the face, the wordmark and the download row. The
  * cards and the retry button are plain system controls (doctrine 1 and 2).
  *
- * Not here yet, and on the iPhone: the "Pick a face." step (Android has no
- * face setting to write to), and "No download" for a phone whose own model can
- * answer as Mini.
+ * Not here yet, and on the iPhone: "No download" for a phone whose own model
+ * can answer as Mini.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Seen on the
  * emulator; not on a phone. Prior: Unknown (the three-step orange screen this
@@ -84,6 +91,14 @@ import org.koin.androidx.compose.koinViewModel
  * a failed download can go back to the list ("Pick another brain"), the bar
  * reads megabytes so it is never empty while bytes arrive, and the typed line
  * respects reduce motion. Confidence unchanged; not yet seen on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — the time the brain takes to
+ * download is now used: "Pick a face." (the iPhone's second step, which Android
+ * can have now that it has a face setting) and an offer of M1K3's own voice,
+ * fetched only if asked for. The chat opens on "Say hello", not by itself.
+ * Kev: "we need a proper onboarding polish pass too - especially to allow
+ * downloads so M1K3 is setup nicely". Offering the voice here is my reading of
+ * that. Confidence 0.7: seen on an emulator, not on a phone.
  */
 @Composable
 fun OnboardingScreen(
@@ -92,14 +107,33 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    // The arrival beat ("Mini is ready", the full bar) holds before the chat opens.
+    // "Say hello" was pressed: the brain is in, so the chat opens at once.
     LaunchedEffect(state.isComplete) {
-        if (state.isComplete) {
-            delay(BrainArrival.ARRIVAL_HOLD_MS)
-            onComplete()
-        }
+        if (state.isComplete) onComplete()
     }
 
+    OnboardingContent(
+        state = state,
+        onPick = viewModel::onBrainPicked,
+        onRetry = viewModel::retryDownload,
+        onPickAnother = viewModel::onPickAnother,
+        onFace = viewModel::onFacePicked,
+        onVoice = viewModel::onVoiceWanted,
+        onHello = viewModel::onSayHello,
+    )
+}
+
+/** First run as a drawing of its state: no view model, so each state can be previewed. */
+@Composable
+internal fun OnboardingContent(
+    state: OnboardingUiState,
+    onPick: (M1K3Tier) -> Unit,
+    onRetry: () -> Unit,
+    onPickAnother: () -> Unit,
+    onFace: (FaceChoice) -> Unit,
+    onVoice: () -> Unit,
+    onHello: () -> Unit,
+) {
     Box(
         modifier =
             Modifier
@@ -136,9 +170,20 @@ fun OnboardingScreen(
                 modifier = Modifier.widthIn(max = 520.dp),
             ) { step ->
                 when (step) {
-                    OnboardingStep.YourEngine -> PickBrain(state = state, onPick = viewModel::onBrainPicked)
+                    OnboardingStep.YourEngine -> PickBrain(state = state, onPick = onPick)
                     OnboardingStep.Awakening ->
-                        BrainArriving(state = state, onRetry = viewModel::retryDownload, onPickAnother = viewModel::onPickAnother)
+                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            BrainArriving(state = state, onRetry = onRetry, onPickAnother = onPickAnother)
+                            // A failed download has its own two buttons; setup comes back when a brain is on its way.
+                            if (state.downloadState !is OnboardingDownloadState.Failed) {
+                                SetUpWhileWaiting(
+                                    state = state,
+                                    onFace = onFace,
+                                    onVoice = onVoice,
+                                    onHello = onHello,
+                                )
+                            }
+                        }
                 }
             }
 
@@ -264,6 +309,123 @@ private fun BrainArriving(
     }
 }
 
+/**
+ * What there is to do while the brain downloads: pick a face, take the voice or
+ * leave it, and say hello when the brain is in.
+ */
+@Composable
+private fun SetUpWhileWaiting(
+    state: OnboardingUiState,
+    onFace: (FaceChoice) -> Unit,
+    onVoice: () -> Unit,
+    onHello: () -> Unit,
+) {
+    val name = state.selectedTier?.displayName?.removeSuffix(" M1K3") ?: "M1K3"
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Pick a face.",
+            style = MaTypography.titleLarge,
+            color = MaColors.textPrimary(),
+            modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FaceChoice.picker().forEach { choice ->
+                val selected = choice == state.face
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clip(shape)
+                            .background(Color.White.copy(alpha = if (selected) 0.16f else 0.07f))
+                            .border(if (selected) 2.dp else 1.dp, Color.White.copy(alpha = if (selected) 0.7f else 0.14f), shape)
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onFace(choice) })
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                            .testTag("onboarding_face_${choice.key}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = choice.displayName,
+                        style = MaTypography.labelLarge,
+                        color = MaColors.textPrimary(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        Text(
+            text = state.face.footer,
+            style = MaTypography.bodySmall,
+            color = MaColors.textMuted(),
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(4.dp))
+        VoiceOfferCard(state.voice, onVoice)
+        Spacer(Modifier.height(4.dp))
+
+        Button(
+            onClick = onHello,
+            enabled = state.brainReady,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_hello"),
+        ) { Text("Say hello") }
+        if (!state.brainReady) {
+            Text(
+                text = "$name is still arriving.",
+                style = MaTypography.bodySmall,
+                color = MaColors.textMuted(),
+            )
+        }
+    }
+}
+
+/** M1K3's own voice: the size first, then one button. Nothing is fetched until it is pressed. */
+@Composable
+private fun VoiceOfferCard(
+    voice: VoicePackState,
+    onVoice: () -> Unit,
+) {
+    val offer = OnboardingVoiceOffer.of(voice, KokoroVoicePack.sizeLabel)
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.07f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
+                .testTag("onboarding_voice"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(OnboardingVoiceOffer.TITLE, style = MaTypography.titleMedium, color = MaColors.textPrimary())
+            Text(
+                text = offer.detail,
+                style = MaTypography.bodySmall,
+                // Not the accent: an error must not read as good news.
+                color = if (offer.failed) MaColors.Error else MaColors.textSecondary(),
+            )
+            offer.progress?.let { fraction ->
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp),
+                )
+            }
+        }
+        offer.action?.let { label -> TextButton(onClick = onVoice) { Text(label) } }
+    }
+}
+
 private fun arrival(download: OnboardingDownloadState): Pair<BrainArrival.Phase, String?> =
     when (download) {
         is OnboardingDownloadState.Downloading -> {
@@ -283,3 +445,62 @@ private fun arrival(download: OnboardingDownloadState): Pair<BrainArrival.Phase,
 
         else -> BrainArrival.Phase.Fetching(0.0) to null
     }
+
+// One preview per moment of first run; a phone or an emulator draws them too
+// (`am start -n <app>/androidx.compose.ui.tooling.PreviewActivity --es composable <this file's class>.<name>`).
+
+@Composable
+private fun OnboardingPreview(state: OnboardingUiState) {
+    MaTheme {
+        OnboardingContent(state = state, onPick = {}, onRetry = {}, onPickAnother = {}, onFace = {}, onVoice = {}, onHello = {})
+    }
+}
+
+private val previewBig = OnboardingUiState(recommendedTier = M1K3Tier.Big, selectedTier = M1K3Tier.Big)
+
+@Preview
+@Composable
+internal fun OnboardingPickBrainPreview() = OnboardingPreview(previewBig)
+
+@Preview
+@Composable
+internal fun OnboardingArrivingPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Downloading(progressPercent = 38, downloadedMb = 1064, totalMb = 2800),
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingVoiceComingPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Downloading(progressPercent = 71, downloadedMb = 1988, totalMb = 2800),
+            face = FaceChoice.PIXEL_FACE,
+            voice = VoicePackState.Downloading(0.42f),
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingReadyPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Complete,
+            voice = VoicePackState.Installed,
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingFailedPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Failed("The download stopped. Check the connection and try again."),
+        ),
+    )

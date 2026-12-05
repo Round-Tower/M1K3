@@ -3,8 +3,10 @@ package app.m1k3.ai.assistant.onboarding
 import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.tts.VoicePackState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +19,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -42,14 +45,19 @@ class OnboardingViewModelTest {
 
     private fun fakePrefs() = FakePreferences()
 
+    private var voiceAsks = 0
+
     private fun vmFor(
         deviceTier: DeviceTier = DeviceTier.HIGH_END,
         downloadFlow: Flow<OnboardingDownloadState> = flowOf(),
-        prefs: PreferencesStoreInterface = fakePrefs()
+        prefs: PreferencesStoreInterface = fakePrefs(),
+        voice: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
     ) = OnboardingViewModel(
         getDeviceTier = { deviceTier },
         downloadModel = { downloadFlow },
-        prefs = prefs
+        prefs = prefs,
+        voiceState = voice,
+        installVoice = { voiceAsks += 1 },
     )
 
     // ===== Initial state =====
@@ -208,12 +216,34 @@ class OnboardingViewModelTest {
     // ===== Download flow =====
 
     @Test
-    fun `successful download sets isComplete true`() = runTest {
-        val vm = vmFor(
-            downloadFlow = flowOf(OnboardingDownloadState.Complete)
-        )
+    fun `the brain arriving does not open the chat by itself`() = runTest {
+        // Setup goes on under the download (a face, the voice); the person says when they are done.
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
         vm.onInstallConfirmed()
+
+        assertTrue(vm.uiState.value.brainReady)
+        assertFalse(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `say hello opens the chat once the brain is ready`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
         assertTrue(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `say hello does nothing while the brain is still arriving`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Downloading(50, 310, 620)))
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
+        assertFalse(vm.uiState.value.brainReady)
+        assertFalse(vm.uiState.value.isComplete)
     }
 
     @Test
@@ -270,6 +300,83 @@ class OnboardingViewModelTest {
         )
         vm.onInstallConfirmed()
         assertEquals("lil", prefs.getString(PreferenceKeys.SELECTED_M1K3_TIER, null))
+    }
+
+    // ===== Setting M1K3 up while the brain downloads: a face and the voice =====
+    // Kev, 2026-12-05: "we need a proper onboarding polish pass too - especially to allow
+    // downloads so M1K3 is setup nicely".
+
+    @Test
+    fun `the face offered first is the one the app would show anyway`() {
+        assertEquals(FaceChoice.default, vmFor().uiState.value.face)
+    }
+
+    @Test
+    fun `a face picked during setup is saved where Settings and the chat read it`() = runTest {
+        val prefs = fakePrefs()
+        val vm = vmFor(prefs = prefs, downloadFlow = flowOf(OnboardingDownloadState.Downloading(10, 50, 500)))
+        vm.onInstallConfirmed()
+
+        vm.onFacePicked(FaceChoice.PIXEL_FACE)
+
+        assertEquals(FaceChoice.PIXEL_FACE, vm.uiState.value.face)
+        assertEquals(FaceChoice.PIXEL_FACE.key, prefs.getString(FaceChoice.PREF_KEY, null))
+    }
+
+    @Test
+    fun `asking for the voice starts its download`() = runTest {
+        val vm = vmFor()
+
+        vm.onVoiceWanted()
+
+        assertEquals(1, voiceAsks)
+    }
+
+    @Test
+    fun `nothing is downloaded for the voice unless it is asked for`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
+        vm.onInstallConfirmed()
+        vm.onSayHello()
+
+        assertEquals(0, voiceAsks)
+    }
+
+    @Test
+    fun `the voice's progress is shown as it downloads`() = runTest {
+        val vm = vmFor(voice = flowOf(VoicePackState.Downloading(0.5f)))
+
+        assertEquals(VoicePackState.Downloading(0.5f), vm.uiState.value.voice)
+    }
+
+    @Test
+    fun `a voice that is downloading or installed is not asked for twice`() = runTest {
+        vmFor(voice = flowOf(VoicePackState.Downloading(0.2f))).onVoiceWanted()
+        vmFor(voice = flowOf(VoicePackState.Installed)).onVoiceWanted()
+
+        assertEquals(0, voiceAsks)
+    }
+
+    @Test
+    fun `a voice download that failed can be asked for again`() = runTest {
+        val vm = vmFor(voice = flowOf(VoicePackState.Failed("The download stopped.")))
+
+        vm.onVoiceWanted()
+
+        assertEquals(1, voiceAsks)
+    }
+
+    @Test
+    fun `the voice never holds up hello`() = runTest {
+        val vm =
+            vmFor(
+                downloadFlow = flowOf(OnboardingDownloadState.Complete),
+                voice = flowOf(VoicePackState.Downloading(0.1f)),
+            )
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
+        assertTrue(vm.uiState.value.isComplete)
     }
 }
 
