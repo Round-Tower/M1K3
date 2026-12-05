@@ -10,7 +10,6 @@ project(ma VERSION 1.0 LANGUAGES C CXX)
 #   cd llama.cpp && git checkout <b8637+ commit hash>
 #
 # Pinned at b8637+ for Gemma 4 support (Llamatik was stuck at b7815, Jan 2025)
-# 2026-12-05: the pin is v1.1.1 (1579b0254), upstream's first stable line.
 # ============================================================================
 
 set(LLAMA_DIR   ${CMAKE_SOURCE_DIR}/llama.cpp)

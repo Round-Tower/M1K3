@@ -7,20 +7,14 @@
 > document establishes each contract from primary sources, then audits our code
 > against it line by line.
 >
-> **2026-12-05: the llama.cpp pin moved** from `e85caa81e` to `v1.1.1`
-> (`1579b0254`). Every `chat.h` / `chat.cpp` line number below is the OLD pin's.
-> Re-read at the new pin: F1 (the parser is not copied by the converting
-> constructor) still holds; F2's `reasoning_format` now lives on the template
-> inputs. Nothing else in this audit has been re-read at the new pin.
->
-> Two things ARE known to differ at 1.1.1, both from the review of the bump:
-> the parsers match a template's control markers by token id, so the bridge now
-> hands the parser each sampled piece with its id (parsed as plain text, Qwen's
-> and Gemma 4's tool calls came back empty and only the Kotlin fallback
-> extractor found them); and both templates now ask for a NON-lazy grammar when
-> tools are present, so row k below ("ours are lazy") no longer holds. Whether
-> the generation prompt should be fed to that grammar first, as upstream's
-> sampler does, is unchecked; tool turns pass on an emulator without it.
+> **2026-12-05: llama.cpp v1.1.1 was tried and taken back out** (commits
+> 2b5e2101, 3e33f989, then the revert). The pin is still `e85caa81e`, so the
+> line numbers below still hold. What a second attempt must know: at 1.1.1 the
+> parsers match control markers by token id (hand the parser each sampled piece
+> with its id), `reasoning_format` lives on the template inputs, and both
+> templates ask for a NON-lazy grammar when tools are present, so row k below
+> would no longer hold. The numbers and why it came out are in `ma_core.cpp`'s
+> header.
 >
 > Status: **in progress — 2026-08-22.** The audit below stands as written;
 > §8 tracks what has since landed. Findings are ranked in §5 with a proposed
