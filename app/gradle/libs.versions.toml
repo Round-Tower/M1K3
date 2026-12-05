@@ -32,7 +32,6 @@ kotlinx-serialization = "1.13.0"
 kotlinx-datetime = "0.8.0"
 sqlcipher = "4.21.0"
 androidx-security = "1.1.0"
-compose-ui-text-googlefonts = "1.13.1"
 jvector = "4.0.2"
 kermit = "2.2.0"
 koin-core = "4.2.2"
@@ -90,7 +89,6 @@ litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", ve
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 
-compose-ui-text-googlefonts = { module = "androidx.compose.ui:ui-text-google-fonts", version.ref = "compose-ui-text-googlefonts" }
 
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin-core" }

@@ -18,6 +18,12 @@ package app.m1k3.ai.assistant.ui
  * Confidence: 0.8 on what is listed. Not covered: transitive libraries, the downloaded brains
  * (Gemma, Qwen), JetBrains Mono (fetched by the system's font provider, not bundled), and
  * SQLCipher's exact terms (its POM gives only a link; "BSD" is carried over from before).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later) — JetBrains Mono is bundled now (three
+ * weights, v2.304, OFL 1.1 read from the repository's OFL.txt) and credited; the Google Fonts
+ * library that used to fetch it is gone from the build, and so is its entry. The line above
+ * that says JetBrains Mono is "not covered" is superseded by this. Still not shipped with the
+ * app: the OFL's own text for any of the three fonts; the screen credits them by name only.
  */
 
 internal enum class LicenseType { CC0, CCBY, APACHE, MIT, BSD, OFL, TERMS }
@@ -67,6 +73,7 @@ internal object LicenseCatalogue {
                 entries =
                     listOf(
                         LicenseEntry("Doto", "OFL 1.1", LicenseType.OFL, "The Doto Project Authors"),
+                        LicenseEntry("JetBrains Mono", "OFL 1.1", LicenseType.OFL, "The JetBrains Mono Project Authors"),
                         LicenseEntry("Silkscreen", "OFL 1.1", LicenseType.OFL, "The Silkscreen Project Authors"),
                     ),
             ),
@@ -76,13 +83,6 @@ internal object LicenseCatalogue {
                     listOf(
                         apache("Kotlin & KMP", "JetBrains", "2.5.0", "kotlin"),
                         apache("Compose Multiplatform", "JetBrains", "1.13.0", "composeMultiplatform"),
-                        apache(
-                            "Compose Google Fonts",
-                            "Google",
-                            "1.13.1",
-                            "compose-ui-text-googlefonts",
-                            description = "Google Fonts integration for Compose",
-                        ),
                         apache("AndroidX Activity", "Google", "1.13.0", "androidx-activity"),
                         apache("AndroidX Lifecycle", "Google / JetBrains", "2.11.0", "androidx-lifecycle"),
                         apache("AndroidX Navigation", "Google / JetBrains", "2.10.0", "androidx-navigation"),

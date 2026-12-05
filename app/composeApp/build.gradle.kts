@@ -64,9 +64,6 @@ kotlin {
             // and KokoroTtsEngine. Not used for LLM inference (that's Ma/llama.cpp).
             implementation(libs.onnxruntime.android)
 
-            // Google Fonts for custom typography
-            implementation(libs.compose.ui.text.googlefonts)
-
             // WorkManager — background downloads survive screen lock
             implementation(libs.androidx.work.runtime)
 
