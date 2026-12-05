@@ -1,0 +1,78 @@
+package app.m1k3.ai.domain.voice
+
+/** What a press on the voice screen's mic button (or a tap on the face) asks the loop to do. */
+enum class VoiceMicAction {
+    START_LISTENING,
+    MUTE,
+    INTERRUPT,
+    NONE,
+}
+
+/**
+ * The mic button as the voice screen draws it for one loop state.
+ *
+ * [label] is the word under the button and says what a press does. [micIsLive]
+ * is what the icon shows: an open mic or a closed one.
+ */
+data class VoiceMicControl(
+    val action: VoiceMicAction,
+    val label: String,
+    val accessibilityLabel: String,
+    val micIsLive: Boolean,
+) {
+    val enabled: Boolean get() = action != VoiceMicAction.NONE
+}
+
+/**
+ * The voice screen's controls as rules, so the screen only draws them.
+ *
+ * The button sits in the same place in every state and never disappears: while
+ * M1K3 thinks it is shown switched off instead of leaving a hole. Mute parks
+ * the mic without leaving voice mode (the iPhone app's mic button, and
+ * [VoiceLoopEvent.Mute], which the Android screen never offered).
+ *
+ * A tap on the face wakes a parked mic or interrupts speech. It never mutes:
+ * the face is most of the screen, and a stray touch must not close the mic.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05
+ * Prior: none (new file). The behaviour is the iPhone's (macos/M1K3iOSApp/VoiceScreen.swift,
+ * `controls` and the face tap); the words on the buttons are mine.
+ * Context: Kev, of the voice screen on his Pixel: "it's hard to dismiss, mute and it's unbalanced
+ * in layout".
+ * Confidence: 0.8. Kev has not seen the labels.
+ */
+object VoiceControls {
+    /** The word under the button that leaves voice mode. */
+    const val LEAVE_LABEL = "Leave"
+    const val LEAVE_ACCESSIBILITY_LABEL = "Leave voice mode"
+
+    fun mic(state: VoiceLoopState): VoiceMicControl =
+        when (state) {
+            VoiceLoopState.Idle -> {
+                VoiceMicControl(VoiceMicAction.START_LISTENING, "Talk", "Start listening", micIsLive = false)
+            }
+
+            is VoiceLoopState.Listening -> {
+                VoiceMicControl(VoiceMicAction.MUTE, "Mute", "Mute microphone", micIsLive = true)
+            }
+
+            is VoiceLoopState.AwaitingAnswer -> {
+                VoiceMicControl(VoiceMicAction.NONE, "Thinking", "Microphone off while M1K3 thinks", micIsLive = false)
+            }
+
+            is VoiceLoopState.Speaking -> {
+                VoiceMicControl(VoiceMicAction.INTERRUPT, "Interrupt", "Interrupt", micIsLive = false)
+            }
+
+            VoiceLoopState.Ended -> {
+                VoiceMicControl(VoiceMicAction.NONE, "Ended", "Voice mode ended", micIsLive = false)
+            }
+        }
+
+    fun faceTap(state: VoiceLoopState): VoiceMicAction =
+        when (state) {
+            VoiceLoopState.Idle -> VoiceMicAction.START_LISTENING
+            is VoiceLoopState.Speaking -> VoiceMicAction.INTERRUPT
+            else -> VoiceMicAction.NONE
+        }
+}
