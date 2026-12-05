@@ -68,9 +68,10 @@ class AndroidToolRegistry(
                         ToolParameter(
                             name = "format",
                             type = ParameterType.STRING,
-                            description = "Time format: 12h, 24h, or full (default: 12h)",
+                            // The four GetTimeExecutor.FORMATS; a test holds the two together.
+                            description = "Time format: 12h, 24h, date, or full (default: full)",
                             required = false,
-                            defaultValue = "12h",
+                            defaultValue = "full",
                         ),
                     ),
                 category = ToolCategory.DEVICE_INFO,

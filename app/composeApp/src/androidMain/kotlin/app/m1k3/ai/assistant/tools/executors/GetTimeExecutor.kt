@@ -17,11 +17,17 @@ import java.util.Locale
  * Signed: Kev + claude-fable-5.2, 2026-12-05, for the argument handling only.
  * Prior: Unknown (unsigned file).
  * Context: a format the tool does not know used to fail the whole call, and the
- * failure was the answer the person saw. On LiteRT, where nothing holds the
- * model's arguments to the schema, that was the answer to "what time is it" in
- * both of the day's eval runs on the Pixel. A format is a preference: an
- * unknown one now gets the long form.
+ * failure was the answer the person saw: on LiteRT, the answer to "what time is
+ * it" in both of the day's eval runs on the Pixel. A format is a preference: an
+ * unknown one now gets the full form.
  * Confidence: 0.8. Not yet re-run on the phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later, from the code review) — I
+ * had blamed LiteRT for sending a format outside the schema. The schema was the
+ * fault: the registry offered "12h, 24h, or full" and this tool knew only
+ * short, long and date, so a model that did as it was told was refused. The
+ * two now offer and know the same four (12h, 24h, date, full), 24h really is
+ * 24-hour, and the result records the format used, not the text sent.
  */
 class GetTimeExecutor : ToolExecutor {
 
@@ -33,14 +39,16 @@ class GetTimeExecutor : ToolExecutor {
         val startTime = System.currentTimeMillis()
 
         return try {
-            val format = call.getArgumentOrDefault("format", "long").trim().lowercase(Locale.ROOT)
+            val format = formatFor(call.getArgument("format"))
             val now = Date()
-
-            val (pattern, output) = when (format) {
-                "short" -> "h:mm a" to SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
-                "date" -> "EEEE, MMMM d, yyyy" to SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(now)
-                else -> "EEEE, MMMM d, yyyy 'at' h:mm a" to SimpleDateFormat("EEEE, MMMM d, yyyy 'at' h:mm a", Locale.getDefault()).format(now)
-            }
+            val pattern =
+                when (format) {
+                    "12h" -> "h:mm a"
+                    "24h" -> "HH:mm"
+                    "date" -> "EEEE, MMMM d, yyyy"
+                    else -> "EEEE, MMMM d, yyyy 'at' h:mm a"
+                }
+            val output = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
 
             ToolResult.Success(
                 toolId = toolId,
@@ -48,7 +56,9 @@ class GetTimeExecutor : ToolExecutor {
                 data = mapOf(
                     "formatted" to output,
                     "timestamp" to now.time,
-                    "format" to format
+                    // The format that was USED, one of [FORMATS]: never the text the model sent,
+                    // which would be copied into the next prompt as if the tool had said it.
+                    "format" to format,
                 ),
                 executionTimeMs = System.currentTimeMillis() - startTime
             )
@@ -66,4 +76,18 @@ class GetTimeExecutor : ToolExecutor {
      * form for a format it does not know, and ignores arguments it never asked for.
      */
     override fun validateArguments(arguments: Map<String, String>): Result<Unit> = Result.success(Unit)
+
+    companion object {
+        /** The formats the model is offered (AndroidToolRegistry says the same four; a test holds them together). */
+        val FORMATS: List<String> = listOf("12h", "24h", "date", "full")
+
+        /** The format to use for what was asked: one of [FORMATS], "full" for anything else or nothing. */
+        fun formatFor(asked: String?): String =
+            when (val wanted = asked?.trim()?.lowercase(Locale.ROOT)) {
+                "12h", "short" -> "12h"
+                "24h" -> "24h"
+                "date" -> "date"
+                else -> if (wanted in FORMATS) wanted!! else "full"
+            }
+    }
 }

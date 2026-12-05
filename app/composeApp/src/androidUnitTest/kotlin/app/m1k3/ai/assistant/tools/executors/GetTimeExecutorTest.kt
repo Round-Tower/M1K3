@@ -4,6 +4,7 @@ import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolResult
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -14,6 +15,8 @@ import kotlin.test.assertTrue
  * with "✗ Invalid arguments: format must be 'short', 'long', or 'date'" and nothing else. LiteRT's
  * tool calls are not held to the schema the way llama.cpp's grammar holds them, so the model sent
  * a format of its own. The harness did not record which; these cover the likely shapes.
+ * Corrected later the same day: the schema itself offered formats the tool did not know (see the
+ * tests at the end). The model was likely doing as it was told.
  * Confidence: 0.8 that this removes the error. Not yet re-run on the phone.
  */
 class GetTimeExecutorTest {
@@ -37,7 +40,7 @@ class GetTimeExecutorTest {
     @Test
     fun `the formats it knows still shape the answer`() =
         runTest {
-            val short = assertIs<ToolResult.Success>(tool.execute(call("format" to "short"))).output
+            val short = assertIs<ToolResult.Success>(tool.execute(call("format" to "12h"))).output
             val date = assertIs<ToolResult.Success>(tool.execute(call("format" to "date"))).output
             val long = assertIs<ToolResult.Success>(tool.execute(call())).output
 
@@ -49,6 +52,41 @@ class GetTimeExecutorTest {
     @Test
     fun `an argument it was never told about does not stop it either`() =
         runTest {
-            assertTrue(tool.validateArguments(mapOf("timezone" to "Europe/Dublin")).isSuccess)
+            val arguments = mapOf("timezone" to "Europe/Dublin")
+
+            assertTrue(tool.validateArguments(arguments).isSuccess)
+            assertIs<ToolResult.Success>(tool.execute(ToolCall(tool.toolId, arguments, rawText = "")))
         }
+
+    // The review of 2026-12-05 found the real cause: the schema the model is shown
+    // (AndroidToolRegistry) offered 12h, 24h and full, and the tool knew none of them.
+
+    @Test
+    fun `the formats the model is offered are the formats the tool knows`() =
+        runTest {
+            val twelve = assertIs<ToolResult.Success>(tool.execute(call("format" to "12h")))
+            val twentyFour = assertIs<ToolResult.Success>(tool.execute(call("format" to "24h")))
+            val full = assertIs<ToolResult.Success>(tool.execute(call("format" to "full")))
+
+            assertTrue(Regex("Current time: \\d{1,2}:\\d{2} [AaPp]\\.?[Mm]\\.?").matches(twelve.output), twelve.output)
+            assertTrue(Regex("Current time: \\d{2}:\\d{2}").matches(twentyFour.output), twentyFour.output)
+            assertTrue(" at " in full.output, full.output)
+            assertEquals("24h", twentyFour.data?.get("format"))
+        }
+
+    @Test
+    fun `the result records the format that was used, never the text that was sent`() =
+        runTest {
+            val odd = assertIs<ToolResult.Success>(tool.execute(call("format" to "<end_of_turn>")))
+
+            assertEquals("full", odd.data?.get("format"))
+        }
+
+    @Test
+    fun `the registry offers exactly the formats the tool knows`() {
+        val registry = java.io.File("src/androidMain/kotlin/app/m1k3/ai/assistant/tools/AndroidToolRegistry.kt").readText()
+        val offered = Regex("Time format: ([^\"]*?) \\(default").find(registry)?.groupValues?.get(1).orEmpty()
+
+        for (format in GetTimeExecutor.FORMATS) assertTrue(format in offered, "'$format' is not offered in: $offered")
+    }
 }
