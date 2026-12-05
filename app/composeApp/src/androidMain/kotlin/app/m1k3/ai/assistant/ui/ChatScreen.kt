@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -556,6 +557,31 @@ fun ChatScreen(
                     exit = fadeOut() + shrinkVertically(),
                 ) {
                     DictationCaption(partialTranscript)
+                }
+                // While an answer is read aloud: one tap stops it. "Speak replies aloud" in
+                // Settings is the switch for good; this is for the one you don't want to hear.
+                // Signed (this block): Kev + claude-opus-5.5, 2026-12-05 · Prior: Unknown · Kev: "we also
+                // need a way to stop the auto narration as sometimes I don't want to hear it all".
+                // Confidence 0.8.
+                AnimatedVisibility(
+                    visible = uiState.isSpeaking,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.AssistChip(
+                            onClick = feel(onClick = viewModel::stopSpeaking),
+                            label = { Text("Stop reading") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Stop,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            modifier = Modifier.testTag("stop_reading"),
+                        )
+                    }
                 }
                 BrainChip(
                     current = uiState.currentModel,

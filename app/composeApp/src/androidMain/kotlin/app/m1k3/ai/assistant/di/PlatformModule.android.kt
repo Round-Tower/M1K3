@@ -560,6 +560,9 @@ actual val platformModule =
                         .DownloadHandle { job.cancel() }
                 },
                 onSpeakText = { text -> get<Speaker>().speak(text) },
+                // Review: Kev + claude-opus-5.5, 2026-12-05 — the chat can stop an answer it is reading
+                // (Kev: "a way to stop the auto narration"). Confidence 0.8.
+                onStopSpeech = { get<Speaker>().stop() },
                 playEarcon = { earcon -> get<app.m1k3.ai.assistant.sound.EarconPlayer>().play(earcon) },
                 userNameProvider = {
                     app.m1k3.ai.assistant.context
