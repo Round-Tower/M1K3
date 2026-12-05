@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.domain.chat.ComposerMicLabel
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -11,7 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,10 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -307,54 +307,22 @@ fun ChatInputBar(
                                     ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            MicIcon(color = if (isListening) MaColors.onAccent() else MaColors.accent())
+                            // Material's mic, as on the voice screen. The one drawn here before was
+                            // stroked 2.5 px wide, under a dp on a phone, and read as a smudge; it
+                            // also had no label for a screen reader.
+                            // Signed: Kev + claude-fable-5.2, 2026-12-05, for this icon and its label
+                            // only. Prior: Unknown (unsigned file). Seen on an emulator. Confidence 0.85.
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = ComposerMicLabel.of(isListening),
+                                tint = if (isListening) MaColors.onAccent() else MaColors.accent(),
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MicIcon(
-    color: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier.size(20.dp),
-) {
-    Canvas(modifier = modifier) {
-        val sw = 2.5f
-        val cx = size.width / 2
-        val cy = size.height / 2
-
-        val micWidth = size.width * 0.25f
-        val micHeight = size.height * 0.4f
-        val micTop = cy - micHeight / 2 - size.height * 0.05f
-
-        drawLine(
-            color,
-            Offset(cx - micWidth / 2, micTop + micHeight),
-            Offset(cx - micWidth / 2, micTop + micWidth / 2),
-            sw,
-            StrokeCap.Round,
-        )
-        drawLine(
-            color,
-            Offset(cx + micWidth / 2, micTop + micHeight),
-            Offset(cx + micWidth / 2, micTop + micWidth / 2),
-            sw,
-            StrokeCap.Round,
-        )
-        drawLine(color, Offset(cx - micWidth / 2, micTop + micWidth / 2), Offset(cx, micTop), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx + micWidth / 2, micTop + micWidth / 2), Offset(cx, micTop), sw, StrokeCap.Round)
-
-        val cupY = micTop + micHeight + size.height * 0.03f
-        drawLine(color, Offset(cx - micWidth, cupY), Offset(cx - micWidth, cupY - size.height * 0.08f), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx + micWidth, cupY), Offset(cx + micWidth, cupY - size.height * 0.08f), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx - micWidth, cupY), Offset(cx + micWidth, cupY), sw, StrokeCap.Round)
-
-        val standBottom = size.height * 0.85f
-        drawLine(color, Offset(cx, cupY), Offset(cx, standBottom), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx - micWidth * 0.8f, standBottom), Offset(cx + micWidth * 0.8f, standBottom), sw, StrokeCap.Round)
     }
 }
 
