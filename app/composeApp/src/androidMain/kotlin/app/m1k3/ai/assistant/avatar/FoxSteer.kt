@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.avatar
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,8 @@ import app.m1k3.ai.domain.avatar.FoxSpin
  * Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review) — touches count only while a 3D fox is
  * loaded and moving ([accepting]), and a drag cut off mid-gesture lets go ([letGo]); before, it left
  * the fox held and the render loop drawing for good. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — [FoxForce.forced] is the one rule for
+ * the forced fox (on, and a debuggable build); chat had ANDed the debug engine menu and voice nothing.
  */
 class FoxSteer {
     var spin = FoxSpin()
@@ -118,8 +122,17 @@ fun Modifier.foxSteering(
 /**
  * Debug builds: the fox shown whatever the memory reading says, to measure what it costs.
  * In memory only, never saved: if the forced fox gets the app killed, the next launch comes
- * back without it. One switch for the chat and voice mode.
+ * back without it. One switch for the chat and voice mode, and one rule ([forced]): a release
+ * build never forces it, whichever screen asks.
  */
 object FoxForce {
     var on by mutableStateOf(false)
+
+    /** Whether the fox is forced on this build: the switch is on and the build is debuggable. */
+    fun forced(context: Context): Boolean = applies(on, (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+
+    internal fun applies(
+        on: Boolean,
+        debuggable: Boolean,
+    ): Boolean = on && debuggable
 }

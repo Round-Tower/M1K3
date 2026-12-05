@@ -146,6 +146,8 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * face". It drew the pixel face whatever the choice and the memory said. The face is now the chat's
  * [PhosphorFoxHero], behind the same gate and debug switch, so the fox walks while M1K3 talks; a
  * sideways drag turns it, and a tap on the face still works the mic. Confidence 0.7: unseen on the Pixel.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — the forced fox reads FoxForce.forced,
+ * so a release build never forces it here either.
  */
 @Composable
 fun VoiceScreen(
@@ -252,7 +254,7 @@ fun VoiceScreen(
         motionAllowed = motionAllowed,
         brainReady = brainReady,
         wants3D = face.wants3D,
-        forceFox = FoxForce.on,
+        forceFox = FoxForce.forced(androidx.compose.ui.platform.LocalContext.current),
         foxSteer = foxSteer,
         onAction = { action ->
             when (action) {

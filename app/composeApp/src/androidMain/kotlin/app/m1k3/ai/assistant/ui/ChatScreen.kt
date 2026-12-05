@@ -1,9 +1,5 @@
 package app.m1k3.ai.assistant.ui
 
-import app.m1k3.ai.domain.sound.Touch
-import app.m1k3.ai.assistant.design.feedback.clickableFelt
-import app.m1k3.ai.assistant.design.feedback.feel
-import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -20,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import app.m1k3.ai.assistant.avatar.foxSteering
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,9 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,34 +47,35 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import app.m1k3.ai.assistant.chat.brainArrival
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.MainActivity
 import app.m1k3.ai.assistant.app.InitializationViewModel
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
+import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.chat.ChatMessage
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.ContextWindowState
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.chat.ModelDownloadState
+import app.m1k3.ai.assistant.chat.brainArrival
 import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isGenerating
 import app.m1k3.ai.assistant.chat.isInputEnabled
@@ -90,6 +86,10 @@ import app.m1k3.ai.assistant.design.components.MaChatBubbleAI
 import app.m1k3.ai.assistant.design.components.MaChatBubbleUser
 import app.m1k3.ai.assistant.design.components.ThinkingPill
 import app.m1k3.ai.assistant.design.components.ToolCallPill
+import app.m1k3.ai.assistant.design.components.brainArrivalFacts
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.haptics.rememberHapticFeedback
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
@@ -106,10 +106,10 @@ import app.m1k3.ai.assistant.ui.components.ClearConversationDialog
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
-import app.m1k3.ai.assistant.design.components.brainArrivalFacts
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.chat.BrainArrival
 import app.m1k3.ai.domain.chat.ChatError
+import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.stt.isListening
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -366,7 +366,9 @@ fun ChatScreen(
 
     val collectedAvatarState by (avatarVM?.avatarState ?: kotlinx.coroutines.flow.MutableStateFlow(null))
         .collectFlowAsState()
-    val avatarState = collectedAvatarState ?: app.m1k3.ai.assistant.avatar.AvatarState()
+    val avatarState =
+        collectedAvatarState ?: app.m1k3.ai.assistant.avatar
+            .AvatarState()
     val preConversation = uiState.messages.none { it.isUser }
     val composing = inputFocused || uiState.inputText.isNotEmpty()
     val arrival = uiState.brainArrival()
@@ -375,7 +377,11 @@ fun ChatScreen(
     // it sits under a see-through top bar and the transcript scrolls over it.
     // A sideways drag on an empty chat turns the fox; once there are messages the face is a
     // backdrop to read over, and the chat keeps every touch.
-    val foxSteer = remember { app.m1k3.ai.assistant.avatar.FoxSteer() }
+    val foxSteer =
+        remember {
+            app.m1k3.ai.assistant.avatar
+                .FoxSteer()
+        }
     Box(
         modifier =
             Modifier
@@ -383,295 +389,300 @@ fun ChatScreen(
                 .background(MaColors.bgPrimary())
                 .foxSteering(foxSteer, enabled = preConversation && !composing),
     ) {
-    // Read when the chat comes on screen: Settings is another destination, so a
-    // new pick is seen on the way back.
-    val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
-    // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
-    var openPage by remember { mutableStateOf<String?>(null) }
-    val face =
-        remember {
-            app.m1k3.ai.domain.avatar.FaceChoice
-                .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
-        }
-    // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
-    // Held in memory only, never saved (FoxForce), and shared with voice mode.
-    var forceFox by app.m1k3.ai.assistant.avatar.FoxForce::on
-    app.m1k3.ai.assistant.avatar.ChatBackdrop(
-        face = face,
-        forceFox = forceFox && uiState.bigEngineMenu.isNotEmpty(),
-        steer = foxSteer,
-        state = avatarState,
-        // "Resident", not "free to type": the input locks during every answer, and a
-        // flag that flips per turn would tear the 3D view down and build it again.
-        brainReady = uiState.engineState.isReady,
-        // A transcript on screen is something to read, whether or not M1K3 is still
-        // writing it: the face stays back for as long as there are messages over it.
-        // (The iPhone rule recedes for thinking, generating and typing; seen on the
-        // Pixel, a full-bright face behind finished answers made them hard to read.)
-        isReading = uiState.generationState.isGenerating || !preConversation,
-        isTyping = composing,
-    )
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                // No title: the wordmark lives under the face on an empty chat;
-                // once chatting, the transcript owns the screen.
-                title = {},
-                navigationIcon = {
-                    IconButton(
-                        onClick = feel { showClearDialog = true },
-                        enabled = uiState.messages.isNotEmpty() && !uiState.generationState.isGenerating,
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = "New chat")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = feel(Touch.QUIET, onNavigateToVoiceMode),
-                        enabled = uiState.isInputEnabled,
-                    ) {
-                        Icon(Icons.Default.GraphicEq, contentDescription = "Voice mode")
-                    }
-                    IconButton(onClick = feel(onClick = onNavigateToSettings)) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    ),
-            )
-        },
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-    ) { scaffoldPadding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = scaffoldPadding.calculateTopPadding()),
-        ) {
-            // Layer 1: Messages list (behind overlays)
-            // Note: ContextWindowIndicator retired — its % lives in the
-            // ChatContextBar footer now (one signal, one place).
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Messages list
-                // A tapped web source opens in the private page viewer, over the chat.
-                androidx.compose.runtime.CompositionLocalProvider(
-                    app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
-                ) {
-                    ChatMessageList(
-                        messages = uiState.messages,
-                        isGenerating = uiState.generationState.isGenerating,
-                        listState = listState,
-                        onSpeak = { text -> viewModel.speakMessage(text) },
-                        generationState = uiState.generationState,
-                        // A draft, not a send: the person reads what would leave the phone first.
-                        onSearchWeb = { text -> viewModel.updateInputText(text) },
-                        webSearchOn = viewModel.isWebSearchOn(),
-                    )
-                }
-                openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
+        // Read when the chat comes on screen: Settings is another destination, so a
+        // new pick is seen on the way back.
+        val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+        // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
+        var openPage by remember { mutableStateOf<String?>(null) }
+        val face =
+            remember {
+                app.m1k3.ai.domain.avatar.FaceChoice
+                    .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
             }
-
-            // Under the face, at the iPhone app's 66.5%: the wordmark on an empty
-            // chat (gone once chatting or composing), and the brain's download
-            // or wake-up while there is one. One place for that state, here.
-            Column(
+        // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
+        // Held in memory only, never saved (FoxForce), and shared with voice mode. FoxForce.forced is the
+        // one rule, a debuggable build only (Kev + claude-opus-5.5, 2026-12-05, #945's follow-ups).
+        var forceFox by app.m1k3.ai.assistant.avatar.FoxForce::on
+        app.m1k3.ai.assistant.avatar.ChatBackdrop(
+            face = face,
+            forceFox =
+                app.m1k3.ai.assistant.avatar.FoxForce
+                    .forced(androidx.compose.ui.platform.LocalContext.current),
+            steer = foxSteer,
+            state = avatarState,
+            // "Resident", not "free to type": the input locks during every answer, and a
+            // flag that flips per turn would tear the 3D view down and build it again.
+            brainReady = uiState.engineState.isReady,
+            // A transcript on screen is something to read, whether or not M1K3 is still
+            // writing it: the face stays back for as long as there are messages over it.
+            // (The iPhone rule recedes for thinking, generating and typing; seen on the
+            // Pixel, a full-bright face behind finished answers made them hard to read.)
+            isReading = uiState.generationState.isGenerating || !preConversation,
+            isTyping = composing,
+        )
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    // No title: the wordmark lives under the face on an empty chat;
+                    // once chatting, the transcript owns the screen.
+                    title = {},
+                    navigationIcon = {
+                        IconButton(
+                            onClick = feel { showClearDialog = true },
+                            enabled = uiState.messages.isNotEmpty() && !uiState.generationState.isGenerating,
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "New chat")
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = feel(Touch.QUIET, onNavigateToVoiceMode),
+                            enabled = uiState.isInputEnabled,
+                        ) {
+                            Icon(Icons.Default.GraphicEq, contentDescription = "Voice mode")
+                        }
+                        IconButton(onClick = feel(onClick = onNavigateToSettings)) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        }
+                    },
+                    colors =
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                )
+            },
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        ) { scaffoldPadding ->
+            Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = MaSpacing.lg),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(MaSpacing.lg),
+                        .padding(top = scaffoldPadding.calculateTopPadding()),
             ) {
-                // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
-                Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
-                AnimatedVisibility(
-                    visible = preConversation && !composing,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                // Layer 1: Messages list (behind overlays)
+                // Note: ContextWindowIndicator retired — its % lives in the
+                // ChatContextBar footer now (one signal, one place).
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Messages list
+                    // A tapped web source opens in the private page viewer, over the chat.
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
+                    ) {
+                        ChatMessageList(
+                            messages = uiState.messages,
+                            isGenerating = uiState.generationState.isGenerating,
+                            listState = listState,
+                            onSpeak = { text -> viewModel.speakMessage(text) },
+                            generationState = uiState.generationState,
+                            // A draft, not a send: the person reads what would leave the phone first.
+                            onSearchWeb = { text -> viewModel.updateInputText(text) },
+                            webSearchOn = viewModel.isWebSearchOn(),
+                        )
+                    }
+                    openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
+                }
+
+                // Under the face, at the iPhone app's 66.5%: the wordmark on an empty
+                // chat (gone once chatting or composing), and the brain's download
+                // or wake-up while there is one. One place for that state, here.
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = MaSpacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MaSpacing.lg),
                 ) {
-                    app.m1k3.ai.assistant.design.components.M1K3Wordmark(
-                        tag = app.m1k3.ai.domain.chat.BrainWordmark.tag(currentBrainCaption, elsewhere = false),
+                    // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
+                    Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
+                    AnimatedVisibility(
+                        visible = preConversation && !composing,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        app.m1k3.ai.assistant.design.components.M1K3Wordmark(
+                            tag =
+                                app.m1k3.ai.domain.chat.BrainWordmark
+                                    .tag(currentBrainCaption, elsewhere = false),
+                        )
+                    }
+                    // Before a conversation the arrival has the space under the face. Once
+                    // there is a transcript it moves to one line beside the brain chip.
+                    AnimatedVisibility(visible = arrival != null && preConversation, enter = fadeIn(), exit = fadeOut()) {
+                        arrival?.let { status ->
+                            app.m1k3.ai.assistant.design.components.BrainArrivalRow(
+                                phase = status.phase,
+                                name = status.name,
+                                // No Android brain is wired to read photos yet, so the row never says one can.
+                                sees = false,
+                                facts = status.facts,
+                            )
+                        }
+                    }
+                    if (preConversation) {
+                        (uiState.modelDownload as? ModelDownloadState.Failed)?.let { failed ->
+                            Text(
+                                text = "The download stopped. ${failed.error}",
+                                style = MaTypography.bodySmall,
+                                color = MaColors.Error,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                            )
+                        }
+                    }
+                }
+
+                // Bottom overlay: context bar + input bar with gradient
+                val partialTranscript = (sttState as? SttState.Listening)?.partialText ?: ""
+                val contextBarState =
+                    ChatContextBarState.from(
+                        uiState = uiState,
+                        isListening = sttState.isListening,
+                        partialTranscript = partialTranscript,
+                    )
+                // The composer sits straight on the backdrop, as on the iPhone app:
+                // no card around it, just a fade to black so text scrolling under
+                // it stays readable.
+                Column(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to androidx.compose.ui.graphics.Color.Transparent,
+                                    0.28f to MaColors.bgPrimary().copy(alpha = 0.94f),
+                                    1f to MaColors.bgPrimary(),
+                                ),
+                            ).navigationBarsPadding()
+                            .imePadding()
+                            .padding(top = MaSpacing.xl, bottom = MaSpacing.xs),
+                ) {
+                    // Dictation surface: while the mic is live, the transcript gets a
+                    // roomy caption at the top of the island instead of being crammed
+                    // into the input placeholder (iOS-style, less constrained).
+                    AnimatedVisibility(
+                        visible = sttState.isListening,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        DictationCaption(partialTranscript)
+                    }
+                    // While an answer is read aloud: one tap stops it. "Speak replies aloud" in
+                    // Settings is the switch for good; this is for the one you don't want to hear.
+                    // Signed (this block): Kev + claude-opus-5.5, 2026-12-05 · Prior: Unknown · Kev: "we also
+                    // need a way to stop the auto narration as sometimes I don't want to hear it all".
+                    // Confidence 0.8.
+                    AnimatedVisibility(
+                        visible = uiState.isSpeaking,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.AssistChip(
+                                onClick = feel(onClick = viewModel::stopSpeaking),
+                                label = { Text("Stop reading") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Stop,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                modifier = Modifier.testTag("stop_reading"),
+                            )
+                        }
+                    }
+                    BrainChip(
+                        current = uiState.currentModel,
+                        engine = uiState.bigEngine,
+                        engineMenu = uiState.bigEngineMenu,
+                        forceFox = forceFox,
+                        onForceFox = { on -> forceFox = on },
+                        onPickEngine = { choice ->
+                            viewModel.pickBigEngine(choice)
+                        },
+                        // Only with a ready brain and nothing generating: a switch while one
+                        // is still loading would load a second model beside it.
+                        enabled = uiState.isInputEnabled,
+                        hasChat = !preConversation,
+                        // With a transcript on screen the row under the face is hidden, so
+                        // the download or wake-up is said here instead.
+                        status =
+                            if (preConversation) {
+                                null
+                            } else {
+                                arrival?.line
+                                    ?: (uiState.modelDownload as? ModelDownloadState.Failed)?.let { "The download stopped. ${it.error}" }
+                            },
+                        statusIsError = uiState.modelDownload is ModelDownloadState.Failed,
+                        onPick = { model ->
+                            viewModel.switchModel(model)
+                        },
+                        modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
+                    )
+                    // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
+                    val askFocus by app.m1k3.ai.assistant.MainActivity.askFocus
+                        .collectAsState()
+                    ChatInputBar(
+                        focusNow = askFocus,
+                        onFocusTaken = app.m1k3.ai.assistant.MainActivity::consumeAskFocus,
+                        text = uiState.inputText,
+                        onTextChange = { viewModel.updateInputText(it) },
+                        onSend = {
+                            avatarVM?.processMessage(uiState.inputText, isUserMessage = true)
+                            viewModel.sendMessage()
+                        },
+                        enabled = uiState.isInputEnabled,
+                        isListening = sttState.isListening,
+                        onMicClick = dictationToggle,
+                        // The DictationCaption above now carries the live transcript, so
+                        // the pill just shows a steady "Listening…" (no duplicate text).
+                        listeningPartialText = "",
+                        onFocusChanged = { focused -> inputFocused = focused },
+                        isGenerating = uiState.generationState.isGenerating,
+                        onStop = { viewModel.stopGeneration() },
+                    )
+                    ChatContextBar(
+                        state = contextBarState,
+                        availableModels = LlmModel.all(),
+                        onModelSwitch = { model ->
+                            haptics.medium()
+                            viewModel.switchModel(model)
+                        },
+                        enabled = uiState.isInputEnabled,
                     )
                 }
-                // Before a conversation the arrival has the space under the face. Once
-                // there is a transcript it moves to one line beside the brain chip.
-                AnimatedVisibility(visible = arrival != null && preConversation, enter = fadeIn(), exit = fadeOut()) {
-                    arrival?.let { status ->
-                        app.m1k3.ai.assistant.design.components.BrainArrivalRow(
-                            phase = status.phase,
-                            name = status.name,
-                            // No Android brain is wired to read photos yet, so the row never says one can.
-                            sees = false,
-                            facts = status.facts,
-                        )
-                    }
-                }
-                if (preConversation) {
-                    (uiState.modelDownload as? ModelDownloadState.Failed)?.let { failed ->
-                        Text(
-                            text = "The download stopped. ${failed.error}",
-                            style = MaTypography.bodySmall,
-                            color = MaColors.Error,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-                        )
-                    }
-                }
-            }
 
-            // Bottom overlay: context bar + input bar with gradient
-            val partialTranscript = (sttState as? SttState.Listening)?.partialText ?: ""
-            val contextBarState =
-                ChatContextBarState.from(
-                    uiState = uiState,
-                    isListening = sttState.isListening,
-                    partialTranscript = partialTranscript,
-                )
-            // The composer sits straight on the backdrop, as on the iPhone app:
-            // no card around it, just a fade to black so text scrolling under
-            // it stays readable.
-            Column(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to androidx.compose.ui.graphics.Color.Transparent,
-                                0.28f to MaColors.bgPrimary().copy(alpha = 0.94f),
-                                1f to MaColors.bgPrimary(),
-                            ),
-                        ).navigationBarsPadding()
-                        .imePadding()
-                        .padding(top = MaSpacing.xl, bottom = MaSpacing.xs),
-            ) {
-                // Dictation surface: while the mic is live, the transcript gets a
-                // roomy caption at the top of the island instead of being crammed
-                // into the input placeholder (iOS-style, less constrained).
-                AnimatedVisibility(
-                    visible = sttState.isListening,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    DictationCaption(partialTranscript)
-                }
-                // While an answer is read aloud: one tap stops it. "Speak replies aloud" in
-                // Settings is the switch for good; this is for the one you don't want to hear.
-                // Signed (this block): Kev + claude-opus-5.5, 2026-12-05 · Prior: Unknown · Kev: "we also
-                // need a way to stop the auto narration as sometimes I don't want to hear it all".
-                // Confidence 0.8.
-                AnimatedVisibility(
-                    visible = uiState.isSpeaking,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.AssistChip(
-                            onClick = feel(onClick = viewModel::stopSpeaking),
-                            label = { Text("Stop reading") },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Stop,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            modifier = Modifier.testTag("stop_reading"),
-                        )
+                // Error dialog — haptic on appear
+                uiState.error?.let { error ->
+                    LaunchedEffect(error) {
+                        haptics.error()
                     }
-                }
-                BrainChip(
-                    current = uiState.currentModel,
-                    engine = uiState.bigEngine,
-                    engineMenu = uiState.bigEngineMenu,
-                    forceFox = forceFox,
-                    onForceFox = { on -> forceFox = on },
-                    onPickEngine = { choice ->
-                        viewModel.pickBigEngine(choice)
-                    },
-                    // Only with a ready brain and nothing generating: a switch while one
-                    // is still loading would load a second model beside it.
-                    enabled = uiState.isInputEnabled,
-                    hasChat = !preConversation,
-                    // With a transcript on screen the row under the face is hidden, so
-                    // the download or wake-up is said here instead.
-                    status =
-                        if (preConversation) {
-                            null
-                        } else {
-                            arrival?.line
-                                ?: (uiState.modelDownload as? ModelDownloadState.Failed)?.let { "The download stopped. ${it.error}" }
+                    ErrorSnackbar(
+                        error = error,
+                        onDismiss = {
+                            viewModel.clearError()
                         },
-                    statusIsError = uiState.modelDownload is ModelDownloadState.Failed,
-                    onPick = { model ->
-                        viewModel.switchModel(model)
-                    },
-                    modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
-                )
-                // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
-                val askFocus by app.m1k3.ai.assistant.MainActivity.askFocus.collectAsState()
-                ChatInputBar(
-                    focusNow = askFocus,
-                    onFocusTaken = app.m1k3.ai.assistant.MainActivity::consumeAskFocus,
-                    text = uiState.inputText,
-                    onTextChange = { viewModel.updateInputText(it) },
-                    onSend = {
-                        avatarVM?.processMessage(uiState.inputText, isUserMessage = true)
-                        viewModel.sendMessage()
-                    },
-                    enabled = uiState.isInputEnabled,
-                    isListening = sttState.isListening,
-                    onMicClick = dictationToggle,
-                    // The DictationCaption above now carries the live transcript, so
-                    // the pill just shows a steady "Listening…" (no duplicate text).
-                    listeningPartialText = "",
-                    onFocusChanged = { focused -> inputFocused = focused },
-                    isGenerating = uiState.generationState.isGenerating,
-                    onStop = { viewModel.stopGeneration() },
-                )
-                ChatContextBar(
-                    state = contextBarState,
-                    availableModels = LlmModel.all(),
-                    onModelSwitch = { model ->
-                        haptics.medium()
-                        viewModel.switchModel(model)
-                    },
-                    enabled = uiState.isInputEnabled,
-                )
-            }
-
-            // Error dialog — haptic on appear
-            uiState.error?.let { error ->
-                LaunchedEffect(error) {
-                    haptics.error()
+                    )
                 }
-                ErrorSnackbar(
-                    error = error,
-                    onDismiss = {
-                        viewModel.clearError()
-                    },
-                )
-            }
 
-            // Clear conversation dialog
-            if (showClearDialog) {
-                ClearConversationDialog(
-                    messageCount = uiState.messages.size,
-                    onConfirm = {
-                        viewModel.clearConversation()
-                        showClearDialog = false
-                    },
-                    onDismiss = {
-                        showClearDialog = false
-                    },
-                )
+                // Clear conversation dialog
+                if (showClearDialog) {
+                    ClearConversationDialog(
+                        messageCount = uiState.messages.size,
+                        onConfirm = {
+                            viewModel.clearConversation()
+                            showClearDialog = false
+                        },
+                        onDismiss = {
+                            showClearDialog = false
+                        },
+                    )
+                }
             }
         }
-    }
-
     }
 
     // Expose clear callback to parent (legacy hook — parent may show its own dialog)
@@ -855,14 +866,15 @@ private fun BrainChip(
                         trailingIcon = {
                             if (tier.model == current) Icon(Icons.Default.Check, contentDescription = "Selected")
                         },
-                        onClick = feel(Touch.PICK) {
-                            open = false
-                            when {
-                                tier.model == current -> Unit
-                                hasChat -> pending = tier
-                                else -> onPick(tier.model)
-                            }
-                        },
+                        onClick =
+                            feel(Touch.PICK) {
+                                open = false
+                                when {
+                                    tier.model == current -> Unit
+                                    hasChat -> pending = tier
+                                    else -> onPick(tier.model)
+                                }
+                            },
                     )
                 }
                 if (engineMenu.isNotEmpty()) {
@@ -889,14 +901,15 @@ private fun BrainChip(
                             trailingIcon = {
                                 if (selected) Icon(Icons.Default.Check, contentDescription = "Selected")
                             },
-                            onClick = feel(Touch.PICK) {
-                                open = false
-                                when {
-                                    selected -> Unit
-                                    hasChat -> pendingEngine = option.choice
-                                    else -> onPickEngine(option.choice)
-                                }
-                            },
+                            onClick =
+                                feel(Touch.PICK) {
+                                    open = false
+                                    when {
+                                        selected -> Unit
+                                        hasChat -> pendingEngine = option.choice
+                                        else -> onPickEngine(option.choice)
+                                    }
+                                },
                         )
                     }
                     androidx.compose.material3.HorizontalDivider()
@@ -915,10 +928,11 @@ private fun BrainChip(
                         trailingIcon = {
                             if (forceFox) Icon(Icons.Default.Check, contentDescription = "On")
                         },
-                        onClick = feel {
-                            open = false
-                            onForceFox(!forceFox)
-                        },
+                        onClick =
+                            feel {
+                                open = false
+                                onForceFox(!forceFox)
+                            },
                     )
                 }
             }
@@ -942,10 +956,11 @@ private fun BrainChip(
             text = { Text("Changing brain starts a new chat. This one is cleared.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = feel {
-                        pending = null
-                        onPick(tier.model)
-                    },
+                    onClick =
+                        feel {
+                            pending = null
+                            onPick(tier.model)
+                        },
                 ) { Text("Switch") }
             },
             dismissButton = {
@@ -960,10 +975,11 @@ private fun BrainChip(
             text = { Text("Changing engine starts a new chat. This one is cleared.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = feel {
-                        pendingEngine = null
-                        onPickEngine(choice)
-                    },
+                    onClick =
+                        feel {
+                            pendingEngine = null
+                            onPickEngine(choice)
+                        },
                 ) { Text("Switch") }
             },
             dismissButton = {

@@ -85,4 +85,12 @@ class FoxSteerTest {
         steer.advance(0.1f)
         assertTrue(steer.spin.degrees > 0f)
     }
+
+    // #945's follow-up: one rule for the forced fox, read by chat and voice mode alike.
+    @Test
+    fun `the forced fox is a debug build's switch only`() {
+        assertTrue(FoxForce.applies(on = true, debuggable = true))
+        assertFalse(FoxForce.applies(on = true, debuggable = false), "a release build never forces it")
+        assertFalse(FoxForce.applies(on = false, debuggable = true))
+    }
 }
