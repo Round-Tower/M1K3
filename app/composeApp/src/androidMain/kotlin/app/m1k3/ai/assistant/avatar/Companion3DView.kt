@@ -16,6 +16,7 @@ import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.avatar.FoxClip
 import app.m1k3.ai.domain.avatar.FoxClock
 import app.m1k3.ai.domain.avatar.FoxFrames
+import app.m1k3.ai.domain.avatar.FoxRender
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
@@ -88,6 +89,12 @@ private val logger = Logger.withTag("Companion3DView")
  * view keeps its last picture. The "STATIC" note above was not true of this Filament.
  * Confidence 0.7: measured on an emulator, where the fox itself did not appear before
  * or after this change (a host-GPU matter, unexplained); smoothness is Kev's eye on the Pixel.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later) — Kev: "Is there no way to optimize the
+ * fox in?" The fox now draws a quarter of the pixels (Filament's dynamic resolution fixed at
+ * half scale), with a smaller, shallower bloom and no anti-aliasing ([FoxRender]): the CRT
+ * skin pixelates it anyway, and Big shares the GPU. The memory gate is unchanged until its
+ * cost is measured on the Pixel. Confidence 0.65: unseen on a device yet.
  */
 @Composable
 fun Companion3DView(
@@ -176,6 +183,7 @@ fun Companion3DView(
  * lifecycle events, and the post-IO continuation are all main-thread), so the
  * flags need no synchronisation.
  */
+
 /** Where ModelViewer puts the fitted model: its default object position, 4 units in front of the camera. */
 private const val OBJECT_Z = -4f
 
@@ -274,12 +282,27 @@ private class FoxSceneHolder {
                 clear = true
             }
 
-        // Bloom turns the emissive wire into a phosphor glow.
+        // Bloom turns the emissive wire into a phosphor glow: a smaller, shallower
+        // one than Filament's default (FoxRender).
         viewer.view.bloomOptions =
             viewer.view.bloomOptions.apply {
                 enabled = true
                 strength = 0.55f
+                resolution = FoxRender.BLOOM_RESOLUTION
+                levels = FoxRender.BLOOM_LEVELS
             }
+
+        // The CRT skin pixelates the fox anyway: draw a quarter of the pixels and
+        // scale up, with no anti-aliasing. Big shares this GPU (FoxRender).
+        viewer.view.dynamicResolutionOptions =
+            viewer.view.dynamicResolutionOptions.apply {
+                enabled = true
+                homogeneousScaling = true
+                minScale = FoxRender.SCALE
+                maxScale = FoxRender.SCALE
+                quality = View.QualityLevel.LOW
+            }
+        viewer.view.antiAliasing = View.AntiAliasing.NONE
 
         // The default camera is f/16 daylight — far too dark for an
         // emissive-only model. Open up (f/1, 1/5 s, ISO 100) so the wire glows
