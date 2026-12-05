@@ -1,0 +1,125 @@
+package app.m1k3.ai.assistant.avatar
+
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import app.m1k3.ai.domain.avatar.FoxSpin
+
+/**
+ * The finger's side of the fox's turntable ([FoxSpin]): a gesture writes to it, the fox's
+ * renderer reads it once a frame. Everything runs on the main thread (pointer input and
+ * Choreographer callbacks), so it needs no locking.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file)
+ * Context: Kev: "max the fox rotatable" and "we'll take your recommendations": drag to turn it,
+ * flick to spin it, a hard flick for zoomies.
+ * Confidence: 0.75: the rules are tested in FoxSpin; the gesture and its feel are a phone check.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review) — touches count only while a 3D fox is
+ * loaded and moving ([accepting]), and a drag cut off mid-gesture lets go ([letGo]); before, it left
+ * the fox held and the render loop drawing for good. Confidence 0.8.
+ */
+class FoxSteer {
+    var spin = FoxSpin()
+        private set
+    private var zoomPending = false
+
+    /** The renderer's nudge: something moved, draw again. */
+    internal var onChange: (() -> Unit)? = null
+
+    /**
+     * Set by the renderer: a 3D fox is loaded and moving. Otherwise (the pixel face, reduce
+     * motion, a fox still loading) a touch changes nothing, so it cannot be saved up and play
+     * out by itself when the fox appears.
+     */
+    internal var accepting = false
+        set(value) {
+            field = value
+            if (!value) {
+                spin = FoxSpin(degrees = spin.degrees)
+                zoomPending = false
+            }
+        }
+
+    fun grab() {
+        if (accepting) update(spin.grab())
+    }
+
+    fun drag(dp: Float) {
+        if (accepting) update(spin.dragged(dp))
+    }
+
+    fun release(dpPerSecond: Float) {
+        if (!accepting) return
+        if (FoxSpin.isZoomies(dpPerSecond)) zoomPending = true
+        update(spin.released(dpPerSecond))
+    }
+
+    /** The gesture ended without an end (its handler went away mid-drag): let go where it is. */
+    fun letGo() {
+        if (spin.isHeld) update(spin.released(0f))
+    }
+
+    /** One frame on (the renderer's clock). */
+    fun advance(dtSeconds: Float) {
+        spin = spin.advance(dtSeconds)
+    }
+
+    /** Whether a hard flick asked for zoomies since the last frame; asking clears it. */
+    fun takeZoom(): Boolean = zoomPending.also { zoomPending = false }
+
+    private fun update(next: FoxSpin) {
+        spin = next
+        onChange?.invoke()
+    }
+}
+
+/**
+ * A sideways drag anywhere on this element turns the fox. Vertical scrolling under it is
+ * untouched: a list that scrolls consumes the drag first, and this only ever takes a drag
+ * that crossed the touch slop sideways.
+ */
+fun Modifier.foxSteering(
+    steer: FoxSteer?,
+    enabled: Boolean,
+): Modifier =
+    if (steer == null || !enabled) {
+        this
+    } else {
+        pointerInput(steer) {
+            val tracker = VelocityTracker()
+            // A drag whose handler goes away mid-gesture (the element switched off, the screen
+            // changed) gets neither end callback: let go here, or the fox stays held.
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        steer.grab()
+                    },
+                    onDragEnd = { steer.release(tracker.calculateVelocity().x / density) },
+                    onDragCancel = { steer.release(0f) },
+                    onHorizontalDrag = { change, dx ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (steer.accepting) change.consume()
+                        steer.drag(dx / density)
+                    },
+                )
+            } finally {
+                steer.letGo()
+            }
+        }
+    }
+
+/**
+ * Debug builds: the fox shown whatever the memory reading says, to measure what it costs.
+ * In memory only, never saved: if the forced fox gets the app killed, the next launch comes
+ * back without it. One switch for the chat and voice mode.
+ */
+object FoxForce {
+    var on by mutableStateOf(false)
+}

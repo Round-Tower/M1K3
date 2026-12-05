@@ -18,8 +18,6 @@ import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
-import app.m1k3.ai.domain.sound.Earcon
-import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
@@ -34,6 +32,8 @@ import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
 import app.m1k3.ai.domain.history.UNTITLED_CONVERSATION_TITLE
 import app.m1k3.ai.domain.platform.DateTimeProviderInterface
 import app.m1k3.ai.domain.platform.DeviceContext
+import app.m1k3.ai.domain.sound.Earcon
+import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.system.MaSystemPromptBuilder
 import app.m1k3.ai.domain.system.SystemPromptInput
 import app.m1k3.ai.domain.system.SystemPromptTier
@@ -42,6 +42,7 @@ import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpeechTextPolish
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,6 +95,8 @@ class ChatScreenViewModel(
     private val deleteModel: ((LlmModel) -> Boolean)? = null,
     // TTS callbacks (platform-injected, optional)
     private val onSpeakText: (suspend (String) -> Unit)? = null,
+    /** Silences the voice [onSpeakText] speaks with (platform-injected, optional). */
+    private val onStopSpeech: (suspend () -> Unit)? = null,
     // User's first name for a personalised welcome (platform-injected, optional)
     private val userNameProvider: (() -> String?)? = null,
     // Tool execution history (optional — logs every tool call for analytics)
@@ -288,6 +291,9 @@ class ChatScreenViewModel(
         _uiState.update { it.copy(inputText = text) }
     }
 
+    /** Whether "Web search in chat" is on (Settings → Grounding). */
+    fun isWebSearchOn(): Boolean = preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true)
+
     /**
      * Send a message and generate AI response.
      */
@@ -295,6 +301,8 @@ class ChatScreenViewModel(
         val inputText = _uiState.value.inputText.trim()
         if (inputText.isBlank()) return
         if (_uiState.value.generationState.isGenerating) return
+        // A new question silences the answer still being read: the person has moved on.
+        stopSpeaking()
 
         viewModelScope.launch {
             try {
@@ -589,18 +597,56 @@ class ChatScreenViewModel(
                 logger.w { "TTS not available" }
                 return
             }
+        // One reading at a time: a second one stops the first rather than talking over it.
+        stopSpeaking()
 
-        viewModelScope.launch {
-            try {
-                _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
-                // The "Web sources" lines are for reading: a list of addresses is not said aloud.
-                val spoken = app.m1k3.ai.domain.tools.web.WebGrounding.withoutFooter(text)
-                speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
-            } catch (e: Exception) {
-                logger.e(e) { "TTS playback failed" }
-            } finally {
-                _uiState.update { it.copy(isLoadingTts = false, isSpeaking = false) }
+        speechJob =
+            viewModelScope.launch {
+                val me = coroutineContext[Job]
+                try {
+                    _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
+                    // The "Web sources" lines are for reading: a list of addresses is not said aloud.
+                    val spoken =
+                        app.m1k3.ai.domain.tools.web.WebGrounding
+                            .withoutFooter(text)
+                    speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e // a stop, not a failure
+                } catch (e: Exception) {
+                    logger.e(e) { "TTS playback failed" }
+                } finally {
+                    // Only this reading's own end clears the flag: a stopped one ending late must not
+                    // clear it under the reading that replaced it. (Null: stopped, or finished before
+                    // the job was stored.)
+                    val current = speechJob
+                    if (current == null || current === me) {
+                        speechJob = null
+                        _uiState.update { it.copy(isLoadingTts = false, isSpeaking = false) }
+                    }
+                }
             }
+    }
+
+    /** The reading in progress, if any: [stopSpeaking] cancels it. */
+    private var speechJob: Job? = null
+
+    /**
+     * Stop reading an answer aloud, now. Kev: "we also need a way to stop the auto narration
+     * as sometimes I don't want to hear it all". Nothing happens if nothing is being read.
+     *
+     * Signed (this function and the stops in [sendMessage] and [speakMessage]): Kev + claude-opus-5.5, 2026-12-05
+     * Prior: Unknown (this file's earlier parts are unsigned here).
+     * Confidence: 0.8: tested against a voice that reads until stopped; heard on the Pixel is owed.
+     */
+    fun stopSpeaking() {
+        val job = speechJob ?: return
+        speechJob = null
+        if (!job.isActive) return
+        job.cancel()
+        _uiState.update { it.copy(isLoadingTts = false, isSpeaking = false) }
+        val stop = onStopSpeech ?: return
+        viewModelScope.launch {
+            runCatching { stop() }.onFailure { logger.e(it) { "TTS stop failed" } }
         }
     }
 
@@ -619,6 +665,7 @@ class ChatScreenViewModel(
     /**
      * Load auto voice reply preference from storage.
      */
+
     /**
      * True while the full-screen voice mode is running its turns through this
      * view model. Its own loop speaks each answer, so chat must not speak the
@@ -649,6 +696,7 @@ class ChatScreenViewModel(
      *
      * Called after generation completes. Checks shouldAutoSpeak guard.
      */
+
     /** One of M1K3's short sounds, if there is one for this moment and a player to play it. */
     private fun cue(earcon: Earcon?) {
         if (earcon != null) playEarcon?.invoke(earcon)
@@ -870,6 +918,10 @@ class ChatScreenViewModel(
                 )
             compactSystemPrompt = systemPromptBuilder.build(promptInput)
             chatWithTools?.systemPrompt = compactSystemPrompt ?: ""
+            // A web answer is read and spoken, never a page: its turn is not taught artifacts
+            // (Kev's Pixel, 2026-12-05: Big answered a search as HTML). Kev + claude-opus-5.5.
+            chatWithTools?.webSystemPrompt =
+                if (promptInput.teachesArtifacts) systemPromptBuilder.build(promptInput.copy(teachesArtifacts = false)) else ""
             chatWithTools?.thinkingEnabled = ThinkingPolicy.enabled(_uiState.value.currentModel)
             logger.i { "System prompt primed (${compactSystemPrompt?.length ?: 0} chars)" }
         } catch (e: Exception) {

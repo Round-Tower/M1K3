@@ -40,17 +40,25 @@ sealed class SttState {
     /** Actively listening for speech */
     data class Listening(
         /** Partial transcript while listening */
-        val partialText: String = ""
+        val partialText: String = "",
     ) : SttState()
 
     /** Processing speech after user stops talking */
     data object Processing : SttState()
 
     /** Final recognized text */
-    data class Result(val text: String) : SttState()
+    data class Result(
+        val text: String,
+    ) : SttState()
 
-    /** Recognition failed */
-    data class Error(val message: String) : SttState()
+    /**
+     * Recognition failed. [benign] marks a listen that simply heard nothing (no match, speech
+     * timeout): a boundary for the voice loop, not a failure to show (2026-12-05, Kev + claude-opus-5.5).
+     */
+    data class Error(
+        val message: String,
+        val benign: Boolean = false,
+    ) : SttState()
 }
 
 /**

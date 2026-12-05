@@ -93,6 +93,92 @@ class WebGroundingTest {
         }
     }
 
+    // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): "web search?" after "cork events" was
+    // never seen as an ask, so it neither searched nor reached the question before it.
+    @Test
+    fun `a search named as a noun is a bare ask too`() {
+        for (bare in listOf("web search?", "Web search please", "do a web search", "do a quick search", "internet search", "online search.")) {
+            assertTrue(WebGrounding.isBareAsk(bare), bare)
+        }
+        for (real in listOf("web search for tides", "web search results are slow", "my web search history")) {
+            assertFalse(WebGrounding.isBareAsk(real), real)
+        }
+        assertEquals("cork events", WebGrounding.query("web search?", asked("cork events" to 1_000), now))
+    }
+
+    // ----- the answer
+
+    // Kev's Pixel, 2026-12-05: Big (taught HTML artifacts) answered a web turn with a page, not a summary.
+    @Test
+    fun `an answer from the web reads as plain text`() {
+        val page = "Here's what's on:\n<artifact id=\"events\" type=\"html\"><h1>Cork tonight</h1><ul><li>Jazz at the Triskel</li><li>Comedy at the Roundy</li></ul></artifact>"
+        val plain = WebGrounding.plainAnswer(page)
+        assertFalse("<" in plain, plain)
+        assertTrue("Jazz at the Triskel" in plain && "Comedy at the Roundy" in plain, plain)
+        assertTrue(plain.startsWith("Here's what's on:"), plain)
+        assertEquals("It is raining in Cork.", WebGrounding.plainAnswer("It is raining in Cork."))
+        assertEquals("1 < 2 and 3 > 2", WebGrounding.plainAnswer("1 < 2 and 3 > 2"))
+        // Not tags: words and code (review pass, 2026-12-05).
+        assertEquals("if x<y and y>z", WebGrounding.plainAnswer("if x<y and y>z"))
+        assertEquals("a List<String> of names", WebGrounding.plainAnswer("a List<String> of names"))
+    }
+
+    @Test
+    fun `an artifact spelled in entities is not rendered`() {
+        val plain = WebGrounding.plainAnswer("See &lt;artifact id=\"x\" type=\"html\"&gt;&lt;b&gt;hi&lt;/b&gt;&lt;/artifact&gt; ok")
+        assertFalse("<artifact" in plain, plain)
+        assertTrue("hi" in plain, plain)
+    }
+
+    @Test
+    fun `only a bare ask that names searching may open the web`() {
+        for (ask in listOf("web search?", "search it", "look it up", "google that", "check online", "search the web")) {
+            assertTrue(WebGrounding.asksBareSearch(ask), ask)
+        }
+        // "check that" means "check your answer": the message before stays on the phone.
+        for (not in listOf("check that", "check", "look!", "look for me", "check on me")) {
+            assertFalse(WebGrounding.asksBareSearch(not), not)
+        }
+    }
+
+    @Test
+    fun `the results ask for plain sentences`() {
+        val block = WebGrounding.promptBlock(WebGrounding.findings("q", results(2)))
+        assertTrue("no HTML" in block, block)
+    }
+
+    @Test
+    fun `an answer that says it cannot see live data offers a search`() {
+        for (no in listOf(
+            "Cork tonight: Check local event listings. I don't have real-time local event data.",
+            "I can't browse the internet, sorry.",
+            "I do not have access to live information.",
+            "I don't have up-to-date news.",
+        )) {
+            assertTrue(WebGrounding.offersSearch(no), no)
+        }
+        for (fine in listOf(
+            "It is raining in Cork.",
+            "Your battery is at 80%.",
+            "I don't have a body, but thanks!",
+            "I don't have current access to your calendar.",
+            "I can't live without coffee either.",
+        )) {
+            assertFalse(WebGrounding.offersSearch(fine), fine)
+        }
+    }
+
+    @Test
+    fun `the search chip sends the question it could not answer, and only then`() {
+        val no = "I don't have real-time local event data."
+        assertEquals("Search the web for cork events", WebGrounding.searchOffer("cork events", no, answerUsedWeb = false, webOn = true))
+        assertEquals(null, WebGrounding.searchOffer("cork events", no, answerUsedWeb = true, webOn = true))
+        assertEquals(null, WebGrounding.searchOffer("cork events", no, answerUsedWeb = false, webOn = false))
+        assertEquals(null, WebGrounding.searchOffer("cork events", "Tonight there's jazz.", answerUsedWeb = false, webOn = true))
+        assertEquals(null, WebGrounding.searchOffer("web search?", no, answerUsedWeb = false, webOn = true))
+        assertEquals(null, WebGrounding.searchOffer(null, no, answerUsedWeb = false, webOn = true))
+    }
+
     @Test
     fun `a long question is cut to a query's length`() {
         assertTrue(WebGrounding.query("who " + "x".repeat(500)).length <= WebGrounding.QUERY_MAX)

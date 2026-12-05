@@ -1,0 +1,89 @@
+package app.m1k3.ai.domain.chat
+
+/**
+ * One chat turn, as one log line: which engine, which route (web, native tool call, prompt), why
+ * the web gate opened or not, which tools were offered and which ran, and what came back (length,
+ * tokens, time, artifacts, whether HTML was turned into text, whether the search chip shows).
+ *
+ * Only ids, counts and the gate's one-word reason go in: never the person's words or the answer's,
+ * because the log can be shared from Settings.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file)
+ * Context: Kev: "make the chat turns / tools / artefacts easier to debug via logging". A web turn
+ * on his Pixel came back as an HTML page and nothing in the log said which route it took.
+ * Confidence: 0.85
+ */
+data class TurnTrace(
+    val turn: Int,
+    val engine: String,
+    val gate: String,
+    val offered: List<String>,
+    val route: String = "?",
+    val runs: List<ToolRun> = emptyList(),
+    val answer: Answer? = null,
+    val failure: String? = null,
+) {
+    data class ToolRun(
+        val id: String,
+        val ok: Boolean,
+        val ms: Long,
+        /** How many results a search returned; null for tools that do not search. */
+        val sources: Int? = null,
+    )
+
+    data class Answer(
+        val chars: Int,
+        val tokens: Int,
+        val ms: Long,
+        val artifacts: Int,
+        val htmlStripped: Boolean,
+        val offersSearch: Boolean,
+    )
+
+    fun routed(route: String) = copy(route = route)
+
+    fun ran(run: ToolRun) = copy(runs = runs + run)
+
+    fun answered(
+        chars: Int,
+        tokens: Int,
+        ms: Long,
+        artifacts: Int,
+        htmlStripped: Boolean,
+        offersSearch: Boolean,
+    ) = copy(answer = Answer(chars, tokens, ms, artifacts, htmlStripped, offersSearch))
+
+    fun failed(kind: String) = copy(failure = kind)
+
+    fun line(): String =
+        buildList {
+            add("turn $turn")
+            add("engine=$engine")
+            add("route=$route")
+            add("gate=$gate")
+            add("offered=[${offered.joinToString(",")}]")
+            if (runs.isNotEmpty()) add("ran=[${runs.joinToString(", ") { it.text() }}]")
+            answer?.let { a ->
+                add("answer=${a.chars}c ${a.tokens}tok ${a.ms}ms")
+                if (a.artifacts > 0) add("artifacts=${a.artifacts}")
+                if (a.htmlStripped) add("html=stripped")
+                if (a.offersSearch) add("chip=search")
+            }
+            add(
+                when {
+                    failure != null -> "failed:$failure"
+                    answer != null -> "ok"
+                    else -> "open"
+                },
+            )
+        }.joinToString(" · ")
+
+    private fun ToolRun.text(): String =
+        buildString {
+            append(id)
+            append(if (ok) " ok" else " failed")
+            append(" ${ms}ms")
+            sources?.let { append(" ${it}src") }
+        }
+}

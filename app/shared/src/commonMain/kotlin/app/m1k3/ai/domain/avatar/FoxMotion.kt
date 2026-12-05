@@ -1,12 +1,19 @@
 package app.m1k3.ai.domain.avatar
 
 /**
- * The fox's three clips, by the names they carry in `companions/fox.glb`.
+ * The fox's clips, by the names they carry in `companions/fox.glb`.
  *
- * Which one plays follows the Apple apps (`CompanionSpec.swift`, the fox
- * dialect): it looks around at rest and while thinking (Survey reads as
- * attentive), walks while M1K3 talks, and keeps Run for a reaction. The
- * Android app used to play whatever came first in the file, which is Run.
+ * Survey, Walk and Run came with the Khronos fox. Sit and Lie are M1K3's own, keyed
+ * on the same rig (`app/tools/companion/`), held loops that breathe. Which one plays
+ * is [FoxChoreography]'s call; [forMood] is its awake choice, as in the Apple apps
+ * (`CompanionSpec.swift`, the fox dialect): it looks around at rest and while thinking
+ * (Survey reads as attentive) and walks while M1K3 talks.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "can you add more animations pal? Like
+ * sit, and lay down?" Sit and Lie added, and a change of posture fades slower ([fadeSeconds]).
+ * From the pre-push review: a change mid-fade no longer pops ([FoxClock.advance]: a turn back swaps
+ * the pair, a third clip waits for the fade to finish).
+ * Confidence 0.75: the clips are seen in Blender renders; on the phone they are unseen.
  */
 enum class FoxClip(
     val modelName: String,
@@ -14,9 +21,23 @@ enum class FoxClip(
     SURVEY("Survey"),
     WALK("Walk"),
     RUN("Run"),
+    SIT("Sit"),
+    LIE("Lie"),
     ;
 
+    /** A posture, not a gait: the body is down, so getting into or out of it moves the whole fox. */
+    val isPosture: Boolean get() = this == SIT || this == LIE
+
     companion object {
+        /** How long a change from [from] to [to] takes to fade in: longer when the fox sits or lies, or gets up. */
+        fun fadeSeconds(
+            from: FoxClip,
+            to: FoxClip,
+        ): Float = if (from.isPosture || to.isPosture) POSTURE_FADE_SECONDS else FoxClock.FADE_SECONDS
+
+        /** Sitting down, lying down, getting up. */
+        const val POSTURE_FADE_SECONDS = 0.9f
+
         fun forMood(mood: LifeMood): FoxClip =
             when (mood) {
                 LifeMood.REST, LifeMood.THINKING -> SURVEY
@@ -66,7 +87,9 @@ data class FoxClock(
             return if (from == null) {
                 FoxPose(clip ?: FoxClip.SURVEY, seconds)
             } else {
-                FoxPose(clip ?: FoxClip.SURVEY, seconds, from, fadeFromSeconds, (fadeElapsed / FADE_SECONDS).coerceIn(0f, 1f))
+                val x = (fadeElapsed / FoxClip.fadeSeconds(from, clip ?: FoxClip.SURVEY)).coerceIn(0f, 1f)
+                // Eased in and out: a body that starts and stops moving, not one that jerks.
+                FoxPose(clip ?: FoxClip.SURVEY, seconds, from, fadeFromSeconds, x * x * (3f - 2f * x))
             }
         }
 
@@ -79,7 +102,25 @@ data class FoxClock(
         if (!animating) return this
         val step = dtSeconds.coerceIn(0f, MAX_STEP_SECONDS)
         if (clip == null) return FoxClock(clip = wanted, seconds = step)
-        if (wanted != clip) {
+        val from = fadeFrom
+        if (wanted != clip && from != null) {
+            val fade = FoxClip.fadeSeconds(from, clip)
+            if (wanted == from) {
+                // Turning back mid-fade: swap the pair and carry on from the same body
+                // position. The fade length is the same both ways, and the ease is
+                // symmetric (s(1 - x) = 1 - s(x)), so the shares carry over exactly.
+                return FoxClock(
+                    clip = from,
+                    seconds = fadeFromSeconds + step,
+                    fadeFrom = clip,
+                    fadeFromSeconds = seconds + step,
+                    fadeElapsed = (fade - fadeElapsed).coerceIn(0f, fade) + step,
+                )
+            }
+            // A third clip waits for the fade in hand to finish (at most a posture's
+            // fade): starting a new one now would drop the old clip's share in one frame.
+        }
+        if (wanted != clip && from == null) {
             return FoxClock(
                 clip = wanted,
                 seconds = step,
@@ -89,7 +130,7 @@ data class FoxClock(
             )
         }
         val elapsed = fadeElapsed + step
-        val fading = fadeFrom != null && elapsed < FADE_SECONDS
+        val fading = fadeFrom != null && elapsed < FoxClip.fadeSeconds(fadeFrom, clip)
         return FoxClock(
             clip = clip,
             seconds = seconds + step,
@@ -103,7 +144,7 @@ data class FoxClock(
         /** The longest step one frame may take: a tenth of a second. */
         const val MAX_STEP_SECONDS = 0.1f
 
-        /** How long a change of clip takes to fade in. */
+        /** How long a change of step takes to fade in (a change of posture: [FoxClip.POSTURE_FADE_SECONDS]). */
         const val FADE_SECONDS = 0.35f
     }
 }

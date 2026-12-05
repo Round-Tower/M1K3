@@ -5,6 +5,7 @@ import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.voice.EndpointCadence
+import app.m1k3.ai.domain.voice.SegmentTranscript
 import app.m1k3.ai.domain.voice.SilenceEndpointer
 import app.m1k3.ai.domain.voice.VoiceLoopCommand
 import app.m1k3.ai.domain.voice.SpeechTextPolish
@@ -54,6 +55,15 @@ interface Speaker {
  * does NOT end the turn — listening restarts immediately under the SAME turn
  * (commit-and-continue) and the accumulated transcript keeps flowing into
  * [SilenceEndpointer], the one thing allowed to actually end it.
+ *
+ * Signed (this part only): Kev + claude-opus-5.5, 2026-12-05
+ * Prior: Unknown
+ * Context: the turn's words are a [SegmentTranscript]. A partial is the whole segment so far, and
+ * appending each one showed every word twice on Kev's Pixel. A benign recogniser end (heard
+ * nothing) no longer sets [lastError]; a segment cut short by an error keeps its words; a real
+ * failure ends the listen with them instead of restarting into the same failure; and leaving a
+ * listen cancels it, so its late final cannot reach the next one (review pass).
+ * Confidence: 0.85
  */
 class VoiceLoopController(
     private val stt: SttEngine,
@@ -74,7 +84,7 @@ class VoiceLoopController(
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
-    private var accumulated = ""
+    private val transcript = SegmentTranscript()
     private var sttJob: Job? = null
     private var tickJob: Job? = null
     private var turnJob: Job? = null
@@ -115,7 +125,7 @@ class VoiceLoopController(
     // ===== Listening internals =====
 
     private fun startListen(afterEchoGrace: Boolean) {
-        accumulated = ""
+        transcript.reset()
         endpointer.reset()
         sttJob?.cancel()
         tickJob?.cancel()
@@ -132,20 +142,28 @@ class VoiceLoopController(
     private fun onSttState(s: SttState) {
         when (s) {
             is SttState.Listening -> {
-                ingest(s.partialText, restartSegment = false)
+                // A partial is the whole segment so far: it replaces, never appends.
+                ingest(transcript.partial(s.partialText), restartSegment = false)
             }
 
             is SttState.Result -> {
                 // A non-empty Result is Android's own segment boundary, not the
                 // user's — commit what it heard and keep the same turn going.
-                if (s.text.isNotBlank()) ingest(s.text, restartSegment = true)
+                if (s.text.isNotBlank()) ingest(transcript.commit(s.text), restartSegment = true)
             }
 
             is SttState.Error -> {
-                _lastError.value = s.message
-                logger.w { "voice mic error: ${s.message}" }
-                if (accumulated.isNotBlank()) {
-                    // Mid-turn: the error is the recogniser's segment boundary.
+                // Hearing nothing is a boundary, not a failure to show.
+                if (!s.benign) _lastError.value = s.message
+                logger.w { "voice mic error: ${s.message} benign=${s.benign}" }
+                val heard = transcript.commitLive()
+                if (!s.benign) {
+                    // A real failure (no permission, no network, the service gone twice):
+                    // restarting would fail again at once. End the listen with what was heard.
+                    tickJob?.cancel()
+                    dispatch(VoiceLoopEvent.Endpointed(heard))
+                } else if (heard.isNotBlank()) {
+                    // Mid-turn: the error is the recogniser's segment boundary; keep its words.
                     stt.startListening()
                 } else {
                     // Nothing heard yet — this is a silent listen ending, same
@@ -160,12 +178,11 @@ class VoiceLoopController(
     }
 
     private fun ingest(
-        text: String,
+        heard: String,
         restartSegment: Boolean,
     ) {
-        accumulated = if (accumulated.isBlank()) text.trim() else "$accumulated $text".trim()
-        dispatch(VoiceLoopEvent.Partial(accumulated))
-        endpointer.ingest(accumulated, clock())
+        dispatch(VoiceLoopEvent.Partial(heard))
+        endpointer.ingest(heard, clock())
         if (restartSegment) stt.startListening()
     }
 
@@ -174,7 +191,9 @@ class VoiceLoopController(
         sttJob = null
         tickJob?.cancel()
         tickJob = null
-        stt.stopListening()
+        // Cancel, not stop: the turn already took its words, and a stopped listen's late final
+        // would land in the next listen and ask the question twice (review pass, 2026-12-05).
+        stt.cancel()
     }
 
     private fun startEndpointTick() {
@@ -186,7 +205,7 @@ class VoiceLoopController(
                     logger.i {
                         "voice endpoint: ${decision.reason} idle=${decision.idleMs}ms required=${decision.requiredMs}ms"
                     }
-                    dispatch(VoiceLoopEvent.Endpointed(accumulated))
+                    dispatch(VoiceLoopEvent.Endpointed(transcript.text()))
                     return@launch
                 }
             }

@@ -42,6 +42,7 @@ class VoiceLoopControllerTest {
         override val state: StateFlow<SttState> = _state.asStateFlow()
         var startCount = 0
         var stopCount = 0
+        var cancelCount = 0
 
         override fun startListening() {
             startCount++
@@ -52,7 +53,10 @@ class VoiceLoopControllerTest {
             stopCount++
         }
 
-        override fun cancel() {}
+        override fun cancel() {
+            cancelCount++
+            _state.value = SttState.Idle
+        }
 
         override fun release() {}
 
@@ -169,6 +173,115 @@ class VoiceLoopControllerTest {
         assertEquals(VoiceLoopState.Listening("hello there"), controller.state.value)
         assertEquals(2, stt.startCount) // begin() + the segment restart
         assertEquals(null, askedQuestion) // no turn ran yet — only silence ends it
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `growing partials show each word once`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val controller = buildController(stt, FakeSpeaker(), scope) { Result.success("ok") }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what"))
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what is"))
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what is the time"))
+        scope.runCurrent()
+
+        assertEquals(VoiceLoopState.Listening("what is the time"), controller.state.value)
+
+        // Android's segment ends and the next one's partials follow the first.
+        stt.emit(SttState.Result("what is the time"))
+        scope.runCurrent()
+        stt.emit(SttState.Listening("in Cork"))
+        scope.runCurrent()
+
+        assertEquals(VoiceLoopState.Listening("what is the time in Cork"), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a segment cut short keeps its words and hearing nothing is no error`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        var asked: String? = null
+        val controller =
+            buildController(stt, FakeSpeaker(), scope) { q ->
+                asked = q
+                Result.success("ok")
+            }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("turn on the"))
+        scope.runCurrent()
+        stt.emit(SttState.Error("No speech detected", benign = true))
+        scope.runCurrent()
+
+        assertEquals(null, controller.lastError.value)
+        assertEquals(2, stt.startCount) // listening went on under the same turn
+
+        stt.emit(SttState.Listening("torch"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+
+        assertEquals("turn on the torch", asked)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a real mic failure ends the listen with the words heard, not a restart`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        // Held mid-answer, so the only listens counted are the failed one and any restart of it.
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        var asked: String? = null
+        val controller =
+            buildController(stt, speaker, scope) { q ->
+                asked = q
+                Result.success("ok")
+            }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what is the"))
+        scope.runCurrent()
+        stt.emit(SttState.Error("Network error"))
+        scope.runCurrent()
+
+        assertEquals(1, stt.startCount) // no restart into the same failure
+        assertEquals("what is the", asked)
+        assertEquals("Network error", controller.lastError.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `leaving a listen cancels it rather than waiting for its final`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val controller = buildController(stt, FakeSpeaker(), scope) { Result.success("ok") }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("what time is it"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+
+        assertTrue(stt.cancelCount >= 1, "cancelled ${stt.cancelCount}")
+        assertEquals(0, stt.stopCount)
 
         controller.exit()
         scope.advanceUntilIdle()

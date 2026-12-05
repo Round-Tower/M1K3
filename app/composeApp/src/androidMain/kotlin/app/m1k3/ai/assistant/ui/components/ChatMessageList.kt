@@ -6,6 +6,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -15,6 +20,7 @@ import app.m1k3.ai.assistant.design.components.TypingIndicatorBubble
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.ui.ChatBubble
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
 /**
@@ -38,8 +44,23 @@ fun ChatMessageList(
     listState: LazyListState,
     onSpeak: ((String) -> Unit)? = null,
     generationState: app.m1k3.ai.assistant.chat.GenerationState = app.m1k3.ai.assistant.chat.GenerationState.Idle,
+    /** Puts a "Search the web for …" draft in the composer; null hides the chip. */
+    onSearchWeb: ((String) -> Unit)? = null,
+    webSearchOn: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // The one-tap search under the last answer, when it said it has no live data
+    // (WebGrounding.searchOffer; Kev's Pixel, 2026-12-05, Kev + claude-opus-5.5).
+    val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
+    val searchOffer =
+        lastAnswer?.let { answer ->
+            WebGrounding.searchOffer(
+                question = messages.lastOrNull { it.isUser }?.text,
+                answer = answer.text,
+                answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
+                webOn = webSearchOn && onSearchWeb != null,
+            )
+        }
     LazyColumn(
         state = listState,
         modifier =
@@ -70,6 +91,17 @@ fun ChatMessageList(
                 isStreaming = isLastAiMessage && streamingState != null,
                 isThinking = isLastAiMessage && (streamingState?.isThinking == true),
             )
+        }
+
+        if (searchOffer != null && onSearchWeb != null) {
+            item(key = "search-offer") {
+                SuggestionChip(
+                    onClick = { onSearchWeb(searchOffer) },
+                    label = { Text("Search the web for this?") },
+                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("search_offer"),
+                )
+            }
         }
 
         // Typing indicator while AI is generating
