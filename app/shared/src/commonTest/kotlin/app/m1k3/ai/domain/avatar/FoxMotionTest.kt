@@ -15,6 +15,10 @@ import kotlin.test.assertTrue
  * clock: the clip follows what M1K3 is doing (the Apple apps' choice), it never jumps, and it
  * truly holds still.
  * Confidence: 0.8 on the rules; how it looks is a phone check.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "can you add more animations pal? Like sit, and
+ * lay down?" Two new clips (Sit, Lie), keyed on the fox's own rig, and slower, eased fades for a
+ * change of posture. Confidence 0.75.
  */
 class FoxMotionTest {
     @Test
@@ -27,7 +31,31 @@ class FoxMotionTest {
 
     @Test
     fun `clip names are the ones in the model`() {
-        assertEquals(listOf("Survey", "Walk", "Run"), FoxClip.entries.map { it.modelName })
+        assertEquals(listOf("Survey", "Walk", "Run", "Sit", "Lie"), FoxClip.entries.map { it.modelName })
+    }
+
+    @Test
+    fun `sitting down and lying down take longer than a change of step`() {
+        // A change of posture moves the whole body; a 0.35 s snap reads as a fall.
+        assertTrue(FoxClip.fadeSeconds(FoxClip.SURVEY, FoxClip.SIT) > FoxClock.FADE_SECONDS)
+        assertTrue(FoxClip.fadeSeconds(FoxClip.LIE, FoxClip.WALK) > FoxClock.FADE_SECONDS)
+        assertEquals(FoxClock.FADE_SECONDS, FoxClip.fadeSeconds(FoxClip.SURVEY, FoxClip.WALK))
+
+        var clock = FoxClock().advance(0.1f, FoxClip.SURVEY, animating = true)
+        repeat(5) { clock = clock.advance(0.1f, FoxClip.SIT, animating = true) }
+        assertEquals(FoxClip.SURVEY, clock.pose.fadeFrom, "still sitting down after half a second")
+        repeat(6) { clock = clock.advance(0.1f, FoxClip.SIT, animating = true) }
+        assertNull(clock.pose.fadeFrom)
+    }
+
+    @Test
+    fun `a fade eases in and out rather than moving at one speed`() {
+        var clock = FoxClock().advance(0.1f, FoxClip.SURVEY, animating = true)
+        clock = clock.advance(0.1f, FoxClip.SIT, animating = true)
+        val fade = FoxClip.fadeSeconds(FoxClip.SURVEY, FoxClip.SIT)
+
+        assertTrue(clock.pose.weight < 0.1f / fade, "slower than linear at the start: ${clock.pose.weight}")
+        assertTrue(clock.pose.weight > 0f)
     }
 
     @Test
