@@ -31,6 +31,9 @@ package app.m1k3.ai.domain.tools.web
  * quick search") is a bare ask; the results ask for plain sentences and [plainAnswer] turns any
  * HTML the model writes anyway into text; [offersSearch] spots an answer that says it has no
  * live data, so the chat can offer the search as one tap. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's two review passes) — [borrowedQuestion] names
+ * what a bare ask would send, so the chat can hold a personal one: [HELD_REPLY] and a [searchDraft]
+ * in the composer, the chip's shape. Confidence 0.8.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -79,23 +82,41 @@ object WebGrounding {
         nowMs: Long = 0L,
     ): String {
         val asked = prompt.trim()
-        if (isBareAsk(asked)) {
-            // "search the web" on its own means: search for what I just asked. Only the one
-            // message right before it, and only a recent one: walking further back could send
-            // an old or personal line nobody meant to search (security pass, 2026-12-05).
-            val history = if (earlier.lastOrNull()?.text?.trim() == asked) earlier.dropLast(1) else earlier
-            val before = history.lastOrNull()
-            if (before != null &&
-                before.text.isNotBlank() &&
-                !isBareAsk(before.text.trim()) &&
-                nowMs - before.atMs in 0..FOLLOW_UP_WINDOW_MS
-            ) {
-                return query(before.text)
-            }
-        }
+        borrowedQuestion(asked, earlier, nowMs)?.let { return query(it) }
         val stripped = cue.replaceFirst(asked, "").trim()
         return stripped.ifEmpty { asked }.take(QUERY_MAX)
     }
+
+    /**
+     * The question a bare ask ("search it", "web search?") means, or null when [prompt] has words
+     * of its own or there is no recent question before it. "search the web" on its own means:
+     * search for what I just asked. Only the one message right before it, and only a recent one:
+     * walking further back could send an old or personal line nobody meant to search (security
+     * pass, 2026-12-05). The chat checks what is borrowed before it leaves (#945's review passes).
+     */
+    fun borrowedQuestion(
+        prompt: String,
+        earlier: List<AskedBefore>,
+        nowMs: Long,
+    ): String? {
+        val asked = prompt.trim()
+        if (!isBareAsk(asked)) return null
+        val history = if (earlier.lastOrNull()?.text?.trim() == asked) earlier.dropLast(1) else earlier
+        val before = history.lastOrNull() ?: return null
+        val text = before.text.trim()
+        if (text.isEmpty() || isBareAsk(text) || nowMs - before.atMs !in 0..FOLLOW_UP_WINDOW_MS) return null
+        return before.text
+    }
+
+    /** What goes in the composer for a search the person sends themselves (the chip, a held bare ask). */
+    fun searchDraft(question: String): String = "Search the web for ${question.trim().take(QUERY_MAX)}"
+
+    /**
+     * Said instead of searching when a bare ask would send a message about a person: the search
+     * waits in the composer as a draft, so the person reads what would leave before it does.
+     */
+    const val HELD_REPLY =
+        "That one's about a person, so I've kept it on the phone. The search is in the message box: read it, and send it if you want."
 
     /** How old the question before a bare "search the web" may be: ten minutes. */
     const val FOLLOW_UP_WINDOW_MS = 10 * 60 * 1000L
@@ -184,10 +205,14 @@ object WebGrounding {
     private val HIDDEN_BLOCK = Regex("""<(script|style|head)\b[^<>]{0,300}>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
     private val LIST_ITEM = Regex("""<li\b[^<>]{0,300}>""", RegexOption.IGNORE_CASE)
     private val BLOCK_END = Regex("""<br\s*/?>|</(?:p|div|h[1-6]|tr|ul|ol|section|article|li)\s*>""", RegexOption.IGNORE_CASE)
-    /** Only real HTML tag names: "x<y and y>z" and `List<String>` are words, not tags. */
+    /**
+     * Only real HTML tag names, and after the name only attributes (`name=value`): "x<y and y>z",
+     * "a<b and c>d" and `List<String>` are words, not tags (#945's review pass: `<b and c>` was read
+     * as bold). A bare attribute with no value (`<input disabled>`) is left in; it is rare in an answer.
+     */
     private val HTML_TAG =
         Regex(
-            """</?(?:artifact|a|abbr|article|aside|b|blockquote|body|br|button|canvas|caption|code|div|em|figure|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|meta|nav|ol|p|pre|script|section|small|span|strong|style|sub|sup|svg|table|tbody|td|th|thead|title|tr|u|ul)\b[^<>]{0,300}>|<!--[\s\S]{0,2000}?-->|<!DOCTYPE[^<>]{0,300}>""",
+            """</?(?:artifact|a|abbr|article|aside|b|blockquote|body|br|button|canvas|caption|code|div|em|figure|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|label|li|link|main|meta|nav|ol|p|pre|script|section|small|span|strong|style|sub|sup|svg|table|tbody|td|th|thead|title|tr|u|ul)\b(?:\s+[^<>=]{1,100}=[^<>]{0,300})?\s*/?>|<!--[\s\S]{0,2000}?-->|<!DOCTYPE[^<>]{0,300}>""",
             RegexOption.IGNORE_CASE,
         )
     private val BLANK_RUN = Regex("""\n{3,}""")
@@ -214,7 +239,7 @@ object WebGrounding {
     ): String? {
         val asked = question?.trim().orEmpty()
         if (!webOn || answerUsedWeb || asked.isEmpty() || isBareAsk(asked) || !offersSearch(answer)) return null
-        return "Search the web for ${asked.take(QUERY_MAX)}"
+        return searchDraft(asked)
     }
 
     private val NO_LIVE_DATA =

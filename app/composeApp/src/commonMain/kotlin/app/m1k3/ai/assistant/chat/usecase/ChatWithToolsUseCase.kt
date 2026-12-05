@@ -479,8 +479,26 @@ class ChatWithToolsUseCase(
         box: TraceBox,
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
-        // A bare "search the web" searches the question before it.
-        val query = WebGrounding.query(prompt, context.recentUserMessages, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        // A bare "search the web" searches the question before it, unless that question is about a
+        // person: the filter never saw it, so it is held here, and drafted into the composer for the
+        // person to read and send (#945's review passes; the Mac's #794 shape).
+        val borrowed = WebGrounding.borrowedQuestion(prompt, context.recentUserMessages, startTime)
+        if (borrowed != null && gateReader.isAboutSomeone(borrowed)) {
+            box.trace = box.trace.routed("held")
+            scope.send(
+                ChatEvent.Complete(
+                    ChatResponse(
+                        text = WebGrounding.HELD_REPLY,
+                        stats = buildStats(0, 0, context),
+                        context = context,
+                        toolResults = null,
+                        composerDraft = WebGrounding.searchDraft(borrowed),
+                    ),
+                ),
+            )
+            return
+        }
+        val query = WebGrounding.query(prompt, context.recentUserMessages, startTime)
         scope.send(ChatEvent.ToolsStarted(listOf(WEB_SEARCH)))
 
         val call = ToolCall(toolId = WEB_SEARCH, arguments = mapOf("query" to query), rawText = "[searched before the answer]")

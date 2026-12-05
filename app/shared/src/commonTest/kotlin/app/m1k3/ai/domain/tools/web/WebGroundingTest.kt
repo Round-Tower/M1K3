@@ -3,6 +3,7 @@ package app.m1k3.ai.domain.tools.web
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebGroundingTest {
@@ -395,5 +396,48 @@ class WebGroundingTest {
         assertEquals("red fox habitat", WebGrounding.query("search for red fox habitat"))
         assertEquals("red fox habitat", WebGrounding.query("please search online for red fox habitat"))
         assertEquals("red fox habitat", WebGrounding.query("Could you google for red fox habitat"))
+    }
+
+    // #945's review passes: the question a bare ask borrows is named, so the chat can check it
+    // before anything leaves (Kev + claude-opus-5.5, 2026-12-05).
+    @Test
+    fun `a bare ask borrows the question right before it`() {
+        val earlier = asked("my ferritin was 12, is that low?" to 20_000L, "search it" to 0L)
+
+        assertEquals("my ferritin was 12, is that low?", WebGrounding.borrowedQuestion("search it", earlier, now))
+    }
+
+    @Test
+    fun `a message with words of its own borrows nothing`() {
+        val earlier = asked("my ferritin was 12" to 20_000L)
+
+        assertNull(WebGrounding.borrowedQuestion("search the web for ferritin ranges", earlier, now))
+    }
+
+    @Test
+    fun `a bare ask borrows nothing old`() {
+        val earlier = asked("my ferritin was 12" to WebGrounding.FOLLOW_UP_WINDOW_MS + 1)
+
+        assertNull(WebGrounding.borrowedQuestion("search it", earlier, now))
+    }
+
+    @Test
+    fun `a held search is drafted as the chip drafts it`() {
+        assertEquals("Search the web for cork events", WebGrounding.searchDraft("cork events"))
+        assertTrue(WebGrounding.HELD_REPLY.length < 140, "a short line, said aloud in voice mode")
+    }
+
+    // #945's review pass: `<b and c>` read as a bold tag, so "if a<b and c>d" lost its middle.
+    @Test
+    fun `comparisons in prose are not tags`() {
+        assertEquals("if a<b and c>d then x<i or i>0", WebGrounding.plainAnswer("if a<b and c>d then x<i or i>0"))
+    }
+
+    @Test
+    fun `real tags still strip, with or without attributes`() {
+        assertEquals(
+            "Bold and a link.",
+            WebGrounding.plainAnswer("""<b>Bold</b> and <a href="https://example.com" target="_blank">a link</a>.<br/>"""),
+        )
     }
 }

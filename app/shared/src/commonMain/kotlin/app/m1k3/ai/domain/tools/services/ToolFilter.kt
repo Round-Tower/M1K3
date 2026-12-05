@@ -67,6 +67,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * bare ask (WebGrounding.isBareAsk, now also "web search?") is an ask; it searches the message
  * before it. [webGate] names the gate's reason for the turn's log line. Only a bare ask that
  * names searching counts ("check that" sent the message before out; review pass). Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review passes) — [isAboutSomeone] is public: the
+ * chat runs it on the message a bare ask borrows, which this filter never sees. Confidence 0.8.
  */
 class ToolFilter {
     companion object {
@@ -406,7 +408,7 @@ class ToolFilter {
      * Whether [query] is about a person: the one asking ("my", "I"), or [isAboutSomeoneElse].
      * Such a question opens the web only when asked outright, or about one's own weather.
      */
-    private fun isAboutSomeone(query: String): Boolean =
+    fun isAboutSomeone(query: String): Boolean =
         query.lowercase().split(WORD_SPLIT_REGEX).any { it in FIRST_PERSON } || isAboutSomeoneElse(query)
 
     /** Someone the asker means: "her", "Tom's" (any case or alphabet), or family by relation ("Mum"). */

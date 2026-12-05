@@ -37,6 +37,8 @@ import kotlin.test.assertTrue
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — four tests for a voice-mode turn: asked for a
  * few sentences, its budget capped, a cut answer ended on a whole sentence, a typed turn untouched.
+ * And from #945's review passes: a bare "search it" after a personal message sends nothing and drafts
+ * the search into the composer instead.
  */
 class ChatWithToolsWebSearchTest {
     private val webSearch =
@@ -459,5 +461,68 @@ class ChatWithToolsWebSearchTest {
 
             assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
             assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+        }
+
+    /** A bare [ask] right after [before], with both in the chat's history, as the app has them. */
+    private suspend fun bareAskAfter(
+        before: String,
+        ask: String,
+    ): Pair<Executor, List<ChatEvent>> {
+        val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+        listOf(before, ask).forEachIndexed { i, text ->
+            database.messageQueries.insertMessage(
+                id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
+                timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds() - 30_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
+                sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+            )
+        }
+        val executor = Executor(twoResults)
+        val registry = Registry(webSearch, executor)
+        val useCase =
+            ChatWithToolsUseCase(
+                aiEngine = PlainEngine(),
+                contextRetrieval =
+                    ContextRetrievalUseCase(
+                        deviceInfo = MockDeviceInfoProvider.midRange(),
+                        preferences = TestPreferencesStore(),
+                        database = database,
+                        projectId = "default",
+                    ),
+                processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                toolRegistry = registry,
+            )
+        return executor to useCase.execute(ask).toList()
+    }
+
+    // #945's review passes (both): "my ferritin was 12, is that low?" then "search it" sent the
+    // first message to DuckDuckGo, unseen. Kev + claude-opus-5.5, 2026-12-05.
+    @Test
+    fun `a bare search after a personal message sends nothing and drafts the search`() =
+        runTest {
+            val (executor, events) = bareAskAfter("my ferritin was 12, is that low?", "search it")
+
+            assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
+            val response = events.filterIsInstance<ChatEvent.Complete>().single().response
+            assertEquals("Search the web for my ferritin was 12, is that low?", response.composerDraft)
+            assertEquals(app.m1k3.ai.domain.tools.web.WebGrounding.HELD_REPLY, response.text)
+        }
+
+    @Test
+    fun `a bare search after a message about someone else is held too`() =
+        runTest {
+            val (executor, events) = bareAskAfter("what do Mum's blood results mean", "web search?")
+
+            assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
+            assertTrue(events.filterIsInstance<ChatEvent.Complete>().single().response.composerDraft != null)
+        }
+
+    @Test
+    fun `a bare search after a question about the world still searches at once`() =
+        runTest {
+            val (executor, events) = bareAskAfter("what is Mariachi Rumble?", "search it")
+
+            assertEquals("what is Mariachi Rumble?", executor.calls.single().arguments["query"])
+            assertNull(events.filterIsInstance<ChatEvent.Complete>().single().response.composerDraft)
         }
 }

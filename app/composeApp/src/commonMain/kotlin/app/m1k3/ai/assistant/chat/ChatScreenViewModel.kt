@@ -1299,6 +1299,9 @@ class ChatScreenViewModel(
             ragConfidence = stats.ragConfidence,
         )
 
+        // A held web search waits in the composer for the person to read and send (#945's review).
+        response.composerDraft?.let(::updateInputText)
+
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 
         answerLanded()
