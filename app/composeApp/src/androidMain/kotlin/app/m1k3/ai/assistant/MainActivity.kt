@@ -236,7 +236,10 @@ private fun MaApp() {
 @Composable
 private fun MaAppBody() {
     val prefs = koinInject<app.m1k3.ai.assistant.platform.PreferencesStoreInterface>()
-    var onboardingComplete by remember {
+    // Saveable, not just remembered: the pref turns true when the brain lands, while the person
+    // is still on the setup step. A rotation or a dark-mode switch there must keep the setup
+    // step up until "Say hello", not re-read the pref and open the chat by itself.
+    var onboardingComplete by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(
             prefs.getBoolean(app.m1k3.ai.assistant.platform.PreferenceKeys.ONBOARDING_COMPLETE, false),
         )

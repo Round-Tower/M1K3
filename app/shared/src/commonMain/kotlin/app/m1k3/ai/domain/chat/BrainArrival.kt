@@ -13,6 +13,8 @@ package app.m1k3.ai.domain.chat
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8 (pure and tested;
  * the feel is a hand check). Prior: none (new file).
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — ARRIVAL_HOLD_MS is gone: first run no longer
+ * opens the chat by itself after a hold, it waits for "Say hello", and nothing else used it.
  */
 object BrainArrival {
     sealed interface Phase {
@@ -36,9 +38,6 @@ object BrainArrival {
 
     /** One letter of a narration line typing on. */
     const val TYPING_STEP_MS = 45L
-
-    /** How long the arrival beat holds before the row goes. */
-    const val ARRIVAL_HOLD_MS = 1_800L
 
     /**
      * The phase a load is in, or null when there is nothing to show.

@@ -60,6 +60,12 @@ class OnboardingViewModel(
         viewModelScope.launch {
             voiceState.collect { voice -> _uiState.update { it.copy(voice = voice) } }
         }
+        // A view model made when the brain has ALREADY arrived: the app was killed on the setup
+        // step and brought back with its saved screen. There is nothing left to pick, so open
+        // the chat; never "Pick a brain." a second time.
+        if (prefs.getBoolean(PreferenceKeys.ONBOARDING_COMPLETE, false)) {
+            _uiState.update { it.copy(isComplete = true) }
+        }
     }
 
     // ===== Setting up under the download =====

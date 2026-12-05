@@ -291,6 +291,23 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `a view model made after the brain already arrived opens the chat at once`() = runTest {
+        // The app was killed on the setup step and brought back with its saved state: the brain is
+        // in and the pick is saved, so this must never show "Pick a brain." again.
+        val prefs = fakePrefs()
+        prefs.setBoolean(PreferenceKeys.ONBOARDING_COMPLETE, true)
+
+        val vm = vmFor(prefs = prefs)
+
+        assertTrue(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `a first run does not open the chat before anything is picked`() = runTest {
+        assertFalse(vmFor().uiState.value.isComplete)
+    }
+
+    @Test
     fun `completed download persists Lil tier key for BUDGET device`() = runTest {
         val prefs = fakePrefs()
         val vm = vmFor(
