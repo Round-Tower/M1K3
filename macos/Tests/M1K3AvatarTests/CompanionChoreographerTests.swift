@@ -330,6 +330,68 @@ struct CompanionChoreographerTests {
         #expect(c.tick(at: 10000) == nil)
     }
 
+    // MARK: - Zoomies (a hard flick on the turntable)
+
+    @Test("zoomies get a lying fox up and running, slowly up, then back to rest; the wait starts after the run")
+    func zoomiesFromLying() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20)
+        _ = c.tick(at: 75)
+        #expect(c.zoom(at: 80) == .loop(clip: "Run", crossfade: ClipMapper.postureFade))
+        let end = 80 + CompanionChoreographer.zoomSeconds
+        #expect(c.nextWake == end)
+        #expect(c.tick(at: end - 0.1) == nil)
+        #expect(c.tick(at: end) == .loop(clip: "Survey", crossfade: fade(.rest)))
+        #expect(c.nextWake == end + 20)
+    }
+
+    @Test("zoomies on a standing companion snap into its react clip")
+    func zoomiesFromRest() {
+        var fox = make(.fox)
+        _ = fox.stateChanged(.idle, at: 0)
+        #expect(fox.zoom(at: 1) == .loop(clip: "Run", crossfade: fade(.react)))
+        var gecko = make(.quaternius)
+        _ = gecko.stateChanged(.idle, at: 0)
+        #expect(gecko.zoom(at: 1) == .loop(clip: "Jump", crossfade: fade(.react)))
+    }
+
+    @Test("zoomies while it speaks run, then go back to the move loop")
+    func zoomiesWhileSpeaking() {
+        var c = make(.fox)
+        _ = c.stateChanged(state(.speaking, .happy), at: 0)
+        _ = c.oneShotFinished(at: 0.5)
+        _ = c.zoom(at: 1)
+        let end = 1 + CompanionChoreographer.zoomSeconds
+        #expect(c.nextWake == end)
+        #expect(c.tick(at: end) == .loop(clip: "Walk", crossfade: fade(.move)))
+        #expect(c.nextWake == nil)
+    }
+
+    @Test("a state change during zoomies ends them with the new state's loop")
+    func stateChangeEndsZoomies() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.zoom(at: 1)
+        #expect(c.stateChanged(state(.listening, .thinking), at: 2) == .loop(clip: "Survey", crossfade: fade(.alert)))
+        #expect(c.nextWake == nil)
+    }
+
+    @Test("no zoomies while paused; a run cut short by a pause ends when it is shown again")
+    func zoomiesAndPresence() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        c.presenceChanged(.paused, at: 1)
+        #expect(c.zoom(at: 2) == nil)
+        c.presenceChanged(.animating, at: 3)
+        _ = c.zoom(at: 4)
+        c.presenceChanged(.paused, at: 5)
+        #expect(c.nextWake == nil)
+        c.presenceChanged(.animating, at: 100)
+        #expect(c.nextWake == 4 + CompanionChoreographer.zoomSeconds) // already due: back to rest at once
+        #expect(c.tick(at: 100) == .loop(clip: "Survey", crossfade: fade(.rest)))
+    }
+
     @Test("a stale finish with nothing playing is ignored")
     func staleFinishIgnored() {
         var c = make()
