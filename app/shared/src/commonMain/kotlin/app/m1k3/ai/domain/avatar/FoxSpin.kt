@@ -14,6 +14,10 @@ import kotlin.math.exp
  * Prior: none (new file)
  * Context: Kev: "max the fox rotatable" and "we'll take your recommendations".
  * Confidence: 0.75 on the rules; the feel (degrees per dp, friction, return) is a phone check.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review) — a resting finger no longer counts as
+ * motion, a flick is capped at three turns a second, and a non-finite reading is ignored (a NaN turn
+ * would have hidden the fox and kept the loop running). Confidence 0.8.
  */
 data class FoxSpin(
     val degrees: Float = 0f,
@@ -21,17 +25,36 @@ data class FoxSpin(
     private val held: Boolean = false,
     private val stillFor: Float = 0f,
 ) {
-    /** Whether the fox still has turning to do, so the renderer keeps drawing. */
-    val moving: Boolean get() = held || velocity != 0f || degrees != 0f
+    /**
+     * Whether the fox still has turning to do, so the renderer keeps drawing. A finger resting
+     * on it is not motion: each move of the finger asks for its own frame, and a hold that is
+     * never let go (a gesture cut off) must not keep the loop running.
+     */
+    val moving: Boolean get() = velocity != 0f || degrees != 0f
+
+    /** A finger is on it. */
+    val isHeld: Boolean get() = held
 
     /** A finger is down on it: it stops where it is. */
     fun grab(): FoxSpin = copy(held = true, velocity = 0f, stillFor = 0f)
 
     /** The finger moved [dp] sideways (right is positive). */
-    fun dragged(dp: Float): FoxSpin = copy(degrees = degrees + dp * DEGREES_PER_DP, stillFor = 0f)
+    fun dragged(dp: Float): FoxSpin = if (!dp.isFinite()) this else copy(degrees = degrees + dp * DEGREES_PER_DP, stillFor = 0f)
 
     /** The finger lifted, moving [dpPerSecond] sideways. */
-    fun released(dpPerSecond: Float): FoxSpin = copy(held = false, velocity = coast(dpPerSecond * DEGREES_PER_DP), stillFor = 0f)
+    fun released(dpPerSecond: Float): FoxSpin =
+        copy(
+            held = false,
+            // A broken reading is no flick, and a wild one is capped: past about three turns a
+            // second the frames alias and the fox seems to strobe or turn backwards.
+            velocity =
+                if (dpPerSecond.isFinite()) {
+                    coast((dpPerSecond * DEGREES_PER_DP).coerceIn(-MAX_DEGREES_PER_SECOND, MAX_DEGREES_PER_SECOND))
+                } else {
+                    0f
+                },
+            stillFor = 0f,
+        )
 
     /** One frame on. */
     fun advance(dtSeconds: Float): FoxSpin {
@@ -57,6 +80,9 @@ data class FoxSpin(
         /** How far the fox turns per dp of drag: a thumb's sweep across the phone is about a full turn. */
         const val DEGREES_PER_DP = 1.0f
 
+        /** The fastest turn a flick gives: three turns a second. */
+        const val MAX_DEGREES_PER_SECOND = 1080f
+
         /** How quickly a flick dies away (per second, exponential). */
         const val FRICTION_PER_SECOND = 2.2f
 
@@ -75,7 +101,7 @@ data class FoxSpin(
         /** A flick this fast (dp a second) gets the zoomies. */
         const val ZOOMIES_DP_PER_SECOND = 2500f
 
-        fun isZoomies(dpPerSecond: Float): Boolean = abs(dpPerSecond) > ZOOMIES_DP_PER_SECOND
+        fun isZoomies(dpPerSecond: Float): Boolean = dpPerSecond.isFinite() && abs(dpPerSecond) > ZOOMIES_DP_PER_SECOND
 
         private fun coast(v: Float) = if (abs(v) < STOP_DEGREES_PER_SECOND) 0f else v
 

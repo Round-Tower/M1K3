@@ -49,6 +49,34 @@ class FoxMotionTest {
     }
 
     @Test
+    fun `turning back mid-fade carries on from where the body is, with no jump`() {
+        // Halfway through sitting down, M1K3 starts thinking: the fox gets back up from half-sat.
+        var clock = FoxClock().advance(0.1f, FoxClip.SURVEY, animating = true)
+        repeat(4) { clock = clock.advance(0.1f, FoxClip.SIT, animating = true) }
+        val before = clock.pose
+        val sitShare = before.weight
+
+        val after = clock.advance(0.01f, FoxClip.SURVEY, animating = true).pose
+
+        assertEquals(FoxClip.SURVEY, after.clip)
+        assertEquals(FoxClip.SIT, after.fadeFrom)
+        assertEquals(1f - sitShare, after.weight, 0.03f, "Survey's share carries on from where it was")
+    }
+
+    @Test
+    fun `a third clip waits for the fade in hand to finish`() {
+        var clock = FoxClock().advance(0.1f, FoxClip.SURVEY, animating = true)
+        repeat(3) { clock = clock.advance(0.1f, FoxClip.SIT, animating = true) }
+
+        val asked = clock.advance(0.1f, FoxClip.WALK, animating = true)
+        assertEquals(FoxClip.SIT, asked.pose.clip, "no jump to a new fade mid-way")
+
+        var done = asked
+        repeat(10) { done = done.advance(0.1f, FoxClip.WALK, animating = true) }
+        assertEquals(FoxClip.WALK, done.pose.clip)
+    }
+
+    @Test
     fun `a fade eases in and out rather than moving at one speed`() {
         var clock = FoxClock().advance(0.1f, FoxClip.SURVEY, animating = true)
         clock = clock.advance(0.1f, FoxClip.SIT, animating = true)

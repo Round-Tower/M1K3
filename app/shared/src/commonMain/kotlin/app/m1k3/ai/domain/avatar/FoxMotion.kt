@@ -11,6 +11,8 @@ package app.m1k3.ai.domain.avatar
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "can you add more animations pal? Like
  * sit, and lay down?" Sit and Lie added, and a change of posture fades slower ([fadeSeconds]).
+ * From the pre-push review: a change mid-fade no longer pops ([FoxClock.advance]: a turn back swaps
+ * the pair, a third clip waits for the fade to finish).
  * Confidence 0.75: the clips are seen in Blender renders; on the phone they are unseen.
  */
 enum class FoxClip(
@@ -100,7 +102,25 @@ data class FoxClock(
         if (!animating) return this
         val step = dtSeconds.coerceIn(0f, MAX_STEP_SECONDS)
         if (clip == null) return FoxClock(clip = wanted, seconds = step)
-        if (wanted != clip) {
+        val from = fadeFrom
+        if (wanted != clip && from != null) {
+            val fade = FoxClip.fadeSeconds(from, clip)
+            if (wanted == from) {
+                // Turning back mid-fade: swap the pair and carry on from the same body
+                // position. The fade length is the same both ways, and the ease is
+                // symmetric (s(1 - x) = 1 - s(x)), so the shares carry over exactly.
+                return FoxClock(
+                    clip = from,
+                    seconds = fadeFromSeconds + step,
+                    fadeFrom = clip,
+                    fadeFromSeconds = seconds + step,
+                    fadeElapsed = (fade - fadeElapsed).coerceIn(0f, fade) + step,
+                )
+            }
+            // A third clip waits for the fade in hand to finish (at most a posture's
+            // fade): starting a new one now would drop the old clip's share in one frame.
+        }
+        if (wanted != clip && from == null) {
             return FoxClock(
                 clip = wanted,
                 seconds = step,

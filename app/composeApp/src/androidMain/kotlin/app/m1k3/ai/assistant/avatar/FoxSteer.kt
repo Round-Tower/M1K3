@@ -19,6 +19,10 @@ import app.m1k3.ai.domain.avatar.FoxSpin
  * Context: Kev: "max the fox rotatable" and "we'll take your recommendations": drag to turn it,
  * flick to spin it, a hard flick for zoomies.
  * Confidence: 0.75: the rules are tested in FoxSpin; the gesture and its feel are a phone check.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review) — touches count only while a 3D fox is
+ * loaded and moving ([accepting]), and a drag cut off mid-gesture lets go ([letGo]); before, it left
+ * the fox held and the render loop drawing for good. Confidence 0.8.
  */
 class FoxSteer {
     var spin = FoxSpin()
@@ -28,13 +32,37 @@ class FoxSteer {
     /** The renderer's nudge: something moved, draw again. */
     internal var onChange: (() -> Unit)? = null
 
-    fun grab() = update(spin.grab())
+    /**
+     * Set by the renderer: a 3D fox is loaded and moving. Otherwise (the pixel face, reduce
+     * motion, a fox still loading) a touch changes nothing, so it cannot be saved up and play
+     * out by itself when the fox appears.
+     */
+    internal var accepting = false
+        set(value) {
+            field = value
+            if (!value) {
+                spin = FoxSpin(degrees = spin.degrees)
+                zoomPending = false
+            }
+        }
 
-    fun drag(dp: Float) = update(spin.dragged(dp))
+    fun grab() {
+        if (accepting) update(spin.grab())
+    }
+
+    fun drag(dp: Float) {
+        if (accepting) update(spin.dragged(dp))
+    }
 
     fun release(dpPerSecond: Float) {
+        if (!accepting) return
         if (FoxSpin.isZoomies(dpPerSecond)) zoomPending = true
         update(spin.released(dpPerSecond))
+    }
+
+    /** The gesture ended without an end (its handler went away mid-drag): let go where it is. */
+    fun letGo() {
+        if (spin.isHeld) update(spin.released(0f))
     }
 
     /** One frame on (the renderer's clock). */
@@ -65,19 +93,25 @@ fun Modifier.foxSteering(
     } else {
         pointerInput(steer) {
             val tracker = VelocityTracker()
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    tracker.resetTracking()
-                    steer.grab()
-                },
-                onDragEnd = { steer.release(tracker.calculateVelocity().x / density) },
-                onDragCancel = { steer.release(0f) },
-                onHorizontalDrag = { change, dx ->
-                    tracker.addPosition(change.uptimeMillis, change.position)
-                    change.consume()
-                    steer.drag(dx / density)
-                },
-            )
+            // A drag whose handler goes away mid-gesture (the element switched off, the screen
+            // changed) gets neither end callback: let go here, or the fox stays held.
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        steer.grab()
+                    },
+                    onDragEnd = { steer.release(tracker.calculateVelocity().x / density) },
+                    onDragCancel = { steer.release(0f) },
+                    onHorizontalDrag = { change, dx ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (steer.accepting) change.consume()
+                        steer.drag(dx / density)
+                    },
+                )
+            } finally {
+                steer.letGo()
+            }
         }
     }
 

@@ -15,8 +15,45 @@ import kotlin.test.assertTrue
  */
 class FoxSteerTest {
     @Test
-    fun `every touch wakes the renderer`() {
+    fun `with no 3D fox moving, touches are not saved up for later`() {
+        // The pixel face, reduce motion, or a fox still loading: nothing to turn.
         val steer = FoxSteer()
+        steer.grab()
+        steer.drag(100f)
+        steer.release(FoxSpin.ZOOMIES_DP_PER_SECOND * 2)
+
+        assertEquals(0f, steer.spin.degrees)
+        assertFalse(steer.spin.moving)
+        assertFalse(steer.takeZoom())
+    }
+
+    @Test
+    fun `a drag cut off without an end lets go`() {
+        val steer = FoxSteer().apply { accepting = true }
+        steer.grab()
+        steer.drag(30f)
+
+        steer.letGo()
+
+        assertFalse(steer.spin.isHeld)
+        assertEquals(0f, steer.spin.velocity)
+    }
+
+    @Test
+    fun `letting go does not stop a spin already coasting`() {
+        val steer = FoxSteer().apply { accepting = true }
+        steer.grab()
+        steer.release(600f)
+        val coasting = steer.spin.velocity
+
+        steer.letGo()
+
+        assertEquals(coasting, steer.spin.velocity)
+    }
+
+    @Test
+    fun `every touch wakes the renderer`() {
+        val steer = FoxSteer().apply { accepting = true }
         var nudges = 0
         steer.onChange = { nudges++ }
 
@@ -30,7 +67,7 @@ class FoxSteerTest {
 
     @Test
     fun `a hard flick asks for zoomies once`() {
-        val steer = FoxSteer()
+        val steer = FoxSteer().apply { accepting = true }
         steer.grab()
         steer.release(FoxSpin.ZOOMIES_DP_PER_SECOND * 2)
 
@@ -40,7 +77,7 @@ class FoxSteerTest {
 
     @Test
     fun `a gentle flick only spins`() {
-        val steer = FoxSteer()
+        val steer = FoxSteer().apply { accepting = true }
         steer.grab()
         steer.release(400f)
 

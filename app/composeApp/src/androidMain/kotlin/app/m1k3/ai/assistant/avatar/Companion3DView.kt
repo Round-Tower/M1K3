@@ -103,7 +103,9 @@ private val logger = Logger.withTag("Companion3DView")
  * and [FoxChoreography] picks the clip (Sit and Lie are new in fox.glb; a file without them falls
  * back to Survey). A [FoxSteer] turns the fox about the same centre as its resting three-quarter
  * view, and the loop keeps drawing while it turns. Each change of clip is logged. Confidence 0.7:
- * the rules are tested; the look and feel are a Pixel check.
+ * the rules are tested; the look and feel are a Pixel check. From the pre-push review: the steer
+ * takes touches only while this fox is loaded, running and moving, and a teardown clears only its
+ * own nudge.
  */
 @Composable
 fun Companion3DView(
@@ -236,15 +238,33 @@ private class FoxSceneHolder {
         val changed = animate != animating || mood != this.mood
         animating = animate
         this.mood = mood
+        syncSteer()
         if (changed) poke()
     }
+
+    /** This holder's nudge, so a late teardown clears only its own and never a newer holder's. */
+    private val nudge: () -> Unit = { poke() }
 
     /** The finger's turntable, if this fox can be turned here. */
     fun setSteer(steer: FoxSteer?) {
         if (steer === this.steer) return
-        this.steer?.onChange = null
+        releaseSteer()
         this.steer = steer
-        steer?.onChange = { poke() }
+        steer?.onChange = nudge
+        syncSteer()
+    }
+
+    /** A finger may turn the fox only while it is on screen in 3D and moving. */
+    private fun syncSteer() {
+        steer?.accepting = !destroyed && loaded && running && animating
+    }
+
+    private fun releaseSteer() {
+        val s = steer ?: return
+        if (s.onChange === nudge) {
+            s.onChange = null
+            s.accepting = false
+        }
     }
 
     /** Something changed: draw again, even if only the few frames a still fox takes to settle. */
@@ -416,6 +436,7 @@ private class FoxSceneHolder {
         // Closer: the face is the chat's backdrop now, not a 180 dp hero.
         mv.cameraFocalLength = FOCAL_LENGTH_MM
         loaded = true
+        syncSteer()
     }
 
     /**
@@ -497,12 +518,14 @@ private class FoxSceneHolder {
     fun resume() {
         if (destroyed || running || !loaded) return
         running = true
+        syncSteer()
         poke()
     }
 
     /** Stop rendering while backgrounded; safe to call repeatedly. */
     fun pause() {
         running = false
+        syncSteer()
         looping = false
         frameCallback?.let { choreographer?.removeFrameCallback(it) }
     }
@@ -532,7 +555,7 @@ private class FoxSceneHolder {
         frameCallback = null
         choreographer = null
         modelViewer = null
-        steer?.onChange = null
+        releaseSteer()
         steer = null
     }
 

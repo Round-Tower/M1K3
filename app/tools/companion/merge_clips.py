@@ -5,7 +5,7 @@ Checks first that Blender's round trip of an ORIGINAL clip (Survey) matches the 
 so the new clips are known to be in the original file's joint space.
 
 Signed: Kev + claude-opus-5.5, 2026-12-05 · Prior: none (new file) · Context: the fox's Sit and Lie clips.
-Confidence: 0.8 (the round trip and the byte check are asserts, not hopes).
+Confidence: 0.8 (the round trip and the byte check are checks that stop the run, not hopes).
 """
 import json
 import struct
@@ -14,9 +14,15 @@ import sys
 COMPS = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
+def check(ok, why):
+    """An assert that survives python -O: this guards the shipped asset."""
+    if not ok:
+        raise SystemExit(f"merge_clips: {why}")
+
+
 def load(path):
     b = open(path, "rb").read()
-    assert b[:4] == b"glTF"
+    check(b[:4] == b"glTF", "bad input")
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20 : 20 + n])
     bn = struct.unpack("<I", b[20 + n : 24 + n])[0]
@@ -25,7 +31,7 @@ def load(path):
 
 def read(j, bin_, ai):
     a = j["accessors"][ai]
-    assert a["componentType"] == 5126, "floats only"
+    check(a["componentType"] == 5126, "floats only")
     bv = j["bufferViews"][a["bufferView"]]
     c = COMPS[a["type"]]
     off = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
@@ -58,7 +64,7 @@ def round_trip_error(oj, ob, aj, ab, name):
     a = channels(aj, ab, next(a for a in aj["animations"] if a["name"] == name))
     worst = 0.0
     for key, (ot, ov, typ, interp) in o.items():
-        assert key in a, f"round trip lost channel {key}"
+        check(key in a, f"round trip lost channel {key}")
         at, av, _, _ = a[key]
         for t, v in zip(at, av):
             if t > ot[-1] + 1e-4:
@@ -80,23 +86,23 @@ def main():
     src, authored, out, *names = sys.argv[1:]
     oj, ob = load(src)
     aj, ab = load(authored)
-    original_json_len = len(json.dumps(oj))
+    original_size = len(open(src, "rb").read())
     original_bin = bytes(ob)
 
     err, n = round_trip_error(oj, ob, aj, ab, "Survey")
     print(f"round trip Survey: {n} channels, worst difference {err:.5f}")
-    assert err < 0.02, "Blender's export is not in the original joint space"
+    check(err < 0.02, "Blender's export is not in the original joint space")
 
+    names_in_file = [nd["name"] for nd in oj["nodes"] if "name" in nd]
+    check(len(names_in_file) == len(set(names_in_file)), "node names are not unique: bones cannot be matched by name")
     node_by_name = {nd["name"]: i for i, nd in enumerate(oj["nodes"]) if "name" in nd}
     for name in names:
-        assert all(a["name"] != name for a in oj["animations"]), f"{name} already in the file"
+        check(all(a["name"] != name for a in oj["animations"]), f"{name} already in the file")
         src_anim = next(a for a in aj["animations"] if a["name"] == name)
         chans = channels(aj, ab, src_anim)
         anim = {"name": name, "channels": [], "samplers": []}
         for (node, path), (times, vals, typ, interp) in sorted(chans.items()):
-            assert node in node_by_name, f"no node {node} in the original"
-            for data, t in ((times, "SCALAR"), (vals, typ)):
-                pass
+            check(node in node_by_name, f"no node {node} in the original")
             # input
             ia = len(oj["accessors"])
             for arr, typ_ in (([(x,) for x in times], "SCALAR"), (vals, typ)):
@@ -106,7 +112,7 @@ def main():
                 ob += struct.pack("<%df" % len(flat), *flat)
                 oj["bufferViews"].append({"buffer": 0, "byteOffset": off, "byteLength": len(flat) * 4})
                 acc = {"bufferView": len(oj["bufferViews"]) - 1, "componentType": 5126, "count": len(arr), "type": typ_}
-                if typ_ == "SCALAR":
+                if arr is not vals:  # the input (times): the spec requires its min and max
                     acc["min"], acc["max"] = [min(times)], [max(times)]
                 oj["accessors"].append(acc)
             anim["samplers"].append({"input": ia, "output": ia + 1, "interpolation": interp})
@@ -114,7 +120,7 @@ def main():
         oj["animations"].append(anim)
         print(f"appended {name}: {len(anim['channels'])} channels, {max(chans[next(iter(chans))][0]):.2f} s")
 
-    assert bytes(ob[: len(original_bin)]) == original_bin, "original bytes moved"
+    check(bytes(ob[: len(original_bin)]) == original_bin, "original bytes moved")
     pad4(ob, b"\x00")
     oj["buffers"][0]["byteLength"] = len(ob)
     js = bytearray(json.dumps(oj, separators=(",", ":")).encode())
@@ -124,7 +130,7 @@ def main():
         f.write(b"glTF" + struct.pack("<II", 2, total))
         f.write(struct.pack("<I", len(js)) + b"JSON" + js)
         f.write(struct.pack("<I", len(ob)) + b"BIN\x00" + ob)
-    print(f"wrote {out}: {total} bytes (was {len(original_bin) + original_json_len} + headers)")
+    print(f"wrote {out}: {total} bytes (was {original_size})")
 
 
 main()

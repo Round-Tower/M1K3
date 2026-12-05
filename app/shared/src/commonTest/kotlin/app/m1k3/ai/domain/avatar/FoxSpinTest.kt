@@ -74,8 +74,37 @@ class FoxSpinTest {
     @Test
     fun `a front-facing, still fox asks for no frames`() {
         assertFalse(FoxSpin().moving)
-        assertTrue(FoxSpin().grab().moving)
+        // A finger resting on it changes nothing on screen: each move asks for its own frame.
+        assertFalse(FoxSpin().grab().moving)
+        assertTrue(FoxSpin().grab().isHeld)
         assertTrue(FoxSpin(degrees = 30f).moving, "it still has to turn back")
+    }
+
+    @Test
+    fun `a flick is capped, so a wild one turns fast but never strobes`() {
+        val wild = FoxSpin().grab().released(50_000f)
+
+        assertEquals(FoxSpin.MAX_DEGREES_PER_SECOND, wild.velocity)
+        assertEquals(-FoxSpin.MAX_DEGREES_PER_SECOND, FoxSpin().grab().released(-50_000f).velocity)
+    }
+
+    @Test
+    fun `a broken reading from the finger is ignored`() {
+        val spin = FoxSpin().grab().dragged(Float.NaN).released(Float.POSITIVE_INFINITY)
+
+        assertEquals(0f, spin.degrees)
+        assertEquals(0f, spin.velocity)
+        assertFalse(spin.moving)
+    }
+
+    @Test
+    fun `a long drag backwards still turns back the short way`() {
+        val back = FoxSpin().grab().dragged(-400f / FoxSpin.DEGREES_PER_DP).released(0f)
+        // -400 degrees is 40 short of the front, the other way round.
+        val next = back.run(FoxSpin.RETURN_AFTER_SECONDS + 0.2f)
+
+        assertTrue(next.degrees in 320f..360f, "went the short way: ${next.degrees}")
+        assertEquals(0f, back.run(FoxSpin.RETURN_AFTER_SECONDS + 5f).degrees)
     }
 
     @Test
