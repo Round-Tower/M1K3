@@ -41,7 +41,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — zoomies, for the turntable: a hard flick (`zoom`) runs the
 //  dialect's react clip for `zoomSeconds`, whatever M1K3 is doing, then back to the state's loop. It gets
 //  a resting companion up (the posture fade) and the rest wait starts after the run. No zoomies while
-//  paused; a state change ends them. Confidence 0.8.
+//  paused; a state change ends them. A second flick during zoomies runs them longer without restarting the clip.
+//  Confidence 0.8.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -174,6 +175,12 @@ public struct CompanionChoreographer {
     /// doing. A sitting or lying companion gets up (the posture fade). Nil while paused.
     public mutating func zoom(at now: Double) -> Command? {
         guard presence == .animating else { return nil }
+        if zoomUntil != nil {
+            // Already running: run longer, without restarting the clip (a hitch).
+            zoomUntil = now + Self.zoomSeconds
+            if Self.isResting(state) { armRest(at: now + Self.zoomSeconds) }
+            return nil
+        }
         let wasPosture = Self.isPosture(currentLoopGait())
         sleeping = false
         lying = false

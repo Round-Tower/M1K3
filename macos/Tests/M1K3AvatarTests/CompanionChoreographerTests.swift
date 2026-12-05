@@ -392,6 +392,32 @@ struct CompanionChoreographerTests {
         #expect(c.tick(at: 100) == .loop(clip: "Survey", crossfade: fade(.rest)))
     }
 
+    @Test("a second hard flick during zoomies runs them longer without restarting the clip")
+    func zoomExtends() {
+        var c = make(.fox)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.zoom(at: 1)
+        #expect(c.zoom(at: 2) == nil)
+        #expect(c.nextWake == 2 + CompanionChoreographer.zoomSeconds)
+    }
+
+    @Test("zoomies end a beat in flight: its late finish changes nothing")
+    func zoomEndsABeat() {
+        var c = make(.fox)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.stateChanged(state(.idle, .surprised), at: 1) // a react one-shot
+        _ = c.zoom(at: 1.2)
+        #expect(c.oneShotFinished(at: 1.5) == nil)
+    }
+
+    @Test("zoomies from a sleepy sit get up slowly, and settle back into the sit slowly")
+    func zoomFromSleepyEmotion() {
+        var c = make(.fox)
+        _ = c.stateChanged(state(.idle, .sleepy), at: 0)
+        #expect(c.zoom(at: 1) == .loop(clip: "Run", crossfade: ClipMapper.postureFade))
+        #expect(c.tick(at: 1 + CompanionChoreographer.zoomSeconds) == .loop(clip: "Sit", crossfade: ClipMapper.postureFade))
+    }
+
     @Test("a stale finish with nothing playing is ignored")
     func staleFinishIgnored() {
         var c = make()
@@ -436,6 +462,9 @@ struct CompanionChoreographerTests {
                 if case .oneShot? = cmd { check(rest.oneShotFinished(at: wake + 1)) }
             }
             #expect(lieSeen == (spec.dialect == .fox), "\(spec.id)")
+            // Zoomies name only bundled clips, going and coming back.
+            check(rest.zoom(at: 10000))
+            check(rest.tick(at: 10000 + CompanionChoreographer.zoomSeconds))
         }
     }
 }

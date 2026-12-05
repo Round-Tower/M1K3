@@ -97,6 +97,10 @@
 //  The per-frame step is a `SceneEvents.Update` subscription that exists only while it is held or turning, and
 //  goes away when parked or under Reduce Motion: the creature stays where it is. Confidence 0.6 (compile- and
 //  package-tested; the feel, and a side-on creature in frame, are QA_2_0.md checks).
+//  Review: same day (pre-push review fold) — the nudge captures the tick's binding, not the view (the view held
+//  the spinner, the spinner the closure: a leak per voice-mode session); a leaving view `detach`es, so a touch
+//  can't be saved up for a later creature (the spinner moved to M1K3Avatar, where that is tested); a hidden view
+//  never steps; Reduce Motion faces it front at once. Confidence 0.65.
 
 // AppKit on macOS, UIKit on iOS/visionOS — the companion render path is now
 // cross-platform (shared into the M1K3iOSApp mobile shell). Only the emotion-fill
@@ -454,7 +458,10 @@ struct CompanionAvatarView: View {
         .onAppear {
             Self.log.notice("companion [\(scene.tag, privacy: .public)] appear \(companion.id, privacy: .public)")
             scene.mounted = true
-            spinner?.onChange = { spinTick &+= 1 }
+            // The nudge captures the tick's binding, not this view: a closure holding the view
+            // would hold the spinner, the spinner the closure (a leak per voice-mode session).
+            let tick = $spinTick
+            spinner?.attach(owner: ObjectIdentifier(scene)) { tick.wrappedValue &+= 1 }
             // Back on screen without a rebuild: the brain resumes from now (hidden
             // time never counts toward a fidget) and re-arms its one timer.
             scene.choreographer?.presenceChanged(paused ? .paused : .animating, at: Self.now())
@@ -466,7 +473,9 @@ struct CompanionAvatarView: View {
             scene.mounted = false
             scene.spinSubscription?.cancel()
             scene.spinSubscription = nil
-            spinner?.letGo()
+            // Lets go and stops accepting (a touch now can't be saved up for a later creature),
+            // unless another view (the iPhone chat's hero or backdrop) already took it.
+            spinner?.detach(owner: ObjectIdentifier(scene))
             scene.loadTask?.cancel()
             stopChoreography()
         }
@@ -985,12 +994,17 @@ struct CompanionAvatarView: View {
     // MARK: - The turntable
 
     /// Turn the creature by the spinner, and keep the per-frame step running while it is held or
-    /// turning. Parked, Reduce Motion or nothing loaded: no step, and the creature stays where it is.
+    /// turning. Parked, hidden or nothing loaded: no step, and the creature stays where it is. Under
+    /// Reduce Motion it faces front again at once, rather than stay turned away for as long as it's on.
     private func steer(_ spinner: CompanionSpinner, in content: AvatarRealityContent) {
-        spinner.accepting = scene.built && !paused && !reduceMotion
+        spinner.accepting = scene.built && scene.mounted && !paused && !reduceMotion
         guard spinner.accepting else {
             scene.spinSubscription?.cancel()
             scene.spinSubscription = nil
+            if reduceMotion, scene.mounted, spinner.spin.degrees != 0 {
+                spinner.faceFront()
+                scene.root?.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+            }
             return
         }
         scene.root?.orientation = simd_quatf(angle: spinner.spin.radians, axis: [0, 1, 0])
@@ -1025,68 +1039,6 @@ struct CompanionAvatarView: View {
         #else
             return RealityKit.Material.Color(emotion.accentColor)
         #endif
-    }
-}
-
-/// The finger's side of the companion's turntable (`CompanionSpin`): a drag writes it, the
-/// view turns the creature by it a frame at a time. Main-actor only, so it needs no locking.
-/// Kev + claude-opus-5.5, 2026-12-05 (a port of Android's FoxSteer, #945).
-@MainActor
-final class CompanionSpinner {
-    private(set) var spin = CompanionSpin()
-    private var zoomPending = false
-
-    /// The view's nudge on a grab or a let-go: run `update`, so the per-frame step starts.
-    var onChange: (() -> Void)?
-
-    /// Set by the view: a creature is loaded and moving (not parked, not Reduce Motion).
-    /// Otherwise a touch changes nothing, so it can't be saved up and play out later.
-    var accepting = false {
-        didSet {
-            guard !accepting, oldValue else { return }
-            spin = CompanionSpin(degrees: spin.degrees)
-            zoomPending = false
-        }
-    }
-
-    /// Held, or still turning: the view keeps stepping.
-    var wantsFrames: Bool {
-        spin.moving || spin.isHeld
-    }
-
-    func grab() {
-        guard accepting else { return }
-        spin = spin.grabbed()
-        onChange?()
-    }
-
-    func drag(points: Float) {
-        guard accepting else { return }
-        spin = spin.dragged(by: points)
-    }
-
-    func release(pointsPerSecond: Float) {
-        guard accepting else { return }
-        if CompanionSpin.isZoomies(pointsPerSecond: pointsPerSecond) { zoomPending = true }
-        spin = spin.released(pointsPerSecond: pointsPerSecond)
-        onChange?()
-    }
-
-    /// The gesture ended without an end (cancelled, the view went away): let go where it is.
-    func letGo() {
-        guard spin.isHeld else { return }
-        spin = spin.released(pointsPerSecond: 0)
-        onChange?()
-    }
-
-    func advance(seconds: Float) {
-        spin = spin.advanced(by: seconds)
-    }
-
-    /// Whether a hard flick asked for zoomies since the last frame; asking clears it.
-    func takeZoom() -> Bool {
-        defer { zoomPending = false }
-        return zoomPending
     }
 }
 

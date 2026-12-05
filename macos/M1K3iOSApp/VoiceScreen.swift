@@ -59,7 +59,9 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-02 — the real-voice offer: the first time voice mode opens in the built-in voice,
 //  a card offers M1K3 Voice (`RealVoiceOffer`, once), with its download in the card. Confidence 0.7 (verify-in-the-hand).
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — the hero's creature turns on a sideways drag (the turntable, from Android); a tap still
-//  starts or interrupts a turn. Confidence 0.7 (a phone check in QA_2_0.md).
+//  starts or interrupts a turn. The creature takes `paused` now too (AvatarSurface), so the Low Power / Reduce
+//  Motion stop above reaches it; the "ignores `paused` today" note in the earlier review is closed. Confidence 0.7
+//  (a phone check in QA_2_0.md).
 //
 import M1K3Avatar
 import M1K3Chat

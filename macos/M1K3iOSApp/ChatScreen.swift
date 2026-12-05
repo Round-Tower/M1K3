@@ -324,6 +324,7 @@ struct ChatScreen: View {
                 // The backdrop takes no touches: on the empty chat, a sideways drag across the
                 // transcript in front turns it.
                 transcript
+                    .contentShape(.rect) // the empty transcript's whole frame takes the drag
                     .companionSpinning(spinner, enabled: !chatting && backdropActive)
                 underAvatar
                 if let phase = arrivalPhase {
