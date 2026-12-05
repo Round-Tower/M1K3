@@ -13,6 +13,9 @@ package app.m1k3.ai.domain.chat
  * Context: Kev: "make the chat turns / tools / artefacts easier to debug via logging". A web turn
  * on his Pixel came back as an HTML page and nothing in the log said which route it took.
  * Confidence: 0.85
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — marks a voice turn, and an answer the spoken
+ * cap cut back to a whole sentence (`cut=sentence`). Confidence unchanged.
  */
 data class TurnTrace(
     val turn: Int,
@@ -23,6 +26,10 @@ data class TurnTrace(
     val runs: List<ToolRun> = emptyList(),
     val answer: Answer? = null,
     val failure: String? = null,
+    /** The answer will be said aloud (voice mode): asked for a few sentences, capped. */
+    val spoken: Boolean = false,
+    /** The spoken cap cut the answer, and it was trimmed back to its last whole sentence. */
+    val cutToSentence: Boolean = false,
 ) {
     data class ToolRun(
         val id: String,
@@ -56,10 +63,13 @@ data class TurnTrace(
 
     fun failed(kind: String) = copy(failure = kind)
 
+    fun trimmedToSentence() = copy(cutToSentence = true)
+
     fun line(): String =
         buildList {
             add("turn $turn")
             add("engine=$engine")
+            if (spoken) add("spoken")
             add("route=$route")
             add("gate=$gate")
             add("offered=[${offered.joinToString(",")}]")
@@ -70,6 +80,7 @@ data class TurnTrace(
                 if (a.htmlStripped) add("html=stripped")
                 if (a.offersSearch) add("chip=search")
             }
+            if (cutToSentence) add("cut=sentence")
             add(
                 when {
                     failure != null -> "failed:$failure"

@@ -10,6 +10,9 @@ import kotlin.test.assertTrue
  * Context: Kev: "make the chat turns / tools / artefacts easier to debug via logging". A web turn
  * on his Pixel answered as an HTML page and the log could not say which route it took.
  * Confidence: 0.85
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — a voice turn is marked, and so is an answer
+ * the spoken cap cut back to a whole sentence. Confidence unchanged.
  */
 class TurnTraceTest {
     @Test
@@ -51,6 +54,18 @@ class TurnTraceTest {
         val line = trace.line()
         assertTrue("ran=[web_search failed 3000ms]" in line, line)
         assertTrue(line.endsWith("failed:Timeout"), line)
+    }
+
+    @Test
+    fun `a spoken turn says so, and how it ended`() {
+        val trace =
+            TurnTrace(turn = 4, engine = "E", gate = "not-asked", offered = emptyList(), spoken = true)
+                .routed("plain")
+                .answered(chars = 300, tokens = 160, ms = 9000, artifacts = 0, htmlStripped = false, offersSearch = false)
+                .trimmedToSentence()
+
+        assertTrue("engine=E · spoken · route=plain" in trace.line(), trace.line())
+        assertTrue("· cut=sentence" in trace.line(), trace.line())
     }
 
     @Test

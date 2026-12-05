@@ -34,6 +34,9 @@ import kotlin.test.assertTrue
  * engine with native tool calling and one without.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: none (new file).
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — four tests for a voice-mode turn: asked for a
+ * few sentences, its budget capped, a cut answer ended on a whole sentence, a typed turn untouched.
  */
 class ChatWithToolsWebSearchTest {
     private val webSearch =
@@ -408,5 +411,53 @@ class ChatWithToolsWebSearchTest {
             assertFalse("evil.example" in text, text)
             assertFalse("Web sources" in text, text)
             assertTrue(text.startsWith("Foxes are canids."), text)
+        }
+
+    // A voice turn on Kev's Pixel ran 250 tokens, a minute to say (2026-12-05, Kev + claude-opus-5.5).
+    @Test
+    fun `a spoken turn asks for a few sentences and caps the answer`() =
+        runTest {
+            val engine = PlainEngine()
+            val uc = useCase(engine, null, webSearchOn = false).apply { spokenTurns = { true } }
+
+            uc.execute("tell me about Cork").toList()
+
+            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+        }
+
+    @Test
+    fun `a typed turn is asked as it was typed`() =
+        runTest {
+            val engine = PlainEngine()
+            useCase(engine, null, webSearchOn = false).execute("tell me about Cork").toList()
+
+            assertFalse(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+        }
+
+    @Test
+    fun `a spoken answer the cap cut off ends on a whole sentence`() =
+        runTest {
+            // 200 words in sentences of five: the cap lands mid-sentence.
+            val long = (1..40).joinToString(" ") { "Cork has a fine harbour." } + " And then the"
+            val engine = PlainEngine(long)
+            val uc = useCase(engine, null, webSearchOn = false).apply { spokenTurns = { true } }
+
+            val events = uc.execute("tell me about Cork").toList()
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
+
+            assertTrue(text.endsWith("harbour."), text.takeLast(40))
+        }
+
+    @Test
+    fun `a spoken web turn is asked for sentences too`() =
+        runTest {
+            val engine = PlainEngine()
+            val uc = useCase(engine, Executor(twoResults)).apply { spokenTurns = { true } }
+
+            uc.execute("Search the web for Cork events").toList()
+
+            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
         }
 }

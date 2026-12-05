@@ -212,6 +212,9 @@ class ChatScreenViewModel(
         loadMessages()
         initializeConversation()
         loadAutoVoiceReplyPreference()
+        // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
+        // Kev + claude-opus-5.5, 2026-12-05.
+        chatWithTools?.spokenTurns = { voiceModeActive }
     }
 
     // ===== Public Actions =====
