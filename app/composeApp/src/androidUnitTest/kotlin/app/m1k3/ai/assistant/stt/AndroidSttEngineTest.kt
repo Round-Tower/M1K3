@@ -158,4 +158,32 @@ class AndroidSttEngineTest {
         assertEquals(1, made.size)
         assertEquals(SttState.Error("Microphone permission required"), stt.state.value)
     }
+
+    // #945's follow-up: the cancel's ERROR_CLIENT reaches the NEW listener (the platform calls
+    // whichever listener is set), so it must not end or rebuild the new listen.
+    @Test
+    fun `a cancel's client error echoing into the next listen is dropped`() {
+        val stt = engine()
+        stt.startListening()
+        stt.cancel()
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_CLIENT)
+
+        assertEquals(1, made.size, "not rebuilt")
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `a client error once the listen is ready is real`() {
+        val stt = engine()
+        stt.startListening()
+        stt.cancel()
+        stt.startListening()
+        made.last().listener.onReadyForSpeech(null)
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_CLIENT)
+
+        assertEquals(2, made.size, "rebuilt once, as any dropped service is")
+    }
 }
