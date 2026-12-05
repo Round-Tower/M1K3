@@ -43,6 +43,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.assistant.design.tokens.LocalChatTypography
+import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -89,7 +91,7 @@ fun MaChatBubbleUser(
     ) {
         Text(
             text = text,
-            style = MaTypography.bodyLarge,
+            style = chatBodyStyle(),
             color = MaColors.textPrimary(),
             modifier =
                 Modifier
@@ -561,3 +563,78 @@ private fun MaChatBubbleConversationPreview() {
         }
     }
 }
+
+// ============================================================
+// Type specimens: the same exchange in each candidate setting
+// ============================================================
+// Signed: Kev + claude-fable-5.2, 2026-12-05, for the specimens only. Prior: Unknown.
+// Kev: "the default text, we need to look at the typography of the app". Each of these draws
+// one of ChatTypography.candidates so the three can be put side by side for him to pick.
+// Drawn on a device with:
+//   am start -n app.m1k3/androidx.compose.ui.tooling.PreviewActivity \
+//     --es composable app.m1k3.ai.assistant.design.components.MaChatBubbleKt.ChatTypeSpecimenTodayPreview
+
+@Composable
+private fun ChatTypeSpecimen(type: app.m1k3.ai.domain.chat.ChatTypography) {
+    MaTheme {
+        androidx.compose.runtime.CompositionLocalProvider(LocalChatTypography provides type) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaColors.bgPrimary())
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(vertical = MaSpacing.base),
+                verticalArrangement = Arrangement.spacedBy(MaSpacing.base),
+            ) {
+                Text(
+                    text =
+                        "${type.name}: ${type.bodySizeSp.toInt()} on ${type.lineHeightSp.toInt()}, " +
+                            "letters +${type.trackingSp}, paragraphs ${type.paragraphGapDp.toInt()}",
+                    style = MaTypography.labelMedium,
+                    color = MaColors.textSecondary(),
+                    modifier = Modifier.padding(horizontal = MaSpacing.base),
+                )
+                MaChatBubbleUser(
+                    text = "How do I make a proper cup of tea? My sister says I do it wrong.",
+                    timestamp = PreviewFixtures.sampleUserMessageTimestamp,
+                )
+                MaChatBubbleAI(
+                    text =
+                        """
+                        Your sister may have a point. The usual mistake is water that has gone off the boil.
+
+                        ## The short version
+
+                        1. Boil fresh water and pour it **straight away**.
+                        2. Leave the bag alone for four minutes. No squeezing.
+                        3. Milk goes in last, so you can see the colour.
+
+                        Black tea wants water at a full boil; green tea is the one that likes it cooler, around 80 degrees. If it still tastes thin, the fix is more tea, not more time: a longer steep only makes it bitter.
+                        """.trimIndent(),
+                    timestamp = PreviewFixtures.sampleAiMessageTimestamp,
+                )
+                MaChatBubbleUser(
+                    text = "And loose leaf?",
+                    timestamp = PreviewFixtures.sampleUserMessageTimestamp + 2000,
+                )
+                MaChatBubbleAI(
+                    text = "Same water, a teaspoon a cup and one for the pot. Give it five minutes and strain it.",
+                    timestamp = PreviewFixtures.sampleAiMessageTimestamp + 2000,
+                )
+            }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ChatTypeSpecimenTodayPreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.TODAY)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ChatTypeSpecimenIPhonePreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.IPHONE)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ChatTypeSpecimenRoomierPreview() = ChatTypeSpecimen(app.m1k3.ai.domain.chat.ChatTypography.ROOMIER)

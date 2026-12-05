@@ -1,6 +1,12 @@
 package app.m1k3.ai.assistant.design.tokens
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.m1k3.ai.domain.chat.ChatTypography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -170,6 +176,38 @@ val MaTypography =
                 letterSpacing = 0.5.sp,
             ),
     )
+
+// ============================================
+// Chat text - the user's bubble and M1K3's answer
+// ============================================
+
+/**
+ * How chat text is set. The numbers live in the domain's [ChatTypography];
+ * this is the one place the chat reads them, so a specimen (or one day a
+ * reading setting) can swap the whole table.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for this block only. Prior: Unknown
+ * (the rest of the file is unsigned). The default draws exactly what
+ * `bodyLarge` drew. Confidence 0.85.
+ */
+val LocalChatTypography = staticCompositionLocalOf { ChatTypography.default }
+
+/** The body style for chat text under the current [LocalChatTypography]. */
+@Composable
+@ReadOnlyComposable
+fun chatBodyStyle(): TextStyle {
+    val type = LocalChatTypography.current
+    return MaTypography.bodyLarge.copy(
+        fontSize = type.bodySizeSp.sp,
+        lineHeight = type.lineHeightSp.sp,
+        letterSpacing = type.trackingSp.sp,
+    )
+}
+
+/** The gap between two blocks of an answer under the current [LocalChatTypography]. */
+@Composable
+@ReadOnlyComposable
+fun chatParagraphGap(): Dp = LocalChatTypography.current.paragraphGapDp.dp
 
 // ============================================
 // Caption Styles - Secondary text, descriptions

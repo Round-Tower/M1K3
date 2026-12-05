@@ -53,7 +53,7 @@ fun MarkdownText(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(MaSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(chatParagraphGap())
     ) {
         for (node in nodes) {
             RenderBlock(node, textColor, codeBlockBg, inlineCodeBg)
@@ -68,11 +68,13 @@ private fun RenderBlock(
     codeBlockBg: Color,
     inlineCodeBg: Color
 ) {
+    // Chat text's size and spacing come from one table (LocalChatTypography), not from bodyLarge.
+    val body = chatBodyStyle()
     when (node) {
         is MarkdownNode.Paragraph -> {
             Text(
                 text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg),
-                style = MaTypography.bodyLarge,
+                style = body,
             )
         }
 
@@ -117,13 +119,13 @@ private fun RenderBlock(
                 val bullet = if (node.ordered) "${node.index ?: 1}." else "\u2022"
                 Text(
                     text = bullet,
-                    style = MaTypography.bodyLarge,
+                    style = body,
                     color = MaColors.accent(),
                     modifier = Modifier.width(if (node.ordered) 24.dp else 16.dp)
                 )
                 Text(
                     text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg),
-                    style = MaTypography.bodyLarge,
+                    style = body,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -137,7 +139,7 @@ private fun RenderBlock(
         is MarkdownNode.Text -> {
             Text(
                 text = node.content,
-                style = MaTypography.bodyLarge,
+                style = body,
                 color = textColor
             )
         }
@@ -147,7 +149,7 @@ private fun RenderBlock(
         is MarkdownNode.InlineCode -> {
             Text(
                 text = buildInlineAnnotatedString(listOf(node), textColor, inlineCodeBg),
-                style = MaTypography.bodyLarge,
+                style = body,
             )
         }
     }
