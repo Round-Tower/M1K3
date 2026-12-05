@@ -12,8 +12,9 @@
 //  Kev: "only really see 2/3". The fixes live here:
 //   1. Loops follow the ACTIVITY (generating/speaking → the dialect's move
 //      clip); the react clip is a one-shot BEAT when the answer starts landing.
-//   2. Idle life: a fidget one-shot every 12–25 s, then Sit after two quiet
-//      minutes, until the next activity.
+//   2. Idle life: a fidget one-shot every 12–25 s, then Sit after a quiet spell
+//      (the dialect's `restSchedule`: two minutes, the fox 20 s), then for the
+//      fox Lie, until the next activity or beat.
 //   3. Explicit emotions get clips: sad/angry → distress loop, sleepy → Sit
 //      loop, surprised / sparkle → react one-shot, love → Clicked one-shot.
 //
@@ -31,6 +32,12 @@
 //  75 s as on Android; the others sit at 120 s and have no Lie). Sitting down, lying down and getting up
 //  take `ClipMapper.postureFade`. A sitting companion hidden and shown again counts only shown time
 //  toward lying down. Confidence 0.8 (rules pinned; the feel is verify-by-launch).
+//  Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review fold) — three fixes: getting up from a Sit
+//  the sleepy EMOTION caused also takes the posture fade (it is read off the loop gait, not `sleeping`);
+//  a beat on a sitting or lying companion is a wake-up, as on Android (FoxChoreography): it rises over
+//  the posture fade, comes back to its rest clip and the wait starts over (it used to swing up in 0.15 s
+//  and drop straight back down); and a hide while sitting keeps the sitting done before it (it was
+//  reset). Confidence 0.85.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -41,8 +48,8 @@ public struct CompanionChoreographer {
         case oneShot(clip: String, thenLoop: String, crossfade: Double)
     }
 
-    /// Quiet seconds at rest before a companion with no schedule of its own settles into Sit
-    /// (`CompanionDialect.restSchedule`; the fox sits sooner).
+    /// Quiet seconds at rest before a companion settles into Sit: the default
+    /// `CompanionDialect.restSchedule` (the fox sits sooner).
     public static let sleepAfter: Double = 120
     /// Fidget cadence, seconds: `nextUnit` 0 → min, 1 → max.
     public static let fidgetInterval: ClosedRange<Double> = 12 ... 25
@@ -62,6 +69,8 @@ public struct CompanionChoreographer {
     private var wasResting = true
     private var restingSince: Double = 0
     private var nextFidgetAt: Double = 0
+    /// When the surface stopped animating, so a sitting companion can carry its sitting time over.
+    private var hiddenAt: Double?
     private var started = false
 
     public init(dialect: CompanionDialect, nextUnit: @escaping () -> Double) {
@@ -77,24 +86,33 @@ public struct CompanionChoreographer {
     public mutating func stateChanged(_ new: AvatarState, at now: Double) -> Command? {
         guard new != state || !started else { return nil }
         let old = state
+        let oldGait = currentLoopGait()
         let firstSync = !started
         started = true
         state = new
 
         let resting = Self.isResting(new)
         if resting, !wasResting || firstSync { armRest(at: now) }
-        let gettingUp = !resting && sleeping
         if !resting {
             sleeping = false
             lying = false
         }
         wasResting = resting
 
+        let beat = beatClip(from: old, to: new)
+        if beat != nil, sleeping {
+            // A beat is a wake-up (Android's FoxChoreography): up, and the wait starts over.
+            sleeping = false
+            lying = false
+            armRest(at: now)
+        }
+        // Sitting or lying, by the timer or the sleepy emotion, and now not: the whole body moves.
+        let gettingUp = Self.isPosture(oldGait) && !Self.isPosture(currentLoopGait())
         let desired = desiredLoop()
-        if let beat = beatClip(from: old, to: new) {
+        if let beat {
             oneShotActive = true
             targetLoop = desired
-            return .oneShot(clip: beat.clip, thenLoop: desired, crossfade: beat.fade)
+            return .oneShot(clip: beat.clip, thenLoop: desired, crossfade: gettingUp ? ClipMapper.postureFade : beat.fade)
         }
         guard desired != targetLoop else { return nil }
         // A different loop wins over a beat in flight (error, back to idle…).
@@ -104,8 +122,9 @@ public struct CompanionChoreographer {
         return .loop(clip: desired, crossfade: fade)
     }
 
-    /// The scheduled wake (`nextWake`) arrived. Returns the fidget, or the
-    /// settle into Sit; nil when nothing is due or the surface isn't live.
+    /// The scheduled wake (`nextWake`) arrived. Returns the fidget, the settle
+    /// into Sit, or the further settle into Lie; nil when nothing is due or the
+    /// surface isn't live.
     public mutating func tick(at now: Double) -> Command? {
         guard presence == .animating, !oneShotActive, !lying, Self.isResting(state) else { return nil }
         let schedule = dialect.restSchedule
@@ -141,14 +160,18 @@ public struct CompanionChoreographer {
     /// quiet time (and a long-hidden companion doesn't fidget the instant it shows).
     public mutating func presenceChanged(_ new: AvatarPresence, at now: Double) {
         guard new != presence else { return }
+        let was = presence
         presence = new
-        guard new == .animating, Self.isResting(state) else { return }
+        if was == .animating { hiddenAt = now }
+        guard new == .animating else { return }
+        let hidden = hiddenAt.map { now - $0 } ?? 0
+        hiddenAt = nil
+        guard Self.isResting(state) else { return }
         if !sleeping {
             armRest(at: now)
         } else if !lying {
-            // Sitting, back in view: the wait to lie down goes on from where it was when it sat,
-            // so hidden time does not count toward it.
-            restingSince = now - dialect.restSchedule.sitAfter
+            // Sitting, back in view: the sitting done before the hide still counts, the hide does not.
+            restingSince += hidden
         }
     }
 
@@ -173,6 +196,11 @@ public struct CompanionChoreographer {
 
     private static func isResting(_ state: AvatarState) -> Bool {
         ClipMapper.gait(for: state) == .rest
+    }
+
+    /// Sitting or lying down: leaving one moves the whole body.
+    private static func isPosture(_ gait: CompanionGait) -> Bool {
+        gait == .sleepy || gait == .lie
     }
 
     /// The dialect has a sit distinct from its rest clip.

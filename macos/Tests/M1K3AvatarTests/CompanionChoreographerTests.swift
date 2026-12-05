@@ -263,15 +263,62 @@ struct CompanionChoreographerTests {
         #expect(c.nextWake == 110) // the wait starts over
     }
 
-    @Test("a hidden sitting fox does not count hidden time toward lying down")
+    @Test("a hidden sitting fox keeps the sitting it has done; hidden time does not count")
     func hiddenTimeDoesNotCountWhileSitting() {
         var c = make(.fox, random: 0)
         _ = c.stateChanged(.idle, at: 0)
         _ = c.tick(at: 20) // sits
-        c.presenceChanged(.paused, at: 30)
+        c.presenceChanged(.paused, at: 70) // 50 of its 55 sitting seconds done
         #expect(c.nextWake == nil)
+        c.presenceChanged(.unmounted, at: 80) // still hidden: the hide began at 70
         c.presenceChanged(.animating, at: 500)
-        #expect(c.nextWake == 555) // 55 s of sitting still to go, counted from the return
+        #expect(c.nextWake == 505)
+    }
+
+    @Test("a lying fox brought back into view stays lying, with nothing to schedule")
+    func lyingStaysLyingAcrossAHide() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20)
+        _ = c.tick(at: 75)
+        c.presenceChanged(.paused, at: 80)
+        c.presenceChanged(.animating, at: 500)
+        #expect(c.nextWake == nil)
+        #expect(c.tick(at: 600) == nil)
+    }
+
+    @Test("getting up from a Sit the sleepy emotion caused takes the posture fade too")
+    func sleepyEmotionGetsUpSlowly() {
+        for (dialect, alert) in [(CompanionDialect.fox, "Survey"), (.quaternius, "Idle_B")] {
+            var c = make(dialect)
+            _ = c.stateChanged(state(.idle, .sleepy), at: 0)
+            let up = c.stateChanged(state(.listening, .thinking), at: 5)
+            #expect(up == .loop(clip: alert, crossfade: ClipMapper.postureFade), "\(dialect)")
+        }
+        var c = make(.fox)
+        _ = c.stateChanged(state(.idle, .sleepy), at: 0)
+        #expect(c.stateChanged(.idle, at: 5) == .loop(clip: "Survey", crossfade: ClipMapper.postureFade))
+    }
+
+    @Test("a beat while lying is a wake-up: it rises slowly, then rests standing, and the wait starts over")
+    func beatWakesALyingFox() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20)
+        _ = c.tick(at: 75)
+        let beat = c.stateChanged(state(.idle, .excited), at: 80) // a sparkle
+        #expect(beat == .oneShot(clip: "Run", thenLoop: "Survey", crossfade: ClipMapper.postureFade))
+        #expect(c.oneShotFinished(at: 81) == .loop(clip: "Survey", crossfade: fade(.rest)))
+        #expect(c.nextWake == 100) // sits again 20 s after the wake-up at 80, not straight away
+    }
+
+    @Test("an answer landing on a sitting fox gets it up slowly into the move loop")
+    func answerWakesASittingFox() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20)
+        let beat = c.stateChanged(state(.generating, .excited), at: 30)
+        #expect(beat == .oneShot(clip: "Run", thenLoop: "Walk", crossfade: ClipMapper.postureFade))
     }
 
     @Test("a companion with no Lie clip sits and stays sitting")
@@ -315,6 +362,18 @@ struct CompanionChoreographerTests {
                 check(c.oneShotFinished(at: now + 0.5))
                 check(c.tick(at: now + 200))
             }
+            // Lie is reachable, and named only where it is bundled.
+            var rest = CompanionChoreographer(dialect: spec.dialect, nextUnit: { 0.5 })
+            _ = rest.stateChanged(.idle, at: 0)
+            var lieSeen = false
+            for _ in 0 ..< 50 {
+                guard let wake = rest.nextWake else { break }
+                let cmd = rest.tick(at: wake)
+                check(cmd)
+                if case .loop("Lie", _)? = cmd { lieSeen = true }
+                if case .oneShot? = cmd { check(rest.oneShotFinished(at: wake + 1)) }
+            }
+            #expect(lieSeen == (spec.dialect == .fox), "\(spec.id)")
         }
     }
 }
