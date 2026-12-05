@@ -930,4 +930,27 @@ class ToolFilterTest {
             assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
         }
     }
+
+    // polish-2 security read: isAboutSomeone is a word list, so "Dr Patel said the biopsy…" passed it
+    // and a bare "search it" sent it. A borrowed message goes out unseen only when it is plainly a
+    // public topic; anything else is held as a draft (Kev + claude-opus-5.5, 2026-12-05).
+    @Test
+    fun `a short public topic a bare ask borrows goes out on its own`() {
+        listOf("cork events", "what is Mariachi Rumble?", "Weather in cork tomorrow", "symptoms of a cold").forEach {
+            assertTrue(filter.sendsOnItsOwn(it), it)
+        }
+    }
+
+    @Test
+    fun `a borrowed message that may be private is held`() {
+        listOf(
+            "Dr Patel said the biopsy came back, what does stage 2 mean",
+            "is Dr Jones any good",
+            "my ferritin was 12, is that low?",
+            "what do Mum's results mean",
+            "email it to jane@example.com",
+            "ring 087 123 4567 about it",
+            "their kids keep getting sick and the school says nothing at all",
+        ).forEach { assertFalse(filter.sendsOnItsOwn(it), it) }
+    }
 }

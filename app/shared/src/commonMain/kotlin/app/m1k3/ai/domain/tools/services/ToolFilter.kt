@@ -67,6 +67,11 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * bare ask (WebGrounding.isBareAsk, now also "web search?") is an ask; it searches the message
  * before it. [webGate] names the gate's reason for the turn's log line. Only a bare ask that
  * names searching counts ("check that" sent the message before out; review pass). Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review passes) — [isAboutSomeone] is public: the
+ * chat runs it on the message a bare ask borrows, which this filter never sees. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (security read of the follow-ups) — that word list let "Dr
+ * Patel said the biopsy…" through. [sendsOnItsOwn] replaces it for borrowed text: out unseen only when
+ * plainly a public topic, else held. The gate's own words are unchanged. Confidence 0.8.
  */
 class ToolFilter {
     companion object {
@@ -129,6 +134,9 @@ class ToolFilter {
          * Pre-compiled regexes for performance (avoids recompiling on every query)
          */
         private val WORD_SPLIT_REGEX = Regex("\\W+")
+
+        /** The longest message a bare ask may send unseen ([sendsOnItsOwn]). */
+        const val BORROWED_MAX_WORDS = 8
         private val APOSTROPHE_REGEX = Regex("[''']")
 
         // Category trigger regexes (word boundaries)
@@ -391,6 +399,22 @@ class ToolFilter {
             else -> "not-asked"
         }
 
+    /**
+     * Whether a message a bare ask borrows ("search it" after it) may go to the web without the
+     * person seeing it first: a lookup ("what is Mariachi Rumble?"), or a short topic with no person
+     * in it ("cork events"). Stricter than the gate, because the person never typed these words as a
+     * search: no person word, at most [BORROWED_MAX_WORDS] words, no capitalised word after the first
+     * (a name: "Dr Patel said…"), no address and no run of digits (a phone number). Anything else is
+     * held as a draft, which costs one tap; a leak cannot be taken back.
+     */
+    fun sendsOnItsOwn(borrowed: String): Boolean {
+        if (isLookup(borrowed)) return true
+        if (isAboutSomeone(borrowed) || '@' in borrowed || borrowed.count { it.isDigit() } >= 5) return false
+        val words = borrowed.split(WHITESPACE_REGEX).filter { w -> w.any { it.isLetterOrDigit() } }
+        if (words.isEmpty() || words.size > BORROWED_MAX_WORDS) return false
+        return words.drop(1).none { w -> w.firstOrNull { it.isLetter() }?.isUpperCase() == true }
+    }
+
     /** A search asked for outright, or a bare "web search?" that means the question before it. */
     private fun asksForSearch(query: String): Boolean =
         WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || WebGrounding.asksBareSearch(query)
@@ -406,7 +430,7 @@ class ToolFilter {
      * Whether [query] is about a person: the one asking ("my", "I"), or [isAboutSomeoneElse].
      * Such a question opens the web only when asked outright, or about one's own weather.
      */
-    private fun isAboutSomeone(query: String): Boolean =
+    fun isAboutSomeone(query: String): Boolean =
         query.lowercase().split(WORD_SPLIT_REGEX).any { it in FIRST_PERSON } || isAboutSomeoneElse(query)
 
     /** Someone the asker means: "her", "Tom's" (any case or alphabet), or family by relation ("Mum"). */

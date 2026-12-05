@@ -10,6 +10,9 @@ import kotlin.test.assertTrue
  * Context: Kev: "make the chat turns / tools / artefacts easier to debug via logging". A web turn
  * on his Pixel answered as an HTML page and the log could not say which route it took.
  * Confidence: 0.85
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — a voice turn is marked, and so is an answer
+ * the spoken cap cut back to a whole sentence. Confidence unchanged.
  */
 class TurnTraceTest {
     @Test
@@ -54,9 +57,32 @@ class TurnTraceTest {
     }
 
     @Test
+    fun `a spoken turn says so, and how it ended`() {
+        val trace =
+            TurnTrace(turn = 4, engine = "E", gate = "not-asked", offered = emptyList(), spoken = true)
+                .routed("plain")
+                .answered(chars = 300, tokens = 160, ms = 9000, artifacts = 0, htmlStripped = false, offersSearch = false)
+                .trimmedToSentence()
+
+        assertTrue("engine=E · spoken · route=plain" in trace.line(), trace.line())
+        assertTrue("· cut=sentence" in trace.line(), trace.line())
+    }
+
+    @Test
     fun `a turn with no answer yet is open`() {
         assertTrue(
             TurnTrace(turn = 3, engine = "E", gate = "x", offered = emptyList()).line().endsWith("route=? · gate=x · offered=[] · open"),
         )
+    }
+
+    // #945's review: the gate word came from a second ToolFilter and could say "lookup" while the
+    // registry's filter shut the web (a device tool named alongside). It now agrees with what ran.
+    @Test
+    fun `the gate word agrees with what was offered`() {
+        assertEquals("lookup", TurnTrace.gate("lookup", webOffered = true, webOn = true))
+        assertEquals("lookup>shut", TurnTrace.gate("lookup", webOffered = false, webOn = true))
+        assertEquals("off", TurnTrace.gate("asked", webOffered = false, webOn = false))
+        assertEquals("about-someone", TurnTrace.gate("about-someone", webOffered = false, webOn = true))
+        assertEquals("not-asked", TurnTrace.gate("not-asked", webOffered = false, webOn = true))
     }
 }

@@ -169,6 +169,9 @@ class ChatScreenViewModel(
                 configBuilder = configBuilder,
                 promptBuilder = promptBuilder,
                 webSearchEnabled = { preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true) },
+                // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
+                // Here, not in init: a model switch rebuilds this use case (pre-push review).
+                spokenTurns = { voiceModeActive },
             )
         } else {
             null
@@ -1295,6 +1298,10 @@ class ChatScreenViewModel(
             ragSources = stats.ragSources,
             ragConfidence = stats.ragConfidence,
         )
+
+        // A held web search waits in the composer for the person to read and send (#945's review),
+        // unless they have typed something meanwhile: that is never overwritten (security read).
+        response.composerDraft?.takeIf { _uiState.value.inputText.isBlank() }?.let(::updateInputText)
 
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 

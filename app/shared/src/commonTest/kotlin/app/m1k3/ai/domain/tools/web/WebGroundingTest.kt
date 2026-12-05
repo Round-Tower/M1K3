@@ -3,6 +3,7 @@ package app.m1k3.ai.domain.tools.web
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebGroundingTest {
@@ -395,5 +396,80 @@ class WebGroundingTest {
         assertEquals("red fox habitat", WebGrounding.query("search for red fox habitat"))
         assertEquals("red fox habitat", WebGrounding.query("please search online for red fox habitat"))
         assertEquals("red fox habitat", WebGrounding.query("Could you google for red fox habitat"))
+    }
+
+    // #945's review passes: the question a bare ask borrows is named, so the chat can check it
+    // before anything leaves (Kev + claude-opus-5.5, 2026-12-05).
+    @Test
+    fun `a bare ask borrows the question right before it`() {
+        val earlier = asked("my ferritin was 12, is that low?" to 20_000L, "search it" to 0L)
+
+        assertEquals("my ferritin was 12, is that low?", WebGrounding.borrowedQuestion("search it", earlier, now))
+    }
+
+    @Test
+    fun `a message with words of its own borrows nothing`() {
+        val earlier = asked("my ferritin was 12" to 20_000L)
+
+        assertNull(WebGrounding.borrowedQuestion("search the web for ferritin ranges", earlier, now))
+    }
+
+    @Test
+    fun `a bare ask borrows nothing old`() {
+        val earlier = asked("my ferritin was 12" to WebGrounding.FOLLOW_UP_WINDOW_MS + 1)
+
+        assertNull(WebGrounding.borrowedQuestion("search it", earlier, now))
+    }
+
+    @Test
+    fun `a held search is drafted as the chip drafts it`() {
+        assertEquals("Search the web for cork events", WebGrounding.searchDraft("cork events"))
+        assertTrue(WebGrounding.HELD_REPLY.length < 140, "a short line, said aloud in voice mode")
+    }
+
+    // #945's review pass: `<b and c>` read as a bold tag, so "if a<b and c>d" lost its middle.
+    @Test
+    fun `comparisons in prose are not tags`() {
+        assertEquals("if a<b and c>d then x<i or i>0", WebGrounding.plainAnswer("if a<b and c>d then x<i or i>0"))
+    }
+
+    @Test
+    fun `real tags still strip, with or without attributes`() {
+        assertEquals(
+            "Bold and a link.",
+            WebGrounding.plainAnswer("""<b>Bold</b> and <a href="https://example.com" target="_blank">a link</a>.<br/>"""),
+        )
+    }
+
+    // #945's review passes: a streamed answer showed `<artifa` raw for a few tokens before the tag
+    // closed, and the log said html=stripped when only `&amp;` was decoded.
+    @Test
+    fun `a tag still being typed is held back while streaming`() {
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely. <artifa"))
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely. <artifact type=\"text/ht"))
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely.</"))
+    }
+
+    @Test
+    fun `a less-than that opens no tag is shown while streaming`() {
+        assertEquals("1 < 2", WebGrounding.plainStreaming("1 < 2"))
+        assertEquals("Fine so far", WebGrounding.plainStreaming("Fine so far"))
+    }
+
+    @Test
+    fun `only a removed tag counts as html, not a decoded entity`() {
+        assertFalse(WebGrounding.hasHtml("AT&amp;T and 1 &lt; 2"))
+        assertFalse(WebGrounding.hasHtml("if a<b and c>d"))
+        assertTrue(WebGrounding.hasHtml("<p>Hello</p>"))
+        assertTrue(WebGrounding.hasHtml("&lt;artifact type=\"text/html\"&gt;hi&lt;/artifact&gt;"))
+    }
+
+    // polish-2 security read: a tag split by another tag came back whole after one pass.
+    @Test
+    fun `a tag split by another tag does not reassemble`() {
+        val out = WebGrounding.plainAnswer("""<artif<b>act id="x">hi</artif<b>act>""")
+
+        assertFalse("<artifact" in out, out)
+        assertTrue("hi" in out, out)
     }
 }

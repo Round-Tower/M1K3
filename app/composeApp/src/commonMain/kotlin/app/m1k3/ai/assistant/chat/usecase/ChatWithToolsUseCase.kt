@@ -6,6 +6,7 @@ import app.m1k3.ai.assistant.chat.GenerationConfigBuilder
 import app.m1k3.ai.assistant.chat.QueryType
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.voice.SpokenTurn
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.GenerationStats
@@ -32,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
@@ -112,6 +114,13 @@ class ChatWithToolsUseCase(
      * so toggling it takes effect on the very next message, not the next launch.
      */
     private val webSearchEnabled: () -> Boolean = { true },
+    /**
+     * Whether this turn's answer will be said aloud (voice mode). A spoken turn is asked for a few
+     * sentences ([SpokenTurn.ask]), its budget is capped, and an answer the cap cut off ends on a
+     * whole sentence. Read once per turn, when it starts. A constructor parameter, not a setter: the
+     * view model rebuilds this use case on a model switch, and a setter was lost there (pre-push review).
+     */
+    private val spokenTurns: () -> Boolean = { false },
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -128,7 +137,22 @@ class ChatWithToolsUseCase(
     private class TraceBox(
         var trace: TurnTrace,
         var htmlStripped: Boolean = false,
-    )
+    ) {
+        val spoken: Boolean get() = trace.spoken
+
+        /** The question as the model reads it: with the spoken clause on a voice turn. */
+        fun asked(question: String): String = if (spoken) SpokenTurn.ask(question) else question
+
+        /** The budget a voice turn was given ([capped]); the cut check reads this one, not a constant. */
+        var cap: Int = SpokenTurn.MAX_TOKENS
+
+        /** The turn's config, capped on a voice turn. */
+        fun capped(config: GenerationConfig): GenerationConfig {
+            if (!spoken) return config
+            cap = SpokenTurn.cap(config.maxTokens)
+            return config.copy(maxTokens = cap)
+        }
+    }
 
     /** Strips web_search from a candidate tool list when the user has turned it off. */
     private fun applyWebSearchGate(tools: List<Tool>): List<Tool> =
@@ -154,9 +178,11 @@ class ChatWithToolsUseCase(
                     engine = aiEngine::class.simpleName ?: "engine",
                     gate = gateReader.webGate(prompt),
                     offered = emptyList(),
+                    spoken = spokenTurns(),
                 ),
             )
         return turnFlow(prompt, confirmedToolIds, deviceContext, box)
+            .map { event -> box.endOnSentence(event) }
             .onEach { event -> box.observe(event) }
             .onCompletion { cause ->
                 if (cause != null && box.trace.answer == null && box.trace.failure == null) {
@@ -164,6 +190,22 @@ class ChatWithToolsUseCase(
                 }
                 traceLog.i { box.trace.line() }
             }
+    }
+
+    /**
+     * A spoken answer that ran into the cap is cut back to its last whole sentence, so the voice
+     * never stops mid-word. An answer under the cap finished on its own and is left alone.
+     */
+    private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
+        if (!spoken || event !is ChatEvent.Complete) return event
+        // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
+        val text = event.response.text
+        val body = WebGrounding.withoutFooter(text)
+        if (!SpokenTurn.ranIntoCap(event.response.stats.tokenCount, body.length, cap)) return event
+        val whole = SpokenTurn.wholeSentences(body)
+        if (whole == body.trimEnd()) return event
+        trace = trace.trimmedToSentence()
+        return ChatEvent.Complete(event.response.copy(text = whole + text.substring(body.length)))
     }
 
     private fun TraceBox.observe(event: ChatEvent) {
@@ -219,7 +261,11 @@ class ChatWithToolsUseCase(
 
                 // 2. Get relevant tools and build prompt with tool schemas
                 val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
-                box.trace = box.trace.copy(offered = relevantTools.map { it.id })
+                box.trace =
+                    box.trace.copy(
+                        offered = relevantTools.map { it.id },
+                        gate = TurnTrace.gate(box.trace.gate, relevantTools.any { it.id == WEB_SEARCH }, webSearchEnabled()),
+                    )
 
                 // 2·web. A web search is DISPATCHED, not asked for: the search runs
                 // first and the model answers once from what came back. No brain has
@@ -248,6 +294,7 @@ class ChatWithToolsUseCase(
                             relevantTools = relevantTools,
                             confirmedToolIds = confirmedToolIds,
                             startTime = startTime,
+                            box = box,
                             scope = this,
                         )
                     if (handled) return@channelFlow
@@ -255,7 +302,7 @@ class ChatWithToolsUseCase(
                 }
                 box.trace = box.trace.routed(if (box.trace.route == "native") "native>prompt" else if (relevantTools.isEmpty()) "plain" else "prompt")
 
-                val fullPrompt = buildPromptWithTools(prompt, context, deviceContext, relevantTools)
+                val fullPrompt = buildPromptWithTools(box.asked(prompt), context, deviceContext, relevantTools)
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -276,6 +323,7 @@ class ChatWithToolsUseCase(
                     } else {
                         configBuilder?.build(queryType = queryType) ?: GenerationConfig()
                     }.copy(grammar = toolGrammar)
+                        .let(box::capped)
 
                 // 4. Generate response with streaming
                 send(ChatEvent.Generating)
@@ -443,8 +491,27 @@ class ChatWithToolsUseCase(
         box: TraceBox,
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
-        // A bare "search the web" searches the question before it.
-        val query = WebGrounding.query(prompt, context.recentUserMessages, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        // A bare "search the web" searches the question before it, unless that question is about a
+        // person: the filter never saw it, so it is held here, and drafted into the composer for the
+        // person to read and send (#945's review passes; the Mac's #794 shape).
+        val borrowed = WebGrounding.borrowedQuestion(prompt, context.recentUserMessages, startTime)
+        if (borrowed != null && !gateReader.sendsOnItsOwn(borrowed)) {
+            box.trace = box.trace.routed("held")
+            scope.send(
+                ChatEvent.Complete(
+                    ChatResponse(
+                        // Voice mode has no message box in view: the search is said, not drafted.
+                        text = if (box.spoken) WebGrounding.HELD_REPLY_SPOKEN else WebGrounding.HELD_REPLY,
+                        stats = buildStats(0, 0, context),
+                        context = context,
+                        toolResults = null,
+                        composerDraft = WebGrounding.searchDraft(borrowed).takeUnless { box.spoken },
+                    ),
+                ),
+            )
+            return
+        }
+        val query = WebGrounding.query(prompt, context.recentUserMessages, startTime)
         scope.send(ChatEvent.ToolsStarted(listOf(WEB_SEARCH)))
 
         val call = ToolCall(toolId = WEB_SEARCH, arguments = mapOf("query" to query), rawText = "[searched before the answer]")
@@ -471,14 +538,14 @@ class ChatWithToolsUseCase(
 
         val fullPrompt =
             buildPromptWithTools(
-                WebGrounding.userMessage(block, prompt),
+                WebGrounding.userMessage(block, box.asked(prompt)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
                 system = webSystemPrompt.ifBlank { systemPrompt },
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
-        val config = (configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null)
+        val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null))
 
         scope.send(ChatEvent.Generating)
         var tokenCount = 0
@@ -494,7 +561,7 @@ class ChatWithToolsUseCase(
                         scope.trySend(
                             ChatEvent.Streaming(
                                 // A web answer is text: HTML the model writes is never shown as a page.
-                                partialText = WebGrounding.plainAnswer(PersonaLeakGuard.guarded(thinkParser.visibleText)),
+                                partialText = WebGrounding.plainStreaming(PersonaLeakGuard.guarded(thinkParser.visibleText)),
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
@@ -510,7 +577,7 @@ class ChatWithToolsUseCase(
                 thinkParser.finalize()
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
                 val answer = WebGrounding.plainAnswer(cleaned)
-                box.htmlStripped = answer != cleaned
+                box.htmlStripped = WebGrounding.hasHtml(cleaned)
                 val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
                 scope.send(
                     ChatEvent.Complete(
@@ -545,12 +612,14 @@ class ChatWithToolsUseCase(
         confirmedToolIds: Set<String>,
         startTime: Long,
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
     ): Boolean {
+        val asked = box.asked(prompt)
         val userContent =
             if (context.hasContext) {
-                "${context.context}\n\n$prompt"
+                "${context.context}\n\n$asked"
             } else {
-                prompt
+                asked
             }
 
         val messagesJson = OaiChatSerializer.messagesJson(systemPrompt.takeIf { it.isNotBlank() }, userContent)
@@ -575,6 +644,7 @@ class ChatWithToolsUseCase(
         val config =
             (configBuilder?.buildForToolInvocation(queryType) ?: GenerationConfig())
                 .copy(grammar = null) // native path generates its own grammar
+                .let(box::capped)
 
         val result =
             nativeEngine.generateChatNative(

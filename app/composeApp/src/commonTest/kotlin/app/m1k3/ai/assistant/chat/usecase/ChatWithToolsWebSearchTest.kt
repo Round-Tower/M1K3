@@ -34,6 +34,11 @@ import kotlin.test.assertTrue
  * engine with native tool calling and one without.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: none (new file).
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — four tests for a voice-mode turn: asked for a
+ * few sentences, its budget capped, a cut answer ended on a whole sentence, a typed turn untouched.
+ * And from #945's review passes: a bare "search it" after a personal message sends nothing and drafts
+ * the search into the composer instead.
  */
 class ChatWithToolsWebSearchTest {
     private val webSearch =
@@ -163,6 +168,8 @@ class ChatWithToolsWebSearchTest {
         engine: BaseLlmEngine,
         executor: Executor?,
         webSearchOn: Boolean = true,
+        spoken: Boolean = false,
+        configBuilder: app.m1k3.ai.assistant.chat.GenerationConfigBuilder? = null,
     ): ChatWithToolsUseCase {
         val registry = Registry(webSearch, executor)
         return ChatWithToolsUseCase(
@@ -171,6 +178,8 @@ class ChatWithToolsWebSearchTest {
             processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
             toolRegistry = registry,
             webSearchEnabled = { webSearchOn },
+            configBuilder = configBuilder,
+            spokenTurns = { spoken },
         )
     }
 
@@ -408,5 +417,166 @@ class ChatWithToolsWebSearchTest {
             assertFalse("evil.example" in text, text)
             assertFalse("Web sources" in text, text)
             assertTrue(text.startsWith("Foxes are canids."), text)
+        }
+
+    // A voice turn on Kev's Pixel ran 250 tokens, a minute to say (2026-12-05, Kev + claude-opus-5.5).
+    @Test
+    fun `a spoken turn asks for a few sentences and caps the answer`() =
+        runTest {
+            val engine = PlainEngine()
+            val uc = useCase(engine, null, webSearchOn = false, spoken = true)
+
+            uc.execute("tell me about Cork").toList()
+
+            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+        }
+
+    @Test
+    fun `a typed turn is asked as it was typed`() =
+        runTest {
+            val engine = PlainEngine()
+            useCase(engine, null, webSearchOn = false).execute("tell me about Cork").toList()
+
+            assertFalse(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+        }
+
+    @Test
+    fun `a spoken answer the cap cut off ends on a whole sentence`() =
+        runTest {
+            // 200 words in sentences of five: the cap lands mid-sentence.
+            val long = (1..40).joinToString(" ") { "Cork has a fine harbour." } + " And then the"
+            val engine = PlainEngine(long)
+            val uc = useCase(engine, null, webSearchOn = false, spoken = true)
+
+            val events = uc.execute("tell me about Cork").toList()
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
+
+            assertTrue(text.endsWith("harbour."), text.takeLast(40))
+        }
+
+    @Test
+    fun `a spoken web turn is asked for sentences too`() =
+        runTest {
+            val engine = PlainEngine()
+            val uc = useCase(engine, Executor(twoResults), spoken = true)
+
+            uc.execute("Search the web for Cork events").toList()
+
+            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+        }
+
+    /** A bare [ask] right after [before], with both in the chat's history, as the app has them. */
+    private suspend fun bareAskAfter(
+        before: String,
+        ask: String,
+        spoken: Boolean = false,
+    ): Pair<Executor, List<ChatEvent>> {
+        val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+        listOf(before, ask).forEachIndexed { i, text ->
+            database.messageQueries.insertMessage(
+                id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
+                timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds() - 30_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
+                sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+            )
+        }
+        val executor = Executor(twoResults)
+        val registry = Registry(webSearch, executor)
+        val useCase =
+            ChatWithToolsUseCase(
+                aiEngine = PlainEngine(),
+                contextRetrieval =
+                    ContextRetrievalUseCase(
+                        deviceInfo = MockDeviceInfoProvider.midRange(),
+                        preferences = TestPreferencesStore(),
+                        database = database,
+                        projectId = "default",
+                    ),
+                processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                toolRegistry = registry,
+                spokenTurns = { spoken },
+            )
+        return executor to useCase.execute(ask).toList()
+    }
+
+    // #945's review passes (both): "my ferritin was 12, is that low?" then "search it" sent the
+    // first message to DuckDuckGo, unseen. Kev + claude-opus-5.5, 2026-12-05.
+    @Test
+    fun `a bare search after a personal message sends nothing and drafts the search`() =
+        runTest {
+            val (executor, events) = bareAskAfter("my ferritin was 12, is that low?", "search it")
+
+            assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
+            val response = events.filterIsInstance<ChatEvent.Complete>().single().response
+            assertEquals("Search the web for my ferritin was 12, is that low?", response.composerDraft)
+            assertEquals(app.m1k3.ai.domain.tools.web.WebGrounding.HELD_REPLY, response.text)
+        }
+
+    @Test
+    fun `a bare search after a message about someone else is held too`() =
+        runTest {
+            val (executor, events) = bareAskAfter("what do Mum's blood results mean", "web search?")
+
+            assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
+            assertTrue(events.filterIsInstance<ChatEvent.Complete>().single().response.composerDraft != null)
+        }
+
+    @Test
+    fun `a bare search after a question about the world still searches at once`() =
+        runTest {
+            val (executor, events) = bareAskAfter("what is Mariachi Rumble?", "search it")
+
+            assertEquals("what is Mariachi Rumble?", executor.calls.single().arguments["query"])
+            assertNull(events.filterIsInstance<ChatEvent.Complete>().single().response.composerDraft)
+        }
+
+    // polish-2 security read: in voice mode the draft lands in a composer nobody can see.
+    @Test
+    fun `a held search in voice mode is said, not drafted`() =
+        runTest {
+            val (executor, events) = bareAskAfter("my ferritin was 12, is that low?", "search it", spoken = true)
+
+            assertTrue(executor.calls.isEmpty())
+            val response = events.filterIsInstance<ChatEvent.Complete>().single().response
+            assertNull(response.composerDraft)
+            assertEquals(app.m1k3.ai.domain.tools.web.WebGrounding.HELD_REPLY_SPOKEN, response.text)
+        }
+
+    @Test
+    fun `a borrowed message with a name in it is held`() =
+        runTest {
+            val (executor, _) = bareAskAfter("Dr Patel said the biopsy came back, what does stage 2 mean", "search it")
+
+            assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
+        }
+
+    // polish-2 security read: the spoken cut ran over the "Web sources" footer and dropped it.
+    @Test
+    fun `a spoken web answer cut by the cap keeps its sources`() =
+        runTest {
+            val long = (1..40).joinToString(" ") { "Cork has a fine harbour." } + " And then the"
+            val engine = PlainEngine(long)
+            val uc = useCase(engine, Executor(twoResults), spoken = true)
+
+            val text = uc.execute("Search the web for Cork harbour").toList()
+                .filterIsInstance<ChatEvent.Complete>().single().response.text
+
+            val body = app.m1k3.ai.domain.tools.web.WebGrounding.withoutFooter(text)
+            assertTrue(body.trimEnd().endsWith("harbour."), body.takeLast(40))
+            assertTrue(app.m1k3.ai.domain.tools.web.WebGrounding.split(text).sources.isNotEmpty(), text.takeLast(120))
+        }
+
+    // Pre-push review: the app's config builder sends maxTokens = 0 ("engine decides"), and the cap
+    // passed it through, so a spoken turn in the app was never capped. Built here as the app builds it.
+    @Test
+    fun `a spoken turn is capped with the app's own config builder`() =
+        runTest {
+            val engine = PlainEngine()
+            val builder = app.m1k3.ai.assistant.chat.GenerationConfigBuilder(MockDeviceInfoProvider.midRange())
+            useCase(engine, null, webSearchOn = false, spoken = true, configBuilder = builder).execute("tell me about Cork").toList()
+
+            assertTrue(engine.configs.last().maxTokens in 1..app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS, "${engine.configs.last().maxTokens}")
         }
 }

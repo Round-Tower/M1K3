@@ -28,6 +28,8 @@ package app.m1k3.ai.assistant.stt
  * (AndroidSttEngineTest). Its lines go through the app's logger, so they reach the shareable log
  * file (codes and lengths, never words). Confidence 0.75: the fix matches the log; the Pixel has
  * not run it yet.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — a cancel's ERROR_CLIENT reaching the
+ * next listen's listener is dropped once, before ready (SttErrorPolicy.isCancelEcho). Confidence 0.7.
  */
 
 import android.content.Context
@@ -84,6 +86,7 @@ private class PlatformRecognizer(
 class AndroidSttEngine internal constructor(
     private val context: Context,
     private val newRecognizer: () -> Recognizer,
+    private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) : SttEngine {
     constructor(context: Context) : this(
         context,
@@ -108,9 +111,16 @@ class AndroidSttEngine internal constructor(
     private var reconnects = 0
     private var lastPartial = ""
 
+    /** When the last running listen was cancelled (elapsed ms); the next listen may hear its echo. */
+    private var cancelledAt: Long? = null
+
     private inner class SessionListener(
         private val id: Int,
+        private val cancelledAt: Long?,
     ) : RecognitionListener {
+        private var ready = false
+        private var echoesDropped = 0
+
         private fun current(event: String): Boolean {
             if (id == session) return true
             logger.d { "stt: dropped $event from ended session $id (now $session)" }
@@ -119,6 +129,7 @@ class AndroidSttEngine internal constructor(
 
         override fun onReadyForSpeech(params: Bundle?) {
             if (!current("ready")) return
+            ready = true
             logger.d { "stt: ready (session $id)" }
             if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
@@ -139,6 +150,11 @@ class AndroidSttEngine internal constructor(
 
         override fun onError(error: Int) {
             if (!current("error ${SttErrorPolicy.name(error)}")) return
+            if (SttErrorPolicy.isCancelEcho(error, ready, cancelledAt?.let { now() - it }, echoesDropped)) {
+                echoesDropped++
+                logger.d { "stt: dropped a cancel's echo (session $id)" }
+                return
+            }
             handleError(error)
         }
 
@@ -201,10 +217,15 @@ class AndroidSttEngine internal constructor(
     private fun begin() {
         try {
             val r = recognizer ?: newRecognizer().also { recognizer = it }
-            if (running) r.cancel()
+            if (running) {
+                r.cancel()
+                cancelledAt = now()
+            }
+            val lastCancel = cancelledAt
+            cancelledAt = null
             session++
             lastPartial = ""
-            r.setListener(SessionListener(session))
+            r.setListener(SessionListener(session, lastCancel))
             _state.value = SttState.Listening()
             r.start(listenIntent())
             running = true
@@ -235,7 +256,10 @@ class AndroidSttEngine internal constructor(
 
     override fun cancel() {
         try {
-            if (running) recognizer?.cancel()
+            if (running) {
+                recognizer?.cancel()
+                cancelledAt = now()
+            }
             logger.d { "stt: cancelled (session $session)" }
         } catch (e: Exception) {
             logger.w(e) { "stt: error cancelling" }

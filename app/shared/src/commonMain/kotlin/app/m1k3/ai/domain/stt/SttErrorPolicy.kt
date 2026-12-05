@@ -25,8 +25,29 @@ enum class SttErrorKind {
  * showed "Connection to speech recognition service lost" each time: the engine destroyed and
  * rebuilt the recogniser on every restart, and the old one's callbacks reached the new session.
  * Confidence: 0.85: the code meanings are Android's; which kinds deserve a retry is my call.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — [isCancelEcho]: a cancel's ERROR_CLIENT
+ * reaching the next listen is dropped once, before ready. Confidence 0.7: the echo's timing is from the
+ * platform's docs and the pre-push review, not seen in the Pixel's log.
  */
 object SttErrorPolicy {
+    /**
+     * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),
+     * before the new listen is ready, within [ECHO_WINDOW_MS] of the cancel ([msSinceCancel], null
+     * when none), and only the first. The platform calls whichever listener is set, so session
+     * numbers cannot drop it. Anything else is real: a dropped real error leaves the listen waiting
+     * with nothing to wake it, so the window is short (the voice loop cancels at the start of a turn
+     * and listens again seconds later, after the answer is spoken; pre-push review).
+     */
+    fun isCancelEcho(
+        code: Int,
+        readyYet: Boolean,
+        msSinceCancel: Long?,
+        echoesDropped: Int,
+    ): Boolean = code == 5 && !readyYet && echoesDropped == 0 && msSinceCancel != null && msSinceCancel in 0..ECHO_WINDOW_MS
+
+    /** How long after a cancel its ERROR_CLIENT may still arrive. */
+    const val ECHO_WINDOW_MS = 1_500L
+
     fun kind(code: Int): SttErrorKind =
         when (code) {
             6, 7 -> SttErrorKind.SILENCE

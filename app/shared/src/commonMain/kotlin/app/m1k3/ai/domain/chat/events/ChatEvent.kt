@@ -103,7 +103,14 @@ data class ChatResponse(
     val toolResults: List<ToolResult>?,
 
     /** Formatted tool results for display */
-    val toolResultsFormatted: String? = null
+    val toolResultsFormatted: String? = null,
+
+    /**
+     * Text for the composer, as a draft the person reads and sends themselves: a held web search
+     * (WebGrounding.HELD_REPLY). Null leaves the composer alone.
+     * Signed (this field only): Kev + claude-opus-5.5, 2026-12-05. Prior: Unknown.
+     */
+    val composerDraft: String? = null
 ) {
     /** Whether tools were executed */
     val hasToolResults: Boolean
