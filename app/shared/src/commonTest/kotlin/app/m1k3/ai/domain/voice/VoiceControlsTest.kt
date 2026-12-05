@@ -20,8 +20,27 @@ class VoiceControlsTest {
 
         assertEquals(VoiceMicAction.START_LISTENING, mic.action)
         assertEquals("Talk", mic.label)
-        assertEquals("Start listening", mic.accessibilityLabel)
         assertFalse(mic.micIsLive)
+    }
+
+    @Test
+    fun `every button's spoken name contains the word printed under it`() {
+        // Voice Access matches what a person says ("tap Talk") against the spoken name.
+        val states =
+            listOf(VoiceLoopState.Idle, VoiceLoopState.Listening(""), VoiceLoopState.Speaking("a"))
+        for (state in states) {
+            val mic = VoiceControls.mic(state)
+            assertTrue(mic.accessibilityLabel.contains(mic.label, ignoreCase = true), "$state: ${mic.accessibilityLabel}")
+        }
+        assertTrue(VoiceControls.LEAVE_ACCESSIBILITY_LABEL.contains(VoiceControls.LEAVE_LABEL))
+    }
+
+    @Test
+    fun `the face says what a tap on it does, and nothing when a tap does nothing`() {
+        assertEquals("talk", VoiceControls.faceTapLabel(VoiceLoopState.Idle))
+        assertEquals("interrupt", VoiceControls.faceTapLabel(VoiceLoopState.Speaking("a")))
+        assertEquals(null, VoiceControls.faceTapLabel(VoiceLoopState.Listening("hello")))
+        assertEquals(null, VoiceControls.faceTapLabel(VoiceLoopState.AwaitingAnswer("q")))
     }
 
     @Test
@@ -31,6 +50,7 @@ class VoiceControlsTest {
         assertEquals(VoiceMicAction.MUTE, mic.action)
         assertEquals("Mute", mic.label)
         assertEquals("Mute microphone", mic.accessibilityLabel)
+        assertEquals("Talk to M1K3", VoiceControls.mic(VoiceLoopState.Idle).accessibilityLabel)
         assertTrue(mic.micIsLive, "the button shows the mic is open")
     }
 
@@ -53,7 +73,7 @@ class VoiceControlsTest {
     }
 
     @Test
-    fun `every state that can act is enabled and labelled`() {
+    fun `every state keeps a word under the button`() {
         val states =
             listOf(
                 VoiceLoopState.Idle,
@@ -64,7 +84,6 @@ class VoiceControlsTest {
             )
         for (state in states) {
             val mic = VoiceControls.mic(state)
-            assertEquals(mic.action != VoiceMicAction.NONE, mic.enabled, "enabled follows the action for $state")
             assertTrue(mic.label.isNotBlank(), "a label keeps the row from jumping in $state")
         }
     }

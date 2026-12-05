@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -276,14 +277,20 @@ internal fun VoiceScreenContent(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clickable(
-                            enabled = faceTap != VoiceMicAction.NONE,
-                            // No ripple: a flash across half the screen is not what a tap on a face looks like.
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClickLabel = mic.accessibilityLabel,
-                        ) { onAction(faceTap) }
-                        .semantics { contentDescription = voiceAccessibilityLabel(state) },
+                        .then(
+                            // Only a button while a tap does something: a disabled one is read out as
+                            // "disabled" over a face that is simply listening.
+                            if (faceTap == VoiceMicAction.NONE) {
+                                Modifier
+                            } else {
+                                Modifier.clickable(
+                                    // No ripple: a flash across half the screen is not what a tap on a face looks like.
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClickLabel = VoiceControls.faceTapLabel(state),
+                                ) { onAction(faceTap) }
+                            },
+                        ).semantics { contentDescription = voiceAccessibilityLabel(state) },
                 contentAlignment = Alignment.Center,
             ) {
                 PixelFaceAvatar(
@@ -299,7 +306,13 @@ internal fun VoiceScreenContent(
             // A block of one fixed height with its words at the bottom, next to the
             // buttons: the face above it never moves as the caption grows or shrinks.
             Column(
-                modifier = Modifier.fillMaxWidth().height(CAPTION_BLOCK_HEIGHT).padding(horizontal = 8.dp),
+                // The block holds text, so it grows with the person's font size (up to double):
+                // at a fixed height, large type left the caption no room under the hint.
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(CAPTION_BLOCK_HEIGHT * LocalDensity.current.fontScale.coerceIn(1f, 2f))
+                        .padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
             ) {

@@ -40,6 +40,11 @@ data class VoiceMicControl(
  * Context: Kev, of the voice screen on his Pixel: "it's hard to dismiss, mute and it's unbalanced
  * in layout".
  * Confidence: 0.8. Kev has not seen the labels.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later, from the code review) — a
+ * button's spoken name now contains the word printed under it, so "tap Talk"
+ * works in Voice Access (it was "Start listening" under a button marked Talk).
+ * The face gets its own tap label, and none when a tap does nothing.
  */
 object VoiceControls {
     /** The word under the button that leaves voice mode. */
@@ -49,7 +54,7 @@ object VoiceControls {
     fun mic(state: VoiceLoopState): VoiceMicControl =
         when (state) {
             VoiceLoopState.Idle -> {
-                VoiceMicControl(VoiceMicAction.START_LISTENING, "Talk", "Start listening", micIsLive = false)
+                VoiceMicControl(VoiceMicAction.START_LISTENING, "Talk", "Talk to M1K3", micIsLive = false)
             }
 
             is VoiceLoopState.Listening -> {
@@ -67,6 +72,14 @@ object VoiceControls {
             VoiceLoopState.Ended -> {
                 VoiceMicControl(VoiceMicAction.NONE, "Ended", "Voice mode ended", micIsLive = false)
             }
+        }
+
+    /** What a screen reader says a tap on the face does ("double tap to ..."), or null when it does nothing. */
+    fun faceTapLabel(state: VoiceLoopState): String? =
+        when (faceTap(state)) {
+            VoiceMicAction.START_LISTENING -> "talk"
+            VoiceMicAction.INTERRUPT -> "interrupt"
+            VoiceMicAction.MUTE, VoiceMicAction.NONE -> null
         }
 
     fun faceTap(state: VoiceLoopState): VoiceMicAction =
