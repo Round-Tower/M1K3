@@ -26,6 +26,11 @@
 //  Signed: Kev + claude-opus-5-5, 2026-10-01, Confidence 0.75 (rules pinned in
 //  CompanionChoreographerTests; how it FEELS — beat length, fidget cadence — is
 //  verify-by-launch), Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "port the new animations … over to iOS & Mac". Rest
+//  is two stages now, timed by the dialect (`restSchedule`): sit, then lie down (the fox, at 20 s and
+//  75 s as on Android; the others sit at 120 s and have no Lie). Sitting down, lying down and getting up
+//  take `ClipMapper.postureFade`. A sitting companion hidden and shown again counts only shown time
+//  toward lying down. Confidence 0.8 (rules pinned; the feel is verify-by-launch).
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -36,7 +41,8 @@ public struct CompanionChoreographer {
         case oneShot(clip: String, thenLoop: String, crossfade: Double)
     }
 
-    /// Quiet seconds at rest before the companion settles into Sit.
+    /// Quiet seconds at rest before a companion with no schedule of its own settles into Sit
+    /// (`CompanionDialect.restSchedule`; the fox sits sooner).
     public static let sleepAfter: Double = 120
     /// Fidget cadence, seconds: `nextUnit` 0 → min, 1 → max.
     public static let fidgetInterval: ClosedRange<Double> = 12 ... 25
@@ -51,6 +57,8 @@ public struct CompanionChoreographer {
     private var oneShotActive = false
     /// Settled into Sit after a long quiet spell.
     private var sleeping = false
+    /// Settled further, lying down (only while `sleeping`).
+    private var lying = false
     private var wasResting = true
     private var restingSince: Double = 0
     private var nextFidgetAt: Double = 0
@@ -75,7 +83,11 @@ public struct CompanionChoreographer {
 
         let resting = Self.isResting(new)
         if resting, !wasResting || firstSync { armRest(at: now) }
-        if !resting { sleeping = false }
+        let gettingUp = !resting && sleeping
+        if !resting {
+            sleeping = false
+            lying = false
+        }
         wasResting = resting
 
         let desired = desiredLoop()
@@ -88,19 +100,26 @@ public struct CompanionChoreographer {
         // A different loop wins over a beat in flight (error, back to idle…).
         oneShotActive = false
         targetLoop = desired
-        return .loop(clip: desired, crossfade: ClipMapper.crossfadeDuration(to: currentLoopGait()))
+        let fade = gettingUp ? ClipMapper.postureFade : ClipMapper.crossfadeDuration(to: currentLoopGait())
+        return .loop(clip: desired, crossfade: fade)
     }
 
     /// The scheduled wake (`nextWake`) arrived. Returns the fidget, or the
     /// settle into Sit; nil when nothing is due or the surface isn't live.
     public mutating func tick(at now: Double) -> Command? {
-        guard presence == .animating, !oneShotActive, !sleeping, Self.isResting(state) else { return nil }
-        let rest = dialect.clipName(for: .rest)
+        guard presence == .animating, !oneShotActive, !lying, Self.isResting(state) else { return nil }
+        let schedule = dialect.restSchedule
+        if sleeping {
+            guard let lieAfter = schedule.lieAfter, canLie, now - restingSince >= lieAfter else { return nil }
+            lying = true
+            targetLoop = dialect.clipName(for: .lie)
+            return .loop(clip: targetLoop, crossfade: ClipMapper.postureFade)
+        }
         let sit = dialect.clipName(for: .sleepy)
-        if now - restingSince >= Self.sleepAfter, sit != rest {
+        if now - restingSince >= schedule.sitAfter, canSit {
             sleeping = true
             targetLoop = sit
-            return .loop(clip: sit, crossfade: ClipMapper.crossfadeDuration(to: .sleepy))
+            return .loop(clip: sit, crossfade: ClipMapper.postureFade)
         }
         guard now >= nextFidgetAt, let fidget = fidgetClip else { return nil }
         oneShotActive = true
@@ -123,7 +142,14 @@ public struct CompanionChoreographer {
     public mutating func presenceChanged(_ new: AvatarPresence, at now: Double) {
         guard new != presence else { return }
         presence = new
-        if new == .animating, Self.isResting(state), !sleeping { armRest(at: now) }
+        guard new == .animating, Self.isResting(state) else { return }
+        if !sleeping {
+            armRest(at: now)
+        } else if !lying {
+            // Sitting, back in view: the wait to lie down goes on from where it was when it sat,
+            // so hidden time does not count toward it.
+            restingSince = now - dialect.restSchedule.sitAfter
+        }
     }
 
     // MARK: - Output
@@ -131,12 +157,15 @@ public struct CompanionChoreographer {
     /// When the view should next call `tick`, or nil for "no timer": paused,
     /// unmounted, busy, mid one-shot, asleep, or a dialect with nothing to do.
     public var nextWake: Double? {
-        guard presence == .animating, !oneShotActive, !sleeping, Self.isResting(state) else { return nil }
+        guard presence == .animating, !oneShotActive, !lying, Self.isResting(state) else { return nil }
+        let schedule = dialect.restSchedule
+        if sleeping {
+            guard let lieAfter = schedule.lieAfter, canLie else { return nil }
+            return restingSince + lieAfter
+        }
         var wakes: [Double] = []
         if fidgetClip != nil { wakes.append(nextFidgetAt) }
-        if dialect.clipName(for: .sleepy) != dialect.clipName(for: .rest) {
-            wakes.append(restingSince + Self.sleepAfter)
-        }
+        if canSit { wakes.append(restingSince + schedule.sitAfter) }
         return wakes.min()
     }
 
@@ -144,6 +173,16 @@ public struct CompanionChoreographer {
 
     private static func isResting(_ state: AvatarState) -> Bool {
         ClipMapper.gait(for: state) == .rest
+    }
+
+    /// The dialect has a sit distinct from its rest clip.
+    private var canSit: Bool {
+        dialect.clipName(for: .sleepy) != dialect.clipName(for: .rest)
+    }
+
+    /// The dialect has a lie distinct from its sit clip.
+    private var canLie: Bool {
+        dialect.clipName(for: .lie) != dialect.clipName(for: .sleepy)
     }
 
     private var fidgetClip: String? {
@@ -162,7 +201,7 @@ public struct CompanionChoreographer {
     }
 
     private func currentLoopGait() -> CompanionGait {
-        sleeping ? .sleepy : ClipMapper.gait(for: state)
+        lying ? .lie : sleeping ? .sleepy : ClipMapper.gait(for: state)
     }
 
     private func desiredLoop() -> String {

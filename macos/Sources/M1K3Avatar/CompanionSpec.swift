@@ -31,6 +31,9 @@
 //  pixel-face pick", not "the default" (doc only). Confidence 0.9.
 //  Review: Kev + claude-opus-5-5, 2026-10-22 — the site Fox: docs name SiteFoxPaint (black triangles, white lattice;
 //  seasons colour the lattice). No behaviour change in this file. Confidence 0.9.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — both foxes ship Sit and Lie (M1K3's own clips from Android,
+//  keyed on tomkranis's rig; rkprobe_tick --onto Survey: Sit 118°, Lie 143° from rest). `restSchedule`: the
+//  fox sits at 20 s and lies at 75 s, the others keep 120 s and no Lie. Confidence 0.8.
 
 /// The two animation vocabularies in M1K3's companion lineup. The Quaternius
 /// "Quirky Series" pack shares a rich clip set (Idle_A/Idle_B/Walk/Run/Jump/Fear/…);
@@ -56,7 +59,7 @@ public enum CompanionDialect: Equatable, Sendable {
             case .move: "Walk"
             case .react: "Jump"
             case .distress: "Fear"
-            case .sleepy: "Sit"
+            case .sleepy, .lie: "Sit"
             case .affection: "Clicked"
             case .fidget: "Idle_B"
             }
@@ -65,7 +68,9 @@ public enum CompanionDialect: Equatable, Sendable {
             case .rest, .alert: "Survey" // no distinct alert clip — survey reads as attentive
             case .move: "Walk"
             case .react, .distress, .affection: "Run" // no jump/fear/hug — run carries energy, agitation and a delighted dash
-            case .sleepy, .fidget: "Survey" // no Sit and no fidget clip: the fox just keeps looking around
+            case .sleepy: "Sit" // M1K3's own Sit and Lie, keyed on the same rig (app/tools/companion)
+            case .lie: "Lie"
+            case .fidget: "Survey" // no fidget clip: the fox just keeps looking around
             }
         case .aquatic:
             switch gait {
@@ -74,7 +79,7 @@ public enum CompanionDialect: Equatable, Sendable {
             case .move: "Swim" // speaking/generating = gliding, never trudging
             case .react: "Fly" // the squid jet — delight as propulsion
             case .distress: "Fear"
-            case .sleepy: "Sit"
+            case .sleepy, .lie: "Sit"
             case .affection: "Clicked"
             case .fidget: "Idle_B"
             }
@@ -85,11 +90,34 @@ public enum CompanionDialect: Equatable, Sendable {
             case .move: "Fly" // a bird with something to say takes wing
             case .react: "Jump" // the happy hop
             case .distress: "Fear"
-            case .sleepy: "Sit"
+            case .sleepy, .lie: "Sit"
             case .affection: "Clicked"
             case .fidget: "Idle_B"
             }
         }
+    }
+}
+
+public extension CompanionDialect {
+    /// When a resting companion sits, and lies down. The fox keeps Android's timings (sit after
+    /// 20 quiet seconds, lie down after 75); the others keep the two quiet minutes and have no
+    /// Lie clip. Kev + claude-opus-5.5, 2026-12-05.
+    var restSchedule: RestSchedule {
+        switch self {
+        case .fox: RestSchedule(sitAfter: 20, lieAfter: 75)
+        case .quaternius, .aquatic, .avian: RestSchedule(sitAfter: CompanionChoreographer.sleepAfter, lieAfter: nil)
+        }
+    }
+}
+
+/// Quiet seconds at rest before a companion sits, and before it lies down (nil: it never does).
+public struct RestSchedule: Equatable, Sendable {
+    public let sitAfter: Double
+    public let lieAfter: Double?
+
+    public init(sitAfter: Double, lieAfter: Double?) {
+        self.sitAfter = sitAfter
+        self.lieAfter = lieAfter
     }
 }
 
@@ -125,7 +153,7 @@ public struct CompanionSpec: Equatable, Sendable, Identifiable {
         id: "Fox",
         displayName: "Fox",
         dialect: .fox,
-        clips: ["Survey", "Walk", "Run"]
+        clips: ["Survey", "Walk", "Run", "Sit", "Lie"]
     )
 
     /// Every known companion. The voice-mode picker self-limits to the subset that
@@ -196,7 +224,7 @@ public struct CompanionSpec: Equatable, Sendable, Identifiable {
         id: "PhosphorFox",
         displayName: "Phosphor Fox",
         dialect: .fox,
-        clips: ["Survey", "Walk", "Run"]
+        clips: ["Survey", "Walk", "Run", "Sit", "Lie"]
     )
 
     /// The house companion first, then the rest in the order they joined the cast.

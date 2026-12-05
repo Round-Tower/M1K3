@@ -15,6 +15,11 @@ Conversion: each clip was exported to its own USDZ by
 file; the filename is the clip identity). The conversion adds nothing
 copyrightable of ours to the models.
 
+Changed (CC BY 4.0 asks for it to be said): the `Sit` and `Lie` clips in `Fox/`
+and `PhosphorFox/` are M1K3's own, keyed on tomkranis's rig in headless Blender
+(`app/tools/companion/author_fox_clips.py`) and exported by the same script. The
+model and the three original animations are unchanged.
+
 CC BY 4.0 attribution for the Fox rig and animations is carried here, in the
 repository `NOTICE`, in the app's Settings → Advanced → Third-party licenses
 screen, and in the footer of m1k3.app.
@@ -23,3 +28,5 @@ screen, and in the footer of m1k3.app.
 licences read off the Khronos sample-asset README and the Quaternius pack as
 recorded in site/README.md and the companion-pipeline docs; Kev's catch that
 third-party models cannot be our trademarks. Prior: Unknown — new file.)*
+
+*Review: Kev + claude-opus-5.5, 2026-12-05 — the "Changed" note for the fox's Sit and Lie.*

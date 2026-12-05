@@ -3,6 +3,8 @@
 //  M1K3AvatarTests
 //
 //  Signed: Kev + claude-opus-5-5, 2026-10-01, Confidence 0.8, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the fox sits and lies down (Android's schedule, Kev: "port
+//  the new animations … over to iOS & Mac"); getting up from a posture takes the posture fade.
 //
 
 import M1K3Avatar
@@ -100,12 +102,12 @@ struct CompanionChoreographerTests {
         #expect(c.stateChanged(.error, at: 0) == .loop(clip: "Fear", crossfade: fade(.distress)))
     }
 
-    @Test("sleepy at idle loops Sit; the fox has no Sit and stays on Survey")
+    @Test("sleepy at idle loops Sit, the fox's own Sit included")
     func sleepyEmotion() {
         var c = make()
         #expect(c.stateChanged(state(.idle, .sleepy), at: 0) == .loop(clip: "Sit", crossfade: fade(.sleepy)))
         var fox = make(.fox)
-        #expect(fox.stateChanged(state(.idle, .sleepy), at: 0) == nil) // already on Survey
+        #expect(fox.stateChanged(state(.idle, .sleepy), at: 0) == .loop(clip: "Sit", crossfade: fade(.sleepy)))
     }
 
     @Test("surprised is a react one-shot back to the rest loop")
@@ -207,7 +209,9 @@ struct CompanionChoreographerTests {
         var c = make(random: 0)
         _ = c.stateChanged(.idle, at: 0)
         _ = c.tick(at: 130) // past sleepAfter → Sit
-        #expect(c.stateChanged(state(.listening, .thinking), at: 200) == .loop(clip: "Idle_B", crossfade: fade(.alert)))
+        // Getting up moves the whole body: the posture fade, not the alert snap.
+        let getUp = c.stateChanged(state(.listening, .thinking), at: 200)
+        #expect(getUp == .loop(clip: "Idle_B", crossfade: ClipMapper.postureFade))
         #expect(c.stateChanged(.idle, at: 210) == .loop(clip: "Idle_A", crossfade: fade(.rest)))
         #expect(c.nextWake == 222)
     }
@@ -235,12 +239,48 @@ struct CompanionChoreographerTests {
         }
     }
 
-    @Test("fox keeps Survey at rest: no fidget, no Sit, nothing to schedule")
-    func foxHasNoFidget() {
+    @Test("fox: no fidget, but it sits after 20 quiet seconds and lies down after 75")
+    func foxSitsThenLies() {
         var c = make(.fox, random: 0)
         _ = c.stateChanged(.idle, at: 0)
+        #expect(c.nextWake == 20) // no fidget clip: the only wake is the sit
+        #expect(c.tick(at: 19) == nil)
+        #expect(c.tick(at: 20) == .loop(clip: "Sit", crossfade: ClipMapper.postureFade))
+        #expect(c.nextWake == 75)
+        #expect(c.tick(at: 75) == .loop(clip: "Lie", crossfade: ClipMapper.postureFade))
+        #expect(c.nextWake == nil) // lying down: nothing more to schedule
+    }
+
+    @Test("fox gets up from lying the moment M1K3 does anything, with the posture fade")
+    func foxGetsUp() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20)
+        _ = c.tick(at: 75)
+        let getUp = c.stateChanged(state(.listening, .thinking), at: 80)
+        #expect(getUp == .loop(clip: "Survey", crossfade: ClipMapper.postureFade))
+        #expect(c.stateChanged(.idle, at: 90) == nil) // Survey again: already playing
+        #expect(c.nextWake == 110) // the wait starts over
+    }
+
+    @Test("a hidden sitting fox does not count hidden time toward lying down")
+    func hiddenTimeDoesNotCountWhileSitting() {
+        var c = make(.fox, random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: 20) // sits
+        c.presenceChanged(.paused, at: 30)
         #expect(c.nextWake == nil)
-        #expect(c.tick(at: 500) == nil)
+        c.presenceChanged(.animating, at: 500)
+        #expect(c.nextWake == 555) // 55 s of sitting still to go, counted from the return
+    }
+
+    @Test("a companion with no Lie clip sits and stays sitting")
+    func noLieClipStaysSitting() {
+        var c = make(random: 1)
+        _ = c.stateChanged(.idle, at: 0)
+        _ = c.tick(at: CompanionChoreographer.sleepAfter)
+        #expect(c.nextWake == nil)
+        #expect(c.tick(at: 10000) == nil)
     }
 
     @Test("a stale finish with nothing playing is ignored")

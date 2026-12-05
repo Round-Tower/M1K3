@@ -57,16 +57,34 @@ struct CompanionTests {
         #expect(CompanionDialect.quaternius.clipName(for: .fidget) == "Idle_B")
     }
 
-    @Test("Fox dialect collapses missing gaits onto its 3 clips")
+    @Test("Fox dialect collapses missing gaits onto its 5 clips")
     func foxClipNames() {
         #expect(CompanionDialect.fox.clipName(for: .rest) == "Survey")
         #expect(CompanionDialect.fox.clipName(for: .alert) == "Survey") // no distinct alert clip
         #expect(CompanionDialect.fox.clipName(for: .move) == "Walk")
         #expect(CompanionDialect.fox.clipName(for: .react) == "Run")
         #expect(CompanionDialect.fox.clipName(for: .distress) == "Run")
-        #expect(CompanionDialect.fox.clipName(for: .sleepy) == "Survey") // no Sit
+        #expect(CompanionDialect.fox.clipName(for: .sleepy) == "Sit") // M1K3's own, keyed on the rig (2026-12-05)
+        #expect(CompanionDialect.fox.clipName(for: .lie) == "Lie")
         #expect(CompanionDialect.fox.clipName(for: .fidget) == "Survey") // no fidget clip
         #expect(CompanionDialect.fox.clipName(for: .affection) == "Run")
+    }
+
+    /// Kev + claude-opus-5.5, 2026-12-05, Prior: Unknown (this file is unsigned) — the fox's Sit and Lie.
+    @Test("a dialect with no Lie clip lies down as it sits")
+    func lieFallsBackToSit() {
+        for dialect in [CompanionDialect.quaternius, .aquatic, .avian] {
+            #expect(dialect.clipName(for: .lie) == dialect.clipName(for: .sleepy), "\(dialect)")
+        }
+    }
+
+    @Test("the fox's rest schedule is Android's; every other companion keeps two quiet minutes and no Lie")
+    func restSchedules() {
+        #expect(CompanionDialect.fox.restSchedule == RestSchedule(sitAfter: 20, lieAfter: 75))
+        for dialect in [CompanionDialect.quaternius, .aquatic, .avian] {
+            let twoMinutes = RestSchedule(sitAfter: CompanionChoreographer.sleepAfter, lieAfter: nil)
+            #expect(dialect.restSchedule == twoMinutes, "\(dialect)")
+        }
     }
 
     @Test("aquatic dialect: move is Swim and react is Fly — never the land gaits")
@@ -114,7 +132,7 @@ struct CompanionTests {
         let fox = CompanionSpec.fox
         #expect(fox.id == "Fox")
         #expect(fox.dialect == .fox)
-        #expect(fox.clips == ["Survey", "Walk", "Run"])
+        #expect(fox.clips == ["Survey", "Walk", "Run", "Sit", "Lie"])
         #expect(fox.scale > 0)
     }
 
@@ -123,10 +141,10 @@ struct CompanionTests {
         let phos = CompanionSpec.phosphorFox
         #expect(phos.id == "PhosphorFox")
         #expect(phos.displayName == "Phosphor Fox")
-        // Same Khronos source rig, so the same three-clip dialect — the phosphor
+        // Same Khronos source rig, so the same fox dialect and clips — the phosphor
         // look is baked geometry, not a different animation vocabulary.
         #expect(phos.dialect == .fox)
-        #expect(phos.clips == ["Survey", "Walk", "Run"])
+        #expect(phos.clips == CompanionSpec.fox.clips)
         #expect(phos.scale > 0)
         // Distinct creature, not a re-skin of the same id (the picker keys on id).
         #expect(phos.id != CompanionSpec.fox.id)
