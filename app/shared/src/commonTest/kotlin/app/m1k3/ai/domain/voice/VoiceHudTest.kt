@@ -1,0 +1,68 @@
+package app.m1k3.ai.domain.voice
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/*
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file).
+ * Context: Kev's goal: "Notifications / OS HUD". The card the phone shows (shade, lock screen,
+ * headset buttons) while M1K3 talks or listens. It names what M1K3 is doing and never what was
+ * said: a lock screen is read by whoever holds the phone.
+ * Confidence: 0.8.
+ */
+class VoiceHudTest {
+    @Test
+    fun `no card when M1K3 is quiet and voice mode is off`() {
+        assertNull(VoiceHud.card(voice = null, speaking = false))
+        assertNull(VoiceHud.card(voice = VoiceLoopState.Ended, speaking = false))
+    }
+
+    @Test
+    fun `a reply read aloud in chat can be stopped`() {
+        val card = VoiceHud.card(voice = null, speaking = true)!!
+
+        assertEquals(HudLine.SPEAKING, card.line)
+        assertEquals(listOf(HudAction.STOP), card.actions)
+        assertFalse(card.voiceMode)
+    }
+
+    @Test
+    fun `voice mode shows what M1K3 is doing and can always be ended`() {
+        val listening = VoiceHud.card(VoiceLoopState.Listening(""), speaking = false)!!
+        val thinking = VoiceHud.card(VoiceLoopState.AwaitingAnswer("q"), speaking = false)!!
+        val speaking = VoiceHud.card(VoiceLoopState.Speaking("a"), speaking = true)!!
+        val paused = VoiceHud.card(VoiceLoopState.Idle, speaking = false)!!
+
+        assertEquals(HudLine.LISTENING, listening.line)
+        assertEquals(listOf(HudAction.MUTE, HudAction.END), listening.actions)
+        assertEquals(HudLine.THINKING, thinking.line)
+        assertEquals(listOf(HudAction.END), thinking.actions)
+        assertEquals(HudLine.SPEAKING, speaking.line)
+        assertEquals(listOf(HudAction.STOP, HudAction.END), speaking.actions)
+        assertEquals(HudLine.PAUSED, paused.line)
+        assertEquals(listOf(HudAction.TALK, HudAction.END), paused.actions)
+        assertTrue(listOf(listening, thinking, speaking, paused).all { it.voiceMode })
+    }
+
+    @Test
+    fun `the card never carries what was asked or said`() {
+        val asked = VoiceHud.card(VoiceLoopState.AwaitingAnswer("my private question"), speaking = false)
+        val said = VoiceHud.card(VoiceLoopState.Speaking("my private answer"), speaking = true)
+        val heard = VoiceHud.card(VoiceLoopState.Listening("my private words"), speaking = false)
+
+        for (card in listOf(asked, said, heard)) {
+            assertFalse("private" in card.toString(), "$card")
+        }
+    }
+
+    @Test
+    fun `the headset button does what the card's first action does`() {
+        assertEquals(HudAction.STOP, VoiceHud.card(null, speaking = true)!!.headsetAction)
+        assertEquals(HudAction.TALK, VoiceHud.card(VoiceLoopState.Idle, speaking = false)!!.headsetAction)
+        assertEquals(HudAction.MUTE, VoiceHud.card(VoiceLoopState.Listening(""), speaking = false)!!.headsetAction)
+    }
+}

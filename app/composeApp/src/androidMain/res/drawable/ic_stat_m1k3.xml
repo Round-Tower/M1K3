@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M1K3's pixel M for the status bar and the card (VoiceHudService): the launcher mark's
+  5×5 ON-map (ic_launcher_foreground.xml), filling a 24dp frame. Status-bar icons are
+  drawn from their shape alone, so it is one colour.
+  Signed: Kev + claude-opus-5.5, 2026-12-05. Prior: none (new file).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="560"
+    android:viewportHeight="560">
+    <group android:translateX="30" android:translateY="30">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M4,4h92v92h-92z
+                M404,4h92v92h-92z
+                M4,104h92v92h-92z
+                M104,104h92v92h-92z
+                M304,104h92v92h-92z
+                M404,104h92v92h-92z
+                M4,204h92v92h-92z
+                M204,204h92v92h-92z
+                M404,204h92v92h-92z
+                M4,304h92v92h-92z
+                M404,304h92v92h-92z
+                M4,404h92v92h-92z
+                M404,404h92v92h-92z" />
+    </group>
+</vector>

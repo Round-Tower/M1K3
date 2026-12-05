@@ -96,10 +96,32 @@ class MainActivity : ComponentActivity() {
             _sharedText.value = null
             return text
         }
+
+        // Launcher shortcuts and the phone's card. Kev + claude-opus-5.5, 2026-12-05, for these
+        // lines and the ones marked "shortcut" or "card" below; Prior: Unknown (this file is unsigned).
+        // Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support, Launcher
+        // Support". Confidence 0.7: the shortcut and the card are phone checks.
+        private val _shortcut = MutableStateFlow<app.m1k3.ai.domain.launch.LaunchShortcut?>(null)
+
+        /** A launcher shortcut that opened M1K3 and is not acted on yet. */
+        val shortcut: StateFlow<app.m1k3.ai.domain.launch.LaunchShortcut?> = _shortcut.asStateFlow()
+
+        fun consumeShortcut(): app.m1k3.ai.domain.launch.LaunchShortcut? = _shortcut.value.also { _shortcut.value = null }
+
+        private val _askFocus = MutableStateFlow(0)
+
+        /** Goes up each time the Ask shortcut wants the keyboard on the chat's composer. */
+        val askFocus: StateFlow<Int> = _askFocus.asStateFlow()
+
+        fun requestAskFocus() {
+            _askFocus.value += 1
+        }
     }
 
     private val aiEngine: BaseLlmEngine by inject()
     private val embeddingManager: EmbeddingEngineManager by inject()
+    private val hudHub: app.m1k3.ai.assistant.hud.VoiceHudHub by inject()
+    private val speakingState: app.m1k3.ai.assistant.sound.SpeakingState by inject()
     private val logger = Logger.withTag("MainActivity")
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -172,6 +194,15 @@ class MainActivity : ComponentActivity() {
 
         // Handle share intent on cold start
         handleShareIntent(intent)
+        handleShortcut(intent)
+
+        // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
+        // follows it, and ends itself when nothing is left to show).
+        lifecycleScope.launch {
+            app.m1k3.ai.assistant.hud.VoiceHudService
+                .cards(hudHub, speakingState)
+                .collect { card -> if (card != null) app.m1k3.ai.assistant.hud.VoiceHudService.startIfWanted(this@MainActivity) }
+        }
 
         // tools/eval/android's launch contract — a strict no-op on an ordinary
         // launch (no m1k3.eval.* extras); see EvalHarness's KDoc for why this
@@ -190,6 +221,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+        handleShortcut(intent)
+    }
+
+    /** shortcut: Talk or Ask from the launcher. */
+    private fun handleShortcut(intent: Intent?) {
+        val shortcut = app.m1k3.ai.domain.launch.LaunchShortcut.fromAction(intent?.action) ?: return
+        logger.i { "Opened from the $shortcut shortcut" }
+        _shortcut.value = shortcut
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -324,6 +363,27 @@ private fun MaAppContent() {
         val appAvatarVM = rememberAvatarViewModel()
 
         CompositionLocalProvider(LocalSharedAvatarVM provides appAvatarVM) {
+            // shortcut: Talk opens voice mode, Ask brings the chat back with the keyboard up.
+            val shortcut by MainActivity.shortcut.collectAsStateWithLifecycle()
+            LaunchedEffect(shortcut) {
+                when (MainActivity.consumeShortcut()) {
+                    app.m1k3.ai.domain.launch.LaunchShortcut.TALK -> {
+                        if (navController.currentDestination?.route != Screen.VoiceMode.route) {
+                            navController.navigate(Screen.VoiceMode.route) {
+                                popUpTo(Screen.Chat.route)
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    app.m1k3.ai.domain.launch.LaunchShortcut.ASK -> {
+                        navController.popBackStack(Screen.Chat.route, inclusive = false)
+                        MainActivity.requestAskFocus()
+                    }
+
+                    null -> {}
+                }
+            }
             NavHost(
                 navController = navController,
                 startDestination = Screen.Chat.route,
@@ -381,6 +441,28 @@ private fun MaAppContent() {
                         onDispose {
                             chatViewModel.voiceModeActive = false
                             sttEngine.release()
+                        }
+                    }
+                    // card: the phone's card follows this loop and its buttons drive it.
+                    val hud = koinInject<app.m1k3.ai.assistant.hud.VoiceHudHub>()
+                    LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
+                    DisposableEffect(controller) {
+                        hud.controls =
+                            object : app.m1k3.ai.assistant.hud.VoiceHudHub.VoiceControls {
+                                override fun stop() = controller.interrupt()
+
+                                override fun talk() = controller.begin()
+
+                                override fun mute() = controller.mute()
+
+                                override fun end() {
+                                    controller.exit()
+                                    if (navController.currentDestination?.route == Screen.VoiceMode.route) navController.navigateUp()
+                                }
+                            }
+                        onDispose {
+                            hud.controls = null
+                            hud.voice.value = null
                         }
                     }
                     VoiceScreen(

@@ -238,9 +238,11 @@ actual val platformModule =
             )
         }
 
-        single<Speaker> {
+        // Review: Kev + claude-opus-5.5, 2026-12-05 — the voice now minds the phone's audio
+        // (MannerlySpeaker: focus, ducking, a call, headphones out), and the HUD can stop it whole.
+        single {
             val prefs = get<PreferencesStoreInterface>()
-            get<app.m1k3.ai.assistant.sound.SpeakingState>().tracking(KokoroOrPlatformSpeaker(
+            app.m1k3.ai.assistant.sound.MannerlySpeaker(get<Context>(), KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
                 platform = TextToSpeechSpeaker(get<Context>()),
                 playAudio = { audio ->
@@ -261,6 +263,12 @@ actual val platformModule =
                 available = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().isInstalled },
             ))
         }
+        single<Speaker> {
+            get<app.m1k3.ai.assistant.sound.SpeakingState>().tracking(get<app.m1k3.ai.assistant.sound.MannerlySpeaker>())
+        }
+
+        /** What the phone's card (the HUD) shows, and who answers its buttons. */
+        single { app.m1k3.ai.assistant.hud.VoiceHudHub() }
 
         // ===== AI Engine Layer =====
 

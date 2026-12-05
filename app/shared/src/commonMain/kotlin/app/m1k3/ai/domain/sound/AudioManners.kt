@@ -1,0 +1,60 @@
+package app.m1k3.ai.domain.sound
+
+/**
+ * A change in who has the phone's audio, as Android reports it
+ * (`AudioManager.AUDIOFOCUS_*`).
+ */
+enum class FocusChange { GAIN, LOSS, LOSS_TRANSIENT, LOSS_TRANSIENT_CAN_DUCK }
+
+/**
+ * How M1K3's voice shares the phone's audio. It asks for a short turn
+ * (music ducks under it), stops when a call or another app takes the audio, and
+ * stops when headphones come out (Android's "becoming noisy"; always a stop).
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file).
+ * Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background
+ * support". M1K3 asked for no audio focus, so it talked over music, a podcast or
+ * a call, and kept talking out of the speaker when headphones came out.
+ * Confidence: 0.8 on the rules; [FocusLease.RELEASE_DELAY_MS] is a first guess.
+ */
+object AudioManners {
+    /** Whether [change] stops M1K3 mid-sentence. A duck is left to the system, which lowers it. */
+    fun stopsSpeech(change: FocusChange): Boolean = change == FocusChange.LOSS || change == FocusChange.LOSS_TRANSIENT
+}
+
+/**
+ * M1K3's hold on the phone's audio across a run of sentences. Each sentence is
+ * played on its own, so asking and handing back per sentence would make music
+ * swell up in every gap. The first sentence asks; the audio is handed back
+ * [RELEASE_DELAY_MS] after the last one ends. Immutable; time is passed in.
+ */
+data class FocusLease(
+    val held: Boolean = false,
+    val inFlight: Int = 0,
+    val releaseAtMs: Long? = null,
+) {
+    /** A sentence starts. The Boolean is whether to ask Android for the audio now. */
+    fun started(): Pair<FocusLease, Boolean> = copy(held = true, inFlight = inFlight + 1, releaseAtMs = null) to !held
+
+    /** A sentence ends at [nowMs]. The last one in flight sets the time to hand the audio back. */
+    fun ended(nowMs: Long): FocusLease {
+        if (inFlight == 0) return this
+        val left = inFlight - 1
+        return copy(inFlight = left, releaseAtMs = if (left == 0 && held) nowMs + RELEASE_DELAY_MS else null)
+    }
+
+    /** At [nowMs]: the Boolean is whether to hand the audio back now. */
+    fun tick(nowMs: Long): Pair<FocusLease, Boolean> {
+        val due = held && inFlight == 0 && releaseAtMs != null && nowMs >= releaseAtMs
+        return if (due) copy(held = false, releaseAtMs = null) to true else this to false
+    }
+
+    /** Android took the audio away: nothing is held, and the next sentence asks again. */
+    fun lost(): FocusLease = copy(held = false, releaseAtMs = null)
+
+    companion object {
+        /** How long after the last sentence the audio is handed back: longer than a gap between two sentences. */
+        const val RELEASE_DELAY_MS = 750L
+    }
+}

@@ -1,0 +1,45 @@
+package app.m1k3.ai.domain.voice
+
+/** The one line the phone's card shows: what M1K3 is doing, never what was said. */
+enum class HudLine { SPEAKING, LISTENING, THINKING, PAUSED }
+
+/** A button on the card (and on a headset or a lock screen's media controls). */
+enum class HudAction { STOP, TALK, MUTE, END }
+
+/**
+ * The card the phone shows while M1K3 talks or listens: in the notification
+ * shade, on the lock screen, and behind a headset's button. [voiceMode] keeps
+ * the microphone allowed while M1K3 is out of sight.
+ */
+data class HudCard(
+    val line: HudLine,
+    val actions: List<HudAction>,
+    val voiceMode: Boolean,
+) {
+    /** A headset's single button does the card's first action. */
+    val headsetAction: HudAction get() = actions.first()
+}
+
+/**
+ * Which card, if any, for what M1K3 is doing. It reads the voice loop's state
+ * but takes no text from it: a lock screen is read by whoever holds the phone.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-05
+ * Prior: none (new file).
+ * Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support".
+ * Confidence: 0.8.
+ */
+object VoiceHud {
+    /** [voice] is the voice loop's state, null outside voice mode; [speaking] is whether a reply is being read aloud. */
+    fun card(
+        voice: VoiceLoopState?,
+        speaking: Boolean,
+    ): HudCard? =
+        when (voice) {
+            null, VoiceLoopState.Ended -> if (speaking) HudCard(HudLine.SPEAKING, listOf(HudAction.STOP), voiceMode = false) else null
+            is VoiceLoopState.Listening -> HudCard(HudLine.LISTENING, listOf(HudAction.MUTE, HudAction.END), voiceMode = true)
+            is VoiceLoopState.AwaitingAnswer -> HudCard(HudLine.THINKING, listOf(HudAction.END), voiceMode = true)
+            is VoiceLoopState.Speaking -> HudCard(HudLine.SPEAKING, listOf(HudAction.STOP, HudAction.END), voiceMode = true)
+            VoiceLoopState.Idle -> HudCard(HudLine.PAUSED, listOf(HudAction.TALK, HudAction.END), voiceMode = true)
+        }
+}

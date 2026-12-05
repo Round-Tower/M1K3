@@ -51,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -571,7 +572,10 @@ fun ChatScreen(
                     },
                     modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
                 )
+                // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
+                val askFocus by app.m1k3.ai.assistant.MainActivity.askFocus.collectAsState()
                 ChatInputBar(
+                    focusRequests = askFocus,
                     text = uiState.inputText,
                     onTextChange = { viewModel.updateInputText(it) },
                     onSend = {

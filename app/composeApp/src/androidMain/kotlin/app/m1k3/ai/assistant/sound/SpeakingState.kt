@@ -1,6 +1,9 @@
 package app.m1k3.ai.assistant.sound
 
 import app.m1k3.ai.assistant.voice.Speaker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -9,20 +12,29 @@ import java.util.concurrent.atomic.AtomicInteger
  * [Speaker]; [tracking] wraps it and counts the utterances in flight.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: none (new file).
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — [speaking] as a flow too, which the
+ * phone's card (VoiceHudService) follows: a card while a reply is read aloud.
  */
 class SpeakingState {
     private val inFlight = AtomicInteger(0)
 
     val isSpeaking: Boolean get() = inFlight.get() > 0
 
+    private val _speaking = MutableStateFlow(false)
+
+    /** [isSpeaking], as it changes. */
+    val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+
     fun tracking(inner: Speaker): Speaker =
         object : Speaker {
             override suspend fun speak(text: String) {
                 inFlight.incrementAndGet()
+                _speaking.value = true
                 try {
                     inner.speak(text)
                 } finally {
-                    inFlight.decrementAndGet()
+                    _speaking.value = inFlight.decrementAndGet() > 0
                 }
             }
 
