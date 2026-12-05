@@ -1,51 +1,55 @@
 [versions]
-agp = "9.3.1"
-android-compileSdk = "36"
+agp = "9.5.3"
+android-compileSdk = "37"
+# The platform's minor release. Compose 1.13 needs 37.1 or later.
+android-compileSdkMinor = "2"
 android-minSdk = "27"
 android-targetSdk = "36"
 androidx-activity = "1.13.0"
-androidx-core = "1.19.0"
+androidx-core = "1.19.1"
 androidx-espresso = "3.7.0"
-androidx-lifecycle = "2.10.0"
-androidx-navigation = "2.9.2"
+androidx-lifecycle = "2.11.0"
+androidx-navigation = "2.10.0"
 androidx-testExt = "1.3.0"
 androidx-testCore = "1.7.0"
-robolectric = "4.16.1"
-composeHotReload = "1.2.0"
-composeMultiplatform = "1.11.1"
+robolectric = "4.18.1"
+composeHotReload = "1.3.0"
+composeMultiplatform = "1.13.0"
 junit = "4.13.2"
-kotlin = "2.4.10"
+kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
 
 # NDK pin — reproducible native builds (llama.cpp submodule).
 # Bump this file to bump CI/local. Matches installed ~/Library/Android/sdk/ndk/.
-ndk = "28.2.13676358"
+ndk = "30.0.16248370"
 
-androidx-work = "2.11.2"
+androidx-work = "2.12.0"
 
 # M1K3 AI Dependencies
-sqldelight = "2.3.2"
-onnxruntime = "1.29.0"
-kotlinx-serialization = "1.11.0"
+sqldelight = "2.4.1"
+onnxruntime = "1.32.0"
+kotlinx-serialization = "1.13.0"
 kotlinx-datetime = "0.8.0"
-sqlcipher = "4.17.0"
-androidx-security = "1.1.0-alpha06"
-compose-ui-text-googlefonts = "1.11.1"
-jvector = "3.0.6"
-kermit = "2.1.0"
+sqlcipher = "4.21.0"
+androidx-security = "1.1.0"
+jvector = "4.0.2"
+kermit = "2.2.0"
 koin-core = "4.2.2"
 koin-compose = "4.2.2"
 
 # ML Kit GenAI Prompt API (Gemini Nano / AICore) — Mini M1K3's system-model
 # brain when the device has one. Verified latest via maven-metadata.xml
 # 2026-08-22. See docs/adr/0007-system-model-gemini-nano.md.
-mlkit-genai-prompt = "1.0.0-beta4"
+mlkit-genai-prompt = "1.0.0-beta5"
 
 # Filament core (com.google.android.filament) — the 3D Phosphor Fox
 # companion. SceneView was cut in the reduction and tops out at 2.3.0
 # (incompatible with this toolchain); Filament core is version-independent
 # of Compose/Kotlin metadata. Latest verified on Maven Central 2026-08-23.
-filament = "1.75.0"
+filament = "1.81.1"
+# LiteRT-LM — Google's on-device LLM runtime, a second engine under AUDITION
+# beside our llama.cpp bridge (docs/adr/0008-litert-lm-second-engine.md).
+litertlm = "0.20.1"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -61,6 +65,7 @@ androidx-lifecycle-viewmodelCompose = { module = "org.jetbrains.androidx.lifecyc
 androidx-lifecycle-runtimeCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "androidx-navigation" }
 kotlinx-coroutinesSwing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutinesCore = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutinesTest = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 
 # M1K3 AI Libraries
@@ -79,11 +84,11 @@ mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "
 filament-android = { module = "com.google.android.filament:filament-android", version.ref = "filament" }
 filament-gltfio = { module = "com.google.android.filament:gltfio-android", version.ref = "filament" }
 filament-utils = { module = "com.google.android.filament:filament-utils-android", version.ref = "filament" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 
-compose-ui-text-googlefonts = { module = "androidx.compose.ui:ui-text-google-fonts", version.ref = "compose-ui-text-googlefonts" }
 
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin-core" }

@@ -43,7 +43,7 @@ class TextToSpeechSpeakerTest {
             assertEquals("half nine", shadow().lastSpokenText)
             assertFalse(job.isCompleted) // still awaiting the utterance's completion
 
-            shadow().utteranceProgressListener?.onDone("m1k3-voice")
+            shadow().utteranceProgressListener?.onDone("m1k3-voice-1")
             runCurrent()
 
             assertTrue(job.isCompleted)
@@ -72,7 +72,7 @@ class TextToSpeechSpeakerTest {
 
             assertTrue(shadow().isStopped)
 
-            shadow().utteranceProgressListener?.onDone("m1k3-voice")
+            shadow().utteranceProgressListener?.onDone("m1k3-voice-1")
             runCurrent()
             assertTrue(job.isCompleted)
         }
@@ -85,9 +85,34 @@ class TextToSpeechSpeakerTest {
             runCurrent()
 
             @Suppress("DEPRECATION")
-            shadow().utteranceProgressListener?.onError("m1k3-voice")
+            shadow().utteranceProgressListener?.onError("m1k3-voice-1")
             runCurrent()
 
             assertTrue(job.isCompleted)
+        }
+
+    @Test
+    fun `a second speak releases the first and is not ended by news of it`() =
+        runTest {
+            // Found by a code review, 2026-12-04: the flushed utterance is reported with onStop,
+            // which was not handled, so the first call never returned. Each utterance has its own id
+            // (the first from a speaker is m1k3-voice-1, the next m1k3-voice-2).
+            val speaker = TextToSpeechSpeaker(ApplicationProvider.getApplicationContext<Application>())
+            val first = launch { speaker.speak("answer one") }
+            runCurrent()
+
+            val second = launch { speaker.speak("answer two") }
+            runCurrent()
+
+            assertTrue(first.isCompleted)
+            assertFalse(second.isCompleted)
+
+            shadow().utteranceProgressListener?.onStop("m1k3-voice-1", true)
+            runCurrent()
+            assertFalse(second.isCompleted)
+
+            shadow().utteranceProgressListener?.onDone("m1k3-voice-2")
+            runCurrent()
+            assertTrue(second.isCompleted)
         }
 }

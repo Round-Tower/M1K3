@@ -32,3 +32,4 @@ actual val MaFontFamilyBrand: FontFamily = silkscreenFontFamily
 actual val MaFontFamilyBody: FontFamily = FontFamily.Default // SF Pro for readability
 actual val MaFontFamilyMono: FontFamily = FontFamily.Monospace // SF Mono
 actual val MaFontFamilyCaption: FontFamily = dotoFontFamily
+actual val MaFontFamilyDyslexia: FontFamily = FontFamily.Default // not bundled in this target

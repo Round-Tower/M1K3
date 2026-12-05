@@ -30,6 +30,10 @@ class KokoroOrPlatformSpeakerTest {
             TtsResult.Success(AudioSample(samples = floatArrayOf(0f, 0f)))
         },
         private val throwOnSynthesize: Throwable? = null,
+        /** How many pieces a streamed answer comes in. */
+        private val pieces: Int = 1,
+        /** Fail the stream after this many pieces have been handed over. */
+        private val failAfterPieces: Int? = null,
     ) : TtsEngine {
         override val sampleRate: Int = 24000
         var loadCalled = 0
@@ -56,7 +60,18 @@ class KokoroOrPlatformSpeakerTest {
             voice: Voice,
             speed: Float,
             onChunk: (AudioSample) -> Unit,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            synthesizeCalled++
+            throwOnSynthesize?.let { throw it }
+            repeat(pieces) { index ->
+                if (failAfterPieces == index) return Result.failure(RuntimeException("stopped at piece $index"))
+                when (val result = synthesizeResult(text)) {
+                    is TtsResult.Success -> onChunk(AudioSample(samples = floatArrayOf(index.toFloat(), 0f)))
+                    is TtsResult.Error -> return Result.failure(RuntimeException(result.message))
+                }
+            }
+            return Result.success(Unit)
+        }
 
         override fun release() {}
     }
@@ -203,6 +218,61 @@ class KokoroOrPlatformSpeakerTest {
 
             assertEquals(1, stopAudioCalled)
             assertEquals(1, platform.stopCount)
+        }
+
+    @Test
+    fun `a long answer is played piece by piece in order`() =
+        runTest {
+            val platform = FakeSpeaker()
+            val played = mutableListOf<AudioSample>()
+            val speaker =
+                KokoroOrPlatformSpeaker(
+                    kokoro = FakeTtsEngine(pieces = 3),
+                    platform = platform,
+                    playAudio = { played += it },
+                    stopAudio = {},
+                )
+
+            speaker.speak("One. Two. Three.")
+
+            assertEquals(listOf(0f, 1f, 2f), played.map { it.samples.first() })
+            assertTrue(platform.spoken.isEmpty())
+        }
+
+    @Test
+    fun `a voice that stops part way is not started again from the top by the phone's voice`() =
+        runTest {
+            val platform = FakeSpeaker()
+            val played = mutableListOf<AudioSample>()
+            val speaker =
+                KokoroOrPlatformSpeaker(
+                    kokoro = FakeTtsEngine(pieces = 3, failAfterPieces = 1),
+                    platform = platform,
+                    playAudio = { played += it },
+                    stopAudio = {},
+                )
+
+            speaker.speak("One. Two. Three.")
+
+            assertEquals(1, played.size)
+            assertTrue(platform.spoken.isEmpty(), "the first piece was heard: saying it all again would repeat it")
+        }
+
+    @Test
+    fun `text Kokoro has no sound for is spoken by the phone's voice`() =
+        runTest {
+            val platform = FakeSpeaker()
+            val speaker =
+                KokoroOrPlatformSpeaker(
+                    kokoro = FakeTtsEngine(pieces = 0),
+                    platform = platform,
+                    playAudio = {},
+                    stopAudio = {},
+                )
+
+            speaker.speak("1F600")
+
+            assertEquals(listOf("1F600"), platform.spoken)
         }
 
     @Test

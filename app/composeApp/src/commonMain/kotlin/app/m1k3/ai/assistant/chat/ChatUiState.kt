@@ -49,6 +49,10 @@ data class ChatUiState(
     val chatStatus: ChatStatus? = null,
     /** Currently selected LLM model */
     val currentModel: LlmModel = LlmModel.default,
+    /** DEBUG builds: the engines Big can run on here (empty in a release build, which shows no menu). */
+    val bigEngineMenu: List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> = emptyList(),
+    /** The engine that answers when Big is the brain. Always llama.cpp in a release build. */
+    val bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
     /** TTS speaking state */
     val isSpeaking: Boolean = false,
     /** TTS model loading state (first-load latency indicator) */
@@ -192,6 +196,11 @@ val ChatUiState.canSendMessage: Boolean
  * new users aren't surprised by a speaking phone.
  *
  * Confidence: 0.9 — logic is simple and well-tested (10 tests passing).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 — elsewhere in this file, not in
+ * the auto-speak extensions this signature covers: ChatUiState gained the debug
+ * engine menu's two fields, and ToolState gained `runningToolId` for a search
+ * that runs before the answer. Confidence unchanged at 0.9 for what was signed.
  */
 
 /**
@@ -284,6 +293,8 @@ data class ToolState(
     val executedTools: List<ToolExecutionResult> = emptyList(),
     /** Whether tools are currently executing */
     val isExecuting: Boolean = false,
+    /** The tool running now, while [isExecuting] (a web search before the answer). */
+    val runningToolId: String? = null,
 ) {
     /** Whether there are pending confirmations */
     val hasPendingConfirmations: Boolean

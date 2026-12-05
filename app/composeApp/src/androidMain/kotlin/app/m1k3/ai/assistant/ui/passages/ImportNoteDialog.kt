@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui.passages
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,7 +86,7 @@ fun ImportNoteDialog(
                     SourceKind.values().forEach { k ->
                         FilterChip(
                             selected = kind == k,
-                            onClick = { if (!submitting) kind = k },
+                            onClick = feel { if (!submitting) kind = k },
                             label = { Text(k.name.lowercase().replaceFirstChar { it.titlecase() }) },
                         )
                     }
@@ -93,7 +96,7 @@ fun ImportNoteDialog(
         confirmButton = {
             TextButton(
                 enabled = !submitting && content.isNotBlank(),
-                onClick = {
+                onClick = feel {
                     submitting = true
                     scope.launch {
                         val effectiveTitle =
@@ -125,7 +128,7 @@ fun ImportNoteDialog(
         dismissButton = {
             TextButton(
                 enabled = !submitting,
-                onClick = onDismiss,
+                onClick = feel(onClick = onDismiss),
             ) { Text("Cancel") }
         },
         modifier = Modifier.padding(16.dp),

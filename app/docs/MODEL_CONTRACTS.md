@@ -7,6 +7,15 @@
 > document establishes each contract from primary sources, then audits our code
 > against it line by line.
 >
+> **2026-12-05: llama.cpp v1.1.1 was tried and taken back out** (commits
+> 2b5e2101, 3e33f989, then the revert). The pin is still `e85caa81e`, so the
+> line numbers below still hold. What a second attempt must know: at 1.1.1 the
+> parsers match control markers by token id (hand the parser each sampled piece
+> with its id), `reasoning_format` lives on the template inputs, and both
+> templates ask for a NON-lazy grammar when tools are present, so row k below
+> would no longer hold. The numbers and why it came out are in `ma_core.cpp`'s
+> header.
+>
 > Status: **in progress — 2026-08-22.** The audit below stands as written;
 > §8 tracks what has since landed. Findings are ranked in §5 with a proposed
 > fix and the eval fixture that would prove each one.

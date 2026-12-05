@@ -39,6 +39,22 @@
  * device picking one of the higher armv8.6+/armv9.x tiers — Kev's to
  * confirm on a Pixel; x86_64 is deliberately unchanged by this commit (see
  * CMakeLists.txt) so it carries no new risk either way.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — llama.cpp v1.1.1 (1579b0254) was
+ * tried and taken back out the same day; this file is the August pin's again.
+ * The port is in git (2b5e2101, then 3e33f989, which gave the parser token ids:
+ * at 1.1.1 parsers match control markers by id, and parsed as plain text the
+ * tool calls came back empty with only the Kotlin fallback finding them).
+ * Why out: on the Pixel 9a with Big it did not win. 24 questions each:
+ * new pin 21 passed, 3.5 s to first word, 4.7 tok/s; this pin straight after,
+ * on a hotter phone, 20 passed, 7.4 s, 6.3 tok/s. The two runs were not
+ * alternated and the phone warmed between them (this pin made 10.7 tok/s that
+ * morning), so neither the faster first word nor the slower tokens is proven.
+ * Suspect for the tokens: at 1.1.1 both templates ask for a grammar that runs
+ * on every token, where ours waited for a trigger. To try again: revert the
+ * revert, then run the two pins alternately on a cool phone.
+ * Kept from the attempt: the result is dumped with invalid UTF-8 replaced, so
+ * a piece cut mid-character cannot throw across JNI and abort the app.
  */
 
 #include "ma_core.h"
@@ -84,7 +100,79 @@ struct MaContext {
      * ma_core_request_stop; the generation loops check it each iteration and
      * break, returning whatever was produced so far (like ChatGPT's stop). */
     std::atomic<bool>          stop_requested{false};
+    /* The tokens whose state is in the KV cache right now, in order. It is the
+     * record reuse_prefix() matches the next prompt against; it must be cleared
+     * whenever the cache and this list could disagree (a failed decode, a
+     * cleared cache). Empty means "assume nothing is cached". */
+    std::vector<llama_token>   kv_tokens;
 };
+
+/* Fewer shared tokens than this and a clean start is as cheap and simpler. */
+constexpr size_t MA_MIN_REUSE_TOKENS = 16;
+
+/* Tokenize a whole rendered prompt into `out` (sized by the caller): special
+ * tokens are parsed, and there is exactly one BOS in front when the vocab
+ * wants one. Returns the token count, or llama_tokenize's negative on failure.
+ *
+ * Both ways of getting this wrong were live until 2026-12-04. The Kotlin side
+ * renders the format's BOS text ("<bos>"), parse_special reads it as the BOS
+ * token and add_special adds the vocab's own in front: two BOS on every Gemma
+ * prompt (llama.cpp logged check_double_bos_eos on each call; the Mac app had
+ * the same fault, #240). And the chat-template path had none: the template
+ * renderer strips the BOS text when the vocab adds BOS (common/chat.cpp), and
+ * this file then tokenized without add_special. */
+int tokenize_prompt(const llama_vocab *vocab, const char *text, int32_t len,
+                    std::vector<llama_token> &out) {
+    int n = llama_tokenize(vocab, text, len, out.data(), (int32_t) out.size(),
+                           /*add_special=*/true, /*parse_special=*/true);
+    if (n < 0) return n;
+    const llama_token bos = llama_vocab_bos(vocab);
+    if (n >= 2 && bos != LLAMA_TOKEN_NULL && out[0] == bos && out[1] == bos) {
+        out.erase(out.begin());
+        out.push_back(0); /* keep the caller's size; it resizes to n */
+        n -= 1;
+    }
+    return n;
+}
+
+/* -------------------------------------------------------------------------
+ * Prefix reuse. The Kotlin side renders the whole conversation every turn, so
+ * consecutive prompts share a long head: the persona, then every earlier turn.
+ * Keep the cached state for that shared head and report how many prompt tokens
+ * are therefore already decoded; the caller decodes only the rest.
+ *
+ * Before this every call cleared the cache and re-read the persona: about 7 to
+ * 12 s before the first word of every answer on a Pixel 9a (2026-12-04).
+ *
+ * Falls back to a full clear when little is shared, or when the model's memory
+ * cannot drop a tail (recurrent and hybrid models return false from seq_rm).
+ * The last prompt token is never counted as cached: sampling needs its logits.
+ * ---------------------------------------------------------------------- */
+int reuse_prefix(MaContext *ma, const std::vector<llama_token> &prompt) {
+    llama_memory_t mem = llama_get_memory(ma->ctx);
+    size_t common = 0;
+    const size_t limit = std::min(ma->kv_tokens.size(), prompt.size());
+    while (common < limit && ma->kv_tokens[common] == prompt[common]) ++common;
+    if (!prompt.empty() && common >= prompt.size()) common = prompt.size() - 1;
+
+    if (common < MA_MIN_REUSE_TOKENS ||
+        !llama_memory_seq_rm(mem, 0, (llama_pos) common, -1) ||
+        /* A cache that has dropped cells from its head (a sliding-window
+         * model run without swa_full) cannot be reused from position 0. It
+         * holds everything today because swa_full is on by default. */
+        llama_memory_seq_pos_min(mem, 0) > 0) {
+        llama_memory_clear(mem, /*data=*/true);
+        common = 0;
+    }
+    ma->kv_tokens.assign(prompt.begin(), prompt.begin() + (std::ptrdiff_t) common);
+    return (int) common;
+}
+
+/* The cache and the record no longer agree: forget both. */
+void forget_cache(MaContext *ma) {
+    ma->kv_tokens.clear();
+    llama_memory_clear(llama_get_memory(ma->ctx), /*data=*/true);
+}
 
 MaContext *handle_to_ctx(ma_handle handle) {
     return reinterpret_cast<MaContext *>(static_cast<uintptr_t>(handle));
@@ -542,11 +630,7 @@ char *ma_core_generate(
     const int n_prompt_max = n_ctx - max_tokens - 10;
 
     std::vector<llama_token> prompt_tokens(n_ctx);
-    int n_prompt = llama_tokenize(
-            vocab,
-            prompt, (int32_t) std::strlen(prompt),
-            prompt_tokens.data(), (int32_t) prompt_tokens.size(),
-            /*add_special=*/true, /*parse_special=*/true);
+    int n_prompt = tokenize_prompt(vocab, prompt, (int32_t) std::strlen(prompt), prompt_tokens);
 
     if (n_prompt < 0) {
         LOGE("generate: tokenization failed (n=%d)", n_prompt);
@@ -560,15 +644,12 @@ char *ma_core_generate(
 
     LOGD("generate: %d prompt tokens, maxTokens=%d", n_prompt, max_tokens);
 
-    /* Every call is a fresh, self-contained prompt (the Kotlin side renders
-     * the whole conversation each turn). Without this the KV cache was never
-     * cleared and llama_batch_get_one APPENDED each turn after the last: the
-     * context filled across turns until n_ctx, then every decode failed and
-     * every answer came back empty until the process restarted — the eval
-     * harness's "native context may have been lost" cascade (2026-08-22).
-     * Prefix reuse across turns is a deliberate later step (see the Mac's
-     * ConversationTailCache); correctness first. */
-    llama_memory_clear(llama_get_memory(ma->ctx), /*data=*/true);
+    /* Each call carries the whole conversation, so the cache is matched against
+     * it: the shared head stays, the rest is dropped and decoded again. (Until
+     * 2026-12-04 the cache was cleared outright on every call; before 2026-08-22
+     * it was never cleared and filled until every decode failed.) */
+    const int n_cached = reuse_prefix(ma, prompt_tokens);
+    LOGI("prompt: %d tokens, %d already cached", n_prompt, n_cached);
 
 
     /* --- Decode prompt tokens in n_batch-sized chunks ---
@@ -576,13 +657,17 @@ char *ma_core_generate(
      * (llama-context.cpp:1595). Callers must split prompts themselves;
      * the library does NOT auto-split across physical batches. */
     const int n_batch = (int) llama_n_batch(ma->ctx);
-    for (int offset = 0; offset < n_prompt; offset += n_batch) {
+    for (int offset = n_cached; offset < n_prompt; offset += n_batch) {
         const int chunk = std::min(n_batch, n_prompt - offset);
         llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, chunk);
         if (llama_decode(ma->ctx, batch) != 0) {
             LOGE("generate: prompt decode failed at offset=%d chunk=%d", offset, chunk);
+            forget_cache(ma);
             return heap_cstr("");
         }
+        ma->kv_tokens.insert(ma->kv_tokens.end(),
+                             prompt_tokens.begin() + offset,
+                             prompt_tokens.begin() + offset + chunk);
     }
 
     /* --- Sampler chain --- */
@@ -644,7 +729,12 @@ char *ma_core_generate(
 
         if (n_piece <= 0) {
             llama_batch next = llama_batch_get_one(&token, 1);
-            llama_decode(ma->ctx, next);
+            if (llama_decode(ma->ctx, next) != 0) {
+                LOGE("generate: decode failed at position %d", i);
+                forget_cache(ma);
+                break;
+            }
+            ma->kv_tokens.push_back(token);
             continue;
         }
         piece_buf[n_piece] = '\0';
@@ -660,8 +750,10 @@ char *ma_core_generate(
         llama_batch next = llama_batch_get_one(&token, 1);
         if (llama_decode(ma->ctx, next) != 0) {
             LOGE("generate: decode failed at position %d", i);
+            forget_cache(ma);
             break;
         }
+        ma->kv_tokens.push_back(token);
     }
 
     /* Flush any residual buffered bytes */
@@ -758,11 +850,7 @@ char *ma_core_generate_chat(
     const int n_prompt_max = n_ctx - max_tokens - 10;
 
     std::vector<llama_token> prompt_tokens(n_ctx);
-    int n_prompt = llama_tokenize(
-            vocab,
-            params.prompt.c_str(), (int32_t) params.prompt.size(),
-            prompt_tokens.data(), (int32_t) prompt_tokens.size(),
-            /*add_special=*/false, /*parse_special=*/true);
+    int n_prompt = tokenize_prompt(vocab, params.prompt.c_str(), (int32_t) params.prompt.size(), prompt_tokens);
 
     if (n_prompt < 0) {
         LOGE("generate_chat: tokenization failed (n=%d)", n_prompt);
@@ -776,28 +864,29 @@ char *ma_core_generate_chat(
 
     LOGD("generate_chat: %d prompt tokens, maxTokens=%d", n_prompt, max_tokens);
 
-    /* Every call is a fresh, self-contained prompt (the Kotlin side renders
-     * the whole conversation each turn). Without this the KV cache was never
-     * cleared and llama_batch_get_one APPENDED each turn after the last: the
-     * context filled across turns until n_ctx, then every decode failed and
-     * every answer came back empty until the process restarted — the eval
-     * harness's "native context may have been lost" cascade (2026-08-22).
-     * Prefix reuse across turns is a deliberate later step (see the Mac's
-     * ConversationTailCache); correctness first. */
-    llama_memory_clear(llama_get_memory(ma->ctx), /*data=*/true);
+    /* Each call carries the whole conversation, so the cache is matched against
+     * it: the shared head stays, the rest is dropped and decoded again. (Until
+     * 2026-12-04 the cache was cleared outright on every call; before 2026-08-22
+     * it was never cleared and filled until every decode failed.) */
+    const int n_cached = reuse_prefix(ma, prompt_tokens);
+    LOGI("prompt: %d tokens, %d already cached", n_prompt, n_cached);
 
 
     /* --- Decode prompt tokens in n_batch-sized chunks ---
      * See ma_core_generate for the rationale — upstream asserts
      * n_tokens_all <= cparams.n_batch per llama_decode call. */
     const int n_batch = (int) llama_n_batch(ma->ctx);
-    for (int offset = 0; offset < n_prompt; offset += n_batch) {
+    for (int offset = n_cached; offset < n_prompt; offset += n_batch) {
         const int chunk = std::min(n_batch, n_prompt - offset);
         llama_batch batch = llama_batch_get_one(prompt_tokens.data() + offset, chunk);
         if (llama_decode(ma->ctx, batch) != 0) {
             LOGE("generate_chat: prompt decode failed at offset=%d chunk=%d", offset, chunk);
+            forget_cache(ma);
             return heap_cstr("{\"error\":\"decode failed\"}");
         }
+        ma->kv_tokens.insert(ma->kv_tokens.end(),
+                             prompt_tokens.begin() + offset,
+                             prompt_tokens.begin() + offset + chunk);
     }
 
     /* --- Sampler chain --- */
@@ -844,7 +933,12 @@ char *ma_core_generate_chat(
 
         if (n_piece <= 0) {
             llama_batch next = llama_batch_get_one(&token, 1);
-            llama_decode(ma->ctx, next);
+            if (llama_decode(ma->ctx, next) != 0) {
+                LOGE("generate_chat: decode failed at position %d", i);
+                forget_cache(ma);
+                break;
+            }
+            ma->kv_tokens.push_back(token);
             continue;
         }
         piece_buf[n_piece] = '\0';
@@ -860,8 +954,10 @@ char *ma_core_generate_chat(
         llama_batch next = llama_batch_get_one(&token, 1);
         if (llama_decode(ma->ctx, next) != 0) {
             LOGE("generate_chat: decode failed at position %d", i);
+            forget_cache(ma);
             break;
         }
+        ma->kv_tokens.push_back(token);
     }
 
     if (cb && !utf8_buf.empty()) {
@@ -943,7 +1039,11 @@ char *ma_core_generate_chat(
          accumulated.size(),
          result.contains("tool_calls") ? result["tool_calls"].size() : 0);
 
-    return heap_cstr(result.dump());
+    /* A piece cut mid-character by the token cap or a stop leaves `raw` ending
+     * in half a code point. dump() throws on invalid UTF-8 by default, and an
+     * exception that leaves this function crosses the JNI edge and aborts the
+     * app. Replace the bad bytes instead. */
+    return heap_cstr(result.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace));
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1071,6 +1171,7 @@ int ma_core_embed(
     tokens.resize(n_tok);
 
     /* Fresh sequence: an embedding context keeps no cross-call state. */
+    ma->kv_tokens.clear();
     llama_memory_clear(llama_get_memory(ma->ctx), true);
 
     /* Build a batch with output enabled on EVERY token — mean pooling

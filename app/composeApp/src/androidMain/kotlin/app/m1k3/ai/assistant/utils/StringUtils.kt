@@ -15,6 +15,7 @@ package app.m1k3.ai.assistant.utils
  * Matches both complete and partial template tokens:
  * - ChatML tokens (legacy): <|im_start|>, <|im_end|>, <|endoftext|>
  * - Gemma/Llama tokens: <end_of_turn>, <start_of_turn>, <eos>, <bos>
+ * - Gemma 4 turn markers: <|turn>, <turn|>
  * - Partial tokens (handles tokenizer splitting): <end_of_turn, end_of_turn>, etc.
  * - Fragments: <|, |>, end_of_turn (without angle brackets)
  *
@@ -30,6 +31,9 @@ val CHAT_TEMPLATE_TOKEN_REGEX = Regex(
     "</?\\s*(?:start|end)[_\\s]*(?:of)[_\\s]*(?:turn)\\s*>|" +
     // Bare variants without angle brackets
     "(?:start|end)[_\\s]+of[_\\s]+turn|" +
+    // Gemma 4 turn markers, with the role that follows an opening one. Before the
+    // fragment rule at the end, which alone would leave "turn>" behind.
+    "<\\|turn>(?:model|user|system)?\\n?|<turn\\|>|" +
     // Gemma role tokens that leak after turn markers
     "<eos>|<bos>|" +
     // Tool call tags (Qwen/Gemma output these as visible text)

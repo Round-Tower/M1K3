@@ -32,7 +32,7 @@ kotlin {
 
         commonMain.dependencies {
             // Kotlin Coroutines for Flow support
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation(libs.kotlinx.coroutinesCore)
             // DateTime for domain layer timestamp handling
             implementation(libs.kotlinx.datetime)
             // JSON reads for the Brain at Home wire (domain/brainlink). Runtime
@@ -42,17 +42,26 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+            implementation(libs.kotlinx.coroutinesTest)
         }
     }
 }
 
 android {
     namespace = "app.m1k3.shared"
-    compileSdk =
-        libs.versions.android.compileSdk
-            .get()
-            .toInt()
+    compileSdk {
+        version =
+            release(
+                libs.versions.android.compileSdk
+                    .get()
+                    .toInt(),
+            ) {
+                minorApiLevel =
+                    libs.versions.android.compileSdkMinor
+                        .get()
+                        .toInt()
+            }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

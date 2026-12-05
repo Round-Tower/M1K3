@@ -8,7 +8,6 @@ import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.embedding.EmbeddingEngine
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
-import app.m1k3.ai.assistant.rag.RAGManager
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import org.junit.After
@@ -102,31 +101,10 @@ class KoinDITest : KoinTest {
         assertNotNull(engine, "EmbeddingEngine should have valid configuration")
     }
 
-    // ===== RAGManager (Critical Fix) =====
-
-    @Test
-    fun RAGManagerIsRegistered() {
-        // Regression test: This was getOrNull before our fix
-        // Location: PlatformModule.android.kt:209
-        val ragManager = getKoin().get<RAGManager>()
-        assertNotNull(ragManager, "RAGManager should be registered (not nullable)")
-    }
-
-    @Test
-    fun RAGManagerHasEmbeddingengineDependencySatisfied() {
-        // This validates the dependency chain:
-        // RAGManager -> EmbeddingEngine
-        val ragManager = getKoin().get<RAGManager>()
-        assertNotNull(ragManager, "RAGManager should be instantiable with EmbeddingEngine")
-    }
-
-    @Test
-    fun SemanticRetrievalServiceCanBeInstantiated() {
-        // Regression test: This was failing at AppModule:110
-        // SemanticRetrievalService -> EmbeddingEngine
-        val service = getKoin().get<app.m1k3.ai.assistant.knowledge.SemanticRetrievalService>()
-        assertNotNull(service, "SemanticRetrievalService should be instantiable")
-    }
+    // RAGManager and SemanticRetrievalService were cut from the app in 2026-08;
+    // their three tests went with this note. (Signed: Kev + claude-fable-5.2,
+    // 2026-12-04, Confidence 0.6: the file compiles again; it has not been run
+    // on a device today. Prior: Unknown.)
 
     // ===== Tool Calling Infrastructure =====
 
@@ -195,7 +173,6 @@ class KoinDITest : KoinTest {
                 getKoin().get<DeviceInfoProviderInterface>(),
                 getKoin().get<EmbeddingEngine>(), // CRITICAL FIX
                 getKoin().get<BaseLlmEngine>(),
-                getKoin().get<RAGManager>(), // CRITICAL FIX
                 getKoin().get<ToolRegistry>(), // CRITICAL FIX
                 getKoin().get<LlmOutputProcessor>(), // CRITICAL FIX
                 getKoin().get<ChatScreenViewModel>(),
@@ -214,7 +191,6 @@ class KoinDITest : KoinTest {
         try {
             // Try to resolve all major dependencies
             getKoin().get<MaDatabase>()
-            getKoin().get<RAGManager>()
             getKoin().get<ChatScreenViewModel>()
         } catch (e: StackOverflowError) {
             success = false
@@ -234,7 +210,6 @@ class KoinDITest : KoinTest {
         // Access a few dependencies
         getKoin().get<MaDatabase>()
         getKoin().get<EmbeddingEngine>()
-        getKoin().get<RAGManager>()
 
         val endTime = System.currentTimeMillis()
         val duration = endTime - startTime

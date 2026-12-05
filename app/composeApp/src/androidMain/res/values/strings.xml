@@ -1,3 +1,23 @@
 <resources>
     <string name="app_name">M1K3</string>
+
+    <!-- The phone's card while M1K3 talks or listens (VoiceHudService). It says what M1K3 is
+         doing, never what was said: a lock screen is read by whoever holds the phone. -->
+    <string name="hud_channel_name">Talking and listening</string>
+    <string name="hud_channel_description">Shows while M1K3 speaks or voice mode is open, with buttons to stop it.</string>
+    <string name="hud_speaking">Speaking</string>
+    <string name="hud_listening">Listening</string>
+    <string name="hud_thinking">Thinking</string>
+    <string name="hud_paused">Paused</string>
+    <string name="hud_stop">Stop</string>
+    <string name="hud_talk">Talk</string>
+    <string name="hud_mute">Mute</string>
+    <string name="hud_end">End</string>
+
+    <!-- Launcher shortcuts (res/xml/shortcuts.xml): a long press on M1K3's icon. -->
+    <string name="shortcut_talk_short">Talk</string>
+    <string name="shortcut_talk_long">Talk to M1K3</string>
+    <string name="shortcut_ask_short">Ask</string>
+    <string name="shortcut_ask_long">Ask M1K3</string>
+    <string name="shortcut_disabled">Open M1K3 first</string>
 </resources>

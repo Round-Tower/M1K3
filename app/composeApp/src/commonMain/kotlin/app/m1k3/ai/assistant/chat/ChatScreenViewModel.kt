@@ -16,7 +16,10 @@ import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.sound.Earcon
+import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
@@ -100,6 +103,14 @@ class ChatScreenViewModel(
     // Brain section shows as selected — regardless of which tier onboarding
     // actually installed and this engine actually loaded.
     private val initialModel: LlmModel = LlmModel.default,
+    /**
+     * DEBUG builds only: the engines Big can run on (platform-injected; the rows
+     * say whether each one's model file is on the device). Empty in a release
+     * build, where [pickBigEngine] does nothing. See [BigEngineChoice].
+     */
+    private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
+    /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
+    private val playEarcon: ((Earcon) -> Unit)? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -179,7 +190,16 @@ class ChatScreenViewModel(
 
     // ===== State =====
 
-    private val _uiState = MutableStateFlow(ChatUiState(currentModel = initialModel))
+    private val _uiState =
+        MutableStateFlow(
+            bigEngineMenu().let { menu ->
+                ChatUiState(
+                    currentModel = initialModel,
+                    bigEngineMenu = menu,
+                    bigEngine = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu),
+                )
+            },
+        )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     // Session tracking
@@ -357,7 +377,67 @@ class ChatScreenViewModel(
             return
         }
 
+        // A brain that is still loading cannot be released (its handle is not set
+        // yet), so a switch now would load a second multi-GB model beside it and
+        // let the first one's "ready" unlock an engine that is not. A download may
+        // still start while one loads (above): it switches only when it lands.
+        if (_uiState.value.engineState is EngineState.Loading) {
+            logger.i { "Brain still loading, switch to ${model.displayName} ignored" }
+            return
+        }
+
         performModelSwitch(model, factory)
+    }
+
+    /**
+     * DEBUG builds: choose the engine that answers for Big, and load Big on it.
+     *
+     * The pick is saved first, then Big is (re)built through the engine factory,
+     * which reads the saved pick: the brain stays "Big" whichever runtime reads
+     * it. Like any brain switch this starts a new chat. A row that is not in the
+     * menu, or whose model file is missing, does nothing; so does a pick while a
+     * brain is loading or answering (nothing is saved then, so the menu cannot
+     * say one engine while another is in memory).
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the rule is
+     * unit-tested (ChatScreenViewModelBigEngineTest); Prior: Unknown (the rest
+     * of this file is unsigned).
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — a code review found the
+     * one case where that promise broke: llama.cpp picked while its file still
+     * had to be downloaded was saved before the download. It is now saved when
+     * the engine is built.
+     */
+    fun pickBigEngine(choice: BigEngineChoice) {
+        val factory = engineFactory ?: return
+        val menu = bigEngineMenu()
+        if (menu.none { it.choice == choice && it.available }) return
+        val state = _uiState.value
+        if (state.generationState.isGenerating) return
+        if (state.engineState is EngineState.Loading) return
+
+        val big = LlmModel.Gemma4_E2B
+        val answering = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu)
+        if (state.currentModel == big && choice == answering) return
+
+        val save = {
+            preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
+            _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = menu) }
+            logger.i { "Big's engine: ${choice.label}" }
+        }
+
+        // LiteRT reads its own file (the menu row vouches for it); only llama.cpp needs Big's GGUF.
+        if (choice == BigEngineChoice.LLAMA_CPP && isModelDownloaded?.invoke(big) == false) {
+            // Saved when the file has arrived and the engine is being built, not before:
+            // a download that fails leaves the old engine answering and the menu saying so.
+            startModelDownload(big) { model ->
+                save()
+                factory(model)
+            }
+            return
+        }
+        save()
+        performModelSwitch(big, factory)
     }
 
     /**
@@ -513,7 +593,9 @@ class ChatScreenViewModel(
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
-                speak(SpeechTextPolish.polish(text).ifBlank { text })
+                // The "Web sources" lines are for reading: a list of addresses is not said aloud.
+                val spoken = app.m1k3.ai.domain.tools.web.WebGrounding.withoutFooter(text)
+                speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
             } catch (e: Exception) {
                 logger.e(e) { "TTS playback failed" }
             } finally {
@@ -537,6 +619,26 @@ class ChatScreenViewModel(
     /**
      * Load auto voice reply preference from storage.
      */
+    /**
+     * True while the full-screen voice mode is running its turns through this
+     * view model. Its own loop speaks each answer, so chat must not speak the
+     * answer as well, and must not chime into the start of that voice.
+     */
+    @Volatile
+    var voiceModeActive: Boolean = false
+
+    /**
+     * An answer has landed: the short sound, or the voice, never both. Settings
+     * may have changed "Speak replies aloud" since this chat opened, so it is
+     * read again here.
+     */
+    private fun answerLanded() {
+        loadAutoVoiceReplyPreference()
+        val voiceMode = voiceModeActive
+        cue(EarconCues.answerLanded(willBeSpoken = voiceMode || _uiState.value.shouldAutoSpeak))
+        if (!voiceMode) autoSpeakIfEnabled()
+    }
+
     private fun loadAutoVoiceReplyPreference() {
         val enabled = preferences.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false)
         _uiState.update { it.copy(autoVoiceReply = enabled) }
@@ -547,6 +649,11 @@ class ChatScreenViewModel(
      *
      * Called after generation completes. Checks shouldAutoSpeak guard.
      */
+    /** One of M1K3's short sounds, if there is one for this moment and a player to play it. */
+    private fun cue(earcon: Earcon?) {
+        if (earcon != null) playEarcon?.invoke(earcon)
+    }
+
     private fun autoSpeakIfEnabled() {
         val state = _uiState.value
         if (!state.shouldAutoSpeak) return
@@ -951,6 +1058,13 @@ class ChatScreenViewModel(
                         }
                     }
 
+                    is ChatEvent.ToolsStarted -> {
+                        cue(Earcon.TOOL_CALL)
+                        _uiState.update {
+                            it.copy(toolState = it.toolState.copy(isExecuting = true, runningToolId = event.toolIds.firstOrNull()))
+                        }
+                    }
+
                     is ChatEvent.ToolsExecuted -> {
                         handleToolsExecuted(event)
                         persistToolExecutions(event.results, prompt)
@@ -961,6 +1075,7 @@ class ChatScreenViewModel(
                     }
 
                     is ChatEvent.Failed -> {
+                        cue(Earcon.ERROR)
                         val chatError = event.error
                         _uiState.update { state ->
                             val updatedMessages = state.messages.dropLast(1)
@@ -1131,8 +1246,7 @@ class ChatScreenViewModel(
 
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
 
-        // Auto voice reply: speak the response if enabled
-        autoSpeakIfEnabled()
+        answerLanded()
     }
 
     private fun handleGenerationSuccess(
@@ -1158,7 +1272,11 @@ class ChatScreenViewModel(
         // Legacy (tools-off) path — cover it with the same persona-leak guard
         // the tool path applies in ChatWithToolsUseCase.cleanAnswer, so a user
         // who turns tools off in Settings isn't left with an unguarded answer.
-        val finalText = PersonaLeakGuard.guarded(cleanFormatTokens(thinkParser.visibleText))
+        // And the same cut of a "Web sources" list the model typed: the chat makes that
+        // footer tappable, and with tools off there is no search for it to have come from.
+        val finalText =
+            app.m1k3.ai.domain.tools.web.WebGrounding
+                .withoutTypedSources(PersonaLeakGuard.guarded(cleanFormatTokens(thinkParser.visibleText)))
 
         _uiState.update { state ->
             val updatedMessages = state.messages.toMutableList()
@@ -1198,12 +1316,12 @@ class ChatScreenViewModel(
 
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
 
-        // Auto voice reply: speak the response if enabled
-        autoSpeakIfEnabled()
+        answerLanded()
     }
 
     private fun handleGenerationFailure(e: Throwable) {
         logger.e(e as? Exception ?: RuntimeException(e)) { "Generation failed" }
+        cue(Earcon.ERROR)
         val chatError = mapExceptionToError(e as? Exception ?: RuntimeException(e))
         _uiState.update { state ->
             val updatedMessages = state.messages.dropLast(1)
@@ -1315,6 +1433,8 @@ class ChatScreenViewModel(
         private val FORMAT_TOKEN_REGEX =
             Regex(
                 "</?\\s*(?:start|end)[_\\s]*(?:of)[_\\s]*(?:turn)\\s*>|" +
+                    // Gemma 4's own turn markers (not Gemma 3's), with an opening one's role.
+                    "<\\|turn>(?:model|user|system)?\\n?|<turn\\|>|" +
                     "</?\\s*tool_?call\\s*>|" +
                     "<\\|im_(?:start|end)\\|?>|<\\|endoftext\\|?>|" +
                     "<eos>|<bos>|" +

@@ -47,6 +47,12 @@ sealed class ChatEvent {
         val isThinking: Boolean = false
     ) : ChatEvent()
 
+    /**
+     * Tools are running now and the answer waits on them (a web search before
+     * the model writes). Followed by [ToolsExecuted] with what came back.
+     */
+    data class ToolsStarted(val toolIds: List<String>) : ChatEvent()
+
     /** Tools were detected and executed */
     data class ToolsExecuted(
         val results: List<ToolResult>,

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pixel microphone for the Talk shortcut, in the M mark's cells. Signed: Kev + claude-opus-5.5, 2026-12-05. Prior: none (new file). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1080"
+    android:viewportHeight="1080">
+    <group android:translateX="390" android:translateY="340">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M104,4h92v92h-92z
+                M104,104h92v92h-92z
+                M104,204h92v92h-92z
+                M4,204h92v92h-92z
+                M204,204h92v92h-92z
+                M104,304h92v92h-92z" />
+    </group>
+</vector>

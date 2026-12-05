@@ -175,3 +175,82 @@ Mac product (`macos/docs/CONTEXT_TOOLS_PLAN.md`) had already parked on a securit
 audit: ambient facts spoken in a chat risk getting distilled into permanent
 memory without the consent model that owns deliberate writes. Only the user-name
 feature survives (`UserNameProvider`, no network, no ambient permission).
+
+## Addendum (2026-12-04)
+
+ONNX Runtime's Android package registers a content provider,
+`ai.onnxruntime.TelemetryInitializer`, through manifest merging. A provider runs
+at app start, and this one loads the native library and builds a telemetry HTTP
+client. It was in the app at 1.29.0 and is still in 1.32.0. On a debug launch of
+1.32.0 it logged "Unable to initialize telemetry" (the native half is not in the
+published library) and sent nothing, but what it does on another version is not
+ours to control, so it is removed from the merged manifest.
+
+Enforcement gained two checks:
+
+- `verifyNoTelemetryComponents<Variant>` (in `composeApp/build.gradle.kts`, run
+  by every assemble) fails the build if the merged manifest holds a provider,
+  service, receiver or activity whose class name contains "telemetry". Seen to
+  fail without the manifest removal and pass with it.
+- `ManifestPrivacyTest.androidManifest_registersNoTelemetryProvider` asserts
+  the same of a real install.
+
+Both check names only. Not covered: a library that reports under another name.
+ML Kit's own counters, which ride Google Play Services (see the manifest
+comment), are unchanged and still outside this ADR's control.
+
+## Addendum (2026-12-04, later): M1K3's voice
+
+Settings > Voice > "M1K3's voice" has a Download button. Tapping it fetches two
+files from Hugging Face (`onnx-community/Kokoro-82M-v1.0-ONNX`, 93 MB together):
+the Kokoro model and Daniel's voice. It is user-initiated (the size and the host
+are on the row before the tap) and it goes through `HttpModelDownloadManager`,
+so there is no new network caller and the allow-list is unchanged.
+
+Unlike the brains, each file is pinned to one commit of the repository with its
+exact size and SHA-256 (`KokoroVoicePack`), and a file that does not match is
+deleted, never loaded. Until the files are on the phone, and whenever Kokoro
+gives no audio, the phone's own voice speaks. Speaking itself uses no network.
+
+## Addendum (2026-12-04, later): web sources open in a private page
+
+A web search answer ends with its sources as rows, one per site. Tapping a row
+opens that page inside the app (`PrivatePage`, a WebView). This is the second
+thing in the app that loads arbitrary web content, so its rules are written down:
+
+- **Only a tap opens a page.** `WebAddressPolicy.decide` refuses an address that
+  arrives as model output. The rows themselves come from the search tool's
+  results; a "Web sources" list the model types is cut from its answer.
+- **https only, and never this device or this network.** Loopback, private
+  ranges, link-local (cloud metadata), carrier NAT, multicast, `localhost`,
+  `.local`, IPv6 local ranges, by literal or by a name that resolves into one.
+  A failed lookup refuses. A URL two parsers could read two ways has no host.
+  The same check runs on the first page, every redirect and link, and every
+  image, script or frame the page asks for.
+- **Nothing is kept.** No cookies, site storage, cache or saved forms while it
+  is open; history, cache, storage and cookies are cleared when it closes.
+- **The page gets nothing of the phone.** No files, camera, microphone or
+  location, no downloads, no other apps. Scripts run; no app code is exposed
+  to them.
+
+New network callers, both added to the allow-list: `PrivatePageKt` (the WebView)
+and `HostLookup` (the name lookup behind the address check).
+
+Known gaps: a web socket, a preconnect and a DNS prefetch are not offered to
+the request check; a name can resolve differently for the page than it did for
+the check; WebView's Safe Browsing is left on, which
+is Google's service. Cookies are turned off for the whole app's WebView, not
+only this one: it is the only WebView there is, and a second one would have to
+know that.
+
+An independent security read the same evening found two of the claims above
+false as first written, and both were fixed before anything was pushed. Some
+spellings of local addresses passed; they are now read by value. And a "Web sources"
+list the model typed could still become rows with tools off, while an answer
+streamed, or with two headings; the list is now cut at every answer exit, from
+its first heading, and rows are read only from a finished answer. The rows are
+still text in the stored answer, not a field of their own: that cut is what
+keeps them honest.
+After one page was opened and closed on an emulator there was no cookie file
+and the cache folders held only their indexes; that is one look, not a proof.
+

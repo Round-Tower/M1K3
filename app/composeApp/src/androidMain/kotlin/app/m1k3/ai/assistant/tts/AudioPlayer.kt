@@ -26,6 +26,18 @@ class AudioPlayer {
     private var audioTrack: AudioTrack? = null
 
     /**
+     * M1K3's own volume, 0 to 1: lowered while another app's short sound plays
+     * (MannerlySpeaker, AudioManners.volumeAfter), and kept for the next track.
+     * Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown.
+     */
+    @Volatile
+    var volume: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            runCatching { audioTrack?.setVolume(field) }.onFailure { Log.w(TAG, "Volume not set", it) }
+        }
+
+    /**
      * Whether audio is currently playing
      */
     val isPlaying: Boolean
@@ -71,6 +83,7 @@ class AudioPlayer {
                 sample.samples.size,
                 AudioTrack.WRITE_BLOCKING
             )
+            audioTrack?.setVolume(volume)
             audioTrack?.play()
 
             Log.d(TAG, "Playing ${sample.durationMs}ms of audio at ${sample.sampleRate}Hz")
@@ -156,6 +169,7 @@ class AudioPlayer {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
 
+                audioTrack?.setVolume(volume)
                 audioTrack?.play()
             }
 

@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolParameter
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -31,7 +32,7 @@ class ToolFilterTest {
             Tool(
                 id = "get_current_time",
                 name = "Get Time",
-                description = "Returns the current time in the specified format",
+                description = "Returns the current date, day and time in the specified format",
                 parameters =
                     listOf(
                         ToolParameter(
@@ -653,21 +654,25 @@ class ToolFilterTest {
     }
 
     @Test
-    fun `Who is query matches web_search`() {
+    fun `who alone does not search, a name does`() {
+        // Challenger pass, 2026-12-05: "who" was a search word by itself, so "Who is Ciara dating" went out.
         val tools = createToolsWithWebSearch()
-        val results = filter.filterByRelevance("Who is the president of France?", tools, maxTools = 3)
 
-        assertTrue(results.isNotEmpty(), "Who is query should match web_search")
-        assertEquals("web_search", results[0].first.id)
+        assertTrue(filter.filterByRelevance("Who is the president of France?", tools, maxTools = 3).none { it.first.id == "web_search" })
+        assertEquals("web_search", filter.filterByRelevance("Who is Emmanuel Macron?", tools, maxTools = 3).firstOrNull()?.first?.id)
     }
 
     @Test
-    fun `Find query matches web_search`() {
+    fun `a topic word alone does not search, asking does`() {
+        // Review pass, 2026-12-05: "news", "latest" and "recipe" carried names out ("any news from Sarah
+        // about the biopsy"), and a lowercase name cannot be told from a topic. ADR 0006: the user asks.
         val tools = createToolsWithWebSearch()
-        val results = filter.filterByRelevance("Find me a recipe for pasta", tools, maxTools = 3)
-
-        assertTrue(results.isNotEmpty(), "Find query should match web_search")
-        assertEquals("web_search", results[0].first.id)
+        for (q in listOf("a recipe for pasta carbonara", "what's the latest news")) {
+            assertTrue(filter.filterByRelevance(q, tools, maxTools = 3).none { it.first.id == "web_search" }, q)
+        }
+        for (q in listOf("search the web for the latest news", "do a quick search on bin collection days", "what's the weather in Dublin")) {
+            assertEquals("web_search", filter.filterByRelevance(q, tools, maxTools = 3).firstOrNull()?.first?.id, q)
+        }
     }
 
     @Test
@@ -691,10 +696,14 @@ class ToolFilterTest {
             )
         val keywords = filter.extractToolKeywords(tool)
 
-        val searchQueries = listOf("search for", "find me", "look up", "weather today", "who is", "google it", "latest news")
+        val searchQueries = listOf("search for", "look up the tides", "weather today", "google it", "latest news")
         searchQueries.forEach { query ->
             val score = filter.scoreTool(query, tool, keywords)
             assertTrue(score >= 0.4f, "Query '$query' should trigger KNOWLEDGE category (+0.4), got $score")
+        }
+        // As often about a person as a search (challenger pass, 2026-12-05).
+        for (query in listOf("find me", "who is")) {
+            assertTrue(filter.scoreTool(query, tool, keywords) < 0.3f, query)
         }
     }
 
@@ -739,5 +748,162 @@ class ToolFilterTest {
             results.isEmpty() || results[0].second >= 0.3f,
             "Tools with score < 0.3 should be filtered",
         )
+    }
+
+    // ===== Lookups (Kev's Pixel, 2026-12-05) =====
+    // Signed: Kev + claude-opus-5.5, 2026-12-05, for these tests only. Prior: Unknown (the rest of
+    // this file is unsigned). Kev: "websearch is not working well". On his Pixel "what is Mariachi
+    // Rumble?" got battery, time and volume (each lifted by the word "what" alone) and no search.
+
+    @Test
+    fun `a bare what does not bring in device tools`() {
+        val results = filter.filterByRelevance("what is the meaning of life", createToolsWithWebSearch(), maxTools = 3)
+
+        assertTrue(results.isEmpty(), "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `what is a named thing is a web lookup, not a device question`() {
+        val results = filter.filterByRelevance("what is Mariachi Rumble?", createToolsWithWebSearch(), maxTools = 3)
+
+        assertEquals(listOf("web_search"), results.map { it.first.id })
+    }
+
+    @Test
+    fun `who questions about a name are lookups too`() {
+        for (q in listOf("who was Ada Lovelace", "What's \"Severance\" about")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("web_search", results.firstOrNull()?.first?.id, q)
+        }
+    }
+
+    @Test
+    fun `a device question with a name in it stays with the device`() {
+        val results = filter.filterByRelevance("What time is it in Tokyo", createToolsWithWebSearch(), maxTools = 3)
+
+        assertEquals("get_current_time", results.first().first.id)
+        assertTrue(results.none { it.first.id == "web_search" }, "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `a name that starts like a tool's word is still a name`() {
+        // Review pass, 2026-12-05: "Apple" began with the camera's word "app" and "Offaly" with the
+        // torch's "off", which counted as naming those tools and switched the lookup off.
+        for (q in listOf("What is Apple Vision Pro?", "what is Offaly", "what are The Times")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("web_search", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `action verbs still reach their tools`() {
+        val results = filter.filterByRelevance("turn on the torch", createTestTools(), maxTools = 3)
+
+        assertTrue(results.any { it.first.id == "toggle_flashlight" }, "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `the date is the clock's question`() {
+        for (q in listOf("what's the date", "what day is it today")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("get_current_time", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a lookup is a question about a name, not any sentence with a capital`() {
+        assertTrue(filter.isLookup("what is Mariachi Rumble?"))
+        assertFalse(filter.isLookup("what is love"))
+        assertFalse(filter.isLookup("I think Mariachi Rumble is fun"))
+        assertFalse(filter.isLookup("what is I"))
+    }
+
+    @Test
+    fun `a question about oneself is never a web lookup`() {
+        // Security pass, 2026-12-05: these would have gone to DuckDuckGo before the phone's own
+        // memories were read (ADR 0006: no speculative searches).
+        for (q in listOf("what is my Mother's maiden name", "who is my GP Dr Murphy", "Where is my Passport", "what was I doing at Bray")) {
+            assertFalse(filter.isLookup(q), q)
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `asking outright, or about the weather near me, still searches`() {
+        for (q in listOf("search the web for my flight BA123", "what's the weather near me", "look up my bus times")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a private question about someone else never goes to the web`() {
+        // Challenger pass, 2026-12-05: a capitalised name read as a lookup, so these went to DuckDuckGo.
+        // A lookup is now a message that is nothing but a public name; a possessive, a relation, a
+        // trailing clause or "where" is a question for the phone's own memories.
+        val private =
+            listOf(
+                "What was Tom's diagnosis", "What is Dad's blood pressure supposed to be", "What's Siobhan's PIN",
+                "What is Anna's surname", "Where is Mum", "Where is Sarah tonight", "What is the Wi-Fi password",
+                "Who is Ciara dating", "Find Sarah's address", "what's the latest on Tom's surgery", "Who is Mum",
+                "Is the app using more data than yesterday", "tell him more about the keys", "what's the news about her operation",
+            )
+        for (q in private) {
+            assertFalse(filter.isLookup(q), q)
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a question about oneself opens the web only when asked outright or about the weather`() {
+        // Challenger pass, 2026-12-05: "find", "look", "news" and "latest" had counted as asking.
+        for (q in listOf("find my GP's number", "Find my sister's address", "what's the news on my mortgage application",
+            "What is the latest on my visa", "look at my calendar", "find my phone")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+        for (q in listOf("can you look up my flight BA123", "what's the weather for me tomorrow", "search my name on the internet", "can u look up my bus")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a message that is only a public name is a lookup, greeted or not`() {
+        for (q in listOf("What is Mariachi Rumble?", "What's Ozempic", "what is RSV", "Hey, what is Ozempic?",
+            "Who is Cillian Murphy?", "what's \"Past Lives\" about", "What is the Steam Deck")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("web_search", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `private text gets no way out through a topic word, casing or a relation`() {
+        // Review pass, 2026-12-05: each of these still reached DuckDuckGo after the challenger fold.
+        val private =
+            listOf(
+                "what's my online banking password", "What's my Google password", "Is Mum nearby?", "what's my sales forecast",
+                "what's the latest on tom's surgery", "WHATS THE LATEST ON TOM'S SURGERY", "What's the latest on Se\u00e1n's surgery",
+                "any news on McKenna's biopsy", "Any news from Sarah about the biopsy", "the recipe Siobhan sent",
+                "Who Is Ciara Dating", "WHO IS CIARA DATING", "What Is The Wi-Fi Password", "Who is Aunt Mary?",
+                "what's the weather like where my sister lives",
+                // PR #944's review passes: "on the internet" read as an ask anywhere in a message.
+                "my sister posted the photos on the internet", "Did Tom find his ex on the web",
+            )
+        for (q in private) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `a web search never takes over a device command`() {
+        for (q in listOf("open the web browser", "Open browser to google.com")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("open_browser", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
     }
 }

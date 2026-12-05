@@ -273,6 +273,10 @@ class HttpModelDownloadManager(
                 "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/${model.filename}"
             }
 
+            is LlmModel.Gemma4_E2B_LiteRt -> {
+                "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/${model.filename}"
+            }
+
             is LlmModel.Gemma4_E2B -> {
                 "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/${model.filename}"
             }

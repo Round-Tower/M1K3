@@ -3,18 +3,18 @@ package app.m1k3.ai.assistant.design.tokens
 import androidx.compose.ui.graphics.Color
 
 /**
- * M1K3 AI Color Palette
+ * M1K3's colours.
  *
- * AMOLED black optimized design system with M1K3 branding.
- * Pure black (#000000) saves 15-20% battery on AMOLED displays.
- *
- * Design Philosophy:
- * - Pure AMOLED black, always. One scheme, no system light-mode branch
- *   (doctrine: "a setting is a decision you failed to make" — the dark
- *   calm gradient IS the product, matching the Mac/iOS shell).
- * - M1K3 orange (#E25303) as signature brand accent
- * - Transparent white layers for glassmorphic depth
- * - Minimal, intentional color use
+ * The rule is the Mac and iPhone app's (macos/docs/DESIGN_DOCTRINE.md,
+ * principle 1), read for this platform: the container is Android's, the
+ * creature is M1K3's.
+ * - Black, always. One scheme, no light mode.
+ * - Controls take the system's own accent (Material You on Android 12+,
+ *   see [accent]), the way the iPhone app takes the system tint. M1K3 has
+ *   no brand colour for buttons.
+ * - The face, the wordmark and the download bar are white on black; colour
+ *   on the face means a mood, never a brand.
+ * - White at low alpha for depth.
  */
 object MaColors {
     // ============================================
@@ -28,17 +28,17 @@ object MaColors {
     val White = Color(0xFFFFFFFF)
 
     // ============================================
-    // M1K3 Brand Colors
+    // The face (M1K3's layer)
     // ============================================
 
-    /** M1K3 signature orange - Primary brand color (muted amber) */
-    val Orange = Color(0xFFD97706)
+    /** The face, the wordmark and lit pixels at rest: the site's ink, a soft white. */
+    val Ink = Color(0xFFE8E8E8)
 
-    /** Dimmed orange (50% alpha) - For subtle accents */
-    val OrangeDim = Color(0x80D97706)
-
-    /** Faint orange (20% alpha) - For very subtle tints */
-    val OrangeFaint = Color(0x33D97706)
+    /** Mood colours on the pixel face, as on the iPhone app (`AvatarEmotion+SwiftUI.swift`). */
+    val MoodThinking = Color(0xFFBF5AF2)
+    val MoodExcited = Color(0xFFFF9900)
+    val MoodHappy = Color(0xFF30D158)
+    val MoodAngry = Color(0xFFFF453A)
 
     // ============================================
     // Background Layers
@@ -46,14 +46,8 @@ object MaColors {
     // Creates depth through subtle transparency
     // ============================================
 
-    /**
-     * Primary background - soft charcoal.
-     *
-     * Was pure AMOLED Black, but #000000 feels clinical at hero scale.
-     * #0E0E10 reads as "dark" but gives a tiny warmth so the avatar,
-     * cards, and glass surfaces have something to lift off.
-     */
-    val BgPrimary = Color(0xFF0E0E10)
+    /** The window floor: black, as on the iPhone app (the system background in dark). */
+    val BgPrimary = Color(0xFF000000)
 
     /** Secondary background - 2% white transparency */
     val BgSecondary = Color(0x15FFFFFF) // rgba(255,255,255,0.02)
@@ -140,11 +134,6 @@ object MaColors {
     /** Pressed overlay - 16% white */
     val PressedOverlay = Color(0x29FFFFFF)
 
-    /** Focus ring - M1K3 orange */
-    val FocusRing = Orange
-
-    /** Selection background - 12% orange */
-    val SelectionBg = Color(0x1FE25303)
 
     // ============================================
     // Scrim & Overlays
@@ -167,6 +156,19 @@ object MaColors {
      * the single token set above. Kept as functions (not vals) so every
      * existing `MaColors.textPrimary()` call site keeps compiling unchanged.
      */
+
+    /**
+     * The accent for controls: the theme's primary. On Android 12+ that is the
+     * system's own (Material You); below it, [Ink]. Never a fixed brand colour.
+     */
+    @androidx.compose.runtime.Composable
+    @androidx.compose.runtime.ReadOnlyComposable
+    fun accent(): Color = androidx.compose.material3.MaterialTheme.colorScheme.primary
+
+    /** What sits on a surface filled with [accent]. */
+    @androidx.compose.runtime.Composable
+    @androidx.compose.runtime.ReadOnlyComposable
+    fun onAccent(): Color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary
 
     @androidx.compose.runtime.Composable
     fun textPrimary(): Color = TextPrimary
@@ -217,7 +219,7 @@ object MaColors {
     fun pressedOverlay(): Color = PressedOverlay
 
     @androidx.compose.runtime.Composable
-    fun selectionBg(): Color = SelectionBg
+    fun selectionBg(): Color = accent().copy(alpha = 0.12f)
 
     @androidx.compose.runtime.Composable
     fun scrimLight(): Color = ScrimLight

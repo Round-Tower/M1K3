@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.design.components
 
+import app.m1k3.ai.assistant.design.feedback.feel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseInOut
@@ -86,8 +87,9 @@ fun ToolCallPill(
             .clickable(
                 enabled = !isExecuting && toolResults.isNotEmpty(),
                 indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) { expanded = !expanded }
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = feel { expanded = !expanded },
+            )
             .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm)
             .animateContentSize()
     ) {
@@ -157,7 +159,7 @@ private fun ToolResultRow(result: ToolExecutionResult) {
         Text(
             text = if (result.isSuccess) "\u2022" else "\u2717",
             fontSize = 11.sp,
-            color = if (result.isSuccess) MaColors.Orange else MaColors.Error,
+            color = if (result.isSuccess) MaColors.accent() else MaColors.Error,
             modifier = Modifier.padding(top = 1.dp)
         )
         Spacer(Modifier.width(6.dp))

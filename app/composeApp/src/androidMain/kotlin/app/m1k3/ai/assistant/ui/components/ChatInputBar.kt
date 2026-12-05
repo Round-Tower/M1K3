@@ -1,5 +1,15 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
+import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
+import app.m1k3.ai.domain.chat.ComposerMicLabel
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,7 +18,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -81,6 +89,9 @@ fun ChatInputBar(
     isGenerating: Boolean = false,
     onStop: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** While true, the keyboard goes on the field and [onFocusTaken] is called (the launcher's Ask shortcut). Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown. */
+    focusNow: Boolean = false,
+    onFocusTaken: () -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -99,13 +110,19 @@ fun ChatInputBar(
 
     LaunchedEffect(isFocused) { onFocusChanged(isFocused) }
 
+    // Taken once: coming back to the chat later must not raise the keyboard again.
+    LaunchedEffect(focusNow) {
+        // Not laid out yet: the request stays pending for the bar that is.
+        if (focusNow && runCatching { focusRequester.requestFocus() }.isSuccess) onFocusTaken()
+    }
+
     val borderSubtle = MaColors.borderSubtle()
     val borderLight = MaColors.borderLight()
     val borderColor by animateColorAsState(
         targetValue =
             when {
                 !enabled -> borderSubtle
-                isFocused -> MaColors.Orange.copy(alpha = 0.6f)
+                isFocused -> MaColors.accent().copy(alpha = 0.6f)
                 else -> borderLight
             },
         animationSpec = tween(durationMillis = 250),
@@ -122,7 +139,7 @@ fun ChatInputBar(
         label = "sendButtonScale",
     )
 
-    val pillShape = RoundedCornerShape(MaRadius.xl)
+    val pillShape = RoundedCornerShape(22.dp)
 
     Column(
         modifier =
@@ -135,7 +152,8 @@ fun ChatInputBar(
                 Modifier
                     .fillMaxWidth()
                     .clip(pillShape)
-                    .background(color = MaColors.bgElevated(), shape = pillShape)
+                    // Solid, not see-through: the transcript scrolls under the composer.
+                    .background(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = pillShape)
                     .border(
                         width = if (isFocused) 1.5.dp else 1.dp,
                         color = borderColor,
@@ -166,10 +184,10 @@ fun ChatInputBar(
                             .verticalScroll(rememberScrollState()),
                     enabled = enabled,
                     textStyle =
-                        MaTypography.bodyLarge.copy(
+                        chatBodyStyle().copy(
                             color = if (enabled) MaColors.textPrimary() else MaColors.textDisabled(),
                         ),
-                    cursorBrush = SolidColor(MaColors.Orange),
+                    cursorBrush = SolidColor(MaColors.accent()),
                     maxLines = 8,
                     // Return inserts a newline; sending is the button's job (iOS /
                     // ChatGPT behaviour). No more surprise-send-on-Enter, and the
@@ -186,10 +204,10 @@ fun ChatInputBar(
                                         } else {
                                             "Ask M1K3…"
                                         },
-                                    style = MaTypography.bodyLarge,
+                                    style = chatBodyStyle(),
                                     color =
                                         if (isListening) {
-                                            MaColors.Orange.copy(alpha = 0.7f)
+                                            MaColors.accent().copy(alpha = 0.7f)
                                         } else {
                                             MaColors.textMuted()
                                         },
@@ -212,10 +230,10 @@ fun ChatInputBar(
                                     .padding(end = MaSpacing.xs, bottom = MaSpacing.xs)
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(MaColors.Orange, CircleShape)
+                                    .background(MaColors.Error, CircleShape)
+                                    .semantics { contentDescription = "Stop" }
                                     .clickable(
-                                        onClick = {
-                                            haptics.medium()
+                                        onClick = feel(Touch.STOP) {
                                             onStop()
                                         },
                                         indication = null,
@@ -243,11 +261,10 @@ fun ChatInputBar(
                                     .size(40.dp)
                                     .scale(sendButtonScale)
                                     .clip(CircleShape)
-                                    .background(MaColors.Orange, CircleShape)
+                                    .background(MaColors.accent(), CircleShape)
                                     .clickable(
                                         enabled = hasText && enabled,
-                                        onClick = {
-                                            haptics.strong()
+                                        onClick = feel(Touch.SEND) {
                                             onSend()
                                             // Keyboard intentionally stays up (see note above).
                                         },
@@ -259,7 +276,7 @@ fun ChatInputBar(
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = "Send",
-                                tint = MaColors.White,
+                                tint = MaColors.onAccent(),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -289,12 +306,11 @@ fun ChatInputBar(
                                     .scale(micPulse)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isListening) MaColors.Orange else MaColors.Orange.copy(alpha = 0.15f),
+                                        if (isListening) MaColors.accent() else MaColors.accent().copy(alpha = 0.15f),
                                         CircleShape,
                                     ).clickable(
                                         enabled = enabled,
-                                        onClick = {
-                                            haptics.medium()
+                                        onClick = feel(Touch.QUIET) {
                                             onMicClick()
                                         },
                                         indication = null,
@@ -302,54 +318,22 @@ fun ChatInputBar(
                                     ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            MicIcon(color = if (isListening) MaColors.White else MaColors.Orange)
+                            // Material's mic, as on the voice screen. The one drawn here before was
+                            // stroked 2.5 px wide, under a dp on a phone, and read as a smudge; it
+                            // also had no label for a screen reader.
+                            // Signed: Kev + claude-fable-5.2, 2026-12-05, for this icon and its label
+                            // only. Prior: Unknown (unsigned file). Seen on an emulator. Confidence 0.85.
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = ComposerMicLabel.of(isListening),
+                                tint = if (isListening) MaColors.onAccent() else MaColors.accent(),
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MicIcon(
-    color: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier.size(20.dp),
-) {
-    Canvas(modifier = modifier) {
-        val sw = 2.5f
-        val cx = size.width / 2
-        val cy = size.height / 2
-
-        val micWidth = size.width * 0.25f
-        val micHeight = size.height * 0.4f
-        val micTop = cy - micHeight / 2 - size.height * 0.05f
-
-        drawLine(
-            color,
-            Offset(cx - micWidth / 2, micTop + micHeight),
-            Offset(cx - micWidth / 2, micTop + micWidth / 2),
-            sw,
-            StrokeCap.Round,
-        )
-        drawLine(
-            color,
-            Offset(cx + micWidth / 2, micTop + micHeight),
-            Offset(cx + micWidth / 2, micTop + micWidth / 2),
-            sw,
-            StrokeCap.Round,
-        )
-        drawLine(color, Offset(cx - micWidth / 2, micTop + micWidth / 2), Offset(cx, micTop), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx + micWidth / 2, micTop + micWidth / 2), Offset(cx, micTop), sw, StrokeCap.Round)
-
-        val cupY = micTop + micHeight + size.height * 0.03f
-        drawLine(color, Offset(cx - micWidth, cupY), Offset(cx - micWidth, cupY - size.height * 0.08f), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx + micWidth, cupY), Offset(cx + micWidth, cupY - size.height * 0.08f), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx - micWidth, cupY), Offset(cx + micWidth, cupY), sw, StrokeCap.Round)
-
-        val standBottom = size.height * 0.85f
-        drawLine(color, Offset(cx, cupY), Offset(cx, standBottom), sw, StrokeCap.Round)
-        drawLine(color, Offset(cx - micWidth * 0.8f, standBottom), Offset(cx + micWidth * 0.8f, standBottom), sw, StrokeCap.Round)
     }
 }
 

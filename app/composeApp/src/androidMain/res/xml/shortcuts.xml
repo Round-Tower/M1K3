@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A long press on M1K3's icon. The intent actions are LaunchShortcut's
+  (shared/.../domain/launch/LaunchShortcut.kt); MainActivity reads them.
+  Signed: Kev + claude-opus-5.5, 2026-12-05. Prior: none (new file).
+  Context: Kev's goal: "Launcher Support".
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="talk"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_talk"
+        android:shortcutShortLabel="@string/shortcut_talk_short"
+        android:shortcutLongLabel="@string/shortcut_talk_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="app.m1k3.action.TALK"
+            android:targetPackage="app.m1k3"
+            android:targetClass="app.m1k3.ai.assistant.TalkShortcut" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="ask"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="app.m1k3.action.ASK"
+            android:targetPackage="app.m1k3"
+            android:targetClass="app.m1k3.ai.assistant.MainActivity" />
+    </shortcut>
+</shortcuts>

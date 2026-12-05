@@ -135,8 +135,8 @@ fun Modifier.glassmorphicOverlay(
  * // Custom styling
  * Box(
  *     modifier = Modifier.glassmorphic(
- *         backgroundColor = MaColors.Orange.copy(alpha = 0.1f),
- *         borderColor = MaColors.Orange.copy(alpha = 0.3f)
+ *         backgroundColor = MaColors.accent().copy(alpha = 0.1f),
+ *         borderColor = MaColors.accent().copy(alpha = 0.3f)
  *     )
  * )
  * ```

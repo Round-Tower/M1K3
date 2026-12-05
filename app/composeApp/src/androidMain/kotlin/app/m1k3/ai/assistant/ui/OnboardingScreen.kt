@@ -1,24 +1,17 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,50 +20,103 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.m1k3.ai.assistant.avatar.AvatarState
+import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
+import app.m1k3.ai.assistant.design.components.BrainArrivalRow
+import app.m1k3.ai.assistant.design.components.brainArrivalFacts
+import app.m1k3.ai.assistant.design.components.pixelStyle
+import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
-import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.assistant.onboarding.OnboardingDownloadState
 import app.m1k3.ai.assistant.onboarding.OnboardingStep
 import app.m1k3.ai.assistant.onboarding.OnboardingUiState
 import app.m1k3.ai.assistant.onboarding.OnboardingViewModel
+import app.m1k3.ai.assistant.onboarding.OnboardingVoiceOffer
 import app.m1k3.ai.domain.ai.M1K3Tier
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.BrainArrival
+import app.m1k3.ai.domain.tts.KokoroVoicePack
+import app.m1k3.ai.domain.tts.VoicePackState
 import org.koin.androidx.compose.koinViewModel
 
-private val AwakeOrange = Color(0xFFD97706)
-private val DimOrange = Color(0x40D97706)
-private val GlassBg = Color(0x14FFFFFF)
-private val Border = Color(0x28FFFFFF)
-
+/**
+ * First run, in the iPhone app's shape (`M1K3iOSApp/OnboardingScreen.swift`): the face over
+ * a near-black gradient, the wordmark, then "Pick a brain." Picking one starts
+ * its download, and the brain arrives under the face (the pixel-block bar and
+ * one typed line at a time) before the chat opens.
+ *
+ * What is M1K3's here is the face, the wordmark and the download row. The
+ * cards and the retry button are plain system controls (doctrine 1 and 2).
+ *
+ * Not here yet, and on the iPhone: "No download" for a phone whose own model
+ * can answer as Mini.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Seen on the
+ * emulator; not on a phone. Prior: Unknown (the three-step orange screen this
+ * replaces carried no signature).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later, from the code review) —
+ * a failed download can go back to the list ("Pick another brain"), the bar
+ * reads megabytes so it is never empty while bytes arrive, and the typed line
+ * respects reduce motion. Confidence unchanged; not yet seen on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — the time the brain takes to
+ * download is now used: "Pick a face." (the iPhone's second step, which Android
+ * can have now that it has a face setting) and an offer of M1K3's own voice,
+ * fetched only if asked for. The chat opens on "Say hello", not by itself.
+ * Kev: "we need a proper onboarding polish pass too - especially to allow
+ * downloads so M1K3 is setup nicely". Offering the voice here is my reading of
+ * that. Confidence 0.7: seen on an emulator, not on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (third pass) — Kev: "onboarding needs
+ * Conways game too" and "haptics / earcons on every button". The Life field runs
+ * behind first run, dimmed as it is behind a chat with text, quicker while the
+ * brain downloads. A pick ticks and "Say hello" plays the done chord, as on the
+ * iPhone. Seen on an emulator; not heard or felt by anyone yet.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (fox pass) — the Life field keeps clear
+ * of the face's box (Kev: "it seems the pixelation draws over the avatar too").
+ * Confidence unchanged.
+ */
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
@@ -78,539 +124,424 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
+    // "Say hello" was pressed: the brain is in, so the chat opens at once.
     LaunchedEffect(state.isComplete) {
         if (state.isComplete) onComplete()
     }
 
+    OnboardingContent(
+        state = state,
+        onPick = viewModel::onBrainPicked,
+        onRetry = viewModel::retryDownload,
+        onPickAnother = viewModel::onPickAnother,
+        onFace = viewModel::onFacePicked,
+        onVoice = viewModel::onVoiceWanted,
+        onHello = viewModel::onSayHello,
+    )
+}
+
+/** The Life field's brightness behind first run: the chat's value for when there is text over it. */
+private const val ONBOARDING_LIFE_DIM = 0.6f
+
+/** First run as a drawing of its state: no view model, so each state can be previewed. */
+@Composable
+internal fun OnboardingContent(
+    state: OnboardingUiState,
+    onPick: (M1K3Tier) -> Unit,
+    onRetry: () -> Unit,
+    onPickAnother: () -> Unit,
+    onFace: (FaceChoice) -> Unit,
+    onVoice: () -> Unit,
+    onHello: () -> Unit,
+) {
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .background(Brush.verticalGradient(listOf(Color(0xFF0D0D1C), Color.Black))),
     ) {
-        AnimatedContent(
-            targetState = state.step,
-            transitionSpec = {
-                (fadeIn(tween(500)) + slideInVertically { it / 8 })
-                    .togetherWith(fadeOut(tween(300)))
-            },
-            label = "onboarding-step",
-        ) { step ->
-            when (step) {
-                OnboardingStep.Welcome -> {
-                    WelcomeStep(onContinue = viewModel::onWelcomeContinue)
-                }
-
-                OnboardingStep.YourEngine -> {
-                    YourEngineStep(
-                        state = state,
-                        onTierSelected = viewModel::onTierSelected,
-                        onInstall = viewModel::onInstallConfirmed,
-                    )
-                }
-
-                OnboardingStep.Awakening -> {
-                    AwakeningStep(
-                        state = state,
-                        onRetry = viewModel::retryDownload,
-                        onComplete = onComplete,
-                    )
-                }
+        // Conway's Game of Life behind first run, as behind the chat and voice mode (Kev, 2026-12-05:
+        // "onboarding needs Conways game too"). Dimmed, because this screen is mostly words; still for
+        // reduce motion and battery saver.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val motionAllowed =
+            androidx.compose.runtime.remember(context) {
+                !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
             }
+        var faceBounds by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         }
-    }
-}
-
-// =============================================================================
-// Step 1 — Welcome
-// =============================================================================
-
-@Composable
-private fun WelcomeStep(onContinue: () -> Unit) {
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val pulseAlpha by pulse.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = EaseInOut), RepeatMode.Reverse),
-        label = "pulse-alpha",
-    )
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Glyph
-        Box(
+        app.m1k3.ai.assistant.avatar.LifeBackdrop(
+            mood = state.lifeMood,
+            animate = motionAllowed,
+            dim = ONBOARDING_LIFE_DIM,
+            keepClearOf = faceBounds,
+        )
+        Column(
             modifier =
                 Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(DimOrange)
-                    .border(1.dp, AwakeOrange.copy(alpha = pulseAlpha), CircleShape),
-            contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("M", color = AwakeOrange, fontSize = 32.sp, fontWeight = FontWeight.Black)
-        }
-
-        Spacer(Modifier.height(40.dp))
-
-        Text(
-            "M1K3",
-            style =
-                MaTypography.displayLarge.copy(
-                    fontSize = 52.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1).sp,
-                ),
-            color = Color.White,
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            "A local, private AI companion.",
-            style = MaTypography.headlineSmall,
-            color = Color.White.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            "Pick a brain to get started.",
-            style = MaTypography.bodyMedium,
-            color = Color.White.copy(alpha = 0.45f),
-            textAlign = TextAlign.Center,
-            lineHeight = 22.sp,
-        )
-
-        Spacer(Modifier.height(72.dp))
-
-        PrimaryButton("Meet my M1K3 →", onClick = onContinue)
-    }
-}
-
-// =============================================================================
-// Step 2 — Your Engine
-// =============================================================================
-
-@Composable
-private fun YourEngineStep(
-    state: OnboardingUiState,
-    onTierSelected: (M1K3Tier) -> Unit,
-    onInstall: () -> Unit,
-) {
-    val selected = state.selectedTier ?: state.recommendedTier
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Spacer(Modifier.height(16.dp))
-
-        Column {
-            Text(
-                "Your brain",
-                style = MaTypography.labelSmall,
-                color = AwakeOrange,
-                letterSpacing = 2.sp,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                selected?.displayName ?: "Detecting…",
-                style =
-                    MaTypography.displayMedium.copy(
-                        fontWeight = FontWeight.Black,
-                        fontSize = 42.sp,
-                    ),
-                color = Color.White,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                selected?.tagline ?: "",
-                style = MaTypography.bodyLarge,
-                color = Color.White.copy(alpha = 0.6f),
-            )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                selected?.description ?: "",
-                style = MaTypography.bodyMedium,
-                color = Color.White.copy(alpha = 0.55f),
-                lineHeight = 22.sp,
-            )
-
-            selected?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "~${it.downloadSizeMb}MB · one-time download",
-                    style = MaTypography.labelSmall,
-                    color = DimOrange.copy(alpha = 0.9f),
-                )
-            }
-        }
-
-        Column {
-            // Brain picker — subtle, available if user wants to change
-            Text(
-                "Or pick a different brain",
-                style = MaTypography.labelSmall,
-                color = Color.White.copy(alpha = 0.35f),
-                letterSpacing = 1.sp,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                M1K3Tier.all().forEach { tier ->
-                    TierChip(
-                        tier = tier,
-                        isSelected = selected == tier,
-                        isRecommended = tier == state.recommendedTier,
-                        onClick = { onTierSelected(tier) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Everything runs on your device.",
-                style = MaTypography.labelSmall,
-                color = Color.White.copy(alpha = 0.4f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Install my M1K3 →", onClick = onInstall)
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun TierChip(
-    tier: M1K3Tier,
-    isSelected: Boolean,
-    isRecommended: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bgAlpha by animateFloatAsState(
-        targetValue = if (isSelected) 0.18f else 0.06f,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "chip-bg",
-    )
-    val borderColor = if (isSelected) AwakeOrange else Border
-
-    Column(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = bgAlpha))
-                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { onClick() }
-                .padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            tier.displayName
-                .removePrefix("M1K3")
-                .trim(),
-            style = MaTypography.labelMedium,
-            color = if (isSelected) AwakeOrange else Color.White.copy(alpha = 0.55f),
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-        )
-        Text(
-            "~${tier.downloadSizeMb}MB",
-            style = MaTypography.labelSmall.copy(fontSize = 9.sp),
-            color = Color.White.copy(alpha = 0.35f),
-        )
-        if (isRecommended) {
-            Text(
-                "recommended",
-                style = MaTypography.labelSmall.copy(fontSize = 9.sp),
-                color = AwakeOrange.copy(alpha = 0.7f),
-            )
-        }
-    }
-}
-
-// =============================================================================
-// Step 3 — Awakening
-// =============================================================================
-
-private val ethosFacts =
-    listOf(
-        "Your conversations never leave your device.",
-        "Chat works offline. Downloads and web search — only when you ask.",
-        "Your data stays on your device, always.",
-        "No account. No tracking. No compromise.",
-        "Your intelligence. Your hardware. Your rules.",
-    )
-
-@Composable
-private fun AwakeningStep(
-    state: OnboardingUiState,
-    onRetry: () -> Unit,
-    onComplete: () -> Unit,
-) {
-    val isDownloading =
-        state.downloadState is OnboardingDownloadState.Downloading ||
-            state.downloadState is OnboardingDownloadState.Starting
-    val isComplete = state.downloadState is OnboardingDownloadState.Complete
-    val isFailed = state.downloadState is OnboardingDownloadState.Failed
-
-    // Cycling fact index
-    var factIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isDownloading) {
-        if (isDownloading) {
-            while (true) {
-                delay(4000)
-                factIndex = (factIndex + 1) % ethosFacts.size
-            }
-        }
-    }
-
-    // Avatar brightness: dim → bright on complete
-    val avatarAlpha by animateFloatAsState(
-        targetValue = if (isComplete) 1f else 0.35f,
-        animationSpec = tween(1500),
-        label = "avatar-alpha",
-    )
-    val avatarScale by animateFloatAsState(
-        targetValue = if (isComplete) 1f else 0.88f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "avatar-scale",
-    )
-
-    // Pulse animation for dormant state
-    val pulse = rememberInfiniteTransition(label = "dormant-pulse")
-    val dormantPulse by pulse.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = EaseInOut), RepeatMode.Reverse),
-        label = "dormant-pulse-float",
-    )
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(16.dp))
-
-        // Avatar orb
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
+            Spacer(Modifier.height(40.dp))
+            PixelFaceAvatar(
+                state = AvatarState(),
                 modifier =
                     Modifier
-                        .size(120.dp)
-                        .scale(avatarScale)
-                        .alpha(avatarAlpha)
-                        .clip(CircleShape)
-                        .background(
-                            if (isComplete) {
-                                AwakeOrange.copy(alpha = 0.15f)
-                            } else {
-                                Color.White.copy(alpha = 0.04f)
-                            },
-                        ).border(
-                            width = 1.5.dp,
-                            color =
-                                if (isComplete) {
-                                    AwakeOrange
-                                } else {
-                                    AwakeOrange.copy(alpha = dormantPulse)
-                                },
-                            shape = CircleShape,
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (isComplete) "M" else "·",
-                    color = if (isComplete) AwakeOrange else AwakeOrange.copy(alpha = dormantPulse),
-                    fontSize = if (isComplete) 52.sp else 24.sp,
-                    fontWeight = FontWeight.Black,
-                )
-            }
-
-            Spacer(Modifier.height(32.dp))
+                        .size(width = 208.dp, height = 176.dp)
+                        .alpha(0.85f)
+                        .onGloballyPositioned { faceBounds = it.boundsInRoot() },
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "M1K3",
+                style = pixelStyle(size = 34.sp, letterSpacing = 3.sp),
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(28.dp))
 
             AnimatedContent(
-                targetState =
-                    when {
-                        isComplete -> "awake"
-                        isFailed -> "failed"
-                        else -> "sleeping"
-                    },
-                transitionSpec = {
-                    fadeIn(tween(600)) togetherWith fadeOut(tween(300))
-                },
-                label = "status-text",
-            ) { status ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        when (status) {
-                            "awake" -> "M1K3 is ready."
-                            "failed" -> "Something went wrong."
-                            else -> "Waking up…"
-                        },
-                        style = MaTypography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color =
-                            when (status) {
-                                "awake" -> Color.White
-                                "failed" -> Color(0xFFEF4444)
-                                else -> Color.White.copy(alpha = 0.5f)
-                            },
-                    )
-                    if (status == "sleeping") {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            state.selectedTier?.displayName ?: "",
-                            style = MaTypography.labelSmall,
-                            color = AwakeOrange,
-                            letterSpacing = 1.sp,
-                        )
-                    }
+                targetState = state.step,
+                transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) },
+                label = "onboarding-step",
+                modifier = Modifier.widthIn(max = 520.dp),
+            ) { step ->
+                when (step) {
+                    OnboardingStep.YourEngine -> PickBrain(state = state, onPick = onPick)
+                    OnboardingStep.Awakening ->
+                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            BrainArriving(state = state, onRetry = onRetry, onPickAnother = onPickAnother)
+                            // A failed download has its own two buttons; setup comes back when a brain is on its way.
+                            if (state.downloadState !is OnboardingDownloadState.Failed) {
+                                SetUpWhileWaiting(
+                                    state = state,
+                                    onFace = onFace,
+                                    onVoice = onVoice,
+                                    onHello = onHello,
+                                )
+                            }
+                        }
                 }
             }
-        }
 
-        // Progress section
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            when (val dl = state.downloadState) {
-                is OnboardingDownloadState.Downloading -> {
-                    ProgressSection(dl.progressPercent, dl.downloadedMb, dl.totalMb)
-                    FactCarousel(factIndex)
-                }
-
-                is OnboardingDownloadState.Starting -> {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().clip(CircleShape),
-                        color = AwakeOrange,
-                        trackColor = Color.White.copy(alpha = 0.08f),
-                        strokeCap = StrokeCap.Round,
-                    )
-                    FactCarousel(factIndex)
-                }
-
-                is OnboardingDownloadState.Failed -> {
-                    Text(
-                        dl.error,
-                        style = MaTypography.bodySmall,
-                        color = Color(0xFFEF4444).copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
-                    )
-                    PrimaryButton(
-                        "Try again",
-                        onClick = onRetry,
-                        color = Color(0xFFEF4444),
-                    )
-                }
-
-                is OnboardingDownloadState.Complete -> {
-                    PrimaryButton("Start talking →", onClick = onComplete)
-                }
-
-                else -> {
-                    FactCarousel(factIndex)
-                }
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.padding(vertical = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = MaColors.textMuted(),
+                    modifier = Modifier.size(12.dp),
+                )
+                Text("Private by design", style = MaTypography.labelMedium, color = MaColors.textMuted())
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun ProgressSection(
-    progressPercent: Int,
-    downloadedMb: Int,
-    totalMb: Int,
+private fun PickBrain(
+    state: OnboardingUiState,
+    onPick: (M1K3Tier) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Pick a brain.",
+            style = MaTypography.titleLarge,
+            color = MaColors.textPrimary(),
+            modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+        )
+        M1K3Tier.all().forEach { tier ->
+            BrainCard(
+                tier = tier,
+                suggested = tier == state.recommendedTier,
+                onClick = feel(Touch.PICK) { onPick(tier) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrainCard(
+    tier: M1K3Tier,
+    suggested: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val name = tier.displayName.removeSuffix(" M1K3")
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color.White.copy(alpha = if (suggested) 0.12f else 0.07f))
+                .border(1.dp, Color.White.copy(alpha = if (suggested) 0.32f else 0.14f), shape)
+                .clickable(role = Role.Button, onClickLabel = "Pick $name", onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .testTag("brain_card_${name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "$progressPercent%",
-                style = MaTypography.labelSmall,
-                color = AwakeOrange,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "${downloadedMb}MB / ${totalMb}MB",
-                style = MaTypography.labelSmall,
-                color = Color.White.copy(alpha = 0.35f),
-            )
+            Text(name, style = MaTypography.titleMedium, color = MaColors.textPrimary())
+            if (suggested) {
+                Text("Suggested for this phone", style = MaTypography.labelMedium, color = MaColors.textSecondary())
+            }
         }
-        LinearProgressIndicator(
-            progress = { progressPercent / 100f },
-            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-            color = AwakeOrange,
-            trackColor = Color.White.copy(alpha = 0.08f),
-            strokeCap = StrokeCap.Round,
-        )
-    }
-}
-
-@Composable
-private fun FactCarousel(factIndex: Int) {
-    AnimatedContent(
-        targetState = factIndex,
-        transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(300)) },
-        label = "fact-carousel",
-    ) { idx ->
+        Text(tier.tagline, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
         Text(
-            ethosFacts[idx],
-            style = MaTypography.bodySmall,
-            color = Color.White.copy(alpha = 0.35f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            text = "${BrainArrival.sizeLabel(tier.downloadSizeMb)} one-time download, starts when you pick it",
+            style = MaTypography.labelMedium,
+            color = MaColors.textMuted(),
         )
     }
 }
 
-// =============================================================================
-// Shared components
-// =============================================================================
-
 @Composable
-private fun PrimaryButton(
-    label: String,
-    onClick: () -> Unit,
-    color: Color = AwakeOrange,
-    modifier: Modifier = Modifier,
+private fun BrainArriving(
+    state: OnboardingUiState,
+    onRetry: () -> Unit,
+    onPickAnother: () -> Unit,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(color.copy(alpha = 0.15f))
-                .border(1.dp, color, RoundedCornerShape(14.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                ).padding(vertical = 16.dp),
-        contentAlignment = Alignment.Center,
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduceMotion = androidx.compose.runtime.remember(context) { app.m1k3.ai.assistant.avatar.animationsOff(context) }
+    val name = state.selectedTier?.displayName?.removeSuffix(" M1K3") ?: "M1K3"
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        when (val download = state.downloadState) {
+            is OnboardingDownloadState.Failed -> {
+                Text(
+                    text = "The download stopped.",
+                    style = MaTypography.titleMedium,
+                    color = MaColors.textPrimary(),
+                )
+                Text(
+                    text = download.error,
+                    style = MaTypography.bodySmall,
+                    color = MaColors.textSecondary(),
+                    textAlign = TextAlign.Center,
+                )
+                Button(onClick = feel(onClick = onRetry)) { Text("Try again") }
+                TextButton(onClick = feel(onClick = onPickAnother)) { Text("Pick another brain") }
+            }
+
+            else -> {
+                val (phase, facts) = arrival(download)
+                BrainArrivalRow(phase = phase, name = name, sees = false, facts = facts, animate = !reduceMotion)
+            }
+        }
+    }
+}
+
+/**
+ * What there is to do while the brain downloads: pick a face, take the voice or
+ * leave it, and say hello when the brain is in.
+ */
+@Composable
+private fun SetUpWhileWaiting(
+    state: OnboardingUiState,
+    onFace: (FaceChoice) -> Unit,
+    onVoice: () -> Unit,
+    onHello: () -> Unit,
+) {
+    val name = state.selectedTier?.displayName?.removeSuffix(" M1K3") ?: "M1K3"
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            label,
-            style = MaTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = color,
+            text = "Pick a face.",
+            style = MaTypography.titleLarge,
+            color = MaColors.textPrimary(),
+            modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FaceChoice.picker().forEach { choice ->
+                val selected = choice == state.face
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clip(shape)
+                            .background(Color.White.copy(alpha = if (selected) 0.16f else 0.07f))
+                            .border(if (selected) 2.dp else 1.dp, Color.White.copy(alpha = if (selected) 0.7f else 0.14f), shape)
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = feel(Touch.PICK) { onFace(choice) })
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                            .testTag("onboarding_face_${choice.key}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = choice.displayName,
+                        style = MaTypography.labelLarge,
+                        color = MaColors.textPrimary(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        Text(
+            text = state.face.footer,
+            style = MaTypography.bodySmall,
+            color = MaColors.textMuted(),
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(4.dp))
+        VoiceOfferCard(state.voice, onVoice)
+        Spacer(Modifier.height(4.dp))
+
+        Button(
+            onClick = feel(Touch.DONE, onHello),
+            enabled = state.brainReady,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_hello"),
+        ) { Text("Say hello") }
+        if (!state.brainReady) {
+            Text(
+                text = "$name is still arriving.",
+                style = MaTypography.bodySmall,
+                color = MaColors.textMuted(),
+            )
+        }
     }
 }
+
+/** M1K3's own voice: the size first, then one button. Nothing is fetched until it is pressed. */
+@Composable
+private fun VoiceOfferCard(
+    voice: VoicePackState,
+    onVoice: () -> Unit,
+) {
+    val offer = OnboardingVoiceOffer.of(voice, KokoroVoicePack.sizeLabel)
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.07f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
+                .testTag("onboarding_voice"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(OnboardingVoiceOffer.TITLE, style = MaTypography.titleMedium, color = MaColors.textPrimary())
+            Text(
+                text = offer.detail,
+                style = MaTypography.bodySmall,
+                // Not the accent: an error must not read as good news.
+                color = if (offer.failed) MaColors.Error else MaColors.textSecondary(),
+            )
+            offer.progress?.let { fraction ->
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp),
+                )
+            }
+        }
+        offer.action?.let { label -> TextButton(onClick = feel(onClick = onVoice)) { Text(label) } }
+    }
+}
+
+private fun arrival(download: OnboardingDownloadState): Pair<BrainArrival.Phase, String?> =
+    when (download) {
+        is OnboardingDownloadState.Downloading -> {
+            // From the megabytes when they are known: a whole-number percent sits at
+            // 0 for the first 28 MB of Big, and a started download must not look stalled.
+            val fraction =
+                if (download.totalMb > 0) {
+                    (download.downloadedMb.toDouble() / download.totalMb).coerceIn(0.0, 1.0)
+                } else {
+                    download.progressPercent / 100.0
+                }
+            val phase = BrainArrival.phase(downloadFraction = fraction, isLoading = true) ?: BrainArrival.Phase.Waking
+            phase to brainArrivalFacts(fraction, download.downloadedMb.toLong(), download.totalMb.toLong())
+        }
+
+        OnboardingDownloadState.Complete -> BrainArrival.Phase.Arrived to null
+
+        else -> BrainArrival.Phase.Fetching(0.0) to null
+    }
+
+// One preview per moment of first run; a phone or an emulator draws them too
+// (`am start -n <app>/androidx.compose.ui.tooling.PreviewActivity --es composable <this file's class>.<name>`).
+
+@Composable
+private fun OnboardingPreview(state: OnboardingUiState) {
+    MaTheme {
+        OnboardingContent(state = state, onPick = {}, onRetry = {}, onPickAnother = {}, onFace = {}, onVoice = {}, onHello = {})
+    }
+}
+
+private val previewBig = OnboardingUiState(recommendedTier = M1K3Tier.Big, selectedTier = M1K3Tier.Big)
+
+@Preview
+@Composable
+internal fun OnboardingPickBrainPreview() = OnboardingPreview(previewBig)
+
+@Preview
+@Composable
+internal fun OnboardingArrivingPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Downloading(progressPercent = 38, downloadedMb = 1064, totalMb = 2800),
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingVoiceComingPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Downloading(progressPercent = 71, downloadedMb = 1988, totalMb = 2800),
+            face = FaceChoice.PIXEL_FACE,
+            voice = VoicePackState.Downloading(0.42f),
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingReadyPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Complete,
+            voice = VoicePackState.Installed,
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingFailedPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Failed("The download stopped. Check the connection and try again."),
+        ),
+    )

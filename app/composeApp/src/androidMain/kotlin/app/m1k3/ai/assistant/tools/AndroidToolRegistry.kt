@@ -62,12 +62,16 @@ class AndroidToolRegistry(
             Tool(
                 id = "get_current_time",
                 name = "Get Current Time",
-                description = "Returns the current time in the specified format",
+                // "date" and "day" name this tool for "what's the date" (Kev + claude-opus-5.5, 2026-12-05).
+                description = "Returns the current date, day and time in the specified format",
                 parameters =
                     listOf(
                         ToolParameter(
                             name = "format",
                             type = ParameterType.STRING,
+                            // These words are in every tier's prompt. They are the words the evals were
+                            // run on: change them only with an eval. GetTimeExecutor.FORMATS knows all
+                            // three, and a test holds the two together.
                             description = "Time format: 12h, 24h, or full (default: 12h)",
                             required = false,
                             defaultValue = "12h",

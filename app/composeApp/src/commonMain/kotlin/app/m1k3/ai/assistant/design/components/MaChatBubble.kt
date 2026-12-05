@@ -1,5 +1,17 @@
 package app.m1k3.ai.assistant.design.components
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -16,8 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -25,9 +39,13 @@ import app.m1k3.ai.assistant.design.effects.glassmorphic
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
+import app.m1k3.ai.domain.chat.AnswerText
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
+import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -38,7 +56,7 @@ import kotlin.time.Instant
  * M1K3 Bubble Components
  *
  * Message bubbles for chat conversations:
- * - MaChatBubbleUser: Orange-accented user messages (right-aligned)
+ * - MaChatBubbleUser: accent-tinted user messages (right-aligned)
  * - MaChatBubbleAI: Glassmorphic AI messages (left-aligned)
  *
  * Features:
@@ -50,13 +68,11 @@ import kotlin.time.Instant
  */
 
 /**
- * User message bubble
- *
- * Styled with M1K3 orange accent border and dark background.
- * Right-aligned for conversational clarity.
+ * The user's message: trailing, a soft tint of the accent, 18 dp corners and no
+ * border or timestamp. The iPhone app's bubble (padding 14 by 10, accent at 20%).
  *
  * @param text Message content
- * @param timestamp Unix timestamp (milliseconds)
+ * @param timestamp Unix timestamp (milliseconds); read out by screen readers, not drawn
  * @param modifier Optional modifier
  */
 @Composable
@@ -65,48 +81,27 @@ fun MaChatBubbleUser(
     timestamp: Long,
     modifier: Modifier = Modifier,
 ) {
-    val bubbleShape =
-        RoundedCornerShape(
-            topStart = MaRadius.xl,
-            topEnd = MaRadius.xl,
-            bottomStart = MaRadius.xl,
-            bottomEnd = MaRadius.xs, // Sharp corner on sender side
-        )
+    val bubbleShape = RoundedCornerShape(18.dp)
 
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaSpacing.base, vertical = MaSpacing.xs),
+                .padding(horizontal = MaSpacing.base),
         horizontalArrangement = Arrangement.End,
     ) {
-        Column(
-            horizontalAlignment = Alignment.End,
+        Text(
+            text = text,
+            style = chatBodyStyle(),
+            color = MaColors.textPrimary(),
             modifier =
                 Modifier
                     .widthIn(max = 320.dp)
                     .clip(bubbleShape)
-                    .background(MaColors.OrangeFaint)
-                    .border(
-                        width = 1.dp,
-                        color = MaColors.OrangeDim,
-                        shape = bubbleShape,
-                    ).padding(horizontal = MaSpacing.md, vertical = MaSpacing.md),
-        ) {
-            Text(
-                text = text,
-                style = MaTypography.bodyLarge,
-                color = MaColors.textPrimary(),
-            )
-
-            // Timestamp
-            Text(
-                text = formatTimestamp(timestamp),
-                style = MaTypography.labelSmall,
-                color = MaColors.textDisabled(),
-                modifier = Modifier.padding(top = MaSpacing.xs),
-            )
-        }
+                    .background(MaColors.accent().copy(alpha = 0.2f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics { stateDescription = "Sent at ${formatTimestamp(timestamp)}" },
+        )
     }
 }
 
@@ -140,16 +135,11 @@ fun MaChatBubbleAI(
     isStreaming: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bubbleShape =
-        RoundedCornerShape(
-            topStart = MaRadius.xl,
-            topEnd = MaRadius.xl,
-            bottomStart = MaRadius.xs, // Sharp corner on sender side
-            bottomEnd = MaRadius.xl,
-        )
-
-    val borderColor = if (isError) MaColors.Error.copy(alpha = 0.3f) else MaColors.borderSubtle()
-    val bgColor = if (isError) MaColors.ErrorBg else MaColors.bgGlass()
+    // Flat text straight on the backdrop, as on the iPhone app. Only an error
+    // gets a surface, so it cannot be mistaken for an answer.
+    val bubbleShape = RoundedCornerShape(18.dp)
+    val borderColor = MaColors.Error.copy(alpha = 0.3f)
+    val bgColor = MaColors.ErrorBg
 
     Row(
         modifier =
@@ -161,8 +151,8 @@ fun MaChatBubbleAI(
             horizontalAlignment = Alignment.Start,
             modifier =
                 Modifier
-                    .widthIn(max = 340.dp)
-                    .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.xs),
+                    .widthIn(max = 760.dp)
+                    .padding(horizontal = MaSpacing.base),
         ) {
             // ThinkingPill slot — passed from ChatScreen (androidMain) so no platform crossing
             thinkingPill?.invoke()
@@ -172,82 +162,58 @@ fun MaChatBubbleAI(
 
             Column(
                 modifier =
-                    Modifier
-                        .clip(bubbleShape)
-                        .background(bgColor)
-                        .border(
-                            width = 1.dp,
-                            color = borderColor,
-                            shape = bubbleShape,
-                        ),
+                    if (isError) {
+                        Modifier
+                            .clip(bubbleShape)
+                            .background(bgColor)
+                            .border(width = 1.dp, color = borderColor, shape = bubbleShape)
+                    } else {
+                        // No clip on flat text: a rounded clip with no padding eats the first and last letters.
+                        Modifier
+                    },
             ) {
                 Box(
                     modifier =
-                        Modifier
-                            .padding(horizontal = MaSpacing.md, vertical = MaSpacing.md),
+                        if (isError) Modifier.padding(horizontal = 14.dp, vertical = 10.dp) else Modifier,
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(MaSpacing.sm),
                     ) {
-                        if (artifactContent != null) {
-                            val strippedText =
-                                text
-                                    .replace(
-                                        Regex("<artifact[^>]*>[\\s\\S]*?</artifact>", RegexOption.IGNORE_CASE),
-                                        "",
-                                    ).trim()
-                            if (strippedText.isNotEmpty()) {
-                                // Live markdown even while streaming — the parser treats
-                                // unclosed markers as literal and self-corrects as tokens
-                                // arrive, and on-device decode makes per-token parse cost
-                                // negligible (iOS renders live the same way).
-                                MarkdownText(text = strippedText, isError = isError)
-                            }
-                            artifactContent()
-                        } else {
-                            // Strip any remaining < *think *> blocks before display
-                            val displayText =
-                                text
-                                    .replace(
-                                        Regex("< *think *>[\\s\\S]*?</ *think *>", RegexOption.IGNORE_CASE),
-                                        "",
-                                    ).trim()
-                            // Live markdown while streaming (see note above).
-                            MarkdownText(text = displayText, isError = isError)
+                        // What the person sees, with reasoning and artifact markup taken
+                        // out. Copy takes this same string, never the raw one.
+                        // The tool's sources come off the end of the STORED text, before anything
+                        // is hidden from it (so hiding a tag cannot assemble a footer), and never
+                        // while the answer is still streaming: a finished answer has had any list
+                        // the model typed cut from it, a streaming one has not yet.
+                        val answer = if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text)
+                        val displayText = AnswerText.displayed(text)
+                        val bodyText = AnswerText.displayed(answer.body)
+                        // Live markdown even while streaming — the parser treats unclosed
+                        // markers as literal and self-corrects as tokens arrive, and
+                        // on-device decode makes per-token parse cost negligible (iOS
+                        // renders live the same way).
+                        if (bodyText.isNotEmpty() || artifactContent == null) {
+                            MarkdownText(text = bodyText, isError = isError)
                         }
+                        if (answer.sources.isNotEmpty()) WebSources(answer.sources)
+                        artifactContent?.invoke()
 
-                        // Timestamp — only once the turn is final; while streaming the
-                        // time isn't settled and a live-updating label just adds jitter.
-                        if (!isStreaming) {
-                            Text(
-                                text = formatTimestamp(timestamp),
-                                style = MaTypography.labelSmall,
-                                color = MaColors.textDisabled(),
-                                modifier = Modifier.padding(top = MaSpacing.xs),
-                            )
-                        }
-
-                        // Speak button row. `inferenceStats` (tokens/sec, duration) is an
-                        // engineering noun (doctrine principle 7) — kept as an instrument
-                        // on the ChatMessage model for a hidden debug surface, but it never
-                        // renders on the chat face itself.
-                        if (onSpeak != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
-                            ) {
-                                Text(
-                                    text = "\uD83D\uDD0A", // speaker icon
-                                    style = MaTypography.labelSmall,
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .clickable(
-                                                indication = null,
-                                                interactionSource = remember { MutableInteractionSource() },
-                                            ) { onSpeak() }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
+                        // Under a finished answer: speak and copy, at a full 48 dp touch
+                        // target each (the iPhone app's action row; share, keep and
+                        // ratings are not on Android yet). `inferenceStats` and the
+                        // timestamp stay on the model and off the chat (doctrine 7).
+                        if (!isStreaming && !isError && displayText.isNotBlank()) {
+                            // LocalClipboard (its replacement) takes a platform ClipEntry, which
+                            // common code cannot build; plain text is all this needs.
+                            @Suppress("DEPRECATION")
+                            val clipboard = LocalClipboardManager.current
+                            Row(horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs)) {
+                                if (onSpeak != null) {
+                                    AnswerAction(Icons.AutoMirrored.Outlined.VolumeUp, "Read aloud", onSpeak)
+                                }
+                                AnswerAction(Icons.Outlined.ContentCopy, "Copy") {
+                                    clipboard.setText(AnnotatedString(displayText))
+                                }
                             }
                         }
 
@@ -267,7 +233,7 @@ fun MaChatBubbleAI(
                                     modifier =
                                         Modifier
                                             .clip(RoundedCornerShape(MaRadius.sm))
-                                            .background(MaColors.Orange.copy(alpha = 0.15f))
+                                            .background(MaColors.accent().copy(alpha = 0.15f))
                                             .clickable { isExpanded = !isExpanded }
                                             .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.xs),
                                     horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs),
@@ -311,6 +277,77 @@ fun MaChatBubbleAI(
         } // close outer Column (widthIn)
     } // close Row
 } // close MaChatBubbleAI
+
+/** One quiet icon under an answer, with a 48 dp touch target (Android's floor; the iPhone's is 44). */
+/**
+ * How a tapped web source is opened. The chat screen provides it (a private
+ * page viewer on Android); with none, sources are shown and not tappable.
+ */
+val LocalOpenWebSource = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/**
+ * The pages a web search answer came from: one row each, named by its site,
+ * opened only by a tap. They come from the search tool's results
+ * ([WebGrounding.split]), never from text the model wrote.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Before this the
+ * addresses ran together as one line of text. Prior: Unknown (the rest of this file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 (later) — "never from text the
+ * model wrote" was not true on three routes an independent security read
+ * found (tools off, while streaming, two headings). The list is now cut at
+ * every answer exit and the rows are read from the stored text of a finished
+ * answer only. It still rests on that cut: the sources are text, not a field.
+ */
+@Composable
+private fun WebSources(sources: List<String>) {
+    val open = LocalOpenWebSource.current
+    Column {
+        Text(text = "Web sources", style = MaTypography.labelSmall, color = MaColors.TextMuted)
+        sources.forEach { url ->
+            val site = WebGrounding.host(url).ifEmpty { url }
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (open != null) {
+                                Modifier.clickableFelt(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = site, style = MaTypography.bodyLarge, color = MaColors.TextPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnswerAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickableFelt(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = MaColors.textSecondary(),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
 
 /**
  * Format Unix timestamp to "HH:MM" format
@@ -527,3 +564,79 @@ private fun MaChatBubbleConversationPreview() {
         }
     }
 }
+
+// ============================================================
+// Reading-mode specimens: the same exchange in each mode
+// ============================================================
+// Signed: Kev + claude-fable-5.2, 2026-12-05, for the specimens only. Prior: Unknown.
+// First these drew three candidate type settings for Kev to pick from (he picked the iPhone's).
+// Now each draws one ReadingMode, so the four can be seen without a brain loaded:
+//   am start -n app.m1k3/androidx.compose.ui.tooling.PreviewActivity \
+//     --es composable app.m1k3.ai.assistant.design.components.MaChatBubbleKt.ReadingSpecimenBionicPreview
+
+@Composable
+private fun ReadingSpecimen(mode: app.m1k3.ai.domain.chat.ReadingMode) {
+    MaTheme {
+        androidx.compose.runtime.CompositionLocalProvider(LocalReadingMode provides mode) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaColors.bgPrimary())
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(vertical = MaSpacing.base),
+                verticalArrangement = Arrangement.spacedBy(MaSpacing.base),
+            ) {
+                Text(
+                    text = "${mode.displayName}: ${mode.detail}",
+                    style = MaTypography.labelMedium,
+                    color = MaColors.textSecondary(),
+                    modifier = Modifier.padding(horizontal = MaSpacing.base),
+                )
+                MaChatBubbleUser(
+                    text = "How do I make a proper cup of tea? My sister says I do it wrong.",
+                    timestamp = PreviewFixtures.sampleUserMessageTimestamp,
+                )
+                MaChatBubbleAI(
+                    text =
+                        """
+                        Your sister may have a point. The usual mistake is water that has gone off the boil.
+
+                        ## The short version
+
+                        1. Boil fresh water and pour it **straight away**.
+                        2. Leave the bag alone for four minutes. No squeezing.
+                        3. Milk goes in last, so you can see the colour.
+
+                        Black tea wants water at a full boil; green tea likes it cooler, around 80 degrees. Try `4 min` first.
+                        """.trimIndent(),
+                    timestamp = PreviewFixtures.sampleAiMessageTimestamp,
+                )
+                MaChatBubbleUser(
+                    text = "And loose leaf?",
+                    timestamp = PreviewFixtures.sampleUserMessageTimestamp + 2000,
+                )
+                MaChatBubbleAI(
+                    text = "Same water, a teaspoon a cup and one for the pot. Give it five minutes and strain it.",
+                    timestamp = PreviewFixtures.sampleAiMessageTimestamp + 2000,
+                )
+            }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ReadingSpecimenDefaultPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.STANDARD)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ReadingSpecimenSerifPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.SERIF)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ReadingSpecimenDyslexiaPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.DYSLEXIA)
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+fun ReadingSpecimenBionicPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.BIONIC)

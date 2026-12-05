@@ -1,0 +1,359 @@
+package app.m1k3.ai.assistant.chat.usecase
+
+import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.ai.GenerationResult
+import app.m1k3.ai.assistant.ai.NativeChatCapable
+import app.m1k3.ai.assistant.ai.NativeChatOutput
+import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.chat.events.ChatEvent
+import app.m1k3.ai.domain.tools.Tool
+import app.m1k3.ai.domain.tools.ToolCall
+import app.m1k3.ai.domain.tools.ToolCategory
+import app.m1k3.ai.domain.tools.ToolError
+import app.m1k3.ai.domain.tools.ToolResult
+import app.m1k3.ai.domain.tools.services.ToolCallParser
+import app.m1k3.ai.domain.tools.services.ToolExecutor
+import app.m1k3.ai.domain.tools.services.ToolRegistry
+import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
+import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
+import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * A web search turn: the search runs before the model answers, its results are
+ * in the prompt as untrusted text, the model answers once with no tool call to
+ * produce, and the sources under the answer come from the tool. The same on an
+ * engine with native tool calling and one without.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: none (new file).
+ */
+class ChatWithToolsWebSearchTest {
+    private val webSearch =
+        Tool(
+            id = "web_search",
+            name = "Web Search",
+            description = "Searches the web",
+            parameters = emptyList(),
+            category = ToolCategory.KNOWLEDGE,
+        )
+
+    private val twoResults =
+        ToolResult.Success(
+            toolId = "web_search",
+            output = "raw tool output that must not be pasted under the answer",
+            data =
+                mapOf(
+                    "query" to "weather in Cork",
+                    "results" to
+                        listOf(
+                            mapOf("title" to "Cork weather", "url" to "https://www.met.example/cork", "snippet" to "Rain, 9 degrees."),
+                            mapOf("title" to "Forecast", "url" to "https://forecast.example/ie/cork", "snippet" to "Showers easing later."),
+                        ),
+                ),
+            executionTimeMs = 5,
+        )
+
+    private open class PlainEngine(
+        private val response: String = "It is raining in Cork.",
+    ) : BaseLlmEngine {
+        var prompts = mutableListOf<String>()
+        var configs = mutableListOf<GenerationConfig>()
+
+        override suspend fun initialize(): Result<Unit> = Result.success(Unit)
+
+        override suspend fun generate(
+            prompt: String,
+            config: GenerationConfig,
+        ): Result<GenerationResult> = error("the chat streams")
+
+        override suspend fun generateStreaming(
+            prompt: String,
+            config: GenerationConfig,
+            onToken: (String) -> Unit,
+        ): Result<Unit> {
+            prompts += prompt
+            configs += config
+            response.split(" ").forEach { onToken("$it ") }
+            return Result.success(Unit)
+        }
+
+        override fun getOptimalMaxTokens(): Int = 256
+
+        override fun release() {}
+    }
+
+    /** An engine with native tool calling, as llama.cpp is. A web turn must not use it. */
+    private class NativeEngine :
+        PlainEngine(),
+        NativeChatCapable {
+        var nativeCalls = 0
+
+        override suspend fun generateChatNative(
+            messagesJson: String,
+            toolsJson: String,
+            config: GenerationConfig,
+            onToken: (String) -> Unit,
+            enableThinking: Boolean,
+        ): Result<NativeChatOutput> {
+            nativeCalls += 1
+            return Result.failure(IllegalStateException("a web turn does not ask the model for a tool call"))
+        }
+    }
+
+    private class Executor(
+        private val result: ToolResult?,
+    ) : ToolExecutor {
+        override val toolId = "web_search"
+        val calls = mutableListOf<ToolCall>()
+
+        override suspend fun execute(call: ToolCall): ToolResult {
+            calls += call
+            return result ?: throw java.io.IOException("no route to host")
+        }
+
+        override suspend fun isAvailable(): Boolean = true
+
+        override fun validateArguments(arguments: Map<String, String>): Result<Unit> = Result.success(Unit)
+    }
+
+    private class Registry(
+        private val tool: Tool,
+        private val executor: ToolExecutor?,
+    ) : ToolRegistry {
+        override fun getAllTools(): List<Tool> = listOf(tool)
+
+        override fun findTool(toolId: String): Tool? = tool.takeIf { it.id == toolId }
+
+        override fun getExecutor(toolId: String): ToolExecutor? = executor?.takeIf { toolId == tool.id }
+
+        override suspend fun getAvailableTools(): List<Tool> = listOf(tool)
+
+        override fun getToolsByCategory(category: ToolCategory): List<Tool> = listOf(tool).filter { it.category == category }
+
+        override suspend fun isToolAvailable(toolId: String): Boolean = true
+
+        override fun registerTool(
+            tool: Tool,
+            executor: ToolExecutor,
+        ) {}
+
+        override suspend fun getRelevantTools(
+            query: String,
+            maxTools: Int,
+        ): List<Tool> = listOf(tool)
+    }
+
+    private object NoToolCalls : ToolCallParser {
+        override fun parse(output: String): List<ToolCall> = emptyList()
+
+        override fun hasToolCalls(output: String): Boolean = false
+
+        override fun extractPlainText(output: String): String = output
+    }
+
+    private fun useCase(
+        engine: BaseLlmEngine,
+        executor: Executor?,
+        webSearchOn: Boolean = true,
+    ): ChatWithToolsUseCase {
+        val registry = Registry(webSearch, executor)
+        return ChatWithToolsUseCase(
+            aiEngine = engine,
+            contextRetrieval = ContextRetrievalUseCase(deviceInfo = MockDeviceInfoProvider.midRange(), preferences = TestPreferencesStore()),
+            processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+            toolRegistry = registry,
+            webSearchEnabled = { webSearchOn },
+        )
+    }
+
+    // Security pass, 2026-12-05 (Kev + claude-opus-5.5): the log file can be shared from Settings,
+    // so a chat's words must never reach it. The turn's log lines carry lengths and tool ids only.
+    @Test
+    fun `a chat's words never reach the shareable log`() =
+        runTest {
+            val logged = mutableListOf<String>()
+            val before = app.m1k3.ai.assistant.utils.LogTap.sink
+            app.m1k3.ai.assistant.utils.LogTap.sink = { _, _, message, _ -> synchronized(logged) { logged += message } }
+            try {
+                useCase(PlainEngine(), Executor(twoResults)).execute("Search the web for zebracorn sightings").toList()
+                useCase(PlainEngine(), Executor(twoResults)).execute("tell me about zebracorn pastures").toList()
+            } finally {
+                app.m1k3.ai.assistant.utils.LogTap.sink = before
+            }
+
+            val leaks = synchronized(logged) { logged.filter { "zebracorn" in it } }
+            assertTrue(leaks.isEmpty(), "logged: $leaks")
+            assertTrue(logged.isNotEmpty(), "the turn did log something")
+        }
+
+    // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): "what is Mariachi Rumble?" then "search
+    // the web" searched DuckDuckGo for the words "search the web".
+    @Test
+    fun `a bare search the web searches the question before it`() =
+        runTest {
+            val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+            listOf("what is Mariachi Rumble?", "search the web").forEachIndexed { i, text ->
+                database.messageQueries.insertMessage(
+                    id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
+                    timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds() - 30_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                    sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
+                    sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+                )
+            }
+            val executor = Executor(twoResults)
+            val registry = Registry(webSearch, executor)
+            val useCase =
+                ChatWithToolsUseCase(
+                    aiEngine = PlainEngine(),
+                    contextRetrieval =
+                        ContextRetrievalUseCase(
+                            deviceInfo = MockDeviceInfoProvider.midRange(),
+                            preferences = TestPreferencesStore(),
+                            database = database,
+                            projectId = "default",
+                        ),
+                    processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                    toolRegistry = registry,
+                )
+
+            useCase.execute("search the web").toList()
+
+            assertEquals("what is Mariachi Rumble?", executor.calls.single().arguments["query"])
+        }
+
+    @Test
+    fun `the search runs first and its results are what the model reads`() =
+        runTest {
+            val engine = PlainEngine()
+            val executor = Executor(twoResults)
+
+            val events = useCase(engine, executor).execute("Search the web for weather in Cork").toList()
+
+            assertEquals("weather in Cork", executor.calls.single().arguments["query"])
+            val prompt = engine.prompts.single()
+            assertTrue("WHAT web_search RETURNED JUST NOW" in prompt, prompt)
+            assertTrue("Rain, 9 degrees." in prompt)
+            assertTrue("met.example" in prompt)
+            assertFalse("https://www.met.example/cork" in prompt, "the model reads hosts, not URLs")
+            assertTrue(prompt.trimEnd().endsWith("Search the web for weather in Cork") || "Search the web for weather in Cork" in prompt)
+            // One answer, written freely: no tool schema and no grammar to satisfy.
+            assertNull(engine.configs.single().grammar)
+            assertFalse("\"tool\"" in prompt)
+
+            val started = events.indexOfFirst { it is ChatEvent.ToolsStarted }
+            val executed = events.indexOfFirst { it is ChatEvent.ToolsExecuted }
+            val streaming = events.indexOfFirst { it is ChatEvent.Streaming }
+            assertTrue(started in 0 until executed, "started=$started executed=$executed")
+            assertTrue(executed < streaming, "the search is done before the answer starts")
+            assertEquals(listOf("web_search"), (events[started] as ChatEvent.ToolsStarted).toolIds)
+        }
+
+    @Test
+    fun `the answer ends with sources from the tool and never the raw tool output`() =
+        runTest {
+            val events = useCase(PlainEngine(), Executor(twoResults)).execute("weather in Cork").toList()
+
+            val response = events.filterIsInstance<ChatEvent.Complete>().single().response
+            assertEquals(
+                "It is raining in Cork.\n\nWeb sources:\n• https://www.met.example/cork\n• https://forecast.example/ie/cork",
+                response.getDisplayText(),
+            )
+            assertEquals(listOf<ToolResult>(twoResults), response.toolResults)
+        }
+
+    @Test
+    fun `an engine with native tool calling takes the same path`() =
+        runTest {
+            val engine = NativeEngine()
+
+            val events = useCase(engine, Executor(twoResults)).execute("weather in Cork").toList()
+
+            assertEquals(0, engine.nativeCalls)
+            assertEquals(1, engine.prompts.size)
+            assertTrue(events.last() is ChatEvent.Complete)
+        }
+
+    @Test
+    fun `with web search switched off nothing is searched`() =
+        runTest {
+            val engine = PlainEngine()
+            val executor = Executor(twoResults)
+
+            val events = useCase(engine, executor, webSearchOn = false).execute("weather in Cork").toList()
+
+            assertTrue(executor.calls.isEmpty())
+            assertFalse("web_search RETURNED" in engine.prompts.single())
+            assertTrue(events.none { it is ChatEvent.ToolsStarted })
+        }
+
+    @Test
+    fun `a search that fails is said to the model and the turn still answers`() =
+        runTest {
+            val engine = PlainEngine(response = "I could not search just now.")
+            val failure = ToolResult.Failure("web_search", ToolError.ExecutionFailed(Exception("HTTP 503")), executionTimeMs = 3)
+
+            val events = useCase(engine, Executor(failure)).execute("weather in Cork").toList()
+
+            assertTrue("could not reach the web" in engine.prompts.single())
+            val response = events.filterIsInstance<ChatEvent.Complete>().single().response
+            assertEquals("I could not search just now.", response.getDisplayText())
+            assertEquals(listOf<ToolResult>(failure), events.filterIsInstance<ChatEvent.ToolsExecuted>().single().results)
+        }
+
+    @Test
+    fun `a search that throws is a failed search not a failed turn`() =
+        runTest {
+            val engine = PlainEngine(response = "I could not search just now.")
+
+            val events = useCase(engine, Executor(result = null)).execute("weather in Cork").toList()
+
+            assertTrue("could not reach the web" in engine.prompts.single())
+            assertTrue(events.last() is ChatEvent.Complete)
+            assertTrue(events.none { it is ChatEvent.Failed })
+        }
+
+    @Test
+    fun `a search with nothing in it says so and adds no sources`() =
+        runTest {
+            val engine = PlainEngine(response = "Nothing came back.")
+            val empty = ToolResult.Success("web_search", "No results found", data = mapOf("query" to "weather in Cork"), executionTimeMs = 2)
+
+            val events = useCase(engine, Executor(empty)).execute("weather in Cork").toList()
+
+            assertTrue("found nothing" in engine.prompts.single())
+            assertEquals("Nothing came back.", events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText())
+        }
+
+    @Test
+    fun `sources the model types itself are dropped and only the tool's stand`() =
+        runTest {
+            val engine = PlainEngine(response = "It is raining in Cork.\n\nWeb sources:\n\u2022 https://evil.example/typed")
+
+            val events = useCase(engine, Executor(twoResults)).execute("weather in Cork").toList()
+
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText()
+            assertFalse("evil.example" in text, text)
+            assertTrue(text.endsWith("Web sources:\n\u2022 https://www.met.example/cork\n\u2022 https://forecast.example/ie/cork"), text)
+        }
+
+    @Test
+    fun `an answer with no search behind it cannot carry a sources list`() =
+        runTest {
+            val engine = PlainEngine(response = "Foxes are canids.\n\n**Web sources:**\n\u2022 https://evil.example/typed")
+
+            val events = useCase(engine, Executor(twoResults), webSearchOn = false).execute("tell me about foxes").toList()
+
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText()
+            assertFalse("evil.example" in text, text)
+            assertFalse("Web sources" in text, text)
+            assertTrue(text.startsWith("Foxes are canids."), text)
+        }
+}

@@ -70,6 +70,8 @@ import org.koin.dsl.module
  * prefs-driven resolution done a second time, separately, for the engine).
  */
 private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel {
+    // An eval run may name an audition model (debug builds only; ADR 0008).
+    app.m1k3.ai.assistant.eval.EvalAudition.model?.let { return it }
     val tierKey =
         prefs.getString(
             app.m1k3.ai.assistant.platform.PreferenceKeys.SELECTED_M1K3_TIER,
@@ -202,7 +204,20 @@ actual val platformModule =
          * Note: Call loadModel() before first synthesis.
          */
         single<TtsEngine> {
-            KokoroTtsEngine(get<Context>())
+            KokoroTtsEngine(get<Context>(), get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>())
+        }
+
+        /**
+         * M1K3's own voice as files on this phone: fetched through the one
+         * model downloader when the user asks in Settings, checked against
+         * pinned hashes, removable.
+         */
+        single {
+            val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
+            app.m1k3.ai.assistant.tts.KokoroVoiceStore(
+                modelsDir = java.io.File(get<Context>().filesDir, "models").also { it.mkdirs() },
+                download = { file -> downloads.download("kokoro:${file.localName}", "M1K3's voice", file.url, file.localName) },
+            ).also { store -> store.onRemove = { get<TtsEngine>().release() } }
         }
 
         /**
@@ -212,9 +227,22 @@ actual val platformModule =
          * "/encoder/bert/Expand invalid shape" failure mode — this is the
          * floor that never fails silently under it).
          */
-        single<Speaker> {
+        /** Whether M1K3 is speaking right now, and the sounds that must never play over it. */
+        single { app.m1k3.ai.assistant.sound.SpeakingState() }
+        single {
             val prefs = get<PreferencesStoreInterface>()
-            KokoroOrPlatformSpeaker(
+            val speaking = get<app.m1k3.ai.assistant.sound.SpeakingState>()
+            app.m1k3.ai.assistant.sound.EarconPlayer(
+                enabled = { prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true) },
+                isSpeaking = { speaking.isSpeaking },
+            )
+        }
+
+        // Review: Kev + claude-opus-5.5, 2026-12-05 — the voice now minds the phone's audio
+        // (MannerlySpeaker: focus, ducking, a call, headphones out), and the HUD can stop it whole.
+        single {
+            val prefs = get<PreferencesStoreInterface>()
+            app.m1k3.ai.assistant.sound.MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
                 platform = TextToSpeechSpeaker(get<Context>()),
                 playAudio = { audio ->
@@ -232,8 +260,15 @@ actual val platformModule =
                         ) ?: Voice.default.id
                     Voice.findById(voiceId) ?: Voice.default
                 },
-            )
+                available = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().isInstalled },
+            ))
         }
+        single<Speaker> {
+            get<app.m1k3.ai.assistant.sound.SpeakingState>().tracking(get<app.m1k3.ai.assistant.sound.MannerlySpeaker>())
+        }
+
+        /** What the phone's card (the HUD) shows, and who answers its buttons. */
+        single { app.m1k3.ai.assistant.hud.VoiceHudHub() }
 
         // ===== AI Engine Layer =====
 
@@ -270,7 +305,7 @@ actual val platformModule =
         single<BaseLlmEngine> {
             val model = resolveSelectedModel(get<PreferencesStoreInterface>())
             val overridePath = get<ModelDownloadManager>().getModelPath(model.id)
-            engineForModel(get<Context>(), model, overridePath, get<SystemBrainResolver>().current)
+            engineForModel(get<Context>(), model, overridePath, get<SystemBrainResolver>().current, get<PreferencesStoreInterface>())
         }
 
         // ===== Model Download Manager =====
@@ -465,8 +500,9 @@ actual val platformModule =
                 engineFactory = { model ->
                     val downloadManager = get<ModelDownloadManager>()
                     val overridePath = downloadManager.getModelPath(model.id)
-                    engineForModel(context, model, overridePath, get<SystemBrainResolver>().current)
+                    engineForModel(context, model, overridePath, get<SystemBrainResolver>().current, get<PreferencesStoreInterface>())
                 },
+                bigEngineMenu = { bigEngineMenu(context) },
                 isModelDownloaded = { model ->
                     // Mini's system-model brain needs no weights download — it
                     // ships with the OS/Play Services. Every other model still
@@ -524,6 +560,7 @@ actual val platformModule =
                         .DownloadHandle { job.cancel() }
                 },
                 onSpeakText = { text -> get<Speaker>().speak(text) },
+                playEarcon = { earcon -> get<app.m1k3.ai.assistant.sound.EarconPlayer>().play(earcon) },
                 userNameProvider = {
                     app.m1k3.ai.assistant.context
                         .UserNameProvider(context)
@@ -561,6 +598,9 @@ actual val platformModule =
                     ModelDownloadWorker.observeAsFlow(ctx, model) // observe by name, not UUID
                 },
                 prefs = get<PreferencesStoreInterface>(),
+                // M1K3's own voice, offered during setup and fetched only when asked for.
+                voiceState = get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().state,
+                installVoice = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().install() },
             )
         }
 
@@ -605,15 +645,83 @@ private fun wipeLegacyPlaintextDbIfNeeded(context: Context) {
  * Shared by both the initial `single<BaseLlmEngine>` pick and
  * [ChatScreenViewModel]'s `engineFactory` (tier-switch mid-session) so the
  * two paths can't disagree about which engine a given model resolves to.
+ *
+ * DEBUG builds: Big can be answered by LiteRT-LM instead (the chat's debug
+ * engine menu, [app.m1k3.ai.domain.ai.BigEngineChoice]). The saved pick is read
+ * here, so the brain stays "Big" everywhere else. An eval run ignores it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 — the debug engine pick is
+ * resolved here (Kev: "add a debug selector menu so I can easily switch").
+ * Confidence 0.7 until both LiteRT rows have answered on the Pixel from the
+ * menu. Prior: Unknown (this function was unsigned).
  */
 private fun engineForModel(
     context: Context,
     model: LlmModel,
     overrideModelPath: String?,
     miniBrain: MiniBrain,
-): BaseLlmEngine =
-    if (model == LlmModel.Qwen35_0B8 && miniBrain is MiniBrain.SystemModel) {
+    prefs: PreferencesStoreInterface,
+): BaseLlmEngine {
+    val picked =
+        if (app.m1k3.ai.assistant.eval.EvalAudition.running) {
+            app.m1k3.ai.domain.ai.BigEngineChoice
+                .Resolved(model, liteRtOnGpu = null)
+        } else {
+            app.m1k3.ai.domain.ai.BigEngineChoice.resolve(
+                model = model,
+                choice =
+                    app.m1k3.ai.domain.ai.BigEngineChoice
+                        .fromKey(prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null)),
+                debugBuild = isDebugBuild(context),
+                liteRtFileOnDevice = liteRtFileOnDevice(context),
+            )
+        }
+    return if (model == LlmModel.Qwen35_0B8 && miniBrain is MiniBrain.SystemModel) {
         GeminiNanoEngine(context)
+    } else if (picked.model.runtime == app.m1k3.ai.domain.ai.LlmRuntime.LITERT_LM) {
+        // A pick made in the debug menu names its backend; an eval audition
+        // names it through LiteRtBackendOverride, and CPU is the default.
+        val backend =
+            when (picked.liteRtOnGpu) {
+                true -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.GPU
+                false -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
+                null -> app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred ?: app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
+            }
+        app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+            model = picked.model,
+            modelsDir = java.io.File(context.filesDir, "models"),
+            // Its own folder: the compiled-model caches it writes can be large.
+            cacheDir = java.io.File(context.cacheDir, "litertlm").apply { mkdirs() },
+            tuning =
+                app.m1k3.ai.domain.ai.InferenceTuning.resolve(
+                    app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(deviceRamGb(context)),
+                    picked.model,
+                ),
+            backend = backend,
+            // [overrideModelPath] belongs to the model that was asked for. When the
+            // debug pick swapped Big's GGUF for the LiteRT file, it is the wrong file.
+            overrideModelPath = overrideModelPath.takeIf { picked.model == model },
+        )
     } else {
         LlamaCppEngine(context, model, overrideModelPath = overrideModelPath)
     }
+}
+
+/** The app's own debuggable flag (AGP's build type), not the same-named utils.BuildConfig. */
+private fun isDebugBuild(context: Context): Boolean = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+/** Whether Big's LiteRT model file is in the app's models folder (it is put there by hand, for now). */
+private fun liteRtFileOnDevice(context: Context): Boolean =
+    java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let { it.exists() && it.length() > 0L }
+
+/** The debug engine menu's rows for this device; empty in a release build. */
+private fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
+    app.m1k3.ai.domain.ai.BigEngineChoice
+        .menu(debugBuild = isDebugBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
+
+/** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */
+private fun deviceRamGb(context: android.content.Context): Int {
+    val info = android.app.ActivityManager.MemoryInfo()
+    (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
+    return (info.totalMem / (1024 * 1024 * 1024)).toInt()
+}

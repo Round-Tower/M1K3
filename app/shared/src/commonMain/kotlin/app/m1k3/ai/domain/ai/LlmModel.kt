@@ -37,6 +37,8 @@ sealed class LlmModel(
      * on top of this, so a Flagship still honours the per-model limit.
      */
     val maxContextTokens: Int = 4096,
+    /** Which inference runtime reads this model's file. */
+    val runtime: LlmRuntime = LlmRuntime.LLAMA_CPP,
 ) {
     /**
      * Qwen3.5 2B — Lil M1K3 (public, no HF gating)
@@ -179,6 +181,23 @@ sealed class LlmModel(
         minFileSizeMb = 2800,
     )
 
+    /**
+     * Big's weights in Google's LiteRT-LM format: the same Gemma 4 E2B, read by
+     * a different runtime. An AUDITION, not a tier: it is in [auditions], not
+     * [all], so no picker, download list or RAM rule can reach it. It runs only
+     * when the eval harness names it. See docs/adr/0008-litert-lm-second-engine.md.
+     */
+    data object Gemma4_E2B_LiteRt : LlmModel(
+        id = "gemma-4-e2b-litert",
+        displayName = "Gemma 4 (2.3B, LiteRT)",
+        filename = "gemma-4-E2B-it.litertlm",
+        parameterCount = 2_300_000_000L,
+        chatFormat = ChatFormat.Gemma4,
+        minRamGB = 6,
+        minFileSizeMb = 2300,
+        runtime = LlmRuntime.LITERT_LM,
+    )
+
     companion object {
         /**
          * Default model - Gemma 3 1B (downloaded on first launch)
@@ -202,6 +221,9 @@ sealed class LlmModel(
          *
          * @return Model if found, null otherwise
          */
+        /** Models under trial against a shipped one. Never offered to a user. */
+        fun auditions(): List<LlmModel> = listOf(Gemma4_E2B_LiteRt)
+
         fun findById(id: String): LlmModel? = all().find { it.id == id }
 
         /**
@@ -221,4 +243,13 @@ sealed class LlmModel(
          */
         fun availableFor(deviceRamGB: Int): List<LlmModel> = all().filter { it.minRamGB <= deviceRamGB }
     }
+}
+
+/** The inference runtime a model file is written for. */
+enum class LlmRuntime {
+    /** GGUF through Ma, our llama.cpp bridge: every shipped tier. */
+    LLAMA_CPP,
+
+    /** `.litertlm` through Google's LiteRT-LM. Auditions only. */
+    LITERT_LM,
 }

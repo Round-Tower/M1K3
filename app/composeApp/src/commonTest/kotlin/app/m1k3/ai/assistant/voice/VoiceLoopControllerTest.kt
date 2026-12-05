@@ -224,4 +224,49 @@ class VoiceLoopControllerTest {
 
         scope.advanceUntilIdle()
     }
+
+    @Test
+    fun `the web sources under an answer are not read aloud`() {
+        // Found by the code review, 2026-12-04: voice mode read "Web sources" and each address out.
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val controller =
+            buildController(stt, speaker, scope) {
+                Result.success("Mild and dry.\n\nWeb sources:\n• https://met.example/cork")
+            }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("weather in Cork"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+
+        assertEquals(listOf("Mild and dry."), speaker.spoken)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `an answer that is only its sources says nothing and listens again`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val controller = buildController(stt, speaker, scope) { Result.success("\n\nWeb sources:\n• https://met.example/cork") }
+
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening("weather in Cork"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+
+        assertEquals(emptyList(), speaker.spoken)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pixel speech bubble for the Ask shortcut, in the M mark's cells. Signed: Kev + claude-opus-5.5, 2026-12-05. Prior: none (new file). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1080"
+    android:viewportHeight="1080">
+    <group android:translateX="340" android:translateY="340">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M4,4h92v92h-92z
+                M104,4h92v92h-92z
+                M204,4h92v92h-92z
+                M304,4h92v92h-92z
+                M4,104h92v92h-92z
+                M304,104h92v92h-92z
+                M4,204h92v92h-92z
+                M104,204h92v92h-92z
+                M204,204h92v92h-92z
+                M304,204h92v92h-92z
+                M4,304h92v92h-92z" />
+    </group>
+</vector>

@@ -3,6 +3,7 @@ package app.m1k3.ai.assistant.voice
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.voice.EndpointCadence
 import app.m1k3.ai.domain.voice.SilenceEndpointer
 import app.m1k3.ai.domain.voice.VoiceLoopCommand
@@ -216,7 +217,10 @@ class VoiceLoopController(
             scope.launch {
                 // Markdown, code fences and <think> blocks are for the eye, not the
                 // ear (the Mac hit this as #93 — "voice would have spoken raw markdown").
-                speaker.speak(SpeechTextPolish.polish(text).ifBlank { text })
+                // So is the "Web sources" list under a search answer: addresses are not said.
+                val words = WebGrounding.withoutFooter(text)
+                val said = SpeechTextPolish.polish(words).ifBlank { words }
+                if (said.isNotBlank()) speaker.speak(said)
                 dispatch(VoiceLoopEvent.SpeechFinished)
             }
     }

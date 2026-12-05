@@ -3,8 +3,10 @@ package app.m1k3.ai.assistant.onboarding
 import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.tts.VoicePackState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -17,8 +19,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -43,21 +45,26 @@ class OnboardingViewModelTest {
 
     private fun fakePrefs() = FakePreferences()
 
+    private var voiceAsks = 0
+
     private fun vmFor(
         deviceTier: DeviceTier = DeviceTier.HIGH_END,
         downloadFlow: Flow<OnboardingDownloadState> = flowOf(),
-        prefs: PreferencesStoreInterface = fakePrefs()
+        prefs: PreferencesStoreInterface = fakePrefs(),
+        voice: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
     ) = OnboardingViewModel(
         getDeviceTier = { deviceTier },
         downloadModel = { downloadFlow },
-        prefs = prefs
+        prefs = prefs,
+        voiceState = voice,
+        installVoice = { voiceAsks += 1 },
     )
 
     // ===== Initial state =====
 
     @Test
-    fun `initial step is Welcome`() {
-        assertEquals(OnboardingStep.Welcome, vmFor().uiState.value.step)
+    fun `it opens on the brain pick`() {
+        assertEquals(OnboardingStep.YourEngine, vmFor().uiState.value.step)
     }
 
     @Test
@@ -66,51 +73,39 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `initial recommended tier is null`() {
-        assertNull(vmFor().uiState.value.recommendedTier)
+    fun `the recommended brain is known on arrival`() {
+        assertIs<M1K3Tier.Lil>(vmFor(deviceTier = DeviceTier.BUDGET).uiState.value.recommendedTier)
     }
 
-    // ===== Welcome → YourEngine =====
-
-    @Test
-    fun `onWelcomeContinue transitions to YourEngine`() {
-        val vm = vmFor()
-        vm.onWelcomeContinue()
-        assertEquals(OnboardingStep.YourEngine, vm.uiState.value.step)
-    }
+    // ===== The recommendation =====
 
     @Test
     fun `FLAGSHIP maps to Big M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.FLAGSHIP)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Big>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `HIGH_END maps to Big M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.HIGH_END)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Big>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `BUDGET maps to Lil M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.BUDGET)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Lil>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `LOW_END maps to Mini M1K3`() {
         val vm = vmFor(deviceTier = DeviceTier.LOW_END)
-        vm.onWelcomeContinue()
         assertIs<M1K3Tier.Mini>(vm.uiState.value.recommendedTier)
     }
 
     @Test
     fun `recommended tier is also selected by default`() {
         val vm = vmFor(deviceTier = DeviceTier.BUDGET)
-        vm.onWelcomeContinue()
         assertEquals(vm.uiState.value.recommendedTier, vm.uiState.value.selectedTier)
     }
 
@@ -119,7 +114,6 @@ class OnboardingViewModelTest {
     @Test
     fun `onTierSelected updates selectedTier`() {
         val vm = vmFor()
-        vm.onWelcomeContinue()
         vm.onTierSelected(M1K3Tier.Mini)
         assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
     }
@@ -127,10 +121,84 @@ class OnboardingViewModelTest {
     @Test
     fun `tier selection does not change recommendedTier`() {
         val vm = vmFor(deviceTier = DeviceTier.HIGH_END)
-        vm.onWelcomeContinue()
         val recommended = vm.uiState.value.recommendedTier
         vm.onTierSelected(M1K3Tier.Mini)
         assertEquals(recommended, vm.uiState.value.recommendedTier)
+    }
+
+    // ===== Picking a brain =====
+
+    @Test
+    fun `picking a brain selects it and starts its download at once`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
+        assertEquals(listOf(M1K3Tier.Mini.model), asked)
+    }
+
+    @Test
+    fun `a second pick while one is downloading is ignored`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.onBrainPicked(M1K3Tier.Big)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun `after a failed download another brain can be picked`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model ->
+                asked += model
+                flowOf(if (asked.size == 1) OnboardingDownloadState.Failed("no room") else OnboardingDownloadState.Starting)
+            },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+        assertIs<OnboardingDownloadState.Failed>(vm.uiState.value.downloadState)
+
+        vm.onPickAnother()
+        assertEquals(OnboardingStep.YourEngine, vm.uiState.value.step)
+        assertIs<OnboardingDownloadState.Idle>(vm.uiState.value.downloadState)
+
+        vm.onBrainPicked(M1K3Tier.Mini)
+        assertIs<M1K3Tier.Mini>(vm.uiState.value.selectedTier)
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun `there is no way back to the list while a download is running`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Downloading(10, 28, 280)))
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.onPickAnother()
+        assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
+    }
+
+    @Test
+    fun `try again does nothing unless the download failed`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Downloading(10, 28, 280)) },
+            prefs = fakePrefs()
+        )
+        vm.onBrainPicked(M1K3Tier.Mini)
+        vm.retryDownload()
+        vm.retryDownload()
+        assertEquals(1, asked.size)
     }
 
     // ===== Install → Awakening =====
@@ -141,7 +209,6 @@ class OnboardingViewModelTest {
             deviceTier = DeviceTier.BUDGET,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertEquals(OnboardingStep.Awakening, vm.uiState.value.step)
     }
@@ -149,13 +216,34 @@ class OnboardingViewModelTest {
     // ===== Download flow =====
 
     @Test
-    fun `successful download sets isComplete true`() = runTest {
-        val vm = vmFor(
-            downloadFlow = flowOf(OnboardingDownloadState.Complete)
-        )
-        vm.onWelcomeContinue()
+    fun `the brain arriving does not open the chat by itself`() = runTest {
+        // Setup goes on under the download (a face, the voice); the person says when they are done.
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
         vm.onInstallConfirmed()
+
+        assertTrue(vm.uiState.value.brainReady)
+        assertFalse(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `say hello opens the chat once the brain is ready`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
         assertTrue(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `say hello does nothing while the brain is still arriving`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Downloading(50, 310, 620)))
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
+        assertFalse(vm.uiState.value.brainReady)
+        assertFalse(vm.uiState.value.isComplete)
     }
 
     @Test
@@ -163,7 +251,6 @@ class OnboardingViewModelTest {
         val vm = vmFor(
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertIs<OnboardingDownloadState.Complete>(vm.uiState.value.downloadState)
     }
@@ -173,7 +260,6 @@ class OnboardingViewModelTest {
         val vm = vmFor(
             downloadFlow = flowOf(OnboardingDownloadState.Failed("Network error"))
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         val state = vm.uiState.value.downloadState as OnboardingDownloadState.Failed
         assertEquals("Network error", state.error)
@@ -186,7 +272,6 @@ class OnboardingViewModelTest {
                 OnboardingDownloadState.Downloading(50, 310, 620)
             )
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         val state = vm.uiState.value.downloadState as OnboardingDownloadState.Downloading
         assertEquals(50, state.progressPercent)
@@ -201,9 +286,25 @@ class OnboardingViewModelTest {
             prefs = prefs,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertTrue(prefs.getBoolean(PreferenceKeys.ONBOARDING_COMPLETE, false))
+    }
+
+    @Test
+    fun `a view model made after the brain already arrived opens the chat at once`() = runTest {
+        // The app was killed on the setup step and brought back with its saved state: the brain is
+        // in and the pick is saved, so this must never show "Pick a brain." again.
+        val prefs = fakePrefs()
+        prefs.setBoolean(PreferenceKeys.ONBOARDING_COMPLETE, true)
+
+        val vm = vmFor(prefs = prefs)
+
+        assertTrue(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `a first run does not open the chat before anything is picked`() = runTest {
+        assertFalse(vmFor().uiState.value.isComplete)
     }
 
     @Test
@@ -214,9 +315,85 @@ class OnboardingViewModelTest {
             prefs = prefs,
             downloadFlow = flowOf(OnboardingDownloadState.Complete)
         )
-        vm.onWelcomeContinue()
         vm.onInstallConfirmed()
         assertEquals("lil", prefs.getString(PreferenceKeys.SELECTED_M1K3_TIER, null))
+    }
+
+    // ===== Setting M1K3 up while the brain downloads: a face and the voice =====
+    // Kev, 2026-12-05: "we need a proper onboarding polish pass too - especially to allow
+    // downloads so M1K3 is setup nicely".
+
+    @Test
+    fun `the face offered first is the one the app would show anyway`() {
+        assertEquals(FaceChoice.default, vmFor().uiState.value.face)
+    }
+
+    @Test
+    fun `a face picked during setup is saved where Settings and the chat read it`() = runTest {
+        val prefs = fakePrefs()
+        val vm = vmFor(prefs = prefs, downloadFlow = flowOf(OnboardingDownloadState.Downloading(10, 50, 500)))
+        vm.onInstallConfirmed()
+
+        vm.onFacePicked(FaceChoice.PIXEL_FACE)
+
+        assertEquals(FaceChoice.PIXEL_FACE, vm.uiState.value.face)
+        assertEquals(FaceChoice.PIXEL_FACE.key, prefs.getString(FaceChoice.PREF_KEY, null))
+    }
+
+    @Test
+    fun `asking for the voice starts its download`() = runTest {
+        val vm = vmFor()
+
+        vm.onVoiceWanted()
+
+        assertEquals(1, voiceAsks)
+    }
+
+    @Test
+    fun `nothing is downloaded for the voice unless it is asked for`() = runTest {
+        val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Complete))
+        vm.onInstallConfirmed()
+        vm.onSayHello()
+
+        assertEquals(0, voiceAsks)
+    }
+
+    @Test
+    fun `the voice's progress is shown as it downloads`() = runTest {
+        val vm = vmFor(voice = flowOf(VoicePackState.Downloading(0.5f)))
+
+        assertEquals(VoicePackState.Downloading(0.5f), vm.uiState.value.voice)
+    }
+
+    @Test
+    fun `a voice that is downloading or installed is not asked for twice`() = runTest {
+        vmFor(voice = flowOf(VoicePackState.Downloading(0.2f))).onVoiceWanted()
+        vmFor(voice = flowOf(VoicePackState.Installed)).onVoiceWanted()
+
+        assertEquals(0, voiceAsks)
+    }
+
+    @Test
+    fun `a voice download that failed can be asked for again`() = runTest {
+        val vm = vmFor(voice = flowOf(VoicePackState.Failed("The download stopped.")))
+
+        vm.onVoiceWanted()
+
+        assertEquals(1, voiceAsks)
+    }
+
+    @Test
+    fun `the voice never holds up hello`() = runTest {
+        val vm =
+            vmFor(
+                downloadFlow = flowOf(OnboardingDownloadState.Complete),
+                voice = flowOf(VoicePackState.Downloading(0.1f)),
+            )
+        vm.onInstallConfirmed()
+
+        vm.onSayHello()
+
+        assertTrue(vm.uiState.value.isComplete)
     }
 }
 

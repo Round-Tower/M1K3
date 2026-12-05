@@ -1,6 +1,14 @@
 package app.m1k3.ai.assistant.design.tokens
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.m1k3.ai.domain.chat.ChatTypography
+import app.m1k3.ai.domain.chat.ReadingMode
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -170,6 +178,65 @@ val MaTypography =
                 letterSpacing = 0.5.sp,
             ),
     )
+
+// ============================================
+// Chat text - the user's bubble and M1K3's answer
+// ============================================
+
+/**
+ * How chat text is set. The numbers live in the domain's [ChatTypography];
+ * this is the one place the chat reads them, so a specimen (or one day a
+ * reading setting) can swap the whole table.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for this block only. Prior: Unknown
+ * (the rest of the file is unsigned). The default draws exactly what
+ * `bodyLarge` drew. Confidence 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later) — Kev picked the iPhone's
+ * setting, so the default no longer equals `bodyLarge`, and the composition
+ * local that let a specimen swap the table is gone with the specimens.
+ */
+/** The body style for chat text in one setting: `bodyLarge` with that setting's size, line height and letter spacing. */
+fun chatBodyStyle(type: ChatTypography = ChatTypography.default): TextStyle =
+    MaTypography.bodyLarge.copy(
+        fontSize = type.bodySizeSp.sp,
+        lineHeight = type.lineHeightSp.sp,
+        letterSpacing = type.trackingSp.sp,
+    )
+
+// ============================================
+// M1K3's answers - set in the reading mode the person picked
+// ============================================
+
+/**
+ * The reading mode M1K3's answers are drawn in. The chat provides the saved
+ * pick; anything outside it (a preview, the welcome line) gets Default.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for this block only. Prior: Unknown.
+ * Kev: "in parity with the iPhone on text - we also need our Default Serif font,
+ * dyslexia, bionic reader". Confidence 0.8.
+ */
+val LocalReadingMode = staticCompositionLocalOf { ReadingMode.default }
+
+/** The typeface an answer is drawn in. Bionic keeps the default face: its change is the bold word starts. */
+fun replyFontFamily(mode: ReadingMode): FontFamily =
+    when (mode) {
+        ReadingMode.STANDARD, ReadingMode.BIONIC -> MaFontFamilyBody
+        ReadingMode.SERIF -> FontFamily.Serif
+        ReadingMode.DYSLEXIA -> MaFontFamilyDyslexia
+    }
+
+/** The body style of an answer in [mode]. Default is exactly what the person's own bubble is drawn in. */
+fun replyBodyStyle(mode: ReadingMode): TextStyle =
+    when (mode) {
+        ReadingMode.STANDARD, ReadingMode.BIONIC -> chatBodyStyle(mode.typography)
+        ReadingMode.SERIF, ReadingMode.DYSLEXIA -> chatBodyStyle(mode.typography).copy(fontFamily = replyFontFamily(mode))
+    }
+
+/** The gap between two blocks of an answer in the current reading mode. */
+@Composable
+@ReadOnlyComposable
+fun replyParagraphGap(): Dp = LocalReadingMode.current.typography.paragraphGapDp.dp
 
 // ============================================
 // Caption Styles - Secondary text, descriptions

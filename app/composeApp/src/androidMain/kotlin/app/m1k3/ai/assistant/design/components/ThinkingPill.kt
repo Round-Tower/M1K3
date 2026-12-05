@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.design.components
 
+import app.m1k3.ai.assistant.design.feedback.feel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseInOut
@@ -105,7 +106,8 @@ fun ThinkingPill(
                     enabled = !isThinking && !thinkingContent.isNullOrEmpty(),
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                ) { expanded = !expanded }
+                    onClick = feel { expanded = !expanded },
+                )
                 .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm)
                 .animateContentSize(),
     ) {
@@ -141,7 +143,7 @@ fun ThinkingPill(
             if (!isThinking && !thinkingContent.isNullOrEmpty()) {
                 // Copy thinking content to clipboard
                 IconButton(
-                    onClick = {
+                    onClick = feel {
                         clipboardManager.setText(AnnotatedString(thinkingContent))
                         showCopied = true
                     },
@@ -150,7 +152,7 @@ fun ThinkingPill(
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = "Copy thinking",
-                        tint = if (showCopied) MaColors.Orange else MaColors.textDisabled(),
+                        tint = if (showCopied) MaColors.accent() else MaColors.textDisabled(),
                         modifier = Modifier.size(14.dp),
                     )
                 }

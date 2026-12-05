@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.eval
 
+import app.m1k3.ai.assistant.ai.litert.LiteRtBackend
+import app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
@@ -34,7 +36,7 @@ import kotlin.time.Clock
  * ```
  * adb shell am start -n app.m1k3/.ai.assistant.MainActivity \
  *   --es m1k3.eval.fixtures <device-path> --es m1k3.eval.out <device-path> \
- *   [--es m1k3.eval.model qwen35_0b8|qwen35_2b|gemma4_e2b] \
+ *   [--es m1k3.eval.model qwen35_0b8|qwen35_2b|gemma4_e2b|gemma4_e2b_litert_cpu|gemma4_e2b_litert_gpu] \
  *   [--ez m1k3.eval.thinking true|false] \
  *   [--es m1k3.eval.cpu_variant libggml-cpu-android_<variant>.so]
  * ```
@@ -190,7 +192,21 @@ object EvalHarness {
         activity: MainActivity,
         request: EvalRunRequest,
     ) {
-        request.model?.let { modelKey ->
+        // The run's own model key decides the engine, never the debug switcher's saved pick.
+        EvalAudition.running = true
+        // An audition is not a tier: it is named to the model picker directly
+        // and the saved tier is left as the phone's owner had it.
+        val litertBackend =
+            when (request.model) {
+                EvalModelKey.BIG_LITERT_CPU -> LiteRtBackend.CPU
+                EvalModelKey.BIG_LITERT_GPU -> LiteRtBackend.GPU
+                else -> null
+            }
+        if (litertBackend != null) {
+            EvalAudition.model = LlmModel.Gemma4_E2B_LiteRt
+            LiteRtBackendOverride.preferred = litertBackend
+        }
+        request.model?.takeIf { litertBackend == null }?.let { modelKey ->
             val tier =
                 when (modelKey) {
                     EvalModelKey.MINI -> {
@@ -251,6 +267,11 @@ object EvalHarness {
 
         write(report)
         Log.i(TAG, "wrote ${report.results.size} result(s) to ${request.outPath}")
+        // An audition is for this run only. finish() leaves the process alive, and
+        // the next launch from the home screen must get the brain that was saved.
+        EvalAudition.model = null
+        EvalAudition.running = false
+        app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
         activity.finish()
     }
 

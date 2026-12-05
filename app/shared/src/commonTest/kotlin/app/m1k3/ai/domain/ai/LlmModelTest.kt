@@ -14,6 +14,34 @@ import kotlin.test.assertTrue
  * configuration (filename, chat format, size).
  */
 class LlmModelTest {
+    // ===== Runtimes and auditions =====
+
+    @Test
+    fun `every shipped model runs on llama cpp`() {
+        for (model in LlmModel.all()) {
+            assertEquals(LlmRuntime.LLAMA_CPP, model.runtime, "${model.id} must stay on the shipped runtime")
+        }
+    }
+
+    @Test
+    fun `an audition is never offered to a user`() {
+        for (audition in LlmModel.auditions()) {
+            assertFalse(audition in LlmModel.all(), "${audition.id} is in the shipped list")
+            assertEquals(null, LlmModel.findById(audition.id))
+            assertEquals(null, LlmModel.findByFilename(audition.filename))
+            assertFalse(audition in LlmModel.availableFor(deviceRamGB = 64))
+        }
+    }
+
+    @Test
+    fun `the LiteRT audition is Big's weights in another runtime`() {
+        val audition = LlmModel.Gemma4_E2B_LiteRt
+        assertEquals(LlmRuntime.LITERT_LM, audition.runtime)
+        assertIs<ChatFormat.Gemma4>(audition.chatFormat)
+        assertEquals(LlmModel.Gemma4_E2B.parameterCount, audition.parameterCount)
+        assertTrue(audition.filename.endsWith(".litertlm"))
+    }
+
     // ===== Gemma3 Tests =====
 
     @Test

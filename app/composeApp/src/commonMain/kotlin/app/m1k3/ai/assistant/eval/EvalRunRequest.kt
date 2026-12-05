@@ -8,6 +8,30 @@ object EvalModelKey {
     const val MINI = "qwen35_0b8"
     const val LIL = "qwen35_2b"
     const val BIG = "gemma4_e2b"
+
+    /** Big's weights on LiteRT-LM, an audition (ADR 0008). The key carries the backend. */
+    const val BIG_LITERT_CPU = "gemma4_e2b_litert_cpu"
+    const val BIG_LITERT_GPU = "gemma4_e2b_litert_gpu"
+}
+
+/**
+ * The audition model an eval run asked for, or null. Read where the app picks
+ * its model, so an audition never touches the saved tier: the phone's own
+ * brain is the same after the run as before it. Only the eval harness (debug
+ * builds) sets it.
+ */
+object EvalAudition {
+    @Volatile
+    var model: app.m1k3.ai.domain.ai.LlmModel? = null
+
+    /**
+     * True for the length of an eval run. The debug engine switcher
+     * (`BigEngineChoice`) is ignored while it is set: a run that names Big must
+     * measure llama.cpp, whatever engine the phone's owner last picked by hand,
+     * or LiteRT numbers would land under a llama.cpp label.
+     */
+    @Volatile
+    var running: Boolean = false
 }
 
 /**

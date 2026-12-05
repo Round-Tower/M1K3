@@ -40,6 +40,12 @@ expect val MaFontFamilyMono: FontFamily
 expect val MaFontFamilyCaption: FontFamily
 
 /**
+ * The dyslexia-friendly reading face: OpenDyslexic where it is bundled (Android),
+ * the system font elsewhere.
+ */
+expect val MaFontFamilyDyslexia: FontFamily
+
+/**
  * Font weights used throughout the app
  */
 object MaFontWeights {

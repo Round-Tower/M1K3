@@ -186,7 +186,7 @@ class DefaultChatFormatter(
         is ChatFormat.ChatML -> if (thinking) "<|im_start|>assistant\n" else "<|im_start|>assistant\n<think>\n\n</think>\n\n"
         is ChatFormat.Llama -> "" // Llama generates after [/INST]
         is ChatFormat.Gemma3 -> "<start_of_turn>model\n"
-        is ChatFormat.Gemma4 -> "<start_of_turn>model\n"
+        is ChatFormat.Gemma4 -> "${ChatFormat.Gemma4.OPEN}model\n"
         is ChatFormat.FalconH1 -> "<|start_header_id|>assistant<|end_header_id|>\n"
         is ChatFormat.Simple -> ""
     }

@@ -35,7 +35,7 @@ import app.m1k3.ai.assistant.design.tokens.MaTypography
  * M1K3 Text Field Component
  *
  * Glassmorphic input field with:
- * - M1K3 orange focus glow
+ * - Accent focus glow
  * - AMOLED-optimized colors
  * - Smooth focus animations
  * - Multi-line support
@@ -46,7 +46,7 @@ import app.m1k3.ai.assistant.design.tokens.MaTypography
  * Standard text input field with focus glow
  *
  * Features animated border color and width when focused.
- * Uses M1K3 orange accent for focus state.
+ * Uses the system accent for focus state.
  *
  * @param value Current text value
  * @param onValueChange Callback when text changes
@@ -76,7 +76,7 @@ fun MaTextField(
     // Animated focus glow
     val defaultBorderColor = MaColors.borderLight()
     val borderColor by animateColorAsState(
-        targetValue = if (isFocused) MaColors.Orange else defaultBorderColor,
+        targetValue = if (isFocused) MaColors.accent() else defaultBorderColor,
         animationSpec = tween(durationMillis = MaDurations.fast),
         label = "borderColor"
     )
@@ -97,7 +97,7 @@ fun MaTextField(
         textStyle = MaTypography.bodyLarge.copy(
             color = if (enabled) MaColors.textPrimary() else MaColors.textDisabled()
         ),
-        cursorBrush = SolidColor(MaColors.Orange),
+        cursorBrush = SolidColor(MaColors.accent()),
         singleLine = singleLine,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,

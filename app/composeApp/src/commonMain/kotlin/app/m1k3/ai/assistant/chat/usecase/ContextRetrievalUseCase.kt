@@ -72,10 +72,13 @@ class ContextRetrievalUseCase(
         var ragSources: String? = null
         var ragConfidence: Double? = null
         var memoryContext = ""
+        var recentUserMessages = emptyList<app.m1k3.ai.domain.tools.web.AskedBefore>()
 
         // 1. Conversation history retrieval (for multi-turn context)
         if (database != null && projectId != null) {
-            conversationHistory = retrieveConversationHistory(retrievalErrors)
+            val (history, userMessages) = retrieveConversationHistory(retrievalErrors)
+            conversationHistory = history
+            recentUserMessages = userMessages
         }
 
         // 2. Early intent check - skip RAG for conversational queries
@@ -123,6 +126,7 @@ class ContextRetrievalUseCase(
             ragInfo = ragInfo,
             ragSources = ragSources,
             ragConfidence = ragConfidence,
+            recentUserMessages = recentUserMessages,
             hasConversationHistory = conversationHistory.isNotEmpty(),
             hasRagContext = ragContext.isNotEmpty(),
             hasMemoryContext = memoryContext.isNotEmpty(),
@@ -173,7 +177,8 @@ class ContextRetrievalUseCase(
      * gives a bad/refusing response, that gets fed back as context and the model
      * continues the refusal pattern. User topics are sufficient for follow-ups.
      */
-    private fun retrieveConversationHistory(errors: MutableList<String>): String {
+    /** The history line for the prompt, and the user's recent messages as typed (oldest first). */
+    private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<app.m1k3.ai.domain.tools.web.AskedBefore>> {
         return try {
             val limit = getConversationHistoryLimit()
             val messages =
@@ -184,14 +189,18 @@ class ContextRetrievalUseCase(
                     .reversed() // Reverse to get chronological order (oldest first)
 
             if (messages.isEmpty()) {
-                return ""
+                return "" to emptyList()
             }
 
             // Only extract topics from USER messages (not assistant responses)
             val userMessages = messages.filter { it.role == "user" }
+            val typed =
+                userMessages
+                    .filter { it.content.isNotBlank() }
+                    .map { app.m1k3.ai.domain.tools.web.AskedBefore(it.content.trim(), it.timestamp) }
 
             if (userMessages.isEmpty()) {
-                return ""
+                return "" to typed
             }
 
             // Get meaningful topics (skip greetings)
@@ -207,16 +216,16 @@ class ContextRetrievalUseCase(
                     }.takeLast(3) // Last 3 meaningful queries
 
             if (topics.isEmpty()) {
-                return ""
+                return "" to typed
             }
 
             val history = "Recent topics discussed: ${topics.joinToString("; ")}"
             logger.d { "Retrieved context from ${userMessages.size} user messages" }
-            history
+            history to typed
         } catch (e: Exception) {
             logger.w(e) { "Conversation history retrieval failed" }
             errors += "history: ${e.message ?: e::class.simpleName}"
-            ""
+            "" to emptyList()
         }
     }
 

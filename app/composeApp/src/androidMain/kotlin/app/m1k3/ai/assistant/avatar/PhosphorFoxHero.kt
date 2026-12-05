@@ -14,19 +14,33 @@ import app.m1k3.ai.domain.avatar.Companion3DDecision
 import app.m1k3.ai.domain.avatar.Companion3DInputs
 import app.m1k3.ai.domain.avatar.Companion3DPolicy
 import app.m1k3.ai.domain.avatar.CrtTreatment
+import app.m1k3.ai.domain.avatar.FoxClip
 
 /**
  * The empty-chat hero's face. Shows the 3D **Phosphor Fox** under a CRT skin
  * when [Companion3DPolicy] clears it (brain resident + memory headroom + GL 3
  * + not opted out); otherwise the always-safe 2D [PixelFaceAvatar].
  *
- * The gate is read once per (brainReady, userEnabled) change — deliberately
+ * The gate is read once per (brainReady, userEnabled, forced) change — deliberately
  * not on every frame — so a transient memory dip can't tear the surface down
  * mid-render. The fox only ever mounts *after* the brain is resident, which is
  * the whole point of the OOM guard.
  *
  * MurphySig: kev+claude-opus-4-8 / confidence 0.75 / 2026-08-23
  * Prior: ChatHeroSplash (pixel-face hero); companion-fox-3d-plan.md.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-04 — gains [animate], so the chat's
+ * backdrop can hold the face still while there is text to read (the iPhone
+ * app's receded treatment). The gate is unchanged. Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — the gate's reason is logged each
+ * time it is read (with the system's own low-memory line beside it), and a
+ * debug build can force the fox on ([forced]) to measure what it costs. The
+ * gate's bar is unchanged. Confidence 0.75.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — tells the fox which clip to play
+ * ([FoxClip]: Survey at rest and thinking, Walk while speaking). It played Run,
+ * the file's first clip, whatever M1K3 was doing. Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -34,11 +48,16 @@ fun PhosphorFoxHero(
     brainReady: Boolean,
     modifier: Modifier = Modifier,
     userEnabled: Boolean = true,
+    animate: Boolean = true,
+    /** Debug builds: show the fox whatever the memory reading says. */
+    forced: Boolean = false,
 ) {
     val context = LocalContext.current
     val decision =
-        remember(brainReady, userEnabled) {
-            Companion3DPolicy.decide(readCompanion3DInputs(context, brainReady, userEnabled))
+        remember(brainReady, userEnabled, forced) {
+            val (inputs, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
+            logger.i { "fox gate: ${Companion3DPolicy.reason(inputs)}; $systemLine" }
+            Companion3DPolicy.decide(inputs)
         }
 
     when (decision) {
@@ -53,11 +72,15 @@ fun PhosphorFoxHero(
                 Box(modifier) {
                     Companion3DView(
                         modifier = Modifier.matchParentSize(),
+                        animate = animate,
+                        // Looks around at rest and while thinking, walks while M1K3 talks.
+                        clip = FoxClip.forMood(state.activity.lifeMood()),
                         onFailure = { foxFailed = true },
                     )
                     CrtOverlay(
                         treatment = treatment,
                         modifier = Modifier.matchParentSize(),
+                        animate = animate,
                     )
                 }
             }
@@ -72,17 +95,27 @@ private fun readCompanion3DInputs(
     context: Context,
     brainReady: Boolean,
     userEnabled: Boolean,
-): Companion3DInputs {
+    forced: Boolean,
+): Pair<Companion3DInputs, String> {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
     val availMb = mem.availMem / (1024L * 1024L)
     // High 16 bits of reqGlEsVersion carry the device's supported GL ES major.
     val glesMajor = am.deviceConfigurationInfo.reqGlEsVersion ushr 16
-    return Companion3DInputs(
-        availableMemMb = availMb,
-        isLowRamDevice = am.isLowRamDevice,
-        glesMajorVersion = glesMajor,
-        brainResident = brainReady,
-        userEnabled = userEnabled,
-    )
+    val inputs =
+        Companion3DInputs(
+            availableMemMb = availMb,
+            isLowRamDevice = am.isLowRamDevice,
+            glesMajorVersion = glesMajor,
+            brainResident = brainReady,
+            userEnabled = userEnabled,
+            forced = forced,
+        )
+    // Android's own view, from the SAME reading the gate decides on: where it starts killing,
+    // and whether it says memory is low now.
+    val mb = 1024L * 1024L
+    val systemLine = "system: total ${mem.totalMem / mb} MB, low-memory line ${mem.threshold / mb} MB, lowMemory=${mem.lowMemory}"
+    return inputs to systemLine
 }
+
+private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("PhosphorFoxHero")

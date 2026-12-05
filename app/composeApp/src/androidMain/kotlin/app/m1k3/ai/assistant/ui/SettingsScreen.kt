@@ -1,5 +1,21 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
+import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.ReadingMode
+import app.m1k3.ai.domain.applog.LogSettings
+import app.m1k3.ai.assistant.applog.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -19,7 +35,6 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +59,6 @@ import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.ai.ModelDownloadManager
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
-import app.m1k3.ai.domain.tts.Voice
 import org.koin.compose.koinInject
 
 /**
@@ -52,7 +67,7 @@ import org.koin.compose.koinInject
  * workspace room, not a destination in its own right).
  *
  * Uses plain Material 3 (ListItem/Switch/Card) throughout — the container is
- * the platform's, M1K3's layer is the pixel face + orange + the copy, and
+ * the platform's, M1K3's layer is the pixel face + the copy, and
  * neither of those belongs on a settings form (macos/docs/DESIGN_DOCTRINE.md).
  *
  * No "ML Kit GenAI" / "AICore Model" rows: that engine path
@@ -101,9 +116,12 @@ fun SettingsScreen(
                     modelDownloadManager = modelDownloadManager,
                 )
             }
+            item { FaceSection(prefs = prefs) }
+            item { ReadingSection(prefs = prefs) }
             item { GroundingSection(prefs = prefs) }
             item { VoiceSection(prefs = prefs) }
             item { YouSection(prefs = prefs) }
+            item { LogsSection(prefs = prefs) }
             item { AboutSection(onNavigateToLicenses = onNavigateToLicenses) }
         }
     }
@@ -149,19 +167,19 @@ private fun WorkspaceSection(
             headlineContent = { Text("Memories") },
             leadingContent = { Icon(Icons.Default.Psychology, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToMemories),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToMemories)),
         )
         ListItem(
             headlineContent = { Text("Documents") },
             leadingContent = { Icon(Icons.Default.Book, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToDocuments),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToDocuments)),
         )
         ListItem(
             headlineContent = { Text("Conversations") },
             leadingContent = { Icon(Icons.Default.History, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToConversations),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToConversations)),
         )
     }
 }
@@ -187,7 +205,7 @@ private fun BrainSection(
                 isSelected = tier.model == currentModel,
                 isRecommended = tier == recommended,
                 isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
-                onClick = { onSelectBrain(tier.model) },
+                onClick = feel(Touch.PICK) { onSelectBrain(tier.model) },
             )
         }
     }
@@ -241,7 +259,11 @@ private fun BrainCard(
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = if (isDownloaded) "Downloaded" else "~${tier.downloadSizeMb} MB download on first use",
+                    text = if (isDownloaded) {
+                            "Downloaded"
+                        } else {
+                            "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(tier.downloadSizeMb)} download on first use"
+                        },
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -254,6 +276,152 @@ private fun BrainCard(
                 )
             }
         }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Face
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * The face behind the chat: the iPhone app's picker (a row of text cards and one
+ * line saying what the pick is). No live preview on a card: a phone runs one 3D
+ * view at a time, and the chat behind Settings already has it.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Kev asked for "an
+ * avatar selector". The list is [FaceChoice] (unit-tested); the cards were seen
+ * on an emulator. Prior: Unknown (the rest of this file is unsigned).
+ */
+@Composable
+private fun FaceSection(prefs: PreferencesStoreInterface) {
+    var selected by remember {
+        mutableStateOf(FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)))
+    }
+
+    Column {
+        SectionHeader("Face")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FaceChoice.picker().forEach { choice ->
+                val isSelected = choice == selected
+                val colors = androidx.compose.material3.MaterialTheme.colorScheme
+                androidx.compose.material3.Surface(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 64.dp)
+                            .testTag("face_${choice.key}")
+                            .selectable(
+                                selected = isSelected,
+                                role = androidx.compose.ui.semantics.Role.RadioButton,
+                                onClick = feel(Touch.PICK) {
+                                    selected = choice
+                                    prefs.setString(FaceChoice.PREF_KEY, choice.key)
+                                },
+                            ),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                    border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text(
+                            text = choice.displayName,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+        SectionFooter(selected.footer)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Reading
+// ─────────────────────────────────────────────────────────────
+
+private const val READING_SAMPLE =
+    "M1K3's answers are set like this. The quick brown fox **jumps** over the lazy dog, then stops to read the label."
+
+/**
+ * How M1K3's answers are typeset: the iPhone app's "Reply typeface" picker
+ * (Default, Serif, Dyslexia-friendly, Bionic reader), a sample drawn in the pick,
+ * and one line saying what it does. The chat reads the pick when it next comes
+ * on screen.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, Confidence 0.75. Kev: "in parity
+ * with the iPhone on text - we also need our Default Serif font, dyslexia, bionic
+ * reader". The list is [ReadingMode] (unit-tested); two rows of two cards and the
+ * sample are mine, seen on an emulator. Prior: Unknown (the rest of this file is
+ * unsigned).
+ */
+@Composable
+private fun ReadingSection(prefs: PreferencesStoreInterface) {
+    var selected by remember {
+        mutableStateOf(ReadingMode.fromKey(prefs.getString(ReadingMode.PREF_KEY, null)))
+    }
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+
+    Column {
+        SectionHeader("Reading")
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReadingMode.entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { mode ->
+                        val isSelected = mode == selected
+                        androidx.compose.material3.Surface(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .testTag("reading_${mode.key}")
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                                        onClick = feel(Touch.PICK) {
+                                            selected = mode
+                                            prefs.setString(ReadingMode.PREF_KEY, mode.key)
+                                        },
+                                    ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                            border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text(
+                                    text = mode.displayName,
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reading_sample"),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            color = colors.surfaceContainerHigh,
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides selected,
+            ) {
+                app.m1k3.ai.assistant.design.components.MarkdownText(
+                    text = READING_SAMPLE,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+        SectionFooter(selected.detail)
     }
 }
 
@@ -277,7 +445,7 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = webSearchEnabled,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         webSearchEnabled = it
                         prefs.setBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, it)
                     },
@@ -293,7 +461,7 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = ragEnabled,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         ragEnabled = it
                         prefs.setBoolean(PreferenceKeys.RAG_ENABLED, it)
                     },
@@ -313,48 +481,63 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
 
 @Composable
 private fun VoiceSection(prefs: PreferencesStoreInterface) {
-    var selectedVoiceId by remember {
-        mutableStateOf(prefs.getString(PreferenceKeys.SELECTED_VOICE, Voice.default.id) ?: Voice.default.id)
-    }
     var speakRepliesAloud by remember {
         mutableStateOf(prefs.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false))
+    }
+    var soundEffects by remember {
+        mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true))
+    }
+    var haptics by remember {
+        mutableStateOf(
+            prefs.getBoolean(
+                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY,
+                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_DEFAULT,
+            ),
+        )
     }
 
     Column {
         SectionHeader("Voice")
-        ListItem(
-            headlineContent = { Text("Voice") },
-            supportingContent = {
-                Text(Voice.all().find { it.id == selectedVoiceId }?.displayName ?: Voice.default.displayName)
-            },
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Voice.all().forEach { voice ->
-                FilterChip(
-                    selected = voice.id == selectedVoiceId,
-                    onClick = {
-                        selectedVoiceId = voice.id
-                        prefs.setString(PreferenceKeys.SELECTED_VOICE, voice.id)
-                    },
-                    label = { Text(voice.displayName) },
-                )
-            }
-        }
+        OwnVoiceRow()
         ListItem(
             headlineContent = { Text("Speak replies aloud") },
             trailingContent = {
                 Switch(
                     checked = speakRepliesAloud,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         speakRepliesAloud = it
                         prefs.setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, it)
                     },
                 )
             },
         )
+        ListItem(
+            headlineContent = { Text("Sound effects") },
+            trailingContent = {
+                Switch(
+                    checked = soundEffects,
+                    onCheckedChange = feelChange {
+                        soundEffects = it
+                        prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
+                    },
+                )
+            },
+        )
+        SectionFooter("Short sounds when you tap, an answer lands, something fails, or the mic opens in voice mode. Never while M1K3 is speaking.")
+        ListItem(
+            headlineContent = { Text("Haptics") },
+            trailingContent = {
+                Switch(
+                    checked = haptics,
+                    onCheckedChange = feelChange {
+                        haptics = it
+                        prefs.setBoolean(app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY, it)
+                    },
+                    modifier = Modifier.testTag("haptics_switch"),
+                )
+            },
+        )
+        SectionFooter("A touch you can feel on every button. Your phone's own touch feedback setting still applies.")
     }
 }
 
@@ -393,6 +576,75 @@ private fun YouSection(prefs: PreferencesStoreInterface) {
 // About
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * M1K3's log file: a switch to keep one, a row to share it and a row to delete
+ * it. The words are [LogSettings] (unit-tested); what is written and where is
+ * [AppLog].
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, Confidence 0.7. Kev: "logs on
+ * Android into a file for easy sharing and debugging". Run on an emulator.
+ * Prior: Unknown (the rest of this file is unsigned).
+ */
+@Composable
+private fun LogsSection(prefs: PreferencesStoreInterface) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var keeping by remember {
+        mutableStateOf(prefs.getBoolean(LogSettings.PREF_KEY, LogSettings.defaultOn(AppLog.isDebugBuild(context))))
+    }
+    var sizeBytes by remember { mutableStateOf(AppLog.sizeBytes()) }
+    var busy by remember { mutableStateOf(false) }
+
+    Column {
+        SectionHeader("Logs")
+        ListItem(
+            headlineContent = { Text(LogSettings.KEEP_LABEL) },
+            trailingContent = {
+                Switch(
+                    checked = keeping,
+                    onCheckedChange = feelChange { on ->
+                        keeping = on
+                        prefs.setBoolean(LogSettings.PREF_KEY, on)
+                        AppLog.keeping = on
+                        // Off means no log on this phone, not a log left behind (security pass, Kev + claude-opus-5.5, 2026-12-05).
+                        if (!on) {
+                            AppLog.delete(context)
+                            sizeBytes = 0L
+                        }
+                    },
+                    modifier = Modifier.testTag("keep_log"),
+                )
+            },
+        )
+        SectionFooter(LogSettings.KEEP_FOOTER)
+        ListItem(
+            headlineContent = { Text(LogSettings.SHARE_LABEL) },
+            supportingContent = { Text(LogSettings.SHARE_DETAIL) },
+            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+            modifier =
+                Modifier.testTag("share_log").clickableFelt(enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        // The copy is file work and a read of the system log: off the main thread.
+                        val file = runCatching { withContext(Dispatchers.IO) { AppLog.writeSharedCopy(context) } }.getOrNull()
+                        busy = false
+                        if (file != null) runCatching { context.startActivity(AppLog.shareIntent(context, file)) }
+                    }
+                },
+        )
+        ListItem(
+            headlineContent = { Text(LogSettings.DELETE_LABEL) },
+            supportingContent = { Text(if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.") },
+            modifier =
+                Modifier.testTag("delete_log").clickableFelt(enabled = sizeBytes > 0L && !busy, touch = Touch.REMOVE) {
+                    // Runs after the lines already queued, so it is gone once they are written.
+                    AppLog.delete(context)
+                    sizeBytes = 0L
+                },
+        )
+    }
+}
+
 @Composable
 private fun AboutSection(onNavigateToLicenses: () -> Unit) {
     val context = LocalContext.current
@@ -413,15 +665,64 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
             headlineContent = { Text("m1k3.app") },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
             modifier =
-                Modifier.clickable {
+                Modifier.clickableFelt {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
                 },
         )
         ListItem(
             headlineContent = { Text("Licenses") },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToLicenses),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToLicenses)),
         )
-        SectionFooter("M1K3 — a local, private AI companion. Everything runs on your device.")
+        SectionFooter("M1K3: an AI with a face that lives on your devices.")
     }
+}
+
+/**
+ * M1K3's own voice (Daniel, on Kokoro): a download the user asks for, with its
+ * size said first. Until it is on the phone, the phone's voice speaks.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.6. This row replaces
+ * three voice chips (Daniel, Bella, Emma) that changed nothing: no Kokoro model
+ * was ever in the app, so the phone's voice spoke whichever was picked.
+ * Prior: Unknown.
+ */
+@Composable
+private fun OwnVoiceRow() {
+    val store: app.m1k3.ai.assistant.tts.KokoroVoiceStore = org.koin.compose.koinInject()
+    val state by store.state.collectAsState()
+    val size = app.m1k3.ai.domain.tts.KokoroVoicePack.sizeLabel
+    ListItem(
+        modifier = Modifier.testTag("own_voice"),
+        headlineContent = { Text("M1K3's voice") },
+        supportingContent = {
+            when (val now = state) {
+                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
+                    Text("M1K3 speaks with this phone's voice until its own is downloaded ($size, from Hugging Face).")
+                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
+                    Column {
+                        Text("Downloading: ${(now.fraction * 100).toInt()}%")
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { now.fraction },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
+                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
+                    Text("On this phone ($size). It speaks without the network.")
+                is app.m1k3.ai.domain.tts.VoicePackState.Failed -> Text(now.message)
+            }
+        },
+        trailingContent = {
+            when (state) {
+                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Download") }
+                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
+                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::remove)) { Text("Remove") }
+                is app.m1k3.ai.domain.tts.VoicePackState.Failed ->
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Try again") }
+            }
+        },
+    )
 }

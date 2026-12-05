@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -109,7 +112,7 @@ fun DocumentsScreen(
             TopAppBar(
                 title = { Text("Documents", fontWeight = FontWeight.Medium) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = feel(onClick = onBack)) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -122,7 +125,7 @@ fun DocumentsScreen(
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FloatingActionButton(
-                    onClick = {
+                    onClick = feel {
                         filePicker.launch(
                             arrayOf("text/plain", "text/markdown", "text/*"),
                         )
@@ -133,7 +136,7 @@ fun DocumentsScreen(
                     Icon(Icons.Default.UploadFile, contentDescription = "Pick file")
                 }
                 ExtendedFloatingActionButton(
-                    onClick = { showImportDialog = true },
+                    onClick = feel { showImportDialog = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Paste note") },
                 )
@@ -174,7 +177,7 @@ fun DocumentsScreen(
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = {
+                    onClick = feel {
                         viewModel.delete(source.id)
                         pendingDelete = null
                     },
@@ -186,7 +189,7 @@ fun DocumentsScreen(
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingDelete = null }) {
+                androidx.compose.material3.TextButton(onClick = feel { pendingDelete = null }) {
                     androidx.compose.material3.Text("Cancel")
                 }
             },
@@ -286,7 +289,7 @@ private fun SourceRow(
                 maxLines = 1,
             )
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = feel(onClick = onDelete)) {
             Icon(
                 Icons.Default.Delete,
                 contentDescription = "Delete ${source.title}",

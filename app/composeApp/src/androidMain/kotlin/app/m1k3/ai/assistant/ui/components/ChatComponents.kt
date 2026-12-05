@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,8 +41,7 @@ fun ClearConversationDialog(
         },
         confirmButton = {
             Button(
-                onClick = {
-                    haptics.strong()
+                onClick = feel(Touch.REMOVE) {
                     onConfirm()
                 },
                 colors =
@@ -50,7 +53,7 @@ fun ClearConversationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = feel(onClick = onDismiss)) {
                 Text("Cancel")
             }
         },
