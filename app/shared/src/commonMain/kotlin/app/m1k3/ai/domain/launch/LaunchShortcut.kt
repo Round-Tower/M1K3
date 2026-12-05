@@ -21,5 +21,20 @@ enum class LaunchShortcut(
 
     companion object {
         fun fromAction(action: String?): LaunchShortcut? = entries.firstOrNull { it.action == action }
+
+        /**
+         * The Talk shortcut's own way in: a non-exported alias of MainActivity
+         * (AndroidManifest.xml). Only the launcher, starting M1K3's own shortcut,
+         * can open it; another app can send the Talk action only to MainActivity.
+         */
+        const val TALK_ENTRY = "app.m1k3.ai.assistant.TalkShortcut"
+
+        /**
+         * Whether Talk opens the microphone at once: only when it came in through
+         * [TALK_ENTRY] ([component] is the started class). Anything else opens voice
+         * mode paused (security and review passes, 2026-12-05: MainActivity is
+         * exported, and a referrer can be faked).
+         */
+        fun listensAtOnce(component: String?): Boolean = component == TALK_ENTRY
     }
 }

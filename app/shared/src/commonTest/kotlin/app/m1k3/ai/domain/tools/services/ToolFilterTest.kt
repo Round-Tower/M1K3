@@ -32,7 +32,7 @@ class ToolFilterTest {
             Tool(
                 id = "get_current_time",
                 name = "Get Time",
-                description = "Returns the current time in the specified format",
+                description = "Returns the current date, day and time in the specified format",
                 parameters =
                     listOf(
                         ToolParameter(
@@ -778,10 +778,28 @@ class ToolFilterTest {
     }
 
     @Test
-    fun `a generic verb alone does not bring in app or system tools`() {
-        val results = filter.filterByRelevance("set the table for dinner", createTestTools(), maxTools = 3)
+    fun `a name that starts like a tool's word is still a name`() {
+        // Review pass, 2026-12-05: "Apple" began with the camera's word "app" and "Offaly" with the
+        // torch's "off", which counted as naming those tools and switched the lookup off.
+        for (q in listOf("What is Apple Vision Pro?", "what is Offaly like", "what are The Times")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("web_search", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
+    }
 
-        assertTrue(results.none { it.first.id == "set_volume" }, "got ${results.map { it.first.id }}")
+    @Test
+    fun `action verbs still reach their tools`() {
+        val results = filter.filterByRelevance("turn on the torch", createTestTools(), maxTools = 3)
+
+        assertTrue(results.any { it.first.id == "toggle_flashlight" }, "got ${results.map { it.first.id }}")
+    }
+
+    @Test
+    fun `the date is the clock's question`() {
+        for (q in listOf("what's the date", "what day is it today")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertEquals("get_current_time", results.firstOrNull()?.first?.id, "$q got ${results.map { it.first.id }}")
+        }
     }
 
     @Test
@@ -790,5 +808,24 @@ class ToolFilterTest {
         assertFalse(filter.isLookup("what is love"))
         assertFalse(filter.isLookup("I think Mariachi Rumble is fun"))
         assertFalse(filter.isLookup("what is I"))
+    }
+
+    @Test
+    fun `a question about oneself is never a web lookup`() {
+        // Security pass, 2026-12-05: these would have gone to DuckDuckGo before the phone's own
+        // memories were read (ADR 0006: no speculative searches).
+        for (q in listOf("what is my Mother's maiden name", "who is my GP Dr Murphy", "Where is my Passport", "what was I doing at Bray")) {
+            assertFalse(filter.isLookup(q), q)
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.none { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `asking outright, or about the weather near me, still searches`() {
+        for (q in listOf("search the web for my flight BA123", "what's the weather near me", "look up my bus times")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
     }
 }

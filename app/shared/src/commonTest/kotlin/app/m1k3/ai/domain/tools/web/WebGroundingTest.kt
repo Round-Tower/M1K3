@@ -31,31 +31,56 @@ class WebGroundingTest {
 
     // Signed: Kev + claude-opus-5.5, 2026-12-05, for the tests below. Kev's Pixel: "what is Mariachi
     // Rumble?" then "search the web", which searched DuckDuckGo for the words "search the web".
+    private val now = 10_000_000L
+
+    private fun asked(vararg lines: Pair<String, Long>) = lines.map { (text, ago) -> AskedBefore(text, now - ago) }
+
     @Test
     fun `a bare ask to search searches the question before it`() {
-        val earlier = listOf("hi there M1K3", "what is Mariachi Rumble?", "search the web")
+        val earlier = asked("hi there M1K3" to 90_000, "what is Mariachi Rumble?" to 30_000)
 
-        assertEquals("what is Mariachi Rumble?", WebGrounding.query("search the web", earlier))
-        assertEquals("what is Mariachi Rumble?", WebGrounding.query("Can you look it up?", earlier))
-        assertEquals("what is Mariachi Rumble?", WebGrounding.query("google it please", earlier))
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("search the web", earlier, now))
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("Can you look it up?", earlier, now))
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("google it please", earlier, now))
+    }
+
+    @Test
+    fun `the ask itself may already be in the history`() {
+        // The chat saves the message while the turn starts, so it may or may not be there.
+        val earlier = asked("what is Mariachi Rumble?" to 30_000, "search the web" to 1_000)
+
+        assertEquals("what is Mariachi Rumble?", WebGrounding.query("search the web", earlier, now))
     }
 
     @Test
     fun `the question before is searched without its own cue`() {
-        val earlier = listOf("look up the tides at Bray", "search online")
+        assertEquals("the tides at Bray", WebGrounding.query("search online", asked("look up the tides at Bray" to 20_000), now))
+    }
 
-        assertEquals("the tides at Bray", WebGrounding.query("search online", earlier))
+    @Test
+    fun `only the one question right before is searched, never an older one`() {
+        // Security pass, 2026-12-05: walking back through history could send an old, personal line.
+        val earlier = asked("my blood test said something odd" to 60_000, "look it up" to 30_000)
+
+        assertEquals("search the web", WebGrounding.query("search the web", earlier, now))
+    }
+
+    @Test
+    fun `a question from long ago is not searched`() {
+        val earlier = asked("what is Mariachi Rumble?" to WebGrounding.FOLLOW_UP_WINDOW_MS + 1)
+
+        assertEquals("search the web", WebGrounding.query("search the web", earlier, now))
     }
 
     @Test
     fun `a bare ask with nothing before it is searched as asked`() {
-        assertEquals("search the web", WebGrounding.query("search the web", listOf("search the web")))
+        assertEquals("search the web", WebGrounding.query("search the web", asked("search the web" to 0), now))
         assertEquals("search the web", WebGrounding.query("search the web"))
     }
 
     @Test
     fun `an ask with its own subject ignores what came before`() {
-        assertEquals("tides at Bray", WebGrounding.query("search the web for tides at Bray", listOf("what is Mariachi Rumble?")))
+        assertEquals("tides at Bray", WebGrounding.query("search the web for tides at Bray", asked("what is Mariachi Rumble?" to 1_000), now))
     }
 
     @Test

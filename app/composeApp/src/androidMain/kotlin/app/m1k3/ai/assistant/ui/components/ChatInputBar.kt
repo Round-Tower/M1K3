@@ -89,8 +89,9 @@ fun ChatInputBar(
     isGenerating: Boolean = false,
     onStop: () -> Unit = {},
     modifier: Modifier = Modifier,
-    /** Each rise puts the keyboard on the field (the launcher's Ask shortcut). Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown. */
-    focusRequests: Int = 0,
+    /** While true, the keyboard goes on the field and [onFocusTaken] is called (the launcher's Ask shortcut). Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown. */
+    focusNow: Boolean = false,
+    onFocusTaken: () -> Unit = {},
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -109,8 +110,10 @@ fun ChatInputBar(
 
     LaunchedEffect(isFocused) { onFocusChanged(isFocused) }
 
-    LaunchedEffect(focusRequests) {
-        if (focusRequests > 0) runCatching { focusRequester.requestFocus() }
+    // Taken once: coming back to the chat later must not raise the keyboard again.
+    LaunchedEffect(focusNow) {
+        // Not laid out yet: the request stays pending for the bar that is.
+        if (focusNow && runCatching { focusRequester.requestFocus() }.isSuccess) onFocusTaken()
     }
 
     val borderSubtle = MaColors.borderSubtle()

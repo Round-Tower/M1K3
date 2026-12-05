@@ -575,7 +575,8 @@ fun ChatScreen(
                 // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
                 val askFocus by app.m1k3.ai.assistant.MainActivity.askFocus.collectAsState()
                 ChatInputBar(
-                    focusRequests = askFocus,
+                    focusNow = askFocus,
+                    onFocusTaken = app.m1k3.ai.assistant.MainActivity::consumeAskFocus,
                     text = uiState.inputText,
                     onTextChange = { viewModel.updateInputText(it) },
                     onSend = {

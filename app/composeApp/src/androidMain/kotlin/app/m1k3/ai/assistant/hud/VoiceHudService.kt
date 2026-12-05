@@ -54,6 +54,14 @@ private val logger = Logger.withTag("VoiceHud")
  * the screen went off.
  * Confidence: 0.6. Built and tested in the domain; the card, the headset button
  * and listening with the screen off are phone checks.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — on a locked phone the
+ * card and a headset can quiet M1K3 but not start it listening (VoiceHud.allows).
+ * On the emulator the card, its microphone type, the headset key and End all worked.
+ * Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (review pass) — a start while the service is
+ * on its way down no longer loses the card: every start shows it, and the service stops
+ * with its latest start id. Confidence 0.7.
  */
 class VoiceHudService : Service() {
     private val hub: VoiceHudHub by inject()
@@ -64,12 +72,12 @@ class VoiceHudService : Service() {
     private var session: MediaSession? = null
     private var shown: HudCard? = null
     private var shownAsVoice: Boolean? = null
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        running = true
         ensureChannel(this)
         session =
             MediaSession(this, "M1K3").apply {
@@ -102,15 +110,17 @@ class VoiceHudService : Service() {
         startId: Int,
     ): Int {
         intent?.getStringExtra(EXTRA_ACTION)?.let { name -> runCatching { HudAction.valueOf(name) }.getOrNull()?.let(::act) }
-        // A started foreground service must show its card at once, even if M1K3 has already stopped.
+        lastStartId = startId
+        // Every start may be a startForegroundService, which must show its card at once, even if
+        // M1K3 has already stopped (then it comes straight down again).
         val card = currentCard() ?: HudCard(HudLine.SPEAKING, listOf(HudAction.STOP), voiceMode = false)
-        if (shown == null) show(card)
+        shown = null
+        show(card)
         if (currentCard() == null) show(null)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        running = false
         scope?.cancel()
         session?.release()
         session = null
@@ -125,6 +135,11 @@ class VoiceHudService : Service() {
 
     private fun act(action: HudAction) {
         val controls = hub.controls
+        val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (!VoiceHud.allows(action, locked)) {
+            logger.i { "Card button: $action refused while the phone is locked" }
+            return
+        }
         logger.i { "Card button: $action" }
         when (action) {
             HudAction.STOP -> controls?.stop() ?: speaker.stopAll()
@@ -140,7 +155,9 @@ class VoiceHudService : Service() {
             session?.isActive = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             shown = null
-            stopSelf()
+            shownAsVoice = null
+            // Only if no newer start came in meanwhile: that one wants the card up.
+            stopSelf(lastStartId)
             return
         }
         val s = session ?: return
@@ -260,11 +277,6 @@ class VoiceHudService : Service() {
         private const val REQUEST_BASE = 100
         private const val EXTRA_ACTION = "app.m1k3.hud.ACTION"
 
-        /** Whether the service is up (it is started once and follows the card from then on). */
-        @Volatile
-        var running: Boolean = false
-            private set
-
         /** The card's inputs, as one flow of cards. */
         fun cards(
             hub: VoiceHudHub,
@@ -276,7 +288,7 @@ class VoiceHudService : Service() {
          * from the background (12 and later); then there is no card, and M1K3 says so in its log.
          */
         fun startIfWanted(context: Context) {
-            if (running) return
+            // Always asked, even while one is up: it may be on its way down (review pass, 2026-12-05).
             try {
                 ContextCompat.startForegroundService(context, Intent(context, VoiceHudService::class.java))
             } catch (e: Exception) {

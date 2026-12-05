@@ -64,4 +64,13 @@ class LifeClearingTest {
         assertNull(LifeClearing.around(10f, 10f, 10f, 50f, 0f, 0f, 100f, 100f))
         assertNull(LifeClearing.around(10f, 10f, 50f, 50f, 0f, 0f, 0f, 100f))
     }
+
+    @Test
+    fun `a clearing with no feather has a hard edge, not a broken one`() {
+        // Review pass, 2026-12-05: a zero feather divided by zero (NaN light).
+        val hard = clearing.copy(feather = 0f)
+
+        assertEquals(0f, hard.visibility(0.5f, 0.3f))
+        assertEquals(1f, hard.visibility(0.5f, 0.9f))
+    }
 }

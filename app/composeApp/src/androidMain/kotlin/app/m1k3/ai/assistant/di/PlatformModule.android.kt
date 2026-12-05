@@ -242,7 +242,7 @@ actual val platformModule =
         // (MannerlySpeaker: focus, ducking, a call, headphones out), and the HUD can stop it whole.
         single {
             val prefs = get<PreferencesStoreInterface>()
-            app.m1k3.ai.assistant.sound.MannerlySpeaker(get<Context>(), KokoroOrPlatformSpeaker(
+            app.m1k3.ai.assistant.sound.MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
                 platform = TextToSpeechSpeaker(get<Context>()),
                 playAudio = { audio ->

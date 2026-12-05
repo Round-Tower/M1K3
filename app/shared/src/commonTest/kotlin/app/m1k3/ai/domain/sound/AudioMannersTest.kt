@@ -70,4 +70,14 @@ class AudioMannersTest {
         assertEquals(0, lease.inFlight)
         assertFalse(lease.tick(nowMs = 60_000).second)
     }
+
+    @Test
+    fun `M1K3 lowers its own voice for a short sound and comes back up after`() {
+        // Review pass, 2026-12-05: Android does not lower speech for a navigation prompt; it tells
+        // the app to. M1K3 had ignored that and talked over it at full volume.
+        assertEquals(AudioManners.DUCKED_VOLUME, AudioManners.volumeAfter(FocusChange.LOSS_TRANSIENT_CAN_DUCK))
+        assertEquals(1f, AudioManners.volumeAfter(FocusChange.GAIN))
+        assertEquals(null, AudioManners.volumeAfter(FocusChange.LOSS), "a stop, not a volume change")
+        assertTrue(AudioManners.DUCKED_VOLUME in 0.1f..0.5f)
+    }
 }

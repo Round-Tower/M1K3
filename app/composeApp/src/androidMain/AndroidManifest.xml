@@ -127,6 +127,17 @@
         </provider>
 
         <!--
+          The Talk shortcut's private way in (LaunchShortcut.TALK_ENTRY). Not exported:
+          only the launcher, starting M1K3's own shortcut, opens it, so only it opens
+          voice mode listening at once. Talk sent to MainActivity by another app opens
+          voice mode paused. Kev + claude-opus-5.5, 2026-12-05 (security pass).
+        -->
+        <activity-alias
+            android:name=".TalkShortcut"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <!--
           The phone's card while M1K3 talks or voice mode is open: a media-style
           notification, a media session for a headset's button, and the foreground
           service that keeps voice mode listening with the screen off. Not exported;

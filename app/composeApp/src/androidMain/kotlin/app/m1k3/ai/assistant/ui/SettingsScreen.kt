@@ -606,6 +606,11 @@ private fun LogsSection(prefs: PreferencesStoreInterface) {
                         keeping = on
                         prefs.setBoolean(LogSettings.PREF_KEY, on)
                         AppLog.keeping = on
+                        // Off means no log on this phone, not a log left behind (security pass, Kev + claude-opus-5.5, 2026-12-05).
+                        if (!on) {
+                            AppLog.delete(context)
+                            sizeBytes = 0L
+                        }
                     },
                     modifier = Modifier.testTag("keep_log"),
                 )
@@ -631,9 +636,10 @@ private fun LogsSection(prefs: PreferencesStoreInterface) {
             headlineContent = { Text(LogSettings.DELETE_LABEL) },
             supportingContent = { Text(if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.") },
             modifier =
-                Modifier.testTag("delete_log").clickableFelt(enabled = sizeBytes > 0L, touch = Touch.REMOVE) {
+                Modifier.testTag("delete_log").clickableFelt(enabled = sizeBytes > 0L && !busy, touch = Touch.REMOVE) {
+                    // Runs after the lines already queued, so it is gone once they are written.
                     AppLog.delete(context)
-                    sizeBytes = AppLog.sizeBytes()
+                    sizeBytes = 0L
                 },
         )
     }

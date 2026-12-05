@@ -65,4 +65,13 @@ class VoiceHudTest {
         assertEquals(HudAction.TALK, VoiceHud.card(VoiceLoopState.Idle, speaking = false)!!.headsetAction)
         assertEquals(HudAction.MUTE, VoiceHud.card(VoiceLoopState.Listening(""), speaking = false)!!.headsetAction)
     }
+
+    @Test
+    fun `a locked phone's card can quiet M1K3 but not start it listening`() {
+        // Security pass, 2026-12-05: anyone holding a locked phone could press Talk and hear answers
+        // drawn from private memories.
+        assertFalse(VoiceHud.allows(HudAction.TALK, locked = true))
+        for (action in listOf(HudAction.STOP, HudAction.MUTE, HudAction.END)) assertTrue(VoiceHud.allows(action, locked = true), "$action")
+        for (action in HudAction.entries) assertTrue(VoiceHud.allows(action, locked = false), "$action")
+    }
 }

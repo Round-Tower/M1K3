@@ -19,8 +19,23 @@ enum class FocusChange { GAIN, LOSS, LOSS_TRANSIENT, LOSS_TRANSIENT_CAN_DUCK }
  * Confidence: 0.8 on the rules; [FocusLease.RELEASE_DELAY_MS] is a first guess.
  */
 object AudioManners {
-    /** Whether [change] stops M1K3 mid-sentence. A duck is left to the system, which lowers it. */
+    /** Whether [change] stops M1K3 mid-sentence. A duck lowers it instead ([volumeAfter]). */
     fun stopsSpeech(change: FocusChange): Boolean = change == FocusChange.LOSS || change == FocusChange.LOSS_TRANSIENT
+
+    /**
+     * M1K3's own volume after [change], or null to leave it. Android does not duck
+     * speech for another app's short sound (a navigation prompt): it tells the
+     * speaking app, which lowers itself. Review: Kev + claude-opus-5.5, 2026-12-05.
+     */
+    fun volumeAfter(change: FocusChange): Float? =
+        when (change) {
+            FocusChange.LOSS_TRANSIENT_CAN_DUCK -> DUCKED_VOLUME
+            FocusChange.GAIN -> 1f
+            else -> null
+        }
+
+    /** How loud M1K3 talks while ducked under another sound. */
+    const val DUCKED_VOLUME = 0.3f
 }
 
 /**

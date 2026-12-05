@@ -62,7 +62,8 @@ class AndroidToolRegistry(
             Tool(
                 id = "get_current_time",
                 name = "Get Current Time",
-                description = "Returns the current time in the specified format",
+                // "date" and "day" name this tool for "what's the date" (Kev + claude-opus-5.5, 2026-12-05).
+                description = "Returns the current date, day and time in the specified format",
                 parameters =
                     listOf(
                         ToolParameter(

@@ -21,6 +21,7 @@ class SpeakingState {
 
     val isSpeaking: Boolean get() = inFlight.get() > 0
 
+    private val lock = Any()
     private val _speaking = MutableStateFlow(false)
 
     /** [isSpeaking], as it changes. */
@@ -29,12 +30,12 @@ class SpeakingState {
     fun tracking(inner: Speaker): Speaker =
         object : Speaker {
             override suspend fun speak(text: String) {
-                inFlight.incrementAndGet()
-                _speaking.value = true
+                // Count and flow change together: apart, a late "false" could land over a newer "true".
+                synchronized(lock) { _speaking.value = inFlight.incrementAndGet() > 0 }
                 try {
                     inner.speak(text)
                 } finally {
-                    _speaking.value = inFlight.decrementAndGet() > 0
+                    synchronized(lock) { _speaking.value = inFlight.decrementAndGet() > 0 }
                 }
             }
 

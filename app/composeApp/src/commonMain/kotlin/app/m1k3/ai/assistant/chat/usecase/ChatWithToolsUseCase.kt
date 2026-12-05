@@ -124,7 +124,8 @@ class ChatWithToolsUseCase(
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
-            logger.i { "Starting chat flow for: ${prompt.take(50)}..." }
+            // Lengths only: the log can be shared, so a chat's words never go in it (security pass, 2026-12-05).
+            logger.i { "Starting chat flow (${prompt.length} chars)" }
 
             try {
                 // 1. Retrieve context (RAG + memory + history)
@@ -135,9 +136,6 @@ class ChatWithToolsUseCase(
 
                 // 2. Get relevant tools and build prompt with tool schemas
                 val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
-                println(
-                    "DEBUG(ChatWithTools) TOOLS: ${relevantTools.size} relevant for '${prompt.take(40)}': ${relevantTools.map { it.id }}",
-                )
 
                 // 2·web. A web search is DISPATCHED, not asked for: the search runs
                 // first and the model answers once from what came back. No brain has
@@ -234,8 +232,7 @@ class ChatWithToolsUseCase(
                         logger.d { "Generated $tokenCount tokens in ${duration}ms" }
 
                         // 5. Process for tool calls
-                        logger.d { "Raw LLM response (${rawResponse.length} chars): ${rawResponse.take(200)}" }
-                        println("DEBUG(ChatWithTools) Raw response (${rawResponse.length} chars): ${rawResponse.take(300)}")
+                        logger.d { "Raw LLM response (${rawResponse.length} chars)" }
 
                         val processed = processLlmOutput.execute(rawResponse, confirmedToolIds)
                         logger.d { "Processed output type: ${processed::class.simpleName}" }
@@ -353,7 +350,7 @@ class ChatWithToolsUseCase(
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
         // A bare "search the web" searches the question before it.
-        val query = WebGrounding.query(prompt, context.recentUserMessages)
+        val query = WebGrounding.query(prompt, context.recentUserMessages, kotlin.time.Clock.System.now().toEpochMilliseconds())
         scope.send(ChatEvent.ToolsStarted(listOf(WEB_SEARCH)))
 
         val call = ToolCall(toolId = WEB_SEARCH, arguments = mapOf("query" to query), rawText = "[searched before the answer]")
@@ -649,8 +646,8 @@ class ChatWithToolsUseCase(
         relevantTools: List<Tool>? = null,
     ): String {
         val tools = relevantTools ?: applyWebSearchGate(toolRegistry.getRelevantTools(userPrompt, maxTools = 3))
-        logger.i { "TOOLS: ${tools.size} relevant for '${userPrompt.take(40)}': ${tools.map { it.id }}" }
-        logger.i { "SYSTEM: ${systemPrompt.take(80)}..." }
+        logger.i { "TOOLS: ${tools.size} relevant: ${tools.map { it.id }}" }
+        logger.i { "SYSTEM: ${systemPrompt.length} chars" }
         logger.i { "BUILDER: promptBuilder=${promptBuilder != null}" }
 
         // Use unified builder if available — pass system prompt for M1K3 personality

@@ -42,4 +42,14 @@ object VoiceHud {
             is VoiceLoopState.Speaking -> HudCard(HudLine.SPEAKING, listOf(HudAction.STOP, HudAction.END), voiceMode = true)
             VoiceLoopState.Idle -> HudCard(HudLine.PAUSED, listOf(HudAction.TALK, HudAction.END), voiceMode = true)
         }
+
+    /**
+     * Whether a press of [action] is obeyed. On a locked phone the card (and a headset)
+     * can quiet M1K3 but not start it listening: whoever holds the phone would hear
+     * answers drawn from private memories (security pass, 2026-12-05).
+     */
+    fun allows(
+        action: HudAction,
+        locked: Boolean,
+    ): Boolean = !(locked && action == HudAction.TALK)
 }

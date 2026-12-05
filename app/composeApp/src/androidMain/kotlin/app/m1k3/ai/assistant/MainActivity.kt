@@ -108,13 +108,23 @@ class MainActivity : ComponentActivity() {
 
         fun consumeShortcut(): app.m1k3.ai.domain.launch.LaunchShortcut? = _shortcut.value.also { _shortcut.value = null }
 
-        private val _askFocus = MutableStateFlow(0)
+        /** Set when a Talk action came from somewhere other than the home screen: voice mode opens paused. */
+        @Volatile
+        private var voicePaused = false
 
-        /** Goes up each time the Ask shortcut wants the keyboard on the chat's composer. */
-        val askFocus: StateFlow<Int> = _askFocus.asStateFlow()
+        fun consumeVoicePaused(): Boolean = voicePaused.also { voicePaused = false }
+
+        private val _askFocus = MutableStateFlow(false)
+
+        /** True while the Ask shortcut wants the keyboard on the chat's composer, until the composer takes it. */
+        val askFocus: StateFlow<Boolean> = _askFocus.asStateFlow()
 
         fun requestAskFocus() {
-            _askFocus.value += 1
+            _askFocus.value = true
+        }
+
+        fun consumeAskFocus() {
+            _askFocus.value = false
         }
     }
 
@@ -194,7 +204,8 @@ class MainActivity : ComponentActivity() {
 
         // Handle share intent on cold start
         handleShareIntent(intent)
-        handleShortcut(intent)
+        // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new shortcut.
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleShortcut(intent)
 
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
@@ -227,8 +238,13 @@ class MainActivity : ComponentActivity() {
     /** shortcut: Talk or Ask from the launcher. */
     private fun handleShortcut(intent: Intent?) {
         val shortcut = app.m1k3.ai.domain.launch.LaunchShortcut.fromAction(intent?.action) ?: return
-        logger.i { "Opened from the $shortcut shortcut" }
+        // MainActivity is exported, so any app in front can send Talk: only the private alias opens the mic at once.
+        val fromLauncher = app.m1k3.ai.domain.launch.LaunchShortcut.listensAtOnce(intent?.component?.className)
+        logger.i { "Opened from the $shortcut shortcut (through M1K3's own entry: $fromLauncher)" }
+        if (shortcut == app.m1k3.ai.domain.launch.LaunchShortcut.TALK) voicePaused = !fromLauncher
         _shortcut.value = shortcut
+        // Acted on once: a rotation or a return from Recents must not open it again.
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -446,6 +462,9 @@ private fun MaAppContent() {
                     // card: the phone's card follows this loop and its buttons drive it.
                     val hud = koinInject<app.m1k3.ai.assistant.hud.VoiceHudHub>()
                     LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
+                    // A call or headphones out stopped M1K3: pause, rather than reopen the mic as if it had been heard.
+                    val mannerly = koinInject<app.m1k3.ai.assistant.sound.MannerlySpeaker>()
+                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.mute() } }
                     DisposableEffect(controller) {
                         hud.controls =
                             object : app.m1k3.ai.assistant.hud.VoiceHudHub.VoiceControls {
@@ -465,9 +484,11 @@ private fun MaAppContent() {
                             hud.voice.value = null
                         }
                     }
+                    val autoListen = remember { !MainActivity.consumeVoicePaused() }
                     VoiceScreen(
                         controller = controller,
                         onExit = { navController.navigateUp() },
+                        autoListen = autoListen,
                     )
                 }
 

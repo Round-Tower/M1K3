@@ -16,7 +16,7 @@
         <intent
             android:action="app.m1k3.action.TALK"
             android:targetPackage="app.m1k3"
-            android:targetClass="app.m1k3.ai.assistant.MainActivity" />
+            android:targetClass="app.m1k3.ai.assistant.TalkShortcut" />
     </shortcut>
     <shortcut
         android:shortcutId="ask"

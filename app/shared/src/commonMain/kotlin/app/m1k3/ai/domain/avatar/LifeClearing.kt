@@ -32,6 +32,8 @@ data class LifeClearing(
         val dy = (y - centreY) / radiusY
         // 1 on the ellipse's edge, 0 at its centre.
         val distance = sqrt(dx * dx + dy * dy)
+        // No feather: a hard edge (it would divide by zero). Review pass, 2026-12-05.
+        if (feather <= 0f) return if (distance < 1f) 0f else 1f
         val inner = 1f - feather
         return ((distance - inner) / feather).coerceIn(0f, 1f)
     }

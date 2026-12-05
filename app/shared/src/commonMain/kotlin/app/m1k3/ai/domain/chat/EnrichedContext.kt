@@ -38,11 +38,11 @@ data class EnrichedContext(
     val hasMemoryContext: Boolean,
     val retrievalErrors: List<String> = emptyList(),
     /**
-     * The user's recent messages, oldest first, as they were typed (the current one
-     * may be last). A bare "search the web" searches the question before it from here.
+     * The user's recent messages, oldest first, as they were typed and when (the
+     * current one may be last). A bare "search the web" searches the question before it from here.
      * Added 2026-12-05 (Kev + claude-opus-5.5); Prior: Unknown for the rest of this type.
      */
-    val recentUserMessages: List<String> = emptyList(),
+    val recentUserMessages: List<app.m1k3.ai.domain.tools.web.AskedBefore> = emptyList(),
 ) {
     /**
      * Whether any retrieval source failed. Generation may still succeed —

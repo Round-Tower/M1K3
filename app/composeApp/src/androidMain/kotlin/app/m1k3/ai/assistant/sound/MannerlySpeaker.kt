@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import app.m1k3.ai.assistant.voice.Speaker
 import app.m1k3.ai.domain.sound.AudioManners
 import app.m1k3.ai.domain.sound.FocusChange
@@ -21,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 private val logger = Logger.withTag("MannerlySpeaker")
@@ -43,12 +47,28 @@ private val logger = Logger.withTag("MannerlySpeaker")
  * support". M1K3 asked for no audio focus at all.
  * Confidence: 0.7. Tested in the domain; how it sounds against Spotify and a
  * call is a phone check.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (review pass) — a duck lowers M1K3
+ * itself (Android leaves speech alone and tells the app); [interruptions] tells
+ * voice mode to pause instead of reopening the mic; the headphone receiver is
+ * registered not exported. Confidence 0.7.
  */
 class MannerlySpeaker(
     context: Context,
     private val inner: Speaker,
+    /** Sets M1K3's own volume (the player's), for a duck under another app's short sound. */
+    private val setVolume: (Float) -> Unit = {},
     private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : Speaker {
+    private val _interruptions = MutableSharedFlow<FocusChange?>(extraBufferCapacity = 4)
+
+    /**
+     * Each time the phone stopped M1K3 (a call or another app took the audio: the
+     * change; headphones out: null). Voice mode pauses on it, so it does not reopen
+     * the mic during a call as if the reply had been heard (review pass, 2026-12-05).
+     */
+    val interruptions: SharedFlow<FocusChange?> = _interruptions.asSharedFlow()
+
     private val appContext = context.applicationContext
     private val audio = appContext.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
@@ -79,6 +99,7 @@ class MannerlySpeaker(
                 if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                     logger.i { "Headphones out: M1K3 stops" }
                     stopAll()
+                    _interruptions.tryEmit(null)
                 }
             }
         }
@@ -129,13 +150,14 @@ class MannerlySpeaker(
     /** Asks for a short turn on the phone's audio. False when it is refused (a call holds it). */
     private fun acquire(): Boolean {
         val granted = audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (granted) setVolume(1f)
         if (!granted) {
             synchronized(lock) { lease = lease.lost() }
             return false
         }
         main.post {
             if (!noisyRegistered) {
-                appContext.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+                ContextCompat.registerReceiver(appContext, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
                 noisyRegistered = true
             }
         }
@@ -171,9 +193,11 @@ class MannerlySpeaker(
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> FocusChange.LOSS_TRANSIENT_CAN_DUCK
                 else -> return
             }
+        AudioManners.volumeAfter(focus)?.let(setVolume)
         if (AudioManners.stopsSpeech(focus)) {
             logger.i { "Audio taken ($focus): M1K3 stops" }
             stopAll()
+            _interruptions.tryEmit(focus)
         }
     }
 }

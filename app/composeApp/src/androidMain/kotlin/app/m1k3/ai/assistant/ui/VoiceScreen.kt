@@ -134,12 +134,18 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * Review: Kev + claude-opus-5.5, 2026-12-05 (fox pass) — the Life field keeps clear
  * of the face's box (Kev: "it seems the pixelation draws over the avatar too").
  * Confidence unchanged.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — [autoListen]: voice mode
+ * opened by a Talk action that the home screen did not send starts paused, so another
+ * app cannot open the microphone by sending it. Confidence 0.8.
  */
 @Composable
 fun VoiceScreen(
     controller: VoiceLoopController,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether listening starts at once (false: paused until Talk is tapped). */
+    autoListen: Boolean = true,
 ) {
     val state by controller.state.collectAsState()
     val lastError by controller.lastError.collectAsState()
@@ -161,6 +167,7 @@ fun VoiceScreen(
         }
 
     LaunchedEffect(Unit) {
+        if (!autoListen) return@LaunchedEffect
         if (hasMicPermission) {
             controller.begin()
         } else {

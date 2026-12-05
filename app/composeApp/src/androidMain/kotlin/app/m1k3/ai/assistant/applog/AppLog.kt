@@ -18,6 +18,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import app.m1k3.ai.domain.applog.LogSettings
+import app.m1k3.ai.assistant.MainActivity
+import java.util.concurrent.TimeUnit
+import android.content.ComponentName
 
 /**
  * M1K3's log file on Android: what the app's loggers say, written to a file
@@ -44,10 +48,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Confidence: 0.7. The store and the rules are unit-tested. On an emulator the
  * file filled, the share sheet opened and the shared copy held all three
  * parts. The crash line has not been seen written: nothing crashed.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (the review and security passes) — a
+ * release build keeps INFO and above only (LogSettings.keepsLine); the lines still
+ * queued are written before a crash's line; a delete runs on the writer, after
+ * the lines already queued; a shared copy left from last time is removed at start;
+ * M1K3 is not offered in its own share sheet (it reads only shared text, so the
+ * log went nowhere). Confidence 0.75.
  */
 object AppLog {
     private const val SHARED_DIR = "shared-logs"
     private const val SYSTEM_LOG_LINES = "5000"
+    private const val CRASH_FLUSH_MS = 300L
 
     private val installed = AtomicBoolean(false)
     private val writer = Executors.newSingleThreadExecutor { task -> Thread(task, "m1k3-log").apply { isDaemon = true } }
@@ -69,11 +81,16 @@ object AppLog {
         if (!installed.compareAndSet(false, true)) return
         val files = LogFileStore(File(context.applicationContext.noBackupFilesDir, "logs"))
         store = files
+        val debug = isDebugBuild(context)
+        val cache = context.applicationContext.cacheDir
+        // A shared copy from last time holds parts of chats; the app it went to has had its turn.
+        writer.execute { quietly { File(cache, SHARED_DIR).deleteRecursively() } }
 
         LogTap.sink = { severity, tag, message, throwable ->
-            if (keeping) {
-                val line = LogFormat.line(now(), severity.toLevel(), tag, message, throwable?.stackTraceToString())
-                writer.execute { runCatching { files.append(line) } }
+            val level = severity.toLevel()
+            if (keeping && LogSettings.keepsLine(level, debug)) {
+                val line = LogFormat.line(now(), level, tag, message, throwable?.stackTraceToString())
+                writer.execute { quietly { files.append(line) } }
             }
         }
         co.touchlab.kermit.Logger.addLogWriter(LogTap)
@@ -82,7 +99,12 @@ object AppLog {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             if (keeping) {
-                runCatching {
+                // The lines queued before the crash explain it: let the writer finish them first.
+                quietly {
+                    writer.shutdown()
+                    writer.awaitTermination(CRASH_FLUSH_MS, TimeUnit.MILLISECONDS)
+                }
+                quietly {
                     files.append(LogFormat.line(now(), LogLevel.ERROR, "Crash", "Uncaught on ${thread.name}", error.stackTraceToString()))
                 }
             }
@@ -92,9 +114,14 @@ object AppLog {
 
     fun sizeBytes(): Long = store?.sizeBytes() ?: 0L
 
+    /** Deletes the log and any shared copy, after the lines already queued (else they would bring the file back). */
     fun delete(context: Context) {
-        store?.clear()
-        File(context.cacheDir, SHARED_DIR).deleteRecursively()
+        val cache = context.applicationContext.cacheDir
+        val files = store
+        writer.execute {
+            quietly { files?.clear() }
+            quietly { File(cache, SHARED_DIR).deleteRecursively() }
+        }
     }
 
     /**
@@ -152,10 +179,22 @@ object AppLog {
                 clipData = ClipData.newRawUri(file.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-        return Intent.createChooser(send, "Share M1K3's log")
+        return Intent.createChooser(send, "Share M1K3's log").apply {
+            // M1K3 takes shared text, not files: offered here, it would take the log and do nothing.
+            putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+        }
     }
 
     private fun now(): String = lineTime.format(Instant.now())
+
+    /** Runs [block] and drops a failure: the log cannot log its own faults (that would loop back into it). */
+    private inline fun quietly(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: Exception) {
+            // Nothing to do: see above.
+        }
+    }
 
     private fun Severity.toLevel(): LogLevel =
         when (this) {

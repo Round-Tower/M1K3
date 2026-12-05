@@ -72,7 +72,7 @@ class ContextRetrievalUseCase(
         var ragSources: String? = null
         var ragConfidence: Double? = null
         var memoryContext = ""
-        var recentUserMessages = emptyList<String>()
+        var recentUserMessages = emptyList<app.m1k3.ai.domain.tools.web.AskedBefore>()
 
         // 1. Conversation history retrieval (for multi-turn context)
         if (database != null && projectId != null) {
@@ -178,7 +178,7 @@ class ContextRetrievalUseCase(
      * continues the refusal pattern. User topics are sufficient for follow-ups.
      */
     /** The history line for the prompt, and the user's recent messages as typed (oldest first). */
-    private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<String>> {
+    private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<app.m1k3.ai.domain.tools.web.AskedBefore>> {
         return try {
             val limit = getConversationHistoryLimit()
             val messages =
@@ -194,7 +194,10 @@ class ContextRetrievalUseCase(
 
             // Only extract topics from USER messages (not assistant responses)
             val userMessages = messages.filter { it.role == "user" }
-            val typed = userMessages.map { it.content.trim() }.filter { it.isNotEmpty() }
+            val typed =
+                userMessages
+                    .filter { it.content.isNotBlank() }
+                    .map { app.m1k3.ai.domain.tools.web.AskedBefore(it.content.trim(), it.timestamp) }
 
             if (userMessages.isEmpty()) {
                 return "" to typed

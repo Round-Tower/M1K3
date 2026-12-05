@@ -42,10 +42,15 @@ class EarconPlayer(
     fun play(earcon: Earcon) {
         if (!EarconCues.shouldPlay(enabled(), isSpeaking())) return
         scope.launch(dispatcher) {
-            runCatching {
+            // A cancelled play is a stop, not a failure (review pass, Kev + claude-opus-5.5, 2026-12-05).
+            try {
                 val pcm = drawn.getOrPut(earcon) { EarconSynth.pcm16(earcon) }
                 if (pcm.isNotEmpty()) sink(pcm)
-            }.onFailure { logger.w(it) { "$earcon did not play" } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "$earcon did not play" }
+            }
         }
     }
 }

@@ -37,6 +37,13 @@ import app.m1k3.ai.domain.tools.ToolCategory
  * about a name is a web lookup unless a device tool was named.
  * Confidence: 0.65. A heuristic: tested on the cases here and the old suite, not on a blind
  * set; challenger and a blind set are owed before the PR (CLAUDE.md, #713).
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — a question with "my", "me", "I"
+ * and the like is never a lookup: it went to DuckDuckGo before the phone's own memories were
+ * read (ADR 0006 allows no speculative searches). Whether a lookup needs a first-use consent
+ * is Kev's call. Confidence 0.65.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (review pass) — naming is whole words ("Apple"
+ * had named the camera's "app"); a named tool must pass the bar to block a lookup; only
+ * DEVICE_INFO tools need naming, so "turn on the torch" reaches the torch again. Confidence 0.65.
  */
 class ToolFilter {
     companion object {
@@ -116,6 +123,9 @@ class ToolFilter {
                 "set", "change", "turn", "toggle", "enable", "disable", "dont",
             )
 
+        /** Words that make a question about the person asking (security pass, 2026-12-05). */
+        private val FIRST_PERSON = setOf("i", "im", "me", "my", "mine", "myself", "we", "us", "our", "ours")
+
         /** What a lookup adds to web search's score: enough to pass the threshold on its own. */
         private const val LOOKUP_BOOST = 0.4f
 
@@ -153,10 +163,24 @@ class ToolFilter {
         // A generic verb ("what", "open", "set") is not enough on its own: a device, app or
         // system tool must also be named by its own words. Search words are the signal for
         // web search, so it keeps its trigger.
-        val eligible = scored.filter { (tool, _, named) -> named || tool.category == ToolCategory.KNOWLEDGE }
+        // A question about oneself ("who is my GP") is for the phone's own memories: "who" alone
+        // does not send it to the web, though an explicit ask or a topic word still does.
+        val aboutSelf = isAboutSelf(query)
+        val webAllowed = !aboutSelf || KNOWLEDGE_TRIGGER_REGEX.findAll(normalizedQuery).any { it.value != "who" }
+        val eligible =
+            scored.filter { (tool, _, named) ->
+                when (tool.category) {
+                    ToolCategory.KNOWLEDGE -> webAllowed
+                    // "what", "tell", "show" ask about anything: a device question must name its tool.
+                    ToolCategory.DEVICE_INFO -> named
+                    // Action verbs ("turn", "open", "set") are the signal for these, as before.
+                    else -> true
+                }
+            }
 
         // "what is <a name>" is a lookup, unless a device tool was named ("what time is it in Tokyo").
-        val deviceNamed = eligible.any { (tool, _, named) -> named && tool.category != ToolCategory.KNOWLEDGE }
+        val deviceNamed =
+            eligible.any { (tool, score, named) -> named && score >= MIN_SCORE_THRESHOLD && tool.category != ToolCategory.KNOWLEDGE }
         val lookup = !deviceNamed && isLookup(query)
 
         // Filter by minimum threshold, sort by score descending, take maxTools
@@ -176,12 +200,16 @@ class ToolFilter {
      * rumble" look the same without a dictionary.
      */
     fun isLookup(query: String): Boolean {
+        // A question about oneself is for the phone's own memories, never a search service.
+        if (isAboutSelf(query)) return false
         val subject = LOOKUP_REGEX.find(query)?.groupValues?.get(1) ?: return false
         if (subject.any { it == '"' || it == '\u201C' || it == '\u201D' }) return true
         return subject
             .split(WORD_SPLIT_REGEX)
             .any { word -> word.length >= 2 && word[0].isUpperCase() }
     }
+
+    private fun isAboutSelf(query: String): Boolean = query.lowercase().split(WORD_SPLIT_REGEX).any { it in FIRST_PERSON }
 
     /** Whether any of the tool's own words (from its id or description) appear in the query. */
     private fun isNamed(
@@ -192,8 +220,8 @@ class ToolFilter {
         // The trigger verbs themselves do not name a tool, even when one is in its id (set_volume).
         val words = query.split(WORD_SPLIT_REGEX).filter { it.length >= MIN_KEYWORD_LENGTH && it !in GENERIC_VERBS }
         val idKeywords = tool.id.split("_").filter { it.length >= MIN_KEYWORD_LENGTH }.map { it.lowercase() }.toSet()
-        return idKeywords.any { it in words } ||
-            keywords.filter { it !in idKeywords }.any { keyword -> words.any { it == keyword || it.startsWith(keyword) } }
+        // Whole words only: "Apple" does not name the camera's "app", nor "Offaly" the torch's "off".
+        return idKeywords.any { it in words } || keywords.any { it in words }
     }
 
     /**

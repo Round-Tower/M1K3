@@ -86,6 +86,16 @@ object LogSettings {
     /** Until the person chooses: a debug build keeps a log, a release build does not. */
     fun defaultOn(debugBuild: Boolean): Boolean = debugBuild
 
+    /**
+     * Whether a line at [level] goes in the file. A release build keeps INFO and
+     * above: debug lines are for a developer's logcat. Review: Kev + claude-opus-5.5,
+     * 2026-12-05 (review pass; the app's Logger runs at Verbose in every build).
+     */
+    fun keepsLine(
+        level: LogLevel,
+        debugBuild: Boolean,
+    ): Boolean = debugBuild || level >= LogLevel.INFO
+
     const val KEEP_LABEL = "Keep a log on this phone"
     const val KEEP_FOOTER =
         "M1K3 writes what it is doing to a file on this phone, to help find faults. " +

@@ -96,4 +96,15 @@ class AppLogRulesTest {
         assertTrue("Nothing is sent" in LogSettings.KEEP_FOOTER)
         assertTrue("Read it before you send it" in LogSettings.SHARE_DETAIL)
     }
+
+    @Test
+    fun `a release build's log keeps info and above, a debug build's keeps everything`() {
+        // Review pass, 2026-12-05 (Kev + claude-opus-5.5): the app's Logger runs at Verbose in every
+        // build (its BuildConfig.DEBUG is a constant true), so a release log held debug lines.
+        assertFalse(LogSettings.keepsLine(LogLevel.DEBUG, debugBuild = false))
+        assertFalse(LogSettings.keepsLine(LogLevel.VERBOSE, debugBuild = false))
+        assertTrue(LogSettings.keepsLine(LogLevel.INFO, debugBuild = false))
+        assertTrue(LogSettings.keepsLine(LogLevel.ERROR, debugBuild = false))
+        assertTrue(LogLevel.entries.all { LogSettings.keepsLine(it, debugBuild = true) })
+    }
 }

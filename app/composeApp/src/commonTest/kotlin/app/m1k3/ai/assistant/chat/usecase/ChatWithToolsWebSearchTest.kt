@@ -174,6 +174,26 @@ class ChatWithToolsWebSearchTest {
         )
     }
 
+    // Security pass, 2026-12-05 (Kev + claude-opus-5.5): the log file can be shared from Settings,
+    // so a chat's words must never reach it. The turn's log lines carry lengths and tool ids only.
+    @Test
+    fun `a chat's words never reach the shareable log`() =
+        runTest {
+            val logged = mutableListOf<String>()
+            val before = app.m1k3.ai.assistant.utils.LogTap.sink
+            app.m1k3.ai.assistant.utils.LogTap.sink = { _, _, message, _ -> synchronized(logged) { logged += message } }
+            try {
+                useCase(PlainEngine(), Executor(twoResults)).execute("Search the web for zebracorn sightings").toList()
+                useCase(PlainEngine(), Executor(twoResults)).execute("tell me about zebracorn pastures").toList()
+            } finally {
+                app.m1k3.ai.assistant.utils.LogTap.sink = before
+            }
+
+            val leaks = synchronized(logged) { logged.filter { "zebracorn" in it } }
+            assertTrue(leaks.isEmpty(), "logged: $leaks")
+            assertTrue(logged.isNotEmpty(), "the turn did log something")
+        }
+
     // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): "what is Mariachi Rumble?" then "search
     // the web" searched DuckDuckGo for the words "search the web".
     @Test
@@ -183,7 +203,7 @@ class ChatWithToolsWebSearchTest {
             listOf("what is Mariachi Rumble?", "search the web").forEachIndexed { i, text ->
                 database.messageQueries.insertMessage(
                     id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
-                    timestamp = 1_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                    timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds() - 30_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
                     sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
                     sentiment_intensity = null, rag_sources = null, rag_confidence = null,
                 )

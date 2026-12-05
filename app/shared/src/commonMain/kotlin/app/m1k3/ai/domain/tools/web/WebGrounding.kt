@@ -67,17 +67,30 @@ object WebGrounding {
      */
     fun query(
         prompt: String,
-        earlierQuestions: List<String> = emptyList(),
+        earlier: List<AskedBefore> = emptyList(),
+        nowMs: Long = 0L,
     ): String {
         val asked = prompt.trim()
         if (isBareAsk(asked)) {
-            // "search the web" on its own means: search for what I just asked.
-            val before = earlierQuestions.lastOrNull { it.isNotBlank() && !isBareAsk(it.trim()) }
-            if (before != null) return query(before)
+            // "search the web" on its own means: search for what I just asked. Only the one
+            // message right before it, and only a recent one: walking further back could send
+            // an old or personal line nobody meant to search (security pass, 2026-12-05).
+            val history = if (earlier.lastOrNull()?.text?.trim() == asked) earlier.dropLast(1) else earlier
+            val before = history.lastOrNull()
+            if (before != null &&
+                before.text.isNotBlank() &&
+                !isBareAsk(before.text.trim()) &&
+                nowMs - before.atMs in 0..FOLLOW_UP_WINDOW_MS
+            ) {
+                return query(before.text)
+            }
         }
         val stripped = cue.replaceFirst(asked, "").trim()
         return stripped.ifEmpty { asked }.take(QUERY_MAX)
     }
+
+    /** How old the question before a bare "search the web" may be: ten minutes. */
+    const val FOLLOW_UP_WINDOW_MS = 10 * 60 * 1000L
 
     /**
      * Whether [message] asks for a search and names nothing to search for: "search
@@ -86,6 +99,9 @@ object WebGrounding {
      * Signed: Kev + claude-opus-5.5, 2026-12-05, for this and the fallback in [query].
      * Prior: Unknown. Kev's Pixel: "what is Mariachi Rumble?" then "search the web",
      * which searched DuckDuckGo for the words "search the web". Confidence 0.8.
+     * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — the fallback takes only the
+     * message right before, and only within [FOLLOW_UP_WINDOW_MS]; it had walked back through
+     * the whole history window, which spans days. Confidence 0.85.
      */
     fun isBareAsk(message: String): Boolean = bareAsk.matches(message.trim())
 
@@ -280,3 +296,9 @@ object WebGrounding {
             .take(max)
             .trim()
 }
+
+/** A message the user sent before this one, as typed, and when (epoch ms). */
+data class AskedBefore(
+    val text: String,
+    val atMs: Long,
+)
