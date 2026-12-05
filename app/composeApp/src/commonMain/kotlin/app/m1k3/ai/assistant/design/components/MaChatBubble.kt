@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.design.components
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -312,7 +313,7 @@ private fun WebSources(sources: List<String>) {
                         .heightIn(min = 48.dp)
                         .then(
                             if (open != null) {
-                                Modifier.clickable(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
+                                Modifier.clickableFelt(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
                             } else {
                                 Modifier
                             },
@@ -336,7 +337,7 @@ private fun AnswerAction(
             Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickableFelt(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

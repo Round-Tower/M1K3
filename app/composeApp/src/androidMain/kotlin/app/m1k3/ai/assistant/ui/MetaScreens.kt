@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -52,7 +55,7 @@ fun LicensesScreen(onBack: () -> Unit = {}) {
         Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
         Spacer(modifier = Modifier.height(MaSpacing.lg))
 
-        IconButton(onClick = onBack) {
+        IconButton(onClick = feel(onClick = onBack)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",

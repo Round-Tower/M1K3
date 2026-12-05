@@ -244,7 +244,8 @@ private fun MaApp() {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            MaAppBody()
+            // Every button under here is felt and heard (design/feedback/TouchFeel.kt).
+            app.m1k3.ai.assistant.design.haptics.ProvideTouchFeedback { MaAppBody() }
         }
     }
 }

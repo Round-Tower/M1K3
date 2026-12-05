@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -99,7 +102,7 @@ fun PrivatePage(
         Surface(modifier = Modifier.fillMaxSize().testTag("private_page"), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Close page") }
+                    IconButton(onClick = feel(onClick = onClose)) { Icon(Icons.Outlined.Close, contentDescription = "Close page") }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(
                             text = WebGrounding.host(showing).ifEmpty { "Web page" },
@@ -115,7 +118,7 @@ fun PrivatePage(
                     }
                     if (decision is WebAddressPolicy.Decision.Open) {
                         IconButton(
-                            onClick = {
+                            onClick = feel {
                                 // The person's own browser, by their tap: it keeps what it keeps.
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(showing)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -288,7 +292,9 @@ internal fun VoiceScreenContent(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClickLabel = VoiceControls.faceTapLabel(state),
-                                ) { onAction(faceTap) }
+                                    // Felt, not heard: the loop makes its own sound when the mic opens.
+                                    onClick = feel(Touch.QUIET) { onAction(faceTap) },
+                                )
                             },
                         ).semantics { contentDescription = voiceAccessibilityLabel(state) },
                 contentAlignment = Alignment.Center,
@@ -370,7 +376,7 @@ internal fun VoiceScreenContent(
                     enabled = mic.enabled,
                     // An open mic is red, as on the iPhone: the one colour on the screen that means "live".
                     tint = if (mic.micIsLive) MaColors.Error else null,
-                    onClick = { onAction(mic.action) },
+                    onClick = feel(Touch.QUIET) { onAction(mic.action) },
                     tag = "voice_mic",
                 )
                 VoiceControlButton(
@@ -379,7 +385,7 @@ internal fun VoiceScreenContent(
                     accessibilityLabel = VoiceControls.LEAVE_ACCESSIBILITY_LABEL,
                     enabled = true,
                     tint = null,
-                    onClick = onLeave,
+                    onClick = feel(Touch.QUIET, onLeave),
                     tag = "voice_leave",
                 )
             }

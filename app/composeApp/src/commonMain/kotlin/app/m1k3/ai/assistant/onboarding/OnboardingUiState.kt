@@ -16,6 +16,9 @@ import app.m1k3.ai.domain.tts.VoicePackState
  * Review: Kev + claude-fable-5.2, 2026-12-05 — [face], [voice] and [brainReady]. Kev: "we need a
  * proper onboarding polish pass too - especially to allow downloads so M1K3 is setup nicely".
  * Prior: Unknown (this file carried no signature). Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (third pass) — [lifeMood]: the Life field behind
+ * first run quickens while the brain downloads (Kev: "onboarding needs Conways game too").
  */
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.YourEngine,
@@ -33,6 +36,14 @@ data class OnboardingUiState(
 ) {
     /** The brain is on the phone: "Say hello" can be pressed. */
     val brainReady: Boolean get() = downloadState is OnboardingDownloadState.Complete
+
+    /** How fast the Life field behind first run moves: quicker while the brain is on its way, at rest otherwise. */
+    val lifeMood: app.m1k3.ai.domain.avatar.LifeMood
+        get() =
+            when (downloadState) {
+                OnboardingDownloadState.Starting, is OnboardingDownloadState.Downloading -> app.m1k3.ai.domain.avatar.LifeMood.THINKING
+                else -> app.m1k3.ai.domain.avatar.LifeMood.REST
+            }
 }
 
 enum class OnboardingStep {

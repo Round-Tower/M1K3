@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.design.components
 
+import app.m1k3.ai.assistant.design.feedback.feel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseInOut
@@ -86,8 +87,9 @@ fun ToolCallPill(
             .clickable(
                 enabled = !isExecuting && toolResults.isNotEmpty(),
                 indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) { expanded = !expanded }
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = feel { expanded = !expanded },
+            )
             .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm)
             .animateContentSize()
     ) {

@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -278,7 +282,7 @@ fun ChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 androidx.compose.material3.Button(
-                    onClick = { viewModel.retryEngineInit() },
+                    onClick = feel { viewModel.retryEngineInit() },
                 ) {
                     androidx.compose.material3.Text("Download again")
                 }
@@ -403,7 +407,7 @@ fun ChatScreen(
                 title = {},
                 navigationIcon = {
                     IconButton(
-                        onClick = { showClearDialog = true },
+                        onClick = feel { showClearDialog = true },
                         enabled = uiState.messages.isNotEmpty() && !uiState.generationState.isGenerating,
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = "New chat")
@@ -411,12 +415,12 @@ fun ChatScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = onNavigateToVoiceMode,
+                        onClick = feel(Touch.QUIET, onNavigateToVoiceMode),
                         enabled = uiState.isInputEnabled,
                     ) {
                         Icon(Icons.Default.GraphicEq, contentDescription = "Voice mode")
                     }
-                    IconButton(onClick = onNavigateToSettings) {
+                    IconButton(onClick = feel(onClick = onNavigateToSettings)) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 },
@@ -546,7 +550,6 @@ fun ChatScreen(
                     forceFox = forceFox,
                     onForceFox = { on -> forceFox = on },
                     onPickEngine = { choice ->
-                        haptics.medium()
                         viewModel.pickBigEngine(choice)
                     },
                     // Only with a ready brain and nothing generating: a switch while one
@@ -564,7 +567,6 @@ fun ChatScreen(
                         },
                     statusIsError = uiState.modelDownload is ModelDownloadState.Failed,
                     onPick = { model ->
-                        haptics.medium()
                         viewModel.switchModel(model)
                     },
                     modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
@@ -605,7 +607,6 @@ fun ChatScreen(
                 ErrorSnackbar(
                     error = error,
                     onDismiss = {
-                        haptics.light()
                         viewModel.clearError()
                     },
                 )
@@ -616,12 +617,10 @@ fun ChatScreen(
                 ClearConversationDialog(
                     messageCount = uiState.messages.size,
                     onConfirm = {
-                        haptics.strong()
                         viewModel.clearConversation()
                         showClearDialog = false
                     },
                     onDismiss = {
-                        haptics.light()
                         showClearDialog = false
                     },
                 )
@@ -648,7 +647,7 @@ private fun ErrorSnackbar(
     Snackbar(
         modifier = Modifier.padding(16.dp),
         action = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = feel(onClick = onDismiss)) {
                 Text("Dismiss", color = MaColors.White)
             }
         },
@@ -775,7 +774,7 @@ private fun BrainChip(
                         // The capsule stays small; the touch target around it is 48 dp.
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
-                        .clickable(
+                        .clickableFelt(
                             enabled = enabled,
                             role = androidx.compose.ui.semantics.Role.Button,
                             onClickLabel = "Change brain",
@@ -812,7 +811,7 @@ private fun BrainChip(
                         trailingIcon = {
                             if (tier.model == current) Icon(Icons.Default.Check, contentDescription = "Selected")
                         },
-                        onClick = {
+                        onClick = feel(Touch.PICK) {
                             open = false
                             when {
                                 tier.model == current -> Unit
@@ -846,7 +845,7 @@ private fun BrainChip(
                             trailingIcon = {
                                 if (selected) Icon(Icons.Default.Check, contentDescription = "Selected")
                             },
-                            onClick = {
+                            onClick = feel(Touch.PICK) {
                                 open = false
                                 when {
                                     selected -> Unit
@@ -872,7 +871,7 @@ private fun BrainChip(
                         trailingIcon = {
                             if (forceFox) Icon(Icons.Default.Check, contentDescription = "On")
                         },
-                        onClick = {
+                        onClick = feel {
                             open = false
                             onForceFox(!forceFox)
                         },
@@ -899,14 +898,14 @@ private fun BrainChip(
             text = { Text("Changing brain starts a new chat. This one is cleared.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = {
+                    onClick = feel {
                         pending = null
                         onPick(tier.model)
                     },
                 ) { Text("Switch") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pending = null }) { Text("Keep this chat") }
+                androidx.compose.material3.TextButton(onClick = feel { pending = null }) { Text("Keep this chat") }
             },
         )
     }
@@ -917,14 +916,14 @@ private fun BrainChip(
             text = { Text("Changing engine starts a new chat. This one is cleared.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
-                    onClick = {
+                    onClick = feel {
                         pendingEngine = null
                         onPickEngine(choice)
                     },
                 ) { Text("Switch") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingEngine = null }) { Text("Keep this chat") }
+                androidx.compose.material3.TextButton(onClick = feel { pendingEngine = null }) { Text("Keep this chat") }
             },
         )
     }

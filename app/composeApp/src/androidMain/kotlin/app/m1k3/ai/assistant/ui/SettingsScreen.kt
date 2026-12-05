@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.applog.LogSettings
@@ -163,19 +167,19 @@ private fun WorkspaceSection(
             headlineContent = { Text("Memories") },
             leadingContent = { Icon(Icons.Default.Psychology, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToMemories),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToMemories)),
         )
         ListItem(
             headlineContent = { Text("Documents") },
             leadingContent = { Icon(Icons.Default.Book, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToDocuments),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToDocuments)),
         )
         ListItem(
             headlineContent = { Text("Conversations") },
             leadingContent = { Icon(Icons.Default.History, contentDescription = null) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToConversations),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToConversations)),
         )
     }
 }
@@ -201,7 +205,7 @@ private fun BrainSection(
                 isSelected = tier.model == currentModel,
                 isRecommended = tier == recommended,
                 isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
-                onClick = { onSelectBrain(tier.model) },
+                onClick = feel(Touch.PICK) { onSelectBrain(tier.model) },
             )
         }
     }
@@ -312,7 +316,7 @@ private fun FaceSection(prefs: PreferencesStoreInterface) {
                             .selectable(
                                 selected = isSelected,
                                 role = androidx.compose.ui.semantics.Role.RadioButton,
-                                onClick = {
+                                onClick = feel(Touch.PICK) {
                                     selected = choice
                                     prefs.setString(FaceChoice.PREF_KEY, choice.key)
                                 },
@@ -381,7 +385,7 @@ private fun ReadingSection(prefs: PreferencesStoreInterface) {
                                     .selectable(
                                         selected = isSelected,
                                         role = androidx.compose.ui.semantics.Role.RadioButton,
-                                        onClick = {
+                                        onClick = feel(Touch.PICK) {
                                             selected = mode
                                             prefs.setString(ReadingMode.PREF_KEY, mode.key)
                                         },
@@ -441,7 +445,7 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = webSearchEnabled,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         webSearchEnabled = it
                         prefs.setBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, it)
                     },
@@ -457,7 +461,7 @@ private fun GroundingSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = ragEnabled,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         ragEnabled = it
                         prefs.setBoolean(PreferenceKeys.RAG_ENABLED, it)
                     },
@@ -483,6 +487,14 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
     var soundEffects by remember {
         mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true))
     }
+    var haptics by remember {
+        mutableStateOf(
+            prefs.getBoolean(
+                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY,
+                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_DEFAULT,
+            ),
+        )
+    }
 
     Column {
         SectionHeader("Voice")
@@ -492,7 +504,7 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = speakRepliesAloud,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         speakRepliesAloud = it
                         prefs.setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, it)
                     },
@@ -504,14 +516,28 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = soundEffects,
-                    onCheckedChange = {
+                    onCheckedChange = feelChange {
                         soundEffects = it
                         prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
                     },
                 )
             },
         )
-        SectionFooter("Short sounds when an answer lands, something fails, or the mic opens in voice mode. Never while M1K3 is speaking.")
+        SectionFooter("Short sounds when you tap, an answer lands, something fails, or the mic opens in voice mode. Never while M1K3 is speaking.")
+        ListItem(
+            headlineContent = { Text("Haptics") },
+            trailingContent = {
+                Switch(
+                    checked = haptics,
+                    onCheckedChange = feelChange {
+                        haptics = it
+                        prefs.setBoolean(app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY, it)
+                    },
+                    modifier = Modifier.testTag("haptics_switch"),
+                )
+            },
+        )
+        SectionFooter("A touch you can feel on every button. Your phone's own touch feedback setting still applies.")
     }
 }
 
@@ -576,7 +602,7 @@ private fun LogsSection(prefs: PreferencesStoreInterface) {
             trailingContent = {
                 Switch(
                     checked = keeping,
-                    onCheckedChange = { on ->
+                    onCheckedChange = feelChange { on ->
                         keeping = on
                         prefs.setBoolean(LogSettings.PREF_KEY, on)
                         AppLog.keeping = on
@@ -591,7 +617,7 @@ private fun LogsSection(prefs: PreferencesStoreInterface) {
             supportingContent = { Text(LogSettings.SHARE_DETAIL) },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
             modifier =
-                Modifier.testTag("share_log").clickable(enabled = !busy) {
+                Modifier.testTag("share_log").clickableFelt(enabled = !busy) {
                     busy = true
                     scope.launch {
                         // The copy is file work and a read of the system log: off the main thread.
@@ -605,7 +631,7 @@ private fun LogsSection(prefs: PreferencesStoreInterface) {
             headlineContent = { Text(LogSettings.DELETE_LABEL) },
             supportingContent = { Text(if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.") },
             modifier =
-                Modifier.testTag("delete_log").clickable(enabled = sizeBytes > 0L) {
+                Modifier.testTag("delete_log").clickableFelt(enabled = sizeBytes > 0L, touch = Touch.REMOVE) {
                     AppLog.delete(context)
                     sizeBytes = AppLog.sizeBytes()
                 },
@@ -633,14 +659,14 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
             headlineContent = { Text("m1k3.app") },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
             modifier =
-                Modifier.clickable {
+                Modifier.clickableFelt {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
                 },
         )
         ListItem(
             headlineContent = { Text("Licenses") },
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = onNavigateToLicenses),
+            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToLicenses)),
         )
         SectionFooter("M1K3: an AI with a face that lives on your devices.")
     }
@@ -683,13 +709,13 @@ private fun OwnVoiceRow() {
         trailingContent = {
             when (state) {
                 app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
-                    androidx.compose.material3.TextButton(onClick = store::install) { Text("Download") }
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Download") }
                 is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
-                    androidx.compose.material3.TextButton(onClick = store::cancel) { Text("Cancel") }
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
                 app.m1k3.ai.domain.tts.VoicePackState.Installed ->
-                    androidx.compose.material3.TextButton(onClick = store::remove) { Text("Remove") }
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::remove)) { Text("Remove") }
                 is app.m1k3.ai.domain.tts.VoicePackState.Failed ->
-                    androidx.compose.material3.TextButton(onClick = store::install) { Text("Try again") }
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Try again") }
             }
         },
     )

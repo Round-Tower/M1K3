@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -68,7 +71,7 @@ fun ContextWindowIndicator(
             .testTag("context_window_indicator")
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable { expanded = !expanded }
+            .clickableFelt { expanded = !expanded }
             .animateContentSize()
             .padding(12.dp)
     ) {

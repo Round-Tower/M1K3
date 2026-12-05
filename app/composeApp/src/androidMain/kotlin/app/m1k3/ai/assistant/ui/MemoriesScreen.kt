@@ -1,5 +1,8 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +70,7 @@ fun MemoriesScreen(
             TopAppBar(
                 title = { Text("Memories") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = feel(onClick = onBack)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },

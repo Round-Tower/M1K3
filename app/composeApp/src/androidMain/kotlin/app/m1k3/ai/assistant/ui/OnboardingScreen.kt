@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -99,6 +103,12 @@ import org.koin.androidx.compose.koinViewModel
  * Kev: "we need a proper onboarding polish pass too - especially to allow
  * downloads so M1K3 is setup nicely". Offering the voice here is my reading of
  * that. Confidence 0.7: seen on an emulator, not on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (third pass) — Kev: "onboarding needs
+ * Conways game too" and "haptics / earcons on every button". The Life field runs
+ * behind first run, dimmed as it is behind a chat with text, quicker while the
+ * brain downloads. A pick ticks and "Say hello" plays the done chord, as on the
+ * iPhone. Seen on an emulator; not heard or felt by anyone yet.
  */
 @Composable
 fun OnboardingScreen(
@@ -123,6 +133,9 @@ fun OnboardingScreen(
     )
 }
 
+/** The Life field's brightness behind first run: the chat's value for when there is text over it. */
+private const val ONBOARDING_LIFE_DIM = 0.6f
+
 /** First run as a drawing of its state: no view model, so each state can be previewed. */
 @Composable
 internal fun OnboardingContent(
@@ -140,6 +153,19 @@ internal fun OnboardingContent(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(Color(0xFF0D0D1C), Color.Black))),
     ) {
+        // Conway's Game of Life behind first run, as behind the chat and voice mode (Kev, 2026-12-05:
+        // "onboarding needs Conways game too"). Dimmed, because this screen is mostly words; still for
+        // reduce motion and battery saver.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val motionAllowed =
+            androidx.compose.runtime.remember(context) {
+                !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
+            }
+        app.m1k3.ai.assistant.avatar.LifeBackdrop(
+            mood = state.lifeMood,
+            animate = motionAllowed,
+            dim = ONBOARDING_LIFE_DIM,
+        )
         Column(
             modifier =
                 Modifier
@@ -225,7 +251,7 @@ private fun PickBrain(
             BrainCard(
                 tier = tier,
                 suggested = tier == state.recommendedTier,
-                onClick = { onPick(tier) },
+                onClick = feel(Touch.PICK) { onPick(tier) },
             )
         }
     }
@@ -297,8 +323,8 @@ private fun BrainArriving(
                     color = MaColors.textSecondary(),
                     textAlign = TextAlign.Center,
                 )
-                Button(onClick = onRetry) { Text("Try again") }
-                TextButton(onClick = onPickAnother) { Text("Pick another brain") }
+                Button(onClick = feel(onClick = onRetry)) { Text("Try again") }
+                TextButton(onClick = feel(onClick = onPickAnother)) { Text("Pick another brain") }
             }
 
             else -> {
@@ -347,7 +373,7 @@ private fun SetUpWhileWaiting(
                             .clip(shape)
                             .background(Color.White.copy(alpha = if (selected) 0.16f else 0.07f))
                             .border(if (selected) 2.dp else 1.dp, Color.White.copy(alpha = if (selected) 0.7f else 0.14f), shape)
-                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onFace(choice) })
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = feel(Touch.PICK) { onFace(choice) })
                             .padding(horizontal = 8.dp, vertical = 12.dp)
                             .testTag("onboarding_face_${choice.key}"),
                     contentAlignment = Alignment.Center,
@@ -373,7 +399,7 @@ private fun SetUpWhileWaiting(
         Spacer(Modifier.height(4.dp))
 
         Button(
-            onClick = onHello,
+            onClick = feel(Touch.DONE, onHello),
             enabled = state.brainReady,
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_hello"),
         ) { Text("Say hello") }
@@ -422,7 +448,7 @@ private fun VoiceOfferCard(
                 )
             }
         }
-        offer.action?.let { label -> TextButton(onClick = onVoice) { Text(label) } }
+        offer.action?.let { label -> TextButton(onClick = feel(onClick = onVoice)) { Text(label) } }
     }
 }
 

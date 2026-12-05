@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
 import app.m1k3.ai.domain.chat.ComposerMicLabel
 
@@ -220,8 +224,7 @@ fun ChatInputBar(
                                     .background(MaColors.Error, CircleShape)
                                     .semantics { contentDescription = "Stop" }
                                     .clickable(
-                                        onClick = {
-                                            haptics.medium()
+                                        onClick = feel(Touch.STOP) {
                                             onStop()
                                         },
                                         indication = null,
@@ -252,8 +255,7 @@ fun ChatInputBar(
                                     .background(MaColors.accent(), CircleShape)
                                     .clickable(
                                         enabled = hasText && enabled,
-                                        onClick = {
-                                            haptics.strong()
+                                        onClick = feel(Touch.SEND) {
                                             onSend()
                                             // Keyboard intentionally stays up (see note above).
                                         },
@@ -299,8 +301,7 @@ fun ChatInputBar(
                                         CircleShape,
                                     ).clickable(
                                         enabled = enabled,
-                                        onClick = {
-                                            haptics.medium()
+                                        onClick = feel(Touch.QUIET) {
                                             onMicClick()
                                         },
                                         indication = null,
