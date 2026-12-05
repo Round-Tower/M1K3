@@ -55,7 +55,7 @@ class Companion3DPolicyTest {
     fun `insufficient free memory falls back to 2D`() {
         assertEquals(
             Companion3DDecision.FALLBACK_2D,
-            Companion3DPolicy.decide(healthy().copy(availableMemMb = Companion3DPolicy.MIN_HEADROOM_MB - 1)),
+            Companion3DPolicy.decide(healthy().copy(availableMemMb = Companion3DPolicy.barMb(healthy()) - 1)),
         )
     }
 
@@ -63,8 +63,26 @@ class Companion3DPolicyTest {
     fun `exactly the headroom floor shows 3D`() {
         assertEquals(
             Companion3DDecision.SHOW_3D,
-            Companion3DPolicy.decide(healthy().copy(availableMemMb = Companion3DPolicy.MIN_HEADROOM_MB)),
+            Companion3DPolicy.decide(healthy().copy(availableMemMb = Companion3DPolicy.barMb(healthy()))),
         )
+    }
+
+    // ── the bar, measured (Kev + claude-opus-5.5, 2026-12-05) ──
+    // Read off Kev's Pixel 9a's own log with Big loaded: the forced fox cost about 120-135 MB, and
+    // the worst moment (fox plus a whole turn) fell from 583 MB free to 219 MB, Android's
+    // low-memory line being 216 MB. Nothing was killed. The bar is that line plus 500 MB.
+
+    @Test
+    fun `the bar is the phone's own low-memory line plus room for the fox and a turn`() {
+        assertEquals(716L, Companion3DPolicy.barMb(healthy().copy(lowMemoryLineMb = 216)))
+        assertEquals(1_000L, Companion3DPolicy.barMb(healthy().copy(lowMemoryLineMb = 500)))
+    }
+
+    @Test
+    fun `a Pixel with Big loaded shows the fox when it has the room, and not when it does not`() {
+        val pixel = healthy().copy(lowMemoryLineMb = 216)
+        assertEquals(Companion3DDecision.SHOW_3D, Companion3DPolicy.decide(pixel.copy(availableMemMb = 756)))
+        assertEquals(Companion3DDecision.FALLBACK_2D, Companion3DPolicy.decide(pixel.copy(availableMemMb = 643)))
     }
 
     // ── the debug switch, for measuring what the fox costs on a real phone ──
@@ -116,7 +134,7 @@ class Companion3DPolicyTest {
     fun `the logged reason never disagrees with the decision`() {
         val flags = listOf(true, false)
         for (user in flags) for (lowRam in flags) for (brain in flags) for (forced in flags) {
-            for (gles in listOf(2, 3)) for (mem in listOf(700, Companion3DPolicy.MIN_HEADROOM_MB, 4096)) {
+            for (gles in listOf(2, 3)) for (mem in listOf(700L, Companion3DPolicy.barMb(healthy()), 4096L)) {
                 val inputs = Companion3DInputs(mem, lowRam, gles, brain, user, forced)
                 val shows = Companion3DPolicy.decide(inputs) == Companion3DDecision.SHOW_3D
 
@@ -128,9 +146,9 @@ class Companion3DPolicyTest {
 
     @Test
     fun `the reason names the check that said no, with the numbers`() {
-        val reason = Companion3DPolicy.reason(healthy().copy(availableMemMb = 700))
+        val reason = Companion3DPolicy.reason(healthy().copy(availableMemMb = 700, lowMemoryLineMb = 216))
 
-        assertTrue("700" in reason && "2048" in reason, reason)
+        assertTrue("700" in reason && "716" in reason, reason)
         assertTrue(Companion3DPolicy.reason(healthy()).startsWith("3D"), Companion3DPolicy.reason(healthy()))
         assertTrue("forced" in Companion3DPolicy.reason(healthy().copy(availableMemMb = 700, forced = true)))
     }

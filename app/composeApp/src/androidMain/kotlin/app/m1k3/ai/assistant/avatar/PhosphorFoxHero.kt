@@ -41,6 +41,9 @@ import app.m1k3.ai.domain.avatar.FoxClip
  * Review: Kev + claude-opus-5.5, 2026-12-05 — tells the fox which clip to play
  * ([FoxClip]: Survey at rest and thinking, Walk while speaking). It played Run,
  * the file's first clip, whatever M1K3 was doing. Confidence 0.75.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later) — passes the phone's own low-memory
+ * line to the gate, whose bar is now measured against it (Companion3DPolicy). Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -110,6 +113,7 @@ private fun readCompanion3DInputs(
             brainResident = brainReady,
             userEnabled = userEnabled,
             forced = forced,
+            lowMemoryLineMb = mem.threshold / (1024L * 1024L),
         )
     // Android's own view, from the SAME reading the gate decides on: where it starts killing,
     // and whether it says memory is low now.

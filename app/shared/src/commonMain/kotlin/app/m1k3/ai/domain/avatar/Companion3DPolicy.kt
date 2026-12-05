@@ -31,6 +31,15 @@ package app.m1k3.ai.domain.avatar
  * switch skipped the low-RAM check as well as the reading, which its own words
  * did not say. Low-RAM is a hard no again; a test walks every combination to
  * hold `reason` and `decide` together.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (Kev: "Is there no way to optimize the fox in?") —
+ * the bar is measured now, not guessed. Kev's Pixel 9a's own log (the debug switch, used through
+ * the day with Big loaded): the fox cost about 120-135 MB, and the worst moment, the fox plus a
+ * whole turn, went from 583 MB free to 219 MB against Android's 216 MB low-memory line, with no
+ * kill. The bar is the phone's own low-memory line plus [FOX_AND_TURN_MB] (that 364 MB fall plus
+ * spare): 716 MB on that Pixel, against 2,048 before. The April co-start guard (no GL while a
+ * brain loads) is unchanged. Confidence 0.7: one phone, one day's readings; the fox also draws a
+ * quarter of the pixels now (FoxRender), so its cost should be lower still.
  */
 data class Companion3DInputs(
     val availableMemMb: Long,
@@ -45,6 +54,8 @@ data class Companion3DInputs(
      * still say no.
      */
     val forced: Boolean = false,
+    /** Android's own low-memory line (`MemoryInfo.threshold`), where it starts killing apps. */
+    val lowMemoryLineMb: Long = Companion3DPolicy.DEFAULT_LOW_MEMORY_LINE_MB,
 )
 
 enum class Companion3DDecision {
@@ -54,11 +65,17 @@ enum class Companion3DDecision {
 
 object Companion3DPolicy {
     /**
-     * Minimum free memory (MB) to risk bringing Filament up alongside the
-     * brain. Set above the ~1.5 GB danger zone seen in the 2026-04 OOM so the
-     * GL surface + glb upload has room without tripping the LMK.
+     * Free memory the fox needs above Android's low-memory line: its own cost (about 130 MB
+     * measured) plus a turn's growth beside it (the measured worst, fox included, was 364 MB),
+     * with spare. Was a flat 2,048 MB, set above the 2026-04 OOM before anything was measured.
      */
-    const val MIN_HEADROOM_MB = 2048L
+    const val FOX_AND_TURN_MB = 500L
+
+    /** Used when a phone does not report its line (the Pixel 9a's is 216 MB). */
+    const val DEFAULT_LOW_MEMORY_LINE_MB = 256L
+
+    /** The free memory (MB) below which the fox stays 2D. */
+    fun barMb(inputs: Companion3DInputs): Long = inputs.lowMemoryLineMb.coerceAtLeast(0) + FOX_AND_TURN_MB
 
     fun decide(inputs: Companion3DInputs): Companion3DDecision =
         when {
@@ -67,7 +84,7 @@ object Companion3DPolicy {
             !inputs.brainResident -> Companion3DDecision.FALLBACK_2D
             inputs.isLowRamDevice -> Companion3DDecision.FALLBACK_2D
             inputs.forced -> Companion3DDecision.SHOW_3D
-            inputs.availableMemMb < MIN_HEADROOM_MB -> Companion3DDecision.FALLBACK_2D
+            inputs.availableMemMb < barMb(inputs) -> Companion3DDecision.FALLBACK_2D
             else -> Companion3DDecision.SHOW_3D
         }
 
@@ -78,9 +95,9 @@ object Companion3DPolicy {
             inputs.glesMajorVersion < 3 -> "2D: GL ES ${inputs.glesMajorVersion}, needs 3"
             !inputs.brainResident -> "2D: no brain resident yet"
             inputs.isLowRamDevice -> "2D: a low-RAM device"
-            inputs.forced -> "3D: forced by the debug switch (${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB)"
-            inputs.availableMemMb < MIN_HEADROOM_MB ->
-                "2D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
-            else -> "3D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
+            inputs.forced -> "3D: forced by the debug switch (${inputs.availableMemMb} MB available, bar ${barMb(inputs)} MB)"
+            inputs.availableMemMb < barMb(inputs) ->
+                "2D: ${inputs.availableMemMb} MB available, bar ${barMb(inputs)} MB"
+            else -> "3D: ${inputs.availableMemMb} MB available, bar ${barMb(inputs)} MB"
         }
 }

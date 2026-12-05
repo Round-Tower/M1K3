@@ -25,7 +25,9 @@ package app.m1k3.ai.assistant.stt
  * is rebuilt once per listen without a word to the user (words already heard end the listen as
  * a Result, so they are never lost); hearing nothing is a benign Error. Kinds and messages live
  * in the domain (SttErrorPolicy). The recogniser sits behind [Recognizer] so this is tested
- * (AndroidSttEngineTest). Confidence 0.75: the fix matches the log; the Pixel has not run it yet.
+ * (AndroidSttEngineTest). Its lines go through the app's logger, so they reach the shareable log
+ * file (codes and lengths, never words). Confidence 0.75: the fix matches the log; the Pixel has
+ * not run it yet.
  */
 
 import android.content.Context
@@ -34,7 +36,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.util.Log
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttErrorKind
 import app.m1k3.ai.domain.stt.SttErrorPolicy
@@ -55,6 +56,8 @@ internal interface Recognizer {
 
     fun destroy()
 }
+
+private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("AndroidSttEngine")
 
 private class PlatformRecognizer(
     private val recognizer: SpeechRecognizer,
@@ -88,8 +91,6 @@ class AndroidSttEngine internal constructor(
     )
 
     companion object {
-        private const val TAG = "AndroidSttEngine"
-
         /** Rebuilds allowed within one listen before the drop is shown. */
         private const val MAX_RECONNECTS = 1
     }
@@ -112,18 +113,18 @@ class AndroidSttEngine internal constructor(
     ) : RecognitionListener {
         private fun current(event: String): Boolean {
             if (id == session) return true
-            Log.d(TAG, "stt: dropped $event from ended session $id (now $session)")
+            logger.d { "stt: dropped $event from ended session $id (now $session)" }
             return false
         }
 
         override fun onReadyForSpeech(params: Bundle?) {
             if (!current("ready")) return
-            Log.d(TAG, "stt: ready (session $id)")
+            logger.d { "stt: ready (session $id)" }
             if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
 
         override fun onBeginningOfSpeech() {
-            if (current("begin")) Log.d(TAG, "stt: speech begun (session $id)")
+            if (current("begin")) logger.d { "stt: speech begun (session $id)" }
         }
 
         override fun onRmsChanged(rmsdB: Float) {}
@@ -132,7 +133,7 @@ class AndroidSttEngine internal constructor(
 
         override fun onEndOfSpeech() {
             if (!current("end")) return
-            Log.d(TAG, "stt: end of speech (session $id)")
+            logger.d { "stt: end of speech (session $id)" }
             _state.value = SttState.Processing
         }
 
@@ -145,7 +146,7 @@ class AndroidSttEngine internal constructor(
             if (!current("results")) return
             running = false
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            Log.d(TAG, "stt: result, ${text.length} chars (session $id)")
+            logger.d { "stt: result, ${text.length} chars (session $id)" }
             _state.value =
                 if (text.isNotBlank()) SttState.Result(text) else SttState.Error(SttErrorPolicy.message(7), benign = true)
         }
@@ -168,7 +169,7 @@ class AndroidSttEngine internal constructor(
     private fun handleError(code: Int) {
         running = false
         val kind = SttErrorPolicy.kind(code)
-        Log.w(TAG, "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects")
+        logger.w { "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects" }
         when {
             kind == SttErrorKind.RECONNECT && lastPartial.isNotBlank() -> {
                 // Keep what was heard; the caller decides whether to listen on.
@@ -190,7 +191,7 @@ class AndroidSttEngine internal constructor(
 
     override fun startListening() {
         if (_state.value is SttState.Listening || _state.value is SttState.Processing) {
-            Log.w(TAG, "stt: already listening/processing")
+            logger.w { "stt: already listening/processing" }
             return
         }
         reconnects = 0
@@ -207,9 +208,9 @@ class AndroidSttEngine internal constructor(
             _state.value = SttState.Listening()
             r.start(listenIntent())
             running = true
-            Log.d(TAG, "stt: listening (session $session, reconnects $reconnects)")
+            logger.d { "stt: listening (session $session, reconnects $reconnects)" }
         } catch (e: Exception) {
-            Log.e(TAG, "stt: failed to start", e)
+            logger.e(e) { "stt: failed to start" }
             running = false
             _state.value = SttState.Error("Failed to start: ${e.message}")
         }
@@ -226,18 +227,18 @@ class AndroidSttEngine internal constructor(
         if (!running) return
         try {
             recognizer?.stop()
-            Log.d(TAG, "stt: stopped (session $session)")
+            logger.d { "stt: stopped (session $session)" }
         } catch (e: Exception) {
-            Log.w(TAG, "stt: error stopping", e)
+            logger.w(e) { "stt: error stopping" }
         }
     }
 
     override fun cancel() {
         try {
             if (running) recognizer?.cancel()
-            Log.d(TAG, "stt: cancelled (session $session)")
+            logger.d { "stt: cancelled (session $session)" }
         } catch (e: Exception) {
-            Log.w(TAG, "stt: error cancelling", e)
+            logger.w(e) { "stt: error cancelling" }
         }
         running = false
         session++ // whatever the cancelled listen still says is ignored
@@ -247,9 +248,9 @@ class AndroidSttEngine internal constructor(
     override fun release() {
         try {
             recognizer?.destroy()
-            Log.d(TAG, "stt: released")
+            logger.d { "stt: released" }
         } catch (e: Exception) {
-            Log.w(TAG, "stt: error releasing", e)
+            logger.w(e) { "stt: error releasing" }
         }
         recognizer = null
         running = false
