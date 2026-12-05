@@ -2,6 +2,11 @@ package app.m1k3.ai.assistant.ui
 
 import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.chat.ReadingMode
+import app.m1k3.ai.domain.applog.LogSettings
+import app.m1k3.ai.assistant.applog.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -112,6 +117,7 @@ fun SettingsScreen(
             item { GroundingSection(prefs = prefs) }
             item { VoiceSection(prefs = prefs) }
             item { YouSection(prefs = prefs) }
+            item { LogsSection(prefs = prefs) }
             item { AboutSection(onNavigateToLicenses = onNavigateToLicenses) }
         }
     }
@@ -543,6 +549,69 @@ private fun YouSection(prefs: PreferencesStoreInterface) {
 // ─────────────────────────────────────────────────────────────
 // About
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * M1K3's log file: a switch to keep one, a row to share it and a row to delete
+ * it. The words are [LogSettings] (unit-tested); what is written and where is
+ * [AppLog].
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, Confidence 0.7. Kev: "logs on
+ * Android into a file for easy sharing and debugging". Run on an emulator.
+ * Prior: Unknown (the rest of this file is unsigned).
+ */
+@Composable
+private fun LogsSection(prefs: PreferencesStoreInterface) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var keeping by remember {
+        mutableStateOf(prefs.getBoolean(LogSettings.PREF_KEY, LogSettings.defaultOn(AppLog.isDebugBuild(context))))
+    }
+    var sizeBytes by remember { mutableStateOf(AppLog.sizeBytes()) }
+    var busy by remember { mutableStateOf(false) }
+
+    Column {
+        SectionHeader("Logs")
+        ListItem(
+            headlineContent = { Text(LogSettings.KEEP_LABEL) },
+            trailingContent = {
+                Switch(
+                    checked = keeping,
+                    onCheckedChange = { on ->
+                        keeping = on
+                        prefs.setBoolean(LogSettings.PREF_KEY, on)
+                        AppLog.keeping = on
+                    },
+                    modifier = Modifier.testTag("keep_log"),
+                )
+            },
+        )
+        SectionFooter(LogSettings.KEEP_FOOTER)
+        ListItem(
+            headlineContent = { Text(LogSettings.SHARE_LABEL) },
+            supportingContent = { Text(LogSettings.SHARE_DETAIL) },
+            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+            modifier =
+                Modifier.testTag("share_log").clickable(enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        // The copy is file work and a read of the system log: off the main thread.
+                        val file = runCatching { withContext(Dispatchers.IO) { AppLog.writeSharedCopy(context) } }.getOrNull()
+                        busy = false
+                        if (file != null) runCatching { context.startActivity(AppLog.shareIntent(context, file)) }
+                    }
+                },
+        )
+        ListItem(
+            headlineContent = { Text(LogSettings.DELETE_LABEL) },
+            supportingContent = { Text(if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.") },
+            modifier =
+                Modifier.testTag("delete_log").clickable(enabled = sizeBytes > 0L) {
+                    AppLog.delete(context)
+                    sizeBytes = AppLog.sizeBytes()
+                },
+        )
+    }
+}
 
 @Composable
 private fun AboutSection(onNavigateToLicenses: () -> Unit) {

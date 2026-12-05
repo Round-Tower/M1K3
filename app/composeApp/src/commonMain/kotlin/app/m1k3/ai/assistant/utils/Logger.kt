@@ -47,7 +47,8 @@ object Logger {
      */
     private val baseLogger = KermitLogger(
         config = StaticConfig(
-            minSeverity = if (BuildConfig.DEBUG) Severity.Verbose else Severity.Info
+            minSeverity = if (BuildConfig.DEBUG) Severity.Verbose else Severity.Info,
+            logWriterList = listOf(platformLogWriter(), LogTap),
         ),
         tag = "M1K3"
     )
@@ -81,6 +82,30 @@ object Logger {
 
     @Deprecated("Use withTag() for better log organization")
     fun e(throwable: Throwable? = null, message: String) = baseLogger.e(throwable) { message }
+}
+
+/**
+ * A second place every line goes, besides the platform's log. It does nothing
+ * until a platform sets [sink]; Android sets it to write M1K3's log file
+ * (`AppLog`). The app's `Logger` above writes to it, and Android also adds it
+ * to Kermit's global logger, which half the code uses directly.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for this object and its line in
+ * the config above only. Prior: Unknown (unsigned file). Kev: "logs on Android
+ * into a file for easy sharing and debugging". Confidence 0.8.
+ */
+object LogTap : co.touchlab.kermit.LogWriter() {
+    @kotlin.concurrent.Volatile
+    var sink: ((severity: Severity, tag: String, message: String, throwable: Throwable?) -> Unit)? = null
+
+    override fun log(
+        severity: Severity,
+        message: String,
+        tag: String,
+        throwable: Throwable?,
+    ) {
+        sink?.invoke(severity, tag, message, throwable)
+    }
 }
 
 /**

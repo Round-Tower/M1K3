@@ -143,6 +143,22 @@ class MainActivity : ComponentActivity() {
             logger.e { "Koin initialization failed" }
         }
 
+        // M1K3's log file (Settings > Logs). Started here, not earlier: whether to keep one is a saved
+        // choice, and the store that holds it comes from Koin.
+        runCatching {
+            val logPrefs = org.koin.java.KoinJavaComponent.getKoin().get<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
+            val debug = app.m1k3.ai.assistant.applog.AppLog.isDebugBuild(this)
+            app.m1k3.ai.assistant.applog.AppLog.install(
+                context = this,
+                keep =
+                    logPrefs.getBoolean(
+                        app.m1k3.ai.domain.applog.LogSettings.PREF_KEY,
+                        app.m1k3.ai.domain.applog.LogSettings.defaultOn(debug),
+                    ),
+            )
+            logger.i { "M1K3 started" }
+        }.onFailure { logger.w(it) { "The log file was not started" } }
+
         // Initialize embedding engine for RAG/semantic search
         lifecycleScope.launch {
             embeddingManager

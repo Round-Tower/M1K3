@@ -103,6 +103,21 @@
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:node="remove" />
 
+        <!--
+          Hands a copy of M1K3's log to the app the person picks in the share
+          sheet (Settings > Logs). Not exported; it can see cache/shared-logs
+          and nothing else, and a grant covers the one file being shared.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_share_paths" />
+        </provider>
+
         <!-- WorkManager foreground service for model downloads -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
