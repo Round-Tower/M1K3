@@ -14,6 +14,10 @@ package app.m1k3.ai.domain.avatar
  * "an avatar selector"; the list, its order and the "None" line are the
  * iPhone's (macos/M1K3iOSApp/CompanionPickerSection.swift). The fox's and the
  * pixel face's lines are mine. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — the fox's line owns up to the
+ * memory gate ("or when memory is short"): on Kev's Pixel the gate has kept the
+ * fox away every time, and the line said only "while a brain loads".
  */
 enum class FaceChoice(
     /** What is saved. The fox and None use the Mac's ids. */
@@ -25,7 +29,7 @@ enum class FaceChoice(
     PHOSPHOR_FOX(
         key = "PhosphorFox",
         displayName = "Phosphor Fox",
-        footer = "A fox drawn in phosphor light. The pixel face stands in while a brain loads.",
+        footer = "A fox drawn in phosphor light. The pixel face stands in while a brain loads, or when memory is short.",
     ),
     PIXEL_FACE(
         key = "pixel-face",

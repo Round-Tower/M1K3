@@ -36,6 +36,9 @@ object PreferenceKeys {
     /** Debug mode enabled */
     const val DEBUG_MODE = "debug_mode"
 
+    /** Debug builds: show the 3D fox whatever the memory gate says, to measure its cost. */
+    const val DEBUG_FORCE_FOX = "debug_force_fox"
+
     /** Current project ID */
     const val CURRENT_PROJECT_ID = "current_project_id"
 }

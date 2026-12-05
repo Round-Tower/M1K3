@@ -58,6 +58,9 @@ import app.m1k3.ai.domain.avatar.FaceChoice
  * user picked in Settings ([FaceChoice]): the fox as before, the pixel face
  * (the 3D view is never built), or none (the Life field alone). Seen on an
  * emulator for all three. Confidence 0.65.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — passes a debug build's "force
+ * the fox" switch through to the 3D gate. Confidence unchanged.
  */
 @Composable
 fun ChatBackdrop(
@@ -67,6 +70,7 @@ fun ChatBackdrop(
     isTyping: Boolean,
     modifier: Modifier = Modifier,
     face: FaceChoice = FaceChoice.default,
+    forceFox: Boolean = false,
 ) {
     val context = LocalContext.current
     val reduceMotion = remember(context) { animationsOff(context) }
@@ -98,6 +102,7 @@ fun ChatBackdrop(
             brainReady = brainReady,
             // The pixel face is the 3D gate's own fallback, so "not wanted" is all it takes.
             userEnabled = face.wants3D,
+            forced = forceFox,
             animate = treatment.animatesMotion,
             modifier =
                 Modifier

@@ -377,8 +377,13 @@ fun ChatScreen(
             app.m1k3.ai.domain.avatar.FaceChoice
                 .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
         }
+    // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
+    var forceFox by remember {
+        mutableStateOf(facePrefs.getBoolean(app.m1k3.ai.domain.platform.PreferenceKeys.DEBUG_FORCE_FOX, false))
+    }
     app.m1k3.ai.assistant.avatar.ChatBackdrop(
         face = face,
+        forceFox = forceFox && uiState.bigEngineMenu.isNotEmpty(),
         state = avatarState,
         // "Resident", not "free to type": the input locks during every answer, and a
         // flag that flips per turn would tear the 3D view down and build it again.
@@ -538,6 +543,11 @@ fun ChatScreen(
                     current = uiState.currentModel,
                     engine = uiState.bigEngine,
                     engineMenu = uiState.bigEngineMenu,
+                    forceFox = forceFox,
+                    onForceFox = { on ->
+                        forceFox = on
+                        facePrefs.setBoolean(app.m1k3.ai.domain.platform.PreferenceKeys.DEBUG_FORCE_FOX, on)
+                    },
                     onPickEngine = { choice ->
                         haptics.medium()
                         viewModel.pickBigEngine(choice)
@@ -734,6 +744,9 @@ private fun BrainChip(
     /** The engine that answers for Big, and the debug menu's rows (empty in a release build: no section). */
     engine: BigEngineChoice,
     engineMenu: List<BigEngineChoice.Option>,
+    /** Debug builds: the 3D fox is shown whatever the memory gate says. */
+    forceFox: Boolean,
+    onForceFox: (Boolean) -> Unit,
     onPickEngine: (BigEngineChoice) -> Unit,
     enabled: Boolean,
     hasChat: Boolean,
@@ -846,6 +859,27 @@ private fun BrainChip(
                             },
                         )
                     }
+                    androidx.compose.material3.HorizontalDivider()
+                    androidx.compose.material3.DropdownMenuItem(
+                        modifier = Modifier.testTag("debug_force_fox"),
+                        text = {
+                            Column {
+                                Text("Debug · Force the 3D fox", style = MaTypography.bodyLarge)
+                                Text(
+                                    "Skips the memory check. For measuring what the fox costs.",
+                                    style = MaTypography.bodySmall,
+                                    color = MaColors.textMuted(),
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            if (forceFox) Icon(Icons.Default.Check, contentDescription = "On")
+                        },
+                        onClick = {
+                            open = false
+                            onForceFox(!forceFox)
+                        },
+                    )
                 }
             }
         }

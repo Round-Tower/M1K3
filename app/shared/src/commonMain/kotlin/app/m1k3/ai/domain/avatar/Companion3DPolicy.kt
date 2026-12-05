@@ -16,6 +16,16 @@ package app.m1k3.ai.domain.avatar
  *   - too little free memory to risk the allocation.
  *
  * Pure so the decision is unit-tested away from any device.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-05, for [Companion3DInputs.forced] and
+ * [Companion3DPolicy.reason] only. Prior: Unknown (the gate itself is unsigned).
+ * Context: Kev, on his Pixel 9a: "the pixel face never seems to change to a fox".
+ * Read off that phone the same day: about 0.7 GB available with a brain loaded,
+ * against the 2 GB bar below, so the gate says no every time there. The bar has
+ * NOT been moved: the fox's real cost is unmeasured, and the April kill was real.
+ * The debug switch exists to take that measurement; the reason is logged so the
+ * next "why no fox" is read off the phone, not guessed.
+ * Confidence: 0.8 on the switch; none yet on what the bar should be.
  */
 data class Companion3DInputs(
     val availableMemMb: Long,
@@ -23,6 +33,12 @@ data class Companion3DInputs(
     val glesMajorVersion: Int,
     val brainResident: Boolean,
     val userEnabled: Boolean = true,
+    /**
+     * Debug builds only: show the fox whatever the memory reading says, to
+     * measure what it costs. Never skips the checks that would crash or
+     * recreate the April co-start (GL 3, a resident brain), nor the user's pick.
+     */
+    val forced: Boolean = false,
 )
 
 enum class Companion3DDecision {
@@ -41,10 +57,24 @@ object Companion3DPolicy {
     fun decide(inputs: Companion3DInputs): Companion3DDecision =
         when {
             !inputs.userEnabled -> Companion3DDecision.FALLBACK_2D
-            inputs.isLowRamDevice -> Companion3DDecision.FALLBACK_2D
             inputs.glesMajorVersion < 3 -> Companion3DDecision.FALLBACK_2D
             !inputs.brainResident -> Companion3DDecision.FALLBACK_2D
+            inputs.forced -> Companion3DDecision.SHOW_3D
+            inputs.isLowRamDevice -> Companion3DDecision.FALLBACK_2D
             inputs.availableMemMb < MIN_HEADROOM_MB -> Companion3DDecision.FALLBACK_2D
             else -> Companion3DDecision.SHOW_3D
+        }
+
+    /** Why [decide] chose what it did, with the numbers, for the log. Same order as [decide]. */
+    fun reason(inputs: Companion3DInputs): String =
+        when {
+            !inputs.userEnabled -> "2D: another face is picked"
+            inputs.glesMajorVersion < 3 -> "2D: GL ES ${inputs.glesMajorVersion}, needs 3"
+            !inputs.brainResident -> "2D: no brain resident yet"
+            inputs.forced -> "3D: forced by the debug switch (${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB)"
+            inputs.isLowRamDevice -> "2D: a low-RAM device"
+            inputs.availableMemMb < MIN_HEADROOM_MB ->
+                "2D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
+            else -> "3D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
         }
 }

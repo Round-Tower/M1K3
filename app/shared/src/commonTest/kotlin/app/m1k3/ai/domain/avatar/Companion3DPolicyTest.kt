@@ -2,6 +2,7 @@ package app.m1k3.ai.domain.avatar
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class Companion3DPolicyTest {
     private fun healthy() =
@@ -64,5 +65,50 @@ class Companion3DPolicyTest {
             Companion3DDecision.SHOW_3D,
             Companion3DPolicy.decide(healthy().copy(availableMemMb = Companion3DPolicy.MIN_HEADROOM_MB)),
         )
+    }
+
+    // ── the debug switch, for measuring what the fox costs on a real phone ──
+    // 2026-12-05: Kev's Pixel 9a had about 0.7 GB available with a brain loaded, so the 2 GB
+    // bar never let the fox show. Before the bar moves, the fox's cost has to be read off a phone.
+
+    @Test
+    fun `forcing the fox shows it on a phone the memory bar would refuse`() {
+        val pixelWithBigLoaded = healthy().copy(availableMemMb = 700, forced = true)
+
+        assertEquals(Companion3DDecision.SHOW_3D, Companion3DPolicy.decide(pixelWithBigLoaded))
+    }
+
+    @Test
+    fun `forcing never starts the 3D view while a brain is still loading`() {
+        // That co-start is what got the app killed in April; a debug switch must not bring it back.
+        assertEquals(
+            Companion3DDecision.FALLBACK_2D,
+            Companion3DPolicy.decide(healthy().copy(brainResident = false, forced = true)),
+        )
+    }
+
+    @Test
+    fun `forcing cannot make a phone without GL 3 draw the fox`() {
+        assertEquals(
+            Companion3DDecision.FALLBACK_2D,
+            Companion3DPolicy.decide(healthy().copy(glesMajorVersion = 2, forced = true)),
+        )
+    }
+
+    @Test
+    fun `forcing does not overrule a person who picked another face`() {
+        assertEquals(
+            Companion3DDecision.FALLBACK_2D,
+            Companion3DPolicy.decide(healthy().copy(userEnabled = false, forced = true)),
+        )
+    }
+
+    @Test
+    fun `the reason names the check that said no, with the numbers`() {
+        val reason = Companion3DPolicy.reason(healthy().copy(availableMemMb = 700))
+
+        assertTrue("700" in reason && "2048" in reason, reason)
+        assertTrue(Companion3DPolicy.reason(healthy()).startsWith("3D"), Companion3DPolicy.reason(healthy()))
+        assertTrue("forced" in Companion3DPolicy.reason(healthy().copy(availableMemMb = 700, forced = true)))
     }
 }

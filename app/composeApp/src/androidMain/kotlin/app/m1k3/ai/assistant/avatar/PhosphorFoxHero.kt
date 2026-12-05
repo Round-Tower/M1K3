@@ -31,6 +31,11 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * Review: Kev + claude-fable-5.2, 2026-12-04 — gains [animate], so the chat's
  * backdrop can hold the face still while there is text to read (the iPhone
  * app's receded treatment). The gate is unchanged. Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — the gate's reason is logged each
+ * time it is read (with the system's own low-memory line beside it), and a
+ * debug build can force the fox on ([forced]) to measure what it costs. The
+ * gate's bar is unchanged. Confidence 0.75.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -39,11 +44,15 @@ fun PhosphorFoxHero(
     modifier: Modifier = Modifier,
     userEnabled: Boolean = true,
     animate: Boolean = true,
+    /** Debug builds: show the fox whatever the memory reading says. */
+    forced: Boolean = false,
 ) {
     val context = LocalContext.current
     val decision =
-        remember(brainReady, userEnabled) {
-            Companion3DPolicy.decide(readCompanion3DInputs(context, brainReady, userEnabled))
+        remember(brainReady, userEnabled, forced) {
+            val inputs = readCompanion3DInputs(context, brainReady, userEnabled, forced)
+            logger.i { "fox gate: ${Companion3DPolicy.reason(inputs)}; ${systemMemoryLine(context)}" }
+            Companion3DPolicy.decide(inputs)
         }
 
     when (decision) {
@@ -79,6 +88,7 @@ private fun readCompanion3DInputs(
     context: Context,
     brainReady: Boolean,
     userEnabled: Boolean,
+    forced: Boolean,
 ): Companion3DInputs {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
@@ -91,5 +101,16 @@ private fun readCompanion3DInputs(
         glesMajorVersion = glesMajor,
         brainResident = brainReady,
         userEnabled = userEnabled,
+        forced = forced,
     )
 }
+
+/** Android's own view of memory, for the log: where it starts killing, and whether it says memory is low now. */
+private fun systemMemoryLine(context: Context): String {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    val mb = 1024L * 1024L
+    return "system: total ${mem.totalMem / mb} MB, low-memory line ${mem.threshold / mb} MB, lowMemory=${mem.lowMemory}"
+}
+
+private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("PhosphorFoxHero")
