@@ -378,9 +378,9 @@ fun ChatScreen(
                 .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
         }
     // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
-    var forceFox by remember {
-        mutableStateOf(facePrefs.getBoolean(app.m1k3.ai.domain.platform.PreferenceKeys.DEBUG_FORCE_FOX, false))
-    }
+    // Held in memory only, never saved: if the forced fox gets the app killed, the next launch must
+    // come back without it, not walk into the same kill.
+    var forceFox by remember { mutableStateOf(false) }
     app.m1k3.ai.assistant.avatar.ChatBackdrop(
         face = face,
         forceFox = forceFox && uiState.bigEngineMenu.isNotEmpty(),
@@ -544,10 +544,7 @@ fun ChatScreen(
                     engine = uiState.bigEngine,
                     engineMenu = uiState.bigEngineMenu,
                     forceFox = forceFox,
-                    onForceFox = { on ->
-                        forceFox = on
-                        facePrefs.setBoolean(app.m1k3.ai.domain.platform.PreferenceKeys.DEBUG_FORCE_FOX, on)
-                    },
+                    onForceFox = { on -> forceFox = on },
                     onPickEngine = { choice ->
                         haptics.medium()
                         viewModel.pickBigEngine(choice)
@@ -866,7 +863,7 @@ private fun BrainChip(
                             Column {
                                 Text("Debug · Force the 3D fox", style = MaTypography.bodyLarge)
                                 Text(
-                                    "Skips the memory check. For measuring what the fox costs.",
+                                    "Skips the memory check until the app restarts. For measuring what the fox costs.",
                                     style = MaTypography.bodySmall,
                                     color = MaColors.textMuted(),
                                 )

@@ -20,7 +20,7 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * when [Companion3DPolicy] clears it (brain resident + memory headroom + GL 3
  * + not opted out); otherwise the always-safe 2D [PixelFaceAvatar].
  *
- * The gate is read once per (brainReady, userEnabled) change — deliberately
+ * The gate is read once per (brainReady, userEnabled, forced) change — deliberately
  * not on every frame — so a transient memory dip can't tear the surface down
  * mid-render. The fox only ever mounts *after* the brain is resident, which is
  * the whole point of the OOM guard.
@@ -50,8 +50,8 @@ fun PhosphorFoxHero(
     val context = LocalContext.current
     val decision =
         remember(brainReady, userEnabled, forced) {
-            val inputs = readCompanion3DInputs(context, brainReady, userEnabled, forced)
-            logger.i { "fox gate: ${Companion3DPolicy.reason(inputs)}; ${systemMemoryLine(context)}" }
+            val (inputs, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
+            logger.i { "fox gate: ${Companion3DPolicy.reason(inputs)}; $systemLine" }
             Companion3DPolicy.decide(inputs)
         }
 
@@ -89,28 +89,26 @@ private fun readCompanion3DInputs(
     brainReady: Boolean,
     userEnabled: Boolean,
     forced: Boolean,
-): Companion3DInputs {
+): Pair<Companion3DInputs, String> {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
     val availMb = mem.availMem / (1024L * 1024L)
     // High 16 bits of reqGlEsVersion carry the device's supported GL ES major.
     val glesMajor = am.deviceConfigurationInfo.reqGlEsVersion ushr 16
-    return Companion3DInputs(
-        availableMemMb = availMb,
-        isLowRamDevice = am.isLowRamDevice,
-        glesMajorVersion = glesMajor,
-        brainResident = brainReady,
-        userEnabled = userEnabled,
-        forced = forced,
-    )
-}
-
-/** Android's own view of memory, for the log: where it starts killing, and whether it says memory is low now. */
-private fun systemMemoryLine(context: Context): String {
-    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-    val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    val inputs =
+        Companion3DInputs(
+            availableMemMb = availMb,
+            isLowRamDevice = am.isLowRamDevice,
+            glesMajorVersion = glesMajor,
+            brainResident = brainReady,
+            userEnabled = userEnabled,
+            forced = forced,
+        )
+    // Android's own view, from the SAME reading the gate decides on: where it starts killing,
+    // and whether it says memory is low now.
     val mb = 1024L * 1024L
-    return "system: total ${mem.totalMem / mb} MB, low-memory line ${mem.threshold / mb} MB, lowMemory=${mem.lowMemory}"
+    val systemLine = "system: total ${mem.totalMem / mb} MB, low-memory line ${mem.threshold / mb} MB, lowMemory=${mem.lowMemory}"
+    return inputs to systemLine
 }
 
 private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("PhosphorFoxHero")

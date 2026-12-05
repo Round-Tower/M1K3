@@ -104,6 +104,29 @@ class Companion3DPolicyTest {
     }
 
     @Test
+    fun `forcing does not put the fox on a low-RAM device`() {
+        // The switch skips the memory READING. A low-RAM device is a class of phone, not a reading.
+        assertEquals(
+            Companion3DDecision.FALLBACK_2D,
+            Companion3DPolicy.decide(healthy().copy(isLowRamDevice = true, forced = true)),
+        )
+    }
+
+    @Test
+    fun `the logged reason never disagrees with the decision`() {
+        val flags = listOf(true, false)
+        for (user in flags) for (lowRam in flags) for (brain in flags) for (forced in flags) {
+            for (gles in listOf(2, 3)) for (mem in listOf(700, Companion3DPolicy.MIN_HEADROOM_MB, 4096)) {
+                val inputs = Companion3DInputs(mem, lowRam, gles, brain, user, forced)
+                val shows = Companion3DPolicy.decide(inputs) == Companion3DDecision.SHOW_3D
+
+                assertEquals(shows, Companion3DPolicy.reason(inputs).startsWith("3D"), "$inputs")
+                assertEquals(!shows, Companion3DPolicy.reason(inputs).startsWith("2D"), "$inputs")
+            }
+        }
+    }
+
+    @Test
     fun `the reason names the check that said no, with the numbers`() {
         val reason = Companion3DPolicy.reason(healthy().copy(availableMemMb = 700))
 

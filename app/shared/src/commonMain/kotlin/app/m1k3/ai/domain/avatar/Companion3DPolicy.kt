@@ -26,6 +26,11 @@ package app.m1k3.ai.domain.avatar
  * The debug switch exists to take that measurement; the reason is logged so the
  * next "why no fox" is read off the phone, not guessed.
  * Confidence: 0.8 on the switch; none yet on what the bar should be.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 (later, from the code review) — the
+ * switch skipped the low-RAM check as well as the reading, which its own words
+ * did not say. Low-RAM is a hard no again; a test walks every combination to
+ * hold `reason` and `decide` together.
  */
 data class Companion3DInputs(
     val availableMemMb: Long,
@@ -34,9 +39,10 @@ data class Companion3DInputs(
     val brainResident: Boolean,
     val userEnabled: Boolean = true,
     /**
-     * Debug builds only: show the fox whatever the memory reading says, to
-     * measure what it costs. Never skips the checks that would crash or
-     * recreate the April co-start (GL 3, a resident brain), nor the user's pick.
+     * Debug builds only: show the fox whatever the memory READING says, to
+     * measure what it costs. It skips that one check. GL 3, a resident brain
+     * (the April co-start), a low-RAM class of device and the user's pick all
+     * still say no.
      */
     val forced: Boolean = false,
 )
@@ -59,8 +65,8 @@ object Companion3DPolicy {
             !inputs.userEnabled -> Companion3DDecision.FALLBACK_2D
             inputs.glesMajorVersion < 3 -> Companion3DDecision.FALLBACK_2D
             !inputs.brainResident -> Companion3DDecision.FALLBACK_2D
-            inputs.forced -> Companion3DDecision.SHOW_3D
             inputs.isLowRamDevice -> Companion3DDecision.FALLBACK_2D
+            inputs.forced -> Companion3DDecision.SHOW_3D
             inputs.availableMemMb < MIN_HEADROOM_MB -> Companion3DDecision.FALLBACK_2D
             else -> Companion3DDecision.SHOW_3D
         }
@@ -71,8 +77,8 @@ object Companion3DPolicy {
             !inputs.userEnabled -> "2D: another face is picked"
             inputs.glesMajorVersion < 3 -> "2D: GL ES ${inputs.glesMajorVersion}, needs 3"
             !inputs.brainResident -> "2D: no brain resident yet"
-            inputs.forced -> "3D: forced by the debug switch (${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB)"
             inputs.isLowRamDevice -> "2D: a low-RAM device"
+            inputs.forced -> "3D: forced by the debug switch (${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB)"
             inputs.availableMemMb < MIN_HEADROOM_MB ->
                 "2D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
             else -> "3D: ${inputs.availableMemMb} MB available, bar $MIN_HEADROOM_MB MB"
