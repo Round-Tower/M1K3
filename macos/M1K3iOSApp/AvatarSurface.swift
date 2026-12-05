@@ -31,6 +31,9 @@
 //  window widens (pre-push review).
 //  Review: Kev + claude-opus-5.5, 2026-11-03 — the constellation renders as a backdrop: an empty store is an
 //  empty sky, not a placeholder over the starter chips.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the creature takes `paused` at last (the Mac's 09-12 follow-up, never done here: the voice
+//  hero's Low Power / Reduce Motion stop and the backdrop's recede now park it), and `spinner` for the turntable.
+//  Confidence 0.75 (the parked creature on the backdrop is a QA_2_0.md check).
 //
 
 import M1K3Avatar
@@ -38,10 +41,10 @@ import SwiftUI
 
 struct AvatarSurface: View {
     let controller: AvatarController
-    /// Freeze idle motion — honored by the pixel face; the creature surface ignores
-    /// it today (same as the Mac, where the companion `paused` pass-through is a
-    /// logged follow-up).
+    /// Freeze idle motion: the pixel face and the creature both park in place.
     var paused = false
+    /// The turntable (`CompanionSpinner`), for a surface the person can turn. Nil: it doesn't turn.
+    var spinner: CompanionSpinner? = nil
     /// Optional: mirrors a creature's mesh load (true while loading). The pixel
     /// face is instant and never sets it.
     var loading: Binding<Bool>? = nil
@@ -80,7 +83,10 @@ struct AvatarSurface: View {
             // vertical, so the fixed Mac-window shot clipped a broadside fox's
             // head at both sides (Kev, 2026-09-12); the plane-only fit still let a
             // turned fox's nose run off a wide hero, so the near face is framed (#312).
-            CompanionAvatarView(controller: controller, companion: spec, framing: .fitWhole, loading: loading)
+            CompanionAvatarView(
+                controller: controller, companion: spec, framing: .fitWhole, loading: loading, paused: paused,
+                spinner: spinner
+            )
         } else {
             AvatarView(controller: controller, paused: paused)
         }

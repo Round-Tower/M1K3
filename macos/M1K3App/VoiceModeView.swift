@@ -63,6 +63,8 @@
 //  the cached cited source. Confidence 0.6.
 //  Review: Kev + claude-opus-5.5, 2026-11-16 — the spoken timeline is one centred column (Kev: the tool-call bubble
 //  sat left and "looks kinda funny"); text inside a bubble stays leading. Confidence 0.8 (verify-by-launch).
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the hero's creature turns on a sideways drag (the turntable, from Android); a click still
+//  starts or interrupts a turn. Confidence 0.7 (a trackpad check in QA_2_0.md).
 
 import M1K3Avatar
 import M1K3Chat
@@ -79,6 +81,8 @@ struct VoiceModeView: View {
     @FocusState private var focused: Bool
     /// The window's width, for beside-or-pop-up (#839).
     @State private var viewWidth: CGFloat = 0
+    /// The hero creature's turntable.
+    @State private var spinner = CompanionSpinner()
 
     private static let sideBySideMinWidth: CGFloat = 900
 
@@ -117,12 +121,13 @@ struct VoiceModeView: View {
             // cut off (the 2026-09-13 plate capture from master); the fixed shot
             // framed the whole creature in the morning's plates. Back to it until
             // `.fit` is diagnosed for wide views (issue filed with this PR).
-            AvatarSurface(env: env)
+            AvatarSurface(env: env, spinner: spinner)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.trailing, reservedTrailing)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: primaryAction)
+                .companionSpinning(spinner)
                 .accessibilityLabel("M1K3")
                 .accessibilityHint("Tap to start talking, or to interrupt")
                 .accessibilityAddTraits(.isButton)
