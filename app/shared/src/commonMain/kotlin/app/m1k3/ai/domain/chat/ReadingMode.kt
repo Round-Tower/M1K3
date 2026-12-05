@@ -16,6 +16,11 @@ package app.m1k3.ai.domain.chat
  * Context: Kev, 2026-12-05: "in parity with the iPhone on text - we also need
  * our Default Serif font, dyslexia, bionic reader".
  * Confidence: 0.8. Seen on an emulator, not yet read by Kev on a phone.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (later) — Kev: "I do think Serif should be
+ * the default Chat Font". Serif is the default now, so the system font's card is named
+ * "System" (it said "Default"); its saved value "standard" is unchanged, so a choice
+ * already made stays. Android departs from the iPhone here on Kev's word. Confidence 0.85.
  */
 enum class ReadingMode(
     /** What is saved: the iPhone's raw value. */
@@ -24,7 +29,7 @@ enum class ReadingMode(
     /** One line under the picker saying what this mode does. */
     val detail: String,
 ) {
-    STANDARD("standard", "Default", "The system font — clean and familiar."),
+    STANDARD("standard", "System", "The system font — clean and familiar."),
     SERIF("serif", "Serif", "A serif face; some readers find the strokes easier to track."),
     DYSLEXIA("dyslexia", "Dyslexia-friendly", "OpenDyslexic — weighted letterforms + roomier spacing."),
     BIONIC("bionic", "Bionic reader", "Bolds the start of each word to guide the eye."),
@@ -41,7 +46,8 @@ enum class ReadingMode(
         /** The preference this is saved under: the iPhone's `@AppStorage` key. */
         const val PREF_KEY = "readingMode"
 
-        val default: ReadingMode = STANDARD
+        /** Serif, Kev's call for Android (2026-12-05); the iPhone's default is the system font. */
+        val default: ReadingMode = SERIF
 
         fun fromKey(key: String?): ReadingMode = entries.firstOrNull { it.key == key } ?: default
     }

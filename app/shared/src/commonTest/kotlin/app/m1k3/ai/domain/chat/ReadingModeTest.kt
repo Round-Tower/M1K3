@@ -17,7 +17,7 @@ class ReadingModeTest {
     @Test
     fun `the four modes, their order and their names are the iPhone's`() {
         assertEquals(
-            listOf("Default", "Serif", "Dyslexia-friendly", "Bionic reader"),
+            listOf("System", "Serif", "Dyslexia-friendly", "Bionic reader"),
             ReadingMode.entries.map { it.displayName },
         )
     }
@@ -29,10 +29,12 @@ class ReadingModeTest {
     }
 
     @Test
-    fun `nothing saved, or something unknown, reads as Default`() {
-        assertEquals(ReadingMode.STANDARD, ReadingMode.default)
-        assertEquals(ReadingMode.STANDARD, ReadingMode.fromKey(null))
-        assertEquals(ReadingMode.STANDARD, ReadingMode.fromKey("comic-sans"))
+    fun `nothing saved, or something unknown, reads as Serif`() {
+        // Kev, 2026-12-05: "I do think Serif should be the default Chat Font".
+        assertEquals(ReadingMode.SERIF, ReadingMode.default)
+        assertEquals(ReadingMode.SERIF, ReadingMode.fromKey(null))
+        assertEquals(ReadingMode.SERIF, ReadingMode.fromKey("comic-sans"))
+        assertEquals(ReadingMode.STANDARD, ReadingMode.fromKey("standard"), "a saved choice of the system font stays")
         assertEquals(ReadingMode.BIONIC, ReadingMode.fromKey("bionic"))
     }
 
