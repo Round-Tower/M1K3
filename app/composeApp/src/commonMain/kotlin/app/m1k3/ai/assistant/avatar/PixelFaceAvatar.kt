@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.avatar.PixelFace
@@ -43,6 +45,11 @@ import app.m1k3.ai.domain.avatar.PixelFace
  * the iPhone app's mood colours while working; the orange is gone (it was never
  * on the Mac or iPhone app). Confidence 0.75: the hues are system colours on
  * iOS and fixed here, so they will not match exactly.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — each pixel is a rounded square
+ * ([PixelFace.block], the Mac screensaver's numbers) instead of a round dot.
+ * Kev, on his Pixel: "the pixel face is too circular". The halo is square to
+ * match. Confidence 0.7 until Kev has seen it on the phone.
  */
 @Composable
 fun PixelFaceAvatar(
@@ -100,23 +107,27 @@ fun PixelFaceAvatar(
         val gridHeight = cellSize * PixelFace.ROWS
         val originX = (size.width - gridWidth) / 2f
         val originY = (size.height - gridHeight) / 2f
-        val dotRadius = cellSize * 0.42f
-        val glowRadius = dotRadius * 2.2f
+        // Each pixel is the Mac's rounded square ([PixelFace.block]), with a soft
+        // halo a quarter of a block wider while M1K3 is working.
+        val block = PixelFace.block(cellSize)
+        val halo = block.side * 0.25f
 
         for (cell in litCells) {
             val cx = originX + cell.col * cellSize + cellSize / 2f
             val cy = originY + cell.row * cellSize + cellSize / 2f
             if (isActive) {
-                drawCircle(
+                drawRoundRect(
                     color = activityTint.copy(alpha = 0.22f),
-                    radius = glowRadius,
-                    center = Offset(cx, cy),
+                    topLeft = Offset(cx - block.side / 2f - halo, cy - block.side / 2f - halo),
+                    size = Size(block.side + halo * 2f, block.side + halo * 2f),
+                    cornerRadius = CornerRadius(block.side * 0.4f),
                 )
             }
-            drawCircle(
+            drawRoundRect(
                 color = if (isActive) activityTint else MaColors.Ink,
-                radius = dotRadius,
-                center = Offset(cx, cy),
+                topLeft = Offset(cx - block.side / 2f, cy - block.side / 2f),
+                size = Size(block.side, block.side),
+                cornerRadius = CornerRadius(block.corner),
             )
         }
     }

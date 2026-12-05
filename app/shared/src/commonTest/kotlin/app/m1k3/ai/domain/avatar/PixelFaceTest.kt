@@ -80,6 +80,17 @@ class PixelFaceTest {
     }
 
     @Test
+    fun `a pixel is a rounded square the Mac's size, not a dot`() {
+        // Kev, 2026-12-05, of the face on his Pixel: "too circular". The Mac's screensaver draws
+        // each cell as a block 72% of the cell wide with corners 28% of the block.
+        val block = PixelFace.block(cellSize = 100f)
+
+        assertEquals(72f, block.side, 0.001f)
+        assertEquals(72f * 0.28f, block.corner, 0.001f)
+        assertTrue(block.corner < block.side / 2f, "corners of half the side would make a circle")
+    }
+
+    @Test
     fun `lit cells stay inside the grid`() {
         for (step in 0 until 200) {
             val t = step * 0.1

@@ -28,10 +28,30 @@ data class FaceCell(
  * with this. Reduction, not a like-for-like port — one calm face, matching
  * the Mac's own screensaver choice that a resting mood is enough.
  * Prior: PixelFace.swift (M1K3ScreensaverCore, Kev + claude-opus-4-8, 2026-08-20).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-05 — gains [block], the shape of one
+ * pixel. Android drew each cell as a round dot; Kev, on his Pixel: "too
+ * circular". The numbers are the Mac screensaver's (`M1K3ScreenSaverView.drawFace`:
+ * a block 72% of the cell, corners 28% of the block). Confidence 0.85.
  */
 object PixelFace {
     const val COLS = 13
     const val ROWS = 11
+
+    /** One pixel of the face: a square of [side] with corners rounded by [corner]. */
+    data class Block(
+        val side: Float,
+        val corner: Float,
+    )
+
+    private const val BLOCK_OF_CELL = 0.72f
+    private const val CORNER_OF_BLOCK = 0.28f
+
+    /** The pixel drawn in a grid cell [cellSize] wide: the Mac's rounded square, not a dot. */
+    fun block(cellSize: Float): Block {
+        val side = cellSize * BLOCK_OF_CELL
+        return Block(side = side, corner = side * CORNER_OF_BLOCK)
+    }
 
     val leftEye = FaceCell(col = 4, row = 3)
     val rightEye = FaceCell(col = 8, row = 3)
