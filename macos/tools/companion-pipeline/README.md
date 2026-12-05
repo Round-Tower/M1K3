@@ -36,7 +36,7 @@ names:
 | Dialect      | Clips to export                                      | Source                                   |
 |--------------|------------------------------------------------------|------------------------------------------|
 | `quaternius` | `Idle_A,Idle_B,Walk,Run,Jump,Fear,Sit,Clicked`       | `app/3d/Quirky-Series-FREE-Animals.../Animations/<Name>_Animations.glb` |
-| `fox`        | `Survey,Walk,Run`                                    | Khronos Fox (`site/vendor/Fox.glb`); also PhosphorFox — same rig/clips, wireframe lattice baked in by `build_phosphor_fox.py` |
+| `fox`        | `Survey,Walk,Run,Sit,Lie`                            | Khronos Fox (`site/vendor/Fox.glb`) with M1K3's own Sit/Lie keyed by `app/tools/companion/author_fox_clips.py`; PhosphorFox is Android's `fox.glb` (same rig, lattice baked in by `build_phosphor_fox.py`, Sit/Lie appended) |
 | `aquatic`    | quaternius set + `Swim,Fly` (move→Swim, react→Fly)   | Quirky pack swimmers (Inkfish)           |
 | `avian`      | quaternius set + `Swim,Fly` (move→Fly, react→Jump)   | Quirky pack birds (Sparrow)              |
 
@@ -47,9 +47,14 @@ Extra clips are harmless (just bytes — M1K3 only *plays* the gait-mapped subse
 
 - **Quick Look** each `.usdz` (Finder → space) — confirms mesh, materials,
   and that the animation plays. Needs a GUI session.
-- **Headless RealityKit playback — the REQUIRED gate:** `rkprobe --tick
-  <files...>` plays each file's own animation in a headless `RealityRenderer`
-  and reports `MOVES` or `FROZEN` from actual joint deltas. This is ground
+- **Headless RealityKit playback — the REQUIRED gate:** `swift
+  rkprobe_tick.swift [--onto <idle.usdz>] <files...>` (in this folder; it stands
+  in for the untracked `scratch/usdz-probe` rkprobe's `--tick`) plays each file's
+  own animation in a headless `RealityRenderer` and reports `MOVES` or `FROZEN`
+  from actual joint deltas. `--onto` plays each clip on the idle file's mesh, as
+  the app's clip harvest does: a held posture (the fox's Sit, Lie) breathes only
+  a few degrees frame to frame, so read its `from-rest` turn against the idle
+  fox (Sit 118°, Lie 143° on 2026-12-05). This is ground
   truth: animation *presence*, durations, AND `controller.isValid` all passed
   on files that render frozen (the `Rig`-name trap below). Every clip must
   say `MOVES` before wiring in.
@@ -112,3 +117,7 @@ Extra clips are harmless (just bytes — M1K3 only *plays* the gait-mapped subse
 Signed: Kev + claude-opus-4-8, 2026-06-12, Confidence 0.85 (converter re-proven
 end-to-end on Gecko during productionisation; wire-in steps match the shipped Fox).
 Prior: Kev + claude-fable-5 (scratch/usdz-probe/README.md).
+
+Review: Kev + claude-opus-5.5, 2026-12-05 — the required playback gate is now the tracked
+`rkprobe_tick.swift` (the scratch rkprobe was not on this machine), with `--onto` for held
+postures; the fox row lists Sit and Lie. Confidence 0.8.
