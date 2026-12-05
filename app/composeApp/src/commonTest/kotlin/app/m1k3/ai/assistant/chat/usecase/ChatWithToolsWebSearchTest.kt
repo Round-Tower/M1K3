@@ -269,6 +269,59 @@ class ChatWithToolsWebSearchTest {
             assertEquals(listOf<ToolResult>(twoResults), response.toolResults)
         }
 
+    // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): Big, taught HTML artifacts, answered a
+    // search as a page and never summarised it.
+    @Test
+    fun `a web turn is not taught artifacts and its answer is plain text`() =
+        runTest {
+            val engine =
+                PlainEngine(response = "Tonight: <artifact id=\"e\" type=\"html\"><ul><li>Jazz at the Triskel</li></ul></artifact>")
+            val registry = Registry(webSearch, Executor(twoResults))
+            val useCase =
+                ChatWithToolsUseCase(
+                    aiEngine = engine,
+                    contextRetrieval = ContextRetrievalUseCase(deviceInfo = MockDeviceInfoProvider.midRange(), preferences = TestPreferencesStore()),
+                    processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                    toolRegistry = registry,
+                    promptBuilder =
+                        app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
+                            app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
+                            app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                        ),
+                )
+            useCase.systemPrompt = "PERSONA. For interactive content, wrap in <artifact> tags."
+            useCase.webSystemPrompt = "PERSONA."
+
+            val events = useCase.execute("search the web for what's on in Cork").toList()
+
+            val prompt = engine.prompts.single()
+            assertTrue("PERSONA." in prompt, prompt)
+            assertFalse("<artifact> tags" in prompt, prompt)
+            val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
+            assertFalse("<" in text, text)
+            assertTrue("Jazz at the Triskel" in text, text)
+            assertTrue(events.filterIsInstance<ChatEvent.Streaming>().none { "<li>" in it.partialText })
+        }
+
+    @Test
+    fun `every turn logs one trace line with no words in it`() =
+        runTest {
+            val logged = mutableListOf<Pair<String, String>>()
+            val before = app.m1k3.ai.assistant.utils.LogTap.sink
+            app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+            try {
+                useCase(PlainEngine(), Executor(twoResults)).execute("Search the web for zebracorn sightings").toList()
+            } finally {
+                app.m1k3.ai.assistant.utils.LogTap.sink = before
+            }
+
+            val traces = synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
+            val line = traces.single()
+            assertTrue("route=web" in line && "gate=asked" in line && "ran=[web_search ok" in line && "2src" in line, line)
+            assertTrue(line.endsWith(" ok"), line)
+            assertFalse("zebracorn" in line, line)
+        }
+
     @Test
     fun `an engine with native tool calling takes the same path`() =
         runTest {

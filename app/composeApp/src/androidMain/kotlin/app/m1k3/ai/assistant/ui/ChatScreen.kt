@@ -455,6 +455,8 @@ fun ChatScreen(
                         listState = listState,
                         onSpeak = { text -> viewModel.speakMessage(text) },
                         generationState = uiState.generationState,
+                        onSearchWeb = { text -> viewModel.sendText(text) },
+                        webSearchOn = viewModel.isWebSearchOn(),
                     )
                 }
                 openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }

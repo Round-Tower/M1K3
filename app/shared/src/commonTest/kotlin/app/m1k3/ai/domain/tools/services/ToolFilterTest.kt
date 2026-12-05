@@ -898,6 +898,25 @@ class ToolFilterTest {
         }
     }
 
+    // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): "web search?" was no ask, so nothing searched.
+    @Test
+    fun `a bare search named as a noun opens the web`() {
+        for (q in listOf("web search?", "do a web search", "search it", "google that")) {
+            val results = filter.filterByRelevance(q, createToolsWithWebSearch(), maxTools = 3)
+            assertTrue(results.any { it.first.id == "web_search" }, "$q got ${results.map { it.first.id }}")
+        }
+    }
+
+    @Test
+    fun `the web gate names its reason without the words`() {
+        assertEquals("asked", filter.webGate("search the web for tides"))
+        assertEquals("asked", filter.webGate("web search?"))
+        assertEquals("weather", filter.webGate("weather in Cork"))
+        assertEquals("lookup", filter.webGate("what is Mariachi Rumble?"))
+        assertEquals("about-someone", filter.webGate("what is Tom's diagnosis"))
+        assertEquals("not-asked", filter.webGate("cork events"))
+    }
+
     @Test
     fun `a web search never takes over a device command`() {
         for (q in listOf("open the web browser", "Open browser to google.com")) {

@@ -12,6 +12,8 @@ import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
+import app.m1k3.ai.domain.chat.TurnTrace
+import app.m1k3.ai.domain.chat.artifact.ArtifactParser
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.events.ChatResponse
 import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
@@ -21,6 +23,7 @@ import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolResult
 import app.m1k3.ai.domain.tools.services.ToolCallGrammarBuilder
+import app.m1k3.ai.domain.tools.services.ToolFilter
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
@@ -29,8 +32,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
+
+private val traceLog = Logger.withTag("M1K3Turn")
 
 private val logger = Logger.withTag("ChatWithToolsUseCase")
 
@@ -106,6 +113,23 @@ class ChatWithToolsUseCase(
      */
     private val webSearchEnabled: () -> Boolean = { true },
 ) {
+    /**
+     * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
+     * answer is read and spoken; Big, taught artifacts, answered one as a page (Kev's Pixel,
+     * 2026-12-05). Blank means [systemPrompt].
+     */
+    var webSystemPrompt: String = ""
+
+    /** Reads the web gate's reason for the turn's log line (pure; the registry's filter decides). */
+    private val gateReader = ToolFilter()
+    private var turns = 0
+
+    /** The turn's [TurnTrace] as it fills in, and whether its answer's HTML was turned into text. */
+    private class TraceBox(
+        var trace: TurnTrace,
+        var htmlStripped: Boolean = false,
+    )
+
     /** Strips web_search from a candidate tool list when the user has turned it off. */
     private fun applyWebSearchGate(tools: List<Tool>): List<Tool> =
         if (webSearchEnabled()) tools else tools.filterNot { it.id == "web_search" }
@@ -121,6 +145,61 @@ class ChatWithToolsUseCase(
         prompt: String,
         confirmedToolIds: Set<String> = emptySet(),
         deviceContext: DeviceContext? = null,
+    ): Flow<ChatEvent> {
+        // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
+        val box =
+            TraceBox(
+                TurnTrace(
+                    turn = ++turns,
+                    engine = aiEngine::class.simpleName ?: "engine",
+                    gate = gateReader.webGate(prompt),
+                    offered = emptyList(),
+                ),
+            )
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box)
+            .onEach { event -> box.observe(event) }
+            .onCompletion { cause ->
+                if (cause != null && box.trace.answer == null && box.trace.failure == null) {
+                    box.trace = box.trace.failed(cause::class.simpleName ?: "stopped")
+                }
+                traceLog.i { box.trace.line() }
+            }
+    }
+
+    private fun TraceBox.observe(event: ChatEvent) {
+        when (event) {
+            is ChatEvent.ToolsExecuted ->
+                event.results.forEach { r ->
+                    val sources =
+                        (r as? ToolResult.Success)
+                            ?.takeIf { it.toolId == WEB_SEARCH }
+                            ?.let { (it.data?.get("results") as? List<*>)?.size ?: 0 }
+                    trace = trace.ran(TurnTrace.ToolRun(r.toolId, ok = r is ToolResult.Success, ms = r.executionTimeMs, sources = sources))
+                }
+
+            is ChatEvent.Complete -> {
+                val text = event.response.text
+                trace =
+                    trace.answered(
+                        chars = text.length,
+                        tokens = event.response.stats.tokenCount,
+                        ms = event.response.stats.durationMs,
+                        artifacts = ArtifactParser.parse(text).artifacts.size,
+                        htmlStripped = htmlStripped,
+                        offersSearch = webSearchEnabled() && WebGrounding.offersSearch(text),
+                    )
+            }
+
+            is ChatEvent.Failed -> trace = trace.failed(event.error::class.simpleName ?: "error")
+            else -> {}
+        }
+    }
+
+    private fun turnFlow(
+        prompt: String,
+        confirmedToolIds: Set<String>,
+        deviceContext: DeviceContext?,
+        box: TraceBox,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -136,6 +215,7 @@ class ChatWithToolsUseCase(
 
                 // 2. Get relevant tools and build prompt with tool schemas
                 val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
+                box.trace = box.trace.copy(offered = relevantTools.map { it.id })
 
                 // 2·web. A web search is DISPATCHED, not asked for: the search runs
                 // first and the model answers once from what came back. No brain has
@@ -143,7 +223,8 @@ class ChatWithToolsUseCase(
                 // take this one path (see [WebGrounding]).
                 if (relevantTools.any { it.id == WEB_SEARCH }) {
                     toolRegistry.getExecutor(WEB_SEARCH)?.let { search ->
-                        runWebSearchTurn(search, prompt, context, deviceContext, scope = this)
+                        box.trace = box.trace.routed("web")
+                        runWebSearchTurn(search, prompt, context, deviceContext, scope = this, box = box)
                         return@channelFlow
                     }
                 }
@@ -153,6 +234,7 @@ class ChatWithToolsUseCase(
                 // the heavy lifting: model-native prompt shape + grammar + parser.
                 val nativeEngine = aiEngine as? NativeChatCapable
                 if (nativeEngine != null && relevantTools.isNotEmpty()) {
+                    box.trace = box.trace.routed("native")
                     val startTime = Clock.System.now().toEpochMilliseconds()
                     val handled =
                         runNativeChatPath(
@@ -167,6 +249,7 @@ class ChatWithToolsUseCase(
                     if (handled) return@channelFlow
                     logger.w { "Native chat path did not complete; falling through to legacy path" }
                 }
+                box.trace = box.trace.routed(if (box.trace.route == "native") "native>prompt" else if (relevantTools.isEmpty()) "plain" else "prompt")
 
                 val fullPrompt = buildPromptWithTools(prompt, context, deviceContext, relevantTools)
 
@@ -336,6 +419,12 @@ class ChatWithToolsUseCase(
  * up") now searches the user's question before it (WebGrounding.isBareAsk; Kev's Pixel
  * searched DuckDuckGo for the words "search the web"). A follow-up with words of its
  * own ("and tomorrow?") still searches for those words. Confidence 0.75.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-05 — Big answered a web turn on Kev's Pixel as an HTML
+ * page, not a summary. A web turn now gets [webSystemPrompt] (no artifact teaching), the results
+ * ask for plain sentences, and the streamed and final answer go through WebGrounding.plainAnswer.
+ * Every turn (not only web) logs one [TurnTrace] line under the tag M1K3Turn: engine, route,
+ * gate reason, tools offered and run, answer shape. Ids and counts only. Confidence 0.8.
      *
      * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the flow is
      * unit-tested (ChatWithToolsWebSearchTest); answer quality on real results
@@ -347,6 +436,7 @@ class ChatWithToolsUseCase(
         context: EnrichedContext,
         deviceContext: DeviceContext?,
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
         // A bare "search the web" searches the question before it.
@@ -375,7 +465,14 @@ class ChatWithToolsUseCase(
         val block = findings?.let { WebGrounding.promptBlock(it) } ?: WebGrounding.failedBlock(query)
         logger.i { "web turn: ${findings?.sources?.size ?: 0} source(s), block ${block.length} chars, search ${result.executionTimeMs} ms" }
 
-        val fullPrompt = buildPromptWithTools(WebGrounding.userMessage(block, prompt), context, deviceContext, relevantTools = emptyList())
+        val fullPrompt =
+            buildPromptWithTools(
+                WebGrounding.userMessage(block, prompt),
+                context,
+                deviceContext,
+                relevantTools = emptyList(),
+                system = webSystemPrompt.ifBlank { systemPrompt },
+            )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
         val config = (configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null)
 
@@ -392,7 +489,8 @@ class ChatWithToolsUseCase(
                         thinkParser.feed(token)
                         scope.trySend(
                             ChatEvent.Streaming(
-                                partialText = PersonaLeakGuard.guarded(thinkParser.visibleText),
+                                // A web answer is text: HTML the model writes is never shown as a page.
+                                partialText = WebGrounding.plainAnswer(PersonaLeakGuard.guarded(thinkParser.visibleText)),
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
@@ -406,7 +504,9 @@ class ChatWithToolsUseCase(
             .onSuccess {
                 val duration = Clock.System.now().toEpochMilliseconds() - startTime
                 thinkParser.finalize()
-                val answer = cleanAnswer(thinkParser.visibleText).trim()
+                val cleaned = cleanAnswer(thinkParser.visibleText).trim()
+                val answer = WebGrounding.plainAnswer(cleaned)
+                box.htmlStripped = answer != cleaned
                 val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
                 scope.send(
                     ChatEvent.Complete(
@@ -644,10 +744,11 @@ class ChatWithToolsUseCase(
         context: EnrichedContext,
         deviceContext: DeviceContext? = null,
         relevantTools: List<Tool>? = null,
+        system: String = systemPrompt,
     ): String {
         val tools = relevantTools ?: applyWebSearchGate(toolRegistry.getRelevantTools(userPrompt, maxTools = 3))
         logger.i { "TOOLS: ${tools.size} relevant: ${tools.map { it.id }}" }
-        logger.i { "SYSTEM: ${systemPrompt.length} chars" }
+        logger.i { "SYSTEM: ${system.length} chars" }
         logger.i { "BUILDER: promptBuilder=${promptBuilder != null}" }
 
         // Use unified builder if available — pass system prompt for M1K3 personality
@@ -656,7 +757,7 @@ class ChatWithToolsUseCase(
                 userPrompt = userPrompt,
                 context = context,
                 tools = tools,
-                systemPrompt = systemPrompt,
+                systemPrompt = system,
                 deviceContext = deviceContext,
             )
         }

@@ -63,6 +63,9 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * browser". Confidence 0.75: fails closed; the cost is searches the user must ask for.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (PR #944's two passes) — a bare "on the internet"
  * no longer counts as an ask anywhere in a message. Confidence 0.75.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (Kev's Pixel: "web search?" searched nothing) — a
+ * bare ask (WebGrounding.isBareAsk, now also "web search?") is an ask; it searches the message
+ * before it. [webGate] names the gate's reason for the turn's log line. Confidence 0.8.
  */
 class ToolFilter {
     companion object {
@@ -131,6 +134,7 @@ class ToolFilter {
         private val APPS_TRIGGER_REGEX = Regex("\\b(open|launch|start)\\b")
         private val DEVICE_INFO_TRIGGER_REGEX = Regex("\\b(what|current|get|show|tell)\\b")
         private val SYSTEM_TRIGGER_REGEX = Regex("\\b(set|change|turn|toggle|enable|disable|don|dont)\\b")
+
         /** A capitalised word of two or more characters, with no possessive: "Ozempic", "RSV", "R1". */
         private const val CAP = """[A-Z][A-Za-z0-9&.+\-]+"""
 
@@ -151,17 +155,68 @@ class ToolFilter {
         /** Words before an "'s" that are not a person: contractions and times ("what's", "today's"). */
         private val NOT_PEOPLE =
             setOf(
-                "what", "who", "where", "when", "why", "how", "it", "that", "there", "here", "he", "she", "let",
-                "today", "tonight", "tomorrow", "yesterday", "week", "month", "year",
+                "what",
+                "who",
+                "where",
+                "when",
+                "why",
+                "how",
+                "it",
+                "that",
+                "there",
+                "here",
+                "he",
+                "she",
+                "let",
+                "today",
+                "tonight",
+                "tomorrow",
+                "yesterday",
+                "week",
+                "month",
+                "year",
             )
 
         /** People in one's own life, named by relation: never a public name. */
         private val RELATIONS =
             setOf(
-                "mum", "mam", "mom", "mummy", "mammy", "mommy", "mother", "dad", "da", "daddy", "father", "gran", "granny",
-                "grandma", "granda", "grandad", "grandpa", "nana", "nan", "aunt", "auntie", "aunty", "uncle", "sis", "sister",
-                "bro", "brother", "wife", "husband", "partner", "boyfriend", "girlfriend", "son", "daughter", "cousin",
-                "niece", "nephew",
+                "mum",
+                "mam",
+                "mom",
+                "mummy",
+                "mammy",
+                "mommy",
+                "mother",
+                "dad",
+                "da",
+                "daddy",
+                "father",
+                "gran",
+                "granny",
+                "grandma",
+                "granda",
+                "grandad",
+                "grandpa",
+                "nana",
+                "nan",
+                "aunt",
+                "auntie",
+                "aunty",
+                "uncle",
+                "sis",
+                "sister",
+                "bro",
+                "brother",
+                "wife",
+                "husband",
+                "partner",
+                "boyfriend",
+                "girlfriend",
+                "son",
+                "daughter",
+                "cousin",
+                "niece",
+                "nephew",
             )
 
         /**
@@ -182,8 +237,22 @@ class ToolFilter {
         /** The device, app and system triggers: verbs that say what kind of thing is asked, not which tool. */
         private val GENERIC_VERBS =
             setOf(
-                "open", "launch", "start", "what", "whats", "current", "get", "show", "tell",
-                "set", "change", "turn", "toggle", "enable", "disable", "dont",
+                "open",
+                "launch",
+                "start",
+                "what",
+                "whats",
+                "current",
+                "get",
+                "show",
+                "tell",
+                "set",
+                "change",
+                "turn",
+                "toggle",
+                "enable",
+                "disable",
+                "dont",
             )
 
         /** Words that make a question about the person asking (security pass, 2026-12-05). */
@@ -207,8 +276,19 @@ class ToolFilter {
          */
         private val KNOWLEDGE_TRIGGERS =
             setOf(
-                "search", "lookup", "google", "online", "internet", "web", "weather", "news", "latest", "forecast", "recipe",
-                "directions", "nearby",
+                "search",
+                "lookup",
+                "google",
+                "online",
+                "internet",
+                "web",
+                "weather",
+                "news",
+                "latest",
+                "forecast",
+                "recipe",
+                "directions",
+                "nearby",
             )
     }
 
@@ -252,13 +332,15 @@ class ToolFilter {
         // What leaves the phone is asked for (ADR 0006): an outright ask, a message that is only a
         // public name, or the weather. A topic word ("news", "recipe") is not an ask: it carried names
         // out ("any news from Sarah about the biopsy"), and a lowercase name cannot be told from a topic.
-        val asked = WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || isWeatherAsk(query)
+        val asked = asksForSearch(query) || isWeatherAsk(query)
         val eligible =
             scored.filter { (tool, _, named) ->
                 when (tool.category) {
                     ToolCategory.KNOWLEDGE -> asked || lookup
+
                     // "what", "tell", "show" ask about anything: a device question must name its tool.
                     ToolCategory.DEVICE_INFO -> named
+
                     // Action verbs ("turn", "open", "set") are the signal for these, as before.
                     else -> true
                 }
@@ -294,6 +376,24 @@ class ToolFilter {
         return LOOKUP_REGEX.matches(query)
     }
 
+    /**
+     * Why the web is open or shut for [query], as one word for the turn's log line: `asked`,
+     * `weather`, `lookup`, `about-someone` or `not-asked`. Never the query's words. A device tool
+     * named in the same message can still shut a lookup ([filterByRelevance] decides).
+     */
+    fun webGate(query: String): String =
+        when {
+            asksForSearch(query) -> "asked"
+            isWeatherAsk(query) -> "weather"
+            isLookup(query) -> "lookup"
+            isAboutSomeone(query) -> "about-someone"
+            else -> "not-asked"
+        }
+
+    /** A search asked for outright, or a bare "web search?" that means the question before it. */
+    private fun asksForSearch(query: String): Boolean =
+        WebGrounding.asksOutright(query) || OUTRIGHT_REGEX.containsMatchIn(query) || WebGrounding.isBareAsk(query)
+
     /** The weather opens the web, unless it is someone else's ("where my sister lives"). */
     private fun isWeatherAsk(query: String): Boolean {
         val words = query.lowercase().split(WORD_SPLIT_REGEX)
@@ -327,7 +427,12 @@ class ToolFilter {
     ): Boolean {
         // The trigger verbs themselves do not name a tool, even when one is in its id (set_volume).
         val words = query.split(WORD_SPLIT_REGEX).filter { it.length >= MIN_KEYWORD_LENGTH && it !in GENERIC_VERBS }
-        val idKeywords = tool.id.split("_").filter { it.length >= MIN_KEYWORD_LENGTH }.map { it.lowercase() }.toSet()
+        val idKeywords =
+            tool.id
+                .split("_")
+                .filter { it.length >= MIN_KEYWORD_LENGTH }
+                .map { it.lowercase() }
+                .toSet()
         // Whole words only: "Apple" does not name the camera's "app", nor "Offaly" the torch's "off".
         return idKeywords.any { it in words } || keywords.any { it in words }
     }

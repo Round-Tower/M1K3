@@ -288,6 +288,16 @@ class ChatScreenViewModel(
         _uiState.update { it.copy(inputText = text) }
     }
 
+    /** Whether "Web search in chat" is on (Settings → Grounding). */
+    fun isWebSearchOn(): Boolean = preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true)
+
+    /** Sends [text] as the person's message (the search chip), whatever is in the composer. */
+    fun sendText(text: String) {
+        if (_uiState.value.generationState.isGenerating) return
+        updateInputText(text)
+        sendMessage()
+    }
+
     /**
      * Send a message and generate AI response.
      */
@@ -870,6 +880,10 @@ class ChatScreenViewModel(
                 )
             compactSystemPrompt = systemPromptBuilder.build(promptInput)
             chatWithTools?.systemPrompt = compactSystemPrompt ?: ""
+            // A web answer is read and spoken, never a page: its turn is not taught artifacts
+            // (Kev's Pixel, 2026-12-05: Big answered a search as HTML). Kev + claude-opus-5.5.
+            chatWithTools?.webSystemPrompt =
+                if (promptInput.teachesArtifacts) systemPromptBuilder.build(promptInput.copy(teachesArtifacts = false)) else ""
             chatWithTools?.thinkingEnabled = ThinkingPolicy.enabled(_uiState.value.currentModel)
             logger.i { "System prompt primed (${compactSystemPrompt?.length ?: 0} chars)" }
         } catch (e: Exception) {

@@ -26,6 +26,11 @@ package app.m1k3.ai.domain.tools.web
  * Review: Kev + claude-opus-5.5, 2026-12-05 (challenger pass) — [asksOutright] lets ToolFilter
  * open the web for a question about a person only on an outright ask; "can u" counts as
  * "can you". Confidence 0.75.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (Kev's Pixel: "cork events", then "web search?",
+ * then a search answered as an HTML page) — a search named as a noun ("web search?", "do a
+ * quick search") is a bare ask; the results ask for plain sentences and [plainAnswer] turns any
+ * HTML the model writes anyway into text; [offersSearch] spots an answer that says it has no
+ * live data, so the chat can offer the search as one tap. Confidence 0.8.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -106,7 +111,7 @@ object WebGrounding {
      * message right before, and only within [FOLLOW_UP_WINDOW_MS]; it had walked back through
      * the whole history window, which spans days. Confidence 0.85.
      */
-    fun isBareAsk(message: String): Boolean = bareAsk.matches(message.trim())
+    fun isBareAsk(message: String): Boolean = message.trim().let { bareAsk.matches(it) || bareNounAsk.matches(it) }
 
     /**
      * Whether [message] asks outright for a search ("search the web for", "look up",
@@ -118,6 +123,79 @@ object WebGrounding {
     private val bareAsk =
         Regex(
             """^(?:please\s+)?(?:(?:can|could|would)\s+(?:you|u)\s+)?(?:search|look|google|check)(?:\s+(?:it|that|this))?(?:\s+up)?(?:\s+(?:for|on))?(?:\s+(?:it|that|this|me))?(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+(?:for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** "web search?", "do a quick search", "internet search please": the search named as a thing to do. */
+    private val bareNounAsk =
+        Regex(
+            """^(?:please\s+)?(?:(?:can|could|would)\s+(?:you|u)\s+)?(?:(?:do|run|try)\s+an?\s+(?:quick\s+)?(?:(?:web|internet|online|google)\s+)?|(?:quick\s+)?(?:web|internet|online|google)\s+)search(?:\s+(?:it|that|this|for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * An answer as plain text: an `<artifact>` page becomes its words, and any other HTML tag is
+     * dropped. A web answer is read and spoken, never rendered (Big, taught artifacts, answered a
+     * web turn with a page). A `<` that opens no tag ("1 < 2") stays.
+     */
+    fun plainAnswer(text: String): String {
+        if ('<' !in text) return text
+        val unwrapped = ARTIFACT_TAG.replace(text) { m -> "\n" + m.groupValues[1] + "\n" }
+        val flat =
+            HIDDEN_BLOCK
+                .replace(unwrapped, "")
+                .replace(LIST_ITEM, "\n• ")
+                .replace(BLOCK_END, "\n")
+                .replace(ANY_TAG, "")
+                .replace("&nbsp;", " ")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&amp;", "&")
+        return flat
+            .lines()
+            .map { it.trim() }
+            .joinToString("\n")
+            .replace(BLANK_RUN, "\n\n")
+            .trim()
+    }
+
+    private val ARTIFACT_TAG = Regex("""<artifact\b[^<>]{0,300}>([\s\S]*?)</artifact\s*>""", RegexOption.IGNORE_CASE)
+    private val HIDDEN_BLOCK = Regex("""<(script|style|head)\b[^<>]{0,300}>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)
+    private val LIST_ITEM = Regex("""<li\b[^<>]{0,300}>""", RegexOption.IGNORE_CASE)
+    private val BLOCK_END = Regex("""<br\s*/?>|</(?:p|div|h[1-6]|tr|ul|ol|section|article|li)\s*>""", RegexOption.IGNORE_CASE)
+    private val ANY_TAG = Regex("""</?[A-Za-z!][^<>]{0,300}>""")
+    private val BLANK_RUN = Regex("""\n{3,}""")
+
+    /**
+     * Whether [answer] says it has no live data or cannot reach the web ("I don't have real-time
+     * event data", "I can't browse the internet"). The chat then offers the search as one tap:
+     * nothing is sent until the person taps it (ADR 0006).
+     */
+    fun offersSearch(answer: String): Boolean = NO_LIVE_DATA.containsMatchIn(answer)
+
+    /**
+     * What the "Search the web" chip under an answer sends, or null when there is no chip: the
+     * answer said it has no live data, it did not come from the web, web search is on, and the
+     * [question] it answered has words of its own. The chip sends "Search the web for <question>",
+     * so the person sees exactly what leaves the phone before it does.
+     */
+    fun searchOffer(
+        question: String?,
+        answer: String,
+        answerUsedWeb: Boolean,
+        webOn: Boolean,
+    ): String? {
+        val asked = question?.trim().orEmpty()
+        if (!webOn || answerUsedWeb || asked.isEmpty() || isBareAsk(asked) || !offersSearch(answer)) return null
+        return "Search the web for ${asked.take(QUERY_MAX)}"
+    }
+
+    private val NO_LIVE_DATA =
+        Regex(
+            """\bi\s+(?:don['\u2019]?t|do\s+not|can['\u2019]?t|cannot|can\s+not)\s+(?:have\s+)?(?:access\s+to\s+)?(?:any\s+)?(?:real[-\s]?time|live|up[-\s]to[-\s]date|current|recent)\b""" +
+                """|\bi(?:\s+am|['\u2019]m)?\s+(?:can['\u2019]?t|cannot|can\s+not|unable\s+to)\s+(?:browse|search|access)\s+(?:the\s+)?(?:internet|web|online)\b""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -200,7 +278,7 @@ object WebGrounding {
             // "Do not list them back": Mini (0.8B) recited all five results with a note on each
             // (emulator, 2026-12-04, one question). One sample, not an eval.
             append("Answer the question from these results in a few sentences of your own. Do not list them back. ")
-            append("If they do not answer it, say so plainly.")
+            append("If they do not answer it, say so plainly. Write plain sentences: no HTML, no artifact, no list of links.")
         }
 
     /** What the model reads when the search itself failed (no connection, a refused request). */
