@@ -38,6 +38,11 @@
 //  the posture fade, comes back to its rest clip and the wait starts over (it used to swing up in 0.15 s
 //  and drop straight back down); and a hide while sitting keeps the sitting done before it (it was
 //  reset). Confidence 0.85.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — zoomies, for the turntable: a hard flick (`zoom`) runs the
+//  dialect's react clip for `zoomSeconds`, whatever M1K3 is doing, then back to the state's loop. It gets
+//  a resting companion up (the posture fade) and the rest wait starts after the run. No zoomies while
+//  paused; a state change ends them. A second flick during zoomies runs them longer without restarting the clip.
+//  Confidence 0.8.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -51,6 +56,8 @@ public struct CompanionChoreographer {
     /// Quiet seconds at rest before a companion settles into Sit: the default
     /// `CompanionDialect.restSchedule` (the fox sits sooner).
     public static let sleepAfter: Double = 120
+    /// How long a hard flick's zoomies run: about two of the fox's strides (Android's 2.25 s).
+    public static let zoomSeconds: Double = 2.25
     /// Fidget cadence, seconds: `nextUnit` 0 → min, 1 → max.
     public static let fidgetInterval: ClosedRange<Double> = 12 ... 25
 
@@ -69,6 +76,8 @@ public struct CompanionChoreographer {
     private var wasResting = true
     private var restingSince: Double = 0
     private var nextFidgetAt: Double = 0
+    /// Zoomies are running until then (a hard flick on the turntable).
+    private var zoomUntil: Double?
     /// When the surface stopped animating, so a sitting companion can carry its sitting time over.
     private var hiddenAt: Double?
     private var started = false
@@ -87,6 +96,7 @@ public struct CompanionChoreographer {
         guard new != state || !started else { return nil }
         let old = state
         let oldGait = currentLoopGait()
+        zoomUntil = nil // the state's own loop takes over
         let firstSync = !started
         started = true
         state = new
@@ -126,6 +136,12 @@ public struct CompanionChoreographer {
     /// into Sit, or the further settle into Lie; nil when nothing is due or the
     /// surface isn't live.
     public mutating func tick(at now: Double) -> Command? {
+        if let until = zoomUntil {
+            guard presence == .animating, now >= until else { return nil }
+            zoomUntil = nil
+            targetLoop = desiredLoop()
+            return .loop(clip: targetLoop, crossfade: ClipMapper.crossfadeDuration(to: currentLoopGait()))
+        }
         guard presence == .animating, !oneShotActive, !lying, Self.isResting(state) else { return nil }
         let schedule = dialect.restSchedule
         if sleeping {
@@ -155,6 +171,28 @@ public struct CompanionChoreographer {
         return .loop(clip: targetLoop, crossfade: ClipMapper.crossfadeDuration(to: currentLoopGait()))
     }
 
+    /// A hard flick on the turntable: run the react clip for `zoomSeconds`, whatever M1K3 is
+    /// doing. A sitting or lying companion gets up (the posture fade). Nil while paused.
+    public mutating func zoom(at now: Double) -> Command? {
+        guard presence == .animating else { return nil }
+        if zoomUntil != nil {
+            // Already running: run longer, without restarting the clip (a hitch).
+            zoomUntil = now + Self.zoomSeconds
+            if Self.isResting(state) { armRest(at: now + Self.zoomSeconds) }
+            return nil
+        }
+        let wasPosture = Self.isPosture(currentLoopGait())
+        sleeping = false
+        lying = false
+        oneShotActive = false
+        let end = now + Self.zoomSeconds
+        zoomUntil = end
+        if Self.isResting(state) { armRest(at: end) } // the wait to sit starts after the run
+        targetLoop = dialect.clipName(for: .react)
+        let fade = wasPosture ? ClipMapper.postureFade : ClipMapper.crossfadeDuration(to: .react)
+        return .loop(clip: targetLoop, crossfade: fade)
+    }
+
     /// The surface went live / paused / unmounted. Only `.animating` runs idle
     /// timers; coming back re-arms from `now` so hidden time never counts as
     /// quiet time (and a long-hidden companion doesn't fidget the instant it shows).
@@ -180,6 +218,7 @@ public struct CompanionChoreographer {
     /// When the view should next call `tick`, or nil for "no timer": paused,
     /// unmounted, busy, mid one-shot, asleep, or a dialect with nothing to do.
     public var nextWake: Double? {
+        if let zoomUntil { return presence == .animating ? zoomUntil : nil }
         guard presence == .animating, !oneShotActive, !lying, Self.isResting(state) else { return nil }
         let schedule = dialect.restSchedule
         if sleeping {
@@ -229,7 +268,7 @@ public struct CompanionChoreographer {
     }
 
     private func currentLoopGait() -> CompanionGait {
-        lying ? .lie : sleeping ? .sleepy : ClipMapper.gait(for: state)
+        zoomUntil != nil ? .react : lying ? .lie : sleeping ? .sleepy : ClipMapper.gait(for: state)
     }
 
     private func desiredLoop() -> String {

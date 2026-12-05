@@ -33,6 +33,7 @@
 //  hero can take `.fit` (whole creature, head included). Confidence now 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-11-03 — the constellation renders as a backdrop here: an empty store is
 //  an empty sky, matching the iPhone; the Memory Constellation window keeps its message.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — `spinner` pass-through: the voice-mode hero's creature turns on a drag. Confidence 0.85.
 
 import M1K3Avatar
 import SwiftUI
@@ -46,6 +47,8 @@ struct AvatarSurface: View {
     /// hero asks for `.fit` so the whole creature sits in the window at any
     /// aspect (the fixed shot clipped the fox's head in every voice screenshot).
     var framing: CompanionFraming = .window
+    /// The turntable (`CompanionSpinner`), for a hero the person can turn. Nil: it doesn't turn.
+    var spinner: CompanionSpinner? = nil
     @AppStorage(AppEnvironment.voiceCompanionKey) private var companion = CompanionDefaults.houseCompanion.id
     /// Published by `.trackWindowVisibility()` at the window root; `true` where
     /// no root tracks it (today's behaviour for untracked windows).
@@ -78,8 +81,10 @@ struct AvatarSurface: View {
             // constellation switches change the view TYPE, so only same-type
             // swaps hit this; it fires only on an actual different companion
             // (the onboarding per-step-rebuild trap is the opposite failure).
-            CompanionAvatarView(controller: env.avatar, companion: spec, framing: framing, paused: presence.isPaused)
-                .id(spec.id)
+            CompanionAvatarView(
+                controller: env.avatar, companion: spec, framing: framing, paused: presence.isPaused, spinner: spinner
+            )
+            .id(spec.id)
         } else {
             AvatarView(controller: env.avatar, paused: presence.isPaused)
         }

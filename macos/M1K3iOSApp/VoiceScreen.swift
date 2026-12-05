@@ -58,6 +58,10 @@
 //  VoiceOver state label are String(localized:). English unchanged.
 //  Review: Kev + claude-opus-5.5, 2026-12-02 — the real-voice offer: the first time voice mode opens in the built-in voice,
 //  a card offers M1K3 Voice (`RealVoiceOffer`, once), with its download in the card. Confidence 0.7 (verify-in-the-hand).
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the hero's creature turns on a sideways drag (the turntable, from Android); a tap still
+//  starts or interrupts a turn. The creature takes `paused` now too (AvatarSurface), so the Low Power / Reduce
+//  Motion stop above reaches it; the "ignores `paused` today" note in the earlier review is closed. Confidence 0.7
+//  (a phone check in QA_2_0.md).
 //
 import M1K3Avatar
 import M1K3Chat
@@ -76,6 +80,8 @@ struct VoiceScreen: View {
     @State private var viewWidth: CGFloat = 0
     /// The real-voice card (`RealVoiceOffer`): up while offered or while the voice it started is coming.
     @State private var offeringRealVoice = false
+    /// The hero creature's turntable.
+    @State private var spinner = CompanionSpinner()
 
     private static let sideBySideMinWidth: CGFloat = 700
 
@@ -309,12 +315,13 @@ struct VoiceScreen: View {
                 // Full-bleed, like the Mac hero. Never paused by the turn — the face
                 // is what the user is talking to — only by Low Power (the GPU is
                 // shared with MLX, ASR and TTS) or Reduce Motion (VoiceHeroPausePolicy).
-                AvatarSurface(controller: core.avatar, paused: heroPaused)
+                AvatarSurface(controller: core.avatar, paused: heroPaused, spinner: spinner)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)
         .onTapGesture { primaryAction() }
+        .companionSpinning(spinner)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityStateLabel)
         .accessibilityHint("Double-tap to start talking, or to interrupt while M1K3 is speaking.")

@@ -188,6 +188,9 @@
 //  moment of joy… sit below the 3D Avatar… pixelated font… reduce cognitive load… the avatar should animate") — the
 //  load row leaves the hero for `BrainArrivalRow` over the composer; the avatar walks while a brain loads
 //  (`.fetching`) and a downloaded brain lands with a beat (AppCore.applyBrainArrival, moved there on review). Confidence 0.65 until Kev has it in hand.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the empty chat's creature turns on a sideways drag (the turntable, from Android): on the
+//  boxed hero, or across the empty transcript in front of the backdrop. Once chatting it doesn't. Confidence 0.65
+//  (whether a sideways drag on the empty transcript ever fights the scroll view is a phone check in QA_2_0.md).
 //
 
 import M1K3Avatar
@@ -254,6 +257,8 @@ struct ChatScreen: View {
     /// one built under Settings never got a drawable, failed 60 frames a second, and stayed
     /// black when the chat came back (Kev's phone, 2026-11-02).
     @State private var chatOnScreen = true
+    /// The empty chat's creature turntable (the hero, or the backdrop behind the transcript).
+    @State private var spinner = CompanionSpinner()
     /// The answer whose thumbs-down note is open (`AnswerNoteSheet`).
     @State private var noteTarget: NoteTarget?
     @FocusState private var inputFocused: Bool
@@ -316,7 +321,11 @@ struct ChatScreen: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 hero
+                // The backdrop takes no touches: on the empty chat, a sideways drag across the
+                // transcript in front turns it.
                 transcript
+                    .contentShape(.rect) // the empty transcript's whole frame takes the drag
+                    .companionSpinning(spinner, enabled: !chatting && backdropActive)
                 underAvatar
                 if let phase = arrivalPhase {
                     BrainArrivalRow(core: core, phase: phase)
@@ -577,7 +586,7 @@ struct ChatScreen: View {
         ZStack {
             WindowField()
             if backdropMounted {
-                ChatBackdrop(core: core, isComposing: isComposing)
+                ChatBackdrop(core: core, isComposing: isComposing, spinner: spinner)
                     .transition(.opacity)
             }
         }
@@ -592,7 +601,8 @@ struct ChatScreen: View {
     @ViewBuilder
     private var hero: some View {
         if !chatting, !avatarHidden, !backdropActive, chatOnScreen {
-            AvatarSurface(controller: core.avatar)
+            AvatarSurface(controller: core.avatar, spinner: spinner)
+                .companionSpinning(spinner)
                 .frame(height: 168)
                 .padding(.horizontal, 56)
                 .padding(.top, 8)

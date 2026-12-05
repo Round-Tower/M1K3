@@ -16,6 +16,8 @@
 //  AvatarChatBackground.swift).
 //  Review: Kev + claude-fable-5.1, 2026-10-09 — ReadingScrim now takes its tone and stops from the shared
 //  `BackdropInk` (the Mac's, verbatim) instead of fixed black; identical under forced dark.
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — takes the chat's `spinner`: the backdrop still never takes a touch, the transcript in
+//  front carries the drag (ChatScreen). Confidence 0.8.
 //
 
 import M1K3Avatar
@@ -27,6 +29,8 @@ struct ChatBackdrop: View {
     /// draft + transcript stay crisp. (Broader than the Mac's !draft.isEmpty:
     /// on a phone the keyboard shortens the viewport, so focus alone recedes.)
     let isComposing: Bool
+    /// The empty chat's turntable; the drag lives on the transcript in front (this view takes no touches).
+    var spinner: CompanionSpinner? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -47,7 +51,7 @@ struct ChatBackdrop: View {
             // paused honors the treatment's promise: recede/still/Reduce Motion
             // render one crisp frame and go QUIET — no 30fps churn under a live
             // blur while MLX is generating, no battery cost under Low Power.
-            AvatarSurface(controller: core.avatar, paused: !resolved.animatesMotion)
+            AvatarSurface(controller: core.avatar, paused: !resolved.animatesMotion, spinner: spinner)
                 .scaleEffect(resolved.scale)
                 .blur(radius: resolved.blur)
                 .opacity(resolved.opacity)

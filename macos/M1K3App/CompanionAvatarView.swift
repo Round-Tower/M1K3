@@ -90,6 +90,17 @@
 //  resolved in `sync` (`SpeakingGlow`) and eased by one short task (`easeGlow`); the pulse runs in the shader, so this
 //  view still has no per-frame clock. Off under the Settings switch; steady under Reduce Motion or when parked.
 //  Confidence 0.6 (tried by launch on the Mac; the iPhone is owed).
+//  Review: Kev + claude-opus-5.5, 2026-12-05 — the turntable, from Android (Kev: "port the new animations, and
+//  rotations over to iOS & Mac"): a host that passes a `CompanionSpinner` and puts `.companionSpinning` on its
+//  surface lets a sideways drag turn the creature (`root` turns about the vertical, so the fit, measured on `host`
+//  before parenting, is untouched), a flick coast, and a hard flick run zoomies (`CompanionChoreographer.zoom`).
+//  The per-frame step is a `SceneEvents.Update` subscription that exists only while it is held or turning, and
+//  goes away when parked or under Reduce Motion: the creature stays where it is. Confidence 0.6 (compile- and
+//  package-tested; the feel, and a side-on creature in frame, are QA_2_0.md checks).
+//  Review: same day (pre-push review fold) — the nudge captures the tick's binding, not the view (the view held
+//  the spinner, the spinner the closure: a leak per voice-mode session); a leaving view `detach`es, so a touch
+//  can't be saved up for a later creature (the spinner moved to M1K3Avatar, where that is tested); a hidden view
+//  never steps; Reduce Motion faces it front at once. Confidence 0.65.
 
 // AppKit on macOS, UIKit on iOS/visionOS — the companion render path is now
 // cross-platform (shared into the M1K3iOSApp mobile shell). Only the emotion-fill
@@ -186,6 +197,8 @@ final class CompanionScene {
     /// watchdog) carries the generation it started under and is dropped if a
     /// newer clip has begun since (an interrupted beat must not end a newer one).
     var clipGeneration = 0
+    /// The turntable's per-frame step: exists only while the creature is held or turning.
+    var spinSubscription: EventSubscription?
     /// The single sleeping task that wakes the choreographer for a fidget /
     /// settle-to-Sit. nil whenever nothing is scheduled (paused, busy, asleep).
     var wakeTask: Task<Void, Never>?
@@ -302,6 +315,9 @@ struct CompanionAvatarView: View {
     var loading: Binding<Bool>? = nil
     /// Park the idle clip + CRT pass in place (AvatarPresence `.paused`).
     var paused = false
+    /// The turntable: the host's drag (`.companionSpinning`) writes it, this view turns the
+    /// creature by it. Nil: the creature doesn't turn (the notch, backdrops, the picker tiles).
+    var spinner: CompanionSpinner? = nil
 
     @State private var scene = CompanionScene()
     /// Bumped once at the end of every successful `reload(to:)` — a plain
@@ -312,6 +328,9 @@ struct CompanionAvatarView: View {
     /// (`controller.state` can sit idle for a while) before framing correctly —
     /// a visible flash of default (unscaled) size between load and fit.
     @State private var loadTick = 0
+    /// Bumped when a finger grabs or lets go of the turntable, so `update` runs and starts
+    /// (or keeps) the per-frame step. Not per move: while held, the step reads the finger.
+    @State private var spinTick = 0
 
     // Fit the creature's largest dimension to this many world units, then frame it.
     // macOS/iOS frame it with a fixed PerspectiveCamera, so the absolute size only
@@ -343,6 +362,7 @@ struct CompanionAvatarView: View {
         // a bare discard-assignment gets funneled through `buildExpression` and
         // fails to type-check as a View.
         let _ = loadTick
+        let _ = spinTick
         #if os(visionOS)
             // visionOS IGNORES in-scene cameras — the wearer's eyes are the camera
             // and RealityView content renders at TRUE world scale, exactly the V0
@@ -429,6 +449,7 @@ struct CompanionAvatarView: View {
                 sync(to: controller.state)
             }
             if scene.built { applyPause(paused) }
+            if let spinner { steer(spinner, in: content) }
         }
         .overlay { if tile { CRTOverlay(paused: paused) } }
         // `update` alone isn't enough: a hero covered by a pushed Settings may not render, and
@@ -437,6 +458,10 @@ struct CompanionAvatarView: View {
         .onAppear {
             Self.log.notice("companion [\(scene.tag, privacy: .public)] appear \(companion.id, privacy: .public)")
             scene.mounted = true
+            // The nudge captures the tick's binding, not this view: a closure holding the view
+            // would hold the spinner, the spinner the closure (a leak per voice-mode session).
+            let tick = $spinTick
+            spinner?.attach(owner: ObjectIdentifier(scene)) { tick.wrappedValue &+= 1 }
             // Back on screen without a rebuild: the brain resumes from now (hidden
             // time never counts toward a fidget) and re-arms its one timer.
             scene.choreographer?.presenceChanged(paused ? .paused : .animating, at: Self.now())
@@ -446,6 +471,11 @@ struct CompanionAvatarView: View {
         .onDisappear {
             Self.log.notice("companion [\(scene.tag, privacy: .public)] disappear")
             scene.mounted = false
+            scene.spinSubscription?.cancel()
+            scene.spinSubscription = nil
+            // Lets go and stops accepting (a touch now can't be saved up for a later creature),
+            // unless another view (the iPhone chat's hero or backdrop) already took it.
+            spinner?.detach(owner: ObjectIdentifier(scene))
             scene.loadTask?.cancel()
             stopChoreography()
         }
@@ -961,6 +991,41 @@ struct CompanionAvatarView: View {
         if paused { playback.pause() } else { playback.resume() }
     }
 
+    // MARK: - The turntable
+
+    /// Turn the creature by the spinner, and keep the per-frame step running while it is held or
+    /// turning. Parked, hidden or nothing loaded: no step, and the creature stays where it is. Under
+    /// Reduce Motion it faces front again at once, rather than stay turned away for as long as it's on.
+    private func steer(_ spinner: CompanionSpinner, in content: AvatarRealityContent) {
+        spinner.accepting = scene.built && scene.mounted && !paused && !reduceMotion
+        guard spinner.accepting else {
+            scene.spinSubscription?.cancel()
+            scene.spinSubscription = nil
+            if reduceMotion, scene.mounted, spinner.spin.degrees != 0 {
+                spinner.faceFront()
+                scene.root?.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+            }
+            return
+        }
+        scene.root?.orientation = simd_quatf(angle: spinner.spin.radians, axis: [0, 1, 0])
+        guard spinner.wantsFrames, scene.spinSubscription == nil else { return }
+        scene.spinSubscription = content.subscribe(to: SceneEvents.Update.self) { event in
+            MainActor.assumeIsolated { stepSpin(spinner, seconds: Float(event.deltaTime)) }
+        }
+    }
+
+    /// One frame of the turntable: turn, start any zoomies a hard flick asked for, and stop
+    /// stepping once it faces front and is still.
+    private func stepSpin(_ spinner: CompanionSpinner, seconds: Float) {
+        spinner.advance(seconds: seconds)
+        scene.root?.orientation = simd_quatf(angle: spinner.spin.radians, axis: [0, 1, 0])
+        if spinner.takeZoom() { execute(scene.choreographer?.zoom(at: Self.now())) }
+        if !spinner.wantsFrames {
+            scene.spinSubscription?.cancel()
+            scene.spinSubscription = nil
+        }
+    }
+
     /// Accent colour for the fill light. Neutral gets a soft warm white rather than
     /// the dynamic `.secondary` grey, which doesn't read as light. `Material.Color`
     /// is `NSColor` on macOS and `UIColor` on iOS/visionOS — only NSColor exposes
@@ -974,5 +1039,60 @@ struct CompanionAvatarView: View {
         #else
             return RealityKit.Material.Color(emotion.accentColor)
         #endif
+    }
+}
+
+extension View {
+    /// A sideways drag anywhere on this view turns the companion `spinner` drives; a flick spins
+    /// it on. Taps and vertical scrolls are untouched: the drag is simultaneous, and only one that
+    /// starts more sideways than up or down counts. Nil: no turntable. `enabled` switches it
+    /// without changing the view's identity (a scroll view keeps its state).
+    func companionSpinning(_ spinner: CompanionSpinner?, enabled: Bool = true) -> some View {
+        modifier(CompanionSpinGesture(spinner: spinner, enabled: enabled))
+    }
+}
+
+private struct CompanionSpinGesture: ViewModifier {
+    let spinner: CompanionSpinner?
+    let enabled: Bool
+    /// Decided on the drag's first move: sideways turns the companion, anything else is left alone.
+    @State private var sideways: Bool?
+    @State private var lastX: CGFloat = 0
+    @GestureState private var dragging = false
+
+    func body(content: Content) -> some View {
+        if let spinner {
+            content
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .updating($dragging) { _, state, _ in state = true }
+                        .onChanged { value in
+                            let dx = value.translation.width
+                            if sideways == nil {
+                                sideways = abs(dx) > abs(value.translation.height)
+                                guard sideways == true else { return }
+                                lastX = dx // the slop is not a turn
+                                spinner.grab()
+                                return
+                            }
+                            guard sideways == true else { return }
+                            spinner.drag(points: Float(dx - lastX))
+                            lastX = dx
+                        }
+                        .onEnded { value in
+                            if sideways == true { spinner.release(pointsPerSecond: Float(value.velocity.width)) }
+                            sideways = nil
+                        },
+                    including: enabled ? .all : .subviews
+                )
+                // A drag cut off mid-gesture never ends: let go where it is, or it stays held.
+                .onChange(of: dragging) { _, isDragging in
+                    guard !isDragging else { return }
+                    spinner.letGo()
+                    sideways = nil
+                }
+        } else {
+            content
+        }
     }
 }
