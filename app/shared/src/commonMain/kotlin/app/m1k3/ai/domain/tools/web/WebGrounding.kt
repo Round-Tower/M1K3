@@ -23,6 +23,9 @@ package app.m1k3.ai.domain.tools.web
  * Review: Kev + claude-fable-5.2, 2026-12-04 (later), after two independent reads (security, code review) —
  * a typed sources list is cut from its first heading, and a bare leading
  * "search" or "google" stays in the query.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (challenger pass) — [asksOutright] lets ToolFilter
+ * open the web for a question about a person only on an outright ask; "can u" counts as
+ * "can you". Confidence 0.75.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -54,7 +57,7 @@ object WebGrounding {
 
     private val cue =
         Regex(
-            """^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:search\s+(?:(?:the\s+)?(?:web|internet|online)(?:\s+for)?|for)|look\s+up|google\s+for|find\s+out)\s+""",
+            """^(?:please\s+)?(?:(?:can|could|would)\s+(?:you|u)\s+)?(?:search\s+(?:(?:the\s+)?(?:web|internet|online)(?:\s+for)?|for)|look\s+up|google\s+for|find\s+out)\s+""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -105,9 +108,16 @@ object WebGrounding {
      */
     fun isBareAsk(message: String): Boolean = bareAsk.matches(message.trim())
 
+    /**
+     * Whether [message] asks outright for a search ("search the web for", "look up",
+     * "can you google for"). Only this opens the web for a question about a person
+     * (ToolFilter; challenger pass, 2026-12-05).
+     */
+    fun asksOutright(message: String): Boolean = cue.containsMatchIn(message.trim())
+
     private val bareAsk =
         Regex(
-            """^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:search|look|google|check)(?:\s+(?:it|that|this))?(?:\s+up)?(?:\s+(?:for|on))?(?:\s+(?:it|that|this|me))?(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+(?:for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
+            """^(?:please\s+)?(?:(?:can|could|would)\s+(?:you|u)\s+)?(?:search|look|google|check)(?:\s+(?:it|that|this))?(?:\s+up)?(?:\s+(?:for|on))?(?:\s+(?:it|that|this|me))?(?:\s+(?:the\s+)?(?:web|internet|online))?(?:\s+(?:for\s+(?:it|that|this|me)))?(?:\s+please)?\s*[.!?]*$""",
             RegexOption.IGNORE_CASE,
         )
 
