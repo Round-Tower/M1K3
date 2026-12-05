@@ -16,6 +16,8 @@ package app.m1k3.ai.domain.chat
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — marks a voice turn, and an answer the spoken
  * cap cut back to a whole sentence (`cut=sentence`). Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review) — [gate] checks the gate word against what
+ * was offered, so the line never says the web was open when the filter shut it. Confidence 0.85.
  */
 data class TurnTrace(
     val turn: Int,
@@ -64,6 +66,28 @@ data class TurnTrace(
     fun failed(kind: String) = copy(failure = kind)
 
     fun trimmedToSentence() = copy(cutToSentence = true)
+
+    companion object {
+        /** The reasons that open the web (ToolFilter.webGate). */
+        private val OPENS = setOf("asked", "weather", "lookup")
+
+        /**
+         * The turn's gate word, checked against what the registry offered: [reason] when they agree,
+         * `off` when web search is switched off, and `<reason>>shut` when the reason opens the web
+         * but the filter shut it (a device tool named alongside a lookup).
+         */
+        fun gate(
+            reason: String,
+            webOffered: Boolean,
+            webOn: Boolean,
+        ): String =
+            when {
+                webOffered -> reason
+                !webOn -> "off"
+                reason in OPENS -> "$reason>shut"
+                else -> reason
+            }
+    }
 
     fun line(): String =
         buildList {

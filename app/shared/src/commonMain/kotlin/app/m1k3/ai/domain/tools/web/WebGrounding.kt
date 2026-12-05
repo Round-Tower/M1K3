@@ -34,6 +34,9 @@ package app.m1k3.ai.domain.tools.web
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's two review passes) — [borrowedQuestion] names
  * what a bare ask would send, so the chat can hold a personal one: [HELD_REPLY] and a [searchDraft]
  * in the composer, the chip's shape. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review nits) — [plainStreaming] holds back a tag
+ * still being typed, and [hasHtml] says whether a tag was removed (not just an entity decoded), for
+ * the turn's `html=stripped`. Confidence 0.85.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -200,6 +203,24 @@ object WebGrounding {
             .replace(BLANK_RUN, "\n\n")
             .trim()
     }
+
+    /**
+     * [plainAnswer] for a streamed answer still being written: a tag cut off at the end (`<artifa`,
+     * `<a href="ht`, `</`) is held back until it closes, so it never shows raw for a few tokens. A
+     * `<` that opens nothing ("1 < 2") shows at once; a held fragment is at most 300 characters.
+     */
+    fun plainStreaming(partial: String): String = plainAnswer(partial.replace(OPEN_TAG_AT_END, "")).trimEnd()
+
+    /**
+     * Whether [text] carries HTML that [plainAnswer] removes: a tag, a comment or a hidden block.
+     * Decoding an entity (`AT&amp;T`) is not HTML; it is what the turn's `html=stripped` means.
+     */
+    fun hasHtml(text: String): Boolean {
+        val decoded = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+        return HTML_TAG.containsMatchIn(decoded) || ARTIFACT_TAG.containsMatchIn(decoded) || HIDDEN_BLOCK.containsMatchIn(decoded)
+    }
+
+    private val OPEN_TAG_AT_END = Regex("""<(?:[/!]|[/!]?[A-Za-z][^<>]{0,300})$""")
 
     private val ARTIFACT_TAG = Regex("""<artifact\b[^<>]{0,300}>([\s\S]*?)</artifact\s*>""", RegexOption.IGNORE_CASE)
     private val HIDDEN_BLOCK = Regex("""<(script|style|head)\b[^<>]{0,300}>[\s\S]*?</\1\s*>""", RegexOption.IGNORE_CASE)

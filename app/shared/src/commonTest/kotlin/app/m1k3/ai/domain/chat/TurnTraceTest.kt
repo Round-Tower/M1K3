@@ -74,4 +74,15 @@ class TurnTraceTest {
             TurnTrace(turn = 3, engine = "E", gate = "x", offered = emptyList()).line().endsWith("route=? · gate=x · offered=[] · open"),
         )
     }
+
+    // #945's review: the gate word came from a second ToolFilter and could say "lookup" while the
+    // registry's filter shut the web (a device tool named alongside). It now agrees with what ran.
+    @Test
+    fun `the gate word agrees with what was offered`() {
+        assertEquals("lookup", TurnTrace.gate("lookup", webOffered = true, webOn = true))
+        assertEquals("lookup>shut", TurnTrace.gate("lookup", webOffered = false, webOn = true))
+        assertEquals("off", TurnTrace.gate("asked", webOffered = false, webOn = false))
+        assertEquals("about-someone", TurnTrace.gate("about-someone", webOffered = false, webOn = true))
+        assertEquals("not-asked", TurnTrace.gate("not-asked", webOffered = false, webOn = true))
+    }
 }

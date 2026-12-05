@@ -440,4 +440,27 @@ class WebGroundingTest {
             WebGrounding.plainAnswer("""<b>Bold</b> and <a href="https://example.com" target="_blank">a link</a>.<br/>"""),
         )
     }
+
+    // #945's review passes: a streamed answer showed `<artifa` raw for a few tokens before the tag
+    // closed, and the log said html=stripped when only `&amp;` was decoded.
+    @Test
+    fun `a tag still being typed is held back while streaming`() {
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely. <artifa"))
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely. <artifact type=\"text/ht"))
+        assertEquals("Cork is lovely.", WebGrounding.plainStreaming("Cork is lovely.</"))
+    }
+
+    @Test
+    fun `a less-than that opens no tag is shown while streaming`() {
+        assertEquals("1 < 2", WebGrounding.plainStreaming("1 < 2"))
+        assertEquals("Fine so far", WebGrounding.plainStreaming("Fine so far"))
+    }
+
+    @Test
+    fun `only a removed tag counts as html, not a decoded entity`() {
+        assertFalse(WebGrounding.hasHtml("AT&amp;T and 1 &lt; 2"))
+        assertFalse(WebGrounding.hasHtml("if a<b and c>d"))
+        assertTrue(WebGrounding.hasHtml("<p>Hello</p>"))
+        assertTrue(WebGrounding.hasHtml("&lt;artifact type=\"text/html\"&gt;hi&lt;/artifact&gt;"))
+    }
 }

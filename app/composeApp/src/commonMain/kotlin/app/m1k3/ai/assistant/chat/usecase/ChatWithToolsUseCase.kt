@@ -253,7 +253,11 @@ class ChatWithToolsUseCase(
 
                 // 2. Get relevant tools and build prompt with tool schemas
                 val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
-                box.trace = box.trace.copy(offered = relevantTools.map { it.id })
+                box.trace =
+                    box.trace.copy(
+                        offered = relevantTools.map { it.id },
+                        gate = TurnTrace.gate(box.trace.gate, relevantTools.any { it.id == WEB_SEARCH }, webSearchEnabled()),
+                    )
 
                 // 2·web. A web search is DISPATCHED, not asked for: the search runs
                 // first and the model answers once from what came back. No brain has
@@ -548,7 +552,7 @@ class ChatWithToolsUseCase(
                         scope.trySend(
                             ChatEvent.Streaming(
                                 // A web answer is text: HTML the model writes is never shown as a page.
-                                partialText = WebGrounding.plainAnswer(PersonaLeakGuard.guarded(thinkParser.visibleText)),
+                                partialText = WebGrounding.plainStreaming(PersonaLeakGuard.guarded(thinkParser.visibleText)),
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
@@ -564,7 +568,7 @@ class ChatWithToolsUseCase(
                 thinkParser.finalize()
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
                 val answer = WebGrounding.plainAnswer(cleaned)
-                box.htmlStripped = answer != cleaned
+                box.htmlStripped = WebGrounding.hasHtml(cleaned)
                 val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
                 scope.send(
                     ChatEvent.Complete(
