@@ -108,7 +108,7 @@ fun PixelFaceAvatar(
         val originX = (size.width - gridWidth) / 2f
         val originY = (size.height - gridHeight) / 2f
         // Each pixel is the Mac's rounded square ([PixelFace.block]), with a soft
-        // halo a quarter of a block wider while M1K3 is working.
+        // halo a quarter of a block wider on every side while M1K3 is working.
         val block = PixelFace.block(cellSize)
         val halo = block.side * 0.25f
 

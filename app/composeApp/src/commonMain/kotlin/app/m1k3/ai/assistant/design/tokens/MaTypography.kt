@@ -195,14 +195,15 @@ val LocalChatTypography = staticCompositionLocalOf { ChatTypography.default }
 /** The body style for chat text under the current [LocalChatTypography]. */
 @Composable
 @ReadOnlyComposable
-fun chatBodyStyle(): TextStyle {
-    val type = LocalChatTypography.current
-    return MaTypography.bodyLarge.copy(
+fun chatBodyStyle(): TextStyle = chatBodyStyle(LocalChatTypography.current)
+
+/** The body style one setting gives: `bodyLarge` with that setting's size, line height and letter spacing. */
+fun chatBodyStyle(type: ChatTypography): TextStyle =
+    MaTypography.bodyLarge.copy(
         fontSize = type.bodySizeSp.sp,
         lineHeight = type.lineHeightSp.sp,
         letterSpacing = type.trackingSp.sp,
     )
-}
 
 /** The gap between two blocks of an answer under the current [LocalChatTypography]. */
 @Composable

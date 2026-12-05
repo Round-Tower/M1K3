@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.ui.components
 
+import app.m1k3.ai.assistant.design.tokens.chatBodyStyle
 import app.m1k3.ai.domain.chat.ComposerMicLabel
 
 import androidx.compose.material3.MaterialTheme
@@ -170,7 +171,7 @@ fun ChatInputBar(
                             .verticalScroll(rememberScrollState()),
                     enabled = enabled,
                     textStyle =
-                        MaTypography.bodyLarge.copy(
+                        chatBodyStyle().copy(
                             color = if (enabled) MaColors.textPrimary() else MaColors.textDisabled(),
                         ),
                     cursorBrush = SolidColor(MaColors.accent()),
@@ -190,7 +191,7 @@ fun ChatInputBar(
                                         } else {
                                             "Ask M1K3…"
                                         },
-                                    style = MaTypography.bodyLarge,
+                                    style = chatBodyStyle(),
                                     color =
                                         if (isListening) {
                                             MaColors.accent().copy(alpha = 0.7f)
