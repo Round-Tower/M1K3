@@ -78,12 +78,13 @@ struct CompanionTests {
         }
     }
 
-    @Test("the fox's rest schedule is Android's; every other companion keeps two quiet minutes and no Lie")
+    /// Kev, 2026-12-06: every companion sits as soon as the fox does; only the fox has a Lie clip.
+    @Test("every companion sits after 20 quiet seconds; only the fox then lies down, at 75")
     func restSchedules() {
+        #expect(CompanionChoreographer.sitAfter == 20)
         #expect(CompanionDialect.fox.restSchedule == RestSchedule(sitAfter: 20, lieAfter: 75))
         for dialect in [CompanionDialect.quaternius, .aquatic, .avian] {
-            let twoMinutes = RestSchedule(sitAfter: CompanionChoreographer.sleepAfter, lieAfter: nil)
-            #expect(dialect.restSchedule == twoMinutes, "\(dialect)")
+            #expect(dialect.restSchedule == RestSchedule(sitAfter: 20, lieAfter: nil), "\(dialect)")
         }
     }
 

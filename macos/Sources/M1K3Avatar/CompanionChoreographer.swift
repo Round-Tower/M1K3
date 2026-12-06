@@ -12,8 +12,8 @@
 //  Kev: "only really see 2/3". The fixes live here:
 //   1. Loops follow the ACTIVITY (generating/speaking → the dialect's move
 //      clip); the react clip is a one-shot BEAT when the answer starts landing.
-//   2. Idle life: a fidget one-shot every 12–25 s, then Sit after a quiet spell
-//      (the dialect's `restSchedule`: two minutes, the fox 20 s), then for the
+//   2. Idle life: a fidget one-shot 12–25 s apart (one at most before the sit), then Sit after a quiet spell
+//      (20 s, the dialect's `restSchedule`), then for the
 //      fox Lie, until the next activity or beat.
 //   3. Explicit emotions get clips: sad/angry → distress loop, sleepy → Sit
 //      loop, surprised / sparkle → react one-shot, love → Clicked one-shot.
@@ -43,6 +43,11 @@
 //  a resting companion up (the posture fade) and the rest wait starts after the run. No zoomies while
 //  paused; a state change ends them. A second flick during zoomies runs them longer without restarting the clip.
 //  Confidence 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev took "the others sit at 20 s too, no Lie": they share the
+//  fox's sit timing, and `sleepAfter` (which never meant sleep) is `sitAfter`. A beat on a standing companion
+//  now restarts the wait too, as Android does (the pre-push review: a sparkle just before 20 s would land
+//  and sit at once). With a 20 s sit and 12–25 s fidgets, the others fidget at most once before sitting.
+//  Confidence 0.85.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -53,9 +58,9 @@ public struct CompanionChoreographer {
         case oneShot(clip: String, thenLoop: String, crossfade: Double)
     }
 
-    /// Quiet seconds at rest before a companion settles into Sit: the default
-    /// `CompanionDialect.restSchedule` (the fox sits sooner).
-    public static let sleepAfter: Double = 120
+    /// Quiet seconds at rest before any companion settles into Sit (`CompanionDialect.restSchedule`):
+    /// Android's fox timing, for every companion since 2026-12-06 (it was two minutes).
+    public static let sitAfter: Double = 20
     /// How long a hard flick's zoomies run: about two of the fox's strides (Android's 2.25 s).
     public static let zoomSeconds: Double = 2.25
     /// Fidget cadence, seconds: `nextUnit` 0 → min, 1 → max.
@@ -69,7 +74,7 @@ public struct CompanionChoreographer {
     /// The loop that is (or, after a one-shot ends, will be) playing.
     private var targetLoop: String
     private var oneShotActive = false
-    /// Settled into Sit after a long quiet spell.
+    /// Settled into Sit after a quiet spell (`restSchedule.sitAfter`). Sitting, not sleep: the name is older.
     private var sleeping = false
     /// Settled further, lying down (only while `sleeping`).
     private var lying = false
@@ -110,8 +115,9 @@ public struct CompanionChoreographer {
         wasResting = resting
 
         let beat = beatClip(from: old, to: new)
-        if beat != nil, sleeping {
-            // A beat is a wake-up (Android's FoxChoreography): up, and the wait starts over.
+        if beat != nil, resting {
+            // A beat is a wake-up (Android's FoxChoreography): up if it was down, and the wait to
+            // sit starts over either way, so a sparkle at 19 s doesn't land and sit straight down.
             sleeping = false
             lying = false
             armRest(at: now)
