@@ -101,6 +101,13 @@ class AndroidSttEngine internal constructor(
     private val _state = MutableStateFlow<SttState>(SttState.Idle)
     override val state: StateFlow<SttState> = _state.asStateFlow()
 
+    // The recogniser's own loudness reading, for voice mode's bars when the face is None. Only a
+    // level: no sound is kept or read here.
+    // Signed (level): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown. Confidence 0.65: a
+    // recogniser need not report one, and the Pixel's has not been watched.
+    private val _level = MutableStateFlow(0f)
+    override val level: StateFlow<Float> = _level.asStateFlow()
+
     private var recognizer: Recognizer? = null
 
     /** The live session; callbacks carrying any other number are from a listen that is over. */
@@ -138,13 +145,16 @@ class AndroidSttEngine internal constructor(
             if (current("begin")) logger.d { "stt: speech begun (session $id)" }
         }
 
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) {
+            if (id == session) _level.value = app.m1k3.ai.domain.voice.VoiceBars.micLevel(rmsdB)
+        }
 
         override fun onBufferReceived(buffer: ByteArray?) {}
 
         override fun onEndOfSpeech() {
             if (!current("end")) return
             logger.d { "stt: end of speech (session $id)" }
+            _level.value = 0f
             _state.value = SttState.Processing
         }
 

@@ -78,6 +78,9 @@ import java.io.File
  * row of bars shows the last few seconds of how loud the room is (Loudness.level, sixteen readings
  * a second). "Answer in: Words / Words and voice" is my reading of "output mode": it sets the same
  * preference as Settings' "Speak replies aloud", so it holds for the chat too.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — `LevelBars` is internal now: voice mode draws the
+ * same row when the face is None (VoiceScreen).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -276,7 +279,7 @@ private const val LEVEL_BARS = 48
  * grows from the middle line; silence leaves a dot, so the line is always there to read.
  */
 @Composable
-private fun LevelBars(
+internal fun LevelBars(
     levels: List<Float>,
     modifier: Modifier = Modifier,
 ) {

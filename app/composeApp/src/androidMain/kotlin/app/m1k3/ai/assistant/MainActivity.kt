@@ -417,6 +417,14 @@ private fun MaAppContent() {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Chat.route,
+                // The library's own change between screens is a 700 ms cross-fade, which reads as a
+                // wait. Ours is short: the new screen comes forward a little, the old one goes.
+                // Signed (these four lines and micLevel below): Kev + claude-fable-5.2, 2026-12-06.
+                // Prior: Unknown. Confidence 0.6 (ScreenChange.kt).
+                enterTransition = { app.m1k3.ai.assistant.ui.ScreenChange.enter(forward = true) },
+                exitTransition = { app.m1k3.ai.assistant.ui.ScreenChange.exit() },
+                popEnterTransition = { app.m1k3.ai.assistant.ui.ScreenChange.enter(forward = false) },
+                popExitTransition = { app.m1k3.ai.assistant.ui.ScreenChange.exit() },
             ) {
                 composable(Screen.Chat.route) {
                     // Read when the chat comes on screen, like the face: Settings is another
@@ -505,6 +513,7 @@ private fun MaAppContent() {
                         onExit = { navController.navigateUp() },
                         autoListen = autoListen,
                         brainReady = chatState.engineState.isReady,
+                        micLevel = sttEngine.level,
                     )
                 }
 
