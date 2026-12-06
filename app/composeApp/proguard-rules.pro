@@ -1,170 +1,59 @@
-# M1K3 ProGuard Rules - PHASE1.5 APK Optimization
+# M1K3 for Android: what R8 must leave alone.
 #
-# Enables code shrinking and obfuscation while preserving critical runtime reflection.
-# Target: Reduce APK size by ~20-30 MB while maintaining 100% functionality.
+# The rule of this file: keep only what is reached by NAME from outside the code R8 can see
+# (native code, the system, a library's reflection). Everything else is R8's to shrink, inline
+# and rename. Libraries that ship their own rules (Compose, coroutines, kotlinx.serialization,
+# WorkManager, Koin, Tink, ML Kit) get none here; the manifest's classes are kept by AAPT.
+#
+# Signed: Kev + claude-fable-5.2, 2026-12-06
+# Prior: "PHASE1.5 APK Optimization" (author and date unknown), which kept all of Compose,
+# coroutines, serialization and five app packages whole, and had never built: R8 stopped on
+# jvector's desktop-only classes.
+# Context: Kev, 2026-12-06: "it's also time to introduce R8 - and get the app as optimized as
+# possible". Each keep below names who reaches it. docs/adr/0010 has what was run.
+# Confidence: 0.6 (every surface an emulator can run was run on the optimized build; the 3D fox,
+# the system brain and the second engine cannot run there and are kept whole instead).
 
-# ============================================================
-# ONNX Runtime - Critical for AI inference
-# ============================================================
+# ---- Crash traces stay readable (mapping.txt maps the rest back) ----
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-renamesourcefileattribute SourceFile
 
-# Keep all ONNX Runtime classes (native JNI bindings)
--keep class ai.onnxruntime.** { *; }
--keep interface ai.onnxruntime.** { *; }
-
-# Keep native methods (called from C++)
--keepclasseswithmembernames class * {
+# ---- Ma, our llama.cpp bridge ----
+# libma.so binds MaBridge's natives by name and calls MaTokenCallback.onToken(String) by name
+# (ma_bridge.cpp: GetMethodID).
+-keep class app.m1k3.ai.assistant.ai.ma.** { *; }
+-keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
 
-# ============================================================
-# SQLDelight - Type-safe database access
-# ============================================================
+# ---- Libraries whose native code reaches back into Java by name ----
+# ONNX Runtime (Kokoro's voice): JNI looks up classes, fields and constructors.
+-keep class ai.onnxruntime.** { *; }
+# SQLCipher: natives registered against these class names.
+-keep class net.zetetic.** { *; }
+# Filament (the 3D fox): native code reads Java fields. Cannot be drawn on the emulator, so
+# kept whole rather than trusted to its own rules.
+-keep class com.google.android.filament.** { *; }
+# LiteRT-LM (the second engine, ADR 0008): JNI callbacks. Not runnable on the emulator; kept whole.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }
 
-# Keep all generated SQLDelight code
--keep class app.m1k3.ai.assistant.database.** { *; }
--keep interface app.m1k3.ai.assistant.database.** { *; }
+# ---- jvector (vector search) ----
+# Picks its vector provider by reflection and probes desktop-JDK classes Android lacks; the
+# probes sit behind checks that fail safely here.
+-keep class io.github.jbellis.jvector.** { *; }
+-dontwarn java.lang.Module
+-dontwarn java.lang.ModuleLayer
+-dontwarn java.lang.Runtime$Version
+# Its JMX monitoring backend is desktop-only and never bound on Android.
+-dontwarn java.lang.management.**
+-dontwarn javax.management.**
 
-# Keep query implementations
--keep class **Queries { *; }
--keep class **Impl { *; }
-
-# ============================================================
-# Jetpack Compose - Modern UI framework
-# ============================================================
-
-# Keep Compose runtime
--keep class androidx.compose.** { *; }
--keep class androidx.compose.runtime.** { *; }
--keep class androidx.compose.ui.** { *; }
-
-# Keep Material3 components
--keep class androidx.compose.material3.** { *; }
-
-# Keep Composable functions (reflection used)
--keep @androidx.compose.runtime.Composable class * { *; }
-
-# ============================================================
-# Kotlin Coroutines - Async programming
-# ============================================================
-
-# Keep coroutine dispatchers
--keep class kotlinx.coroutines.** { *; }
--keep interface kotlinx.coroutines.** { *; }
-
-# Keep coroutine debug info for crash reports
--keepattributes *Annotation*
--keepattributes SourceFile
--keepattributes LineNumberTable
-
-# ============================================================
-# Kotlin Serialization - JSON parsing
-# ============================================================
-
-# Keep serializers
--keep class kotlinx.serialization.** { *; }
--keep interface kotlinx.serialization.** { *; }
-
-# Keep @Serializable classes
--keepclassmembers @kotlinx.serialization.Serializable class * {
-    *;
-}
-
-# Keep serializer methods
--keepclassmembers class * {
-    *** serializer(...);
-}
-
-# ============================================================
-# M1K3 AI Core - Application logic
-# ============================================================
-
-# Keep AI engine interfaces
--keep class app.m1k3.ai.assistant.ai.** { *; }
--keep interface app.m1k3.ai.assistant.ai.** { *; }
-
-# Keep embedding engine interfaces
--keep class app.m1k3.ai.assistant.embedding.** { *; }
--keep interface app.m1k3.ai.assistant.embedding.** { *; }
-
-# Handle duplicate WhenMappings from Kotlin sealed classes (dynamic feature modules)
-# R8 complains about duplicates between base and feature modules - this is expected
--dontwarn app.m1k3.ai.assistant.embedding.GemmaEmbeddingEngine$WhenMappings
-
-# Keep knowledge retrieval (reflection for RAG)
--keep class app.m1k3.ai.assistant.knowledge.** { *; }
-
-# Keep memory system
--keep class app.m1k3.ai.assistant.memory.** { *; }
-
-# Keep avatar engine
--keep class app.m1k3.ai.assistant.avatar.** { *; }
-
-# ============================================================
-# Android Framework Components
-# ============================================================
-
-# Keep Activities, Services, Receivers, Providers
--keep public class * extends android.app.Activity
--keep public class * extends android.app.Service
--keep public class * extends android.content.BroadcastReceiver
--keep public class * extends android.content.ContentProvider
-
-# Keep Application class
--keep public class * extends android.app.Application
-
-# Keep View constructors (required for XML inflation)
--keepclasseswithmembers class * {
-    public <init>(android.content.Context, android.util.AttributeSet);
-}
--keepclasseswithmembers class * {
-    public <init>(android.content.Context, android.util.AttributeSet, int);
-}
-
-# ============================================================
-# General Optimizations
-# ============================================================
-
-# Remove logging (except errors)
--assumenosideeffects class android.util.Log {
-    public static *** d(...);
-    public static *** v(...);
-    public static *** i(...);
-    public static *** w(...);
-}
-
-# Optimize string operations
--optimizations !code/simplification/string
-
-# Preserve annotations for debugging
--keepattributes RuntimeVisibleAnnotations
--keepattributes RuntimeInvisibleAnnotations
--keepattributes RuntimeVisibleParameterAnnotations
--keepattributes RuntimeInvisibleParameterAnnotations
-
-# ============================================================
-# Crash Reporting & Debugging
-# ============================================================
-
-# Keep stack traces readable
--keepattributes SourceFile,LineNumberTable
-
-# Rename source file attribute to hide real file names
--renamesourcefileattribute SourceFile
-
-# Keep exception classes
--keep public class * extends java.lang.Exception
-
-# ============================================================
-# Privacy & Security
-# ============================================================
-
-# Remove BuildConfig fields except VERSION info
--assumenosideeffects class app.m1k3.ai.assistant.BuildConfig {
-    public static final boolean DEBUG;
-}
-
-# Keep version info for crash reports
--keep class app.m1k3.ai.assistant.BuildConfig {
-    public static final java.lang.String VERSION_NAME;
-    public static final int VERSION_CODE;
+# ---- ML Kit (the system brain, ADR 0007) ----
+# Its component registrars are named in the merged manifest and built by reflection through a
+# no-argument constructor, which R8 otherwise removes ("Could not instantiate
+# CommonComponentRegistrar", seen on the first optimized run, 2026-12-06).
+-keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
 }

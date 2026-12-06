@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -87,6 +88,10 @@ import kotlinx.coroutines.launch
  * letter shown large beside the finger. The rail was there already and went unseen at 10 sp.
  * The keyboard is not raised when the list opens: it would cover half the list (my call).
  * Confidence: 0.6 (seen on an emulator; how the rail feels under a thumb is a Pixel check).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — Kev, an hour on: "Search should be at the bottom
+ * too pal, overlaying the list for easy clicking". The field moved from under the title to a bar
+ * over the foot of the list; it rides above the keyboard, and the rail stops short of it.
  */
 @Composable
 internal fun Drawer(
@@ -196,40 +201,14 @@ internal fun Drawer(
                 modifier = Modifier.clickableFelt(onClickLabel = "Close the app list") { on.onDrawer(false) }.padding(8.dp),
             )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .padding(end = 24.dp, bottom = 8.dp)
-                    .fillMaxWidth()
-                    .background(HomeColors.Field, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp),
-        ) {
-            Icon(Icons.Outlined.Search, contentDescription = null, tint = HomeColors.TextMuted, modifier = Modifier.size(18.dp))
-            Box(Modifier.weight(1f).padding(start = 10.dp, top = 12.dp, bottom = 12.dp)) {
-                if (query.isEmpty()) Text("Search apps", style = TextStyle(color = HomeColors.TextMuted, fontSize = 16.sp))
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = HomeColors.Ink, fontSize = 16.sp),
-                    cursorBrush = SolidColor(HomeColors.Ink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { found.firstOrNull()?.let { on.onOpen(it.entry) } }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search apps" },
-                )
-            }
-            if (query.isNotEmpty()) {
-                Text(
-                    "Clear",
-                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp),
-                    modifier = Modifier.clickableFelt(onClickLabel = "Clear the search") { query = "" }.padding(8.dp),
-                )
-            }
-        }
         Box(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxHeight().nestedScroll(pull)) {
+            LazyColumn(
+                state = listState,
+                // Room at the foot so the last rows clear the search bar.
+                contentPadding = PaddingValues(bottom = SEARCH_ROOM),
+                modifier = Modifier.weight(1f).fillMaxHeight().nestedScroll(pull),
+            ) {
                 if (searching) {
                     if (found.isEmpty()) {
                         item(key = "nothing-found") {
@@ -270,6 +249,7 @@ internal fun Drawer(
             if (!searching) {
                 Box(
                     Modifier
+                        .padding(bottom = SEARCH_ROOM)
                         .width(34.dp)
                         .fillMaxHeight()
                         .clearAndSetSemantics { }
@@ -316,6 +296,43 @@ internal fun Drawer(
                         }
                     }
                 }
+            }
+        }
+        // The search sits at the foot of the list, under the thumb, and rides above the keyboard.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(end = 24.dp, bottom = 12.dp)
+                    .fillMaxWidth()
+                    // Near solid under the field's own tint: the list scrolls behind it.
+                    .background(HomeColors.Black.copy(alpha = SEARCH_SHADE), SearchShape)
+                    .background(HomeColors.Field, SearchShape)
+                    // A tap on the bar's edge is not a tap on the app behind it.
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(horizontal = 16.dp),
+        ) {
+            Icon(Icons.Outlined.Search, contentDescription = null, tint = HomeColors.TextMuted, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f).padding(start = 10.dp, top = 16.dp, bottom = 16.dp)) {
+                if (query.isEmpty()) Text("Search apps", style = TextStyle(color = HomeColors.TextMuted, fontSize = 16.sp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = HomeColors.Ink, fontSize = 16.sp),
+                    cursorBrush = SolidColor(HomeColors.Ink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { found.firstOrNull()?.let { on.onOpen(it.entry) } }),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search apps" },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Text(
+                    "Clear",
+                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp),
+                    modifier = Modifier.clickableFelt(onClickLabel = "Clear the search") { query = "" }.padding(8.dp),
+                )
             }
         }
         railLetter?.let { letter ->
@@ -391,6 +408,12 @@ private fun SuggestedRow(
         }
     }
 }
+
+private val SearchShape = RoundedCornerShape(18.dp)
+private const val SEARCH_SHADE = 0.82f
+
+/** The height the search bar takes at the foot of the list, with its margins. */
+private val SEARCH_ROOM = 84.dp
 
 @Composable
 private fun DrawerLink(
