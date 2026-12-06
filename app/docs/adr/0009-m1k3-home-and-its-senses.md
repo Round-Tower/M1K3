@@ -63,6 +63,10 @@ chat on the home, the offered-tools rule).
 14. **A new home starts with four apps** (Kev, 2026-12-06): the phone's own Phone, Messages, Email
     and Settings, pinned once after anything already pinned. The row holds five. What is unpinned
     stays unpinned.
+15. **Behind the phone's wallpaper the home wears the phone's colours** (Kev, 2026-12-06:
+    "support Material 3 colours ... doesn't quite blend"): the Material You dark scheme Android
+    draws from the wallpaper (Android 12+), for the clock, cards, field, chips, panels and themed
+    icons; the fox drops its tube there. Behind Life or black the home keeps M1K3's own ink.
 
 ## Consequences
 
@@ -95,3 +99,7 @@ to accept or change. Confidence 0.65.
 Review: Kev + claude-fable-5.2, 2026-12-06 (later the same day) — decision 14 (Kev's ask, starter
 apps), and decisions 11 and 12 narrowed by the pre-push review: habits are counted under named
 places only. Confidence 0.7.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (evening) — decision 15, the phone's colours behind its
+wallpaper. Kev asked for Material 3 colours; which role takes which colour, the dark scheme always,
+and Life keeping M1K3's ink are mine. Confidence 0.6.

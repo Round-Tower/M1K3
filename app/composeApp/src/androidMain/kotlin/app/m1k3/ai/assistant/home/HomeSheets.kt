@@ -73,7 +73,6 @@ import app.m1k3.ai.domain.sound.Touch
  */
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val SheetColor = Color(0xFF0E0E0E)
 
 @Composable
 internal fun BoxScope.SheetHost(
@@ -90,7 +89,7 @@ internal fun BoxScope.SheetHost(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaColors.Black.copy(alpha = 0.5f))
+                .background(HomeColors.Black.copy(alpha = 0.5f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") {
                     on.onSheet(null)
                 },
@@ -117,7 +116,7 @@ private fun SheetCard(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .clip(SheetShape)
-            .background(SheetColor)
+            .background(HomeColors.Sheet)
             .pointerInput(Unit) { detectTapGestures { } }
             .navigationBarsPadding()
             .imePadding(),
@@ -137,7 +136,7 @@ private fun SheetCard(
                         )
                     }.padding(top = 10.dp),
         ) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).background(MaColors.Ink.copy(alpha = 0.25f), CircleShape))
+            Box(Modifier.size(width = 36.dp, height = 4.dp).background(HomeColors.Ink.copy(alpha = 0.25f), CircleShape))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp)) {
                 Text(
                     when (sheet) {
@@ -145,12 +144,12 @@ private fun SheetCard(
                         is HomeSheet.Senses -> "Senses"
                         is HomeSheet.Look -> "Look"
                     },
-                    style = pixelStyle(20.sp),
+                    style = pixelStyle(20.sp, color = HomeColors.Ink),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     "Close",
-                    style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
                     modifier = Modifier.clickableFelt(onClickLabel = "Close") { on.onSheet(null) }.padding(8.dp),
                 )
             }
@@ -167,7 +166,7 @@ private fun SheetCard(
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = pixelStyle(13.sp, color = MaColors.TextSecondary), modifier = Modifier.padding(top = 26.dp, bottom = 8.dp))
+    Text(title, style = pixelStyle(13.sp, color = HomeColors.TextSecondary), modifier = Modifier.padding(top = 26.dp, bottom = 8.dp))
 }
 
 @Composable
@@ -176,8 +175,8 @@ private fun Fact(
     value: String,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-        Text(name, style = TextStyle(color = MaColors.TextSecondary, fontSize = 16.sp), modifier = Modifier.weight(1f))
-        Text(value, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp))
+        Text(name, style = TextStyle(color = HomeColors.TextSecondary, fontSize = 16.sp), modifier = Modifier.weight(1f))
+        Text(value, style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp))
     }
 }
 
@@ -189,7 +188,7 @@ private fun Link(
 ) {
     Text(
         label,
-        style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+        style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
         modifier = Modifier.clickableFelt(onClickLabel = says, onClick = onClick).padding(vertical = 8.dp),
     )
 }
@@ -204,16 +203,16 @@ private fun DaySheet(
         HeartbeatStrip(card.levels, card.nowHour, Modifier.height(64.dp))
         Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
             listOf("00", "06", "12", "18").forEach { hour ->
-                Text(hour, style = TextStyle(color = MaColors.TextMuted, fontSize = 11.sp), modifier = Modifier.weight(1f))
+                Text(hour, style = TextStyle(color = HomeColors.TextMuted, fontSize = 11.sp), modifier = Modifier.weight(1f))
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(card.footer, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 22.sp))
+        Text(card.footer, style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 22.sp))
         Spacer(Modifier.height(6.dp))
     } else {
         Text(
             "Switch on Screen time in Senses and the day draws itself here: an hour a column, a block a quarter hour.",
-            style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp, lineHeight = 21.sp),
+            style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp, lineHeight = 21.sp),
         )
     }
     sheet.stats.forEach { (name, value) -> Fact(name, value) }
@@ -223,18 +222,18 @@ private fun DaySheet(
         val most = sheet.topApps.maxOf { it.second }.coerceAtLeast(1)
         sheet.topApps.forEach { (app, minutes) ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(app, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp), maxLines = 1, modifier = Modifier.weight(0.9f))
+                Text(app, style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp), maxLines = 1, modifier = Modifier.weight(0.9f))
                 Box(Modifier.weight(1f).height(6.dp)) {
                     Box(
                         Modifier
                             .fillMaxWidth(minutes / most.toFloat())
                             .height(6.dp)
-                            .background(MaColors.Ink.copy(alpha = 0.6f), CircleShape),
+                            .background(HomeColors.Ink.copy(alpha = 0.6f), CircleShape),
                     )
                 }
                 Text(
                     Durations.short(minutes),
-                    style = TextStyle(color = MaColors.TextSecondary, fontSize = 14.sp),
+                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp),
                     modifier = Modifier.padding(start = 12.dp),
                 )
             }
@@ -245,8 +244,8 @@ private fun DaySheet(
         Section("Waiting")
         sheet.waiting.forEach { (kind, count, apps) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                Text("$count $kind", style = TextStyle(color = MaColors.Ink, fontSize = 16.sp), modifier = Modifier.weight(0.7f))
-                Text(apps, style = TextStyle(color = MaColors.TextSecondary, fontSize = 14.sp), maxLines = 2, modifier = Modifier.weight(1f))
+                Text("$count $kind", style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp), modifier = Modifier.weight(0.7f))
+                Text(apps, style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp), maxLines = 2, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -255,7 +254,7 @@ private fun DaySheet(
         Section("Here")
         Text(
             if (here.name == null) "M1K3 has no name for this place. Name it, and the home learns what you open here from then on." else "This is ${here.name}.",
-            style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
+            style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
         )
         Spacer(Modifier.height(10.dp))
         PlaceName(here.name.orEmpty(), on)
@@ -266,7 +265,7 @@ private fun DaySheet(
 
     Section("What M1K3 knows")
     sheet.knows.forEach { line ->
-        Text(line, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 23.sp), modifier = Modifier.padding(vertical = 4.dp))
+        Text(line, style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 23.sp), modifier = Modifier.padding(vertical = 4.dp))
     }
     Spacer(Modifier.height(18.dp))
     Link("Senses…", "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) }
@@ -284,16 +283,16 @@ private fun PlaceName(
         Box(
             Modifier
                 .weight(1f)
-                .background(MaColors.Ink.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
+                .background(HomeColors.Ink.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            if (name.isEmpty()) Text("Home, work, the café…", style = TextStyle(color = MaColors.TextMuted, fontSize = 16.sp))
+            if (name.isEmpty()) Text("Home, work, the café…", style = TextStyle(color = HomeColors.TextMuted, fontSize = 16.sp))
             BasicTextField(
                 value = name,
                 onValueChange = { name = it.take(HomePrefs.MAX_PLACE_NAME) },
                 singleLine = true,
-                textStyle = TextStyle(color = MaColors.Ink, fontSize = 16.sp),
-                cursorBrush = SolidColor(MaColors.Ink),
+                textStyle = TextStyle(color = HomeColors.Ink, fontSize = 16.sp),
+                cursorBrush = SolidColor(HomeColors.Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { on.onNamePlace(name) }),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "A name for this place" },
@@ -301,7 +300,7 @@ private fun PlaceName(
         }
         Text(
             if (name.isBlank() && current.isNotEmpty()) "Forget" else "Save",
-            style = TextStyle(color = MaColors.Ink, fontSize = 15.sp),
+            style = TextStyle(color = HomeColors.Ink, fontSize = 15.sp),
             modifier = Modifier.clickableFelt(onClickLabel = "Save the place's name") { on.onNamePlace(name) }.padding(12.dp),
         )
     }
@@ -315,18 +314,18 @@ private fun SensesSheet(
     Text(
         "Each is off until you switch it on. M1K3 shows a summary here and gives it to an answer only when " +
             "you ask from home. Nothing is saved to memory or sent anywhere.",
-        style = TextStyle(color = MaColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp),
+        style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp),
     )
     Spacer(Modifier.height(10.dp))
     sheet.rows.forEach { row ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(row.title, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp))
-                Text(row.detail, style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
+                Text(row.title, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp))
+                Text(row.detail, style = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
                 if (row.state == SenseState.NEEDS_GRANT) {
                     Text(
                         "Needs your OK",
-                        style = TextStyle(color = MaColors.Ink, fontSize = 13.sp),
+                        style = TextStyle(color = HomeColors.Ink, fontSize = 13.sp),
                         modifier = Modifier.padding(top = 4.dp).clickableFelt(onClickLabel = "Grant ${row.title}") { on.onGrant(row.sense) },
                     )
                 }
@@ -341,7 +340,7 @@ private fun SensesSheet(
     Spacer(Modifier.height(10.dp))
     Text(
         "Switching one off stops M1K3 reading it. The system's own permission stays until you remove it in Settings.",
-        style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp, lineHeight = 17.sp),
+        style = TextStyle(color = HomeColors.TextMuted, fontSize = 12.sp, lineHeight = 17.sp),
     )
 }
 
@@ -359,18 +358,18 @@ private fun LookSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (picked) MaColors.Ink.copy(alpha = 0.08f) else Color.Transparent)
+                    .background(if (picked) HomeColors.Ink.copy(alpha = 0.08f) else Color.Transparent)
                     .clickableFelt(onClickLabel = "Use ${choice.title}", touch = Touch.PICK) { on.onBackdrop(choice) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             Box(
                 Modifier
                     .size(12.dp)
-                    .background(if (picked) MaColors.Ink else MaColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(3.dp)),
+                    .background(if (picked) HomeColors.Ink else HomeColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(3.dp)),
             )
             Column(Modifier.padding(start = 14.dp)) {
-                Text(choice.title, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp))
-                Text(choice.detail, style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
+                Text(choice.title, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp))
+                Text(choice.detail, style = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
             }
         }
     }
@@ -381,12 +380,12 @@ private fun LookSheet(
     Section("The face")
     Text(
         "${sheet.face.displayName}. Change it in M1K3, under Settings.",
-        style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
+        style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
     )
     Section("Sounds")
     Text(
         if (sheet.sounds) "On, as in M1K3's Settings." else "Off, as in M1K3's Settings.",
-        style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
+        style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
     )
     Spacer(Modifier.height(10.dp))
     Link("Open M1K3", "Open M1K3") { on.onOpenM1K3() }

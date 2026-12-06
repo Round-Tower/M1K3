@@ -51,6 +51,10 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * Review: Kev + claude-fable-5.2, 2026-12-06 — [fallbackAnimates]: M1K3 Home shows the picked face
  * all day, so the pixel face that stands in for the fox must be able to hold still there (a
  * moving one is a frame clock that never stops). The chat passes nothing and is unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — [crt]: over the phone's wallpaper the home shows the
+ * fox without its tube, so it stands in the picture instead of in a dark box (Kev: "doesn't quite
+ * blend"). The chat passes nothing and is unchanged. Confidence 0.7.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -65,6 +69,8 @@ fun PhosphorFoxHero(
     steer: FoxSteer? = null,
     /** Whether the pixel face that stands in for the fox moves. M1K3 Home holds it still at rest. */
     fallbackAnimates: Boolean = true,
+    /** Whether the fox stands inside its tube (scanlines, vignette). Off, it floats on what is behind. */
+    crt: Boolean = true,
 ) {
     val context = LocalContext.current
     val decision =
@@ -93,11 +99,13 @@ fun PhosphorFoxHero(
                         steer = steer,
                         onFailure = { foxFailed = true },
                     )
-                    CrtOverlay(
-                        treatment = treatment,
-                        modifier = Modifier.matchParentSize(),
-                        animate = animate,
-                    )
+                    if (crt) {
+                        CrtOverlay(
+                            treatment = treatment,
+                            modifier = Modifier.matchParentSize(),
+                            animate = animate,
+                        )
+                    }
                 }
             }
         }

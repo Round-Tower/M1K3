@@ -247,7 +247,7 @@ fun HomeContent(
             ) { time ->
                 Text(
                     time,
-                    style = pixelStyle(if (typing) 30.sp else 54.sp),
+                    style = pixelStyle(if (typing) 30.sp else 54.sp, color = HomeColors.Accent),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier.semantics { contentDescription = "Time $time" },
@@ -256,7 +256,7 @@ fun HomeContent(
             Spacer(Modifier.height(4.dp))
             Text(
                 if (ui.place == null) ui.date else "${ui.date} · ${ui.place}",
-                style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
                 modifier = Modifier.arrive(1, arrival).clickableFelt(onClickLabel = "Show today") { on.onSheet(HomeSheetKind.DAY) },
             )
             AnimatedVisibility(visible = !typing && ui.pulse.isNotEmpty()) {
@@ -271,7 +271,7 @@ fun HomeContent(
                     ui.pulse.take(2).forEach { line ->
                         Text(
                             line,
-                            style = TextStyle(color = MaColors.Ink, fontSize = 17.sp, lineHeight = 24.sp),
+                            style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp, lineHeight = 24.sp),
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -322,9 +322,9 @@ fun HomeContent(
                         .padding(top = 10.dp, bottom = 8.dp)
                         .clickableFelt(onClickLabel = "Show all apps") { on.onDrawer(true) },
             ) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp).background(MaColors.Ink.copy(alpha = 0.25f), CircleShape))
+                Box(Modifier.size(width = 36.dp, height = 4.dp).background(HomeColors.Ink.copy(alpha = 0.25f), CircleShape))
                 Spacer(Modifier.height(6.dp))
-                Text("all apps", style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp))
+                Text("all apps", style = TextStyle(color = HomeColors.TextMuted, fontSize = 12.sp))
             }
         }
 
@@ -372,7 +372,7 @@ private fun HomeBackdropLayer(
     val still = remember(context, awake) { animationsOff(context) || powerSaving(context) }
     when (backdrop) {
         HomeBackdrop.LIFE -> {
-            Box(Modifier.fillMaxSize().background(MaColors.Black)) {
+            Box(Modifier.fillMaxSize().background(HomeColors.Black)) {
                 LifeBackdrop(mood = LifeMood.REST, animate = awake && !still, dim = LIFE_GLOW, keepClearOf = keepClearOf, seed = seed)
             }
         }
@@ -381,16 +381,16 @@ private fun HomeBackdropLayer(
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0f to MaColors.Black.copy(alpha = 0.50f),
-                        0.45f to MaColors.Black.copy(alpha = 0.22f),
-                        1f to MaColors.Black.copy(alpha = 0.62f),
+                        0f to HomeColors.Black.copy(alpha = 0.50f),
+                        0.45f to HomeColors.Black.copy(alpha = 0.22f),
+                        1f to HomeColors.Black.copy(alpha = 0.62f),
                     ),
                 ),
             )
         }
 
         HomeBackdrop.PLAIN -> {
-            Box(Modifier.fillMaxSize().background(MaColors.Black))
+            Box(Modifier.fillMaxSize().background(HomeColors.Black))
         }
     }
 }
@@ -426,7 +426,8 @@ private fun HomeFace(
                 brainReady = true,
                 animate = ui.faceAwake,
                 fallbackAnimates = ui.faceAwake,
-                // Rounded, so over a wallpaper the fox's screen reads as a small CRT and not a cut-out.
+                // Over the phone's wallpaper the fox stands in the picture: no tube, no dark box.
+                crt = !HomeColors.palette.fromPhone,
                 modifier = Modifier.fillMaxWidth().height(FOX_HEIGHT.dp).clip(RoundedCornerShape(18.dp)),
             )
         } else {
@@ -457,7 +458,7 @@ internal fun HeartbeatStrip(
             val dot = side * 0.34f
             drawRoundRect(
                 color =
-                    MaColors.Ink.copy(
+                    HomeColors.Ink.copy(
                         alpha =
                             if (now) {
                                 0.9f
@@ -473,7 +474,7 @@ internal fun HeartbeatStrip(
             )
             for (level in 0 until levels.getOrElse(hour) { 0 }) {
                 drawRoundRect(
-                    color = MaColors.Ink.copy(alpha = if (now) 1f else 0.6f),
+                    color = HomeColors.Accent.copy(alpha = if (now) 1f else 0.6f),
                     topLeft = Offset(x, size.height - row * (level + 2) + (row - side) / 2f),
                     size = Size(side, side),
                     cornerRadius = corner,
@@ -492,19 +493,19 @@ private fun DayCardView(
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MaColors.Ink.copy(alpha = 0.06f))
+            .background(HomeColors.Card)
             .clickableFelt(onClickLabel = if (card.invite) "Choose what M1K3 Home senses" else "Show today") {
                 on.onSheet(if (card.invite) HomeSheetKind.SENSES else HomeSheetKind.DAY)
             }.padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", style = pixelStyle(12.sp, color = MaColors.TextSecondary), modifier = Modifier.weight(1f))
-            if (card.headline.isNotEmpty()) Text(card.headline, style = pixelStyle(12.sp))
+            Text("Today", style = pixelStyle(12.sp, color = HomeColors.TextSecondary), modifier = Modifier.weight(1f))
+            if (card.headline.isNotEmpty()) Text(card.headline, style = pixelStyle(12.sp, color = HomeColors.Accent))
         }
         Spacer(Modifier.height(8.dp))
         HeartbeatStrip(card.levels, card.nowHour)
         Spacer(Modifier.height(6.dp))
-        Text(card.footer, style = TextStyle(color = MaColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp))
+        Text(card.footer, style = TextStyle(color = HomeColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp))
     }
 }
 
@@ -521,12 +522,12 @@ private fun Chips(
                 chip.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = if (lit) MaColors.Black else MaColors.Ink, fontSize = 13.sp),
+                style = TextStyle(color = if (lit) HomeColors.OnChipLit else HomeColors.Ink, fontSize = 13.sp),
                 modifier =
                     Modifier
                         .weight(1f, fill = false)
                         .clip(CircleShape)
-                        .background(if (lit) MaColors.Ink else MaColors.Ink.copy(alpha = 0.10f))
+                        .background(if (lit) HomeColors.ChipLit else HomeColors.Chip)
                         .clickableFelt(onClickLabel = "Show what is waiting") { on.onSheet(HomeSheetKind.DAY) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
             )
@@ -569,7 +570,7 @@ private fun UsualRow(
     onLongPress: (AppEntry) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp), modifier = Modifier.weight(1f))
+        Text(label, style = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp), modifier = Modifier.weight(1f))
         usual.forEach { tile ->
             Box(
                 Modifier
@@ -593,7 +594,7 @@ private fun PinnedRow(
     if (pins.isEmpty()) {
         Text(
             "Swipe up for your apps. Long-press one to pin it here.",
-            style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp),
+            style = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -614,7 +615,7 @@ private fun PinnedRow(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     tile.entry.label,
-                    style = TextStyle(color = MaColors.TextSecondary, fontSize = 12.sp),
+                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 12.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -636,7 +637,7 @@ private fun SuggestionRows(
             val rowModifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(if (lead) MaColors.Ink.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(12.dp))
+                    .background(if (lead) HomeColors.Ink.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             when (row) {
                 is HomeRow.App -> {
@@ -646,7 +647,7 @@ private fun SuggestionRows(
                     ) {
                         AppIcon(row.tile, 28)
                         Spacer(Modifier.width(14.dp))
-                        Text(row.tile.entry.label, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp))
+                        Text(row.tile.entry.label, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp))
                     }
                 }
 
@@ -659,11 +660,11 @@ private fun SuggestionRows(
                                 .clickableFelt(onClickLabel = "Ask M1K3", touch = Touch.SEND) { on.onAsk(row.text) }
                                 .then(rowModifier),
                     ) {
-                        Text("M1K3", style = pixelStyle(13.sp, color = MaColors.TextSecondary))
+                        Text("M1K3", style = pixelStyle(13.sp, color = HomeColors.TextSecondary))
                         Spacer(Modifier.width(14.dp))
                         Text(
                             "Ask “${row.text}”",
-                            style = TextStyle(color = MaColors.Ink, fontSize = 17.sp),
+                            style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -685,26 +686,26 @@ private fun Field(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaColors.Ink.copy(alpha = 0.10f), FieldShape)
+                .background(HomeColors.Field, FieldShape)
                 .padding(start = 18.dp, end = 4.dp),
     ) {
         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
             if (query.isEmpty()) {
-                Text("Find an app or ask…", style = TextStyle(color = MaColors.TextMuted, fontSize = 17.sp))
+                Text("Find an app or ask…", style = TextStyle(color = HomeColors.TextMuted, fontSize = 17.sp))
             }
             BasicTextField(
                 value = query,
                 onValueChange = on::onQuery,
                 singleLine = true,
-                textStyle = TextStyle(color = MaColors.Ink, fontSize = 17.sp),
-                cursorBrush = SolidColor(MaColors.Ink),
+                textStyle = TextStyle(color = HomeColors.Ink, fontSize = 17.sp),
+                cursorBrush = SolidColor(HomeColors.Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { on.onSubmit() }),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Find an app or ask M1K3" },
             )
         }
         IconButton(onClick = feel(Touch.QUIET) { on.onTalk() }) {
-            Icon(Icons.Filled.Mic, contentDescription = "Talk to M1K3", tint = MaColors.TextSecondary)
+            Icon(Icons.Filled.Mic, contentDescription = "Talk to M1K3", tint = HomeColors.TextSecondary)
         }
     }
 }
@@ -768,7 +769,7 @@ private fun SeasonalHat(
             val cx = originX + c.col * cell + cell / 2f
             val cy = originY + (firstRow + c.row) * cell + cell / 2f
             drawRoundRect(
-                color = if (c.trim) MaColors.Ink else ChristmasRed,
+                color = if (c.trim) HomeColors.Ink else ChristmasRed,
                 topLeft = Offset(cx - block.side / 2f, cy - block.side / 2f),
                 size = Size(block.side, block.side),
                 cornerRadius = CornerRadius(block.corner, block.corner),
@@ -792,15 +793,15 @@ internal fun AppIcon(
         } else {
             // No icon yet (or none at all): the label's first letter, in the pixel face's ink.
             Box(
-                Modifier.size(sizeDp.dp).background(MaColors.Ink.copy(alpha = 0.10f), RoundedCornerShape(sizeDp.dp / 4)),
+                Modifier.size(sizeDp.dp).background(HomeColors.Ink.copy(alpha = 0.10f), RoundedCornerShape(sizeDp.dp / 4)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(tile.entry.label.take(1), style = pixelStyle((sizeDp / 2).sp))
+                Text(tile.entry.label.take(1), style = pixelStyle((sizeDp / 2).sp, color = HomeColors.Ink))
             }
         }
         // Something is waiting from this app (the notifications sense, when on).
         if (tile.waiting > 0) {
-            Box(Modifier.align(Alignment.TopEnd).size((sizeDp / 5).coerceAtLeast(6).dp).background(MaColors.Ink, CircleShape))
+            Box(Modifier.align(Alignment.TopEnd).size((sizeDp / 5).coerceAtLeast(6).dp).background(HomeColors.Accent, CircleShape))
         }
     }
 }

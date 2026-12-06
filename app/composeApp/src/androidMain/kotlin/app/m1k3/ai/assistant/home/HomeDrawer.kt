@@ -109,7 +109,7 @@ internal fun Drawer(
     Column(
         modifier
             .fillMaxSize()
-            .background(MaColors.Black.copy(alpha = 0.93f))
+            .background(HomeColors.Black.copy(alpha = 0.93f))
             // Nothing under the list may be touched through it.
             .pointerInput(Unit) { detectTapGestures { } }
             .systemBarsPadding()
@@ -132,10 +132,10 @@ internal fun Drawer(
                         )
                     }.padding(top = 16.dp, bottom = 12.dp, end = 24.dp),
         ) {
-            Text("Apps", style = pixelStyle(20.sp), modifier = Modifier.weight(1f))
+            Text("Apps", style = pixelStyle(20.sp, color = HomeColors.Ink), modifier = Modifier.weight(1f))
             Text(
                 "Close",
-                style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
                 modifier = Modifier.clickableFelt(onClickLabel = "Close the app list") { on.onDrawer(false) }.padding(8.dp),
             )
         }
@@ -145,7 +145,7 @@ internal fun Drawer(
                     item(key = "letter-$letter") {
                         Text(
                             letter.toString(),
-                            style = pixelStyle(13.sp, color = MaColors.TextMuted),
+                            style = pixelStyle(13.sp, color = HomeColors.TextMuted),
                             modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                         )
                     }
@@ -162,8 +162,8 @@ internal fun Drawer(
                             ) {
                                 AppIcon(tile, 32)
                                 Spacer(Modifier.width(16.dp))
-                                Text(tile.entry.label, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
-                                if (tile.pinned) Text("pinned", style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp))
+                                Text(tile.entry.label, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
+                                if (tile.pinned) Text("pinned", style = TextStyle(color = HomeColors.TextMuted, fontSize = 12.sp))
                             }
                         }
                     }
@@ -200,7 +200,7 @@ internal fun Drawer(
                 Column(Modifier.fillMaxSize().padding(vertical = 8.dp)) {
                     sections.forEach { (letter, _) ->
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(letter.toString(), style = TextStyle(color = MaColors.TextMuted, fontSize = 10.sp))
+                            Text(letter.toString(), style = TextStyle(color = HomeColors.TextMuted, fontSize = 10.sp))
                         }
                     }
                 }
@@ -217,7 +217,7 @@ private fun DrawerLink(
 ) {
     Text(
         label,
-        style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+        style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
         modifier = Modifier.clickableFelt(onClickLabel = says, onClick = onClick).padding(vertical = 10.dp),
     )
 }

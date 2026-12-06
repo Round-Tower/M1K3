@@ -38,7 +38,6 @@ import app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback
 import app.m1k3.ai.assistant.design.haptics.rememberHapticFeedback
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.theme.rememberSystemAccent
-import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
@@ -118,6 +117,9 @@ fun HomeScreen(
     var drawerOpen by remember { mutableStateOf(false) }
     var pinKeys by remember { mutableStateOf(prefs.pins()) }
     var backdrop by remember { mutableStateOf(prefs.backdrop()) }
+    // The home's colours: M1K3's own ink, or the phone's Material You colours behind its wallpaper
+    // (HomePalette). Read again on each return, since a new wallpaper brings new colours.
+    val palette = remember(backdrop, resumed) { HomePalette.of(context, backdrop).also { HomeColors.palette = it } }
     var faceAwake by remember { mutableStateOf(true) }
     var lifeAwake by remember { mutableStateOf(true) }
     var wakeTick by remember { mutableIntStateOf(0) }
@@ -206,9 +208,10 @@ fun HomeScreen(
     val hour = calendar.get(Calendar.HOUR_OF_DAY)
     val byKey = remember(apps) { apps.associateBy { it.entry.key } }
     val iconPx = with(LocalDensity.current) { 46.dp.roundToPx() }
-    val tint = MaColors.Ink.toArgb()
-    val icons by produceState(emptyMap<String, ImageBitmap>(), apps) {
-        value = withContext(Dispatchers.IO) { apps.mapNotNull { a -> catalog.icon(a, iconPx, tint)?.let { a.entry.key to it } }.toMap() }
+    val tint = palette.iconInk.toArgb()
+    val plate = palette.iconPlate.toArgb()
+    val icons by produceState(emptyMap<String, ImageBitmap>(), apps, tint, plate) {
+        value = withContext(Dispatchers.IO) { apps.mapNotNull { a -> catalog.icon(a, iconPx, tint, plate)?.let { a.entry.key to it } }.toMap() }
     }
 
     // Everything the home senses, read off the main thread on each return, each minute and

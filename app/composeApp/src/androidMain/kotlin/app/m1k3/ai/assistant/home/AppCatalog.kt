@@ -56,7 +56,7 @@ class AppCatalog(
 
     // Written on the main thread by refresh(), read on IO by icon().
     private val infos = java.util.concurrent.ConcurrentHashMap<String, LauncherActivityInfo>()
-    private val icons = LruCache<String, ImageBitmap>(256)
+    private val icons = LruCache<String, ImageBitmap>(512)
 
     private val callback =
         object : LauncherApps.Callback() {
@@ -115,23 +115,27 @@ class AppCatalog(
         app: LaunchableApp,
         sizePx: Int,
         tint: Int,
+        plate: Int = Color.TRANSPARENT,
     ): ImageBitmap? {
-        icons.get(app.entry.key)?.let { return it }
+        // Keyed by its colours too: the home changes palette with its backdrop.
+        val cacheKey = "${app.entry.key}|$tint|$plate"
+        icons.get(cacheKey)?.let { return it }
         val info = infos[app.entry.key] ?: return null
         val drawable = runCatching { info.getIcon(context.resources.displayMetrics.densityDpi) }.getOrNull() ?: return null
         val bitmap =
-            runCatching { quiet(drawable, tint).toBitmap(sizePx, sizePx).asImageBitmap() }.getOrNull() ?: return null
-        icons.put(app.entry.key, bitmap)
+            runCatching { quiet(drawable, tint, plate).toBitmap(sizePx, sizePx).asImageBitmap() }.getOrNull() ?: return null
+        icons.put(cacheKey, bitmap)
         return bitmap
     }
 
     private fun quiet(
         drawable: Drawable,
         tint: Int,
+        plate: Int,
     ): Drawable {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || drawable !is AdaptiveIconDrawable) return drawable
         val mono = drawable.monochrome ?: return drawable
-        return AdaptiveIconDrawable(ColorDrawable(Color.TRANSPARENT), mono.mutate().apply { setTint(tint) })
+        return AdaptiveIconDrawable(ColorDrawable(plate), mono.mutate().apply { setTint(tint) })
     }
 
     /** Opens [app]. [from] is its icon's place on screen and [options] the opening animation, if any. */
