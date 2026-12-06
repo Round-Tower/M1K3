@@ -68,6 +68,33 @@ chat on the home, the offered-tools rule).
     draws from the wallpaper (Android 12+), for the clock, cards, field, chips, panels and themed
     icons; the fox drops its tube there. Behind Life or black the home keeps M1K3's own ink.
 
+### Added in the third pass (2026-12-06, also PROPOSED)
+
+16. **Two senses that look around, only when asked** (Kev, 2026-12-06: "buttons for Location based
+    context / intellegence, BLE intellegence, local network intellegence"). *Nearby* counts the
+    Bluetooth devices in range; *Network* says how the phone is connected and counts what answers
+    on the local network. Each is a switch like the other senses, and each looks for about four
+    seconds while its panel is open, never in the background. What a look finds is held in
+    memory, shown in its panel, and rides an ask for ten minutes; nothing is written down.
+17. **Counted, never listed.** A device that is not the user's own has no name anywhere: its
+    name is not read from the scan, and no thing on the network is named on screen or in an ask's
+    facts. Paired devices are named in the panel only; an ask carries counts. The Bluetooth scan
+    is declared "never for location", so the system strips location beacons before M1K3 sees them.
+18. **Decision 7 is narrowed, not dropped.** The Network look sends discovery questions (mDNS,
+    a fixed list of service types, through the system's own resolver) on the local network: the
+    first traffic the home itself causes. It leaves the phone but not the network, it happens
+    only behind its own switch and only on Wi-Fi or a cable, and nothing here calls out to the
+    internet. ADR-0006's rule (user-initiated network only) holds; its list of what does so grows by one.
+19. **With the keyboard up, the home folds** to its clock, apps and field, typed into or not, so
+    the field is never behind the keys.
+20. **One blur, in one place:** what is behind the app list and the panels softens as they come
+    over it (the wallpaper through the window's blur-behind, Life in the layout). Where the phone
+    cannot blur (below Android 12, battery saver, blurs switched off) the list stays near solid.
+21. **The lock screen gets M1K3 Life, a live wallpaper,** and nothing else yet. Conway's Life from
+    M1K3's face, set through the system's own preview for the lock screen, the home or both. It
+    reads nothing, so a locked phone shows nothing of its owner's. Asking M1K3 from a locked phone
+    is not built: see "Not decided here".
+
 ## Consequences
 
 - Two processes of one app: home state lives in its own preferences file (`m1k3_home`), never shared
@@ -83,6 +110,16 @@ chat on the home, the offered-tools rule).
   counts for uninstalled apps are never pruned; the face's position is written to state on layout.
 - Second pass, open: "sense hear" in Kev's ask was read as "sense here" (place). If he meant
   hearing (ambient sound), that is a microphone on the home screen and its own decision.
+- Third pass: two more permissions (`BLUETOOTH_SCAN` flagged never-for-location, and
+  `BLUETOOTH_CONNECT`, used only to tell which devices are paired; M1K3 connects to nothing), and
+  one exported service (`LifeWallpaperService`, bindable only by the system). The kinds of
+  Bluetooth device ("tracker tag", "headphones") come from a table of public advert ids and will
+  be wrong sometimes; the panel says "looks like". Below Android 12 the Nearby sense is not offered.
+- Third pass, found: **no brain on Android can see or hear yet.** The native bridge is text-only
+  (`ma_core` links llama.cpp without its multimodal library), no brain's projector is downloaded,
+  and the chat carries no image. The vendored llama.cpp does hold that library with Gemma 4's
+  vision and audio projectors, and the Big brain's repo has a projector file (about 986 MB), so
+  Look and Listen are buildable for Big; they are their own stream, sized by that download.
 - Owed: an eval of what the small brains do with the facts block (tool and prompt words move them), and
   the Pixel checks in `macos/docs/QA_2_0.md` (Android section).
 
@@ -90,6 +127,11 @@ chat on the home, the offered-tools rule).
 
 Memory writing on Android (it needs the #288 distillation fence first), widgets, work-profile apps, and
 a device-status tool (a tool schema change needs an eval first).
+
+Asking M1K3 from a locked phone (an activity over the lock screen, a Quick Settings tile, or M1K3
+as the phone's assistant app). Whoever holds a locked phone could ask it about its owner, so a
+locked turn would need its own rule first: no documents, no senses, no history, no web. Look and
+Listen (decision 21's neighbour): which brain, and whether a download near 1 GB is acceptable.
 
 Review: Kev + claude-fable-5.2, 2026-12-06 — decisions 8 to 13, the launcher's second pass, added as
 PROPOSED beside the first seven. Kev asked for each feature by name; the limits on them (approximate
@@ -103,3 +145,9 @@ places only. Confidence 0.7.
 Review: Kev + claude-fable-5.2, 2026-12-06 (evening) — decision 15, the phone's colours behind its
 wallpaper. Kev asked for Material 3 colours; which role takes which colour, the dark scheme always,
 and Life keeping M1K3's ink are mine. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — decisions 16 to 21. Kev asked for the
+buttons, more blur, the keyboard fix and a visit to the lock screen; "counted, never listed", the
+on-demand-only looks, narrowing decision 7 for local discovery, and choosing a wallpaper as the
+first lock-screen surface are my proposals. The no-eyes-no-ears finding is read from the code and
+the model repo's file list, not from a run. Confidence 0.6.
