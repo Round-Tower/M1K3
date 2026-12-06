@@ -22,6 +22,20 @@ interface LlmOutputProcessor {
     suspend fun execute(llmOutput: String, confirmedToolIds: Set<String> = emptySet()): ProcessedOutput
 
     /**
+     * As [execute], but only tools in [offeredToolIds] (the tools this turn offered the
+     * model) may run; any other call the model writes is dropped. A model could otherwise
+     * name web_search with private context in its arguments, even with search switched off.
+     * Kev + claude-opus-5.5, 2026-12-06 (challenger pass on M1K3 Home). Confidence 0.85.
+     *
+     * The default filters nothing: only a test fake relies on it.
+     */
+    suspend fun execute(
+        llmOutput: String,
+        confirmedToolIds: Set<String>,
+        offeredToolIds: Set<String>,
+    ): ProcessedOutput = execute(llmOutput, confirmedToolIds)
+
+    /**
      * Check if LLM output contains any tool calls without executing them.
      *
      * @param llmOutput Raw text output from the LLM

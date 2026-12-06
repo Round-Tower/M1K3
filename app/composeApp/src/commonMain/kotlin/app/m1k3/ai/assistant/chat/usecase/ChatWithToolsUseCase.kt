@@ -369,7 +369,7 @@ class ChatWithToolsUseCase(
                         // 5. Process for tool calls
                         logger.d { "Raw LLM response (${rawResponse.length} chars)" }
 
-                        val processed = processLlmOutput.execute(rawResponse, confirmedToolIds)
+                        val processed = processLlmOutput.execute(rawResponse, confirmedToolIds, offeredToolIds = relevantTools.map { it.id }.toSet())
                         logger.d { "Processed output type: ${processed::class.simpleName}" }
                         println("DEBUG(ChatWithTools) Processed: ${processed::class.simpleName}")
 
@@ -715,7 +715,7 @@ class ChatWithToolsUseCase(
                     true
                 } else {
                     // Execute each native tool call
-                    val toolResults = executeNativeToolCalls(output.toolCalls)
+                    val toolResults = executeNativeToolCalls(output.toolCalls, offered = relevantTools.map { it.id }.toSet())
                     scope.send(ChatEvent.ToolsExecuted(results = toolResults, hasPendingConfirmations = false))
                     val stats = buildStats(tokenCount, duration, context)
                     scope.send(
@@ -750,10 +750,22 @@ class ChatWithToolsUseCase(
      * Run each tool emitted by the native parser. Arguments come as JSON strings
      * (from common_chat_parse) and are converted to `Map<String, String>` for
      * the executor interface, which assumes stringified values.
+     *
+     * Only tools in [offered] run (this turn's tools; the fallback extractor's calls
+     * come through here too). A model could otherwise name web_search, which a turn
+     * on this path is never offered, with private context in its arguments.
+     * Kev + claude-opus-5.5, 2026-12-06 (challenger pass). Confidence 0.85.
      */
-    private suspend fun executeNativeToolCalls(calls: List<app.m1k3.ai.assistant.ai.NativeToolCall>): List<ToolResult> =
+    internal suspend fun executeNativeToolCalls(
+        calls: List<app.m1k3.ai.assistant.ai.NativeToolCall>,
+        offered: Set<String>,
+    ): List<ToolResult> =
         withContext(Dispatchers.IO) {
             calls.mapNotNull { call ->
+                if (call.name !in offered) {
+                    logger.w { "Dropped a call to '${call.name}': not offered this turn" }
+                    return@mapNotNull null
+                }
                 val executor = toolRegistry.getExecutor(call.name) ?: return@mapNotNull null
                 val args = parseArgumentsToMap(call.arguments)
                 val toolCall = ToolCall(toolId = call.name, arguments = args, rawText = call.arguments)

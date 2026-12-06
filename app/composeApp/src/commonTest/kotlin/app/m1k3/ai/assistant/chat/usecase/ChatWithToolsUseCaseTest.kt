@@ -657,4 +657,31 @@ class ChatWithToolsUseCaseTest {
                 "Tool header should not appear when no relevant tools",
             )
         }
+
+    // ===== Only offered tools run on the native path (M1K3 Home, 2026-12-06) =====
+
+    // Signed: Kev + claude-opus-5.5, 2026-12-06 (challenger pass). A native or fallback tool call
+    // to a tool the turn did not offer (web_search is never offered on this path: it is dispatched)
+    // must not run, whatever the model put in its arguments. Confidence 0.85.
+    @Test
+    fun `a native call to a tool the turn did not offer never runs`() =
+        runTest {
+            val search = MockToolExecutor("web_search", ToolResult.Success(toolId = "web_search", output = "results", executionTimeMs = 1))
+            val battery = MockToolExecutor("get_battery_level", ToolResult.Success(toolId = "get_battery_level", output = "75%", executionTimeMs = 1))
+            val useCase =
+                buildUseCase(toolRegistry = MockToolRegistry(executors = mapOf("web_search" to search, "get_battery_level" to battery)))
+
+            val results =
+                useCase.executeNativeToolCalls(
+                    calls =
+                        listOf(
+                            app.m1k3.ai.assistant.ai.NativeToolCall("web_search", """{"query":"Dr Patel oncology 3pm"}"""),
+                            app.m1k3.ai.assistant.ai.NativeToolCall("get_battery_level", "{}"),
+                        ),
+                    offered = setOf("get_battery_level"),
+                )
+
+            assertTrue(search.executedCalls.isEmpty(), "web_search ran though it was not offered")
+            assertEquals(listOf("get_battery_level"), results.map { it.toolId })
+        }
 }
