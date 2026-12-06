@@ -241,3 +241,11 @@ list. Carried, with reasons, in the pull request: the calendar title is other pe
 the prompt (fencing it changes the prompt, which needs the small-brain eval first); the
 projector stays in memory between looks until the brain sleeps; `release()` still takes no
 engine lock. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (#956's two review passes) — backups stay on, as Kev
+ruled, and settings still travel. Two more things now stay behind with M1K3 Home's file: the
+encrypted chat database and the file holding its wrapped passphrase. The passphrase's key lives
+in the phone's Keystore and never travels, so a restored database could not be opened and a
+restored key file fails the first open. Chat history did not survive a move to a new phone
+before this either; now the new phone starts clean instead of failing. Not run: a real restore
+onto a second phone. Also folded: the look's JNI entry checks what the VM hands it. Confidence 0.65.

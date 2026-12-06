@@ -223,6 +223,15 @@ Java_app_m1k3_ai_assistant_ai_ma_MaBridge_nativeDescribeMedia(
     const jsize media_len = env->GetArrayLength(jMedia);
     // A copy, not a critical section: the encode runs for seconds and calls back into the VM.
     jbyte *media = env->GetByteArrayElements(jMedia, nullptr);
+    // Each getter returns null when the VM cannot allocate (likely enough beside a 3 GB brain and
+    // its projector). Give back what was taken and say so, never hand a null on (#956's first pass).
+    if (!mmproj_c || !prompt_c || !media) {
+        if (media)    env->ReleaseByteArrayElements(jMedia, media, JNI_ABORT);
+        if (prompt_c) env->ReleaseStringUTFChars(jPrompt, prompt_c);
+        if (mmproj_c) env->ReleaseStringUTFChars(jMmprojPath, mmproj_c);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return env->NewStringUTF("{\"error\":\"out of memory\"}");
+    }
 
     JniCallbackCtx cb_ctx = { env, callback, resolve_on_token(env, callback) };
     ma_token_cb    cb_fn  = (callback && cb_ctx.on_token) ? &jni_token_cb : nullptr;
