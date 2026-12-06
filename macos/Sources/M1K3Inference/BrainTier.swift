@@ -83,6 +83,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — Pocket is LFM3-1.7B on the Mac and on 5 GB+ phones, LFM2.5-1.2B on 4 GB
 //  phones (`pocketModelID`, Kev's call; docs/evals/2026-11-29-lfm3-*). `approxDownloadMB` follows the resolved repo.
 //  Confidence 0.8: the Mac numbers are measured; a 6 GB phone is inferred from the 2,126 MB Mac peak; 4 GB keeps LFM2.5.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — `modelName`, the model behind a tier, for the Debug builds' brain rows
+//  (Kev: "name the models on each brain tier - at least in Debug so it's easy for me to see"). Confidence 0.9.
 
 import Foundation
 
@@ -325,6 +327,31 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     /// This device's physical RAM in GB (GiB, as `ProcessInfo` reports it).
     public static var livePhysicalMemoryGB: Double {
         Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+    }
+
+    /// The model behind the tier as a person reads it: the repo without its org ("Qwen3.5-4B-MLX-4bit"), or Apple's
+    /// for Mini. Pocket names the repo this device resolves to. Shown on the brain rows of Debug builds only.
+    public var modelName: String {
+        mlxModelID.map(Self.modelName(forModelID:)) ?? "Apple Foundation Models"
+    }
+
+    /// The model line a brain row shows: the model's name in a Debug build, nil in a release, and nil while the
+    /// screengrab harness captures store art (the plates are shot from Debug builds; a model id never goes in).
+    public func debugModelLine(debugBuild: Bool, capturingStoreArt: Bool) -> String? {
+        debugBuild && !capturingStoreArt ? modelName : nil
+    }
+
+    /// `title` with `model` after the brain's own name and ahead of any note ("Lil · ~2.9 GB download" →
+    /// "Lil · Qwen3.5-4B-MLX-4bit · ~2.9 GB download"); `title` alone when there is no model line.
+    public static func title(_ title: String, withModel model: String?) -> String {
+        guard let model else { return title }
+        guard let note = title.range(of: " · ") else { return title + " · " + model }
+        return title[..<note.lowerBound] + " · " + model + title[note.lowerBound...]
+    }
+
+    /// A HuggingFace id without its org; a bare id as it is.
+    public static func modelName(forModelID modelID: String) -> String {
+        modelID.split(separator: "/").last.map(String.init) ?? modelID
     }
 
     /// The HuggingFace model id for an MLX-backed tier, or `nil` for Mini (Apple).

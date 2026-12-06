@@ -37,6 +37,7 @@
 //  (a script compared every merged literal with its old join: 0 of 24 differ).
 //  Review: claude-opus-5-5, 2026-11-19 — "Active voice" shows `VoiceTier.localizedName`; MCP get_status keeps
 //  `displayName` (plain English). English unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 import M1K3Chat
 import M1K3Inference
 import M1K3MLX
@@ -56,7 +57,7 @@ struct M1K3SettingsPane: View {
         Form {
             Section {
                 LabeledContent {
-                    Text(env.selectedBrain.tagline).foregroundStyle(.readableSecondary)
+                    Text(env.selectedBrain.withDebugModel(env.selectedBrain.tagline)).foregroundStyle(.readableSecondary)
                 } label: {
                     Label(env.selectedBrain.displayName, systemImage: env.selectedBrain.glyph)
                         .symbolRenderingMode(.hierarchical)

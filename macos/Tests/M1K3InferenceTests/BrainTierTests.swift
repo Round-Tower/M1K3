@@ -36,6 +36,8 @@
 //  German and French. Confidence 0.9.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — Pocket's facts are LFM3's on the Mac host; `pocketModelByDevice` pins the
 //  5 GB mobile floor both sides, and `pocketLineage` pins the LFM2.5 → LFM3 update path.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — `modelName` (Kev: "name the models on each brain tier - at least in
+//  Debug"): the repo without its org, Apple's for Mini. Confidence 0.9.
 //
 
 import Foundation
@@ -43,6 +45,42 @@ import Foundation
 import Testing
 
 struct BrainTierTests {
+    @Test("each tier names the model behind it: the repo without its org, Apple's own for Mini")
+    func modelNames() {
+        #expect(BrainTier.mini.modelName == "Apple Foundation Models")
+        #expect(BrainTier.lil.modelName == "Qwen3.5-4B-MLX-4bit")
+        #expect(BrainTier.big.modelName == "gemma-4-12B-it-4bit")
+        // Pocket names whichever repo this device resolves to.
+        #expect(BrainTier.modelName(forModelID: BrainTier.pocketLFM3) == "LFM3-1.7B-MLX-4bit")
+        #expect(BrainTier.modelName(forModelID: BrainTier.pocketLFM25) == "LFM2.5-1.2B-Instruct-4bit")
+        // Pocket follows the repo each device resolves to.
+        #expect(BrainTier.modelName(forModelID: BrainTier.pocketModelID(platform: .mac, physicalMemoryGB: 16))
+            == "LFM3-1.7B-MLX-4bit")
+        #expect(BrainTier.modelName(forModelID: BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 3.8))
+            == "LFM2.5-1.2B-Instruct-4bit")
+        // A bare id (no org) is shown as it is.
+        #expect(BrainTier.modelName(forModelID: "local-model") == "local-model")
+    }
+
+    @Test("a menu title takes the model straight after the brain's name, ahead of any note")
+    func titleWithModel() {
+        let model = "Qwen3.5-4B-MLX-4bit"
+        #expect(BrainTier.title("Lil", withModel: model) == "Lil · Qwen3.5-4B-MLX-4bit")
+        #expect(BrainTier.title("Lil · ~2.9 GB download", withModel: model)
+            == "Lil · Qwen3.5-4B-MLX-4bit · ~2.9 GB download")
+        #expect(BrainTier.title("Mini (M1K3's own) · needs 8GB+", withModel: "LFM3-1.7B-MLX-4bit")
+            == "Mini (M1K3's own) · LFM3-1.7B-MLX-4bit · needs 8GB+")
+        #expect(BrainTier.title("Lil · ~2.9 GB download", withModel: nil) == "Lil · ~2.9 GB download")
+    }
+
+    @Test("the model line shows in a Debug build only, and never while store art is being captured")
+    func debugModelLine() {
+        #expect(BrainTier.lil.debugModelLine(debugBuild: true, capturingStoreArt: false) == "Qwen3.5-4B-MLX-4bit")
+        #expect(BrainTier.lil.debugModelLine(debugBuild: false, capturingStoreArt: false) == nil)
+        // The store plates are captured from Debug builds: a model id must never reach store art.
+        #expect(BrainTier.lil.debugModelLine(debugBuild: true, capturingStoreArt: true) == nil)
+    }
+
     @Test("there are exactly four tiers, mini/pocket/lil/big — pocket is the Mini for devices without Apple Intelligence")
     func threeTiers() {
         #expect(BrainTier.allCases == [.mini, .pocket, .lil, .big])

@@ -805,6 +805,9 @@ private fun BrainChip(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    // A Debug build names the model that answers for each tier in the menu (Kev, 2026-12-06).
+    val debugBuild = rememberDebugBuild()
+    val miniBrain = org.koin.compose.koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
     // Changing brain starts a new chat (the view model clears the transcript), so
     // with a chat on screen the pick is confirmed first.
     var pending by remember { mutableStateOf<M1K3Tier?>(null) }
@@ -859,6 +862,9 @@ private fun BrainChip(
                             Column {
                                 Text(tier.displayName.removeSuffix(" M1K3"), style = MaTypography.bodyLarge)
                                 Text(tier.tagline, style = MaTypography.bodySmall, color = MaColors.textMuted())
+                                if (debugBuild) {
+                                    Text(tier.modelName(miniBrain, engine), style = MaTypography.labelSmall, color = MaColors.textMuted())
+                                }
                             }
                         },
                         trailingIcon = {
