@@ -27,7 +27,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` (measured 3.2–3.7:1 in light mode)
 //  to `.readableSecondary` (ReadableSecondary.swift): 5:1 or better in both appearances on the audit's screenshots.
 //  Not yet seen by Kev's eye.
-//  Review: Kev + claude-opus-5.5, 2026-12-06 — the Skin caption names Tube (the picker lists it from allCases). Copy only.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — the Skin caption names Tube (the picker lists it from
+//  allCases). Copy only.
 
 import M1K3Avatar
 import SwiftUI

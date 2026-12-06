@@ -795,7 +795,8 @@ struct CompanionAvatarView: View {
             if let camera { content.remove(camera) }
             content.renderingEffects.customPostProcessing = look.map { .effect(TubeEffect(look: $0)) } ?? .none
             if let camera { content.add(camera) }
-            Self.log.notice("companion [\(scene.tag, privacy: .public)] tube \(look == nil ? "off" : "on", privacy: .public)")
+            let state = look == nil ? "off" : "on"
+            Self.log.notice("companion [\(scene.tag, privacy: .public)] tube \(state, privacy: .public)")
         }
     #endif
 

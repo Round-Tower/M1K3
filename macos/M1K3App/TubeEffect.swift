@@ -97,7 +97,8 @@ private final class TubeRenderer: @unchecked Sendable {
             bright = madeBright
             composite = madeComposite
             blur = gaussian
-            Self.log.notice("tube: pass ready (bloom \(look.bloomStrength, privacy: .public), radius \(look.bloomRadius, privacy: .public))")
+            let (bloom, radius) = (look.bloomStrength, look.bloomRadius)
+            Self.log.notice("tube: pass ready (bloom \(bloom, privacy: .public), radius \(radius, privacy: .public))")
         } catch {
             Self.log.error("tube: pipeline failed (\(error.localizedDescription, privacy: .public))")
         }
