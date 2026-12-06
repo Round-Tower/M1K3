@@ -12,7 +12,7 @@
 //  Kev: "only really see 2/3". The fixes live here:
 //   1. Loops follow the ACTIVITY (generating/speaking → the dialect's move
 //      clip); the react clip is a one-shot BEAT when the answer starts landing.
-//   2. Idle life: a fidget one-shot every 12–25 s, then Sit after a quiet spell
+//   2. Idle life: a fidget one-shot 12–25 s apart (one at most before the sit), then Sit after a quiet spell
 //      (20 s, the dialect's `restSchedule`), then for the
 //      fox Lie, until the next activity or beat.
 //   3. Explicit emotions get clips: sad/angry → distress loop, sleepy → Sit
@@ -38,13 +38,16 @@
 //  the posture fade, comes back to its rest clip and the wait starts over (it used to swing up in 0.15 s
 //  and drop straight back down); and a hide while sitting keeps the sitting done before it (it was
 //  reset). Confidence 0.85.
-//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev took "the others sit at 20 s too, no Lie": they share the
-//  fox's sit timing, and `sleepAfter` (which never meant sleep) is `sitAfter`. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — zoomies, for the turntable: a hard flick (`zoom`) runs the
 //  dialect's react clip for `zoomSeconds`, whatever M1K3 is doing, then back to the state's loop. It gets
 //  a resting companion up (the posture fade) and the rest wait starts after the run. No zoomies while
 //  paused; a state change ends them. A second flick during zoomies runs them longer without restarting the clip.
 //  Confidence 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev took "the others sit at 20 s too, no Lie": they share the
+//  fox's sit timing, and `sleepAfter` (which never meant sleep) is `sitAfter`. A beat on a standing companion
+//  now restarts the wait too, as Android does (the pre-push review: a sparkle just before 20 s would land
+//  and sit at once). With a 20 s sit and 12–25 s fidgets, the others fidget at most once before sitting.
+//  Confidence 0.85.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -71,7 +74,7 @@ public struct CompanionChoreographer {
     /// The loop that is (or, after a one-shot ends, will be) playing.
     private var targetLoop: String
     private var oneShotActive = false
-    /// Settled into Sit after a long quiet spell.
+    /// Settled into Sit after a quiet spell (`restSchedule.sitAfter`). Sitting, not sleep: the name is older.
     private var sleeping = false
     /// Settled further, lying down (only while `sleeping`).
     private var lying = false
@@ -112,8 +115,9 @@ public struct CompanionChoreographer {
         wasResting = resting
 
         let beat = beatClip(from: old, to: new)
-        if beat != nil, sleeping {
-            // A beat is a wake-up (Android's FoxChoreography): up, and the wait starts over.
+        if beat != nil, resting {
+            // A beat is a wake-up (Android's FoxChoreography): up if it was down, and the wait to
+            // sit starts over either way, so a sparkle at 19 s doesn't land and sit straight down.
             sleeping = false
             lying = false
             armRest(at: now)

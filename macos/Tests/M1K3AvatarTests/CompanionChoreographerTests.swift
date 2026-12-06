@@ -180,6 +180,9 @@ struct CompanionChoreographerTests {
         var low = make(random: 0)
         _ = low.stateChanged(.idle, at: 100)
         #expect(low.nextWake == 112)
+        var mid = make(random: 0.5)
+        _ = mid.stateChanged(.idle, at: 100)
+        #expect(mid.nextWake == 118.5)
         var high = make(random: 1) // 25 s: the sit, at 20, comes first
         _ = high.stateChanged(.idle, at: 100)
         #expect(high.nextWake == 100 + CompanionChoreographer.sitAfter)
@@ -188,10 +191,11 @@ struct CompanionChoreographerTests {
 
     @Test("a quiet spell settles into Sit, and stays there")
     func settlesToSit() {
-        var c = make(random: 1) // fidget every 25 s
+        var c = make(random: 0) // a fidget at 12 s, then the sit at 20
         _ = c.stateChanged(.idle, at: 0)
         var now = 0.0
         var sat: Double?
+        var fidgets = 0
         while let wake = c.nextWake, now < 400 {
             now = wake
             switch c.tick(at: now) {
@@ -199,13 +203,49 @@ struct CompanionChoreographerTests {
                 #expect(clip == "Sit")
                 sat = now
             case .oneShot?:
+                fidgets += 1
                 _ = c.oneShotFinished(at: now + 1)
             case nil: break
             }
             if sat != nil { break }
         }
+        #expect(fidgets == 1)
         #expect(sat == CompanionChoreographer.sitAfter)
         #expect(c.nextWake == nil) // asleep: nothing more to schedule
+    }
+
+    @Test("a fidget still playing when the sit falls due finishes first, then it sits")
+    func fidgetThenSit() {
+        var c = make(random: 0.5) // a fidget at 18.5 s, running past the 20 s sit
+        _ = c.stateChanged(.idle, at: 0)
+        #expect(c.tick(at: 18.5) == .oneShot(clip: "Idle_B", thenLoop: "Idle_A", crossfade: fade(.fidget)))
+        #expect(c.nextWake == nil)
+        #expect(c.tick(at: 20) == nil) // never cuts into the fidget
+        #expect(c.oneShotFinished(at: 21) == .loop(clip: "Idle_A", crossfade: fade(.rest)))
+        #expect(c.nextWake == CompanionChoreographer.sitAfter) // already due: the view ticks at once
+        #expect(c.tick(at: 21) == .loop(clip: "Sit", crossfade: ClipMapper.postureFade))
+    }
+
+    @Test("a beat on a standing companion starts the wait to sit over, as on Android")
+    func beatRestartsTheWait() {
+        var c = make(random: 0)
+        _ = c.stateChanged(.idle, at: 0)
+        let beat = c.stateChanged(state(.idle, .excited), at: 18) // a sparkle, just before the sit
+        #expect(beat != nil)
+        _ = c.oneShotFinished(at: 19)
+        #expect(c.tick(at: 20) == nil) // it does not land and sit straight down
+        #expect(c.nextWake == 31) // the next fidget, 12 s after the beat ended; the sit is due at 38
+        _ = c.stateChanged(.idle, at: 19.5) // the emotion fades back: still resting, no new beat
+        var sat: Double?
+        for _ in 0 ..< 10 {
+            guard sat == nil, let wake = c.nextWake else { break }
+            switch c.tick(at: wake) {
+            case .oneShot?: _ = c.oneShotFinished(at: wake + 1)
+            case let .loop(clip, _)?: if clip == "Sit" { sat = wake }
+            case nil: break
+            }
+        }
+        #expect(sat == 18 + CompanionChoreographer.sitAfter)
     }
 
     @Test("activity wakes the sleeper into the right loop; going idle again re-arms")
