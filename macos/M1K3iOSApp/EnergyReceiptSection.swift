@@ -21,7 +21,10 @@ struct EnergyReceiptSection: View {
     var body: some View {
         Section {
             Label {
-                Text("Mini and Lil write their answers on this device's own chip, not in a data centre.")
+                Text(String(
+                    localized: "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+                    comment: "Settings, Energy. Mini and Lil are the brains' names; keep them as they are."
+                ))
             } icon: {
                 Image(systemName: "powerplug")
             }
@@ -29,9 +32,17 @@ struct EnergyReceiptSection: View {
             Text("Energy")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("iOS doesn't let an app measure its own energy use, so M1K3 shows no figure here rather than a guess.")
+                // "This device", not "iOS": visionOS builds this file too (the MobileShell sweep).
+                Text(String(
+                    localized: "This device doesn't let an app measure its own energy use, so M1K3 shows no figure here rather than a guess.",
+                    comment: "Settings, Energy footer: why the phone shows no energy number."
+                ))
                 if core.homeBrain != nil {
-                    Text("Answers your Mac gives this device are counted on the Mac, in Settings ▸ M1K3 ▸ Energy.")
+                    // Only Lil and Big are priced on the Mac: Mini never reports, Pocket has no rate.
+                    Text(String(
+                        localized: "Answers your Mac gives this device with Lil or Big are counted on the Mac, in Settings ▸ M1K3 ▸ Energy.",
+                        comment: "Settings, Energy footer, with a Mac paired. Lil, Big and M1K3 are names; keep them."
+                    ))
                 }
             }
         }
