@@ -69,6 +69,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — the Reading preview line is `ReadingText(localized:)`, so the catalog sees it
 //  (the String init rendered it verbatim). English unchanged.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — EnergyReceiptSection after Brain at Home (#696 Phase 3: no number on a phone).
 
 #if canImport(DeclaredAgeRange)
     @preconcurrency import DeclaredAgeRange
@@ -176,6 +177,8 @@ struct SettingsScreen: View {
             }
 
             BrainAtHomeSection()
+
+            EnergyReceiptSection()
 
             CompanionPickerSection()
 
