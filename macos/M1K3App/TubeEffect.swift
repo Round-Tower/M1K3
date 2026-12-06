@@ -17,6 +17,12 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-06, Confidence 0.6 (builds; the look, its cost per frame and
 //  the alpha over the backdrop are verify-by-launch on the iPhone and Mac). Prior: none (new file).
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev: the Settings preview "just doesn't seem to update" from
+//  Tube. RealityKit calls `prepare` only on the first effect a view sets; a replacement went without
+//  pipelines and passed frames through. `encode` now builds from the frame's device when `prepare`
+//  never came, and the compiled kernels are cached per GPU (TubePipelines), so a re-set is cheap.
+//  The layout check is a precondition. Confidence 0.85: a five-second on/off flip on the Mac logged
+//  "pass ready" on every set and the frames alternate; the iPhone preview is Kev's check.
 //
 
 import M1K3Avatar
@@ -54,8 +60,44 @@ private struct TubeUniforms {
     var monochrome: UInt32
 }
 
-/// The pass's GPU state. Each set of the effect makes a new one; RealityKit calls `prepare` once and
-/// then `postProcess` per frame. The lock is for RealityKit calling those from different threads.
+/// The compiled kernels, one pair per GPU for the app's life. Compiling is the slow part of a set,
+/// and a view that switches skins sets a new effect each time.
+private final class TubePipelines: @unchecked Sendable {
+    static let shared = TubePipelines()
+
+    private let lock = NSLock()
+    private var byDevice: [UInt64: (any MTLComputePipelineState, any MTLComputePipelineState)] = [:]
+
+    /// The bright and composite pipelines for `device`, compiled on first ask. Throws when the
+    /// kernels are missing or don't compile; nothing half-built is cached.
+    func pair(for device: any MTLDevice) throws -> (any MTLComputePipelineState, any MTLComputePipelineState) {
+        try lock.withLock {
+            if let made = byDevice[device.registryID] { return made }
+            let library = try device.makeDefaultLibrary(bundle: .main)
+            guard let brightFn = library.makeFunction(name: "tubeBright"),
+                  let compositeFn = library.makeFunction(name: "tubeComposite")
+            else { throw TubeKernelsMissing() }
+            let made = try (
+                device.makeComputePipelineState(function: brightFn),
+                device.makeComputePipelineState(function: compositeFn)
+            )
+            byDevice[device.registryID] = made
+            return made
+        }
+    }
+}
+
+private struct TubeKernelsMissing: LocalizedError {
+    var errorDescription: String? {
+        "kernels missing from default.metallib"
+    }
+}
+
+/// The pass's GPU state. Each set of the effect makes a new one. RealityKit calls `prepare` on
+/// the first effect a view sets, but NOT on one that replaces it (measured on the Mac,
+/// 2026-12-06: Off → Tube in a live Settings preview logged "no pipeline" and passed frames
+/// through), so `encode` builds from the frame's own device when `prepare` never came.
+/// The lock is for RealityKit calling those from different threads.
 private final class TubeRenderer: @unchecked Sendable {
     private static let log = Logger(subsystem: "app.m1k3", category: "phosphor")
 
@@ -65,37 +107,34 @@ private final class TubeRenderer: @unchecked Sendable {
     private var blur: MPSImageGaussianBlur?
     private var brightTexture: (any MTLTexture)?
     private var glowTexture: (any MTLTexture)?
+    /// The GPU the state above was built for (or a build failed on), so a failure is tried once,
+    /// not every frame, and a new GPU starts clean.
+    private var builtFor: UInt64?
     /// The power-on sweep's clock, in the scene's time.
     private var clock = TubePowerOnClock()
     /// The last fallback reason logged, so each new reason is logged once, not every frame.
     private var loggedFallback: String?
 
     func prepare(device: any MTLDevice, look: TubeLook) {
-        lock.lock()
-        defer { lock.unlock() }
+        lock.withLock { build(device: device, look: look) }
+    }
+
+    /// Call with the lock held.
+    private func build(device: any MTLDevice, look: TubeLook) {
         // The kernels read this layout; a field added on one side only would shift every one after it.
-        assert(MemoryLayout<TubeUniforms>.stride == 24)
+        precondition(MemoryLayout<TubeUniforms>.stride == 24, "TubeUniforms no longer matches Tube.metal")
         // A new device (or a re-prepare) starts clean: no half-built pipeline pair, no textures
         // that belong to another GPU.
+        builtFor = device.registryID
         bright = nil
         composite = nil
         blur = nil
         brightTexture = nil
         glowTexture = nil
         do {
-            let library = try device.makeDefaultLibrary(bundle: .main)
-            guard let brightFn = library.makeFunction(name: "tubeBright"),
-                  let compositeFn = library.makeFunction(name: "tubeComposite")
-            else {
-                Self.log.error("tube: kernels missing from default.metallib")
-                return
-            }
-            let madeBright = try device.makeComputePipelineState(function: brightFn)
-            let madeComposite = try device.makeComputePipelineState(function: compositeFn)
+            (bright, composite) = try TubePipelines.shared.pair(for: device)
             let gaussian = MPSImageGaussianBlur(device: device, sigma: look.bloomRadius)
             gaussian.edgeMode = .clamp
-            bright = madeBright
-            composite = madeComposite
             blur = gaussian
             let (bloom, radius) = (look.bloomStrength, look.bloomRadius)
             Self.log.notice("tube: pass ready (bloom \(bloom, privacy: .public), radius \(radius, privacy: .public))")
@@ -113,6 +152,9 @@ private final class TubeRenderer: @unchecked Sendable {
     ) {
         lock.lock()
         defer { lock.unlock() }
+        if builtFor != commandBuffer.device.registryID {
+            build(device: commandBuffer.device, look: look)
+        }
         guard let bright, let composite, let blur else {
             passThrough(commandBuffer: commandBuffer, source: source, target: target, why: "no pipeline")
             return
