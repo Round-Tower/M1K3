@@ -51,13 +51,18 @@ chat on the home, the offered-tools rule).
     stands.
 11. **A fourth sense, Place.** Approximate location only (`ACCESS_COARSE_LOCATION`), one reading
     per return to the home, used on the spot. What is kept: a name Kev types for a place with its
-    position to two decimal places, and counts of which apps were opened from home at each place
-    and time of day. A prompt gets the place's name and never coordinates.
-12. **The home keeps habits.** Launch counts by place and time of day live in `m1k3_home`, out of
-    backups, whether or not Place is on (with it off there is one place, "anywhere"). They rank a
-    "usually" row and nothing else.
+    position to two decimal places, and counts of which apps were opened from home at each NAMED
+    place and time of day. Nothing is counted under an unnamed spot: its id would be its map
+    square, a trail of where the phone had been. A prompt gets the place's name and never
+    coordinates. Forgetting a name deletes its counts.
+12. **The home keeps habits.** Launch counts by named place and time of day live in `m1k3_home`,
+    out of backups. Everywhere else, and with Place off, there is one place, "anywhere". They rank
+    a "usually" row and nothing else.
 13. **Wellbeing encourages and never scolds.** A lighter day than yesterday is said; a heavier one
     is not.
+14. **A new home starts with four apps** (Kev, 2026-12-06): the phone's own Phone, Messages, Email
+    and Settings, pinned once after anything already pinned. The row holds five. What is unpinned
+    stays unpinned.
 
 ## Consequences
 
@@ -69,6 +74,9 @@ chat on the home, the offered-tools rule).
 - Second pass: one more permission (`ACCESS_COARSE_LOCATION`) and a `<queries>` entry for other
   home apps (their time is left out of screen time). Screen time is the home's own tally from
   usage events and will differ a little from Digital Wellbeing's.
+- Second pass, known and left: a second place within 2.5 km of a named one cannot have its own
+  name (naming it renames the first); the fox is rebuilt on each return and after typing; launch
+  counts for uninstalled apps are never pruned; the face's position is written to state on layout.
 - Second pass, open: "sense hear" in Kev's ask was read as "sense here" (place). If he meant
   hearing (ambient sound), that is a microphone on the home screen and its own decision.
 - Owed: an eval of what the small brains do with the facts block (tool and prompt words move them), and
@@ -83,3 +91,7 @@ Review: Kev + claude-fable-5.2, 2026-12-06 — decisions 8 to 13, the launcher's
 PROPOSED beside the first seven. Kev asked for each feature by name; the limits on them (approximate
 location only, names not coordinates, labels not words, encourage not scold) are my proposals for him
 to accept or change. Confidence 0.65.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (later the same day) — decision 14 (Kev's ask, starter
+apps), and decisions 11 and 12 narrowed by the pre-push review: habits are counted under named
+places only. Confidence 0.7.

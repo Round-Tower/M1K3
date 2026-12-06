@@ -8,7 +8,7 @@ import app.m1k3.ai.domain.home.Place
 import app.m1k3.ai.domain.home.TurnFacts
 
 /**
- * What M1K3 Home keeps: the pinned apps (in order, four at most) and how often
+ * What M1K3 Home keeps: the pinned apps (in order, five at most) and how often
  * each app was opened from home (the matcher's tie-break). Its own file: the
  * `:home` process must never share a SharedPreferences file with the app, which
  * caches it per process and would overwrite the other's writes.
@@ -21,6 +21,10 @@ import app.m1k3.ai.domain.home.TurnFacts
  * backdrop pick, the places Kev has named (approximate coordinates, this phone only, out of
  * backups with the rest of this file), and what was opened from home at each place and time of
  * day (Habits). Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — starter apps (Kev: "a few default apps set - like
+ * Phone, Messages, Email, and Settings"): the pins are seeded once, behind a flag, and the row
+ * holds five so an earlier pin and the four fit. Confidence 0.8.
  */
 class HomePrefs(
     context: Context,
@@ -29,7 +33,7 @@ class HomePrefs(
 
     fun pins(): List<String> = prefs.getString(PINS, null)?.split(SEP)?.filter { it.isNotBlank() } ?: emptyList()
 
-    /** Pins [key] at the end, or unpins it if pinned. A fifth pin is refused. Returns the new pins. */
+    /** Pins [key] at the end, or unpins it if pinned. A sixth pin is refused. Returns the new pins. */
     fun togglePin(key: String): List<String> {
         val now = pins()
         val next =
@@ -39,6 +43,17 @@ class HomePrefs(
                 else -> now + key
             }
         prefs.edit().putString(PINS, next.joinToString(SEP)).apply()
+        return next
+    }
+
+    /** Whether the starter apps (StarterPins) have been offered. They are offered once, ever. */
+    fun startersDone(): Boolean = prefs.getBoolean(STARTERS_DONE, false)
+
+    /** Sets the pins to [keys] the first time only; after that it changes nothing. Returns the pins. */
+    fun seedPins(keys: List<String>): List<String> {
+        if (startersDone()) return pins()
+        val next = keys.filter { it.isNotBlank() }.distinct().take(MAX_PINS)
+        prefs.edit().putString(PINS, next.joinToString(SEP)).putBoolean(STARTERS_DONE, true).apply()
         return next
     }
 
@@ -88,8 +103,25 @@ class HomePrefs(
         // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
         fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
         val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
-        prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) }).apply()
+        val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
+        // A forgotten place takes what was opened there with it.
+        if (clean.isEmpty()) prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+        edit.apply()
         return next
+    }
+
+    /** An app opened from home: its launch count and its habit count, in one write. */
+    fun recordOpen(
+        appKey: String,
+        placeId: String,
+        band: DayBand,
+    ) {
+        val habit = habitKey(placeId, band, appKey)
+        prefs
+            .edit()
+            .putLong(LAUNCH_PREFIX + appKey, launches(appKey) + 1)
+            .putLong(habit, prefs.getLong(habit, 0L) + 1)
+            .apply()
     }
 
     /** One more launch of [appKey] from home at [placeId] in [band]. */
@@ -128,7 +160,7 @@ class HomePrefs(
 
     companion object {
         /** Where habits are kept while the place sense is off. */
-        const val ANYWHERE = "anywhere"
+        const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24
         private const val PLACES = "places"
         private const val HABIT_PREFIX = "habit:"
@@ -136,7 +168,8 @@ class HomePrefs(
         private const val TAB = "\t"
         private const val SENSE_PREFIX = "sense:"
         const val FILE = "m1k3_home"
-        const val MAX_PINS = 4
+        const val MAX_PINS = app.m1k3.ai.domain.home.StarterPins.MAX
+        private const val STARTERS_DONE = "starters_done"
         private const val PINS = "pins"
         private const val LAUNCH_PREFIX = "launches:"
         private const val SEP = "\n"

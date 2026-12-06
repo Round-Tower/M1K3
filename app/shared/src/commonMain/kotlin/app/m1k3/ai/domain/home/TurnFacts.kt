@@ -31,7 +31,7 @@ object TurnFacts {
                     val whenText = if (it.startsInMinutes <= 0) "now" else "in ${it.startsInMinutes} min"
                     add("- Next event: ${clean(it.title)} at ${clean(it.startLabel)}, $whenText.")
                 }
-                input.place?.let { add("- Place: ${clean(it)}.") }
+                input.place?.let { add("- The user is at a place they named \"${clean(it).replace('"', '\'')}\".") }
                 val triage = input.triage
                 if (triage != null && triage.total > 0) {
                     add("- Notifications waiting: ${triage.total} (${kinds(triage)}).")

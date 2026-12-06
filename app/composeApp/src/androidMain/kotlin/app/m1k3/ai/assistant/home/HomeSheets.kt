@@ -254,7 +254,7 @@ private fun DaySheet(
     sheet.here?.let { here ->
         Section("Here")
         Text(
-            if (here.name == null) "M1K3 has no name for this place. Name it and the home learns what you open here." else "This is ${here.name}.",
+            if (here.name == null) "M1K3 has no name for this place. Name it, and the home learns what you open here from then on." else "This is ${here.name}.",
             style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
         )
         Spacer(Modifier.height(10.dp))

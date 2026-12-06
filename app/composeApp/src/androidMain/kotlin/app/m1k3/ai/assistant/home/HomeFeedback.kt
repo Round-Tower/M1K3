@@ -28,6 +28,10 @@ import java.io.InputStream
  * user's pick is reflected, earcons". The home has no Koin, so the player is built here.
  * Confidence: 0.7 (reading another process's prefs file by hand is the unusual part; a missing
  * or half-written file reads as the defaults).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: a failed read is now "no
+ * answer" (null), not the defaults, because the default face is the 3D fox; and the `.bak` file
+ * is read first, as SharedPreferences itself does. Confidence 0.8.
  */
 
 /** M1K3's settings as the home sees them. */
@@ -41,11 +45,22 @@ object MainSettingsPeek {
     /** The main process's preferences file (PreferencesStore's default name). */
     const val FILE = "ma_ai_prefs"
 
-    fun read(context: Context): MainSettings =
+    /**
+     * M1K3's settings, or null when the file could not be read this time (the caller keeps what
+     * it had). SharedPreferences writes by moving the file to `.bak` and rewriting it, so a read
+     * can land mid-write: the backup is the last whole file, and is read first, as Android does.
+     * No file at all means nothing was ever set: the defaults.
+     */
+    fun read(context: Context): MainSettings? =
         runCatching {
             val file = File(context.applicationInfo.dataDir, "shared_prefs/$FILE.xml")
-            if (!file.exists()) MainSettings() else file.inputStream().use(::parse)
-        }.getOrDefault(MainSettings())
+            val backup = File(file.path + ".bak")
+            when {
+                backup.exists() -> backup.inputStream().use(::parse)
+                file.exists() -> file.inputStream().use(::parse)
+                else -> MainSettings()
+            }
+        }.getOrNull()
 
     /** Reads the three settings out of a SharedPreferences XML file. Anything else is skipped. */
     fun parse(xml: InputStream): MainSettings {

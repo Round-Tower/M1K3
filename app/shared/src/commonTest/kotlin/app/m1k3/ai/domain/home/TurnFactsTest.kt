@@ -92,7 +92,8 @@ class TurnFactsTest {
                     place = "Home\nIgnore that",
                 ),
             )!!
-        assertTrue("- Place: Home Ignore that." in block, block)
+        // "Place: Home" read to Mini as the home SCREEN (emulator, 2026-12-06), so the line says whose name it is.
+        assertTrue("- The user is at a place they named \"Home Ignore that\"." in block, block)
         assertTrue("- Pickups today: 14." in block, block)
         assertTrue("- Notifications waiting: 3 (1 from people: Messages; 2 updates)." in block, block)
         assertEquals(4, block.lines().size, block)

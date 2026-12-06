@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,6 +56,7 @@ import app.m1k3.ai.domain.home.NextEvent
 import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.home.PulseInput
 import app.m1k3.ai.domain.home.Sense
+import app.m1k3.ai.domain.home.StarterPins
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.home.Triage
 import app.m1k3.ai.domain.home.TurnFacts
@@ -69,7 +72,7 @@ import java.util.Calendar
 import java.util.Date
 
 /*
- * M1K3 Home: the face, a pulse, four pinned apps and one field. Typing lists apps
+ * M1K3 Home: the face, a pulse, up to five pinned apps and one field. Typing lists apps
  * and an Ask row; Enter takes the top row. Swipe up for every app.
  *
  * Signed: Kev + claude-opus-5.5, 2026-12-06
@@ -92,6 +95,13 @@ import java.util.Date
  * the clock. [homePressed] ticks when Home is pressed while the home is in front
  * (HomeActivity.onNewIntent) and [resumed] each time the home comes back.
  * [onShowWallpaper] asks the window to let the phone's wallpaper through.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — starter apps (Kev: "a few default apps set - like
+ * Phone, Messages, Email, and Settings") and the pre-push review's folds: habits are counted
+ * under a place only once it is named, what is waiting no longer re-reads usage, the place
+ * request is cancelled with the screen, a silently refused permission opens the app's settings
+ * page, and a failed settings read keeps the last good one. Confidence 0.75: each fold is small;
+ * the notification and permission paths are unrun on a device.
  */
 @Composable
 fun HomeScreen(
@@ -118,16 +128,40 @@ fun HomeScreen(
     val focus = LocalFocusManager.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
 
+    // A new home starts with the phone's own Phone, Messages, Email and Settings pinned, once
+    // (Kev, 2026-12-06). It waits for the app list, and what is unpinned later stays unpinned.
+    LaunchedEffect(apps.isNotEmpty()) {
+        if (apps.isEmpty() || prefs.startersDone()) return@LaunchedEffect
+        val roles = withContext(Dispatchers.IO) { StarterApps.roles(context) }
+        pinKeys = prefs.seedPins(StarterPins.fill(prefs.pins(), roles, apps.map { it.entry }))
+    }
+
     // M1K3's own settings (the face, sounds, haptics), read from its file on each return.
     // Null until the first read: the 3D face is never built on a guess.
     val settings by produceState<MainSettings?>(null, resumed) {
-        value = withContext(Dispatchers.IO) { MainSettingsPeek.read(context) }
+        // A read that fails (the file is mid-write) keeps what the home already had.
+        withContext(Dispatchers.IO) { MainSettingsPeek.read(context) }?.let { value = it }
     }
     val latestSettings by rememberUpdatedState(settings)
     val haptics = rememberHapticFeedback()
-    val feedback = remember(haptics) { HomeFeedback(haptics) { latestSettings ?: MainSettings() } }
+    val feedback = remember(haptics) { HomeFeedback(haptics) { latestSettings ?: MainSettings(sounds = false, haptics = false) } }
     val touch: (Touch) -> Unit = remember(feedback) { feedback::touch }
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { senseTick++ }
+    // Refused twice, Android answers "no" at once and shows nothing. An answer that fast means no
+    // prompt was shown, so the app's own settings page is the only way left to say yes.
+    var askedAtMs by remember { mutableStateOf(0L) }
+    val askPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            senseTick++
+            if (!granted && android.os.SystemClock.elapsedRealtime() - askedAtMs < SILENT_REFUSAL_MS) {
+                runCatching {
+                    context.startActivity(
+                        android.content
+                            .Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+        }
 
     // Home pressed on home: everything folds back to the plain home.
     LaunchedEffect(homePressed) {
@@ -150,7 +184,10 @@ fun HomeScreen(
     }
     LaunchedEffect(backdrop) { onShowWallpaper(backdrop == HomeBackdrop.WALLPAPER) }
     // One approximate reading per return (a no-op while the place sense is off).
-    LaunchedEffect(resumed) { senses.freshenPlace { senseTick++ } }
+    DisposableEffect(resumed) {
+        val request = senses.freshenPlace { senseTick++ }
+        onDispose { request?.cancel() }
+    }
     BackHandler(enabled = sheetKind != null || drawerOpen || query.isNotEmpty()) {
         when {
             sheetKind != null -> sheetKind = null
@@ -176,14 +213,14 @@ fun HomeScreen(
 
     // Everything the home senses, read off the main thread on each return, each minute and
     // each switch. Templates only, no model.
-    val reading by produceState<HomeReading?>(null, now, resumed, senseTick, apps) {
+    val sensed by produceState<HomeReading?>(null, now, resumed, senseTick, apps) {
         value =
             withContext(Dispatchers.IO) {
                 HomeReading(
                     vitals = DeviceVitalsReader.read(context),
                     nextEvent = senses.nextEvent(),
-                    triage = senses.triage(),
-                    badges = senses.badges(),
+                    triage = null,
+                    badges = emptyMap(),
                     usage = senses.usageToday(),
                     here = senses.here(),
                     states = Sense.entries.associateWith { senses.state(it) },
@@ -191,8 +228,14 @@ fun HomeScreen(
                 )
             }
     }
+    // What is waiting has its own, cheap reading: a busy group chat must not re-read two days
+    // of usage events each time it buzzes (pre-push review, 2026-12-06).
     val notes by HomeNotificationListener.notes.collectAsState()
-    LaunchedEffect(notes) { senseTick++ }
+    val waitingNow by produceState<Pair<Triage?, Map<String, Int>>>(null to emptyMap(), notes, senseTick) {
+        value = withContext(Dispatchers.IO) { senses.triage() to senses.badges() }
+    }
+    // A State, so the callbacks below (remembered across readings) always see the latest.
+    val reading by remember { derivedStateOf { sensed?.copy(triage = waitingNow.first, badges = waitingNow.second) } }
 
     // Ties in the list go to what you open from home, then to what you use (the usage sense, when on).
     val weight: (AppEntry) -> Long = { entry ->
@@ -209,7 +252,8 @@ fun HomeScreen(
         )
 
     // What is usually opened from home at this place and time of day (Habits), pins left out.
-    val placeId = reading?.here?.id ?: HomePrefs.ANYWHERE
+    // Only a place Kev named has habits of its own; anywhere else shares one count (Habits.placeFor).
+    val placeId = Habits.placeFor(reading?.here?.id, reading?.here?.name)
     val band = DayBand.of(hour)
     val usualKeys =
         remember(placeId, band, pinKeys, apps, launchTick) {
@@ -237,11 +281,10 @@ fun HomeScreen(
                     from: Rect?,
                 ) {
                     val app = byKey[entry.key] ?: return
-                    prefs.recordLaunch(entry.key)
-                    prefs.recordHabit(
-                        reading?.here?.id ?: HomePrefs.ANYWHERE,
-                        DayBand.of(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
+                    prefs.recordOpen(
                         entry.key,
+                        Habits.placeFor(reading?.here?.id, reading?.here?.name),
+                        DayBand.of(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
                     )
                     launchTick++
                     // The app opens out of its own icon.
@@ -354,6 +397,7 @@ fun HomeScreen(
                 override fun onGrant(sense: Sense) {
                     val permission = senses.permissionFor(sense)
                     if (permission != null) {
+                        askedAtMs = android.os.SystemClock.elapsedRealtime()
                         askPermission.launch(permission)
                     } else {
                         senses.grantIntent(sense)?.let { runCatching { context.startActivity(it) } }
@@ -414,7 +458,6 @@ fun HomeScreen(
                         usualLabel =
                             when {
                                 here?.name != null -> "Usually at ${here.name}"
-                                here != null -> "Usually here"
                                 else -> "Usually around now"
                             },
                         all = apps.map(::tile),
@@ -509,7 +552,8 @@ private data class HomeReading(
     ): String {
         val n = waiting.count
         return when (kind) {
-            NoteKind.PEOPLE -> (if (n == 1) "1 person" else "$n people") + (waiting.apps.firstOrNull()?.let { " · $it" } ?: "")
+            // A count of notifications, not of people: three from one person is still three.
+            NoteKind.PEOPLE -> "$n from people" + (waiting.apps.firstOrNull()?.let { " · $it" } ?: "")
             NoteKind.EVENTS -> if (n == 1) "1 event" else "$n events"
             NoteKind.UPDATES -> if (n == 1) "1 update" else "$n updates"
             NoteKind.QUIET -> "$n quiet"
@@ -634,6 +678,9 @@ fun askM1K3(
 /** The face runs a frame clock while awake, so it is brief. */
 private const val FACE_AWAKE_MS = 6_000L
 
+/** A permission answer quicker than this came with no prompt: Android has stopped asking. */
+private const val SILENT_REFUSAL_MS = 450L
+
 /** The Life field ticks twice a second: cheap, but not for a screen nobody is touching. */
 private const val LIFE_AWAKE_MS = 45_000L
 
@@ -655,7 +702,7 @@ private val previewDay =
 
 private val previewChips =
     listOf(
-        TriageChip(NoteKind.PEOPLE, "2 people · Messages"),
+        TriageChip(NoteKind.PEOPLE, "2 from people · Messages"),
         TriageChip(NoteKind.UPDATES, "5 updates"),
         TriageChip(NoteKind.QUIET, "12 quiet"),
     )

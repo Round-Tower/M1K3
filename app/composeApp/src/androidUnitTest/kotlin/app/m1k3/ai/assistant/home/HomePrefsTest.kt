@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 /*
  * Signed: Kev + claude-opus-5.5, 2026-12-06
  * Prior: none (new file).
- * Context: M1K3 Home keeps four pins at most, in the order they were pinned, and counts launches
+ * Context: M1K3 Home keeps five pins at most (four until Kev asked for starter apps, 2026-12-06), in the order they were pinned, and counts launches
  * for the matcher's tie-break. Confidence: 0.9.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -35,9 +35,19 @@ class HomePrefsTest {
     }
 
     @Test
-    fun aFifthPinIsRefused() {
-        listOf("a", "b", "c", "d", "e").forEach { prefs.togglePin(it) }
-        assertEquals(listOf("a", "b", "c", "d"), prefs.pins())
+    fun aSixthPinIsRefused() {
+        listOf("a", "b", "c", "d", "e", "f").forEach { prefs.togglePin(it) }
+        assertEquals(listOf("a", "b", "c", "d", "e"), prefs.pins())
+    }
+
+    @Test
+    fun starterPinsAreSetOnceAndNeverComeBack() {
+        org.junit.Assert.assertFalse(prefs.startersDone())
+        assertEquals(listOf("phone", "mail"), prefs.seedPins(listOf("phone", "mail")))
+        org.junit.Assert.assertTrue(prefs.startersDone())
+        prefs.togglePin("phone")
+        // A second seed (a restart, a new app list) changes nothing: what Kev unpinned stays unpinned.
+        assertEquals(listOf("mail"), prefs.seedPins(listOf("phone", "mail", "settings")))
     }
 
     @Test
@@ -85,5 +95,24 @@ class HomePrefsTest {
         val (hereNow, here) = prefs.habits("home", morning)
         assertEquals(mapOf("pkg/.Maps" to 2L), hereNow)
         assertEquals(mapOf("pkg/.Maps" to 3L, "pkg/.Music" to 1L), here)
+    }
+
+    // Pre-push review, 2026-12-06.
+    @Test
+    fun forgettingAPlaceForgetsWhatWasOpenedThere() {
+        val morning = app.m1k3.ai.domain.home.DayBand.MORNING
+        prefs.namePlace("cell:1:2", "Home", 53.35, -6.26)
+        prefs.recordOpen("pkg/.Maps", "cell:1:2", morning)
+        prefs.recordOpen("pkg/.Maps", "anywhere", morning)
+        prefs.namePlace("cell:1:2", "", 53.35, -6.26)
+        assertEquals(emptyMap<String, Long>(), prefs.habits("cell:1:2", morning).second)
+        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", morning).second)
+    }
+
+    @Test
+    fun anOpenCountsTheLaunchAndTheHabitTogether() {
+        prefs.recordOpen("pkg/.Maps", "anywhere", app.m1k3.ai.domain.home.DayBand.EVENING)
+        assertEquals(1L, prefs.launches("pkg/.Maps"))
+        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", app.m1k3.ai.domain.home.DayBand.EVENING).first)
     }
 }

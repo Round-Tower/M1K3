@@ -39,4 +39,34 @@ class MainSettingsPeekTest {
         assertEquals(MainSettings(), parse("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map />"))
         assertEquals(FaceChoice.default, MainSettings().face)
     }
+
+    // Pre-push review, 2026-12-06: a failed read used to return the defaults, and the default face
+    // is the 3D fox, so a read that landed mid-write built Filament for someone who picked None.
+    private val dir get() = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().applicationInfo.dataDir, "shared_prefs").apply { mkdirs() }
+
+    private fun file(name: String) = java.io.File(dir, name)
+
+    private val pixel = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"selected_avatar\">pixel-face</string></map>"
+
+    @Test
+    fun noFileYetIsTheDefaults() {
+        file("ma_ai_prefs.xml").delete()
+        file("ma_ai_prefs.xml.bak").delete()
+        assertEquals(MainSettings(), MainSettingsPeek.read(org.robolectric.RuntimeEnvironment.getApplication()))
+    }
+
+    @Test
+    fun aHalfWrittenFileIsNoAnswer() {
+        file("ma_ai_prefs.xml.bak").delete()
+        file("ma_ai_prefs.xml").writeText("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"selected_av")
+        org.junit.Assert.assertNull(MainSettingsPeek.read(org.robolectric.RuntimeEnvironment.getApplication()))
+    }
+
+    @Test
+    fun theBackupIsReadWhileAWriteIsUnderWay() {
+        file("ma_ai_prefs.xml").writeText("<?xml version='1.0' ?><map><string name=\"selected_av")
+        file("ma_ai_prefs.xml.bak").writeText(pixel)
+        assertEquals(FaceChoice.PIXEL_FACE, MainSettingsPeek.read(org.robolectric.RuntimeEnvironment.getApplication())?.face)
+        file("ma_ai_prefs.xml.bak").delete()
+    }
 }

@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -122,6 +123,10 @@ import kotlinx.coroutines.launch
  * user's pick is reflected, earcons, live wallpaper support". The layout is centred now, with the
  * middle of the screen given to the day. Nothing here may koinInject (the home has no Koin).
  * Confidence: 0.6 (seen on an emulator; the feel, the fox's cost and the sizes are Pixel checks).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the row of pins holds five (starter apps), and the
+ * app list stays composed while it is "open", so a pull to the very bottom still ends in closed
+ * (the pre-push review's first finding). Confidence 0.6, unchanged.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -167,7 +172,10 @@ fun HomeContent(
     val scope = rememberCoroutineScope()
     val drawer = remember(scope) { SlideMotion(scope) }
     LaunchedEffect(ui.drawerOpen) { drawer.settle(ui.drawerOpen) }
-    val drawerShown by remember { derivedStateOf { drawer.progress > 0f } }
+    // Shown while open as well as while moving: pulled to the bottom in one drag, the list must
+    // stay to hear the finger lift, or "open" is never unset (pre-push review, 2026-12-06).
+    val drawerOpen by rememberUpdatedState(ui.drawerOpen)
+    val drawerShown by remember { derivedStateOf { drawerOpen || drawer.progress > 0f } }
     val sheetAmount by animateFloatAsState(
         if (ui.sheet != null) 1f else 0f,
         spring(dampingRatio = 0.9f, stiffness = 300f),
@@ -596,8 +604,8 @@ private fun PinnedRow(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier =
-                    Modifier
-                        .width(72.dp)
+                    // Five share the width; fewer keep their own size, so one pin is not a wide button.
+                    (if (pins.size > 4) Modifier.weight(1f) else Modifier.width(72.dp))
                         .clip(RoundedCornerShape(14.dp))
                         .opensApp(tile, on, onLongPress)
                         .padding(vertical = 4.dp),

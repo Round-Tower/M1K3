@@ -64,6 +64,11 @@ import java.util.Calendar
  * labels (category, conversation, importance) and still no words; a fourth sense reads the
  * phone's approximate place, used on the spot and kept only as a name Kev types. Confidence 0.65:
  * the place reader has only seen an emulator.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the notification listener
+ * counts off the main thread and a few times a second at most; a place reading is asked for only
+ * when the last is over ten minutes old, is cancellable, and goes stale after 45 minutes (was six
+ * hours); the screen-time total an ask carries is the heartbeat's. Confidence 0.65, unchanged.
  */
 
 /** The phone's own state; no permission needed. */
@@ -220,14 +225,16 @@ class HomeSenses(
             // The same clock time yesterday, read from the same events.
             val thenNow = now - (start - yesterdayStart)
             val before = ScreenTimeTally.spans(list.filter { it.atMs <= thenNow }, yesterdayStart, thenNow, ignore)
+            val beat = DayHeartbeat.of(spans, unlocks, start, now)
             UsageToday(
                 screenTime =
                     ScreenTime(
-                        totalMinutes = tally.sumOf { it.second } / 60_000L,
+                        // One total for the home and for an ask: the heartbeat's (set just below).
+                        totalMinutes = beat.totalMinutes.toLong(),
                         topApps = tally.filter { it.second >= 60_000L }.take(3).map { labelOf(it.first) },
                     ),
                 minutesByPackage = tally.associate { it.first to it.second / 60_000L },
-                heartbeat = DayHeartbeat.of(spans, unlocks, start, now),
+                heartbeat = beat,
                 yesterdayByNowMinutes = if (before.isEmpty()) null else DayHeartbeat.of(before, emptyList(), yesterdayStart, thenNow).totalMinutes,
                 topApps = tally.filter { it.second >= 60_000L }.take(5).map { labelOf(it.first) to (it.second / 60_000L).toInt() },
             )
@@ -323,17 +330,25 @@ class HomeSenses(
         }.getOrNull()
     }
 
-    /** Asks the phone for one approximate reading, then calls [onFix]. A no-op while the sense is off. */
+    /**
+     * Asks the phone for one approximate reading, then calls [onFix]. A no-op while the sense is
+     * off, and while the last reading is recent: a home screen is returned to all day, and each
+     * request can wake a radio. Returns the request, to cancel when the screen leaves.
+     */
     @android.annotation.SuppressLint("MissingPermission")
-    fun freshenPlace(onFix: () -> Unit) {
-        if (!SenseConsent.reads(state(Sense.PLACE)) || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        runCatching {
+    fun freshenPlace(onFix: () -> Unit): android.os.CancellationSignal? {
+        if (!SenseConsent.reads(state(Sense.PLACE)) || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
             val lm = context.getSystemService(LocationManager::class.java)
+            val newest = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxOfOrNull { it.time } ?: 0L
+            if (System.currentTimeMillis() - newest < PLACE_FRESH_MS) return@runCatching null
             val provider =
                 listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
-                    ?: return
-            lm.getCurrentLocation(provider, null, context.mainExecutor) { onFix() }
-        }
+                    ?: return@runCatching null
+            val signal = android.os.CancellationSignal()
+            lm.getCurrentLocation(provider, signal, context.mainExecutor) { onFix() }
+            signal
+        }.getOrNull()
     }
 
     private fun homePackages(): Set<String> =
@@ -376,7 +391,20 @@ class HomeSenses(
  * keeps nothing, even with the system's grant in place.
  */
 class HomeNotificationListener : NotificationListenerService() {
+    /**
+     * Counts again soon, off the main thread (this process's main thread is the home screen's),
+     * and at most a few times a second however fast notifications arrive.
+     */
     internal fun recount() {
+        if (scheduled.compareAndSet(false, true)) {
+            worker.postDelayed({
+                scheduled.set(false)
+                runCatching { countNow() }
+            }, RECOUNT_DELAY_MS)
+        }
+    }
+
+    private fun countNow() {
         val on = HomePrefs(this).senseOn(Sense.NOTIFICATIONS)
         if (!on) {
             _notes.value = emptyList()
@@ -419,6 +447,16 @@ class HomeNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val DEFAULT_IMPORTANCE = 3
+        private const val RECOUNT_DELAY_MS = 200L
+        private val scheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val worker by lazy {
+            android.os.Handler(
+                android.os
+                    .HandlerThread("home-notes")
+                    .apply { start() }
+                    .looper,
+            )
+        }
         private val _notes = MutableStateFlow<List<NoteSignal>>(emptyList())
 
         /** The waiting notifications' labels, by package (this process only). */
@@ -430,10 +468,14 @@ class HomeNotificationListener : NotificationListenerService() {
         /** Called when the switch changes: a switch-off forgets at once, a switch-on counts now. */
         fun refresh() {
             val service = live
-            if (service == null) _notes.value = emptyList() else service.recount()
+            // A switch-off forgets now, not after the next count.
+            if (service == null || !HomePrefs(service).senseOn(Sense.NOTIFICATIONS)) _notes.value = emptyList() else service.recount()
         }
     }
 }
 
-/** A reading older than this says nothing about where the phone is now. */
-private const val PLACE_STALE_MS = 6 * 60 * 60_000L
+/** A reading older than this says nothing about where the phone is now (six hours until the pre-push review). */
+private const val PLACE_STALE_MS = 45 * 60_000L
+
+/** A reading newer than this is not asked for again. */
+private const val PLACE_FRESH_MS = 10 * 60_000L

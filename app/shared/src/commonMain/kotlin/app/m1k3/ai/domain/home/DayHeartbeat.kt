@@ -5,9 +5,9 @@ data class Heartbeat(
     val minutesByHour: List<Int>,
     val pickups: Int,
     val longestStretchMinutes: Int,
-) {
-    val totalMinutes: Int get() = minutesByHour.sum()
-}
+    /** The day's screen time, counted once (not the hours' whole minutes added up). */
+    val totalMinutes: Int = minutesByHour.sum(),
+)
 
 /**
  * The day's heartbeat, from the usage sense's foreground spans and unlocks. Overlapping spans
@@ -19,6 +19,9 @@ data class Heartbeat(
  * Context: Kev, 2026-12-06: "heartbeat of activity". Drawn on M1K3 Home as a strip of the
  * pixel face's blocks, one column an hour. Confidence: 0.8 (hours are counted from local
  * midnight in fixed 60-minute steps, so a clock-change day is an hour out after the change).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the day's total is counted
+ * once from the merged time, not as the hours' whole minutes added up. Confidence 0.8.
  */
 object DayHeartbeat {
     const val HOURS = 24
@@ -55,6 +58,7 @@ object DayHeartbeat {
             minutesByHour = byHour.map { (it / 60_000L).toInt() },
             pickups = unlocksMs.count { it in startMs..nowMs },
             longestStretchMinutes = (longest / 60_000L).toInt(),
+            totalMinutes = (byHour.sum() / 60_000L).toInt(),
         )
     }
 

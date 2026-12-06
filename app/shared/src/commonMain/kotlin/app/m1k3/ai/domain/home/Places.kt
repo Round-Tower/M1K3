@@ -23,6 +23,10 @@ data class Place(
  * Context: Kev, 2026-12-06: "combine location and sense hear and could form location based
  * intellegence". Read as "sense here". Approximate location only; nothing leaves the phone.
  * Confidence: 0.6 (cell size and the "near" distance are first guesses for a Pixel to test).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: launches are counted under a
+ * place only once Kev has named it (Habits.placeFor); an unnamed square's id gives its position
+ * away, and the screens say only names are kept. Confidence 0.75 for that rule.
  */
 object Places {
     /** Degrees of latitude per cell: about 2.2 km. */
@@ -89,6 +93,19 @@ enum class DayBand {
  */
 object Habits {
     const val MAX = 4
+
+    /** Where launches are counted when the phone is nowhere Kev has named. */
+    const val ANYWHERE = "anywhere"
+
+    /**
+     * The place a launch is counted under: a place Kev [name]d, else [ANYWHERE]. An unnamed
+     * spot's id is its map square, so counting under it would keep a trail of where the phone
+     * had been (pre-push review, 2026-12-06).
+     */
+    fun placeFor(
+        id: String?,
+        name: String?,
+    ): String = if (id != null && name != null) id else ANYWHERE
 
     /** Opened here at least this often before it is "usual". */
     const val MIN_HERE = 3

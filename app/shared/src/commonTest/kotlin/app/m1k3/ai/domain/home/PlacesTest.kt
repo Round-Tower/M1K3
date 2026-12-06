@@ -68,4 +68,13 @@ class PlacesTest {
         assertEquals(HomeBackdrop.LIFE, HomeBackdrop.fromKey(null))
         assertEquals(HomeBackdrop.LIFE, HomeBackdrop.fromKey("nonsense"))
     }
+
+    // Pre-push review, 2026-12-06: an unnamed spot's id is its map square, so counting launches
+    // under it kept a trail of where the phone had been. Only a place Kev named has habits of its own.
+    @Test
+    fun `only a named place has habits of its own`() {
+        assertEquals("cell:1:2", Habits.placeFor("cell:1:2", name = "Home"))
+        assertEquals(Habits.ANYWHERE, Habits.placeFor("cell:1:2", name = null))
+        assertEquals(Habits.ANYWHERE, Habits.placeFor(null, name = null))
+    }
 }

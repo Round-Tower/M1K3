@@ -86,4 +86,13 @@ class DayHeartbeatTest {
     fun `durations read short`() {
         assertEquals(listOf("0m", "45m", "1h", "2h 10m"), listOf(0, 45, 60, 130).map(Durations::short))
     }
+
+    // Pre-push review, 2026-12-06: the total was the hours' whole minutes added up, so it lost up
+    // to a minute an hour and disagreed with the total an ask carries.
+    @Test
+    fun `the day's total is counted once, not hour by hour`() {
+        val beat = DayHeartbeat.of(listOf(span("maps", 0, 90_000L), span("maps", hour, hour + 90_000L)), emptyList(), 0, 12 * hour)
+        assertEquals(listOf(1, 1), beat.minutesByHour.take(2))
+        assertEquals(3, beat.totalMinutes)
+    }
 }
