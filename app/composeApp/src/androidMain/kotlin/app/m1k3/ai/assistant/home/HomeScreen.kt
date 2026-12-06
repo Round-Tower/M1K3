@@ -113,6 +113,8 @@ data class HomeUi(
     val drawerOpen: Boolean = false,
     val faceAwake: Boolean = false,
     val sheet: HomeSheet? = null,
+    /** The face's seasonal look today (the Mac's dates), or null. */
+    val look: app.m1k3.ai.domain.avatar.SeasonalLook? = null,
 )
 
 /** A panel over the home: the device's vitals, or the senses' switches. */
@@ -225,11 +227,10 @@ fun HomeContent(
                 modifier = Modifier.clickableFelt(onClickLabel = "Show the phone's state") { on.onSheet(HomeSheetKind.DEVICE) },
             )
             Spacer(Modifier.height(28.dp))
-            PixelFaceAvatar(
-                state = AvatarState(),
-                animate = ui.faceAwake,
-                modifier = Modifier.size(96.dp).clickableFelt(onClickLabel = "Wake M1K3") { on.onFaceTouched() },
-            )
+            Box(Modifier.size(96.dp).clickableFelt(onClickLabel = "Wake M1K3") { on.onFaceTouched() }) {
+                PixelFaceAvatar(state = AvatarState(), animate = ui.faceAwake, modifier = Modifier.fillMaxSize())
+                ui.look?.let { SeasonalHat(it, Modifier.fillMaxSize()) }
+            }
             Spacer(Modifier.height(20.dp))
             Column(
                 Modifier.combinedClickable(
@@ -611,6 +612,35 @@ private fun Sheet(
     }
 }
 
+/** The look's hat on the face's own grid: its bottom row sits just above the eyes (row 3). */
+@Composable
+private fun SeasonalHat(
+    look: app.m1k3.ai.domain.avatar.SeasonalLook,
+    modifier: Modifier,
+) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val faceGrid = app.m1k3.ai.domain.avatar.PixelFace
+        val cell = minOf(size.width / faceGrid.COLS, size.height / faceGrid.ROWS)
+        val originX = (size.width - cell * faceGrid.COLS) / 2f
+        val originY = (size.height - cell * faceGrid.ROWS) / 2f
+        val block = faceGrid.block(cell)
+        val firstRow = faceGrid.leftEye.row - app.m1k3.ai.domain.avatar.SeasonalLook.HAT_ROWS
+        for (c in look.hat) {
+            val cx = originX + c.col * cell + cell / 2f
+            val cy = originY + (firstRow + c.row) * cell + cell / 2f
+            drawRoundRect(
+                color = if (c.trim) MaColors.Ink else ChristmasRed,
+                topLeft = androidx.compose.ui.geometry.Offset(cx - block.side / 2f, cy - block.side / 2f),
+                size = androidx.compose.ui.geometry.Size(block.side, block.side),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(block.corner, block.corner),
+            )
+        }
+    }
+}
+
+/** The Mac's Christmas red (PhosphorTreatment.christmasCalm: 1.0, 0.361, 0.40). */
+private val ChristmasRed = Color(red = 1.0f, green = 0.361f, blue = 0.40f)
+
 @Composable
 private fun AppIcon(
     tile: HomeTile,
@@ -843,6 +873,10 @@ fun HomeScreen(
                         all = apps.map(::tile),
                         drawerOpen = drawerOpen,
                         faceAwake = faceAwake,
+                        look =
+                            java.util.Calendar.getInstance().apply { timeInMillis = now }.let { c ->
+                                app.m1k3.ai.domain.avatar.SeasonalLook.on(c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+                            },
                         pulse = reading?.pulse().orEmpty(),
                         sheet =
                             when (sheetKind) {
@@ -967,6 +1001,7 @@ fun HomeRestPreview() {
                 time = "09:41",
                 date = "Saturday 6 December",
                 pulse = listOf("72%, 2h 10m on the phone today.", "Dinner with Aoife at 19:30."),
+                look = app.m1k3.ai.domain.avatar.SeasonalLook.CHRISTMAS,
                 pins = previewApps.filter { it.entry.label in setOf("Camera", "Google Maps", "Messages", "Spotify") },
                 all = previewApps,
             ),
