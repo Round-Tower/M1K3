@@ -1,0 +1,97 @@
+package app.m1k3.ai.domain.settings
+
+/*
+ * Settings' words on Android, in one place, so a test can hold them to the design doctrine
+ * (macos/docs/DESIGN_DOCTRINE.md): one noun per concept ("brain", never model, engine or tier),
+ * engineering nouns don't ship, and the voice is warm, dry and brief. The screen is
+ * SettingsScreen.kt; strings with their own tested home (FaceChoice, ReadingMode, LogSettings)
+ * stay there.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-06, Confidence 0.8 (Kev: "Go for it pal - you have creative
+ * freedom on it", on overhauling Android Settings to be "more sleek, modern, onbrand, and usable").
+ * The section order and the copy are mine; the look is judged on the Pixel. Prior: none (new file).
+ */
+object SettingsCopy {
+    /** The page's sections, top to bottom: what you use most first, what you rarely touch last. */
+    enum class Section(
+        val title: String,
+    ) {
+        Workspace("Workspace"),
+        Brain("Brain"),
+        Face("Face"),
+        Reading("Reading"),
+        Voice("Voice"),
+        SoundAndTouch("Sound and touch"),
+        Grounding("Grounding"),
+        You("You"),
+        Logs("Logs"),
+        About("About"),
+    }
+
+    /** Under the wordmark at the top: the positioning line (Kev, 2026-11-22). */
+    const val TAGLINE = "An AI with a face that lives on your devices."
+
+    const val MEMORIES = "Memories"
+    const val MEMORIES_DETAIL = "What M1K3 has learned about you"
+    const val DOCUMENTS = "Documents"
+    const val DOCUMENTS_DETAIL = "Notes and files you've added"
+    const val CONVERSATIONS = "Conversations"
+    const val CONVERSATIONS_DETAIL = "Every chat, newest first"
+
+    const val BRAIN_FOOTER = "Mini is the quickest and Big thinks hardest. Every brain runs on this phone."
+    const val RECOMMENDED = "Best for this phone"
+    const val DOWNLOADED = "On this phone"
+
+    const val SPEAK_REPLIES = "Speak replies aloud"
+    const val SPEAK_REPLIES_DETAIL = "M1K3 reads each answer out as it arrives."
+
+    const val SOUND_EFFECTS = "Sound effects"
+    const val SOUND_EFFECTS_DETAIL =
+        "Short sounds when you tap, an answer lands, something fails, or the mic opens. Never while M1K3 is speaking."
+    const val HAPTICS = "Haptics"
+    const val HAPTICS_DETAIL = "A touch you can feel on every button. Your phone's own touch setting still applies."
+
+    const val WEB_SEARCH = "Web search in chat"
+    const val WEB_SEARCH_DETAIL =
+        "M1K3 can look things up on the web. It's the only thing that sends words from a chat off this phone."
+    const val DOCUMENT_ANSWERS = "Answer from your documents"
+    const val DOCUMENT_ANSWERS_DETAIL = "M1K3 reads the notes and files you add, all on this phone."
+
+    const val NAME_LABEL = "Your name"
+    const val NAME_FOOTER = "What M1K3 calls you. It stays on this phone."
+
+    const val VERSION = "Version"
+    const val WEBSITE = "m1k3.app"
+    const val LICENSES = "Licences"
+
+    /** Every user-facing string above, for the vocabulary test. */
+    val all: List<String> =
+        Section.entries.map { it.title } +
+            listOf(
+                TAGLINE,
+                MEMORIES,
+                MEMORIES_DETAIL,
+                DOCUMENTS,
+                DOCUMENTS_DETAIL,
+                CONVERSATIONS,
+                CONVERSATIONS_DETAIL,
+                BRAIN_FOOTER,
+                RECOMMENDED,
+                DOWNLOADED,
+                SPEAK_REPLIES,
+                SPEAK_REPLIES_DETAIL,
+                SOUND_EFFECTS,
+                SOUND_EFFECTS_DETAIL,
+                HAPTICS,
+                HAPTICS_DETAIL,
+                WEB_SEARCH,
+                WEB_SEARCH_DETAIL,
+                DOCUMENT_ANSWERS,
+                DOCUMENT_ANSWERS_DETAIL,
+                NAME_LABEL,
+                NAME_FOOTER,
+                VERSION,
+                WEBSITE,
+                LICENSES,
+            )
+}
