@@ -83,6 +83,7 @@ import app.m1k3.ai.assistant.voice.VoiceLoopController
 import app.m1k3.ai.domain.avatar.PixelFace
 import app.m1k3.ai.domain.voice.PoliteEndpoint
 import app.m1k3.ai.domain.voice.VoiceControls
+import app.m1k3.ai.domain.voice.VoiceBars
 import app.m1k3.ai.domain.voice.VoiceLoopState
 import app.m1k3.ai.domain.voice.VoiceMicAction
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -148,6 +149,12 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * sideways drag turns it, and a tap on the face still works the mic. Confidence 0.7: unseen on the Pixel.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — the forced fox reads FoxForce.forced,
  * so a release build never forces it here either.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — with the face set to None the screen drew the
+ * pixel face anyway (Kev: "when no avatar is enabled - voice mode should used out auto visualizer
+ * too - the pixel face seems to default there"). It now draws a row of bars in the face's place:
+ * the microphone's level while listening, a drawn swell while M1K3 speaks (`voiceBars`, VoiceBars).
+ * Confidence 0.65: seen on the emulator; the Pixel's recogniser may report no level.
  */
 @Composable
 fun VoiceScreen(
@@ -158,6 +165,8 @@ fun VoiceScreen(
     autoListen: Boolean = true,
     /** A brain is resident: the fox's gate never mounts it while one loads. */
     brainReady: Boolean = false,
+    /** The microphone's level while listening, 0 to 1 (SttEngine.level), for the bars drawn when the face is None. */
+    micLevel: kotlinx.coroutines.flow.StateFlow<Float>? = null,
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -254,6 +263,8 @@ fun VoiceScreen(
         motionAllowed = motionAllowed,
         brainReady = brainReady,
         wants3D = face.wants3D,
+        // Face set to None: the sound is the picture (Kev, 2026-12-06).
+        bars = if (face == app.m1k3.ai.domain.avatar.FaceChoice.NONE) voiceBars(state, micLevel, motionAllowed) else null,
         forceFox = FoxForce.forced(context),
         foxSteer = foxSteer,
         onAction = { action ->
@@ -288,6 +299,8 @@ internal fun VoiceScreenContent(
     wants3D: Boolean = false,
     forceFox: Boolean = false,
     foxSteer: FoxSteer? = null,
+    /** The row of bars drawn in the face's place when the face is None; null draws the face. */
+    bars: List<Float>? = null,
 ) {
     val mic = VoiceControls.mic(state)
     val faceTap = VoiceControls.faceTap(state)
@@ -342,21 +355,32 @@ internal fun VoiceScreenContent(
                         .semantics { contentDescription = voiceAccessibilityLabel(state) },
                 contentAlignment = Alignment.Center,
             ) {
-                // The chat's face: the fox when the gate clears it, the pixel face when not.
-                PhosphorFoxHero(
-                    state = avatarState,
-                    brainReady = brainReady,
-                    userEnabled = wants3D,
-                    forced = forceFox,
-                    animate = motionAllowed,
-                    steer = foxSteer,
-                    modifier =
+                if (bars != null) {
+                    LevelBars(
+                        bars,
                         Modifier
                             .widthIn(max = FACE_MAX_WIDTH)
                             .fillMaxWidth()
-                            .aspectRatio(PixelFace.COLS.toFloat() / PixelFace.ROWS)
+                            .height(BARS_HEIGHT)
                             .onGloballyPositioned { faceBounds = it.boundsInRoot() },
-                )
+                    )
+                } else {
+                    // The chat's face: the fox when the gate clears it, the pixel face when not.
+                    PhosphorFoxHero(
+                        state = avatarState,
+                        brainReady = brainReady,
+                        userEnabled = wants3D,
+                        forced = forceFox,
+                        animate = motionAllowed,
+                        steer = foxSteer,
+                        modifier =
+                            Modifier
+                                .widthIn(max = FACE_MAX_WIDTH)
+                                .fillMaxWidth()
+                                .aspectRatio(PixelFace.COLS.toFloat() / PixelFace.ROWS)
+                                .onGloballyPositioned { faceBounds = it.boundsInRoot() },
+                    )
+                }
             }
 
             // A block of one fixed height with its words at the bottom, next to the
@@ -495,6 +519,42 @@ private val CONTROL_GAP = 40.dp
 
 /** The caption's block: room for five lines and the hint under them. */
 private val CAPTION_BLOCK_HEIGHT = 156.dp
+
+/**
+ * The row voice mode draws with the face set to None (VoiceBars): the microphone's level while
+ * listening; a drawn ripple or swell while M1K3 thinks or speaks, which holds still when motion
+ * is off; flat at rest. Nothing ticks at rest or while listening: a new level is what redraws.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-06. Prior: none (new function).
+ * Context: Kev, 2026-12-06: "when no avatar is enabled - voice mode should used out auto visualizer
+ * too - the pixel face seems to default there". Confidence 0.65: seen on the emulator; whether the
+ * Pixel's recogniser reports a level at all is unproven (it is optional for a recogniser).
+ */
+@Composable
+private fun voiceBars(
+    state: VoiceLoopState,
+    micLevel: kotlinx.coroutines.flow.StateFlow<Float>?,
+    motionAllowed: Boolean,
+): List<Float> {
+    val mode = VoiceBars.mode(state)
+    var heard by remember { mutableStateOf(List(VoiceBars.BARS) { 0f }) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(mode, micLevel) {
+        heard = List(VoiceBars.BARS) { 0f }
+        if (mode == VoiceBars.Mode.LISTENING) micLevel?.collect { level -> heard = VoiceBars.heard(heard, level) }
+    }
+    LaunchedEffect(mode, motionAllowed) {
+        val moves = mode == VoiceBars.Mode.THINKING || mode == VoiceBars.Mode.SPEAKING
+        while (moves && motionAllowed) {
+            kotlinx.coroutines.delay(BARS_TICK_MS)
+            tick++
+        }
+    }
+    return if (mode == VoiceBars.Mode.LISTENING) heard else VoiceBars.drawn(mode, tick)
+}
+
+private val BARS_HEIGHT = 120.dp
+private const val BARS_TICK_MS = 70L
 
 /** The face's ceiling on a tablet or a phone on its side; on a phone it takes the width. */
 private val FACE_MAX_WIDTH = 420.dp

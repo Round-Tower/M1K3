@@ -6,8 +6,8 @@ import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.avatar.FacePace
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.BriefLine
 import app.m1k3.ai.domain.home.HomeBackdrop
-import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.home.Sense
 import app.m1k3.ai.domain.home.SenseState
 
@@ -30,6 +30,9 @@ import app.m1k3.ai.domain.home.SenseState
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — `suggested` and `weight` for the app list's
  * search and suggestions (Kev: "the menu also needs a text search ... perhaps a suggestions too").
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — `brief` takes the place of `chips`
+ * (HomeBrief's lines). Confidence 0.8.
  */
 
 /** Everything [HomeContent] draws. */
@@ -63,7 +66,8 @@ data class HomeUi(
     val face: FaceChoice = FaceChoice.PIXEL_FACE,
     val backdrop: HomeBackdrop = HomeBackdrop.LIFE,
     val day: DayCard? = null,
-    val chips: List<TriageChip> = emptyList(),
+    /** What is waiting and where the day has been, in a few lines (HomeBrief). */
+    val brief: List<BriefLine> = emptyList(),
     /** The buttons that look around: here, nearby, the network. */
     val around: List<AroundChip> = emptyList(),
     /** Ticks each time the home comes back, so it can settle in. */
@@ -80,11 +84,6 @@ data class DayCard(
     val footer: String,
     /** The usage sense is off: the card invites it instead of drawing a day. */
     val invite: Boolean = false,
-)
-
-data class TriageChip(
-    val kind: NoteKind,
-    val label: String,
 )
 
 /** A button that opens one of the look-around panels; [label] is its last answer, or its name. */

@@ -242,6 +242,8 @@ android {
     // Disable unused AGP build features. buildConfig stays on — Logger.kt reads
     // BuildConfig.DEBUG to set log severity.
     buildFeatures {
+        // m1k3_dev_build, set per build type below (DevBuild.kt).
+        resValues = true
         aidl = false
         renderScript = false
         shaders = false
@@ -254,7 +256,12 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            resValue("bool", "m1k3_dev_build", "true")
+        }
         getByName("release") {
+            // The store's build: no developer rows, menus or switches (DevBuild.kt).
+            resValue("bool", "m1k3_dev_build", "false")
             isMinifyEnabled = true
             isShrinkResources = true
 
@@ -273,6 +280,10 @@ android {
         // see docs/adr/0010).
         create("optimized") {
             initWith(getByName("release"))
+            // A developer's build keeps the rows that name the model and engine (DevBuild.kt); the
+            // second engine, the kept log and the eval harness stay a debuggable build's.
+            // Review: Kev + claude-fable-5.2, 2026-12-06 — this flag; overrides release's "false" above.
+            resValue("bool", "m1k3_dev_build", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             // As release, but its info and warning log lines stay readable over adb.

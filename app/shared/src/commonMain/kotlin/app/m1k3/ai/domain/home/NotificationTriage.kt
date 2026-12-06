@@ -1,7 +1,7 @@
 package app.m1k3.ai.domain.home
 
 /** What a waiting notification is, as far as the system's own labels say. */
-enum class NoteKind { PEOPLE, EVENTS, UPDATES, QUIET }
+enum class NoteKind { PEOPLE, MAIL, EVENTS, UPDATES, QUIET }
 
 /** The labels the sort reads. No title, no text. [app] is the app's name as shown. */
 data class NoteSignal(
@@ -31,9 +31,16 @@ data class Triage(
  * Prior: none (new file).
  * Context: Kev, 2026-12-06: "notification summaries / classifications". ADR 0009's rule holds:
  * never a word of the notification. Confidence: 0.7 (apps label themselves unevenly).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — mail is its own kind, from the system's "email"
+ * category (Kev: "notification, email, and location based" summaries on the launcher). It was
+ * counted with updates. Confidence unchanged.
  */
 object NotificationTriage {
     const val LOW_IMPORTANCE = 2
+
+    /** Android's own category for a message that came by email (Notification.CATEGORY_EMAIL). */
+    const val MAIL_CATEGORY = "email"
 
     private val people = setOf("msg", "call", "missed_call", "voicemail")
     private val events = setOf("event", "reminder", "alarm")
@@ -42,6 +49,8 @@ object NotificationTriage {
     fun kind(note: NoteSignal): NoteKind =
         when {
             note.conversation || note.category in people -> NoteKind.PEOPLE
+            // Mail the person has silenced stays with the quiet: their own setting outranks the label.
+            note.category == MAIL_CATEGORY && note.importance > LOW_IMPORTANCE -> NoteKind.MAIL
             note.category in events -> NoteKind.EVENTS
             note.category in noise || note.importance <= LOW_IMPORTANCE -> NoteKind.QUIET
             else -> NoteKind.UPDATES

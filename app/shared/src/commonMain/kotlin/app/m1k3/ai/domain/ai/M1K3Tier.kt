@@ -64,6 +64,29 @@ sealed class M1K3Tier(
         return if (liteRt) "$name · ${bigEngine.label}" else name
     }
 
+    /**
+     * The model that answers and the engine that runs it, for a developer's build: "<model> ·
+     * <engine>". The LiteRT names already carry theirs.
+     *
+     * Signed (answeredBy, looksAndListens, SYSTEM_ENGINE): Kev + claude-fable-5.2, 2026-12-06.
+     * Prior: Unknown. Context: Kev: "review model selection and inference engine as now it's back
+     * to just basic namings". Confidence 0.8 (pure and tested).
+     */
+    fun answeredBy(
+        mini: MiniBrain = MiniBrain.Weights(model),
+        bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
+    ): String {
+        val name = modelName(mini, bigEngine)
+        return when {
+            usesSystemModelWhenAvailable && mini is MiniBrain.SystemModel -> "$name · $SYSTEM_ENGINE"
+            this == Big && bigEngine != BigEngineChoice.LLAMA_CPP -> name
+            else -> "$name · ${BigEngineChoice.LLAMA_CPP.label}"
+        }
+    }
+
+    /** Whether this brain can be shown a picture or played a sound (it has a projector: [Projectors]). */
+    val looksAndListens: Boolean get() = Projectors.of(model) != null
+
     /** <4GB RAM — Qwen3.5 0.8B — March 2026, multimodal, best sub-1B */
     data object Mini : M1K3Tier(
         displayName = "Mini M1K3",
@@ -97,6 +120,9 @@ sealed class M1K3Tier(
     )
 
     companion object {
+        /** What runs Mini when the phone has its own model: Android's AICore, reached through ML Kit. */
+        const val SYSTEM_ENGINE = "the phone's own (AICore)"
+
         /**
          * Select the best tier for a given device.
          *

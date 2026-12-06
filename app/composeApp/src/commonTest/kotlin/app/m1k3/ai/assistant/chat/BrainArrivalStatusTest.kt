@@ -38,6 +38,17 @@ class BrainArrivalStatusTest {
         assertEquals("Fetching Big · 42% · 1176 MB of 2800 MB", status?.line)
     }
 
+    // Pre-push review, 2026-12-06: the chat read "can see" off the brain in use.
+    @Test
+    fun `whether it can see is said of the brain being fetched, not the one in use`() {
+        val big = state(download = ModelDownloadState.InProgress(LlmModel.Gemma4_E2B.displayName, 42, 1176, 2800), current = LlmModel.Qwen35_0B8)
+        val lil = state(download = ModelDownloadState.InProgress(LlmModel.Qwen35_2B.displayName, 42, 400, 1100), current = LlmModel.Gemma4_E2B)
+
+        assertEquals(true, big.brainArrival()?.sees)
+        assertEquals(false, lil.brainArrival()?.sees)
+        assertEquals(true, state(engine = EngineState.Loading, current = LlmModel.Gemma4_E2B).brainArrival()?.sees)
+    }
+
     @Test
     fun `progress comes from the megabytes, so the first megabyte already shows`() {
         // A whole-number percent reads 0 for the first 28 MB of Big.

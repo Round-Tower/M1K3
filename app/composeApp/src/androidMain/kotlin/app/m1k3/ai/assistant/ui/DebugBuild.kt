@@ -1,6 +1,5 @@
 package app.m1k3.ai.assistant.ui
 
-import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -12,9 +11,12 @@ import androidx.compose.ui.platform.LocalContext
  * build that is actually on the phone.
  *
  * Signed: Kev + claude-opus-5.5, 2026-12-06, Confidence 0.85. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — reads DevBuild.isDev: the R8 `optimized` build is a
+ * developer's build too, and had lost these rows (Kev: "it's back to just basic namings").
  */
 @Composable
 internal fun rememberDebugBuild(): Boolean {
     val context = LocalContext.current
-    return remember(context) { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
+    return remember(context) { app.m1k3.ai.assistant.utils.DevBuild.isDev(context) }
 }

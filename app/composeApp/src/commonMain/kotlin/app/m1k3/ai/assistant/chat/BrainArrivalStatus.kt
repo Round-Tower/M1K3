@@ -14,11 +14,17 @@ import app.m1k3.ai.domain.chat.BrainArrival
  * tested). Prior: none (new file); it was a private function in ChatScreen
  * that named a download after the brain in use, not the one being fetched
  * (found in review the same day).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — `sees` rides here, worked out from the same model
+ * the name comes from. The chat had read it off the brain in use, so fetching Big from Mini never
+ * said Big can see, and fetching Lil from Big said Lil can (pre-push review). Confidence 0.8.
  */
 data class BrainArrivalStatus(
     val phase: BrainArrival.Phase,
     val name: String,
     val facts: String?,
+    /** Whether the brain this row is ABOUT can look at a picture (it has a projector), not the one in use. */
+    val sees: Boolean = false,
 ) {
     /** One line for where the row has no room: "Fetching Big · 42% · 1176 MB of 2800 MB". */
     val line: String
@@ -29,7 +35,7 @@ data class BrainArrivalStatus(
 fun ChatUiState.brainArrival(): BrainArrivalStatus? =
     when (val download = modelDownload) {
         is ModelDownloadState.Starting -> {
-            BrainArrivalStatus(BrainArrival.Phase.Fetching(0.0), shortBrainName(download.modelName), null)
+            BrainArrivalStatus(BrainArrival.Phase.Fetching(0.0), shortBrainName(download.modelName), null, seesByName(download.modelName))
         }
 
         is ModelDownloadState.InProgress -> {
@@ -45,11 +51,12 @@ fun ChatUiState.brainArrival(): BrainArrivalStatus? =
                 phase = BrainArrival.phase(downloadFraction = fraction, isLoading = true) ?: BrainArrival.Phase.Waking,
                 name = shortBrainName(download.modelName),
                 facts = brainArrivalFacts(fraction, download.downloadedMB, download.totalMB),
+                sees = seesByName(download.modelName),
             )
         }
 
         is ModelDownloadState.Complete -> {
-            BrainArrivalStatus(BrainArrival.Phase.Arrived, shortBrainName(download.modelName), null)
+            BrainArrivalStatus(BrainArrival.Phase.Arrived, shortBrainName(download.modelName), null, seesByName(download.modelName))
         }
 
         is ModelDownloadState.Failed -> {
@@ -58,12 +65,16 @@ fun ChatUiState.brainArrival(): BrainArrivalStatus? =
 
         null -> {
             if (engineState is EngineState.Loading) {
-                BrainArrivalStatus(BrainArrival.Phase.Waking, shortBrainName(currentModel.displayName), null)
+                BrainArrivalStatus(BrainArrival.Phase.Waking, shortBrainName(currentModel.displayName), null, seesByName(currentModel.displayName))
             } else {
                 null
             }
         }
     }
+
+/** Whether the tier behind this model name can look and listen. */
+private fun seesByName(modelDisplayName: String): Boolean =
+    M1K3Tier.all().find { it.model.displayName == modelDisplayName }?.looksAndListens == true
 
 /** "Big" for the model behind Big M1K3; a model no tier offers keeps its own name. */
 private fun shortBrainName(modelDisplayName: String): String =

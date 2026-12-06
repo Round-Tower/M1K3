@@ -14,6 +14,12 @@ interface SttEngine {
     /** Current STT state as observable flow */
     val state: StateFlow<SttState>
 
+    /**
+     * How loud the room is while listening, 0 to 1, for voice mode's bars (VoiceBars). An engine
+     * that cannot say stays at 0. (Kev + claude-fable-5.2, 2026-12-06.)
+     */
+    val level: StateFlow<Float> get() = NO_LEVEL
+
     /** Start listening for speech */
     fun startListening()
 
@@ -29,6 +35,8 @@ interface SttEngine {
     /** Whether STT is available on this device */
     fun isAvailable(): Boolean
 }
+
+private val NO_LEVEL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
 
 /**
  * STT state machine.

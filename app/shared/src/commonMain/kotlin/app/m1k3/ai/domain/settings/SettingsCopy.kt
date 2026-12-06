@@ -10,6 +10,9 @@ package app.m1k3.ai.domain.settings
  * Signed: Kev + claude-opus-5.5, 2026-12-06, Confidence 0.8 (Kev: "Go for it pal - you have creative
  * freedom on it", on overhauling Android Settings to be "more sleek, modern, onbrand, and usable").
  * The section order and the copy are mine; the look is judged on the Pixel. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — LOOKS_AND_LISTENS, for the one brain
+ * that can. Confidence 0.8.
  */
 object SettingsCopy {
     /** The page's sections, top to bottom: what you use most first, what you rarely touch last. */
@@ -41,6 +44,7 @@ object SettingsCopy {
     const val BRAIN_FOOTER = "Mini is the quickest and Big thinks hardest. Every brain runs on this phone."
     const val RECOMMENDED = "Best for this phone"
     const val DOWNLOADED = "On this phone"
+    const val LOOKS_AND_LISTENS = "Can look at a picture and listen to a sound"
 
     const val SPEAK_REPLIES = "Speak replies aloud"
     const val SPEAK_REPLIES_DETAIL = "M1K3 reads each answer out once it's written."
@@ -78,6 +82,7 @@ object SettingsCopy {
                 BRAIN_FOOTER,
                 RECOMMENDED,
                 DOWNLOADED,
+                LOOKS_AND_LISTENS,
                 SPEAK_REPLIES,
                 SPEAK_REPLIES_DETAIL,
                 SOUND_EFFECTS,

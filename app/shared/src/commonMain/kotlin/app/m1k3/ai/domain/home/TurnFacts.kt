@@ -20,6 +20,9 @@ import app.m1k3.ai.domain.chat.EnrichedContext
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — the last look around (Bluetooth in
  * range, the local network) rides as counts, with no device's name. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — mail became its own kind of notification, so it
+ * is counted here by name ("2 emails"); before, it was among the updates. No other line changed.
  */
 object TurnFacts {
     const val HEADER = "What the phone shows right now (use it only if the question is about it):"
@@ -63,6 +66,7 @@ object TurnFacts {
         buildList {
             val people = triage.of(NoteKind.PEOPLE)
             if (people.count > 0) add("${people.count} from people: ${people.apps.take(3).joinToString(", ") { clean(it) }}")
+            triage.of(NoteKind.MAIL).count.takeIf { it > 0 }?.let { add("$it emails") }
             triage.of(NoteKind.EVENTS).count.takeIf { it > 0 }?.let { add("$it events") }
             triage.of(NoteKind.UPDATES).count.takeIf { it > 0 }?.let { add("$it updates") }
             triage.of(NoteKind.QUIET).count.takeIf { it > 0 }?.let { add("$it quiet") }
