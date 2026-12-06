@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -50,14 +52,21 @@ import app.m1k3.ai.domain.avatar.PixelFace
  * ([PixelFace.block], the Mac screensaver's numbers) instead of a round dot.
  * Kev, on his Pixel: "the pixel face is too circular". The halo is square to
  * match. Confidence 0.7 until Kev has seen it on the phone.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-06 — [animate] = false draws one still
+ * frame: no frame clock, no breathing. M1K3 Home is in front all day, and the Mac
+ * measured an always-on backdrop at about 46% CPU whatever it drew; the home face
+ * moves only for a moment after you arrive or touch it. Confidence 0.8.
  */
 @Composable
 fun PixelFaceAvatar(
     state: AvatarState,
     modifier: Modifier = Modifier,
+    animate: Boolean = true,
 ) {
     val elapsedSeconds = remember { mutableStateOf(0.0) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
         var startNanos = -1L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -67,17 +76,9 @@ fun PixelFaceAvatar(
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "pixelface")
-    val breathe by infinite.animateFloat(
-        initialValue = 1.00f,
-        targetValue = 1.02f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(4000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "breathe",
-    )
+    // Read in the layer below (draw phase), never here: a read in composition would
+    // recompose every frame. A still face composes no transition at all.
+    val breathe: State<Float> = if (animate) breathingScale() else remember { mutableFloatStateOf(1f) }
 
     val isActive = state.activity.isActive
     // The iPhone app's mapping (AvatarState.swift + AvatarEmotion+SwiftUI.swift):
@@ -96,8 +97,8 @@ fun PixelFaceAvatar(
     Canvas(
         modifier =
             modifier.graphicsLayer {
-                scaleX = breathe
-                scaleY = breathe
+                scaleX = breathe.value
+                scaleY = breathe.value
             },
     ) {
         val litCells = PixelFace.litCells(elapsedSeconds.value)
@@ -132,3 +133,17 @@ fun PixelFaceAvatar(
         }
     }
 }
+
+/** The face's slow breath (1.00 → 1.02 over four seconds), as a State to read in the draw phase. */
+@Composable
+private fun breathingScale(): State<Float> =
+    rememberInfiniteTransition(label = "pixelface").animateFloat(
+        initialValue = 1.00f,
+        targetValue = 1.02f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(4000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+        label = "breathe",
+    )

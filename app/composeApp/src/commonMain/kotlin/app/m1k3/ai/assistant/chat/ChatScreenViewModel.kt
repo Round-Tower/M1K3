@@ -41,8 +41,17 @@ import app.m1k3.ai.domain.tools.ToolResult
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpeechTextPolish
+import app.m1k3.ai.domain.home.BrainIdlePolicy
+import app.m1k3.ai.domain.home.MemorySignal
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +123,14 @@ class ChatScreenViewModel(
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
     private val playEarcon: ((Earcon) -> Unit)? = null,
+    /**
+     * How long the brain stays warm after a turn before it sleeps
+     * ([BaseLlmEngine.sleep]; the next turn wakes it). Null keeps it loaded.
+     * The platform passes [BrainIdlePolicy.IDLE_MS] (M1K3 Home, Kev 2026-12-06).
+     */
+    private val brainIdleMs: Long? = null,
+    /** The system's memory signals; real pressure ([BrainIdlePolicy.sleepsOn]) sleeps the brain at once. */
+    private val memorySignals: Flow<MemorySignal> = emptyFlow(),
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -215,6 +232,51 @@ class ChatScreenViewModel(
         loadMessages()
         initializeConversation()
         loadAutoVoiceReplyPreference()
+        watchBrainIdle()
+    }
+
+    /** Whether a turn is decoding (the brain must not sleep under it, and the idle clock waits). */
+    private fun ChatUiState.decoding(): Boolean =
+        generationState is GenerationState.Thinking || generationState is GenerationState.Streaming
+
+    /**
+     * The brain's idle window (M1K3 Home). Each quiet stretch with a loaded brain
+     * restarts the clock; a turn cancels it. [aiEngine] is read when the clock runs
+     * out, so a brain switch in between is honoured.
+     */
+    private fun watchBrainIdle() {
+        val idleMs = brainIdleMs
+        if (idleMs != null) {
+            viewModelScope.launch {
+                _uiState
+                    .map { it.engineState is EngineState.Ready && !it.decoding() }
+                    .distinctUntilChanged()
+                    .collectLatest { quiet ->
+                        if (quiet) {
+                            delay(idleMs)
+                            if (aiEngine.sleep()) logger.i { "Brain asleep after ${idleMs / 1000}s idle" }
+                        }
+                    }
+            }
+        }
+        viewModelScope.launch {
+            memorySignals.collect { signal ->
+                if (BrainIdlePolicy.sleepsOn(signal) && !_uiState.value.decoding() && aiEngine.sleep()) {
+                    logger.i { "Brain asleep on memory pressure ($signal)" }
+                }
+            }
+        }
+    }
+
+    /**
+     * The chat is gone (Back at its root) but the process may live on: free the
+     * brain rather than hold it with no clock running. Not viewModelScope, which is
+     * already cancelled here; sleep() waits for any turn still unwinding.
+     */
+    override fun onCleared() {
+        val engine = aiEngine
+        CoroutineScope(Dispatchers.Default).launch { runCatching { engine.sleep() } }
+        super.onCleared()
     }
 
     // ===== Public Actions =====
@@ -566,7 +628,12 @@ class ChatScreenViewModel(
     fun sendSharedText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
-        if (_uiState.value.generationState.isGenerating) return
+        // Mid-answer, the text waits in the composer rather than being lost (a home ask
+        // can arrive at any time; Kev + claude-opus-5.5, 2026-12-06).
+        if (_uiState.value.generationState.isGenerating) {
+            updateInputText(trimmed)
+            return
+        }
 
         viewModelScope.launch {
             val userMessage =

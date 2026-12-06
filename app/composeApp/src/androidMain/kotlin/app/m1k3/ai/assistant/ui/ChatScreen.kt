@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -294,15 +295,16 @@ fun ChatScreen(
         return@ChatScreen
     }
 
-    // Initialize AI engine + consume shared text
+    // Initialize AI engine
     LaunchedEffect(Unit) {
         viewModel.initializeEngine()
+    }
 
-        // Check for shared text from ACTION_SEND intent
-        val sharedText = MainActivity.consumeSharedText()
-        if (sharedText != null) {
-            viewModel.sendSharedText(sharedText)
-        }
+    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
+    // often already open when one does (it used to be read once, at first composition).
+    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingText) {
+        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it) }
     }
 
     // Stick-to-bottom: true when the last visible item is one of the last

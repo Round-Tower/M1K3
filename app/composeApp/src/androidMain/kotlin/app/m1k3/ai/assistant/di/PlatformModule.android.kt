@@ -570,6 +570,10 @@ actual val platformModule =
                         .getUserFirstName()
                 },
                 toolExecutionDataSource = get<app.m1k3.ai.assistant.tools.ToolExecutionDataSource>(),
+                // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
+                // memory pressure, and wakes on the next turn.
+                brainIdleMs = app.m1k3.ai.domain.home.BrainIdlePolicy.IDLE_MS,
+                memorySignals = app.m1k3.ai.assistant.home.MemorySignals.flow,
                 initialModel = resolveSelectedModel(get<PreferencesStoreInterface>()),
             )
         }

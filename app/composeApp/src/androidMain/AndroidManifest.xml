@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Push notifications for download progress (Android 13+) -->
+    <!-- M1K3 Home's "Uninstall" (an app's long-press menu): asks the system's own uninstall dialog. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Microphone permission for voice input (STT) -->
@@ -42,7 +44,16 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <!-- M1K3 Home lists the apps a launcher may open; no QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
+        android:name=".M1K3Application"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -134,6 +145,42 @@
         -->
         <activity-alias
             android:name=".TalkShortcut"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <!--
+          M1K3 Home, the launcher (Kev, 2026-12-06). Its own process: no Koin, no
+          database, no brain, so it draws at once after any kill and survives the
+          brain being reclaimed. Its own task (taskAffinity=""), so opening M1K3 or
+          any app never stacks on the home's task. Kev picks it in the system's
+          Default home app setting; the stock launcher stays installed as the way back.
+        -->
+        <activity
+            android:name=".home.HomeActivity"
+            android:exported="true"
+            android:process=":home"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true"
+            android:excludeFromRecents="true"
+            android:resumeWhilePausing="true"
+            android:enableOnBackInvokedCallback="true"
+            android:windowSoftInputMode="adjustResize"
+            android:label="M1K3 Home">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          An ask typed on M1K3 Home goes to the chat through here (HomeAsk.ENTRY).
+          Not exported: only M1K3's own processes can put words in the chat this way.
+        -->
+        <activity-alias
+            android:name=".HomeAsk"
             android:exported="false"
             android:targetActivity=".MainActivity" />
 

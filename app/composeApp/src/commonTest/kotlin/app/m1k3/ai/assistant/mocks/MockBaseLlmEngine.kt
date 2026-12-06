@@ -161,6 +161,14 @@ class MockBaseLlmEngine : BaseLlmEngine {
 
     override fun getOptimalMaxTokens(): Int = optimalMaxTokens
 
+    /** Times [sleep] was asked (the brain's idle window, M1K3 Home). */
+    var sleepCallCount = 0
+
+    override suspend fun sleep(): Boolean {
+        sleepCallCount++
+        return true
+    }
+
     override fun release() {
         releaseCallCount++
     }

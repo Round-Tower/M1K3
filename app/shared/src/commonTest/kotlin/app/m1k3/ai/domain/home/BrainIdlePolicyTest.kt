@@ -39,4 +39,15 @@ class BrainIdlePolicyTest {
         assertTrue(BrainIdlePolicy.sleepsOn(MemorySignal.RUNNING_CRITICAL))
         assertTrue(BrainIdlePolicy.sleepsOn(MemorySignal.COMPLETE))
     }
+
+    @Test
+    fun `trim levels map to signals`() {
+        assertEquals(MemorySignal.COMPLETE, MemorySignal.fromTrimLevel(80))
+        assertEquals(MemorySignal.MODERATE, MemorySignal.fromTrimLevel(60))
+        assertEquals(MemorySignal.BACKGROUND, MemorySignal.fromTrimLevel(40))
+        assertEquals(MemorySignal.UI_HIDDEN, MemorySignal.fromTrimLevel(20))
+        assertEquals(MemorySignal.RUNNING_CRITICAL, MemorySignal.fromTrimLevel(15))
+        assertEquals(MemorySignal.RUNNING_LOW, MemorySignal.fromTrimLevel(10))
+        assertEquals(null, MemorySignal.fromTrimLevel(5))
+    }
 }

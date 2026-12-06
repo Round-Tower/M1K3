@@ -1,7 +1,32 @@
 package app.m1k3.ai.domain.home
 
 /** The system's memory signals, named apart from Android's trim-level ints so the policy stays pure. */
-enum class MemorySignal { UI_HIDDEN, BACKGROUND, MODERATE, RUNNING_LOW, RUNNING_CRITICAL, COMPLETE }
+enum class MemorySignal {
+    UI_HIDDEN,
+    BACKGROUND,
+    MODERATE,
+    RUNNING_LOW,
+    RUNNING_CRITICAL,
+    COMPLETE,
+    ;
+
+    companion object {
+        /**
+         * From `ComponentCallbacks2.onTrimMemory`'s level (the platform's constants, which
+         * are stable API: 5, 10, 15, 20, 40, 60, 80). RUNNING_MODERATE (5) asks for nothing.
+         */
+        fun fromTrimLevel(level: Int): MemorySignal? =
+            when {
+                level >= 80 -> COMPLETE
+                level >= 60 -> MODERATE
+                level >= 40 -> BACKGROUND
+                level >= 20 -> UI_HIDDEN
+                level >= 15 -> RUNNING_CRITICAL
+                level >= 10 -> RUNNING_LOW
+                else -> null
+            }
+    }
+}
 
 /**
  * When the brain sleeps: [IDLE_MS] after the last turn, or at once under real
