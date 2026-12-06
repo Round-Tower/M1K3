@@ -9,6 +9,7 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.voice.SpokenTurn
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
@@ -169,6 +170,12 @@ class ChatWithToolsUseCase(
         prompt: String,
         confirmedToolIds: Set<String> = emptySet(),
         deviceContext: DeviceContext? = null,
+        /**
+         * What M1K3 Home showed when this was asked from it (TurnFacts): context for this
+         * turn only, ahead of the question, never in it, so never in a web query or the
+         * saved chat. Kev + claude-opus-5.5, 2026-12-06.
+         */
+        turnFacts: String? = null,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val box =
@@ -181,7 +188,7 @@ class ChatWithToolsUseCase(
                     spoken = spokenTurns(),
                 ),
             )
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box)
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts)
             .map { event -> box.endOnSentence(event) }
             .onEach { event -> box.observe(event) }
             .onCompletion { cause ->
@@ -246,6 +253,7 @@ class ChatWithToolsUseCase(
         confirmedToolIds: Set<String>,
         deviceContext: DeviceContext?,
         box: TraceBox,
+        turnFacts: String?,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -255,7 +263,8 @@ class ChatWithToolsUseCase(
             try {
                 // 1. Retrieve context (RAG + memory + history)
                 send(ChatEvent.RetrievingContext)
-                val context = contextRetrieval.retrieveContext(prompt)
+                // M1K3 Home's facts ride ahead of the context for this turn only (TurnFacts).
+                val context = contextRetrieval.retrieveContext(prompt).withTurnFacts(turnFacts)
                 send(ChatEvent.ContextRetrieved(context))
                 logger.d { "Context: hasRAG=${context.hasRagContext}, hasMemory=${context.hasMemoryContext}" }
 
@@ -369,7 +378,7 @@ class ChatWithToolsUseCase(
                         // 5. Process for tool calls
                         logger.d { "Raw LLM response (${rawResponse.length} chars)" }
 
-                        val processed = processLlmOutput.execute(rawResponse, confirmedToolIds)
+                        val processed = processLlmOutput.execute(rawResponse, confirmedToolIds, offeredToolIds = relevantTools.map { it.id }.toSet())
                         logger.d { "Processed output type: ${processed::class.simpleName}" }
                         println("DEBUG(ChatWithTools) Processed: ${processed::class.simpleName}")
 
@@ -715,7 +724,7 @@ class ChatWithToolsUseCase(
                     true
                 } else {
                     // Execute each native tool call
-                    val toolResults = executeNativeToolCalls(output.toolCalls)
+                    val toolResults = executeNativeToolCalls(output.toolCalls, offered = relevantTools.map { it.id }.toSet())
                     scope.send(ChatEvent.ToolsExecuted(results = toolResults, hasPendingConfirmations = false))
                     val stats = buildStats(tokenCount, duration, context)
                     scope.send(
@@ -750,10 +759,22 @@ class ChatWithToolsUseCase(
      * Run each tool emitted by the native parser. Arguments come as JSON strings
      * (from common_chat_parse) and are converted to `Map<String, String>` for
      * the executor interface, which assumes stringified values.
+     *
+     * Only tools in [offered] run (this turn's tools; the fallback extractor's calls
+     * come through here too). A model could otherwise name web_search, which a turn
+     * on this path is never offered, with private context in its arguments.
+     * Kev + claude-opus-5.5, 2026-12-06 (challenger pass). Confidence 0.85.
      */
-    private suspend fun executeNativeToolCalls(calls: List<app.m1k3.ai.assistant.ai.NativeToolCall>): List<ToolResult> =
+    internal suspend fun executeNativeToolCalls(
+        calls: List<app.m1k3.ai.assistant.ai.NativeToolCall>,
+        offered: Set<String>,
+    ): List<ToolResult> =
         withContext(Dispatchers.IO) {
             calls.mapNotNull { call ->
+                if (call.name !in offered) {
+                    logger.w { "Dropped a call to '${call.name}': not offered this turn" }
+                    return@mapNotNull null
+                }
                 val executor = toolRegistry.getExecutor(call.name) ?: return@mapNotNull null
                 val args = parseArgumentsToMap(call.arguments)
                 val toolCall = ToolCall(toolId = call.name, arguments = args, rawText = call.arguments)

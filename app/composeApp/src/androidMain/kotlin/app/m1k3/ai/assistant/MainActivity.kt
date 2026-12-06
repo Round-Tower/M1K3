@@ -34,12 +34,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import app.m1k3.ai.assistant.ai.BaseLlmEngine
-import app.m1k3.ai.assistant.app.AppInitializationManager
-import app.m1k3.ai.assistant.app.InitializationResult
 import app.m1k3.ai.assistant.app.InitializationState
 import app.m1k3.ai.assistant.app.InitializationViewModel
-import app.m1k3.ai.assistant.app.LoggerAdapter
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.rememberAvatarViewModel
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
@@ -47,7 +43,6 @@ import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.design.theme.MaTheme
-import app.m1k3.ai.assistant.di.allModules
 import app.m1k3.ai.assistant.embedding.EmbeddingEngineManager
 import app.m1k3.ai.assistant.navigation.Screen
 import app.m1k3.ai.assistant.stt.AndroidSttEngine
@@ -67,10 +62,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
-import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import org.koin.core.context.startKoin
 import org.koin.core.parameter.parametersOf
 
 /**
@@ -97,6 +90,12 @@ class MainActivity : ComponentActivity() {
             _sharedText.value = null
             return text
         }
+
+        /** M1K3 Home's facts for the pending ask (TurnFacts); taken once, with its text. */
+        @Volatile
+        private var pendingFacts: String? = null
+
+        fun consumeTurnFacts(): String? = pendingFacts.also { pendingFacts = null }
 
         // Launcher shortcuts and the phone's card. Kev + claude-opus-5.5, 2026-12-05, for these
         // lines and the ones marked "shortcut" or "card" below; Prior: Unknown (this file is unsigned).
@@ -127,9 +126,20 @@ class MainActivity : ComponentActivity() {
         fun consumeAskFocus() {
             _askFocus.value = false
         }
+
+        /** Set when Look was pressed on M1K3 Home: the chat opens its Look panel once. */
+        private val _lookAsked = MutableStateFlow(false)
+        val lookAsked: StateFlow<Boolean> = _lookAsked.asStateFlow()
+
+        fun requestLook() {
+            _lookAsked.value = true
+        }
+
+        fun consumeLook() {
+            _lookAsked.value = false
+        }
     }
 
-    private val aiEngine: BaseLlmEngine by inject()
     private val embeddingManager: EmbeddingEngineManager by inject()
     private val hudHub: app.m1k3.ai.assistant.hud.VoiceHudHub by inject()
     private val speakingState: app.m1k3.ai.assistant.sound.SpeakingState by inject()
@@ -138,6 +148,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A photo left by a run that died mid-capture goes; a restored run may still be owed its own.
+        if (savedInstanceState == null) app.m1k3.ai.assistant.ui.LookMedia.clearLent(this)
 
         // Enable edge-to-edge with explicit dark system bar styles.
         //
@@ -159,38 +171,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
 
-        // Initialize Koin using AppInitializationManager
-        val appInitManager =
-            AppInitializationManager(
-                logger = LoggerAdapter(logger),
-                koinInitializer = {
-                    startKoin {
-                        androidContext(this@MainActivity)
-                        modules(allModules)
-                    }
-                },
-            )
-
-        val koinResult = appInitManager.initializeKoin()
-        if (koinResult !is InitializationResult.Success) {
-            logger.e { "Koin initialization failed" }
-        }
-
-        // M1K3's log file (Settings > Logs). Started here, not earlier: whether to keep one is a saved
-        // choice, and the store that holds it comes from Koin.
-        runCatching {
-            val logPrefs = org.koin.java.KoinJavaComponent.getKoin().get<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
-            val debug = app.m1k3.ai.assistant.applog.AppLog.isDebugBuild(this)
-            app.m1k3.ai.assistant.applog.AppLog.install(
-                context = this,
-                keep =
-                    logPrefs.getBoolean(
-                        app.m1k3.ai.domain.applog.LogSettings.PREF_KEY,
-                        app.m1k3.ai.domain.applog.LogSettings.defaultOn(debug),
-                    ),
-            )
-            logger.i { "M1K3 started" }
-        }.onFailure { logger.w(it) { "The log file was not started" } }
+        // Koin and the log file start in M1K3Application (once per process, before any entry).
 
         // Initialize embedding engine for RAG/semantic search
         lifecycleScope.launch {
@@ -205,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
         // Handle share intent on cold start
         handleShareIntent(intent)
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleHomeAsk(intent)
         // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new shortcut.
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleShortcut(intent)
 
@@ -233,6 +215,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+        handleHomeAsk(intent)
         handleShortcut(intent)
     }
 
@@ -248,35 +231,42 @@ class MainActivity : ComponentActivity() {
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
     }
 
+    /**
+     * An ask typed on M1K3 Home, through the private `.HomeAsk` alias: sent like a
+     * share, then the intent is cleared so a rotation or Recents can't send it twice.
+     * Kev + claude-opus-5.5, 2026-12-06 (M1K3 Home). Confidence 0.8.
+     */
+    private fun handleHomeAsk(intent: Intent?) {
+        val text =
+            app.m1k3.ai.domain.home.HomeAsk.textFrom(
+                component = intent?.component?.className,
+                text = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT),
+            ) ?: return
+        logger.i { "Asked from M1K3 Home (${text.length} chars)" }
+        pendingFacts =
+            app.m1k3.ai.domain.home.HomeAsk.factsFrom(
+                component = intent?.component?.className,
+                facts = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS),
+            )
+        _sharedText.value = text
+        setIntent(
+            Intent(intent).setAction(Intent.ACTION_MAIN).apply {
+                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT)
+                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS)
+            },
+        )
+    }
+
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
                 logger.i { "Received shared text (${text.length} chars)" }
+                // A share from another app never carries a home ask's facts (pre-push review, 2026-12-06).
+                pendingFacts = null
                 _sharedText.value = text
             }
         }
-    }
-
-    override fun onDestroy() {
-        // Cleanup resources synchronously with timeout to prevent ANR
-        // Note: lifecycleScope is cancelled before onDestroy(), so we use runBlocking
-        try {
-            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                kotlinx.coroutines.withTimeout(5000) {
-                    // 5 second timeout
-                    try {
-                        // Close AI engine (ONNX cleanup on IO thread)
-                        aiEngine.close()
-                    } catch (e: Exception) {
-                        logger.w(e) { "Error during cleanup" }
-                    }
-                }
-            }
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            logger.w { "Cleanup timeout - forcing shutdown" }
-        }
-        super.onDestroy()
     }
 }
 
@@ -381,6 +371,13 @@ private fun MaAppContent() {
 
         CompositionLocalProvider(LocalSharedAvatarVM provides appAvatarVM) {
             // shortcut: Talk opens voice mode, Ask brings the chat back with the keyboard up.
+            // A share or a home ask that arrives on another screen brings the chat forward to answer it.
+            val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
+            LaunchedEffect(pendingText) {
+                if (pendingText != null && navController.currentDestination?.route != Screen.Chat.route) {
+                    navController.popBackStack(Screen.Chat.route, inclusive = false)
+                }
+            }
             val shortcut by MainActivity.shortcut.collectAsStateWithLifecycle()
             LaunchedEffect(shortcut) {
                 when (MainActivity.consumeShortcut()) {
@@ -396,6 +393,22 @@ private fun MaAppContent() {
                     app.m1k3.ai.domain.launch.LaunchShortcut.ASK -> {
                         navController.popBackStack(Screen.Chat.route, inclusive = false)
                         MainActivity.requestAskFocus()
+                    }
+
+                    // M1K3 Home's gear: Settings over the chat, so Back returns to the chat.
+                    app.m1k3.ai.domain.launch.LaunchShortcut.SETTINGS -> {
+                        if (navController.currentDestination?.route != Screen.Settings.route) {
+                            navController.navigate(Screen.Settings.route) {
+                                popUpTo(Screen.Chat.route)
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    // M1K3 Home's Look: the chat, with its Look panel open. The person still picks the picture.
+                    app.m1k3.ai.domain.launch.LaunchShortcut.LOOK -> {
+                        navController.popBackStack(Screen.Chat.route, inclusive = false)
+                        MainActivity.requestLook()
                     }
 
                     null -> {}

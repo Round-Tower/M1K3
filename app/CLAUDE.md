@@ -14,6 +14,8 @@ user-facing and is not being renamed (see `.claude/project-memory.md`).
 # Build
 ./gradlew :composeApp:assembleDebug
 ./gradlew :composeApp:installDebug
+# The R8 build for a phone (release, debug-signed, arm64 only; docs/adr/0010)
+./gradlew :composeApp:assembleOptimized -Pm1k3.abis=arm64-v8a
 
 # Test
 ./gradlew :composeApp:testDebugUnitTest           # Unit tests

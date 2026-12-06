@@ -57,6 +57,14 @@
  * a piece cut mid-character cannot throw across JNI and abort the app.
  */
 
+/* Review: Kev + claude-fable-5.2, 2026-12-06 — ma_core_describe_media: one image or audio clip
+ * through llama.cpp's multimodal library (tools/mtmd) and the brain's projector file (Kev: "I
+ * think we do need Vision on device"). Built only with MA_WITH_MTMD. Run on a Mac through a small
+ * harness around this file with Gemma 4 E2B Q4_K_M and its F16 projector, CPU only: a newspaper
+ * photo's headline read in 3.9 s, a spoken clip described in 4.4 s, and a chat turn straight
+ * after answered on a clean cache. Confidence 0.6: not yet run on a phone, where memory is the
+ * open question (3.1 GB of brain and about 1 GB of projector on 8 GB). */
+
 #include "ma_core.h"
 
 #include <algorithm>
@@ -73,6 +81,11 @@
 #include "llama.h"
 #include "chat.h"                 // common/chat.h — native chat-template rendering + tool-call parsing
 #include "nlohmann/json.hpp"      // vendored in llama.cpp/vendor (moved from common/vendor upstream)
+
+#ifdef MA_WITH_MTMD
+#include "mtmd.h"                 // tools/mtmd — llama.cpp's multimodal library (image + audio projectors)
+#include "mtmd-helper.h"
+#endif
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -105,6 +118,12 @@ struct MaContext {
      * whenever the cache and this list could disagree (a failed decode, a
      * cleared cache). Empty means "assume nothing is cached". */
     std::vector<llama_token>   kv_tokens;
+#ifdef MA_WITH_MTMD
+    /* The multimodal projector, loaded on the first ma_core_describe_media
+     * call and kept (it is several hundred MB to map). Null until then. */
+    mtmd_context              *mctx = nullptr;
+    std::string                mctx_path;
+#endif
 };
 
 /* Fewer shared tokens than this and a clean start is as cheap and simpler. */
@@ -1215,6 +1234,224 @@ int ma_core_embed(
     return n_embd;
 }
 
+/* ----------------------------------------------------------------------
+ * Look and listen: one image or audio clip, one question, one answer.
+ * ---------------------------------------------------------------------- */
+
+static char *describe_media_unguarded(
+        ma_handle            handle,
+        const char          *mmproj_path,
+        const unsigned char *media,
+        uint64_t             media_len,
+        const char          *prompt,
+        int                  max_tokens,
+        float                temperature,
+        ma_token_cb          cb,
+        void                *cb_user_data) {
+#ifndef MA_WITH_MTMD
+    (void) handle; (void) mmproj_path; (void) media; (void) media_len; (void) prompt;
+    (void) max_tokens; (void) temperature; (void) cb; (void) cb_user_data;
+    return heap_cstr("{\"error\":\"built without media support\"}");
+#else
+    MaContext *ma = handle_to_ctx(handle);
+    if (!ma || !ma->model || !ma->ctx) {
+        LOGE("describe_media: invalid handle");
+        return heap_cstr("{\"error\":\"invalid handle\"}");
+    }
+    if (!mmproj_path || !*mmproj_path || !media || media_len == 0 || !prompt) {
+        return heap_cstr("{\"error\":\"bad arguments\"}");
+    }
+    if (!ma->tmpls) {
+        return heap_cstr("{\"error\":\"no chat templates\"}");
+    }
+    ma->stop_requested.store(false, std::memory_order_relaxed);
+
+    /* --- The projector, once per handle --- */
+    if (!ma->mctx || ma->mctx_path != mmproj_path) {
+        if (ma->mctx) {
+            mtmd_free(ma->mctx);
+            ma->mctx = nullptr;
+            ma->mctx_path.clear();
+        }
+        mtmd_context_params mp = mtmd_context_params_default();
+        mp.use_gpu       = false; /* CPU, like the chat context */
+        mp.print_timings = false;
+        mp.warmup        = false;
+        mp.n_threads     = llama_n_threads_batch(ma->ctx);
+        ma->mctx = mtmd_init_from_file(mmproj_path, ma->model, mp);
+        if (!ma->mctx) {
+            LOGE("describe_media: projector load failed: %s", mmproj_path);
+            return heap_cstr("{\"error\":\"projector load failed\"}");
+        }
+        ma->mctx_path = mmproj_path;
+        LOGI("describe_media: projector loaded (vision=%d audio=%d)",
+             (int) mtmd_support_vision(ma->mctx), (int) mtmd_support_audio(ma->mctx));
+    }
+
+    /* --- The media: an image or an audio clip, told apart by its bytes --- */
+    mtmd_helper_bitmap_wrapper wrapped =
+            mtmd_helper_bitmap_init_from_buf(ma->mctx, media, (size_t) media_len, /*placeholder=*/false);
+    if (wrapped.video_ctx) {
+        /* Video needs an ffmpeg binary; a phone has none. */
+        mtmd_helper_video_free(wrapped.video_ctx);
+        if (wrapped.bitmap) mtmd_bitmap_free(wrapped.bitmap);
+        return heap_cstr("{\"error\":\"video is not supported\"}");
+    }
+    if (!wrapped.bitmap) {
+        LOGE("describe_media: %llu bytes were not an image or audio this projector reads",
+             (unsigned long long) media_len);
+        return heap_cstr("{\"error\":\"media not understood\"}");
+    }
+    const bool is_audio = mtmd_bitmap_is_audio(wrapped.bitmap);
+    if ((is_audio && !mtmd_support_audio(ma->mctx)) || (!is_audio && !mtmd_support_vision(ma->mctx))) {
+        mtmd_bitmap_free(wrapped.bitmap);
+        return heap_cstr(is_audio ? "{\"error\":\"this projector cannot hear\"}"
+                                  : "{\"error\":\"this projector cannot see\"}");
+    }
+
+    /* --- One user message through the model's own template: the media, then the question --- */
+    common_chat_params params;
+    try {
+        common_chat_templates_inputs inputs;
+        inputs.add_generation_prompt = true;
+        inputs.use_jinja             = true;
+        inputs.enable_thinking       = false;
+        common_chat_msg user;
+        user.role    = "user";
+        user.content = std::string(mtmd_default_marker()) + "\n" + prompt;
+        inputs.messages.push_back(user);
+        params = common_chat_templates_apply(ma->tmpls.get(), inputs);
+    } catch (const std::exception &e) {
+        LOGE("describe_media: templates_apply failed: %s", e.what());
+        mtmd_bitmap_free(wrapped.bitmap);
+        return heap_cstr("{\"error\":\"template apply failed\"}");
+    }
+
+    mtmd_input_chunks *chunks = mtmd_input_chunks_init();
+    mtmd_input_text text;
+    text.text          = params.prompt.c_str();
+    text.text_len      = params.prompt.size();
+    text.add_special   = true;
+    text.parse_special = true;
+    const mtmd_bitmap *bitmaps[1] = { wrapped.bitmap };
+    const int32_t tokenized = mtmd_tokenize(ma->mctx, chunks, &text, bitmaps, 1);
+    if (tokenized != 0) {
+        LOGE("describe_media: mtmd_tokenize failed (%d)", tokenized);
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(wrapped.bitmap);
+        return heap_cstr("{\"error\":\"media preprocessing failed\"}");
+    }
+
+    const int n_ctx    = (int) llama_n_ctx(ma->ctx);
+    const int n_prompt = (int) mtmd_helper_get_n_tokens(chunks);
+    const int n_max    = std::min(max_tokens, n_ctx - n_prompt - 4);
+    LOGI("describe_media: %s, %d prompt tokens (media included), room for %d",
+         is_audio ? "audio" : "image", n_prompt, n_max);
+    if (n_max < 16) {
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(wrapped.bitmap);
+        return heap_cstr("{\"error\":\"media too large for the context\"}");
+    }
+
+    /* --- Encode the media and decode the whole prompt ---
+     * Pieces no bigger than the context's PHYSICAL batch (n_ubatch), not its logical one.
+     * Gemma's picture is decoded with non-causal attention, and llama_decode ABORTS the
+     * process when such a batch is larger than n_ubatch (llama-context.cpp: "non-causal
+     * attention requires n_ubatch >= n_tokens"). The phone's tuning is n_batch 256 over
+     * n_ubatch 64 and a picture is about 140 tokens: the first look on the emulator
+     * killed the app (2026-12-06), where a desk harness at 512/512 had passed. In pieces a
+     * picture's later tokens still see its earlier ones, not the other way round. */
+    forget_cache(ma);
+    llama_pos n_past = 0;
+    const int32_t media_batch = (int32_t) std::min(llama_n_batch(ma->ctx), llama_n_ubatch(ma->ctx));
+    const int32_t evaluated = mtmd_helper_eval_chunks(
+            ma->mctx, ma->ctx, chunks, /*n_past=*/0, /*seq_id=*/0,
+            media_batch, /*logits_last=*/true, &n_past);
+    mtmd_input_chunks_free(chunks);
+    mtmd_bitmap_free(wrapped.bitmap);
+    if (evaluated != 0) {
+        LOGE("describe_media: eval failed (%d)", evaluated);
+        forget_cache(ma);
+        return heap_cstr("{\"error\":\"media decode failed\"}");
+    }
+
+    /* --- Sample the answer --- */
+    const llama_vocab *vocab = llama_model_get_vocab(ma->model);
+    llama_sampler *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.95f, /*min_keep=*/1));
+    llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+    llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    std::string accumulated;
+    std::string utf8_buf;
+    char piece_buf[256];
+    for (int i = 0; i < n_max; ++i) {
+        if (ma->stop_requested.load(std::memory_order_relaxed)) break;
+        llama_token token = llama_sampler_sample(smpl, ma->ctx, -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+
+        const int n_piece = llama_token_to_piece(
+                vocab, token, piece_buf, (int32_t) sizeof(piece_buf) - 1,
+                /*lstrip=*/0, /*special=*/false);
+        if (n_piece > 0) {
+            piece_buf[n_piece] = '\0';
+            accumulated += piece_buf;
+            utf8_buf    += piece_buf;
+            if (cb && is_complete_utf8(utf8_buf.c_str(), utf8_buf.size())) {
+                cb(utf8_buf.c_str(), cb_user_data);
+                utf8_buf.clear();
+            }
+        }
+        llama_batch next = llama_batch_get_one(&token, 1);
+        if (llama_decode(ma->ctx, next) != 0) {
+            LOGE("describe_media: decode failed at position %d", i);
+            break;
+        }
+    }
+    if (cb && !utf8_buf.empty()) cb(utf8_buf.c_str(), cb_user_data);
+    llama_sampler_free(smpl);
+
+    /* The cache now holds media embeddings the token record cannot describe:
+     * the next chat turn must start clean. */
+    forget_cache(ma);
+
+    nlohmann::ordered_json result;
+    result["content"] = accumulated;
+    result["kind"]    = is_audio ? "audio" : "image";
+    return heap_cstr(result.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace));
+#endif
+}
+
+/* The entry point. Nothing thrown inside (an allocation that fails beside a 3 GB
+ * brain, or anything mtmd throws) may cross into the caller: over JNI that ends
+ * the process. What the failed turn had allocated is not given back (rare, and
+ * better than a crash); the cache is forgotten so the next chat turn starts clean
+ * (#956's review passes, 2026-12-06). */
+char *ma_core_describe_media(
+        ma_handle            handle,
+        const char          *mmproj_path,
+        const unsigned char *media,
+        uint64_t             media_len,
+        const char          *prompt,
+        int                  max_tokens,
+        float                temperature,
+        ma_token_cb          cb,
+        void                *cb_user_data) {
+    try {
+        return describe_media_unguarded(
+                handle, mmproj_path, media, media_len, prompt, max_tokens, temperature, cb, cb_user_data);
+    } catch (...) {
+        LOGE("describe_media: threw; the turn is dropped");
+        try {
+            MaContext *ma = handle_to_ctx(handle);
+            if (ma && ma->ctx) forget_cache(ma);
+        } catch (...) {
+        }
+        return heap_cstr("{\"error\":\"could not take that in\"}");
+    }
+}
+
 /* ---------------------------------------------------------------------- */
 
 void ma_core_release(ma_handle handle) {
@@ -1222,6 +1459,9 @@ void ma_core_release(ma_handle handle) {
     if (!ma) return;
 
     LOGI("release: freeing context (handle=%p)", ma);
+#ifdef MA_WITH_MTMD
+    if (ma->mctx)  mtmd_free(ma->mctx);
+#endif
     if (ma->ctx)   llama_free(ma->ctx);
     if (ma->model) llama_model_free(ma->model);
     delete ma;

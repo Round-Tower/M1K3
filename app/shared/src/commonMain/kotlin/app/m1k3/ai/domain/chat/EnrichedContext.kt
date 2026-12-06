@@ -43,6 +43,12 @@ data class EnrichedContext(
      * Added 2026-12-05 (Kev + claude-opus-5.5); Prior: Unknown for the rest of this type.
      */
     val recentUserMessages: List<app.m1k3.ai.domain.tools.web.AskedBefore> = emptyList(),
+    /**
+     * What M1K3 Home showed when this turn was asked from it (TurnFacts), already in
+     * [context]. For this turn only: never saved, never part of a web query.
+     * Added 2026-12-06 (Kev + claude-opus-5.5).
+     */
+    val hasTurnFacts: Boolean = false,
 ) {
     /**
      * Whether any retrieval source failed. Generation may still succeed —
@@ -55,7 +61,7 @@ data class EnrichedContext(
      * Check if any context was retrieved.
      */
     val hasContext: Boolean
-        get() = hasConversationHistory || hasRagContext || hasMemoryContext
+        get() = hasConversationHistory || hasRagContext || hasMemoryContext || hasTurnFacts
 
     /**
      * Check if context is empty.

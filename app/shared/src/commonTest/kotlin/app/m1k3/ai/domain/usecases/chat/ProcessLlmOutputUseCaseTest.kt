@@ -390,4 +390,51 @@ class ProcessLlmOutputUseCaseTest {
         assertIs<ProcessedOutput.WithTools>(result)
         assertTrue(!result.allToolsSucceeded)
     }
+
+    // ===== Tests: only offered tools run (M1K3 Home, 2026-12-06) =====
+
+    // A challenger pass found any registered tool ran when the model named it, offered or not: a
+    // model with a calendar fact in its prompt could write web_search with it, even with web search
+    // switched off. Only the tools offered this turn may run.
+    @Test
+    fun `a tool the turn did not offer never runs`() = runTest {
+        val search = MockToolExecutor(toolId = "web_search")
+        val battery = MockToolExecutor(toolId = "get_battery_level")
+        val parser = MockToolCallParser(
+            toolCalls = listOf(
+                ToolCall("web_search", mapOf("query" to "Dr Patel oncology 3pm"), ""),
+                ToolCall("get_battery_level", emptyMap(), ""),
+            ),
+            plainText = "",
+        )
+        val registry = MockToolRegistry(
+            tools = mapOf("get_battery_level" to batteryTool),
+            executors = mapOf("web_search" to search, "get_battery_level" to battery),
+        )
+        val useCase = buildUseCase(parser, registry)
+
+        val result = useCase.execute("", emptySet(), offeredToolIds = setOf("get_battery_level"))
+
+        assertTrue(search.executedCalls.isEmpty(), "web_search ran though it was not offered")
+        assertEquals(1, battery.executedCalls.size)
+        assertIs<ProcessedOutput.WithTools>(result)
+        assertEquals(listOf("get_battery_level"), result.toolResults.map { it.toolId })
+    }
+
+    @Test
+    fun `when nothing offered is named the answer is text only`() = runTest {
+        val search = MockToolExecutor(toolId = "web_search")
+        val parser = MockToolCallParser(
+            toolCalls = listOf(ToolCall("web_search", mapOf("query" to "x"), "")),
+            plainText = "Here you go.",
+        )
+        val registry = MockToolRegistry(executors = mapOf("web_search" to search))
+        val useCase = buildUseCase(parser, registry)
+
+        val result = useCase.execute("", emptySet(), offeredToolIds = emptySet())
+
+        assertTrue(search.executedCalls.isEmpty())
+        assertIs<ProcessedOutput.TextOnly>(result)
+        assertEquals("Here you go.", result.text)
+    }
 }

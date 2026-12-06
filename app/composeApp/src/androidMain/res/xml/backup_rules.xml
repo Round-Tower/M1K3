@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backups (Android 11 and older). Backups stay on (Kev, 2026-12-06): settings come
+  back on a new phone. Three things stay behind:
+  - M1K3 Home's own file (pins, launch counts and the senses' switches): a restored
+    "on" switch with a restored grant would switch a sense on without Kev (ADR 0009).
+  - The chat database, which is encrypted with a passphrase whose key lives in this
+    phone's Keystore and never travels: a restored copy cannot be opened.
+  - The file holding that wrapped passphrase: restored without its key, it fails the
+    app's first open (#956's second review pass).
+  BackupRulesTest pins these in both rule files.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="m1k3_home.xml" />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="ma_secure_prefs.xml" />
+    <!-- Gigabytes of downloadable model files: over a cloud backup's size cap, they would
+         stop the settings from being backed up at all. They are fetched again on request. -->
+    <exclude domain="file" path="models" />
+</full-backup-content>

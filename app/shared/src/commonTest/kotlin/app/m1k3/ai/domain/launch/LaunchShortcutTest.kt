@@ -13,6 +13,9 @@ import kotlin.test.assertTrue
  * Ask (the chat with the keyboard up). The actions are named in res/xml/shortcuts.xml, so a rename
  * here must be made there too.
  * Confidence: 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — Settings and Look, M1K3 Home's own two; the
+ * launcher file's pair is pinned as the first two. Confidence 0.85.
  */
 class LaunchShortcutTest {
     @Test
@@ -29,8 +32,20 @@ class LaunchShortcutTest {
     }
 
     @Test
-    fun `the actions are the ones the launcher file names`() {
-        assertEquals(listOf("app.m1k3.action.TALK", "app.m1k3.action.ASK"), LaunchShortcut.entries.map { it.action })
+    fun `the launcher file's actions come first, unchanged`() {
+        assertEquals(listOf("app.m1k3.action.TALK", "app.m1k3.action.ASK"), LaunchShortcut.entries.map { it.action }.take(2))
+    }
+
+    // Kev, 2026-12-06: "a settings button for M1K3 on the dash". M1K3 Home sends these two itself.
+    @Test
+    fun `M1K3 Home can open Settings and Look`() {
+        assertEquals(LaunchShortcut.SETTINGS, LaunchShortcut.fromAction("app.m1k3.action.SETTINGS"))
+        assertEquals(LaunchShortcut.LOOK, LaunchShortcut.fromAction("app.m1k3.action.LOOK"))
+    }
+
+    @Test
+    fun `only Talk through its own entry listens at once, whatever else is added`() {
+        assertEquals(listOf(LaunchShortcut.TALK), LaunchShortcut.entries.filter { it.opensAMicrophone })
     }
 
     @Test

@@ -25,6 +25,7 @@ import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.avatar.LifeClearing
 import app.m1k3.ai.domain.avatar.LifeField
 import app.m1k3.ai.domain.avatar.LifeMood
+import app.m1k3.ai.domain.avatar.LifePatterns
 import app.m1k3.ai.domain.avatar.LifeRun
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
@@ -56,6 +57,10 @@ import kotlin.random.Random
  * "it seems the pixelation draws over the avatar too": the field wraps
  * everywhere, the fox is a see-through wireframe, and the cells showed through it.
  * Cells behind the face are not drawn at all. Confidence 0.6 until seen on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — a touch can feed the field ([seed]): M1K3 Home
+ * drops a glider where a finger lands (Kev: "Conways Game background" for the launcher). The
+ * chat and voice screens pass none and are unchanged. Confidence 0.6.
  */
 @Composable
 fun LifeBackdrop(
@@ -66,6 +71,8 @@ fun LifeBackdrop(
     dim: Float = 1f,
     /** A face's box on screen (root coordinates): no cells show behind it. */
     keepClearOf: Rect? = null,
+    /** A touch that feeds the field: a glider lands there each time its tick changes. */
+    seed: LifeSeed? = null,
 ) {
     var placed by remember { mutableStateOf(Rect.Zero) }
     BoxWithConstraints(
@@ -104,6 +111,13 @@ fun LifeBackdrop(
             }
         }
 
+        LaunchedEffect(rows, seed?.tick) {
+            val touch = seed ?: return@LaunchedEffect
+            val col = (touch.x * COLUMNS).toInt() - 1
+            val row = (touch.y * rows).toInt() - 1
+            run = run.copy(field = run.field.stamped(LifePatterns.glider, col, row))
+        }
+
         val brightness by animateFloatAsState(mood.brightness * dim, tween(600), label = "lifeBrightness")
         val clearing =
             keepClearOf?.let {
@@ -135,6 +149,13 @@ fun LifeBackdrop(
         }
     }
 }
+
+/** Where a finger fed the field, as fractions of its width and height. A new [tick] is a new touch. */
+data class LifeSeed(
+    val tick: Int,
+    val x: Float,
+    val y: Float,
+)
 
 /** What the avatar is doing, as the field shows it. */
 fun AvatarActivity.lifeMood(): LifeMood =

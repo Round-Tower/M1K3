@@ -106,6 +106,11 @@ private val logger = Logger.withTag("Companion3DView")
  * the rules are tested; the look and feel are a Pixel check. From the pre-push review: the steer
  * takes touches only while this fox is loaded, running and moving, and a teardown clears only its
  * own nudge.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — [resting]: the fox keeps moving but is drawn about
+ * thirty times a second ([FoxFrames.REST_INTERVAL_NANOS]). M1K3 Home asks for it once the arrival
+ * is over, where it used to stop the fox dead (Kev: "sometimes the avatar stops / hangs on the
+ * Launcher"). Confidence 0.5: the emulator cannot draw the fox, so this is unseen until the Pixel.
  */
 @Composable
 fun Companion3DView(
@@ -114,12 +119,14 @@ fun Companion3DView(
     mood: LifeMood = LifeMood.REST,
     steer: FoxSteer? = null,
     onFailure: () -> Unit = {},
+    /** Moving, but gently: about thirty frames a second (M1K3 Home, once the arrival is over). */
+    resting: Boolean = false,
 ) {
     val holder = remember { FoxSceneHolder() }
     // Behind a chat that is being read or written the picture holds still: no
     // frames at all, and the cores go to the brain.
     androidx.compose.runtime.SideEffect {
-        holder.setMotion(animate, mood)
+        holder.setMotion(animate, mood, resting)
         holder.setSteer(steer)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -228,15 +235,18 @@ private class FoxSceneHolder {
     private var clock = FoxClock()
     private var lastFrameNanos = 0L
     private var settleLeft = FoxFrames.SETTLE
+    private var resting = false
     private var clipIndex: Map<FoxClip, Int> = emptyMap()
 
     /** What the face is doing: moving or held still, and what M1K3 is up to. */
     fun setMotion(
         animate: Boolean,
         mood: LifeMood,
+        resting: Boolean = false,
     ) {
         val changed = animate != animating || mood != this.mood
         animating = animate
+        this.resting = resting
         this.mood = mood
         syncSteer()
         if (changed) poke()
@@ -398,7 +408,7 @@ private class FoxSceneHolder {
                         turn(mv, s.spin.degrees)
                     }
                     val since = if (lastDrawNanos == 0L) null else frameTimeNanos - lastDrawNanos
-                    if (FoxFrames.due(since) && drawFrame(mv, frameTimeNanos)) {
+                    if (FoxFrames.due(since, resting) && drawFrame(mv, frameTimeNanos)) {
                         lastDrawNanos = frameTimeNanos
                         if (!animating && !stillLoading) settleLeft -= 1
                     }

@@ -1,0 +1,118 @@
+package app.m1k3.ai.assistant.home
+
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/*
+ * Signed: Kev + claude-opus-5.5, 2026-12-06
+ * Prior: none (new file).
+ * Context: M1K3 Home keeps five pins at most (four until Kev asked for starter apps, 2026-12-06), in the order they were pinned, and counts launches
+ * for the matcher's tie-break. Confidence: 0.9.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class HomePrefsTest {
+    private lateinit var prefs: HomePrefs
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.getSharedPreferences(HomePrefs.FILE, 0).edit().clear().commit()
+        prefs = HomePrefs(context)
+    }
+
+    @Test
+    fun pinsKeepTheirOrderAndAToggleUnpins() {
+        prefs.togglePin("a")
+        prefs.togglePin("b")
+        assertEquals(listOf("a", "b"), prefs.pins())
+        assertEquals(listOf("b"), prefs.togglePin("a"))
+    }
+
+    @Test
+    fun aSixthPinIsRefused() {
+        listOf("a", "b", "c", "d", "e", "f").forEach { prefs.togglePin(it) }
+        assertEquals(listOf("a", "b", "c", "d", "e"), prefs.pins())
+    }
+
+    @Test
+    fun starterPinsAreSetOnceAndNeverComeBack() {
+        org.junit.Assert.assertFalse(prefs.startersDone())
+        assertEquals(listOf("phone", "mail"), prefs.seedPins(listOf("phone", "mail")))
+        org.junit.Assert.assertTrue(prefs.startersDone())
+        prefs.togglePin("phone")
+        // A second seed (a restart, a new app list) changes nothing: what Kev unpinned stays unpinned.
+        assertEquals(listOf("mail"), prefs.seedPins(listOf("phone", "mail", "settings")))
+    }
+
+    @Test
+    fun launchesCount() {
+        assertEquals(0L, prefs.launches("a"))
+        prefs.recordLaunch("a")
+        prefs.recordLaunch("a")
+        assertEquals(2L, prefs.launches("a"))
+    }
+
+    @Test
+    fun everySenseStartsOffAndRemembersItsSwitch() {
+        app.m1k3.ai.domain.home.Sense.entries.forEach { org.junit.Assert.assertFalse(prefs.senseOn(it)) }
+        prefs.setSense(app.m1k3.ai.domain.home.Sense.CALENDAR, true)
+        org.junit.Assert.assertTrue(prefs.senseOn(app.m1k3.ai.domain.home.Sense.CALENDAR))
+        org.junit.Assert.assertFalse(prefs.senseOn(app.m1k3.ai.domain.home.Sense.USAGE))
+    }
+
+    // The second pass (Kev + claude-fable-5.2, 2026-12-06): the backdrop, named places, habits.
+    @Test
+    fun theBackdropIsLifeUntilPicked() {
+        assertEquals(app.m1k3.ai.domain.home.HomeBackdrop.LIFE, prefs.backdrop())
+        prefs.setBackdrop(app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER)
+        assertEquals(app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER, prefs.backdrop())
+    }
+
+    @Test
+    fun aPlaceIsNamedRenamedAndForgotten() {
+        prefs.namePlace("cell:1:2", "Home\tsweet\nhome", 53.3498123, -6.2603456)
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Home sweet home", 53.35, -6.26)), prefs.places())
+        prefs.namePlace("cell:1:2", "Flat", 1.0, 2.0)
+        assertEquals(listOf("Flat"), prefs.places().map { it.name })
+        assertEquals(emptyList<app.m1k3.ai.domain.home.Place>(), prefs.namePlace("cell:1:2", "  ", 0.0, 0.0))
+    }
+
+    @Test
+    fun habitsCountByPlaceAndTimeOfDay() {
+        val morning = app.m1k3.ai.domain.home.DayBand.MORNING
+        val evening = app.m1k3.ai.domain.home.DayBand.EVENING
+        prefs.recordHabit("home", morning, "pkg/.Maps")
+        prefs.recordHabit("home", morning, "pkg/.Maps")
+        prefs.recordHabit("home", evening, "pkg/.Maps")
+        prefs.recordHabit("home", evening, "pkg/.Music")
+        prefs.recordHabit("work", morning, "pkg/.Mail")
+        val (hereNow, here) = prefs.habits("home", morning)
+        assertEquals(mapOf("pkg/.Maps" to 2L), hereNow)
+        assertEquals(mapOf("pkg/.Maps" to 3L, "pkg/.Music" to 1L), here)
+    }
+
+    // Pre-push review, 2026-12-06.
+    @Test
+    fun forgettingAPlaceForgetsWhatWasOpenedThere() {
+        val morning = app.m1k3.ai.domain.home.DayBand.MORNING
+        prefs.namePlace("cell:1:2", "Home", 53.35, -6.26)
+        prefs.recordOpen("pkg/.Maps", "cell:1:2", morning)
+        prefs.recordOpen("pkg/.Maps", "anywhere", morning)
+        prefs.namePlace("cell:1:2", "", 53.35, -6.26)
+        assertEquals(emptyMap<String, Long>(), prefs.habits("cell:1:2", morning).second)
+        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", morning).second)
+    }
+
+    @Test
+    fun anOpenCountsTheLaunchAndTheHabitTogether() {
+        prefs.recordOpen("pkg/.Maps", "anywhere", app.m1k3.ai.domain.home.DayBand.EVENING)
+        assertEquals(1L, prefs.launches("pkg/.Maps"))
+        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", app.m1k3.ai.domain.home.DayBand.EVENING).first)
+    }
+}

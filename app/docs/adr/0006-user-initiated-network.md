@@ -61,9 +61,12 @@ Network is a tool you wield, not a default."*
 ### New privacy invariants (enforced, not aspirational)
 
 1. **Chat inference stays on-device.** No cloud LLM fallback, ever.
-2. **Network calls are user-initiated.** Two callers only:
+2. **Network calls are user-initiated.** Two callers reach the internet:
    `HttpModelDownloadManager` (user opts into a download) and
-   `WebSearchExecutor` (user or LLM explicitly invokes the tool).
+   `WebSearchExecutor` (user or LLM explicitly invokes the tool). A third
+   stays on the local network: M1K3 Home's Network look (`AroundReader`,
+   ADR 0009) asks the system's mDNS discovery who is on the LAN when its
+   button is pressed, and keeps counts only.
 3. **No analytics, telemetry, crash reporting, or tracking SDKs.**
    Enforced at dependency-classpath level by `ManifestPrivacyTest` —
    any Firebase / Crashlytics / Sentry / Mixpanel / Segment import will
@@ -254,3 +257,9 @@ keeps them honest.
 After one page was opened and closed on an emulator there was no cookie file
 and the cache folders held only their indexes; that is one look, not a proof.
 
+Signed: Kev + claude-fable-5.2, 2026-12-06 (this addition to invariant 2 only)
+Prior: Unknown (the rest of this file carries no signature).
+Context: #956's review. Invariant 2 named two callers while M1K3 Home's Network look had become
+a third user of the network permission. It is named now, with what makes it different (local
+network only, a button press, counts kept).
+Confidence: 0.8.

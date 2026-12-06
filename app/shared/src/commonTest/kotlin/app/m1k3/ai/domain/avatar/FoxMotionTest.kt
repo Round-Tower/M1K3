@@ -19,6 +19,9 @@ import kotlin.test.assertTrue
  * Review: Kev + claude-opus-5.5, 2026-12-05 — Kev: "can you add more animations pal? Like sit, and
  * lay down?" Two new clips (Sit, Lie), keyed on the fox's own rig, and slower, eased fades for a
  * change of posture. Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the resting pace: about thirty frames a second for
+ * the fox, and a face in view never frozen (Kev: "sometimes the avatar stops / hangs"). Confidence 0.8.
  */
 class FoxMotionTest {
     @Test
@@ -167,5 +170,37 @@ class FoxMotionTest {
         assertTrue(FoxFrames.wanted(animating = true, settleLeft = 0))
         assertTrue(FoxFrames.wanted(animating = false, settleLeft = 2))
         assertFalse(FoxFrames.wanted(animating = false, settleLeft = 0))
+    }
+
+    @Test
+    fun `a resting fox draws about thirty frames a second`() {
+        val at120Hz = 8_333_333L
+        val at60Hz = 16_666_666L
+
+        assertFalse(FoxFrames.due(sinceLastDrawNanos = at60Hz, resting = true), "every other 60 Hz frame is skipped")
+        assertTrue(FoxFrames.due(sinceLastDrawNanos = 2 * at60Hz, resting = true))
+        assertFalse(FoxFrames.due(sinceLastDrawNanos = 3 * at120Hz, resting = true))
+        assertTrue(FoxFrames.due(sinceLastDrawNanos = 4 * at120Hz, resting = true))
+        assertTrue(FoxFrames.due(sinceLastDrawNanos = null, resting = true), "the first frame is always due")
+    }
+
+    // Kev, 2026-12-06: "sometimes the avatar stops / hangs on the Launcher". It was the rule:
+    // six seconds of life after a return or a touch, then a freeze mid-pose.
+    @Test
+    fun `a face that is being looked at never freezes, it rests`() {
+        assertEquals(FacePace.LIVELY, FacePaces.of(inFront = true, covered = false, awake = true, saver = false))
+        assertEquals(FacePace.RESTING, FacePaces.of(inFront = true, covered = false, awake = false, saver = false))
+    }
+
+    @Test
+    fun `a face nobody can see holds still`() {
+        assertEquals(FacePace.STILL, FacePaces.of(inFront = false, covered = false, awake = true, saver = false))
+        assertEquals(FacePace.STILL, FacePaces.of(inFront = true, covered = true, awake = true, saver = false))
+    }
+
+    @Test
+    fun `in battery saver the face answers a touch, then holds still`() {
+        assertEquals(FacePace.LIVELY, FacePaces.of(inFront = true, covered = false, awake = true, saver = true))
+        assertEquals(FacePace.STILL, FacePaces.of(inFront = true, covered = false, awake = false, saver = true))
     }
 }

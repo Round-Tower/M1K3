@@ -41,9 +41,24 @@ class ProcessLlmOutputUseCase(
     override suspend fun execute(
         llmOutput: String,
         confirmedToolIds: Set<String>
+    ): ProcessedOutput = run(llmOutput, confirmedToolIds, offeredToolIds = null)
+
+    override suspend fun execute(
+        llmOutput: String,
+        confirmedToolIds: Set<String>,
+        offeredToolIds: Set<String>,
+    ): ProcessedOutput = run(llmOutput, confirmedToolIds, offeredToolIds)
+
+    /** [offeredToolIds] null runs any named tool (the old contract); a set runs only those. */
+    private suspend fun run(
+        llmOutput: String,
+        confirmedToolIds: Set<String>,
+        offeredToolIds: Set<String>?,
     ): ProcessedOutput {
-        // Step 1: Parse for tool calls
-        val parseResult = parseToolCallUseCase.execute(llmOutput)
+        // Step 1: Parse for tool calls; a call to a tool this turn did not offer is dropped.
+        val parsed = parseToolCallUseCase.execute(llmOutput)
+        val parseResult =
+            if (offeredToolIds == null) parsed else parsed.copy(toolCalls = parsed.toolCalls.filter { it.toolId in offeredToolIds })
 
         // Step 2: If no tool calls, return text only
         if (parseResult.toolCalls.isEmpty()) {

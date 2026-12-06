@@ -128,7 +128,7 @@ class ModelDownloadWorker(
         const val STATE_DOWNLOADING = "downloading"
         const val STATE_COMPLETE = "complete"
 
-        private const val CHANNEL_ID = "m1k3_model_install"
+        internal const val CHANNEL_ID = "m1k3_model_install"
         private const val NOTIFICATION_ID = 4200
 
         /**

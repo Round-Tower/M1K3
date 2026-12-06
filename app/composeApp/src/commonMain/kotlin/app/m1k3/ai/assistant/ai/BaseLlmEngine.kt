@@ -142,6 +142,16 @@ interface BaseLlmEngine : LlmEngine {
     override fun release()
 
     /**
+     * Free the model's memory but stay ready: the next generation loads it again by
+     * itself, so callers never see the difference beyond the load time. Waits for a
+     * turn in progress. Returns whether anything was freed.
+     *
+     * Default: engines that can't come back from a release (or hold nothing worth
+     * freeing) never sleep. M1K3 Home's idle window (BrainIdlePolicy) calls this.
+     */
+    suspend fun sleep(): Boolean = false
+
+    /**
      * Close engine (alias for release() for AutoCloseable compatibility).
      *
      * Allows use with `use {}` blocks for automatic resource management.

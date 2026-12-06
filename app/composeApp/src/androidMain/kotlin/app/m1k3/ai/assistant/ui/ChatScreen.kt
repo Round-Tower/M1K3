@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,8 +54,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -294,15 +297,34 @@ fun ChatScreen(
         return@ChatScreen
     }
 
-    // Initialize AI engine + consume shared text
+    // Initialize AI engine
     LaunchedEffect(Unit) {
         viewModel.initializeEngine()
+    }
 
-        // Check for shared text from ACTION_SEND intent
-        val sharedText = MainActivity.consumeSharedText()
-        if (sharedText != null) {
-            viewModel.sendSharedText(sharedText)
+    // Look and listen: from the eye above, or from M1K3 Home's Look button.
+    var lookOpen by rememberSaveable { mutableStateOf(false) }
+    val lookAsked by MainActivity.lookAsked.collectAsStateWithLifecycle()
+    LaunchedEffect(lookAsked) {
+        if (lookAsked) {
+            lookOpen = true
+            MainActivity.consumeLook()
         }
+    }
+    if (lookOpen) {
+        LookPanel(
+            viewModel = viewModel,
+            currentModel = uiState.currentModel,
+            onClose = { lookOpen = false },
+            onOpenSettings = onNavigateToSettings,
+        )
+    }
+
+    // Shared text (ACTION_SEND) and asks from M1K3 Home, whenever they arrive: the chat is
+    // often already open when one does (it used to be read once, at first composition).
+    val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingText) {
+        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts()) }
     }
 
     // Stick-to-bottom: true when the last visible item is one of the last
@@ -438,6 +460,9 @@ fun ChatScreen(
                             enabled = uiState.isInputEnabled,
                         ) {
                             Icon(Icons.Default.GraphicEq, contentDescription = "Voice mode")
+                        }
+                        IconButton(onClick = feel(Touch.QUIET) { lookOpen = true }) {
+                            Icon(Icons.Default.Visibility, contentDescription = "Look and listen")
                         }
                         IconButton(onClick = feel(onClick = onNavigateToSettings)) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings")

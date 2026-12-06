@@ -3,9 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Network — user-initiated only. Two callers:
+      Network — user-initiated only. Three callers:
         - HttpModelDownloadManager: HuggingFace GGUF model downloads (user opts in).
         - WebSearchExecutor: DuckDuckGo Instant Answer API (LLM tool).
+        - M1K3 Home's Network look (AroundReader): the system's mDNS discovery on the
+          LOCAL network only, when the Network button is pressed. Nothing leaves the LAN.
       Chat inference stays 100% on-device. No background network, no telemetry.
       See docs/adr/0006-user-initiated-network.md.
     -->
@@ -21,6 +23,36 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Push notifications for download progress (Android 13+) -->
+    <!--
+      M1K3 Home's senses (Kev, 2026-12-06), each off until switched on in M1K3 and
+      only then asked of the system (SenseConsent): today's screen time (a special
+      access, granted in Settings) and the next calendar event. Summaries only;
+      never saved, never sent. The notifications sense is the listener service below.
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!--
+      M1K3 Home's place sense (Kev, 2026-12-06, second pass): approximate location only, off until
+      switched on in M1K3. A reading is used on the spot to tell places apart; what is kept is the
+      name Kev gives a place and counts of what he opens there, on this phone, out of backups.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!--
+      M1K3 Home's nearby sense (Kev, 2026-12-06, third pass): counts the Bluetooth devices in
+      range for a few seconds when its button is pressed, never in the background. Declared
+      "never for location", so the system strips location beacons from the scan. CONNECT is
+      only to tell which devices are Kev's own (paired); M1K3 connects to nothing.
+    -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- M1K3 Home's "Uninstall" (an app's long-press menu): asks the system's own uninstall dialog. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Microphone permission for voice input (STT) -->
@@ -42,8 +74,24 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <!-- M1K3 Home lists the apps a launcher may open; no QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Other home screens, so their time is left out of the day's screen time. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <application
+        android:name=".M1K3Application"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -127,6 +175,21 @@
         </provider>
 
         <!--
+          Lends the camera one empty file to write a photo into, for Look (Kev,
+          2026-12-06: "we do need Vision on device"). Not exported; it can see
+          cache/look and nothing else; the photo is deleted once M1K3 has read it.
+        -->
+        <provider
+            android:name=".ui.LookFileProvider"
+            android:authorities="${applicationId}.look"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/look_paths" />
+        </provider>
+
+        <!--
           The Talk shortcut's private way in (LaunchShortcut.TALK_ENTRY). Not exported:
           only the launcher, starting M1K3's own shortcut, opens it, so only it opens
           voice mode listening at once. Talk sent to MainActivity by another app opens
@@ -134,6 +197,78 @@
         -->
         <activity-alias
             android:name=".TalkShortcut"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <!--
+          M1K3 Home, the launcher (Kev, 2026-12-06). Its own process: no Koin, no
+          database, no brain, so it draws at once after any kill and survives the
+          brain being reclaimed. Its own task (taskAffinity=""), so opening M1K3 or
+          any app never stacks on the home's task. Kev picks it in the system's
+          Default home app setting; the stock launcher stays installed as the way back.
+        -->
+        <activity
+            android:name=".home.HomeActivity"
+            android:exported="true"
+            android:process=":home"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true"
+            android:excludeFromRecents="true"
+            android:resumeWhilePausing="true"
+            android:enableOnBackInvokedCallback="true"
+            android:windowSoftInputMode="adjustResize"
+            android:label="M1K3 Home">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          M1K3 Home's notifications sense: counts per app, in memory, in the home's
+          process. No title or text is read. Bound by the system only after Kev
+          grants it, and it keeps nothing while the sense is switched off in M1K3.
+        -->
+        <service
+            android:name=".home.HomeNotificationListener"
+            android:exported="false"
+            android:process=":home"
+            android:label="M1K3 Home"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!--
+          M1K3 Life, a live wallpaper (Kev, 2026-12-06: "lock screen functionality"): Conway's
+          Life from M1K3's face, for the lock screen or behind any home. It reads nothing and
+          draws nothing of Kev's. Exported because the system's wallpaper picker binds it; only
+          the system can (BIND_WALLPAPER). In the home's light process: no Koin, no brain.
+        -->
+        <service
+            android:name=".home.LifeWallpaperService"
+            android:exported="true"
+            android:process=":home"
+            android:label="M1K3 Life"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/life_wallpaper" />
+        </service>
+
+        <!--
+          An ask typed on M1K3 Home goes to the chat through here (HomeAsk.ENTRY).
+          Not exported: only M1K3's own processes can put words in the chat this way.
+        -->
+        <activity-alias
+            android:name=".HomeAsk"
             android:exported="false"
             android:targetActivity=".MainActivity" />
 

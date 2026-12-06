@@ -8,6 +8,10 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.MaInferenceBackend
+import app.m1k3.ai.domain.ai.Projectors
+import app.m1k3.ai.domain.ai.MediaAnswers
+import app.m1k3.ai.domain.ai.MediaAnswer
+import app.m1k3.ai.domain.ai.MaMediaBackend
 import app.m1k3.ai.domain.ai.NativeDiagnostics
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.format.MessageRole
@@ -29,6 +33,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 private val logger = Logger.withTag("LlamaCppEngine")
+
+/** Low: a description should say what is there. */
+private const val MEDIA_TEMPERATURE = 0.3f
 
 /** JSON parser for the result returned by MaBridge.generateChat. */
 private val nativeChatJson =
@@ -60,7 +67,8 @@ class LlamaCppEngine(
     private val backend: MaInferenceBackend = MaBridge,
     private val deviceRamGbOverride: Int = -1,
 ) : BaseLlmEngine,
-    NativeChatCapable {
+    NativeChatCapable,
+    MediaCapable {
     @Volatile
     private var isInitialized = false
     private val initMutex = Mutex()
@@ -75,6 +83,52 @@ class LlamaCppEngine(
 
     private suspend fun <T> oneAtATime(block: suspend () -> T): T =
         withContext(Dispatchers.IO) { generationMutex.withLock { block() } }
+
+    /**
+     * Set by [sleep], cleared by [release] and by a successful wake. Only a brain that
+     * slept loads itself again; one that was never initialised still fails as before.
+     */
+    @Volatile
+    private var asleep = false
+
+    /**
+     * Why a turn could not run: a brain that slept and could not load again (most
+     * likely the memory that sent it to sleep) says so plainly, not as a developer error.
+     */
+    private fun notAwake(): Throwable =
+        if (asleep) {
+            RuntimeException("M1K3's brain couldn't load again. The phone may be short of memory: try again in a moment.")
+        } else {
+            IllegalStateException("Engine not initialized. Call initialize() first.")
+        }
+
+    /** Inside [oneAtATime]: loaded, or woken from [sleep] now. */
+    private suspend fun awake(): Boolean {
+        if (isInitialized) return true
+        if (!asleep) return false
+        logger.i { "Waking from sleep" }
+        val woke = initialize().isSuccess
+        if (woke) asleep = false
+        return woke
+    }
+
+    /**
+     * Frees the model once no turn is decoding (generationMutex first, then initMutex,
+     * the order a waking turn takes them). Release on its own takes neither lock, so
+     * calling it mid-turn would free the context under the decoder.
+     */
+    override suspend fun sleep(): Boolean =
+        withContext(Dispatchers.IO) {
+            generationMutex.withLock {
+                initMutex.withLock {
+                    if (!isInitialized) return@withLock false
+                    releaseNow()
+                    asleep = true
+                    logger.i { "Asleep: model freed until the next turn" }
+                    true
+                }
+            }
+        }
 
     /** Opaque handle to the native llama_context (0 = not initialized). */
     @Volatile
@@ -215,10 +269,8 @@ class LlamaCppEngine(
         config: GenerationConfig,
     ): Result<GenerationResult> =
         oneAtATime {
-            if (!isInitialized) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized. Call initialize() first."),
-                )
+            if (!awake()) {
+                return@oneAtATime Result.failure(notAwake())
             }
 
             val startTime = System.currentTimeMillis()
@@ -292,10 +344,8 @@ class LlamaCppEngine(
         onToken: (String) -> Unit,
     ): Result<Unit> =
         oneAtATime {
-            if (!isInitialized) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized. Call initialize() first."),
-                )
+            if (!awake()) {
+                return@oneAtATime Result.failure(notAwake())
             }
 
             val maxTokens = config.maxTokens?.takeIf { it > 0 } ?: getOptimalMaxTokens()
@@ -346,10 +396,69 @@ class LlamaCppEngine(
     override fun getOptimalMaxTokens(): Int = tuning.maxTokens
 
     override fun stopGeneration() {
-        val handle = contextHandle
-        if (handle != 0L) {
-            logger.i { "Stop requested — breaking native generation loop" }
-            backend.requestStop(handle)
+        // Under the handle lock: a stop must never reach a context that sleep() or
+        // release() is freeing (pre-push review, 2026-12-06).
+        synchronized(handleLock) {
+            val handle = contextHandle
+            if (handle != 0L) {
+                logger.i { "Stop requested — breaking native generation loop" }
+                backend.requestStop(handle)
+            }
+        }
+    }
+
+    // ============================================================
+    // Look and listen — one image or audio clip, one question
+    // ============================================================
+
+    /** This brain's projector file on the phone, or null: it has none, or the download is not whole. */
+    private fun projectorFile(): File? {
+        val projector = Projectors.of(model) ?: return null
+        val file = File(File(context.filesDir, "models"), projector.filename)
+        return file.takeIf { it.isFile && it.length() >= projector.minFileSizeMb * 1024L * 1024L }
+    }
+
+    /** Whether this brain can look and listen right now: it has a projector, and the file is here and whole. */
+    override fun projectorReady(): Boolean = projectorFile() != null
+
+    /**
+     * Answers [prompt] about one image or audio clip ([media]: a whole JPEG, PNG, WAV, MP3 or FLAC
+     * file). The turn stands alone: no history, no tools, nothing saved here. Wakes a sleeping
+     * brain like any other turn, and holds the same lock, so it never runs beside a chat turn.
+     */
+    override suspend fun describeMedia(
+        media: ByteArray,
+        prompt: String,
+        maxTokens: Int,
+        onToken: (String) -> Unit,
+    ): Result<MediaAnswer.Said> {
+        if (media.isEmpty()) return Result.failure(IllegalArgumentException("Nothing to look at."))
+        if (Projectors.of(model) == null) {
+            return Result.failure(UnsupportedOperationException("${model.displayName} reads text only."))
+        }
+        val projector = projectorFile() ?: return Result.failure(IllegalStateException("The part of the brain that sees and hears is not downloaded yet."))
+        val mediaBackend = backend as? MaMediaBackend ?: return Result.failure(UnsupportedOperationException("This build cannot take pictures or sound."))
+        return oneAtATime {
+            if (!awake()) return@oneAtATime Result.failure(notAwake())
+            try {
+                val raw =
+                    mediaBackend.describeMedia(
+                        handle = contextHandle,
+                        projectorPath = projector.absolutePath,
+                        media = media,
+                        prompt = prompt,
+                        maxTokens = maxTokens,
+                        temperature = MEDIA_TEMPERATURE,
+                        onToken = onToken,
+                    )
+                when (val answer = MediaAnswers.parse(raw)) {
+                    is MediaAnswer.Said -> Result.success(answer)
+                    is MediaAnswer.Failed -> Result.failure(RuntimeException("Could not take that in: ${answer.reason}"))
+                }
+            } catch (e: Exception) {
+                logger.e(e) { "describeMedia failed" }
+                Result.failure(e)
+            }
         }
     }
 
@@ -365,10 +474,8 @@ class LlamaCppEngine(
         enableThinking: Boolean,
     ): Result<NativeChatOutput> =
         oneAtATime {
-            if (!isInitialized) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized"),
-                )
+            if (!awake()) {
+                return@oneAtATime Result.failure(notAwake())
             }
             val maxTokens = config.maxTokens?.takeIf { it > 0 } ?: getOptimalMaxTokens()
 
@@ -480,18 +587,34 @@ class LlamaCppEngine(
         }
 
     override fun release() {
-        val handle = contextHandle
-        if (handle != 0L) {
-            try {
-                backend.release(handle)
-            } catch (e: Exception) {
-                logger.e(e) { "Release failed" }
+        asleep = false
+        releaseNow()
+    }
+
+    /**
+     * Frees the context once. release() takes no engine lock (a brain switch calls it
+     * from the main thread), so it could race sleep(): both would read the same handle
+     * and free it twice. The handle is taken and zeroed under [handleLock] first, and
+     * a stop never runs while it is being freed (pre-push review, 2026-12-06).
+     */
+    private fun releaseNow() {
+        synchronized(handleLock) {
+            val handle = contextHandle
+            contextHandle = 0L
+            isInitialized = false
+            if (handle != 0L) {
+                try {
+                    backend.release(handle)
+                } catch (e: Exception) {
+                    logger.e(e) { "Release failed" }
+                }
             }
         }
-        contextHandle = 0L
-        isInitialized = false
         logger.i { "Released" }
     }
+
+    /** Guards taking, freeing and stopping the native handle. */
+    private val handleLock = Any()
 
     // ==================== Prompt Construction ====================
 

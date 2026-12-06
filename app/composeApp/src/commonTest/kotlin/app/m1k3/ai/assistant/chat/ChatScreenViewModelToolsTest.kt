@@ -404,6 +404,12 @@ class ChatScreenViewModelToolsTest {
             confirmedToolIds: Set<String>,
         ): ProcessedOutput = ProcessedOutput.TextOnly(llmOutput)
 
+        override suspend fun execute(
+            llmOutput: String,
+            confirmedToolIds: Set<String>,
+            offeredToolIds: Set<String>,
+        ): ProcessedOutput = ProcessedOutput.TextOnly(llmOutput)
+
         override fun hasToolCalls(llmOutput: String): Boolean = false
 
         override fun extractPlainText(llmOutput: String): String = llmOutput

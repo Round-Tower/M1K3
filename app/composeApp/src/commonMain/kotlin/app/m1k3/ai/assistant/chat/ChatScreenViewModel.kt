@@ -43,6 +43,10 @@ import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpeechTextPolish
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +118,11 @@ class ChatScreenViewModel(
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
     private val playEarcon: ((Earcon) -> Unit)? = null,
+    /**
+     * When the brain sleeps after the chat goes quiet (app-scoped, so it outlives
+     * this chat; M1K3 Home, Kev 2026-12-06). Null keeps the brain loaded.
+     */
+    private val brainIdle: app.m1k3.ai.assistant.ai.BrainIdleClock? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -215,6 +224,28 @@ class ChatScreenViewModel(
         loadMessages()
         initializeConversation()
         loadAutoVoiceReplyPreference()
+        watchBrainIdle()
+    }
+
+    /** Whether a turn is decoding (the brain must not sleep under it, and the idle clock waits). */
+    private fun ChatUiState.decoding(): Boolean =
+        generationState is GenerationState.Thinking || generationState is GenerationState.Streaming
+
+    /**
+     * Tells the app's idle clock when this chat is quiet with a loaded brain and when
+     * a turn runs. The clock reads [aiEngine] as it was at the last quiet, so a brain
+     * switch is honoured. Nothing happens on [onCleared]: the window outlives the chat.
+     */
+    private fun watchBrainIdle() {
+        val clock = brainIdle ?: return
+        viewModelScope.launch {
+            // Keyed on the message count too: a turn quick enough that this never sees it
+            // busy (StateFlow conflates) still restarts the window when it lands.
+            _uiState
+                .map { (it.engineState is EngineState.Ready && !it.decoding()) to it.messages.size }
+                .distinctUntilChanged()
+                .collect { (quiet, _) -> if (quiet) clock.quiet(aiEngine) else clock.busy() }
+        }
     }
 
     // ===== Public Actions =====
@@ -515,6 +546,10 @@ class ChatScreenViewModel(
     ) {
         viewModelScope.launch {
             try {
+                // A download can finish while a turn is decoding, and release() takes no engine
+                // lock: freeing the brain under a turn (a look can run for tens of seconds) is a
+                // native use-after-free. The switch waits for the turn (pre-push review, 2026-12-06).
+                _uiState.first { !it.generationState.isGenerating }
                 logger.i { "Switching model to ${model.displayName}" }
                 _uiState.update {
                     it.copy(
@@ -563,30 +598,149 @@ class ChatScreenViewModel(
      *
      * Bypasses the input field — adds user message and generates response immediately.
      */
-    fun sendSharedText(text: String) {
+    fun sendSharedText(
+        text: String,
+        /** M1K3 Home's facts for this one turn (TurnFacts): context for the model, never saved. */
+        turnFacts: String? = null,
+    ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
-        if (_uiState.value.generationState.isGenerating) return
 
         viewModelScope.launch {
-            val userMessage =
-                ChatMessage(
-                    text = trimmed,
-                    isUser = true,
-                    timestamp = Clock.System.now().toEpochMilliseconds(),
-                )
-
-            _uiState.update {
-                it.copy(
-                    messages = it.messages + userMessage,
-                    generationState = GenerationState.Thinking,
-                    error = null,
-                )
+            // Shares and home asks queue: each waits for a loaded, idle brain, so two asks
+            // during a cold load (or one mid-answer) are answered one after the other.
+            // Review: Kev + claude-opus-5.5, 2026-12-06 — M1K3 Home's first ask on the emulator
+            // failed with "Engine not initialized"; the pre-push review found two asks during a
+            // load ran at once and a fallback overwrote a typed draft. Confidence 0.85.
+            sharedTextTurns.withLock {
+                val ready =
+                    _uiState.first {
+                        it.engineState is EngineState.Failed ||
+                            (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
+                    }
+                if (ready.engineState !is EngineState.Ready) {
+                    // No brain: the text waits in the composer, unless something is typed there.
+                    if (_uiState.value.inputText.isBlank()) updateInputText(trimmed)
+                    return@launch
+                }
+                sendNow(trimmed, turnFacts)
             }
-
-            recordMessage(trimmed, "user", 0)
-            generateResponse(trimmed)
         }
+    }
+
+    /** One share or home ask at a time ([sendSharedText]). */
+    private val sharedTextTurns = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * One picture or sound as a turn: what was asked, then what M1K3 saw or heard. Waits for a
+     * loaded, idle brain in the same queue as a share. The media is handed to the brain and
+     * dropped: the chat shows and saves words only ([MediaPrompts.shown] and the answer). The
+     * answer stays in the chat to read, but no later turn is given it (a turn carries the
+     * person's recent asks, never M1K3's answers), so a follow-up does not know what was seen.
+     * A brain that cannot see or hear is never handed the bytes.
+     *
+     * Kev + claude-fable-5.2, 2026-12-06 (Kev: "I think we do need Vision on device").
+     * Confidence 0.75: tested against a fake; the real answer is a device check.
+     */
+    fun sendMedia(
+        media: ByteArray,
+        question: String = "",
+        kind: app.m1k3.ai.domain.ai.MediaKind = app.m1k3.ai.domain.ai.MediaKind.IMAGE,
+    ) {
+        if (media.isEmpty()) return
+        viewModelScope.launch {
+            sharedTextTurns.withLock {
+                val ready =
+                    _uiState.first {
+                        it.engineState is EngineState.Failed ||
+                            (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
+                    }
+                val eyes = (aiEngine as? app.m1k3.ai.assistant.ai.MediaCapable)?.takeIf { it.projectorReady() }
+                if (ready.engineState !is EngineState.Ready || eyes == null) {
+                    val why =
+                        if (kind == app.m1k3.ai.domain.ai.MediaKind.IMAGE) {
+                            "This brain can't look at pictures yet."
+                        } else {
+                            "This brain can't listen to sounds yet."
+                        }
+                    _uiState.update { it.copy(error = ChatError.Unknown(why)) }
+                    return@launch
+                }
+                stopSpeaking()
+                val shown =
+                    app.m1k3.ai.domain.ai.MediaPrompts
+                        .shown(kind, question)
+                val now = Clock.System.now().toEpochMilliseconds()
+                _uiState.update {
+                    it.copy(
+                        messages = it.messages + ChatMessage(text = shown, isUser = true, timestamp = now) + ChatMessage(text = "", isUser = false, timestamp = now),
+                        generationState = GenerationState.Thinking,
+                        error = null,
+                    )
+                }
+                recordMessage(shown, "user", 0)
+
+                var tokenCount = 0
+                val heard = StringBuilder()
+                val result =
+                    try {
+                        eyes.describeMedia(
+                            media = media,
+                            prompt =
+                                app.m1k3.ai.domain.ai.MediaPrompts
+                                    .ask(kind, question),
+                        ) { piece ->
+                            tokenCount++
+                            heard.append(piece)
+                            val soFar = cleanFormatTokens(heard.toString())
+                            _uiState.update { state ->
+                                val messages = state.messages.toMutableList()
+                                if (messages.isNotEmpty()) messages[messages.lastIndex] = messages.last().copy(text = soFar)
+                                state.copy(messages = messages, generationState = GenerationState.Streaming(partialText = soFar, tokenCount = tokenCount))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                result
+                    .onSuccess { said ->
+                        val finalText = PersonaLeakGuard.guarded(cleanFormatTokens(said.text))
+                        val duration = Clock.System.now().toEpochMilliseconds() - now
+                        val stats =
+                            GenerationStats(
+                                tokenCount = tokenCount,
+                                durationMs = duration,
+                                tokensPerSecond = if (duration > 0) tokenCount * 1000f / duration else 0f,
+                            )
+                        _uiState.update { state ->
+                            val messages = state.messages.toMutableList()
+                            if (messages.isNotEmpty()) {
+                                messages[messages.lastIndex] = messages.last().copy(text = finalText, inferenceStats = stats.formatFull())
+                            }
+                            state.copy(messages = messages, generationState = GenerationState.Complete(finalText = finalText, stats = stats))
+                        }
+                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount)
+                        logger.i { "Media turn (${said.kind}): $tokenCount tokens in ${duration}ms, ${media.size} bytes in" }
+                        answerLanded()
+                    }.onFailure { handleGenerationFailure(it) }
+            }
+        }
+    }
+
+    private suspend fun sendNow(
+        trimmed: String,
+        turnFacts: String?,
+    ) {
+        val userMessage = ChatMessage(text = trimmed, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
+        _uiState.update {
+            it.copy(
+                messages = it.messages + userMessage,
+                generationState = GenerationState.Thinking,
+                error = null,
+            )
+        }
+        recordMessage(trimmed, "user", 0)
+        generateResponse(trimmed, turnFacts)
     }
 
     /**
@@ -932,10 +1086,15 @@ class ChatScreenViewModel(
         }
     }
 
-    private suspend fun generateResponse(prompt: String) {
+    private suspend fun generateResponse(
+        prompt: String,
+        turnFacts: String? = null,
+    ) {
         // Use ChatWithToolsUseCase if available for agentic capabilities
+        // Facts go only with the tools path, the app's normal one; with tools switched
+        // off the turn is answered without them (M1K3 Home, 2026-12-06).
         if (chatWithTools != null) {
-            generateResponseWithTools(prompt)
+            generateResponseWithTools(prompt, turnFacts)
             return
         }
 
@@ -1038,7 +1197,10 @@ class ChatScreenViewModel(
      * Generate response using ChatWithToolsUseCase for agentic capabilities.
      * Handles tool execution, confirmations, and result display.
      */
-    private suspend fun generateResponseWithTools(prompt: String) {
+    private suspend fun generateResponseWithTools(
+        prompt: String,
+        turnFacts: String? = null,
+    ) {
         val useCase =
             chatWithTools ?: run {
                 logger.w { "ChatWithToolsUseCase not available, falling back to legacy path" }
@@ -1071,7 +1233,7 @@ class ChatScreenViewModel(
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }

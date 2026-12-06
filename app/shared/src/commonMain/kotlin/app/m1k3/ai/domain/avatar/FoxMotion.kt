@@ -14,6 +14,13 @@ package app.m1k3.ai.domain.avatar
  * From the pre-push review: a change mid-fade no longer pops ([FoxClock.advance]: a turn back swaps
  * the pair, a third clip waits for the fade to finish).
  * Confidence 0.75: the clips are seen in Blender renders; on the phone they are unseen.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — Kev: "sometimes the avatar stops / hangs on the
+ * Launcher". Read from the code, it was the home's own rule: the face moved for six seconds
+ * after a return or a touch, then froze mid-pose. A face in view now rests instead
+ * ([FacePace.RESTING]: it keeps moving, the fox at about thirty frames a second) and holds
+ * still only where nobody sees it or in battery saver ([FacePaces]). The thirty is my pick.
+ * Confidence 0.6: what a resting face costs the Pixel's battery is unmeasured.
  */
 enum class FoxClip(
     val modelName: String,
@@ -170,6 +177,34 @@ object FoxFrames {
      */
     const val MIN_INTERVAL_NANOS = 15_000_000L
 
+    /** The gap at rest: a 30 Hz frame less the same slack, so a resting fox costs about half as much to draw. */
+    const val REST_INTERVAL_NANOS = 31_000_000L
+
     /** Whether a display frame [sinceLastDrawNanos] after the last drawn one should be drawn; null before the first. */
-    fun due(sinceLastDrawNanos: Long?): Boolean = sinceLastDrawNanos == null || sinceLastDrawNanos >= MIN_INTERVAL_NANOS
+    fun due(
+        sinceLastDrawNanos: Long?,
+        resting: Boolean = false,
+    ): Boolean = sinceLastDrawNanos == null || sinceLastDrawNanos >= if (resting) REST_INTERVAL_NANOS else MIN_INTERVAL_NANOS
+}
+
+/** How much a face moves: all of it, gently, or not at all. */
+enum class FacePace { LIVELY, RESTING, STILL }
+
+object FacePaces {
+    /**
+     * A face somebody can see never freezes. [awake] is the moment after an arrival or a touch;
+     * [covered] is a panel or the app list over the face; [saver] is the phone's battery saver.
+     */
+    fun of(
+        inFront: Boolean,
+        covered: Boolean,
+        awake: Boolean,
+        saver: Boolean,
+    ): FacePace =
+        when {
+            !inFront || covered -> FacePace.STILL
+            awake -> FacePace.LIVELY
+            saver -> FacePace.STILL
+            else -> FacePace.RESTING
+        }
 }

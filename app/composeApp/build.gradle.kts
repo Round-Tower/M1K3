@@ -217,7 +217,17 @@ android {
             }
         }
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // Both by default (phones and x86 emulators). A build for one phone passes
+            // -Pm1k3.abis=arm64-v8a and leaves about 90 MB of x86_64 libraries out of the file.
+            // The property reaches every build type, a bundle included: pass it for a phone only.
+            abiFilters += (
+                (
+                    findProperty(
+                        "m1k3.abis",
+                    ) as String?
+                )?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+                    ?: listOf("arm64-v8a", "x86_64")
+            )
         }
     }
 
@@ -251,7 +261,22 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
+                "proguard-quiet-logs.pro",
             )
+        }
+        // The release build (R8, shrunk resources, not debuggable) with its log lines left in,
+        // signed with the debug key so it installs over a debug build on a development phone.
+        // Never a store build: the store's is `release`, signed by the store's key.
+        // Signed: Kev + claude-fable-5.2, 2026-12-06. Prior: none (new block).
+        // Context: Kev, 2026-12-06: "it's also time to introduce R8 - and get the app as optimized
+        // as possible". Confidence: 0.6 (what R8 may strip is checked by running it, per surface;
+        // see docs/adr/0010).
+        create("optimized") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            // As release, but its info and warning log lines stay readable over adb.
+            setProguardFiles(listOf(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"))
         }
     }
 

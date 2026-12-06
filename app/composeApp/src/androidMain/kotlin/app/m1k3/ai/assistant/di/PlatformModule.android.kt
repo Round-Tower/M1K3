@@ -469,6 +469,19 @@ actual val platformModule =
          * }
          * ```
          */
+        // M1K3 Home: when the brain sleeps. One per process, on the main thread, outliving any chat.
+        single {
+            app.m1k3.ai.assistant.ai.BrainIdleClock(
+                scope =
+                    kotlinx.coroutines.CoroutineScope(
+                        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+                    ),
+                idleMs = app.m1k3.ai.domain.home.BrainIdlePolicy.IDLE_MS,
+                wallClockMs = { System.currentTimeMillis() },
+                memorySignals = app.m1k3.ai.assistant.home.MemorySignals.flow,
+            )
+        }
+
         viewModel { params ->
             val projectId = params.getOrNull<String>() ?: "default"
             val context = get<Context>()
@@ -570,6 +583,9 @@ actual val platformModule =
                         .getUserFirstName()
                 },
                 toolExecutionDataSource = get<app.m1k3.ai.assistant.tools.ToolExecutionDataSource>(),
+                // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
+                // memory pressure, and wakes on the next turn. App-scoped: it outlives the chat.
+                brainIdle = get<app.m1k3.ai.assistant.ai.BrainIdleClock>(),
                 initialModel = resolveSelectedModel(get<PreferencesStoreInterface>()),
             )
         }

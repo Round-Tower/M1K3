@@ -1,0 +1,186 @@
+package app.m1k3.ai.assistant.home
+
+import android.content.Context
+import android.content.SharedPreferences
+import app.m1k3.ai.domain.home.DayBand
+import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.Place
+import app.m1k3.ai.domain.home.TurnFacts
+
+/**
+ * What M1K3 Home keeps: the pinned apps (in order, five at most) and how often
+ * each app was opened from home (the matcher's tie-break). Its own file: the
+ * `:home` process must never share a SharedPreferences file with the app, which
+ * caches it per process and would overwrite the other's writes.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-06
+ * Prior: none (new file).
+ * Context: M1K3 Home, the launcher jam. Confidence: 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass keeps three more things here: the
+ * backdrop pick, the places Kev has named (approximate coordinates, this phone only, out of
+ * backups with the rest of this file), and what was opened from home at each place and time of
+ * day (Habits). Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — starter apps (Kev: "a few default apps set - like
+ * Phone, Messages, Email, and Settings"): the pins are seeded once, behind a flag, and the row
+ * holds five so an earlier pin and the four fit. Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — when each app was last opened from home, for the
+ * app list's suggestions (Kev: "depending on usage / recently open"). A time per app, in this
+ * file only; uninstalling M1K3 or clearing its data removes it.
+ */
+class HomePrefs(
+    context: Context,
+) {
+    private val prefs: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun pins(): List<String> = prefs.getString(PINS, null)?.split(SEP)?.filter { it.isNotBlank() } ?: emptyList()
+
+    /** Pins [key] at the end, or unpins it if pinned. A sixth pin is refused. Returns the new pins. */
+    fun togglePin(key: String): List<String> {
+        val now = pins()
+        val next =
+            when {
+                key in now -> now - key
+                now.size >= MAX_PINS -> now
+                else -> now + key
+            }
+        prefs.edit().putString(PINS, next.joinToString(SEP)).apply()
+        return next
+    }
+
+    /** Whether the starter apps (StarterPins) have been offered. They are offered once, ever. */
+    fun startersDone(): Boolean = prefs.getBoolean(STARTERS_DONE, false)
+
+    /** Sets the pins to [keys] the first time only; after that it changes nothing. Returns the pins. */
+    fun seedPins(keys: List<String>): List<String> {
+        if (startersDone()) return pins()
+        val next = keys.filter { it.isNotBlank() }.distinct().take(MAX_PINS)
+        prefs.edit().putString(PINS, next.joinToString(SEP)).putBoolean(STARTERS_DONE, true).apply()
+        return next
+    }
+
+    fun launches(key: String): Long = prefs.getLong(LAUNCH_PREFIX + key, 0L)
+
+    /** When [key] was last opened from home (wall-clock ms), or null: not since this was first recorded. */
+    fun lastOpened(key: String): Long? = prefs.getLong(LAST_PREFIX + key, 0L).takeIf { it > 0L }
+
+    fun recordLaunch(key: String) {
+        prefs.edit().putLong(LAUNCH_PREFIX + key, launches(key) + 1).apply()
+    }
+
+    /** Whether [sense] is switched on in M1K3 (off until Kev switches it on; SenseConsent). */
+    fun senseOn(sense: app.m1k3.ai.domain.home.Sense): Boolean = prefs.getBoolean(SENSE_PREFIX + sense.name, false)
+
+    fun setSense(
+        sense: app.m1k3.ai.domain.home.Sense,
+        on: Boolean,
+    ) {
+        prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on).apply()
+    }
+
+    fun backdrop(): HomeBackdrop = HomeBackdrop.fromKey(prefs.getString(HomeBackdrop.PREF_KEY, null))
+
+    fun setBackdrop(choice: HomeBackdrop) {
+        prefs.edit().putString(HomeBackdrop.PREF_KEY, choice.key).apply()
+    }
+
+    /** The places Kev has named. */
+    fun places(): List<Place> =
+        prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull { line ->
+            val parts = line.split(TAB)
+            val lat = parts.getOrNull(2)?.toDoubleOrNull()
+            val lon = parts.getOrNull(3)?.toDoubleOrNull()
+            if (parts.size == 4 && lat != null && lon != null) Place(parts[0], parts[1], lat, lon) else null
+        }
+
+    /** Names the place [id] (first seen at [lat], [lon]); a blank name forgets it. Returns the places. */
+    fun namePlace(
+        id: String,
+        name: String,
+        lat: Double,
+        lon: Double,
+    ): List<Place> {
+        val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
+        val all = places()
+        val kept = all.filter { it.id != id }
+        // A rename keeps where the place was first named: the phone may be at its edge now.
+        val was = all.firstOrNull { it.id == id }
+        // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
+        fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
+        val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
+        val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
+        // A forgotten place takes what was opened there with it.
+        if (clean.isEmpty()) prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+        edit.apply()
+        return next
+    }
+
+    /** An app opened from home: its launch count and its habit count, in one write. */
+    fun recordOpen(
+        appKey: String,
+        placeId: String,
+        band: DayBand,
+    ) {
+        val habit = habitKey(placeId, band, appKey)
+        prefs
+            .edit()
+            .putLong(LAUNCH_PREFIX + appKey, launches(appKey) + 1)
+            .putLong(LAST_PREFIX + appKey, System.currentTimeMillis())
+            .putLong(habit, prefs.getLong(habit, 0L) + 1)
+            .apply()
+    }
+
+    /** One more launch of [appKey] from home at [placeId] in [band]. */
+    fun recordHabit(
+        placeId: String,
+        band: DayBand,
+        appKey: String,
+    ) {
+        val key = habitKey(placeId, band, appKey)
+        prefs.edit().putLong(key, prefs.getLong(key, 0L) + 1).apply()
+    }
+
+    /** Launch counts at [placeId]: in [band], and at any time of day. */
+    fun habits(
+        placeId: String,
+        band: DayBand,
+    ): Pair<Map<String, Long>, Map<String, Long>> {
+        val hereNow = HashMap<String, Long>()
+        val here = HashMap<String, Long>()
+        val prefix = "$HABIT_PREFIX$placeId$BAR"
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith(prefix) || value !is Long) continue
+            val rest = key.removePrefix(prefix).split(BAR, limit = 2)
+            val app = rest.getOrNull(1) ?: continue
+            here[app] = (here[app] ?: 0L) + value
+            if (rest[0] == band.name) hereNow[app] = value
+        }
+        return hereNow to here
+    }
+
+    private fun habitKey(
+        placeId: String,
+        band: DayBand,
+        appKey: String,
+    ) = "$HABIT_PREFIX$placeId$BAR${band.name}$BAR$appKey"
+
+    companion object {
+        /** Where habits are kept while the place sense is off. */
+        const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
+        const val MAX_PLACE_NAME = 24
+        private const val PLACES = "places"
+        private const val HABIT_PREFIX = "habit:"
+        private const val BAR = "|"
+        private const val TAB = "\t"
+        private const val SENSE_PREFIX = "sense:"
+        const val FILE = "m1k3_home"
+        const val MAX_PINS = app.m1k3.ai.domain.home.StarterPins.MAX
+        private const val STARTERS_DONE = "starters_done"
+        private const val PINS = "pins"
+        private const val LAUNCH_PREFIX = "launches:"
+        private const val LAST_PREFIX = "last:"
+        private const val SEP = "\n"
+    }
+}

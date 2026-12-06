@@ -1,0 +1,29 @@
+package app.m1k3.ai.assistant.ai
+
+import app.m1k3.ai.domain.ai.MediaAnswer
+import app.m1k3.ai.domain.ai.MediaPrompts
+
+/**
+ * An engine that can look at a picture or listen to a sound, routed by cast like
+ * [NativeChatCapable]. Only llama.cpp with a projector file does today (Big, Gemma 4 E2B).
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-06
+ * Prior: none (new file).
+ * Context: Kev, 2026-12-06: "I think we do need Vision on device".
+ * Confidence: 0.75.
+ */
+interface MediaCapable {
+    /** Whether it can look and listen right now: it has a projector, and the file is on the phone and whole. */
+    fun projectorReady(): Boolean
+
+    /**
+     * Answers [prompt] about one image or audio clip ([media]: a whole JPEG, PNG, WAV, MP3 or
+     * FLAC file). The turn stands alone: no history and no tools reach the model with it.
+     */
+    suspend fun describeMedia(
+        media: ByteArray,
+        prompt: String,
+        maxTokens: Int = MediaPrompts.MAX_TOKENS,
+        onToken: (String) -> Unit = {},
+    ): Result<MediaAnswer.Said>
+}
