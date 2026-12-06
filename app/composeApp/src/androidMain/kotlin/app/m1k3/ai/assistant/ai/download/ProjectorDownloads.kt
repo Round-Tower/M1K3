@@ -1,9 +1,13 @@
 package app.m1k3.ai.assistant.ai.download
 
 import android.content.Context
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.Projector
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,19 +26,26 @@ import kotlinx.coroutines.launch
  * Context: Kev, 2026-12-06: "I think we do need Vision on device". ADR-0006: network only when
  * the person starts it; the Look panel's Download button is the only caller.
  * Confidence: 0.6 (the manager under it is proven on the brains; this wrapper is run on an emulator only).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the download is now WorkManager work
+ * ([ProjectorDownloadWorker]) and this object only starts it and mirrors its state. On Kev's
+ * Pixel the coroutine version was cut twice in eleven seconds and waited for a tap each time
+ * (Kev: "download needs to survive being background with work manager"). The header's "runs
+ * in the app's process, outside any screen" described that version. Confidence: 0.5 until
+ * Kev leaves the app mid-download on the Pixel.
  */
 object ProjectorDownloads {
     private val logger = Logger.withTag("ProjectorDownloads")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _percent = MutableStateFlow<Int?>(null)
 
-    /** Progress of the download in flight, or null: none is running. */
+    /** Progress of the download queued or in flight, or null: none is. */
     val percent: StateFlow<Int?> = _percent.asStateFlow()
 
     private val _failure = MutableStateFlow<String?>(null)
 
-    /** Why the last download stopped, until the next one starts. */
+    /** Why the last download stopped for good, until the next one starts. */
     val failure: StateFlow<String?> = _failure.asStateFlow()
 
     private val _landed = MutableStateFlow(0)
@@ -42,35 +53,67 @@ object ProjectorDownloads {
     /** Counts finished downloads, so a screen can look at the disk again. */
     val landed: StateFlow<Int> = _landed.asStateFlow()
 
+    private var watching: Job? = null
+
+    /** The work this process started; an older run's failure is not this one's. */
+    private var started: java.util.UUID? = null
+
     fun onPhone(
         context: Context,
         projector: Projector,
     ): Boolean = HttpModelDownloadManager(context.applicationContext).isFileAvailable(projector.filename, projector.minFileSizeMb)
 
+    /** Starts the download unless one is already queued or running. Call from the main thread. */
     fun start(
+        context: Context,
+        model: LlmModel,
+        projector: Projector,
+    ) {
+        _failure.value = null
+        if (_percent.value == null) _percent.value = 0
+        started = ProjectorDownloadWorker.enqueue(context.applicationContext, model, projector)
+        watch(context, projector)
+    }
+
+    /**
+     * Follows the download's work, including one a previous run of the app started. Safe to
+     * call again; call from the main thread.
+     */
+    fun watch(
         context: Context,
         projector: Projector,
     ) {
-        if (_percent.value != null) return
-        _percent.value = 0
-        _failure.value = null
-        val manager = HttpModelDownloadManager(context.applicationContext)
-        scope.launch {
-            try {
-                manager.download(projector.id, "the part of Big that sees and hears", projector.url, projector.filename).collect { step ->
-                    when (step) {
-                        is DownloadProgress.Starting -> _percent.value = 0
-                        is DownloadProgress.InProgress -> _percent.value = step.progressPercent.coerceIn(0, 100)
-                        is DownloadProgress.Complete -> _landed.value += 1
-                        is DownloadProgress.Failed -> _failure.value = step.error
-                    }
-                }
-            } catch (e: Exception) {
-                logger.w(e) { "projector download stopped" }
-                _failure.value = e.message ?: "The download stopped."
-            } finally {
-                _percent.value = null
+        if (watching?.isActive == true) return
+        watching =
+            scope.launch {
+                WorkManager
+                    .getInstance(context.applicationContext)
+                    .getWorkInfosForUniqueWorkFlow(ProjectorDownloadWorker.workName(projector))
+                    .collect { infos -> mirror(infos.lastOrNull()) }
             }
+    }
+
+    private fun mirror(info: WorkInfo?) {
+        when (info?.state) {
+            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> _percent.value = _percent.value ?: 0
+
+            WorkInfo.State.RUNNING ->
+                _percent.value = info.progress.getInt(ProjectorDownloadWorker.KEY_PERCENT, _percent.value ?: 0)
+
+            WorkInfo.State.SUCCEEDED -> {
+                _percent.value = null
+                _landed.value += 1
+            }
+
+            WorkInfo.State.FAILED -> {
+                // A failure kept from before this start is history; the new work reports for itself.
+                if (started != null && info.id != started) return
+                _percent.value = null
+                _failure.value = info.outputData.getString(ProjectorDownloadWorker.KEY_ERROR) ?: "The download stopped."
+                logger.w { "projector download failed: ${_failure.value}" }
+            }
+
+            WorkInfo.State.CANCELLED, null -> if (started == null) _percent.value = null
         }
     }
 }

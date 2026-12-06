@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,9 @@ import java.io.File
  * understanding", then "I think we do need Vision on device". The words on the panel and the
  * eight seconds are mine.
  * Confidence: 0.5 (run on an emulator; no photo has been through Gemma on a phone yet).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the Download button starts WorkManager work (ProjectorDownloadWorker)
+ * and the panel follows a download an earlier run of the app started (Kev: "download needs to survive being background").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +81,8 @@ fun LookPanel(
     val projector = Projectors.of(currentModel)
     val onPhone = remember(projector, landed, percent) { projector != null && ProjectorDownloads.onPhone(context, projector) }
     val gate = LookGates.of(currentModel, projectorOnPhone = onPhone, downloadPercent = percent)
+    // A download a previous run of the app started is still this panel's to show.
+    LaunchedEffect(projector) { projector?.let { ProjectorDownloads.watch(context, it) } }
 
     var question by rememberSaveable { mutableStateOf("") }
     var secondsLeft by remember { mutableStateOf<Int?>(null) }
@@ -173,11 +179,11 @@ fun LookPanel(
                         "Big sees and hears through one more file, about ${gate.megabytes} MB. It is fetched once from Hugging Face " +
                             "and kept on this phone. What you show M1K3 stays on the phone, and the picture itself is never saved.",
                     )
-                    Button(onClick = { projector?.let { ProjectorDownloads.start(context, it) } }) { Text("Download ${gate.megabytes} MB") }
+                    Button(onClick = { projector?.let { ProjectorDownloads.start(context, currentModel, it) } }) { Text("Download ${gate.megabytes} MB") }
                 }
 
                 is LookGate.Downloading -> {
-                    Text("Fetching the part of Big that sees and hears: ${gate.percent}%. You can close this; it carries on.")
+                    Text("Fetching the part of Big that sees and hears: ${gate.percent}%. You can close this, or leave M1K3; it carries on.")
                     LinearProgressIndicator(
                         progress = { gate.percent / 100f },
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Download ${gate.percent} percent" },

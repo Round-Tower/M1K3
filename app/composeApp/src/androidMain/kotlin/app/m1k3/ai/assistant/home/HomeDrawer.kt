@@ -1,6 +1,8 @@
 package app.m1k3.ai.assistant.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -10,26 +12,49 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +62,9 @@ import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.AppMatcher
 import app.m1k3.ai.domain.home.AppSections
+import app.m1k3.ai.domain.home.AppSuggestions
 import app.m1k3.ai.domain.home.DrawerSettle
 import kotlinx.coroutines.launch
 
@@ -52,6 +79,14 @@ import kotlinx.coroutines.launch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the list is glass over a blurred backdrop where the
  * phone can blur (Kev: "Blurs more - maybe for the apps list but minimal"), near solid where not.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — Kev: "the menu also needs a text search, or easy
+ * jumping to a letter - perhaps a suggestions too - depending on usage / recently open". A search
+ * field (AppMatcher, as the home's field; Go opens the first match), a row of suggestions on top
+ * (AppSuggestions), and the letter rail made plain: wider, brighter, a tick per letter and the
+ * letter shown large beside the finger. The rail was there already and went unseen at 10 sp.
+ * The keyboard is not raised when the list opens: it would cover half the list (my call).
+ * Confidence: 0.6 (seen on an emulator; how the rail feels under a thumb is a Pixel check).
  */
 @Composable
 internal fun Drawer(
@@ -62,17 +97,34 @@ internal fun Drawer(
     travelPx: Float,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    suggested: List<HomeTile> = emptyList(),
+    weight: (AppEntry) -> Long = { 0L },
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val byKey = remember(all) { all.associateBy { it.entry.key } }
     val sections = remember(all) { AppSections.group(all.map { it.entry }) }
-    // Where each letter's header sits in the list, for the rail.
+    // Gone with the panel: the list leaves the screen when it closes, and the search with it.
+    var query by remember { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val found =
+        remember(query, all) {
+            if (query.isBlank()) emptyList() else AppMatcher.match(query, all.map { it.entry }, weight).mapNotNull { byKey[it.key] }
+        }
+    // Where each letter's header sits in the list, for the rail (the suggestions sit ahead of them).
+    val lead = if (suggested.isEmpty()) 0 else 1
     val headerIndex =
-        remember(sections) {
-            var at = 0
+        remember(sections, lead) {
+            var at = lead
             sections.associate { (letter, entries) -> (letter to at).also { at += 1 + entries.size } }
         }
+    // The letter under the finger on the rail, shown large while it is held.
+    var railLetter by remember { mutableStateOf<Char?>(null) }
+    // A panel on its way down takes the keyboard with it.
+    val lowered by remember(motion) { derivedStateOf { motion.progress < 0.98f } }
+    LaunchedEffect(lowered) { if (lowered) focus.clearFocus() }
 
     fun release(velocity: Float) {
         val open = DrawerSettle.opens(motion.progress, velocity)
@@ -144,8 +196,56 @@ internal fun Drawer(
                 modifier = Modifier.clickableFelt(onClickLabel = "Close the app list") { on.onDrawer(false) }.padding(8.dp),
             )
         }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .padding(end = 24.dp, bottom = 8.dp)
+                    .fillMaxWidth()
+                    .background(HomeColors.Field, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp),
+        ) {
+            Icon(Icons.Outlined.Search, contentDescription = null, tint = HomeColors.TextMuted, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f).padding(start = 10.dp, top = 12.dp, bottom = 12.dp)) {
+                if (query.isEmpty()) Text("Search apps", style = TextStyle(color = HomeColors.TextMuted, fontSize = 16.sp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = HomeColors.Ink, fontSize = 16.sp),
+                    cursorBrush = SolidColor(HomeColors.Ink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { found.firstOrNull()?.let { on.onOpen(it.entry) } }),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search apps" },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Text(
+                    "Clear",
+                    style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp),
+                    modifier = Modifier.clickableFelt(onClickLabel = "Clear the search") { query = "" }.padding(8.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxHeight().nestedScroll(pull)) {
+                if (searching) {
+                    if (found.isEmpty()) {
+                        item(key = "nothing-found") {
+                            Text(
+                                "No app matches \u201C${query.trim()}\u201D.",
+                                style = TextStyle(color = HomeColors.TextMuted, fontSize = 15.sp),
+                                modifier = Modifier.padding(top = 18.dp, end = 24.dp),
+                            )
+                        }
+                    }
+                    items(found, key = { it.entry.key }) { tile -> AppRow(tile, on, onLongPress) }
+                    return@LazyColumn
+                }
+                if (suggested.isNotEmpty()) {
+                    item(key = "suggested") { SuggestedRow(suggested, on, onLongPress) }
+                }
                 sections.forEach { (letter, entries) ->
                     item(key = "letter-$letter") {
                         Text(
@@ -155,22 +255,7 @@ internal fun Drawer(
                         )
                     }
                     entries.mapNotNull { byKey[it.key] }.forEach { tile ->
-                        item(key = tile.entry.key) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .opensApp(tile, on, onLongPress)
-                                        .padding(vertical = 10.dp),
-                            ) {
-                                AppIcon(tile, 32)
-                                Spacer(Modifier.width(16.dp))
-                                Text(tile.entry.label, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
-                                if (tile.pinned) Text("pinned", style = TextStyle(color = HomeColors.TextMuted, fontSize = 12.sp))
-                            }
-                        }
+                        item(key = tile.entry.key) { AppRow(tile, on, onLongPress) }
                     }
                 }
                 item(key = "links") {
@@ -181,35 +266,128 @@ internal fun Drawer(
                     }
                 }
             }
-            // The rail: a letter under the finger jumps the list to its section.
-            Box(
-                Modifier
-                    .width(28.dp)
-                    .fillMaxHeight()
-                    .clearAndSetSemantics { }
-                    .pointerInput(sections) {
-                        fun jump(y: Float) {
-                            if (sections.isEmpty()) return
-                            val at = (y / size.height * sections.size).toInt().coerceIn(0, sections.size - 1)
-                            headerIndex[sections[at].first]?.let { index -> scope.launch { listState.scrollToItem(index) } }
-                        }
-                        detectTapGestures(onPress = { jump(it.y) })
-                    }.pointerInput(sections) {
-                        detectVerticalDragGestures { change, _ ->
-                            if (sections.isEmpty()) return@detectVerticalDragGestures
-                            val at = (change.position.y / size.height * sections.size).toInt().coerceIn(0, sections.size - 1)
-                            headerIndex[sections[at].first]?.let { index -> scope.launch { listState.scrollToItem(index) } }
-                        }
-                    },
-            ) {
-                Column(Modifier.fillMaxSize().padding(vertical = 8.dp)) {
-                    sections.forEach { (letter, _) ->
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(letter.toString(), style = TextStyle(color = HomeColors.TextMuted, fontSize = 10.sp))
+            // The rail: a letter under the finger jumps the list to its section. Hidden while searching.
+            if (!searching) {
+                Box(
+                    Modifier
+                        .width(34.dp)
+                        .fillMaxHeight()
+                        .clearAndSetSemantics { }
+                        .pointerInput(sections, headerIndex) {
+                            fun over(y: Float) {
+                                val at = AppSections.railIndex(y / size.height, sections.size) ?: return
+                                val letter = sections[at].first
+                                if (letter == railLetter) return
+                                railLetter = letter
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                headerIndex[letter]?.let { index -> scope.launch { listState.scrollToItem(index) } }
+                            }
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                down.consume()
+                                over(down.position.y)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach {
+                                        if (it.pressed) {
+                                            over(it.position.y)
+                                            it.consume()
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                railLetter = null
+                            }
+                        },
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        sections.forEach { (letter, _) ->
+                            val held = letter == railLetter
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    letter.toString(),
+                                    style =
+                                        TextStyle(
+                                            color = if (held) HomeColors.Ink else HomeColors.TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (held) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        railLetter?.let { letter ->
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 52.dp)
+                    .size(76.dp)
+                    .background(HomeColors.Card, RoundedCornerShape(22.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(letter.toString(), style = pixelStyle(36.sp, color = HomeColors.Ink))
+            }
+        }
+        }
+    }
+}
+
+/** One app in the list: its icon and name; a tap opens it, a long press offers more. */
+@Composable
+private fun AppRow(
+    tile: HomeTile,
+    on: HomeCallbacks,
+    onLongPress: (AppEntry) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .opensApp(tile, on, onLongPress)
+                .padding(vertical = 10.dp),
+    ) {
+        AppIcon(tile, 32)
+        Spacer(Modifier.width(16.dp))
+        Text(tile.entry.label, style = TextStyle(color = HomeColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
+        if (tile.pinned) Text("pinned", style = TextStyle(color = HomeColors.TextMuted, fontSize = 12.sp), modifier = Modifier.padding(end = 12.dp))
+    }
+}
+
+/** Opened lately, then used most: up to four apps across the top of the list. */
+@Composable
+private fun SuggestedRow(
+    suggested: List<HomeTile>,
+    on: HomeCallbacks,
+    onLongPress: (AppEntry) -> Unit,
+) {
+    Column(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
+        Text("Suggested", style = pixelStyle(13.sp, color = HomeColors.TextMuted))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            suggested.forEach { tile ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .opensApp(tile, on, onLongPress)
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                ) {
+                    AppIcon(tile, 44)
+                    Text(
+                        tile.entry.label,
+                        style = TextStyle(color = HomeColors.TextSecondary, fontSize = 12.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            repeat(AppSuggestions.LIMIT - suggested.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

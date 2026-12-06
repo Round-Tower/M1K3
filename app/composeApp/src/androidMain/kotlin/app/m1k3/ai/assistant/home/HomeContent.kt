@@ -147,6 +147,8 @@ import kotlinx.coroutines.launch
  * pace ([FacePace]) in place of awake-or-frozen, and the dash's row ends in two round buttons,
  * Look and Settings; the row is always there now, and only its last chip shortens. Confidence
  * 0.65: seen on the emulator with the pixel face; the fox at rest is a Pixel check.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the app list is handed its suggestions and the use weights for its search.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -374,6 +376,8 @@ fun HomeContent(
         if (drawerShown) {
             Drawer(
                 all = ui.all,
+                suggested = ui.suggested,
+                weight = ui.weight,
                 on = on,
                 onLongPress = { menuFor = it },
                 motion = drawer,

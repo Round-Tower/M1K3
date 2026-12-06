@@ -25,6 +25,10 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Review: Kev + claude-fable-5.2, 2026-12-06 — starter apps (Kev: "a few default apps set - like
  * Phone, Messages, Email, and Settings"): the pins are seeded once, behind a flag, and the row
  * holds five so an earlier pin and the four fit. Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — when each app was last opened from home, for the
+ * app list's suggestions (Kev: "depending on usage / recently open"). A time per app, in this
+ * file only; uninstalling M1K3 or clearing its data removes it.
  */
 class HomePrefs(
     context: Context,
@@ -58,6 +62,9 @@ class HomePrefs(
     }
 
     fun launches(key: String): Long = prefs.getLong(LAUNCH_PREFIX + key, 0L)
+
+    /** When [key] was last opened from home (wall-clock ms), or null: not since this was first recorded. */
+    fun lastOpened(key: String): Long? = prefs.getLong(LAST_PREFIX + key, 0L).takeIf { it > 0L }
 
     fun recordLaunch(key: String) {
         prefs.edit().putLong(LAUNCH_PREFIX + key, launches(key) + 1).apply()
@@ -120,6 +127,7 @@ class HomePrefs(
         prefs
             .edit()
             .putLong(LAUNCH_PREFIX + appKey, launches(appKey) + 1)
+            .putLong(LAST_PREFIX + appKey, System.currentTimeMillis())
             .putLong(habit, prefs.getLong(habit, 0L) + 1)
             .apply()
     }
@@ -172,6 +180,7 @@ class HomePrefs(
         private const val STARTERS_DONE = "starters_done"
         private const val PINS = "pins"
         private const val LAUNCH_PREFIX = "launches:"
+        private const val LAST_PREFIX = "last:"
         private const val SEP = "\n"
     }
 }

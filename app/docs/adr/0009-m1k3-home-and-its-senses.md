@@ -113,6 +113,21 @@ chat on the home, the offered-tools rule).
 24. **The dash carries M1K3's own two buttons,** an eye (Look) and a gear (Settings), at the end
     of the look-around row. Both open M1K3's app; the home itself still holds no brain.
 
+Added in the fifth pass (2026-12-06, from Kev's first evening with Look on the Pixel):
+
+25. **The projector download is WorkManager work under a foreground service** (Kev: "download
+    needs to survive being background with work manager - it failed for me trying to use
+    vision"). It carries on when M1K3 is left or the screen locks, shows its progress as a
+    notification, takes a cut connection up again from where it stopped by itself, and waits
+    for the network when there is none. The Look panel's Download button is still its only
+    starter (ADR 0006).
+26. **The app list has a search, suggestions and a plain letter rail** (Kev: "the menu also needs
+    a text search, or easy jumping to a letter - perhaps a suggestions too - depending on usage /
+    recently open"). The search matches as the home's field does. Up to four suggestions: the two
+    apps opened last from home within a day, then the most used, leaving out what the home
+    already shows. For that the home keeps when each app was last opened, beside its launch
+    counts, in its own prefs file, which Android's backup and device transfer leave out.
+
 ## Consequences
 
 - Two processes of one app: home state lives in its own preferences file (`m1k3_home`), never shared
@@ -195,3 +210,10 @@ Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — decisions 22 to 24.
 pace and its thirty frames, "one turn that stands alone", words-only in the chat, and the eight
 second listen are my proposals. The Mac timings are measured; nothing here has run on the Pixel.
 Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (fifth pass) — decisions 25 and 26, both Kev's asks.
+His Pixel's log showed the cause of 25: the connection aborted twice in eleven seconds and the
+process was frozen a minute later, on a download that ran in a plain coroutine. The retry counts,
+the four seats, two recent and the one-day window are my picks. On the emulator the download
+finished in the background across a 12 s network cut, byte for byte the same file; leaving the
+app mid-download on the Pixel is not yet run. Confidence 0.6.

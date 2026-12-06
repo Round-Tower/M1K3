@@ -99,6 +99,9 @@ class HttpModelDownloadManager(
         minFileSizeMb: Int,
     ): Boolean = localPath(filename, minFileSizeMb) != null
 
+    /** Bytes of [filename] fetched so far by a download that has not finished (its `.tmp`), or 0. */
+    fun partialBytes(filename: String): Long = File(modelsDir, "$filename.tmp").takeIf { it.exists() }?.length() ?: 0L
+
     /** Absolute path of a complete [filename] (≥ [minFileSizeMb]), or null. */
     fun localPath(
         filename: String,

@@ -27,6 +27,9 @@ import app.m1k3.ai.domain.home.SenseState
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — `faceAwake` became `facePace`, and
  * two callbacks for the dash's new buttons (Look, Settings). Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — `suggested` and `weight` for the app list's
+ * search and suggestions (Kev: "the menu also needs a text search ... perhaps a suggestions too").
  */
 
 /** Everything [HomeContent] draws. */
@@ -43,6 +46,10 @@ data class HomeUi(
     val usual: List<HomeTile> = emptyList(),
     val usualLabel: String = "",
     val all: List<HomeTile> = emptyList(),
+    /** Offered at the top of the app list: opened lately, then used most (AppSuggestions). */
+    val suggested: List<HomeTile> = emptyList(),
+    /** How much each app is used, for ordering what a search of the app list finds. */
+    val weight: (AppEntry) -> Long = { 0L },
     val drawerOpen: Boolean = false,
     /** How much the face moves: lively for a moment after arriving or a touch, then resting; still when unseen. */
     val facePace: FacePace = FacePace.STILL,

@@ -65,6 +65,8 @@ import app.m1k3.ai.domain.home.Triage
 import app.m1k3.ai.domain.home.TurnFacts
 import app.m1k3.ai.domain.home.Waiting
 import app.m1k3.ai.domain.home.Wellbeing
+import app.m1k3.ai.domain.home.AppSuggestions
+import app.m1k3.ai.domain.home.AppUse
 import app.m1k3.ai.domain.launch.LaunchShortcut
 import app.m1k3.ai.domain.sound.Earcon
 import app.m1k3.ai.domain.sound.Touch
@@ -115,6 +117,9 @@ import java.util.Date
  * (lively for six seconds, then resting; still under a panel or the app list, when the home is
  * not in front, and at rest in battery saver), and the dash's Look and Settings buttons open
  * M1K3's own app at those screens. Confidence 0.6: what a resting face costs is unmeasured.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (fifth pass) — the app list's suggestions are worked
+ * out here (AppSuggestions over launch counts, the usage sense when on, and last-opened times).
  */
 @Composable
 fun HomeScreen(
@@ -305,6 +310,18 @@ fun HomeScreen(
         remember(placeId, band, pinKeys, apps, launchTick) {
             val (hereNow, here) = prefs.habits(placeId, band)
             Habits.usual(hereNow, here, exclude = pinKeys.toSet())
+        }
+
+    // The app list's suggestions: opened lately from home, then used most; what the home already shows is left out.
+    val suggestedKeys =
+        remember(apps, pinKeys, usualKeys, launchTick, drawerOpen) {
+            AppSuggestions
+                .suggest(
+                    apps.map { it.entry },
+                    use = { AppUse(weight(it), prefs.lastOpened(it.key)) },
+                    nowMs = System.currentTimeMillis(),
+                    exclude = pinKeys.toSet() + usualKeys,
+                ).map { it.key }
         }
 
     val callbacks =
@@ -548,6 +565,8 @@ fun HomeScreen(
                                 else -> "Usually around now"
                             },
                         all = apps.map(::tile),
+                        suggested = suggestedKeys.mapNotNull { byKey[it] }.map(::tile),
+                        weight = weight,
                         drawerOpen = drawerOpen,
                         facePace =
                             FacePaces.of(
