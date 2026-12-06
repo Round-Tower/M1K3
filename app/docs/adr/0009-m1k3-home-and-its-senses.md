@@ -38,6 +38,27 @@ chat on the home, the offered-tools rule).
    did not need web search switched on to do so.
 7. **No new network.** ADR-0006 holds: nothing here calls out.
 
+### Added in the second pass (2026-12-06, also PROPOSED)
+
+8. **The home may wear what M1K3 wears.** It reads M1K3's settings file (another process's
+   preferences) by hand, read-only, for the face and the sound and haptic switches. The 3D fox is
+   built only while the home is on screen, and passes the same memory bar as in chat.
+9. **A backdrop is a choice of three:** Conway's Life, the phone's wallpaper (live ones included,
+   so another app's wallpaper can run behind M1K3), or black. The wallpaper is asked of the system
+   only while it is the pick.
+10. **Notifications are sorted, still unread.** People, events, updates and quiet ones, from the
+    category, the conversation flag and the channel's importance. Decision 4's "never their words"
+    stands.
+11. **A fourth sense, Place.** Approximate location only (`ACCESS_COARSE_LOCATION`), one reading
+    per return to the home, used on the spot. What is kept: a name Kev types for a place with its
+    position to two decimal places, and counts of which apps were opened from home at each place
+    and time of day. A prompt gets the place's name and never coordinates.
+12. **The home keeps habits.** Launch counts by place and time of day live in `m1k3_home`, out of
+    backups, whether or not Place is on (with it off there is one place, "anywhere"). They rank a
+    "usually" row and nothing else.
+13. **Wellbeing encourages and never scolds.** A lighter day than yesterday is said; a heavier one
+    is not.
+
 ## Consequences
 
 - Two processes of one app: home state lives in its own preferences file (`m1k3_home`), never shared
@@ -45,6 +66,11 @@ chat on the home, the offered-tools rule).
 - The pulse is templates (`DayPulse`), not a model: instant and free, and plainer than a written summary.
 - New permissions: `PACKAGE_USAGE_STATS` (special access), `READ_CALENDAR`, `REQUEST_DELETE_PACKAGES`,
   and a notification listener service. `<queries>` for launcher apps; no `QUERY_ALL_PACKAGES`.
+- Second pass: one more permission (`ACCESS_COARSE_LOCATION`) and a `<queries>` entry for other
+  home apps (their time is left out of screen time). Screen time is the home's own tally from
+  usage events and will differ a little from Digital Wellbeing's.
+- Second pass, open: "sense hear" in Kev's ask was read as "sense here" (place). If he meant
+  hearing (ambient sound), that is a microphone on the home screen and its own decision.
 - Owed: an eval of what the small brains do with the facts block (tool and prompt words move them), and
   the Pixel checks in `macos/docs/QA_2_0.md` (Android section).
 
@@ -52,3 +78,8 @@ chat on the home, the offered-tools rule).
 
 Memory writing on Android (it needs the #288 distillation fence first), widgets, work-profile apps, and
 a device-status tool (a tool schema change needs an eval first).
+
+Review: Kev + claude-fable-5.2, 2026-12-06 — decisions 8 to 13, the launcher's second pass, added as
+PROPOSED beside the first seven. Kev asked for each feature by name; the limits on them (approximate
+location only, names not coordinates, labels not words, encourage not scold) are my proposals for him
+to accept or change. Confidence 0.65.

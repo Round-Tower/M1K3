@@ -66,7 +66,7 @@ class HomePrefsTest {
 
     @Test
     fun aPlaceIsNamedRenamedAndForgotten() {
-        prefs.namePlace("cell:1:2", "Home\tsweet\nhome", 53.35, -6.26)
+        prefs.namePlace("cell:1:2", "Home\tsweet\nhome", 53.3498123, -6.2603456)
         assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Home sweet home", 53.35, -6.26)), prefs.places())
         prefs.namePlace("cell:1:2", "Flat", 1.0, 2.0)
         assertEquals(listOf("Flat"), prefs.places().map { it.name })

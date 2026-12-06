@@ -85,7 +85,9 @@ class HomePrefs(
         val kept = all.filter { it.id != id }
         // A rename keeps where the place was first named: the phone may be at its edge now.
         val was = all.firstOrNull { it.id == id }
-        val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: lat, was?.lon ?: lon)
+        // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
+        fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
+        val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
         prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) }).apply()
         return next
     }
