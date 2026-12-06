@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one folder the Look panel's FileProvider can lend: a photo the camera is about to write. -->
+<paths>
+    <cache-path name="look" path="look/" />
+</paths>

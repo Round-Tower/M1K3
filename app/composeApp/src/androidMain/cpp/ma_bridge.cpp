@@ -204,6 +204,49 @@ Java_app_m1k3_ai_assistant_ai_ma_MaBridge_nativeGenerateChat(
     return jOut;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_app_m1k3_ai_assistant_ai_ma_MaBridge_nativeDescribeMedia(
+        JNIEnv *env, jobject /*thiz*/,
+        jlong      handle,
+        jstring    jMmprojPath,
+        jbyteArray jMedia,
+        jstring    jPrompt,
+        jint       maxTokens,
+        jfloat     temperature,
+        jobject    callback) {
+
+    if (!jMmprojPath || !jMedia || !jPrompt) {
+        return env->NewStringUTF("{\"error\":\"bad arguments\"}");
+    }
+    const char *mmproj_c = env->GetStringUTFChars(jMmprojPath, nullptr);
+    const char *prompt_c = env->GetStringUTFChars(jPrompt, nullptr);
+    const jsize media_len = env->GetArrayLength(jMedia);
+    // A copy, not a critical section: the encode runs for seconds and calls back into the VM.
+    jbyte *media = env->GetByteArrayElements(jMedia, nullptr);
+
+    JniCallbackCtx cb_ctx = { env, callback, resolve_on_token(env, callback) };
+    ma_token_cb    cb_fn  = (callback && cb_ctx.on_token) ? &jni_token_cb : nullptr;
+    void          *cb_ud  = (callback && cb_ctx.on_token) ? &cb_ctx       : nullptr;
+
+    char *out = ma_core_describe_media(
+            static_cast<ma_handle>(handle),
+            mmproj_c,
+            reinterpret_cast<const unsigned char *>(media),
+            static_cast<uint64_t>(media_len),
+            prompt_c,
+            (int)   maxTokens,
+            (float) temperature,
+            cb_fn, cb_ud);
+
+    env->ReleaseByteArrayElements(jMedia, media, JNI_ABORT);
+    env->ReleaseStringUTFChars(jMmprojPath, mmproj_c);
+    env->ReleaseStringUTFChars(jPrompt, prompt_c);
+
+    jstring jOut = env->NewStringUTF(out ? out : "{\"error\":\"null result\"}");
+    ma_core_free_string(out);
+    return jOut;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_app_m1k3_ai_assistant_ai_ma_MaBridge_nativeInitEmbedding(
         JNIEnv *env, jobject /*thiz*/,

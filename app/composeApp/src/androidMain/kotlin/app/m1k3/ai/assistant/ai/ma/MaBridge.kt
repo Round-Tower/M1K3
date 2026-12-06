@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.ai.ma
 
 import app.m1k3.ai.domain.ai.MaInferenceBackend
+import app.m1k3.ai.domain.ai.MaMediaBackend
 
 /**
  * MaBridge - JNI bridge to the Ma native inference library.
@@ -26,7 +27,7 @@ import app.m1k3.ai.domain.ai.MaInferenceBackend
  * git checkout <commit-hash-for-b8637+>
  * ```
  */
-object MaBridge : MaInferenceBackend {
+object MaBridge : MaInferenceBackend, MaMediaBackend {
     init {
         System.loadLibrary("ma")
     }
@@ -142,6 +143,30 @@ object MaBridge : MaInferenceBackend {
             callback,
         )
     }
+
+    /**
+     * One image or audio clip, one question (ma_core_describe_media): the chat model on
+     * [handle] with its projector at [projectorPath]. See [MaMediaBackend.describeMedia].
+     */
+    override fun describeMedia(
+        handle: Long,
+        projectorPath: String,
+        media: ByteArray,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        onToken: ((String) -> Unit)?,
+    ): String = nativeDescribeMedia(handle, projectorPath, media, prompt, maxTokens, temperature, onToken?.let { MaTokenCallback(it) })
+
+    private external fun nativeDescribeMedia(
+        handle: Long,
+        mmprojPath: String,
+        media: ByteArray,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        callback: MaTokenCallback?,
+    ): String
 
     /**
      * Load a GGUF EMBEDDING model (EmbeddingGemma) with mean pooling.

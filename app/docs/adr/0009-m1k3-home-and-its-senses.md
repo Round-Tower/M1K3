@@ -95,6 +95,24 @@ chat on the home, the offered-tools rule).
     reads nothing, so a locked phone shows nothing of its owner's. Asking M1K3 from a locked phone
     is not built: see "Not decided here".
 
+### Added in the fourth pass (2026-12-06, also PROPOSED)
+
+22. **A face in view rests; it never freezes** (Kev, 2026-12-06: "sometimes the avatar stops /
+    hangs on the Launcher"). The first plan held the face still six seconds after a return or a
+    touch, to save power; a fox stopped mid-step read as a fault. Now it is lively for those six
+    seconds, then keeps moving gently (the fox drawn about thirty times a second), and holds
+    still only under a panel or the app list, when the home is not in front, or at rest in
+    battery saver.
+23. **M1K3 looks and listens on the phone** (Kev, 2026-12-06: "I think we do need Vision on
+    device"). Big only (Gemma 4 E2B), through its projector: a second file of about 986 MB that
+    the person downloads from the Look panel, never fetched unasked. One picture or one sound
+    clip is one turn that stands alone: no history, no tools and no web reach the model with
+    it. The picture or sound goes to the brain and is dropped; the chat shows and saves words
+    only ("[picture] …" and what M1K3 said). The camera and the microphone are asked for when
+    their button is pressed, not before.
+24. **The dash carries M1K3's own two buttons,** an eye (Look) and a gear (Settings), at the end
+    of the look-around row. Both open M1K3's app; the home itself still holds no brain.
+
 ## Consequences
 
 - Two processes of one app: home state lives in its own preferences file (`m1k3_home`), never shared
@@ -120,6 +138,22 @@ chat on the home, the offered-tools rule).
   and the chat carries no image. The vendored llama.cpp does hold that library with Gemma 4's
   vision and audio projectors, and the Big brain's repo has a projector file (about 986 MB), so
   Look and Listen are buildable for Big; they are their own stream, sized by that download.
+- Fourth pass: llama.cpp's multimodal library joins the native build (about 1.3 MB on arm64).
+  The `CAMERA` permission, declared and unused until now, is used; a second FileProvider (not
+  exported) lends the camera one file in the cache, deleted once read. ADR-0006's list of
+  user-started network grows by the projector download. On the Mac, through the app's own native
+  code on the CPU, Gemma read a newspaper photo's headline in about 4 s and described a spoken
+  clip in about 4.5 s; on the emulator (6 GB) a picked photo was read in about 24 s. On an 8 GB
+  phone the open question is memory (3.1 GB of brain and about 1 GB of projector), and a resting
+  face's cost to the battery is unmeasured.
+- Fourth pass, found by running it: the phone decodes in pieces of 64 tokens and Gemma's picture
+  (about 140) is decoded with attention that llama.cpp requires in one piece, or it aborts the
+  process. The picture now goes in pieces of that size, which reads the headline as well in the
+  one photo tried; one piece per picture needs a bigger physical batch for Big, a tuning change
+  to measure on the Pixel first. Gemma answers a silent recording with "please play the
+  recording", so a recording with nothing in it is caught before the brain is asked.
+- Fourth pass, a naming wrinkle: the home already has a panel called Look (how the home looks).
+  The dash's eye says "Show M1K3 something" and the app's panel is "Look and listen".
 - Owed: an eval of what the small brains do with the facts block (tool and prompt words move them), and
   the Pixel checks in `macos/docs/QA_2_0.md` (Android section).
 
@@ -131,7 +165,11 @@ a device-status tool (a tool schema change needs an eval first).
 Asking M1K3 from a locked phone (an activity over the lock screen, a Quick Settings tile, or M1K3
 as the phone's assistant app). Whoever holds a locked phone could ask it about its owner, so a
 locked turn would need its own rule first: no documents, no senses, no history, no web. Look and
-Listen (decision 21's neighbour): which brain, and whether a download near 1 GB is acceptable.
+Listen from the locked phone are part of that.
+
+Still open after decision 23: a picture kept in the chat (today only words are), looking without
+leaving the home, a live camera view (the Mac's #768 rule applies: measure first), and whether a
+smaller projector file sees well enough.
 
 Review: Kev + claude-fable-5.2, 2026-12-06 — decisions 8 to 13, the launcher's second pass, added as
 PROPOSED beside the first seven. Kev asked for each feature by name; the limits on them (approximate
@@ -151,3 +189,9 @@ buttons, more blur, the keyboard fix and a visit to the lock screen; "counted, n
 on-demand-only looks, narrowing decision 7 for local discovery, and choosing a wallpaper as the
 first lock-screen surface are my proposals. The no-eyes-no-ears finding is read from the code and
 the model repo's file list, not from a run. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — decisions 22 to 24. Kev named the fault
+(the face hangs), said Vision on device is needed, and asked for the settings button. The resting
+pace and its thirty frames, "one turn that stands alone", words-only in the chat, and the eight
+second listen are my proposals. The Mac timings are measured; nothing here has run on the Pixel.
+Confidence 0.6.

@@ -173,6 +173,21 @@
         </provider>
 
         <!--
+          Lends the camera one empty file to write a photo into, for Look (Kev,
+          2026-12-06: "we do need Vision on device"). Not exported; it can see
+          cache/look and nothing else; the photo is deleted once M1K3 has read it.
+        -->
+        <provider
+            android:name=".ui.LookFileProvider"
+            android:authorities="${applicationId}.look"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/look_paths" />
+        </provider>
+
+        <!--
           The Talk shortcut's private way in (LaunchShortcut.TALK_ENTRY). Not exported:
           only the launcher, starting M1K3's own shortcut, opens it, so only it opens
           voice mode listening at once. Talk sent to MainActivity by another app opens

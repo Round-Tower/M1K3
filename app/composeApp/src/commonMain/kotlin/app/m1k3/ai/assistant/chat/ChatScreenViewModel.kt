@@ -627,6 +627,101 @@ class ChatScreenViewModel(
     /** One share or home ask at a time ([sendSharedText]). */
     private val sharedTextTurns = kotlinx.coroutines.sync.Mutex()
 
+    /**
+     * One picture or sound as a turn: what was asked, then what M1K3 saw or heard. Waits for a
+     * loaded, idle brain in the same queue as a share. The media is handed to the brain and
+     * dropped: the chat shows and saves words only ([MediaPrompts.shown] and the answer), so
+     * the next question can be about what M1K3 said it saw. A brain that cannot see or hear is
+     * never handed the bytes.
+     *
+     * Kev + claude-fable-5.2, 2026-12-06 (Kev: "I think we do need Vision on device").
+     * Confidence 0.75: tested against a fake; the real answer is a device check.
+     */
+    fun sendMedia(
+        media: ByteArray,
+        question: String = "",
+        kind: app.m1k3.ai.domain.ai.MediaKind = app.m1k3.ai.domain.ai.MediaKind.IMAGE,
+    ) {
+        if (media.isEmpty()) return
+        viewModelScope.launch {
+            sharedTextTurns.withLock {
+                val ready =
+                    _uiState.first {
+                        it.engineState is EngineState.Failed ||
+                            (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
+                    }
+                val eyes = (aiEngine as? app.m1k3.ai.assistant.ai.MediaCapable)?.takeIf { it.projectorReady() }
+                if (ready.engineState !is EngineState.Ready || eyes == null) {
+                    val why =
+                        if (kind == app.m1k3.ai.domain.ai.MediaKind.IMAGE) {
+                            "This brain can't look at pictures yet."
+                        } else {
+                            "This brain can't listen to sounds yet."
+                        }
+                    _uiState.update { it.copy(error = ChatError.Unknown(why)) }
+                    return@launch
+                }
+                stopSpeaking()
+                val shown =
+                    app.m1k3.ai.domain.ai.MediaPrompts
+                        .shown(kind, question)
+                val now = Clock.System.now().toEpochMilliseconds()
+                _uiState.update {
+                    it.copy(
+                        messages = it.messages + ChatMessage(text = shown, isUser = true, timestamp = now) + ChatMessage(text = "", isUser = false, timestamp = now),
+                        generationState = GenerationState.Thinking,
+                        error = null,
+                    )
+                }
+                recordMessage(shown, "user", 0)
+
+                var tokenCount = 0
+                val heard = StringBuilder()
+                val result =
+                    try {
+                        eyes.describeMedia(
+                            media = media,
+                            prompt =
+                                app.m1k3.ai.domain.ai.MediaPrompts
+                                    .ask(kind, question),
+                        ) { piece ->
+                            tokenCount++
+                            heard.append(piece)
+                            val soFar = cleanFormatTokens(heard.toString())
+                            _uiState.update { state ->
+                                val messages = state.messages.toMutableList()
+                                if (messages.isNotEmpty()) messages[messages.lastIndex] = messages.last().copy(text = soFar)
+                                state.copy(messages = messages, generationState = GenerationState.Streaming(partialText = soFar, tokenCount = tokenCount))
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                result
+                    .onSuccess { said ->
+                        val finalText = PersonaLeakGuard.guarded(cleanFormatTokens(said.text))
+                        val duration = Clock.System.now().toEpochMilliseconds() - now
+                        val stats =
+                            GenerationStats(
+                                tokenCount = tokenCount,
+                                durationMs = duration,
+                                tokensPerSecond = if (duration > 0) tokenCount * 1000f / duration else 0f,
+                            )
+                        _uiState.update { state ->
+                            val messages = state.messages.toMutableList()
+                            if (messages.isNotEmpty()) {
+                                messages[messages.lastIndex] = messages.last().copy(text = finalText, inferenceStats = stats.formatFull())
+                            }
+                            state.copy(messages = messages, generationState = GenerationState.Complete(finalText = finalText, stats = stats))
+                        }
+                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount)
+                        logger.i { "Media turn (${said.kind}): $tokenCount tokens in ${duration}ms, ${media.size} bytes in" }
+                        answerLanded()
+                    }.onFailure { handleGenerationFailure(it) }
+            }
+        }
+    }
+
     private suspend fun sendNow(
         trimmed: String,
         turnFacts: String?,

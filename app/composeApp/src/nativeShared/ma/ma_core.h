@@ -197,6 +197,38 @@ int ma_core_embed(
     int         out_capacity
 );
 
+/**
+ * Answer `prompt` about ONE image or audio clip, with the chat model on
+ * `handle` and its multimodal projector (a separate "mmproj" GGUF).
+ *
+ * `media` is a whole file's bytes: a JPEG or PNG, or WAV, MP3 or FLAC audio.
+ * Which it is, is read from the bytes. The projector is loaded on the first
+ * call and kept on the handle (it is freed with it); a different
+ * `mmproj_path` replaces it.
+ *
+ * The turn stands alone: the prompt is rendered through the model's own chat
+ * template as a single user message, with no history and no tools, and the
+ * context's cache is cleared before and after (media embeddings sit in the
+ * cache where the token record cannot describe them, so nothing may be reused
+ * across this call).
+ *
+ * Returns JSON: {"content":"...","kind":"image"|"audio"} or {"error":"..."}.
+ * Caller MUST free via ma_core_free_string. Stops early on
+ * ma_core_request_stop, like the other generators. A build without the
+ * multimodal library (MA_WITH_MTMD undefined) always returns an error.
+ */
+char *ma_core_describe_media(
+    ma_handle            handle,
+    const char          *mmproj_path,
+    const unsigned char *media,
+    uint64_t             media_len,
+    const char          *prompt,
+    int                  max_tokens,
+    float                temperature,
+    ma_token_cb          cb,
+    void                *cb_user_data
+);
+
 /** Free a string returned by ma_core_generate / ma_core_generate_chat. */
 void ma_core_free_string(char *s);
 

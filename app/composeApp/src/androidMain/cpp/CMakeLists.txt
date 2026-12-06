@@ -62,6 +62,11 @@ if (ANDROID_ABI STREQUAL "arm64-v8a")
     set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
 endif()
 
+# llama.cpp's multimodal library (tools/mtmd: image and audio projectors), built alone, without
+# the rest of tools/. It is what lets a brain with a projector file look and listen
+# (ma_core_describe_media). About 1.3 MB on arm64.
+set(LLAMA_BUILD_MTMD      ON  CACHE BOOL "" FORCE)
+
 add_subdirectory(${LLAMA_DIR} llama_build)
 
 # ============================================================================
@@ -90,7 +95,10 @@ target_include_directories(ma_core PUBLIC
 target_link_libraries(ma_core PUBLIC
     llama-common
     llama
+    mtmd
 )
+
+target_compile_definitions(ma_core PRIVATE MA_WITH_MTMD)
 
 target_compile_features(ma_core PRIVATE cxx_std_17)
 
