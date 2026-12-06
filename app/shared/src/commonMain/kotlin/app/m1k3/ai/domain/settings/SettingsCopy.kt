@@ -43,7 +43,7 @@ object SettingsCopy {
     const val DOWNLOADED = "On this phone"
 
     const val SPEAK_REPLIES = "Speak replies aloud"
-    const val SPEAK_REPLIES_DETAIL = "M1K3 reads each answer out as it arrives."
+    const val SPEAK_REPLIES_DETAIL = "M1K3 reads each answer out once it's written."
 
     const val SOUND_EFFECTS = "Sound effects"
     const val SOUND_EFFECTS_DETAIL =
@@ -58,7 +58,7 @@ object SettingsCopy {
     const val DOCUMENT_ANSWERS_DETAIL = "M1K3 reads the notes and files you add, all on this phone."
 
     const val NAME_LABEL = "Your name"
-    const val NAME_FOOTER = "What M1K3 calls you. It stays on this phone."
+    const val NAME_FOOTER = "What M1K3 calls you."
 
     const val VERSION = "Version"
     const val WEBSITE = "m1k3.app"

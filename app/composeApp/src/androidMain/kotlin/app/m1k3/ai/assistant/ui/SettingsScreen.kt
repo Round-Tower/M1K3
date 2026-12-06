@@ -60,6 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -296,14 +297,11 @@ private fun SwitchRow(
         icon = icon,
         title = title,
         detail = detail,
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = feelChange(onChange = onCheckedChange)),
-        trailing = {
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier,
-            )
-        },
+        // The tag goes on the toggleable row: that merged node is the one holding the on/off state.
+        modifier =
+            (if (switchTag != null) Modifier.testTag(switchTag) else Modifier)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = feelChange(onChange = onCheckedChange)),
+        trailing = { Switch(checked = checked, onCheckedChange = null) },
     )
 }
 
@@ -322,6 +320,7 @@ private fun ChoicePill(
             modifier
                 .heightIn(min = 52.dp)
                 .testTag(tag)
+                .clip(RoundedCornerShape(MaRadius.lg))
                 .selectable(selected = selected, role = Role.RadioButton, onClick = feel(Touch.PICK, onPick)),
         shape = RoundedCornerShape(MaRadius.lg),
         color = if (selected) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
@@ -466,7 +465,8 @@ private fun BrainRow(
         },
         trailing = {
             Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                if (isSelected) Icon(Icons.Default.Check, contentDescription = "Selected", tint = accent)
+                // The row is selectable, so TalkBack already says "selected"; the check is only for the eye.
+                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = accent)
             }
         },
     )
@@ -770,7 +770,13 @@ private fun LogsGroup(prefs: PreferencesStoreInterface) {
                 // The copy is file work and a read of the system log: off the main thread.
                 val file = runCatching { withContext(Dispatchers.IO) { AppLog.writeSharedCopy(context) } }.getOrNull()
                 busy = false
-                if (file != null) runCatching { context.startActivity(AppLog.shareIntent(context, file)) }
+                if (file != null) {
+                    try {
+                        context.startActivity(AppLog.shareIntent(context, file))
+                    } catch (_: Exception) {
+                        // No app to share to: nothing to do.
+                    }
+                }
             }
         }
         RowDivider()
@@ -812,7 +818,11 @@ private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
         )
         RowDivider()
         NavigationRow(Icons.Default.Language, SettingsCopy.WEBSITE) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
+            // A phone with no browser has nothing to open it: do nothing rather than crash.
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
+            } catch (_: android.content.ActivityNotFoundException) {
+            }
         }
         RowDivider()
         NavigationRow(Icons.Default.Gavel, SettingsCopy.LICENSES, onClick = onNavigateToLicenses)
