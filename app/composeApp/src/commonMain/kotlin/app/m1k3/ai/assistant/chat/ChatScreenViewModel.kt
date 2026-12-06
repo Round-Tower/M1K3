@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -636,6 +637,16 @@ class ChatScreenViewModel(
         }
 
         viewModelScope.launch {
+            // A share or a home ask often arrives before the brain has loaded: wait for it.
+            // If it can't load, the text waits in the composer rather than being lost.
+            // Review: Kev + claude-opus-5.5, 2026-12-06 — M1K3 Home's first ask on the emulator
+            // failed with "Engine not initialized"; this wait, the brain idle watcher above and
+            // the mid-answer composer fallback are that session's. Confidence 0.85.
+            val ready = _uiState.first { it.engineState !is EngineState.Loading }
+            if (ready.engineState !is EngineState.Ready) {
+                updateInputText(trimmed)
+                return@launch
+            }
             val userMessage =
                 ChatMessage(
                     text = trimmed,
