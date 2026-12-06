@@ -47,4 +47,12 @@ class HomePrefsTest {
         prefs.recordLaunch("a")
         assertEquals(2L, prefs.launches("a"))
     }
+
+    @Test
+    fun everySenseStartsOffAndRemembersItsSwitch() {
+        app.m1k3.ai.domain.home.Sense.entries.forEach { org.junit.Assert.assertFalse(prefs.senseOn(it)) }
+        prefs.setSense(app.m1k3.ai.domain.home.Sense.CALENDAR, true)
+        org.junit.Assert.assertTrue(prefs.senseOn(app.m1k3.ai.domain.home.Sense.CALENDAR))
+        org.junit.Assert.assertFalse(prefs.senseOn(app.m1k3.ai.domain.home.Sense.USAGE))
+    }
 }

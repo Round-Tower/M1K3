@@ -9,6 +9,7 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.voice.SpokenTurn
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
@@ -169,6 +170,12 @@ class ChatWithToolsUseCase(
         prompt: String,
         confirmedToolIds: Set<String> = emptySet(),
         deviceContext: DeviceContext? = null,
+        /**
+         * What M1K3 Home showed when this was asked from it (TurnFacts): context for this
+         * turn only, ahead of the question, never in it, so never in a web query or the
+         * saved chat. Kev + claude-opus-5.5, 2026-12-06.
+         */
+        turnFacts: String? = null,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val box =
@@ -181,7 +188,7 @@ class ChatWithToolsUseCase(
                     spoken = spokenTurns(),
                 ),
             )
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box)
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts)
             .map { event -> box.endOnSentence(event) }
             .onEach { event -> box.observe(event) }
             .onCompletion { cause ->
@@ -246,6 +253,7 @@ class ChatWithToolsUseCase(
         confirmedToolIds: Set<String>,
         deviceContext: DeviceContext?,
         box: TraceBox,
+        turnFacts: String?,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -255,7 +263,8 @@ class ChatWithToolsUseCase(
             try {
                 // 1. Retrieve context (RAG + memory + history)
                 send(ChatEvent.RetrievingContext)
-                val context = contextRetrieval.retrieveContext(prompt)
+                // M1K3 Home's facts ride ahead of the context for this turn only (TurnFacts).
+                val context = contextRetrieval.retrieveContext(prompt).withTurnFacts(turnFacts)
                 send(ChatEvent.ContextRetrieved(context))
                 logger.d { "Context: hasRAG=${context.hasRagContext}, hasMemory=${context.hasMemoryContext}" }
 

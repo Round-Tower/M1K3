@@ -238,6 +238,22 @@ class ChatWithToolsWebSearchTest {
             assertEquals("what is Mariachi Rumble?", executor.calls.single().arguments["query"])
         }
 
+    // M1K3 Home (Kev + claude-opus-5.5, 2026-12-06): an ask from home carries the senses' facts for
+    // the model, never for the search engine. Kev: "never sent in a web query".
+    @Test
+    fun `the home's facts reach the model but never the search`() =
+        runTest {
+            val engine = PlainEngine()
+            val executor = Executor(twoResults)
+            val facts = "What the phone shows right now:\n- Next event: Dr Patel, oncology at 15:00, in 25 min."
+
+            useCase(engine, executor).execute("Search the web for weather in Cork", turnFacts = facts).toList()
+
+            assertEquals("weather in Cork", executor.calls.single().arguments["query"])
+            assertFalse(executor.calls.any { call -> call.arguments.values.any { "Patel" in it } }, "the search saw the facts")
+            assertTrue("Dr Patel" in engine.prompts.single(), "the model never saw the facts")
+        }
+
     @Test
     fun `the search runs first and its results are what the model reads`() =
         runTest {

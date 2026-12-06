@@ -21,6 +21,13 @@ class HomeAskTest {
     }
 
     @Test
+    fun `facts are read only through M1K3's private entry`() {
+        assertEquals("- Battery: 50%.", HomeAsk.factsFrom(HomeAsk.ENTRY, "- Battery: 50%."))
+        assertNull(HomeAsk.factsFrom("app.m1k3.ai.assistant.MainActivity", "- Battery: 50%."))
+        assertNull(HomeAsk.factsFrom(HomeAsk.ENTRY, " "))
+    }
+
+    @Test
     fun `a blank ask is no ask`() {
         assertNull(HomeAsk.textFrom(HomeAsk.ENTRY, "   "))
         assertNull(HomeAsk.textFrom(HomeAsk.ENTRY, null))

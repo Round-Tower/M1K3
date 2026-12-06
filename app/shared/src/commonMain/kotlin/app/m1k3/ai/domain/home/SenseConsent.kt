@@ -1,0 +1,31 @@
+package app.m1k3.ai.domain.home
+
+/** What M1K3 Home may sense beyond the phone's own vitals. */
+enum class Sense { USAGE, NOTIFICATIONS, CALENDAR }
+
+enum class SenseState { OFF, NEEDS_GRANT, ON }
+
+/**
+ * A sense reads only when switched on in M1K3 AND granted by the system. The
+ * switch comes first; the system's grant is asked only after it. A grant on its
+ * own (left over, or given elsewhere) does not switch a sense on.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-06
+ * Prior: none (new file).
+ * Context: Kev picked usage, notifications and calendar for M1K3 Home (2026-12-06), each off until
+ * he switches it on, summaries only, never saved to memory, never sent to the web. The rule is the
+ * Mac's (macos/docs/CONTEXT_TOOLS_PLAN.md). Confidence: 0.9.
+ */
+object SenseConsent {
+    fun state(
+        switchedOn: Boolean,
+        granted: Boolean,
+    ): SenseState =
+        when {
+            !switchedOn -> SenseState.OFF
+            !granted -> SenseState.NEEDS_GRANT
+            else -> SenseState.ON
+        }
+
+    fun reads(state: SenseState): Boolean = state == SenseState.ON
+}

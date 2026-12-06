@@ -112,6 +112,27 @@ data class HomeUi(
     val all: List<HomeTile> = emptyList(),
     val drawerOpen: Boolean = false,
     val faceAwake: Boolean = false,
+    val sheet: HomeSheet? = null,
+)
+
+/** A panel over the home: the device's vitals, or the senses' switches. */
+sealed interface HomeSheet {
+    data class Device(
+        val vitals: List<Pair<String, String>>,
+        val knows: List<String>,
+    ) : HomeSheet
+
+    data class Senses(
+        val rows: List<SenseRow>,
+    ) : HomeSheet
+}
+
+/** One sense in the Senses panel. */
+data class SenseRow(
+    val sense: app.m1k3.ai.domain.home.Sense,
+    val title: String,
+    val detail: String,
+    val state: app.m1k3.ai.domain.home.SenseState,
 )
 
 /** An app as the home draws it. */
@@ -155,7 +176,19 @@ interface HomeCallbacks {
     fun onDrawer(open: Boolean) {}
 
     fun onFaceTouched() {}
+
+    fun onSheet(sheet: HomeSheetKind?) {}
+
+    fun onSense(
+        sense: app.m1k3.ai.domain.home.Sense,
+        on: Boolean,
+    ) {}
+
+    fun onGrant(sense: app.m1k3.ai.domain.home.Sense) {}
 }
+
+/** Which panel to open (the home fills it in). */
+enum class HomeSheetKind { DEVICE, SENSES }
 
 private val FieldShape = RoundedCornerShape(22.dp)
 
@@ -186,7 +219,11 @@ fun HomeContent(
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(40.dp))
             Text(ui.time, style = pixelStyle(56.sp), modifier = Modifier.semantics { contentDescription = "Time ${ui.time}" })
-            Text(ui.date, style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp))
+            Text(
+                ui.date,
+                style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                modifier = Modifier.clickableFelt(onClickLabel = "Show the phone's state") { on.onSheet(HomeSheetKind.DEVICE) },
+            )
             Spacer(Modifier.height(28.dp))
             PixelFaceAvatar(
                 state = AvatarState(),
@@ -194,8 +231,17 @@ fun HomeContent(
                 modifier = Modifier.size(96.dp).clickableFelt(onClickLabel = "Wake M1K3") { on.onFaceTouched() },
             )
             Spacer(Modifier.height(20.dp))
-            ui.pulse.take(2).forEach { line ->
-                Text(line, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp, lineHeight = 24.sp))
+            Column(
+                Modifier.combinedClickable(
+                    onClickLabel = "Show the phone's state",
+                    onLongClickLabel = "Choose what M1K3 Home senses",
+                    onLongClick = { on.onSheet(HomeSheetKind.SENSES) },
+                    onClick = { on.onSheet(HomeSheetKind.DEVICE) },
+                ),
+            ) {
+                ui.pulse.take(2).forEach { line ->
+                    Text(line, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp, lineHeight = 24.sp))
+                }
             }
             Spacer(Modifier.weight(1f))
 
@@ -223,6 +269,10 @@ fun HomeContent(
             exit = slideOutVertically { it / 3 } + fadeOut(),
         ) {
             Drawer(ui.all, on, onLongPress = { menuFor = it })
+        }
+
+        AnimatedVisibility(visible = ui.sheet != null, enter = fadeIn(), exit = fadeOut()) {
+            ui.sheet?.let { Sheet(it, on) }
         }
 
         AppMenu(menuFor, ui, on, onDismiss = { menuFor = null })
@@ -422,6 +472,13 @@ private fun Drawer(
                     }
                 }
             }
+            item(key = "senses") {
+                Text(
+                    "Senses",
+                    style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp),
+                    modifier = Modifier.padding(top = 28.dp).clickableFelt(onClickLabel = "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) },
+                )
+            }
             item(key = "change-home") {
                 Text(
                     "Change home app",
@@ -477,6 +534,84 @@ private fun AppMenu(
 }
 
 @Composable
+private fun Sheet(
+    sheet: HomeSheet,
+    on: HomeCallbacks,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaColors.Black)
+            .padding(horizontal = 24.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+            Text(if (sheet is HomeSheet.Device) "This phone" else "Senses", style = pixelStyle(20.sp), modifier = Modifier.weight(1f))
+            Text(
+                "Close",
+                style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                modifier = Modifier.clickableFelt(onClickLabel = "Close") { on.onSheet(null) }.padding(8.dp),
+            )
+        }
+        when (sheet) {
+            is HomeSheet.Device -> {
+                sheet.vitals.forEach { (name, value) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(name, style = TextStyle(color = MaColors.TextSecondary, fontSize = 16.sp), modifier = Modifier.weight(1f))
+                        Text(value, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp))
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+                Text("What M1K3 knows", style = pixelStyle(14.sp, color = MaColors.TextSecondary))
+                Spacer(Modifier.height(8.dp))
+                sheet.knows.forEach { line ->
+                    Text(line, style = TextStyle(color = MaColors.Ink, fontSize = 16.sp, lineHeight = 23.sp), modifier = Modifier.padding(vertical = 4.dp))
+                }
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    "Senses…",
+                    style = TextStyle(color = MaColors.TextSecondary, fontSize = 15.sp),
+                    modifier = Modifier.clickableFelt(onClickLabel = "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) },
+                )
+            }
+
+            is HomeSheet.Senses -> {
+                Text(
+                    "Each is off until you switch it on. M1K3 shows a summary here and gives it to an answer only when " +
+                        "you ask from home. Nothing is saved to memory or sent anywhere.",
+                    style = TextStyle(color = MaColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp),
+                )
+                Spacer(Modifier.height(16.dp))
+                sheet.rows.forEach { row ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.title, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp))
+                            Text(row.detail, style = TextStyle(color = MaColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
+                            if (row.state == app.m1k3.ai.domain.home.SenseState.NEEDS_GRANT) {
+                                Text(
+                                    "Needs your OK in Settings",
+                                    style = TextStyle(color = MaColors.Ink, fontSize = 13.sp),
+                                    modifier = Modifier.padding(top = 4.dp).clickableFelt(onClickLabel = "Grant ${row.title}") { on.onGrant(row.sense) },
+                                )
+                            }
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = row.state != app.m1k3.ai.domain.home.SenseState.OFF,
+                            onCheckedChange = app.m1k3.ai.assistant.design.feedback.feelChange { checked: Boolean -> on.onSense(row.sense, checked) },
+                            modifier = Modifier.semantics { contentDescription = row.title },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Switching one off stops M1K3 reading it. The system's own permission stays until you remove it in Settings.",
+                    style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp, lineHeight = 17.sp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AppIcon(
     tile: HomeTile,
     sizeDp: Int,
@@ -517,12 +652,20 @@ fun HomeScreen(
     var pinKeys by remember { mutableStateOf(prefs.pins()) }
     var faceAwake by remember { mutableStateOf(true) }
     var wakeTick by remember { mutableStateOf(0) }
+    var sheetKind by remember { mutableStateOf<HomeSheetKind?>(null) }
+    var senseTick by remember { mutableStateOf(0) }
+    val senses = remember { HomeSenses(context, prefs) }
     val focus = LocalFocusManager.current
+    val askCalendar =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ) { senseTick++ }
 
     // Home pressed on home: everything folds back to the plain home.
     LaunchedEffect(homePressed) {
         query = ""
         drawerOpen = false
+        sheetKind = null
         focus.clearFocus()
     }
     // The face moves for a moment when the home comes back or is touched, then holds still.
@@ -531,8 +674,12 @@ fun HomeScreen(
         delay(FACE_AWAKE_MS)
         faceAwake = false
     }
-    BackHandler(enabled = drawerOpen || query.isNotEmpty()) {
-        if (drawerOpen) drawerOpen = false else query = ""
+    BackHandler(enabled = sheetKind != null || drawerOpen || query.isNotEmpty()) {
+        when {
+            sheetKind != null -> sheetKind = null
+            drawerOpen -> drawerOpen = false
+            else -> query = ""
+        }
     }
 
     val now by produceState(System.currentTimeMillis(), resumed) {
@@ -547,7 +694,30 @@ fun HomeScreen(
     val icons by produceState(emptyMap<String, androidx.compose.ui.graphics.ImageBitmap>(), apps) {
         value = withContext(Dispatchers.IO) { apps.mapNotNull { a -> catalog.icon(a, iconPx, tint)?.let { a.entry.key to it } }.toMap() }
     }
-    val weight: (AppEntry) -> Long = { prefs.launches(it.key) }
+
+    // The pulse: vitals and the senses that are on, read off the main thread on each
+    // return, each minute and each switch. Templates only (DayPulse), no model.
+    val reading by produceState<HomeReading?>(null, now, resumed, senseTick, apps) {
+        value =
+            withContext(Dispatchers.IO) {
+                HomeReading(
+                    vitals = DeviceVitalsReader.read(context),
+                    nextEvent = senses.nextEvent(),
+                    waiting = senses.waiting()?.let { w -> w.copy(apps = w.apps.map(senses::labelOf)) },
+                    screenTime = senses.screenTime(),
+                    minutesByPackage = senses.minutesByPackage().orEmpty(),
+                    states = app.m1k3.ai.domain.home.Sense.entries.associateWith { senses.state(it) },
+                )
+            }
+    }
+    val waitingCounts by HomeNotificationListener.counts.collectAsState()
+    LaunchedEffect(waitingCounts) { senseTick++ }
+
+    // Ties in the list go to what you open from home, then to what you use (the usage sense, when on).
+    val weight: (AppEntry) -> Long = { entry ->
+        val pkg = entry.key.substringBefore('/')
+        prefs.launches(entry.key) * 10 + (reading?.minutesByPackage?.get(pkg) ?: 0L)
+    }
 
     fun tile(app: LaunchableApp) = HomeTile(app.entry, pinned = app.entry.key in pinKeys, icon = icons[app.entry.key])
 
@@ -575,7 +745,7 @@ fun HomeScreen(
                 }
 
                 override fun onAsk(text: String) {
-                    askM1K3(context, text)
+                    askM1K3(context, text, facts = reading?.facts())
                     query = ""
                 }
 
@@ -618,6 +788,31 @@ fun HomeScreen(
                 override fun onFaceTouched() {
                     wakeTick++
                 }
+
+                override fun onSheet(sheet: HomeSheetKind?) {
+                    sheetKind = sheet
+                    if (sheet != null) focus.clearFocus()
+                }
+
+                override fun onSense(
+                    sense: app.m1k3.ai.domain.home.Sense,
+                    on: Boolean,
+                ) {
+                    prefs.setSense(sense, on)
+                    if (sense == app.m1k3.ai.domain.home.Sense.NOTIFICATIONS) HomeNotificationListener.refresh()
+                    // The switch first, then the system's grant (SenseConsent).
+                    if (on && !senses.granted(sense)) onGrant(sense)
+                    senseTick++
+                }
+
+                override fun onGrant(sense: app.m1k3.ai.domain.home.Sense) {
+                    val intent = senses.grantIntent(sense)
+                    if (intent == null) {
+                        askCalendar.launch(android.Manifest.permission.READ_CALENDAR)
+                    } else {
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
             }
         }
 
@@ -648,6 +843,13 @@ fun HomeScreen(
                         all = apps.map(::tile),
                         drawerOpen = drawerOpen,
                         faceAwake = faceAwake,
+                        pulse = reading?.pulse().orEmpty(),
+                        sheet =
+                            when (sheetKind) {
+                                HomeSheetKind.DEVICE -> reading?.deviceSheet()
+                                HomeSheetKind.SENSES -> reading?.sensesSheet()
+                                null -> null
+                            },
                     ),
                 on = callbacks,
             )
@@ -655,16 +857,92 @@ fun HomeScreen(
     }
 }
 
+/** One read of everything the home senses; the pulse and the panels are drawn from it. */
+private data class HomeReading(
+    val vitals: app.m1k3.ai.domain.home.DeviceVitals,
+    val nextEvent: app.m1k3.ai.domain.home.NextEvent?,
+    val waiting: app.m1k3.ai.domain.home.Waiting?,
+    val screenTime: app.m1k3.ai.domain.home.ScreenTime?,
+    val minutesByPackage: Map<String, Long>,
+    val states: Map<app.m1k3.ai.domain.home.Sense, app.m1k3.ai.domain.home.SenseState>,
+) {
+    private fun input() =
+        app.m1k3.ai.domain.home.PulseInput(vitals = vitals, nextEvent = nextEvent, waiting = waiting, screenTime = screenTime)
+
+    fun pulse(): List<String> = app.m1k3.ai.domain.home.DayPulse.lines(input())
+
+    /** What an ask from home carries for its one turn (TurnFacts). */
+    fun facts(): String? = app.m1k3.ai.domain.home.TurnFacts.render(input())
+
+    fun deviceSheet(): HomeSheet.Device {
+        val v = vitals
+        val rows =
+            buildList {
+                v.batteryPct?.let { add("Battery" to if (v.charging) "$it%, charging" else "$it%") }
+                v.storageUsedPct?.let { add("Storage" to "$it% used") }
+                val free = v.ramAvailableMb
+                val total = v.ramTotalMb
+                if (free != null && total != null) add("Memory" to "%.1f of %.1f GB free".format(free / 1024.0, total / 1024.0))
+                add(
+                    "Network" to
+                        when (v.network) {
+                            app.m1k3.ai.domain.home.DeviceVitals.Network.WIFI -> "Wi-Fi"
+                            app.m1k3.ai.domain.home.DeviceVitals.Network.CELLULAR -> if (v.metered) "Mobile data" else "Mobile"
+                            app.m1k3.ai.domain.home.DeviceVitals.Network.OTHER -> "Connected"
+                            app.m1k3.ai.domain.home.DeviceVitals.Network.NONE -> "Offline"
+                            app.m1k3.ai.domain.home.DeviceVitals.Network.UNKNOWN -> "Unknown"
+                        },
+                )
+                add("Temperature" to if (v.hot) "Running hot" else "Normal")
+                screenTime?.let { add("Screen today" to "${it.totalMinutes / 60}h ${it.totalMinutes % 60}m") }
+            }
+        val on = states.filterValues { it == app.m1k3.ai.domain.home.SenseState.ON }.keys.map { senseTitle(it) }
+        val knows =
+            listOf(
+                if (on.isEmpty()) "No senses are on." else "Sensing now: ${on.joinToString(", ")}.",
+                // Android writes no memories yet: say so rather than show an empty list as if it were one.
+                "M1K3 keeps no memories on this phone yet. Your chats stay in M1K3, on this phone.",
+            )
+        return HomeSheet.Device(rows, knows)
+    }
+
+    fun sensesSheet(): HomeSheet.Senses =
+        HomeSheet.Senses(
+            app.m1k3.ai.domain.home.Sense.entries.map { sense ->
+                SenseRow(
+                    sense = sense,
+                    title = senseTitle(sense),
+                    detail =
+                        when (sense) {
+                            app.m1k3.ai.domain.home.Sense.USAGE -> "Screen time today and the apps you use most. Ranks the app list."
+                            app.m1k3.ai.domain.home.Sense.CALENDAR -> "Your next event in the coming day: its title and time."
+                            app.m1k3.ai.domain.home.Sense.NOTIFICATIONS -> "How many notifications are waiting, and from which apps. Never their words."
+                        },
+                    state = states[sense] ?: app.m1k3.ai.domain.home.SenseState.OFF,
+                )
+            },
+        )
+
+    private fun senseTitle(sense: app.m1k3.ai.domain.home.Sense): String =
+        when (sense) {
+            app.m1k3.ai.domain.home.Sense.USAGE -> "Screen time"
+            app.m1k3.ai.domain.home.Sense.CALENDAR -> "Calendar"
+            app.m1k3.ai.domain.home.Sense.NOTIFICATIONS -> "Notifications"
+        }
+}
+
 /** Hands [text] to M1K3's chat through the private `.HomeAsk` entry (HomeAsk). */
 fun askM1K3(
     context: Context,
     text: String,
+    facts: String? = null,
 ) {
     runCatching {
         context.startActivity(
             Intent(Intent.ACTION_MAIN)
                 .setClassName(context.packageName, HomeAsk.ENTRY)
                 .putExtra(HomeAsk.EXTRA_TEXT, text)
+                .apply { if (facts != null) putExtra(HomeAsk.EXTRA_FACTS, facts) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }

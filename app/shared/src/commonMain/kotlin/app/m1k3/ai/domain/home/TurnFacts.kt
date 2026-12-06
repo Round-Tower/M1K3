@@ -1,0 +1,53 @@
+package app.m1k3.ai.domain.home
+
+import app.m1k3.ai.domain.chat.EnrichedContext
+
+/**
+ * What M1K3 Home hands an ask: the phone's vitals and the senses that are on,
+ * as a short block for that one turn. It rides as context ahead of the question
+ * ([withTurnFacts]), never inside it, so the web query (built from the question
+ * and the saved user messages) and the saved chat never hold it.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-06
+ * Prior: none (new file).
+ * Context: Kev's senses for M1K3 Home are "summaries only, never saved to memory, never sent to the
+ * web" (2026-12-06). Tool and prompt words move small brains (12-05: a few words of a tool schema
+ * took two refusals to zero), so this block is plain and says when to use it; an eval is owed.
+ * Confidence: 0.75.
+ */
+object TurnFacts {
+    const val HEADER = "What the phone shows right now (use it only if the question is about it):"
+
+    fun render(input: PulseInput): String? {
+        val v = input.vitals
+        val lines =
+            buildList {
+                v.batteryPct?.let { add("- Battery: $it%" + if (v.charging) ", charging." else ".") }
+                if (v.hot) add("- The phone is running hot.")
+                input.nextEvent?.let {
+                    val whenText = if (it.startsInMinutes <= 0) "now" else "in ${it.startsInMinutes} min"
+                    add("- Next event: ${it.title} at ${it.startLabel}, $whenText.")
+                }
+                input.waiting?.takeIf { it.count > 0 }?.let {
+                    val from = if (it.apps.isEmpty()) "" else " (${it.apps.take(3).joinToString(", ")})"
+                    add("- Notifications waiting: ${it.count}$from.")
+                }
+                input.screenTime?.takeIf { it.totalMinutes >= 1 }?.let {
+                    val h = it.totalMinutes / 60
+                    val m = it.totalMinutes % 60
+                    val time = if (h > 0) "${h}h ${m}m" else "${m}m"
+                    val top = it.topApps.firstOrNull()?.let { app -> ", mostly $app" } ?: ""
+                    add("- Screen time today: $time$top.")
+                }
+            }
+        if (lines.isEmpty()) return null
+        return (listOf(HEADER) + lines).joinToString("\n")
+    }
+}
+
+/** [block] ahead of whatever context the turn already has; null changes nothing. */
+fun EnrichedContext.withTurnFacts(block: String?): EnrichedContext {
+    if (block.isNullOrBlank()) return this
+    val joined = if (context.isBlank()) block else "$block\n\n$context"
+    return copy(context = joined, hasTurnFacts = true)
+}

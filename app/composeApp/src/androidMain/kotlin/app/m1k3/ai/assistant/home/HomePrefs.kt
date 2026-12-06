@@ -39,7 +39,18 @@ class HomePrefs(
         prefs.edit().putLong(LAUNCH_PREFIX + key, launches(key) + 1).apply()
     }
 
+    /** Whether [sense] is switched on in M1K3 (off until Kev switches it on; SenseConsent). */
+    fun senseOn(sense: app.m1k3.ai.domain.home.Sense): Boolean = prefs.getBoolean(SENSE_PREFIX + sense.name, false)
+
+    fun setSense(
+        sense: app.m1k3.ai.domain.home.Sense,
+        on: Boolean,
+    ) {
+        prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on).apply()
+    }
+
     companion object {
+        private const val SENSE_PREFIX = "sense:"
         const val FILE = "m1k3_home"
         const val MAX_PINS = 4
         private const val PINS = "pins"

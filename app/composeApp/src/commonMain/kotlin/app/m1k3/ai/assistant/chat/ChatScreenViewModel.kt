@@ -626,7 +626,11 @@ class ChatScreenViewModel(
      *
      * Bypasses the input field — adds user message and generates response immediately.
      */
-    fun sendSharedText(text: String) {
+    fun sendSharedText(
+        text: String,
+        /** M1K3 Home's facts for this one turn (TurnFacts): context for the model, never saved. */
+        turnFacts: String? = null,
+    ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
         // Mid-answer, the text waits in the composer rather than being lost (a home ask
@@ -663,7 +667,7 @@ class ChatScreenViewModel(
             }
 
             recordMessage(trimmed, "user", 0)
-            generateResponse(trimmed)
+            generateResponse(trimmed, turnFacts)
         }
     }
 
@@ -1010,10 +1014,15 @@ class ChatScreenViewModel(
         }
     }
 
-    private suspend fun generateResponse(prompt: String) {
+    private suspend fun generateResponse(
+        prompt: String,
+        turnFacts: String? = null,
+    ) {
         // Use ChatWithToolsUseCase if available for agentic capabilities
+        // Facts go only with the tools path, the app's normal one; with tools switched
+        // off the turn is answered without them (M1K3 Home, 2026-12-06).
         if (chatWithTools != null) {
-            generateResponseWithTools(prompt)
+            generateResponseWithTools(prompt, turnFacts)
             return
         }
 
@@ -1116,7 +1125,10 @@ class ChatScreenViewModel(
      * Generate response using ChatWithToolsUseCase for agentic capabilities.
      * Handles tool execution, confirmations, and result display.
      */
-    private suspend fun generateResponseWithTools(prompt: String) {
+    private suspend fun generateResponseWithTools(
+        prompt: String,
+        turnFacts: String? = null,
+    ) {
         val useCase =
             chatWithTools ?: run {
                 logger.w { "ChatWithToolsUseCase not available, falling back to legacy path" }
@@ -1149,7 +1161,7 @@ class ChatScreenViewModel(
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }

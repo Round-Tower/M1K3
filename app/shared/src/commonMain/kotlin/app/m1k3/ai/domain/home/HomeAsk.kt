@@ -15,6 +15,13 @@ package app.m1k3.ai.domain.home
 object HomeAsk {
     const val ENTRY = "app.m1k3.ai.assistant.HomeAsk"
     const val EXTRA_TEXT = "app.m1k3.extra.HOME_ASK_TEXT"
+    const val EXTRA_FACTS = "app.m1k3.extra.HOME_ASK_FACTS"
+
+    /** The home's facts for this turn (TurnFacts), only through [ENTRY]; else null. */
+    fun factsFrom(
+        component: String?,
+        facts: String?,
+    ): String? = facts?.takeIf { component == ENTRY && it.isNotBlank() }
 
     /** The asked text, trimmed, when [component] (the started class) is [ENTRY]; else null. */
     fun textFrom(

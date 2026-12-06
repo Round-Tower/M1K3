@@ -1,0 +1,62 @@
+package app.m1k3.ai.domain.home
+
+import app.m1k3.ai.domain.chat.EnrichedContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/*
+ * Signed: Kev + claude-opus-5.5, 2026-12-06
+ * Prior: none (new file).
+ * Context: an ask from M1K3 Home carries what the home shows (the vitals and only the senses that are
+ * on) for that one turn, as context ahead of the question: never in the question itself, so the web
+ * query and the saved chat never hold it.
+ * Confidence: 0.8 (what a small brain does with the block is an eval still owed).
+ */
+class TurnFactsTest {
+    @Test
+    fun `the block names only what the home knows`() {
+        val block =
+            TurnFacts.render(
+                PulseInput(
+                    vitals = DeviceVitals(batteryPct = 72, charging = true),
+                    nextEvent = NextEvent("Dinner with Aoife", startsInMinutes = 25, startLabel = "19:30"),
+                    waiting = Waiting(4, listOf("Messages", "Gmail")),
+                    screenTime = ScreenTime(130, listOf("Maps")),
+                ),
+            )!!
+        assertTrue(block.startsWith(TurnFacts.HEADER))
+        assertTrue("- Battery: 72%, charging." in block)
+        assertTrue("- Next event: Dinner with Aoife at 19:30, in 25 min." in block)
+        assertTrue("- Notifications waiting: 4 (Messages, Gmail)." in block)
+        assertTrue("- Screen time today: 2h 10m, mostly Maps." in block)
+    }
+
+    @Test
+    fun `a sense that is off says nothing`() {
+        val block = TurnFacts.render(PulseInput(vitals = DeviceVitals(batteryPct = 50)))!!
+        assertFalse("Next event" in block)
+        assertFalse("Notifications" in block)
+        assertFalse("Screen time" in block)
+    }
+
+    @Test
+    fun `nothing known is no block`() {
+        assertNull(TurnFacts.render(PulseInput(vitals = DeviceVitals())))
+    }
+
+    @Test
+    fun `the facts go ahead of the context, never into the question or its history`() {
+        val base = EnrichedContext(context = "", intentCategory = "general", hasRagContext = false, hasMemoryContext = false)
+        val with = base.withTurnFacts("FACTS")
+        assertTrue(with.hasContext)
+        assertEquals("FACTS", with.context)
+        assertEquals(base.recentUserMessages, with.recentUserMessages)
+
+        val withHistory = base.copy(context = "HISTORY", hasConversationHistory = true).withTurnFacts("FACTS")
+        assertEquals("FACTS\n\nHISTORY", withHistory.context)
+        assertEquals(base, base.withTurnFacts(null))
+    }
+}

@@ -91,6 +91,12 @@ class MainActivity : ComponentActivity() {
             return text
         }
 
+        /** M1K3 Home's facts for the pending ask (TurnFacts); taken once, with its text. */
+        @Volatile
+        private var pendingFacts: String? = null
+
+        fun consumeTurnFacts(): String? = pendingFacts.also { pendingFacts = null }
+
         // Launcher shortcuts and the phone's card. Kev + claude-opus-5.5, 2026-12-05, for these
         // lines and the ones marked "shortcut" or "card" below; Prior: Unknown (this file is unsigned).
         // Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support, Launcher
@@ -223,8 +229,18 @@ class MainActivity : ComponentActivity() {
                 text = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT),
             ) ?: return
         logger.i { "Asked from M1K3 Home (${text.length} chars)" }
+        pendingFacts =
+            app.m1k3.ai.domain.home.HomeAsk.factsFrom(
+                component = intent?.component?.className,
+                facts = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS),
+            )
         _sharedText.value = text
-        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).apply { removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT) })
+        setIntent(
+            Intent(intent).setAction(Intent.ACTION_MAIN).apply {
+                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT)
+                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS)
+            },
+        )
     }
 
     private fun handleShareIntent(intent: Intent?) {

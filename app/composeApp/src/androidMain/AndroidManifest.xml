@@ -21,6 +21,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Push notifications for download progress (Android 13+) -->
+    <!--
+      M1K3 Home's senses (Kev, 2026-12-06), each off until switched on in M1K3 and
+      only then asked of the system (SenseConsent): today's screen time (a special
+      access, granted in Settings) and the next calendar event. Summaries only;
+      never saved, never sent. The notifications sense is the listener service below.
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- M1K3 Home's "Uninstall" (an app's long-press menu): asks the system's own uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -174,6 +185,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!--
+          M1K3 Home's notifications sense: counts per app, in memory, in the home's
+          process. No title or text is read. Bound by the system only after Kev
+          grants it, and it keeps nothing while the sense is switched off in M1K3.
+        -->
+        <service
+            android:name=".home.HomeNotificationListener"
+            android:exported="false"
+            android:process=":home"
+            android:label="M1K3 Home"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!--
           An ask typed on M1K3 Home goes to the chat through here (HomeAsk.ENTRY).
