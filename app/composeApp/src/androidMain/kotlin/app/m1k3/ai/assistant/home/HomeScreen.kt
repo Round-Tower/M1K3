@@ -461,6 +461,19 @@ fun HomeScreen(
                     }
                 }
 
+                override fun onLifeWallpaper() {
+                    // The system's own preview: it asks home, lock screen or both, and sets nothing until told.
+                    runCatching {
+                        context.startActivity(
+                            Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                                .putExtra(
+                                    WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                                    android.content.ComponentName(context, LifeWallpaperService::class.java),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+
                 override fun onLookAgain(kind: HomeSheetKind) {
                     if (kind == HomeSheetKind.NEARBY) nearby = null
                     if (kind == HomeSheetKind.NETWORK) network = null

@@ -73,6 +73,9 @@ import app.m1k3.ai.domain.sound.Touch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — one more panel, for the look-around
  * buttons: switched off it explains its sense, switched on it says what was counted.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the Look panel offers M1K3 Life as the phone's
+ * wallpaper (LifeWallpaperService), for the lock screen.
  */
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -448,6 +451,14 @@ private fun LookSheet(
     if (sheet.backdrop == HomeBackdrop.WALLPAPER) {
         Link("Choose a wallpaper…", "Choose the phone's wallpaper") { on.onChooseWallpaper() }
     }
+
+    Section("The lock screen")
+    Text(
+        "M1K3 Life can be the phone's wallpaper: Life from M1K3's face, on the lock screen, the home or both. " +
+            "It shows nothing of yours, and holds still in battery saver.",
+        style = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 22.sp),
+    )
+    Link("Set M1K3 Life as wallpaper…", "Set M1K3 Life as the phone's wallpaper") { on.onLifeWallpaper() }
 
     Section("The face")
     Text(

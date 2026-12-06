@@ -207,6 +207,9 @@ interface HomeCallbacks {
 
     fun onChooseWallpaper() {}
 
+    /** Offer M1K3 Life to the system as the phone's wallpaper (home, lock screen or both: its choice screen asks). */
+    fun onLifeWallpaper() {}
+
     /** Name where the phone is now; blank forgets the name. */
     fun onNamePlace(name: String) {}
 

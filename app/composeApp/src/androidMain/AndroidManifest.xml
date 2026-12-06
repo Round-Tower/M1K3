@@ -227,6 +227,26 @@
         </service>
 
         <!--
+          M1K3 Life, a live wallpaper (Kev, 2026-12-06: "lock screen functionality"): Conway's
+          Life from M1K3's face, for the lock screen or behind any home. It reads nothing and
+          draws nothing of Kev's. Exported because the system's wallpaper picker binds it; only
+          the system can (BIND_WALLPAPER). In the home's light process: no Koin, no brain.
+        -->
+        <service
+            android:name=".home.LifeWallpaperService"
+            android:exported="true"
+            android:process=":home"
+            android:label="M1K3 Life"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/life_wallpaper" />
+        </service>
+
+        <!--
           An ask typed on M1K3 Home goes to the chat through here (HomeAsk.ENTRY).
           Not exported: only M1K3's own processes can put words in the chat this way.
         -->
