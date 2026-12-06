@@ -42,6 +42,9 @@ class FakeMaInferenceBackend : MaInferenceBackend {
     /** Tokens emitted one-by-one when onToken callback is provided (streaming). */
     var streamingTokens: List<String> = emptyList()
 
+    /** Runs inside [generate] on the decoding thread; a test can block here to hold a turn open. */
+    var whileGenerating: (() -> Unit)? = null
+
     // === release() controls ===
     var releaseCalled = false
     var releaseCallCount = 0
@@ -98,6 +101,7 @@ class FakeMaInferenceBackend : MaInferenceBackend {
         lastGenerateTemperature = temperature
         lastGenerateMinP = minP
         lastGenerateGrammar = grammar
+        whileGenerating?.invoke()
 
         if (onToken != null) {
             streamingTokens.forEach { onToken(it) }

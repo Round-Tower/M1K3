@@ -76,6 +76,41 @@ class LlamaCppEngine(
     private suspend fun <T> oneAtATime(block: suspend () -> T): T =
         withContext(Dispatchers.IO) { generationMutex.withLock { block() } }
 
+    /**
+     * Set by [sleep], cleared by [release] and by a successful wake. Only a brain that
+     * slept loads itself again; one that was never initialised still fails as before.
+     */
+    @Volatile
+    private var asleep = false
+
+    /** Inside [oneAtATime]: loaded, or woken from [sleep] now. */
+    private suspend fun awake(): Boolean {
+        if (isInitialized) return true
+        if (!asleep) return false
+        logger.i { "Waking from sleep" }
+        val woke = initialize().isSuccess
+        if (woke) asleep = false
+        return woke
+    }
+
+    /**
+     * Frees the model once no turn is decoding (generationMutex first, then initMutex,
+     * the order a waking turn takes them). Release on its own takes neither lock, so
+     * calling it mid-turn would free the context under the decoder.
+     */
+    override suspend fun sleep(): Boolean =
+        withContext(Dispatchers.IO) {
+            generationMutex.withLock {
+                initMutex.withLock {
+                    if (!isInitialized) return@withLock false
+                    releaseNow()
+                    asleep = true
+                    logger.i { "Asleep: model freed until the next turn" }
+                    true
+                }
+            }
+        }
+
     /** Opaque handle to the native llama_context (0 = not initialized). */
     @Volatile
     private var contextHandle: Long = 0L
@@ -215,7 +250,7 @@ class LlamaCppEngine(
         config: GenerationConfig,
     ): Result<GenerationResult> =
         oneAtATime {
-            if (!isInitialized) {
+            if (!awake()) {
                 return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized. Call initialize() first."),
                 )
@@ -292,7 +327,7 @@ class LlamaCppEngine(
         onToken: (String) -> Unit,
     ): Result<Unit> =
         oneAtATime {
-            if (!isInitialized) {
+            if (!awake()) {
                 return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized. Call initialize() first."),
                 )
@@ -365,7 +400,7 @@ class LlamaCppEngine(
         enableThinking: Boolean,
     ): Result<NativeChatOutput> =
         oneAtATime {
-            if (!isInitialized) {
+            if (!awake()) {
                 return@oneAtATime Result.failure(
                     IllegalStateException("Engine not initialized"),
                 )
@@ -480,6 +515,11 @@ class LlamaCppEngine(
         }
 
     override fun release() {
+        asleep = false
+        releaseNow()
+    }
+
+    private fun releaseNow() {
         val handle = contextHandle
         if (handle != 0L) {
             try {
