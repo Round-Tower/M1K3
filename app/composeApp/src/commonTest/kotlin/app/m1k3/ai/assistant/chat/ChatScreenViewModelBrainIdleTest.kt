@@ -1,15 +1,16 @@
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.ai.BrainIdleClock
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
-import app.m1k3.ai.domain.home.MemorySignal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -23,10 +24,9 @@ import kotlin.test.assertEquals
 /*
  * Signed: Kev + claude-opus-5.5, 2026-12-06
  * Prior: none (new file).
- * Context: M1K3 Home. Kev: the brain loads when he asks and sleeps when idle. The chat owns the
- * timer because it knows which engine is live after a brain switch; each idle stretch restarts it,
- * and real memory pressure sleeps the brain at once. The engine wakes itself on the next turn.
- * Confidence: 0.8.
+ * Context: M1K3 Home. The chat tells the app's BrainIdleClock when it is quiet and when a turn runs;
+ * the window restarts after every turn, and clearing the chat frees nothing early.
+ * Confidence: 0.85.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScreenViewModelBrainIdleTest {
@@ -42,10 +42,7 @@ class ChatScreenViewModelBrainIdleTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(
-        engine: MockBaseLlmEngine,
-        signals: MutableSharedFlow<MemorySignal> = MutableSharedFlow(),
-    ): ChatScreenViewModel {
+    private fun TestScope.viewModel(engine: MockBaseLlmEngine): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
             aiEngine = engine,
@@ -55,43 +52,33 @@ class ChatScreenViewModelBrainIdleTest {
             preferences = TestPreferencesStore(),
             projectId = "test_project",
             memoryManager = null,
-            brainIdleMs = 1_000L,
-            memorySignals = signals,
+            brainIdle =
+                BrainIdleClock(
+                    scope = backgroundScope,
+                    idleMs = 1_000L,
+                    wallClockMs = { testScheduler.currentTime },
+                    memorySignals = emptyFlow(),
+                ),
         )
     }
 
     @Test
-    fun `the brain sleeps once the idle window passes after a turn`() =
+    fun `the window restarts after a turn and the brain sleeps when it passes`() =
         runTest(testDispatcher) {
             val engine = MockBaseLlmEngine.withGreeting()
             val vm = viewModel(engine)
             vm.initializeEngine()
             runCurrent()
+            advanceTimeBy(900)
             vm.updateInputText("hello")
             vm.sendMessage()
+            runCurrent()
+            // 900 ms quiet before the turn + 500 after it: past the first window, not the second.
             advanceTimeBy(500)
             runCurrent()
             assertEquals(0, engine.sleepCallCount)
 
-            advanceTimeBy(1_500)
-            runCurrent()
-            assertEquals(1, engine.sleepCallCount)
-        }
-
-    @Test
-    fun `memory pressure sleeps the brain at once, leaving the app does not`() =
-        runTest(testDispatcher) {
-            val engine = MockBaseLlmEngine.withGreeting()
-            val signals = MutableSharedFlow<MemorySignal>()
-            val vm = viewModel(engine, signals)
-            vm.initializeEngine()
-            runCurrent()
-
-            signals.emit(MemorySignal.UI_HIDDEN)
-            runCurrent()
-            assertEquals(0, engine.sleepCallCount)
-
-            signals.emit(MemorySignal.RUNNING_LOW)
+            advanceTimeBy(600)
             runCurrent()
             assertEquals(1, engine.sleepCallCount)
         }

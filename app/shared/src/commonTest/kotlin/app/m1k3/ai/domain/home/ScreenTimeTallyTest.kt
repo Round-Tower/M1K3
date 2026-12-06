@@ -54,4 +54,11 @@ class ScreenTimeTallyTest {
         val events = listOf(on("maps", 0), on("maps", 2 * min), off("maps", 5 * min))
         assertEquals(listOf("maps" to 5 * min), ScreenTimeTally.byApp(events, start, nowMs = 10 * min))
     }
+
+    // Android sends PAUSED then STOPPED for one visit: the second must not add the span again.
+    @Test
+    fun `paused then stopped counts once`() {
+        val events = listOf(on("maps", 0), off("maps", 5 * min), off("maps", 6 * min))
+        assertEquals(listOf("maps" to 5 * min), ScreenTimeTally.byApp(events, start, nowMs = 10 * min))
+    }
 }

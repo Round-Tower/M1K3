@@ -24,6 +24,10 @@ data class AppEntry(
 object AppMatcher {
     private enum class Tier { EXACT, PREFIX, WORD_START, INITIALS }
 
+    // Compiled once: matching runs on every keystroke, for every app.
+    private val CAMEL_HUMP = Regex("(?<=\\p{Ll})(?=\\p{Lu})")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
     fun match(
         query: String,
         apps: List<AppEntry>,
@@ -58,8 +62,8 @@ object AppMatcher {
     /** Lowercase words, split on anything not a letter or digit and at camel-case humps. */
     internal fun words(label: String): List<String> =
         label
-            .replace(Regex("(?<=\\p{Ll})(?=\\p{Lu})"), " ")
-            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .replace(CAMEL_HUMP, " ")
+            .split(NOT_WORD)
             .filter { it.isNotEmpty() }
             .map { it.lowercase() }
 }

@@ -76,4 +76,9 @@ class HomeQueryRouterTest {
     }
 
     private fun app(label: String) = AppEntry(label = label, key = "pkg/$label")
+
+    @Test
+    fun `runs of spaces count as one`() {
+        assertEquals(HomeAction.Open(maps), HomeQueryRouter.submit("google   ma", apps))
+    }
 }

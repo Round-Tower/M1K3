@@ -51,7 +51,8 @@ class AppCatalog(
     private val _apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
     val apps: StateFlow<List<LaunchableApp>> = _apps.asStateFlow()
 
-    private val infos = HashMap<String, LauncherActivityInfo>()
+    // Written on the main thread by refresh(), read on IO by icon().
+    private val infos = java.util.concurrent.ConcurrentHashMap<String, LauncherActivityInfo>()
     private val icons = LruCache<String, ImageBitmap>(256)
 
     private val callback =

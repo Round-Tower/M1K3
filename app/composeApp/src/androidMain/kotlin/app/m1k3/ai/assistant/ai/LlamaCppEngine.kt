@@ -83,6 +83,17 @@ class LlamaCppEngine(
     @Volatile
     private var asleep = false
 
+    /**
+     * Why a turn could not run: a brain that slept and could not load again (most
+     * likely the memory that sent it to sleep) says so plainly, not as a developer error.
+     */
+    private fun notAwake(): Throwable =
+        if (asleep) {
+            RuntimeException("M1K3's brain couldn't load again. The phone may be short of memory: try again in a moment.")
+        } else {
+            IllegalStateException("Engine not initialized. Call initialize() first.")
+        }
+
     /** Inside [oneAtATime]: loaded, or woken from [sleep] now. */
     private suspend fun awake(): Boolean {
         if (isInitialized) return true
@@ -251,9 +262,7 @@ class LlamaCppEngine(
     ): Result<GenerationResult> =
         oneAtATime {
             if (!awake()) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized. Call initialize() first."),
-                )
+                return@oneAtATime Result.failure(notAwake())
             }
 
             val startTime = System.currentTimeMillis()
@@ -328,9 +337,7 @@ class LlamaCppEngine(
     ): Result<Unit> =
         oneAtATime {
             if (!awake()) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized. Call initialize() first."),
-                )
+                return@oneAtATime Result.failure(notAwake())
             }
 
             val maxTokens = config.maxTokens?.takeIf { it > 0 } ?: getOptimalMaxTokens()
@@ -381,10 +388,14 @@ class LlamaCppEngine(
     override fun getOptimalMaxTokens(): Int = tuning.maxTokens
 
     override fun stopGeneration() {
-        val handle = contextHandle
-        if (handle != 0L) {
-            logger.i { "Stop requested — breaking native generation loop" }
-            backend.requestStop(handle)
+        // Under the handle lock: a stop must never reach a context that sleep() or
+        // release() is freeing (pre-push review, 2026-12-06).
+        synchronized(handleLock) {
+            val handle = contextHandle
+            if (handle != 0L) {
+                logger.i { "Stop requested — breaking native generation loop" }
+                backend.requestStop(handle)
+            }
         }
     }
 
@@ -401,9 +412,7 @@ class LlamaCppEngine(
     ): Result<NativeChatOutput> =
         oneAtATime {
             if (!awake()) {
-                return@oneAtATime Result.failure(
-                    IllegalStateException("Engine not initialized"),
-                )
+                return@oneAtATime Result.failure(notAwake())
             }
             val maxTokens = config.maxTokens?.takeIf { it > 0 } ?: getOptimalMaxTokens()
 
@@ -519,19 +528,30 @@ class LlamaCppEngine(
         releaseNow()
     }
 
+    /**
+     * Frees the context once. release() takes no engine lock (a brain switch calls it
+     * from the main thread), so it could race sleep(): both would read the same handle
+     * and free it twice. The handle is taken and zeroed under [handleLock] first, and
+     * a stop never runs while it is being freed (pre-push review, 2026-12-06).
+     */
     private fun releaseNow() {
-        val handle = contextHandle
-        if (handle != 0L) {
-            try {
-                backend.release(handle)
-            } catch (e: Exception) {
-                logger.e(e) { "Release failed" }
+        synchronized(handleLock) {
+            val handle = contextHandle
+            contextHandle = 0L
+            isInitialized = false
+            if (handle != 0L) {
+                try {
+                    backend.release(handle)
+                } catch (e: Exception) {
+                    logger.e(e) { "Release failed" }
+                }
             }
         }
-        contextHandle = 0L
-        isInitialized = false
         logger.i { "Released" }
     }
+
+    /** Guards taking, freeing and stopping the native handle. */
+    private val handleLock = Any()
 
     // ==================== Prompt Construction ====================
 

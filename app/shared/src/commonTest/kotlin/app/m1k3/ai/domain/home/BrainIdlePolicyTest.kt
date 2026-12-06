@@ -15,15 +15,8 @@ import kotlin.test.assertTrue
  */
 class BrainIdlePolicyTest {
     @Test
-    fun `the brain stays warm ten minutes after the last turn`() {
+    fun `the brain stays warm ten minutes`() {
         assertEquals(10 * 60_000L, BrainIdlePolicy.IDLE_MS)
-        assertEquals(BrainIdlePolicy.IDLE_MS, BrainIdlePolicy.sleepInMs(lastTurnEndedAtMs = 1_000, nowMs = 1_000))
-        assertEquals(60_000L, BrainIdlePolicy.sleepInMs(lastTurnEndedAtMs = 0, nowMs = 9 * 60_000L))
-    }
-
-    @Test
-    fun `a window already spent sleeps at once`() {
-        assertEquals(0L, BrainIdlePolicy.sleepInMs(lastTurnEndedAtMs = 0, nowMs = 60 * 60_000L))
     }
 
     @Test
@@ -49,5 +42,20 @@ class BrainIdlePolicyTest {
         assertEquals(MemorySignal.RUNNING_CRITICAL, MemorySignal.fromTrimLevel(15))
         assertEquals(MemorySignal.RUNNING_LOW, MemorySignal.fromTrimLevel(10))
         assertEquals(null, MemorySignal.fromTrimLevel(5))
+    }
+
+    // Emulator, 2026-12-06: Android freezes a cached process, so the idle timer of a chat sent to the
+    // background fired only when something thawed it (minutes late). On a phone that thaw is the next
+    // ask: sleeping then frees the brain just as it is wanted. A late timer leaves the brain warm; the
+    // system reclaims a frozen process itself.
+    @Test
+    fun `a timer that fired on time sleeps the brain`() {
+        assertTrue(BrainIdlePolicy.sleepsAfterWait(armedAtMs = 0, nowMs = 600_000, idleMs = 600_000))
+        assertTrue(BrainIdlePolicy.sleepsAfterWait(armedAtMs = 0, nowMs = 650_000, idleMs = 600_000))
+    }
+
+    @Test
+    fun `a timer that fired late was frozen and leaves the brain warm`() {
+        assertFalse(BrainIdlePolicy.sleepsAfterWait(armedAtMs = 0, nowMs = 727_000, idleMs = 600_000))
     }
 }

@@ -85,4 +85,37 @@ class ChatScreenViewModelSharedTextTest {
             assertEquals(0, engine.generateCallCount + engine.streamingCallCount)
             assertEquals("what day is it?", vm.uiState.value.inputText)
         }
+
+    // Pre-push review, 2026-12-06: two asks during a cold load both ran at once, the second
+    // streaming into the first's answer.
+    @Test
+    fun `two asks during a load are answered one after the other`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine.withGreeting()
+            val vm = viewModel(engine)
+            runCurrent()
+            vm.sendSharedText("first?")
+            vm.sendSharedText("second?")
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            val users = vm.uiState.value.messages.filter { it.isUser }.map { it.text }
+            assertEquals(listOf("first?", "second?"), users)
+            val texts = vm.uiState.value.messages.map { if (it.isUser) "Q" else "A" }
+            assertEquals(listOf("Q", "A", "Q", "A"), texts.takeLast(4), "each question gets its own answer")
+        }
+
+    @Test
+    fun `an ask for a brain that can't load never overwrites a typed draft`() =
+        runTest(testDispatcher) {
+            val engine = MockBaseLlmEngine().apply { setInitializeError(RuntimeException("no model")) }
+            val vm = viewModel(engine)
+            runCurrent()
+            vm.updateInputText("my own words")
+            vm.sendSharedText("what day is it?")
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            assertEquals("my own words", vm.uiState.value.inputText)
+        }
 }

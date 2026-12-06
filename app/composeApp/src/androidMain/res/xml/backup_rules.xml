@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backups (Android 11 and older). M1K3 Home's own file (pins, launch counts and
+  the senses' switches) never leaves the phone: a restored "on" switch with a
+  restored grant would switch a sense on without Kev (ADR 0009, pre-push review).
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="m1k3_home.xml" />
+</full-backup-content>

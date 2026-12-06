@@ -27,13 +27,13 @@ interface LlmOutputProcessor {
      * name web_search with private context in its arguments, even with search switched off.
      * Kev + claude-opus-5.5, 2026-12-06 (challenger pass on M1K3 Home). Confidence 0.85.
      *
-     * The default filters nothing: only a test fake relies on it.
+     * No default: an implementation that skipped the filter would fail open (pre-push review).
      */
     suspend fun execute(
         llmOutput: String,
         confirmedToolIds: Set<String>,
         offeredToolIds: Set<String>,
-    ): ProcessedOutput = execute(llmOutput, confirmedToolIds)
+    ): ProcessedOutput
 
     /**
      * Check if LLM output contains any tool calls without executing them.

@@ -248,6 +248,8 @@ class MainActivity : ComponentActivity() {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
                 logger.i { "Received shared text (${text.length} chars)" }
+                // A share from another app never carries a home ask's facts (pre-push review, 2026-12-06).
+                pendingFacts = null
                 _sharedText.value = text
             }
         }

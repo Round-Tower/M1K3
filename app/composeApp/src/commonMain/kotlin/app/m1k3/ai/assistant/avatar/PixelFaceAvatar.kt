@@ -101,7 +101,9 @@ fun PixelFaceAvatar(
                 scaleY = breathe.value
             },
     ) {
-        val litCells = PixelFace.litCells(elapsedSeconds.value)
+        // A still face shows its rest pose (time 0: eyes open, looking ahead), not wherever the
+        // clock stopped, which could be mid-blink or mid-glance (pre-push review, 2026-12-06).
+        val litCells = PixelFace.litCells(if (animate) elapsedSeconds.value else 0.0)
 
         val cellSize = minOf(size.width / PixelFace.COLS, size.height / PixelFace.ROWS)
         val gridWidth = cellSize * PixelFace.COLS

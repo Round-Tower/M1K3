@@ -41,10 +41,21 @@ enum class MemorySignal {
 object BrainIdlePolicy {
     const val IDLE_MS: Long = 10 * 60_000L
 
-    fun sleepInMs(
-        lastTurnEndedAtMs: Long,
+    /** How late a timer may fire and still count as on time. Later than this, the process was frozen. */
+    const val FROZEN_GRACE_MS: Long = 60_000L
+
+    /**
+     * Whether an idle timer armed at [armedAtMs] for [idleMs] should sleep the brain when it
+     * fires at [nowMs]. Android freezes a cached process, so a chat in the background fires
+     * its timer only on a thaw, usually the next ask: sleeping then would free the brain
+     * just as it is wanted. A late timer leaves it warm; the system reclaims frozen
+     * processes itself (found on the emulator, 2026-12-06).
+     */
+    fun sleepsAfterWait(
+        armedAtMs: Long,
         nowMs: Long,
-    ): Long = (IDLE_MS - (nowMs - lastTurnEndedAtMs)).coerceIn(0L, IDLE_MS)
+        idleMs: Long,
+    ): Boolean = nowMs - armedAtMs <= idleMs + FROZEN_GRACE_MS
 
     fun sleepsOn(signal: MemorySignal): Boolean =
         when (signal) {

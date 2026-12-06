@@ -102,4 +102,20 @@ class LlamaCppEngineSleepTest {
             assertTrue(nap.await())
             assertEquals(1, backend.releaseCallCount)
         }
+
+    // Pre-push review, 2026-12-06: release() takes no engine lock, so a brain switch racing the idle
+    // clock's sleep() could free the same native handle twice.
+    @Test
+    fun `release racing sleep frees the context once`() =
+        runBlocking {
+            repeat(50) {
+                backend.reset()
+                assertTrue(engine.initialize().isSuccess)
+                val nap = async(Dispatchers.Default) { engine.sleep() }
+                val drop = async(Dispatchers.Default) { engine.release() }
+                nap.await()
+                drop.await()
+                assertEquals("freed twice on round $it", 1, backend.releaseCallCount)
+            }
+        }
 }

@@ -41,17 +41,11 @@ import app.m1k3.ai.domain.tools.ToolResult
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpeechTextPolish
-import app.m1k3.ai.domain.home.BrainIdlePolicy
-import app.m1k3.ai.domain.home.MemorySignal
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,13 +119,10 @@ class ChatScreenViewModel(
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
     private val playEarcon: ((Earcon) -> Unit)? = null,
     /**
-     * How long the brain stays warm after a turn before it sleeps
-     * ([BaseLlmEngine.sleep]; the next turn wakes it). Null keeps it loaded.
-     * The platform passes [BrainIdlePolicy.IDLE_MS] (M1K3 Home, Kev 2026-12-06).
+     * When the brain sleeps after the chat goes quiet (app-scoped, so it outlives
+     * this chat; M1K3 Home, Kev 2026-12-06). Null keeps the brain loaded.
      */
-    private val brainIdleMs: Long? = null,
-    /** The system's memory signals; real pressure ([BrainIdlePolicy.sleepsOn]) sleeps the brain at once. */
-    private val memorySignals: Flow<MemorySignal> = emptyFlow(),
+    private val brainIdle: app.m1k3.ai.assistant.ai.BrainIdleClock? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -241,43 +232,20 @@ class ChatScreenViewModel(
         generationState is GenerationState.Thinking || generationState is GenerationState.Streaming
 
     /**
-     * The brain's idle window (M1K3 Home). Each quiet stretch with a loaded brain
-     * restarts the clock; a turn cancels it. [aiEngine] is read when the clock runs
-     * out, so a brain switch in between is honoured.
+     * Tells the app's idle clock when this chat is quiet with a loaded brain and when
+     * a turn runs. The clock reads [aiEngine] as it was at the last quiet, so a brain
+     * switch is honoured. Nothing happens on [onCleared]: the window outlives the chat.
      */
     private fun watchBrainIdle() {
-        val idleMs = brainIdleMs
-        if (idleMs != null) {
-            viewModelScope.launch {
-                _uiState
-                    .map { it.engineState is EngineState.Ready && !it.decoding() }
-                    .distinctUntilChanged()
-                    .collectLatest { quiet ->
-                        if (quiet) {
-                            delay(idleMs)
-                            if (aiEngine.sleep()) logger.i { "Brain asleep after ${idleMs / 1000}s idle" }
-                        }
-                    }
-            }
-        }
+        val clock = brainIdle ?: return
         viewModelScope.launch {
-            memorySignals.collect { signal ->
-                if (BrainIdlePolicy.sleepsOn(signal) && !_uiState.value.decoding() && aiEngine.sleep()) {
-                    logger.i { "Brain asleep on memory pressure ($signal)" }
-                }
-            }
+            // Keyed on the message count too: a turn quick enough that this never sees it
+            // busy (StateFlow conflates) still restarts the window when it lands.
+            _uiState
+                .map { (it.engineState is EngineState.Ready && !it.decoding()) to it.messages.size }
+                .distinctUntilChanged()
+                .collect { (quiet, _) -> if (quiet) clock.quiet(aiEngine) else clock.busy() }
         }
-    }
-
-    /**
-     * The chat is gone (Back at its root) but the process may live on: free the
-     * brain rather than hold it with no clock running. Not viewModelScope, which is
-     * already cancelled here; sleep() waits for any turn still unwinding.
-     */
-    override fun onCleared() {
-        val engine = aiEngine
-        CoroutineScope(Dispatchers.Default).launch { runCatching { engine.sleep() } }
-        super.onCleared()
     }
 
     // ===== Public Actions =====
@@ -633,42 +601,46 @@ class ChatScreenViewModel(
     ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
-        // Mid-answer, the text waits in the composer rather than being lost (a home ask
-        // can arrive at any time; Kev + claude-opus-5.5, 2026-12-06).
-        if (_uiState.value.generationState.isGenerating) {
-            updateInputText(trimmed)
-            return
-        }
 
         viewModelScope.launch {
-            // A share or a home ask often arrives before the brain has loaded: wait for it.
-            // If it can't load, the text waits in the composer rather than being lost.
+            // Shares and home asks queue: each waits for a loaded, idle brain, so two asks
+            // during a cold load (or one mid-answer) are answered one after the other.
             // Review: Kev + claude-opus-5.5, 2026-12-06 — M1K3 Home's first ask on the emulator
-            // failed with "Engine not initialized"; this wait, the brain idle watcher above and
-            // the mid-answer composer fallback are that session's. Confidence 0.85.
-            val ready = _uiState.first { it.engineState !is EngineState.Loading }
-            if (ready.engineState !is EngineState.Ready) {
-                updateInputText(trimmed)
-                return@launch
+            // failed with "Engine not initialized"; the pre-push review found two asks during a
+            // load ran at once and a fallback overwrote a typed draft. Confidence 0.85.
+            sharedTextTurns.withLock {
+                val ready =
+                    _uiState.first {
+                        it.engineState is EngineState.Failed ||
+                            (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
+                    }
+                if (ready.engineState !is EngineState.Ready) {
+                    // No brain: the text waits in the composer, unless something is typed there.
+                    if (_uiState.value.inputText.isBlank()) updateInputText(trimmed)
+                    return@launch
+                }
+                sendNow(trimmed, turnFacts)
             }
-            val userMessage =
-                ChatMessage(
-                    text = trimmed,
-                    isUser = true,
-                    timestamp = Clock.System.now().toEpochMilliseconds(),
-                )
-
-            _uiState.update {
-                it.copy(
-                    messages = it.messages + userMessage,
-                    generationState = GenerationState.Thinking,
-                    error = null,
-                )
-            }
-
-            recordMessage(trimmed, "user", 0)
-            generateResponse(trimmed, turnFacts)
         }
+    }
+
+    /** One share or home ask at a time ([sendSharedText]). */
+    private val sharedTextTurns = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun sendNow(
+        trimmed: String,
+        turnFacts: String?,
+    ) {
+        val userMessage = ChatMessage(text = trimmed, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
+        _uiState.update {
+            it.copy(
+                messages = it.messages + userMessage,
+                generationState = GenerationState.Thinking,
+                error = null,
+            )
+        }
+        recordMessage(trimmed, "user", 0)
+        generateResponse(trimmed, turnFacts)
     }
 
     /**

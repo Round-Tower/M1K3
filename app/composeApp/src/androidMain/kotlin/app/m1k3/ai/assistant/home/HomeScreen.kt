@@ -86,7 +86,6 @@ import app.m1k3.ai.domain.launch.LaunchShortcut
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
 import java.util.Date
 
 /*
@@ -434,42 +433,36 @@ private fun Drawer(
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            var lastLetter: Char? = null
-            all.forEach { tile ->
-                val letter =
-                    tile.entry.label
-                        .firstOrNull()
-                        ?.uppercaseChar()
-                        ?.takeIf { it.isLetter() } ?: '#'
-                if (letter != lastLetter) {
-                    lastLetter = letter
-                    item(key = "letter-$letter") {
-                        Text(
-                            letter.toString(),
-                            style = pixelStyle(13.sp, color = MaColors.TextMuted),
-                            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
-                        )
-                    }
+            val byKey = all.associateBy { it.entry.key }
+            app.m1k3.ai.domain.home.AppSections.group(all.map { it.entry }).forEach { (letter, entries) ->
+                item(key = "letter-$letter") {
+                    Text(
+                        letter.toString(),
+                        style = pixelStyle(13.sp, color = MaColors.TextMuted),
+                        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                    )
                 }
-                item(key = tile.entry.key) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClickLabel = "Open ${tile.entry.label}",
-                                    onLongClick = { onLongPress(tile.entry) },
-                                    onClick = {
-                                        touch(app.m1k3.ai.domain.sound.Touch.TAP)
-                                        on.onOpen(tile.entry)
-                                    },
-                                ).padding(vertical = 10.dp),
-                    ) {
-                        AppIcon(tile, 32)
-                        Spacer(Modifier.width(16.dp))
-                        Text(tile.entry.label, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
-                        if (tile.pinned) Text("pinned", style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp))
+                entries.mapNotNull { byKey[it.key] }.forEach { tile ->
+                    item(key = tile.entry.key) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClickLabel = "Open ${tile.entry.label}",
+                                        onLongClick = { onLongPress(tile.entry) },
+                                        onClick = {
+                                            touch(app.m1k3.ai.domain.sound.Touch.TAP)
+                                            on.onOpen(tile.entry)
+                                        },
+                                    ).padding(vertical = 10.dp),
+                        ) {
+                            AppIcon(tile, 32)
+                            Spacer(Modifier.width(16.dp))
+                            Text(tile.entry.label, style = TextStyle(color = MaColors.Ink, fontSize = 17.sp), modifier = Modifier.weight(1f))
+                            if (tile.pinned) Text("pinned", style = TextStyle(color = MaColors.TextMuted, fontSize = 12.sp))
+                        }
                     }
                 }
             }
@@ -686,6 +679,10 @@ fun HomeScreen(
     var senseTick by remember { mutableStateOf(0) }
     val senses = remember { HomeSenses(context, prefs) }
     val focus = LocalFocusManager.current
+    // No Koin here, so no earcon player: a tap is a haptic tick. One lambda per view, so the
+    // static local does not invalidate the whole home on every recomposition.
+    val tick: (app.m1k3.ai.domain.sound.Touch) -> Unit =
+        remember(view) { { _ -> view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } }
     val askCalendar =
         androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -733,9 +730,8 @@ fun HomeScreen(
                 HomeReading(
                     vitals = DeviceVitalsReader.read(context),
                     nextEvent = senses.nextEvent(),
-                    waiting = senses.waiting()?.let { w -> w.copy(apps = w.apps.map(senses::labelOf)) },
-                    screenTime = senses.screenTime(),
-                    minutesByPackage = senses.minutesByPackage().orEmpty(),
+                    waiting = senses.waiting(),
+                    usage = senses.usageToday(),
                     states = app.m1k3.ai.domain.home.Sense.entries.associateWith { senses.state(it) },
                 )
             }
@@ -855,17 +851,17 @@ fun HomeScreen(
         }
 
     CompositionLocalProvider(
-        // No Koin here, so no earcon player: a tap is a haptic tick only.
-        LocalTouchFeedback provides { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) },
+        LocalTouchFeedback provides tick,
     ) {
         MaTheme(accent = rememberSystemAccent()) {
             HomeContent(
                 ui =
                     HomeUi(
-                        time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(now)),
+                        // The phone's own 12/24-hour setting, and a date in its language's order.
+                        time = android.text.format.DateFormat.getTimeFormat(context).format(Date(now)),
                         date =
                             android.text.format.DateFormat
-                                .format("EEEE d MMMM", now)
+                                .format(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), now)
                                 .toString(),
                         query = query,
                         rows = rows,
@@ -896,10 +892,12 @@ private data class HomeReading(
     val vitals: app.m1k3.ai.domain.home.DeviceVitals,
     val nextEvent: app.m1k3.ai.domain.home.NextEvent?,
     val waiting: app.m1k3.ai.domain.home.Waiting?,
-    val screenTime: app.m1k3.ai.domain.home.ScreenTime?,
-    val minutesByPackage: Map<String, Long>,
+    val usage: HomeSenses.UsageToday?,
     val states: Map<app.m1k3.ai.domain.home.Sense, app.m1k3.ai.domain.home.SenseState>,
 ) {
+    val screenTime get() = usage?.screenTime
+    val minutesByPackage get() = usage?.minutesByPackage.orEmpty()
+
     private fun input() =
         app.m1k3.ai.domain.home.PulseInput(vitals = vitals, nextEvent = nextEvent, waiting = waiting, screenTime = screenTime)
 

@@ -141,8 +141,24 @@ class HomeSenses(
             }
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Today's minutes per package, or null while the sense is off. Ranks the app list. */
-    fun minutesByPackage(): Map<String, Long>? = tallyToday()?.associate { it.first to it.second / 60_000L }
+    /** Today's usage: the pulse's summary and the minutes per package that rank the app list. */
+    data class UsageToday(
+        val screenTime: ScreenTime,
+        val minutesByPackage: Map<String, Long>,
+    )
+
+    /** One read of the day's usage events (null while the sense is off). */
+    fun usageToday(): UsageToday? {
+        val tally = tallyToday() ?: return null
+        return UsageToday(
+            screenTime =
+                ScreenTime(
+                    totalMinutes = tally.sumOf { it.second } / 60_000L,
+                    topApps = tally.filter { it.second >= 60_000L }.take(3).map { labelOf(it.first) },
+                ),
+            minutesByPackage = tally.associate { it.first to it.second / 60_000L },
+        )
+    }
 
     /** The app's own name (the package label), not one of its launcher entries: a debug build's
      *  LeakCanary entry shares M1K3's package and was read as "Leaks". */
@@ -151,14 +167,6 @@ class HomeSenses(
             val pm = context.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
         }.getOrDefault(pkg.substringAfterLast('.'))
-
-    fun screenTime(): ScreenTime? {
-        val tally = tallyToday() ?: return null
-        return ScreenTime(
-            totalMinutes = tally.sumOf { it.second } / 60_000L,
-            topApps = tally.filter { it.second >= 60_000L }.take(3).map { labelOf(it.first) },
-        )
-    }
 
     private fun tallyToday(): List<Pair<String, Long>>? {
         if (!SenseConsent.reads(state(Sense.USAGE))) return null
@@ -194,26 +202,31 @@ class HomeSenses(
             android.content.ContentUris.appendId(range, now)
             android.content.ContentUris.appendId(range, now + 24 * 60 * 60_000L)
             val uri = range.build()
-            context.contentResolver
-                .query(
-                    uri,
-                    arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY),
-                    "${CalendarContract.Instances.ALL_DAY} = 0 AND ${CalendarContract.Instances.END} > ?",
-                    arrayOf(now.toString()),
-                    "${CalendarContract.Instances.BEGIN} ASC",
-                )?.use { c ->
-                    if (!c.moveToFirst()) return@use null
-                    val title = c.getString(0)?.takeIf { it.isNotBlank() } ?: "An event"
-                    val begin = c.getLong(1)
-                    NextEvent(
-                        title = title,
-                        startsInMinutes = ((begin - now) / 60_000L).coerceAtLeast(0),
-                        startLabel =
-                            java.text.DateFormat
-                                .getTimeInstance(java.text.DateFormat.SHORT)
-                                .format(java.util.Date(begin)),
-                    )
-                }
+            // Calendars the person has hidden, cancelled events and invitations they declined stay
+            // off the home screen; the next event that has not started beats one already running
+            // (a long block would read "now" for hours). Pre-push review, 2026-12-06.
+            val events =
+                context.contentResolver
+                    .query(
+                        uri,
+                        arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN),
+                        "${CalendarContract.Instances.ALL_DAY} = 0 AND ${CalendarContract.Instances.END} > ? AND " +
+                            "${CalendarContract.Instances.VISIBLE} = 1 AND " +
+                            "(${CalendarContract.Instances.STATUS} IS NULL OR ${CalendarContract.Instances.STATUS} != ${CalendarContract.Events.STATUS_CANCELED}) AND " +
+                            "${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}",
+                        arrayOf(now.toString()),
+                        "${CalendarContract.Instances.BEGIN} ASC",
+                    )?.use { c ->
+                        buildList {
+                            while (c.moveToNext()) add((c.getString(0)?.takeIf { it.isNotBlank() } ?: "An event") to c.getLong(1))
+                        }
+                    }.orEmpty()
+            val (title, begin) = events.firstOrNull { it.second >= now } ?: events.firstOrNull() ?: return@runCatching null
+            NextEvent(
+                title = title,
+                startsInMinutes = ((begin - now) / 60_000L).coerceAtLeast(0),
+                startLabel = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(begin)),
+            )
         }.getOrNull()
     }
 

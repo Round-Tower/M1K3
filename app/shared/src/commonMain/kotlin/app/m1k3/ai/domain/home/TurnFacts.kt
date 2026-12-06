@@ -26,22 +26,35 @@ object TurnFacts {
                 if (v.hot) add("- The phone is running hot.")
                 input.nextEvent?.let {
                     val whenText = if (it.startsInMinutes <= 0) "now" else "in ${it.startsInMinutes} min"
-                    add("- Next event: ${it.title} at ${it.startLabel}, $whenText.")
+                    add("- Next event: ${clean(it.title)} at ${clean(it.startLabel)}, $whenText.")
                 }
                 input.waiting?.takeIf { it.count > 0 }?.let {
-                    val from = if (it.apps.isEmpty()) "" else " (${it.apps.take(3).joinToString(", ")})"
+                    val from = if (it.apps.isEmpty()) "" else " (${it.apps.take(3).joinToString(", ") { app -> clean(app) }})"
                     add("- Notifications waiting: ${it.count}$from.")
                 }
                 input.screenTime?.takeIf { it.totalMinutes >= 1 }?.let {
                     val h = it.totalMinutes / 60
                     val m = it.totalMinutes % 60
                     val time = if (h > 0) "${h}h ${m}m" else "${m}m"
-                    val top = it.topApps.firstOrNull()?.let { app -> ", mostly $app" } ?: ""
+                    val top = it.topApps.firstOrNull()?.let { app -> ", mostly ${clean(app)}" } ?: ""
                     add("- Screen time today: $time$top.")
                 }
             }
         if (lines.isEmpty()) return null
         return (listOf(HEADER) + lines).joinToString("\n")
+    }
+
+    /** Longest a calendar title or app name may run in the block. */
+    const val MAX_FIELD = 80
+
+    /**
+     * Anyone who sends an invite writes a calendar title, and app authors write app names: a
+     * newline in either could forge more lines (or instructions) in the block. One line each,
+     * control characters gone, clamped (pre-push review, 2026-12-06).
+     */
+    fun clean(field: String): String {
+        val flat = field.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+"), " ").replace(Regex("\\s+"), " ").trim()
+        return if (flat.length <= MAX_FIELD) flat else flat.take(MAX_FIELD - 1).trimEnd() + "…"
     }
 }
 

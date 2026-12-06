@@ -27,13 +27,14 @@ sealed interface HomeAction {
  */
 object HomeQueryRouter {
     const val MAX_APPS = 6
+    private val SPACES = Regex("\\s+")
 
     fun suggestions(
         query: String,
         apps: List<AppEntry>,
         weight: (AppEntry) -> Long = { 0L },
     ): List<HomeAction> {
-        val text = query.trim()
+        val text = query.trim().replace(SPACES, " ")
         if (text.isEmpty()) return emptyList()
         // Several words also list what the first word finds ("maps to work" → Google Maps),
         // after the whole query's own matches.
