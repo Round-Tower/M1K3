@@ -26,6 +26,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,6 +130,11 @@ import kotlinx.coroutines.launch
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the row of pins holds five (starter apps), and the
  * app list stays composed while it is "open", so a pull to the very bottom still ends in closed
  * (the pre-push review's first finding). Confidence 0.6, unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — with the keyboard up the home folds
+ * whether or not anything is typed (Kev: the field stayed behind the keys; reproduced on the
+ * emulator with its soft keyboard switched on, which it never was before). The backdrop blurs
+ * behind the app list and panels (HomeBlur). Confidence 0.6: the fold is seen on the emulator.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -162,6 +170,7 @@ internal class SlideMotion(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeContent(
     ui: HomeUi,
@@ -193,12 +202,31 @@ fun HomeContent(
     var faceBounds by remember { mutableStateOf<Rect?>(null) }
     val focus = LocalFocusManager.current
     val typing = ui.query.isNotBlank()
+    // The keyboard takes over a third of the screen, and the field sits at the bottom: with the
+    // keyboard up the home folds to its clock, apps and field, typed into yet or not, so the
+    // field always rides above the keys (Kev on the Pixel, 2026-12-06: the field stayed behind them).
+    val compact = typing || WindowInsets.isImeVisible
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val travelPx = constraints.maxHeight * DRAWER_TRAVEL
         val sheetMax = maxHeight * SHEET_MAX_HEIGHT
 
-        HomeBackdropLayer(ui.backdrop, ui.lifeAwake, seed, faceBounds.takeIf { ui.face.showsFace && !typing })
+        // What is behind softens as the app list or a panel comes over it: the phone's wallpaper
+        // through the window (it is another window's pixels), Life and black in this one.
+        val glass = behindBlur(ui.backdrop == HomeBackdrop.WALLPAPER) { maxOf(drawer.progress, sheetAmount * SHEET_BLUR) }
+        HomeBackdropLayer(
+            ui.backdrop,
+            ui.lifeAwake && drawer.progress < 1f,
+            seed,
+            faceBounds.takeIf { ui.face.showsFace && !compact },
+            Modifier.then(
+                if (ui.backdrop == HomeBackdrop.LIFE && glass && (drawer.progress > 0.01f || sheetAmount > 0.01f)) {
+                    Modifier.blur((maxOf(drawer.progress, sheetAmount * SHEET_BLUR) * LIFE_BLUR_DP).dp)
+                } else {
+                    Modifier
+                },
+            ),
+        )
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -231,9 +259,9 @@ fun HomeContent(
                     .padding(horizontal = 24.dp)
                     .then(if (sheetAmount > 0.01f) Modifier.blur((sheetAmount * 10f).dp) else Modifier),
         ) {
-            Spacer(Modifier.height(if (typing) 8.dp else 16.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
             AnimatedVisibility(
-                visible = !typing && ui.face.showsFace,
+                visible = !compact && ui.face.showsFace,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -247,7 +275,7 @@ fun HomeContent(
             ) { time ->
                 Text(
                     time,
-                    style = pixelStyle(if (typing) 30.sp else 54.sp, color = HomeColors.Accent),
+                    style = pixelStyle(if (compact) 30.sp else 54.sp, color = HomeColors.Accent),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier.semantics { contentDescription = "Time $time" },
@@ -259,7 +287,7 @@ fun HomeContent(
                 style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
                 modifier = Modifier.arrive(1, arrival).clickableFelt(onClickLabel = "Show today") { on.onSheet(HomeSheetKind.DAY) },
             )
-            AnimatedVisibility(visible = !typing && ui.pulse.isNotEmpty()) {
+            AnimatedVisibility(visible = !compact && ui.pulse.isNotEmpty()) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier =
@@ -280,7 +308,7 @@ fun HomeContent(
             Spacer(Modifier.weight(1f))
 
             AnimatedVisibility(
-                visible = !typing && (ui.day != null || ui.chips.isNotEmpty()),
+                visible = !compact && (ui.day != null || ui.chips.isNotEmpty()),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -335,6 +363,7 @@ fun HomeContent(
                 onLongPress = { menuFor = it },
                 motion = drawer,
                 travelPx = travelPx,
+                glass = glass,
                 modifier =
                     Modifier.graphicsLayer {
                         alpha = drawer.progress
@@ -367,12 +396,13 @@ private fun HomeBackdropLayer(
     awake: Boolean,
     seed: LifeSeed?,
     keepClearOf: Rect?,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val still = remember(context, awake) { animationsOff(context) || powerSaving(context) }
     when (backdrop) {
         HomeBackdrop.LIFE -> {
-            Box(Modifier.fillMaxSize().background(HomeColors.Black)) {
+            Box(modifier.fillMaxSize().background(HomeColors.Black)) {
                 LifeBackdrop(mood = LifeMood.REST, animate = awake && !still, dim = LIFE_GLOW, keepClearOf = keepClearOf, seed = seed)
             }
         }

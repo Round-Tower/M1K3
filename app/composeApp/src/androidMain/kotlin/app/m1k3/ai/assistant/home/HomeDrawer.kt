@@ -49,6 +49,9 @@ import kotlinx.coroutines.launch
  * Prior: HomeScreen.kt's Drawer (Kev + claude-opus-5.5, 2026-12-06), which cut in and out.
  * Context: Kev, 2026-12-06: "more seemless elagant animations of screens". Where it settles
  * when the finger lifts is DrawerSettle (unit-tested). Confidence: 0.6 (drag feel is a Pixel check).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the list is glass over a blurred backdrop where the
+ * phone can blur (Kev: "Blurs more - maybe for the apps list but minimal"), near solid where not.
  */
 @Composable
 internal fun Drawer(
@@ -57,6 +60,7 @@ internal fun Drawer(
     onLongPress: (AppEntry) -> Unit,
     motion: SlideMotion,
     travelPx: Float,
+    glass: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -109,7 +113,8 @@ internal fun Drawer(
     Column(
         modifier
             .fillMaxSize()
-            .background(HomeColors.Black.copy(alpha = 0.93f))
+            // Over a blurred backdrop the list is glass; with no blur to lean on it stays near solid.
+            .background(HomeColors.Black.copy(alpha = if (glass) GLASS_SHADE else SOLID_SHADE))
             // Nothing under the list may be touched through it.
             .pointerInput(Unit) { detectTapGestures { } }
             .systemBarsPadding()
