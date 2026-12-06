@@ -33,6 +33,10 @@ import kotlinx.coroutines.launch
  * (Kev: "download needs to survive being background with work manager"). The header's "runs
  * in the app's process, outside any screen" described that version. Confidence: 0.5 until
  * Kev leaves the app mid-download on the Pixel.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: a start that joined pending
+ * work took the new request's id, ignored the real work's failure and left the panel on a
+ * percentage. The mirror now follows whichever work shows itself alive. Not unit-tested (WorkManager).
  */
 object ProjectorDownloads {
     private val logger = Logger.withTag("ProjectorDownloads")
@@ -58,6 +62,9 @@ object ProjectorDownloads {
     /** The work this process started; an older run's failure is not this one's. */
     private var started: java.util.UUID? = null
 
+    /** True from a start until the work it queued (or the pending work it joined) is seen alive. */
+    private var fresh = false
+
     fun onPhone(
         context: Context,
         projector: Projector,
@@ -71,7 +78,11 @@ object ProjectorDownloads {
     ) {
         _failure.value = null
         if (_percent.value == null) _percent.value = 0
+        // With KEEP, an enqueue while work is pending keeps the old work, and this id then names
+        // work that never runs. So the id alone cannot say whose failure is whose: [fresh] holds
+        // until the work that is really there has shown itself queued or running.
         started = ProjectorDownloadWorker.enqueue(context.applicationContext, model, projector)
+        fresh = true
         watch(context, projector)
     }
 
@@ -95,10 +106,15 @@ object ProjectorDownloads {
 
     private fun mirror(info: WorkInfo?) {
         when (info?.state) {
-            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> _percent.value = _percent.value ?: 0
+            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                fresh = false
+                _percent.value = _percent.value ?: 0
+            }
 
-            WorkInfo.State.RUNNING ->
+            WorkInfo.State.RUNNING -> {
+                fresh = false
                 _percent.value = info.progress.getInt(ProjectorDownloadWorker.KEY_PERCENT, _percent.value ?: 0)
+            }
 
             WorkInfo.State.SUCCEEDED -> {
                 _percent.value = null
@@ -106,14 +122,14 @@ object ProjectorDownloads {
             }
 
             WorkInfo.State.FAILED -> {
-                // A failure kept from before this start is history; the new work reports for itself.
-                if (started != null && info.id != started) return
+                // A failure seen before the newly started work has shown itself is the last run's.
+                if (fresh && info.id != started) return
                 _percent.value = null
                 _failure.value = info.outputData.getString(ProjectorDownloadWorker.KEY_ERROR) ?: "The download stopped."
                 logger.w { "projector download failed: ${_failure.value}" }
             }
 
-            WorkInfo.State.CANCELLED, null -> if (started == null) _percent.value = null
+            WorkInfo.State.CANCELLED, null -> if (!fresh) _percent.value = null
         }
     }
 }

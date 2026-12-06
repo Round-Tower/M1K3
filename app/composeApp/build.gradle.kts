@@ -217,9 +217,17 @@ android {
             }
         }
         ndk {
-            // Both by default (phones, and x86 emulators and CI). A build for one phone passes
+            // Both by default (phones and x86 emulators). A build for one phone passes
             // -Pm1k3.abis=arm64-v8a and leaves about 90 MB of x86_64 libraries out of the file.
-            abiFilters += ((findProperty("m1k3.abis") as String?)?.split(",")?.map { it.trim() } ?: listOf("arm64-v8a", "x86_64"))
+            // The property reaches every build type, a bundle included: pass it for a phone only.
+            abiFilters += (
+                (
+                    findProperty(
+                        "m1k3.abis",
+                    ) as String?
+                )?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+                    ?: listOf("arm64-v8a", "x86_64")
+            )
         }
     }
 

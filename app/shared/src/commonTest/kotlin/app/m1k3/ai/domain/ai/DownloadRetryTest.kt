@@ -37,4 +37,32 @@ class DownloadRetryTest {
         assertTrue(DownloadRetry.runAgain(runAttempt = DownloadRetry.RUNS_ALLOWED - 2))
         assertEquals(false, DownloadRetry.runAgain(runAttempt = DownloadRetry.RUNS_ALLOWED - 1))
     }
+
+    // The pre-push security read, 2026-12-06: the projector came from a moving branch, was checked
+    // by size alone and could be redirected to plain http.
+    @Test
+    fun `the projector is fetched from one fixed revision and has a checksum to meet`() {
+        val projector = Projectors.of(LlmModel.Gemma4_E2B)!!
+        assertEquals(
+            "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/mmproj-F16.gguf",
+            projector.url,
+        )
+        assertEquals("140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa", projector.sha256)
+    }
+
+    @Test
+    fun `a download follows a redirect only to https`() {
+        assertTrue(DownloadIntegrity.redirectAllowed("https://us.aws.cdn.hf.co/some/file?sig=1"))
+        assertEquals(false, DownloadIntegrity.redirectAllowed("http://us.aws.cdn.hf.co/some/file"))
+        assertEquals(false, DownloadIntegrity.redirectAllowed("file:///data/local/tmp/x"))
+        assertEquals(false, DownloadIntegrity.redirectAllowed("HTTPS-ish://example.com"))
+        assertTrue(DownloadIntegrity.redirectAllowed("HTTPS://huggingface.co/x"))
+    }
+
+    @Test
+    fun `a checksum matches whatever the case, and a missing one is never a match`() {
+        assertTrue(DownloadIntegrity.digestMatches(expected = "AB12cd", actual = "ab12CD"))
+        assertEquals(false, DownloadIntegrity.digestMatches(expected = "ab12cd", actual = "ab12ce"))
+        assertEquals(false, DownloadIntegrity.digestMatches(expected = "ab12cd", actual = ""))
+    }
 }

@@ -217,3 +217,27 @@ process was frozen a minute later, on a download that ran in a plain coroutine. 
 the four seats, two recent and the one-day window are my picks. On the emulator the download
 finished in the background across a 12 s network cut, byte for byte the same file; leaving the
 app mid-download on the Pixel is not yet run. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (sixth pass) — no new decision; two things run under
+decision 23. The listening panel shows the room's level as a row of bars, and "Answer in: Words /
+Words and voice" sets the existing speak-replies preference (my reading of Kev's "output mode").
+Traced, not solved: a name M1K3 kept bringing up. It is not in the app's words. What can carry a
+name into a turn: the next calendar event's title (in the facts of every ask from the home while
+Calendar is on), document passages (added to a question with no relevance floor, the top three
+however far off), the person's own recent asks in the chat, and the name M1K3 calls the person
+(the phone's first account when none is set). A floor needs measuring for this embedder before
+any number is chosen. Confidence 0.5.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (pre-push review, four independent readers) — a
+correction first: an earlier change today (never pushed) scoped the "recent topics" line to the
+conversation in front,
+on my belief that a new chat inherited the last chat's topics. It did not (New chat deletes the
+project's messages), and the scoping emptied the context of the chat on screen after any
+restart, because the app shows the project's messages but starts a new conversation row. It is
+reverted. Folded: the projector is fetched from one fixed commit and held to a SHA-256, and a
+download follows redirects to https only; a brain switch waits for the turn in flight; a bare
+"search it" never borrows a picture's or a sound's line; the launcher fixes listed in the 2.0 QA
+list. Carried, with reasons, in the pull request: the calendar title is other people's words in
+the prompt (fencing it changes the prompt, which needs the small-brain eval first); the
+projector stays in memory between looks until the brain sleeps; `release()` still takes no
+engine lock. Confidence 0.6.

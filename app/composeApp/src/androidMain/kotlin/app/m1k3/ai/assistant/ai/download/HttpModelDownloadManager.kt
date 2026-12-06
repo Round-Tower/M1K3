@@ -69,6 +69,8 @@ class HttpModelDownloadManager(
         displayName: String,
         url: String,
         filename: String,
+        /** Given, the finished file must have this SHA-256 or it is thrown away, never kept. */
+        sha256: String? = null,
     ): Flow<DownloadProgress> =
         flow {
             // Single-flight per id: a second collector while one is writing would
@@ -80,7 +82,7 @@ class HttpModelDownloadManager(
                 return@flow
             }
             try {
-                downloadExclusive(id, displayName, url, filename)
+                downloadExclusive(id, displayName, url, filename, sha256)
             } finally {
                 inFlight.remove(id)
             }
@@ -117,6 +119,7 @@ class HttpModelDownloadManager(
         displayName: String,
         url: String,
         filename: String,
+        sha256: String?,
     ) {
         val targetFile = File(modelsDir, filename)
         val tempFile = File(modelsDir, "$filename.tmp")
@@ -183,6 +186,14 @@ class HttpModelDownloadManager(
                 }
             }
 
+            // A pinned file is held to its hash before it gets the name the engine loads.
+            if (sha256 != null && !DownloadIntegrity.digestMatches(sha256, FileDigest.sha256(tempFile))) {
+                logger.e { "Checksum mismatch for $displayName — discarding" }
+                tempFile.delete()
+                emit(DownloadProgress.Failed(id, DownloadIntegrity.WRONG_FILE))
+                return
+            }
+
             tempFile.renameTo(targetFile)
             logger.i { "Download complete: ${targetFile.length() / 1_000_000}MB" }
             emit(DownloadProgress.Complete(id, targetFile.absolutePath))
@@ -234,8 +245,13 @@ class HttpModelDownloadManager(
                     throw java.io.IOException("Redirect without Location header")
                 }
 
-                logger.d { "Following redirect ($responseCode) → ${location.take(80)}..." }
-                url = location
+                // A relative Location is read against the page it came from; only https is followed.
+                val next = URL(URL(url), location).toString()
+                if (!DownloadIntegrity.redirectAllowed(next)) {
+                    throw java.io.IOException("Refused a redirect that was not https")
+                }
+                logger.d { "Following redirect ($responseCode) → ${java.net.URI(next).host}" }
+                url = next
                 redirectCount++
             } else if (responseCode in 200..299) {
                 logger.i { "Connected: $responseCode, content-length: ${connection.contentLengthLong}" }

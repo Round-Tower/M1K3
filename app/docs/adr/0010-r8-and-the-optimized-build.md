@@ -50,7 +50,9 @@ fixed it.
 - **The 3D fox (Filament):** the emulator cannot draw it.
 - **Kokoro's voice (ONNX Runtime):** not downloaded on the emulator, whose read-aloud used the
   system voice.
-- **The second engine (LiteRT-LM) and the system brain (ML Kit):** neither runs on the emulator.
+- **The system brain (ML Kit):** does not run on the emulator.
+- **The second engine (LiteRT-LM):** cannot run on ANY optimized build: it is offered only in a
+  debuggable one (`BigEngineChoice`), so its keep rule is unproven until that gate changes.
 - **Voice mode, the notification listener, the live wallpaper, a projector download:** not
   exercised on this build (the download's worker class is confirmed unrenamed in `mapping.txt`).
 
@@ -60,6 +62,9 @@ These are the checks in `macos/docs/QA_2_0.md` for the first optimized install o
 
 - A non-debuggable build cannot be inspected with `run-as`; its files are read through the app
   or not at all. Going back is one install of the debug build.
+- What the app switches on only when debuggable is off in this build too: the second engine,
+  forcing the 3D fox on, the eval harness (`tools/eval/android/run.py` cannot drive it) and
+  keeping a log file by default.
 - `mapping.txt` (under `build/outputs/mapping/optimized/`) is needed to read a crash trace from
   an optimized build; it is not kept anywhere yet.
 - 84 MB of the 91 is native: ONNX Runtime 36 MB, LiteRT-LM and LiteRT about 20 MB, llama.cpp and
@@ -75,3 +80,8 @@ These are the checks in `macos/docs/QA_2_0.md` for the first optimized install o
 Review: Kev + claude-fable-5.2, 2026-12-06 — first writing. R8 is Kev's ask; the keep-by-name
 rule, the `optimized` build type, the log split and the ABI property are my proposals. Sizes and
 start times are measured on the emulator only. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review of the build files. Corrected
+here: the second engine cannot be reached on an optimized build at all, and neither can the
+eval harness; the LiteRT keep matched no class and is gone; engine and exception names are kept
+so the turn log stays readable; the log-stripping file never covered `println`. Confidence 0.6.

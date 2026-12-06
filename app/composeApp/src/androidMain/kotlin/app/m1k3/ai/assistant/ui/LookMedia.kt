@@ -10,11 +10,13 @@ import android.media.AudioRecord
 import android.media.ExifInterface
 import android.media.MediaRecorder
 import android.net.Uri
+import app.m1k3.ai.domain.ai.Loudness
 import app.m1k3.ai.domain.ai.PictureFit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.coroutines.coroutineContext
 
 /*
@@ -28,8 +30,19 @@ import kotlin.coroutines.coroutineContext
  * need Vision on device".
  * Confidence: 0.55 (the sizes are tested in the domain; the decode, the turn upright and the
  * recording are run on an emulator only).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — listen reports how loud each reading is, for the panel's level bar
+ * (Kev: "an audio visualizer line bar for volume changes").
  */
 object LookMedia {
+    /**
+     * Throws away a camera photo a previous run left behind (the app died between the shutter and
+     * the read). Called on a fresh start only: a restored one may still be owed that photo.
+     */
+    fun clearLent(context: Context) {
+        File(context.cacheDir, "look").listFiles()?.forEach { it.delete() }
+    }
+
     const val SAMPLE_RATE = 16_000
     const val LISTEN_SECONDS = 8
     private const val JPEG_QUALITY = 88
@@ -81,6 +94,7 @@ object LookMedia {
     suspend fun listen(
         seconds: Int = LISTEN_SECONDS,
         onSecond: (left: Int) -> Unit = {},
+        onLevel: (level: Float) -> Unit = {},
     ): ShortArray? =
         withContext(Dispatchers.IO) {
             val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -94,8 +108,10 @@ object LookMedia {
                 var filled = 0
                 recorder.startRecording()
                 while (filled < samples.size && coroutineContext.isActive) {
-                    val read = recorder.read(samples, filled, minOf(SAMPLE_RATE / 4, samples.size - filled))
+                    // About sixteen readings a second, so the level bar moves with the voice.
+                    val read = recorder.read(samples, filled, minOf(SAMPLE_RATE / 16, samples.size - filled))
                     if (read <= 0) break
+                    onLevel(Loudness.level(samples, from = filled, count = read))
                     filled += read
                     onSecond(seconds - filled / SAMPLE_RATE)
                 }

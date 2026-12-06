@@ -472,4 +472,13 @@ class WebGroundingTest {
         assertFalse("<artifact" in out, out)
         assertTrue("hi" in out, out)
     }
+
+    // Pre-push review, 2026-12-06: after a look, a bare "search it" borrowed the saved line
+    // "[picture] What is this?" and would have sent those words to the web.
+    @Test
+    fun `a bare ask never borrows the line a picture or a sound left in the chat`() {
+        assertNull(WebGrounding.borrowedQuestion("search it", asked("[picture] What is this?" to 5_000L), now))
+        assertNull(WebGrounding.borrowedQuestion("search the web", asked("[sound] What do you hear?" to 5_000L), now))
+        assertNull(WebGrounding.borrowedQuestion("search it", asked("[picture] is this mushroom safe to eat?" to 5_000L), now))
+    }
 }

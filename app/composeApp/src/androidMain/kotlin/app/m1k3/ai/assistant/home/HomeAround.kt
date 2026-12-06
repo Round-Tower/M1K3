@@ -46,6 +46,11 @@ import java.util.concurrent.ConcurrentHashMap
  * network only: the first traffic the home itself ever causes, so it is its own switch.
  * Confidence: 0.5 (built against the emulator, which has no Bluetooth and an empty network; both
  * are Pixel checks).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: a refused Bluetooth scan is
+ * "couldn't look", not "nothing in range"; the network look asks its fifteen service types in two
+ * rounds, since Android refuses one app more than a handful of discoveries at once (the limit of
+ * ten is recalled, not re-read). Confidence 0.55.
  */
 class AroundReader(
     private val context: Context,
@@ -67,8 +72,15 @@ class AroundReader(
         if (!adapter.isEnabled) return null
         val scanner = adapter.bluetoothLeScanner ?: return null
         val heard = ConcurrentHashMap<String, BleSighting>()
+        val refused = java.util.concurrent.atomic.AtomicBoolean(false)
         val callback =
             object : ScanCallback() {
+                // A scan the system refuses (too many in half a minute, say) heard nothing because
+                // it never listened: that is "couldn't look", not "nothing in range".
+                override fun onScanFailed(errorCode: Int) {
+                    refused.set(true)
+                }
+
                 override fun onScanResult(
                     callbackType: Int,
                     result: ScanResult,
@@ -83,7 +95,7 @@ class AroundReader(
         return try {
             scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
             delay(ms)
-            Nearby.summarise(heard.values.toList(), connected = connectedAudio())
+            if (refused.get() && heard.isEmpty()) null else Nearby.summarise(heard.values.toList(), connected = connectedAudio())
         } catch (_: SecurityException) {
             null
         } finally {
@@ -151,15 +163,20 @@ class AroundReader(
         val nsd = context.getSystemService(NsdManager::class.java)
         if (!LocalNetwork.looks(link) || nsd == null) return LocalNetwork.summarise(link, emptyList())
         val found = ConcurrentHashMap.newKeySet<LanService>()
-        val listeners =
-            LocalNetwork.TYPES.keys.mapNotNull { type ->
-                val listener = Listener(type, found)
-                runCatching { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }.map { listener }.getOrNull()
+        // Android gives one app a handful of open discoveries at a time and refuses the rest, so
+        // the list is asked in rounds that fit, each with its share of the look.
+        val rounds = LocalNetwork.TYPES.keys.chunked(SEARCHES_AT_ONCE)
+        for (round in rounds) {
+            val listeners =
+                round.mapNotNull { type ->
+                    val listener = Listener(type, found)
+                    runCatching { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }.map { listener }.getOrNull()
+                }
+            try {
+                delay(ms / rounds.size)
+            } finally {
+                listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
             }
-        try {
-            delay(ms)
-        } finally {
-            listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
         }
         return LocalNetwork.summarise(link, found.toList())
     }
@@ -178,10 +195,13 @@ class AroundReader(
 
         override fun onDiscoveryStopped(serviceType: String) = Unit
 
+        // Only the service type (one of our own fixed list) and the system's code: nothing sensed.
         override fun onStartDiscoveryFailed(
             serviceType: String,
             errorCode: Int,
-        ) = Unit
+        ) {
+            android.util.Log.w("M1K3Home", "network look: $serviceType not started ($errorCode)")
+        }
 
         override fun onStopDiscoveryFailed(
             serviceType: String,
@@ -192,6 +212,9 @@ class AroundReader(
     companion object {
         /** How long one look lasts. */
         const val LOOK_MS = 4_000L
+
+        /** Discoveries open at once: under the ten Android allows one app, as I recall it (unchecked). */
+        const val SEARCHES_AT_ONCE = 8
 
         /** A look this recent is not repeated when its panel opens again, and may ride an ask. */
         const val FRESH_MS = 10 * 60_000L

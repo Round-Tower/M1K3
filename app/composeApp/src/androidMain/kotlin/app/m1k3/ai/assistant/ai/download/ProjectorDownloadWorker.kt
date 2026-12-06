@@ -16,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.m1k3.ai.assistant.R
+import app.m1k3.ai.domain.ai.DownloadIntegrity
 import app.m1k3.ai.domain.ai.DownloadRetry
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.Projector
@@ -39,6 +40,9 @@ import java.util.concurrent.TimeUnit
  * a plain coroutine. ADR-0006 holds: the Look panel's Download button is the only starter.
  * Confidence: 0.5 (built and run on an emulator; leaving the app mid-download on the Pixel is
  * the check that matters, and it is Kev's).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push security read: the file is held to the
+ * projector's SHA-256, and a wrong hash ends the work instead of being retried.
  */
 class ProjectorDownloadWorker(
     private val ctx: Context,
@@ -61,7 +65,7 @@ class ProjectorDownloadWorker(
         while (true) {
             val before = manager.partialBytes(projector.filename)
             var failed: String? = null
-            manager.download(projector.id, DISPLAY_NAME, projector.url, projector.filename).collect { step ->
+            manager.download(projector.id, DISPLAY_NAME, projector.url, projector.filename, projector.sha256).collect { step ->
                 when (step) {
                     is DownloadProgress.InProgress -> {
                         val percent = step.progressPercent.coerceIn(0, 100)
@@ -81,6 +85,9 @@ class ProjectorDownloadWorker(
                 return ListenableWorker.Result.success()
             }
             val why = failed ?: "The download stopped early."
+            // A whole file with the wrong hash is not a cut connection: fetching it again and again
+            // would spend gigabytes on the same answer. Stop, and say so.
+            if (why == DownloadIntegrity.WRONG_FILE) return ListenableWorker.Result.failure(workDataOf(KEY_ERROR to why))
             stalls = DownloadRetry.stalls(stalls, manager.partialBytes(projector.filename) - before)
             when (val next = DownloadRetry.after(stalls)) {
                 is DownloadRetry.Next.Again -> {

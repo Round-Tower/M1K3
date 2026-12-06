@@ -92,6 +92,9 @@ import kotlinx.coroutines.launch
  * Review: Kev + claude-fable-5.2, 2026-12-06 — Kev, an hour on: "Search should be at the bottom
  * too pal, overlaying the list for easy clicking". The field moved from under the title to a bar
  * over the foot of the list; it rides above the keyboard, and the rail stops short of it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the rail's big letter is
+ * cleared in a finally, so a list that changes under the finger cannot leave it up.
  */
 @Composable
 internal fun Drawer(
@@ -263,19 +266,24 @@ internal fun Drawer(
                                 headerIndex[letter]?.let { index -> scope.launch { listState.scrollToItem(index) } }
                             }
                             awaitEachGesture {
-                                val down = awaitFirstDown()
-                                down.consume()
-                                over(down.position.y)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    event.changes.forEach {
-                                        if (it.pressed) {
-                                            over(it.position.y)
-                                            it.consume()
+                                // The big letter goes whatever ends the hold, a list that changed
+                                // under the finger included (pre-push review, 2026-12-06).
+                                try {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    over(down.position.y)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        event.changes.forEach {
+                                            if (it.pressed) {
+                                                over(it.position.y)
+                                                it.consume()
+                                            }
                                         }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                railLetter = null
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    railLetter = null
+                                }
                             }
                         },
                 ) {

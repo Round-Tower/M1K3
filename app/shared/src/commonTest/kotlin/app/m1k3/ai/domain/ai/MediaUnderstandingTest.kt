@@ -81,7 +81,10 @@ class MediaUnderstandingTest {
     @Test
     fun `the projector comes from the brain's own repository`() {
         val big = assertNotNull(Projectors.of(LlmModel.Gemma4_E2B))
-        assertEquals("https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mmproj-F16.gguf", big.url)
+        // One fixed commit of that repository, never its moving branch (DownloadRetryTest pins which).
+        assertTrue(big.url.startsWith("https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/"))
+        assertTrue(big.url.endsWith("/mmproj-F16.gguf"))
+        assertEquals(false, big.url.contains("/resolve/main/"))
         assertEquals("gemma-4-e2b-projector", big.id)
     }
 
@@ -121,6 +124,26 @@ class MediaUnderstandingTest {
         assertEquals(false, Loudness.tooQuiet(ShortArray(16_000) { if (it in 4_000..4_800) 6_000 else 5 }))
     }
 
+    // Kev, 2026-12-06: "for audio listening, we need an audio visualizer line bar for volume changes".
+    @Test
+    fun `the level for the listening bar runs from nothing in silence to full when loud`() {
+        fun tone(peak: Int) = ShortArray(1_000) { if (it % 2 == 0) peak.toShort() else (-peak).toShort() }
+        assertEquals(0f, Loudness.level(ShortArray(1_000)))
+        assertEquals(0f, Loudness.level(ShortArray(0)))
+        assertEquals(0f, Loudness.level(tone(12)))
+        val quiet = Loudness.level(tone(300))
+        val speech = Loudness.level(tone(2_500))
+        val loud = Loudness.level(tone(30_000))
+        assertTrue(quiet in 0.15f..0.45f, "quiet=$quiet")
+        assertTrue(speech in 0.5f..0.8f, "speech=$speech")
+        assertTrue(loud > 0.95f && loud <= 1f, "loud=$loud")
+        assertTrue(quiet < speech && speech < loud)
+        // Only the part of the buffer just read counts.
+        val buffer = ShortArray(2_000).also { tone(2_500).copyInto(it, destinationOffset = 1_000) }
+        assertEquals(0f, Loudness.level(buffer, from = 0, count = 1_000))
+        assertEquals(speech, Loudness.level(buffer, from = 1_000, count = 1_000))
+    }
+
     @Test
     fun `recorded sound is wrapped as a WAV file the brain can read`() {
         val wav = Wav.pcm16(shortArrayOf(0, 1, -1, 32767), sampleRate = 16_000)
@@ -135,5 +158,13 @@ class MediaUnderstandingTest {
         assertEquals(8, le32(40))
         // Little-endian samples: -1 is FF FF, 32767 is FF 7F.
         assertEquals(listOf(0xFF, 0xFF, 0xFF, 0x7F), wav.takeLast(4).map { it.toInt() and 0xFF })
+    }
+
+    @Test
+    fun `the line a look leaves in the chat is told from a typed one`() {
+        assertTrue(MediaPrompts.isShown(MediaPrompts.shown(MediaKind.IMAGE, "")))
+        assertTrue(MediaPrompts.isShown(MediaPrompts.shown(MediaKind.AUDIO, "who is singing?")))
+        assertEquals(false, MediaPrompts.isShown("What is this picture of?"))
+        assertEquals(false, MediaPrompts.isShown("[draft] a note"))
     }
 }

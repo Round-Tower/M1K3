@@ -75,9 +75,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -149,6 +151,11 @@ import kotlinx.coroutines.launch
  * 0.65: seen on the emulator with the pixel face; the fox at rest is a Pixel check.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the app list is handed its suggestions and the use weights for its search.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the pixel face holds still at
+ * rest (it has no gentle pace, and drew every frame while the home was in front); the app list's
+ * drag no longer recomposes the home (the blur is read in the layer); the place chip is the one
+ * that gives way. Confidence 0.6: read and built, not measured on a phone.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -228,14 +235,21 @@ fun HomeContent(
         // What is behind softens as the app list or a panel comes over it: the phone's wallpaper
         // through the window (it is another window's pixels), Life and black in this one.
         val glass = behindBlur(ui.backdrop == HomeBackdrop.WALLPAPER) { maxOf(drawer.progress, sheetAmount * SHEET_BLUR) }
+        // Read through derived state and in the layer, so a drag of the app list redraws what is
+        // behind without recomposing the whole home on every frame (pre-push review, 2026-12-06).
+        val lifeSeen by remember { derivedStateOf { drawer.progress < 1f } }
         HomeBackdropLayer(
             ui.backdrop,
-            ui.lifeAwake && drawer.progress < 1f,
+            ui.lifeAwake && lifeSeen,
             seed,
             faceBounds.takeIf { ui.face.showsFace && !compact },
             Modifier.then(
-                if (ui.backdrop == HomeBackdrop.LIFE && glass && (drawer.progress > 0.01f || sheetAmount > 0.01f)) {
-                    Modifier.blur((maxOf(drawer.progress, sheetAmount * SHEET_BLUR) * LIFE_BLUR_DP).dp)
+                if (ui.backdrop == HomeBackdrop.LIFE && glass) {
+                    Modifier.graphicsLayer {
+                        val radius = (maxOf(drawer.progress, sheetAmount * SHEET_BLUR) * LIFE_BLUR_DP).dp.toPx()
+                        renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
+                        clip = radius > 0.5f
+                    }
                 } else {
                     Modifier
                 },
@@ -474,7 +488,9 @@ private fun HomeFace(
                 state = AvatarState(),
                 brainReady = true,
                 animate = ui.facePace != FacePace.STILL,
-                fallbackAnimates = ui.facePace != FacePace.STILL,
+                // The pixel face has one pace, the display's: at rest it holds still, or it would
+                // draw every frame for as long as the home is in front (pre-push review, 2026-12-06).
+                fallbackAnimates = ui.facePace == FacePace.LIVELY,
                 resting = ui.facePace == FacePace.RESTING,
                 // Over the phone's wallpaper the fox stands in the picture: no tube, no dark box.
                 crt = !HomeColors.palette.fromPhone,
@@ -482,7 +498,7 @@ private fun HomeFace(
             )
         } else {
             Box(Modifier.padding(vertical = 8.dp).size(PIXEL_FACE.dp)) {
-                PixelFaceAvatar(state = AvatarState(), animate = ui.facePace != FacePace.STILL, modifier = Modifier.fillMaxSize())
+                PixelFaceAvatar(state = AvatarState(), animate = ui.facePace == FacePace.LIVELY, modifier = Modifier.fillMaxSize())
                 ui.look?.let { SeasonalHat(it, Modifier.fillMaxSize()) }
             }
         }
@@ -597,6 +613,9 @@ private fun AroundRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // The chips share what the two buttons leave, and shorten their words before they crowd them.
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The place's name is the one label of any length, so its chip is the one that gives
+            // way; with no place chip, the last one does.
+            val gives = chips.indexOfFirst { it.kind == HomeSheetKind.HERE }.takeIf { it >= 0 } ?: chips.lastIndex
             chips.forEachIndexed { index, chip ->
                 val (icon, says) =
                     when (chip.kind) {
@@ -608,8 +627,7 @@ private fun AroundRow(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier
-                            // Only the last chip gives way: the others keep their whole word.
-                            .then(if (index == chips.lastIndex) Modifier.weight(1f, fill = false) else Modifier)
+                            .then(if (index == gives) Modifier.weight(1f, fill = false) else Modifier)
                             .clip(CircleShape)
                             .background(HomeColors.Chip)
                             .clickableFelt(onClickLabel = says) { on.onSheet(chip.kind) }

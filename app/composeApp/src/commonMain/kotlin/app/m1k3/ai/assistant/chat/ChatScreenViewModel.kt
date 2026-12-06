@@ -546,6 +546,10 @@ class ChatScreenViewModel(
     ) {
         viewModelScope.launch {
             try {
+                // A download can finish while a turn is decoding, and release() takes no engine
+                // lock: freeing the brain under a turn (a look can run for tens of seconds) is a
+                // native use-after-free. The switch waits for the turn (pre-push review, 2026-12-06).
+                _uiState.first { !it.generationState.isGenerating }
                 logger.i { "Switching model to ${model.displayName}" }
                 _uiState.update {
                     it.copy(
@@ -630,9 +634,10 @@ class ChatScreenViewModel(
     /**
      * One picture or sound as a turn: what was asked, then what M1K3 saw or heard. Waits for a
      * loaded, idle brain in the same queue as a share. The media is handed to the brain and
-     * dropped: the chat shows and saves words only ([MediaPrompts.shown] and the answer), so
-     * the next question can be about what M1K3 said it saw. A brain that cannot see or hear is
-     * never handed the bytes.
+     * dropped: the chat shows and saves words only ([MediaPrompts.shown] and the answer). The
+     * answer stays in the chat to read, but no later turn is given it (a turn carries the
+     * person's recent asks, never M1K3's answers), so a follow-up does not know what was seen.
+     * A brain that cannot see or hear is never handed the bytes.
      *
      * Kev + claude-fable-5.2, 2026-12-06 (Kev: "I think we do need Vision on device").
      * Confidence 0.75: tested against a fake; the real answer is a device check.

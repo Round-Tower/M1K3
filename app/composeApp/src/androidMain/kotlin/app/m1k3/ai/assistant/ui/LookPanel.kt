@@ -6,14 +6,17 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -30,6 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +72,12 @@ import java.io.File
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the Download button starts WorkManager work (ProjectorDownloadWorker)
  * and the panel follows a download an earlier run of the app started (Kev: "download needs to survive being background").
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — Kev: "we need to add an output mode too ... and for
+ * audio listening, we need an audio visualizer line bar for volume changes". While listening, a
+ * row of bars shows the last few seconds of how loud the room is (Loudness.level, sixteen readings
+ * a second). "Answer in: Words / Words and voice" is my reading of "output mode": it sets the same
+ * preference as Settings' "Speak replies aloud", so it holds for the chat too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +100,9 @@ fun LookPanel(
 
     var question by rememberSaveable { mutableStateOf("") }
     var secondsLeft by remember { mutableStateOf<Int?>(null) }
+    // The last few seconds of how loud the room was, newest last, for the bar shown while listening.
+    var levels by remember { mutableStateOf(List(LEVEL_BARS) { 0f }) }
+    val ui by viewModel.uiState.collectAsState()
     var listening by remember { mutableStateOf<Job?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
 
@@ -114,8 +131,8 @@ fun LookPanel(
                 return@rememberLauncherForActivityResult
             }
             scope.launch {
-                val jpeg = LookMedia.jpegFor(context, photoUri)
-                photo.delete()
+                // Deleted whatever happens, a panel closed mid-read included.
+                val jpeg = try { LookMedia.jpegFor(context, photoUri) } finally { photo.delete() }
                 if (jpeg == null) {
                     note = "M1K3 couldn't read the photo."
                 } else {
@@ -133,7 +150,8 @@ fun LookPanel(
         listening =
             scope.launch {
                 secondsLeft = LookMedia.LISTEN_SECONDS
-                val heard = LookMedia.listen { left -> secondsLeft = left }
+                levels = List(LEVEL_BARS) { 0f }
+                val heard = LookMedia.listen(onSecond = { left -> secondsLeft = left }, onLevel = { level -> levels = levels.drop(1) + level })
                 secondsLeft = null
                 listening = null
                 when {
@@ -194,6 +212,7 @@ fun LookPanel(
                     val left = secondsLeft
                     if (left != null) {
                         Text("Listening… $left s")
+                        LevelBars(levels, Modifier.fillMaxWidth().height(56.dp))
                         TextButton(onClick = { listening?.cancel().also { secondsLeft = null } }) { Text("Stop, and send nothing") }
                     } else {
                         OutlinedTextField(
@@ -219,6 +238,24 @@ fun LookPanel(
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Listen for ${LookMedia.LISTEN_SECONDS} seconds") }
+                        // How the answer comes back: the same switch as Settings' "Speak replies aloud".
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Answer in", style = MaterialTheme.typography.bodyMedium)
+                            FilterChip(
+                                selected = !ui.autoVoiceReply,
+                                onClick = { if (ui.autoVoiceReply) viewModel.toggleAutoVoiceReply() },
+                                label = { Text("Words") },
+                            )
+                            FilterChip(
+                                selected = ui.autoVoiceReply,
+                                onClick = { if (!ui.autoVoiceReply) viewModel.toggleAutoVoiceReply() },
+                                label = { Text("Words and voice") },
+                            )
+                        }
                         Text(
                             "The picture or sound goes to the brain on this phone and is dropped. The chat keeps M1K3's words about it.",
                             style = MaterialTheme.typography.bodySmall,
@@ -227,6 +264,36 @@ fun LookPanel(
                 }
             }
             (note ?: failure?.let { "The download stopped. $it" })?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** How many readings the level bar shows: about three seconds at sixteen a second. */
+private const val LEVEL_BARS = 48
+
+/**
+ * The room's loudness over the last few seconds as a row of bars, newest on the right. Each bar
+ * grows from the middle line; silence leaves a dot, so the line is always there to read.
+ */
+@Composable
+private fun LevelBars(
+    levels: List<Float>,
+    modifier: Modifier = Modifier,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    val quiet = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier.clearAndSetSemantics { }) {
+        if (levels.isEmpty()) return@Canvas
+        val slot = size.width / levels.size
+        val bar = slot * 0.6f
+        levels.forEachIndexed { index, level ->
+            val tall = maxOf(bar, level.coerceIn(0f, 1f) * size.height)
+            drawRoundRect(
+                color = if (level > 0f) color else quiet,
+                topLeft = Offset(index * slot + (slot - bar) / 2f, (size.height - tall) / 2f),
+                size = Size(bar, tall),
+                cornerRadius = CornerRadius(bar / 2f, bar / 2f),
+            )
         }
     }
 }

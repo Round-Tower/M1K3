@@ -18,6 +18,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * text-only. A turn with media stands alone (no history, no tools): my choice, to keep the first
  * cut simple and the picture out of the chat's cache.
  * Confidence: 0.6 (the reading is tested; what Gemma makes of a photo on a phone is a device check).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push security read: the projector came from
+ * the repository's moving `main` and was checked by size alone. It is now one fixed commit and a
+ * SHA-256 the download must meet. Confidence 0.85: both values read live today, and the hash
+ * matches the file the Mac harness has been running.
  */
 
 enum class MediaKind { IMAGE, AUDIO }
@@ -60,6 +65,10 @@ data class Projector(
     val repo: String,
     /** Its name in that repository (every repo calls it the same thing). */
     val remoteName: String,
+    /** The repository commit the file is taken from: a fixed one, never a branch that can move. */
+    val revision: String,
+    /** The SHA-256 the downloaded file must have before it is kept. */
+    val sha256: String,
     /** Its name on the phone, beside the brain's file. */
     val filename: String,
     /** Smaller than this on disk, the download did not finish. */
@@ -67,7 +76,7 @@ data class Projector(
     val sees: Boolean,
     val hears: Boolean,
 ) {
-    val url: String get() = "https://huggingface.co/$repo/resolve/main/$remoteName"
+    val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$remoteName"
 }
 
 object Projectors {
@@ -79,6 +88,10 @@ object Projectors {
                     id = "gemma-4-e2b-projector",
                     repo = "unsloth/gemma-4-E2B-it-GGUF",
                     remoteName = "mmproj-F16.gguf",
+                    // Read on 2026-12-06: the repo's head commit, and the file's hash as Hugging Face
+                    // reports it (x-linked-etag), which is also the hash of the copy the Mac harness ran.
+                    revision = "0314792d7f1f7e229411f620751375812bb9faf2",
+                    sha256 = "140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa",
                     filename = "gemma-4-E2B-it-mmproj-F16.gguf",
                     // In MiB, as the download manager counts: the file is 985,654,080 bytes (939.99).
                     minFileSizeMb = 900,
@@ -115,9 +128,18 @@ object MediaPrompts {
         question: String,
     ): String =
         when (kind) {
-            MediaKind.IMAGE -> "[picture] " + question.trim().ifEmpty { "What is this?" }
-            MediaKind.AUDIO -> "[sound] " + question.trim().ifEmpty { "What do you hear?" }
+            MediaKind.IMAGE -> PICTURE_MARK + question.trim().ifEmpty { "What is this?" }
+            MediaKind.AUDIO -> SOUND_MARK + question.trim().ifEmpty { "What do you hear?" }
         }
+
+    private const val PICTURE_MARK = "[picture] "
+    private const val SOUND_MARK = "[sound] "
+
+    /**
+     * Whether [text] is the line a look or a listen left in the chat ([shown]). Its words are about
+     * something only M1K3 was shown, so they are never borrowed as a web search on their own.
+     */
+    fun isShown(text: String): Boolean = text.startsWith(PICTURE_MARK) || text.startsWith(SOUND_MARK)
 }
 
 /**
@@ -222,6 +244,30 @@ object Loudness {
             peak = maxOf(peak, kotlin.math.abs(value))
         }
         return peak < LOUD_PEAK && kotlin.math.sqrt(sum / samples.size) < QUIET_RMS
+    }
+
+    /** The quietest level the listening bar shows, in decibels below full scale. */
+    private const val FLOOR_DB = -60.0
+
+    /**
+     * How loud [count] samples from [from] are, for the bar shown while M1K3 listens: 0 in
+     * silence, 1 at full scale, even steps per decibel between (speech sits around two thirds).
+     */
+    fun level(
+        samples: ShortArray,
+        from: Int = 0,
+        count: Int = samples.size - from,
+    ): Float {
+        if (count <= 0 || from < 0 || from + count > samples.size) return 0f
+        var sum = 0.0
+        for (i in from until from + count) {
+            val value = samples[i].toDouble()
+            sum += value * value
+        }
+        val rms = kotlin.math.sqrt(sum / count)
+        if (rms < QUIET_RMS) return 0f
+        val db = 20.0 * kotlin.math.log10(rms / 32_768.0)
+        return ((db - FLOOR_DB) / -FLOOR_DB).coerceIn(0.0, 1.0).toFloat()
     }
 }
 

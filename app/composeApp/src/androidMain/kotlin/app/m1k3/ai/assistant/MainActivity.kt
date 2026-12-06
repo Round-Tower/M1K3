@@ -148,6 +148,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A photo left by a run that died mid-capture goes; a restored run may still be owed its own.
+        if (savedInstanceState == null) app.m1k3.ai.assistant.ui.LookMedia.clearLent(this)
 
         // Enable edge-to-edge with explicit dark system bar styles.
         //

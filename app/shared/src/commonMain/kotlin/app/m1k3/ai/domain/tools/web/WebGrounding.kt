@@ -109,6 +109,8 @@ object WebGrounding {
         val history = if (earlier.lastOrNull()?.text?.trim() == asked) earlier.dropLast(1) else earlier
         val before = history.lastOrNull() ?: return null
         val text = before.text.trim()
+        // A picture's or a sound's line is about something the web was never shown (pre-push review, 2026-12-06).
+        if (app.m1k3.ai.domain.ai.MediaPrompts.isShown(text)) return null
         if (text.isEmpty() || isBareAsk(text) || nowMs - before.atMs !in 0..FOLLOW_UP_WINDOW_MS) return null
         return before.text
     }

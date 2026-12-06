@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  * Prior: none (new file).
  * Context: Kev, 2026-12-06: "I think we do need Vision on device". A picture (or a sound) becomes
  * one turn in the chat: what was asked, then what M1K3 saw. The picture itself is never kept;
- * the description is, as text, so the next question can be about it.
+ * the description is, as text, to read (a later turn is not given it).
  * Confidence: 0.75 (the turn is tested against a fake; what Gemma says is a device check).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
