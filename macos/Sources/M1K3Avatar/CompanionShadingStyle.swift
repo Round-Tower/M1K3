@@ -28,6 +28,8 @@
 //  lattice the costume was a rim glow on a near-black body (Kev's iPhone round; his call). Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation: `displayName` resolves from M1K3Avatar's catalog
 //  (`bundle: .module`); only the two skin pickers read it, nothing a model sees. English unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — `.tube` (Kev: "love the idea of Tube"): no surface shader, the
+//  baked materials under a screen pass (`TubeLook`); `usesTubePass` rides the pick through a season. Confidence 0.8.
 //
 
 public enum CompanionShadingStyle: String, CaseIterable, Identifiable, Sendable {
@@ -37,6 +39,9 @@ public enum CompanionShadingStyle: String, CaseIterable, Identifiable, Sendable 
     case phosphor
     /// Toon banding of the creature's own texture + ink silhouette.
     case cel
+    /// An old telly: the creature's own materials under a screen pass (glow, one phosphor, flicker,
+    /// power-on) and strong scanlines. Android's look, brought to the Mac and iPhone (`TubeLook`).
+    case tube
 
     public var id: String {
         rawValue
@@ -62,6 +67,12 @@ public enum CompanionShadingStyle: String, CaseIterable, Identifiable, Sendable 
                 bundle: .module,
                 comment: "Companion skin picker: cel shading, the flat cartoon (toon) look."
             )
+        case .tube:
+            String(
+                localized: "Tube",
+                bundle: .module,
+                comment: "Companion skin picker: the creature glows on an old cathode-ray tube television, with scanlines."
+            )
         }
     }
 
@@ -70,7 +81,7 @@ public enum CompanionShadingStyle: String, CaseIterable, Identifiable, Sendable 
     /// in Phosphor.metal.
     public var shaderFunctionName: String? {
         switch self {
-        case .off: nil
+        case .off, .tube: nil
         case .phosphor: "phosphorSurface"
         case .cel: "celSurface"
         }
@@ -86,6 +97,20 @@ public enum CompanionShadingStyle: String, CaseIterable, Identifiable, Sendable 
     /// Cel adapts the fur texture; phosphor is a monochrome glow that ignores it.
     public var usesOriginalTexture: Bool {
         self == .cel
+    }
+
+    /// Whether the view runs the Tube screen pass. Read it on the user's PICK, not on `wearing`'s
+    /// answer: a season repaints the fox's lattice in its colour, and the tube stays on over it.
+    public var usesTubePass: Bool {
+        self == .tube
+    }
+
+    /// What the companion view runs for a pick: the style to PAINT (the season may costume it) and
+    /// whether the Tube pass is on (read from the pick, so a season never turns it off or on).
+    public static func skin(
+        pick: CompanionShadingStyle, season: SeasonalLook?, on companion: CompanionSpec
+    ) -> (paint: CompanionShadingStyle, tube: Bool) {
+        (pick.wearing(season, on: companion), pick.usesTubePass)
     }
 
     /// The style to paint on `companion` while `season` is in. The costume IS the phosphor shader

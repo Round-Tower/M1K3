@@ -432,6 +432,13 @@ shading calls. On Vision Pro a companion shows its **baked textures** (no
 phosphor/cel) — the skin picker is hidden there. Creatures themselves render on
 all three platforms.
 
+The Tube skin (2026-12-06) has the same split for a different reason: its screen pass is
+RealityView's custom post-process (`renderingEffects.customPostProcessing`, iOS/macOS 26),
+which visionOS content lacks, so `TubeEffect.swift` + `Tube.metal` also sit on `M1K3iOS`
+alone. On iOS 27.3 setting that effect while our own `PerspectiveCamera` is the active camera
+traps inside RealityKit (a force-unwrap in `ARView.renderCallbacks`' setter, read off the
+disassembly); `CompanionAvatarView.runTube` takes the camera out for the set and puts it back.
+
 ### The RealityView "swap → black" trap (found on-sim, refactored)
 
 On-simulator verification (driven UI) surfaced a real bug the first cut shipped:

@@ -101,6 +101,13 @@
 //  the spinner, the spinner the closure: a leak per voice-mode session); a leaving view `detach`es, so a touch
 //  can't be saved up for a later creature (the spinner moved to M1K3Avatar, where that is tested); a hidden view
 //  never steps; Reduce Motion faces it front at once. Confidence 0.65.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — the Tube skin (Kev: "C for sure! Both, and port it to Mac also"):
+//  a picked `.tube` sets RealityKit's custom post-process to `TubeEffect` (glow, one phosphor, flicker, power-on),
+//  set only when the look changes since each set re-prepares the pass; the wire fox gets the strong look and a
+//  solid creature the soft one (`TubeLook.base`); Reduce Motion gets the still look; the CRTOverlay draws its
+//  scanlines and band at the tube's strength. Setting the effect with our camera active traps in RealityKit
+//  (iOS 27.3), so `runTube` steps the camera out for the set. Confidence 0.6 (the look and its cost are
+//  QA_2_0.md checks on the iPhone and Mac).
 
 // AppKit on macOS, UIKit on iOS/visionOS — the companion render path is now
 // cross-platform (shared into the M1K3iOSApp mobile shell). Only the emotion-fill
@@ -213,6 +220,9 @@ final class CompanionScene {
     var lastActivity: AvatarActivity = .idle
     /// Last shading style painted — so switching the style picker repaints live.
     var lastShadingStyle: CompanionShadingStyle = .off
+    /// The Tube look the RealityView's post-process runs (nil: none). Setting the effect
+    /// re-prepares its GPU state, so it is set only when this changes, never per update.
+    var tubeLook: TubeLook?
     /// Last seasonal look painted (rawValue; nil = none) — the toggle, or midnight on Oct 24 /
     /// Nov 2, or the network dropping in Flight Club's window, repaints a live skin.
     var lastSeason: String?
@@ -295,7 +305,28 @@ struct CompanionAvatarView: View {
     /// The style to paint: the user's pick, or the phosphor costume while a season is in
     /// (`wearing`): the seasonal tint lives only in the phosphor shader.
     private var shadingStyle: CompanionShadingStyle {
-        (CompanionShadingStyle(rawValue: shadingRaw) ?? .off).wearing(season, on: companion)
+        skin.paint
+    }
+
+    /// The pick resolved: the style to paint (a season may costume the fox's lattice) and whether
+    /// the Tube pass runs, which follows the pick so it stays on under a costume.
+    private var skin: (paint: CompanionShadingStyle, tube: Bool) {
+        CompanionShadingStyle.skin(
+            pick: CompanionShadingStyle(rawValue: shadingRaw) ?? .off, season: season, on: companion
+        )
+    }
+
+    /// The `-tube.*` launch arguments over each base look, read once: they can't change while the app runs.
+    private static let launchWireLook = TubeLook(defaults: .standard, base: .house)
+    private static let launchSolidLook = TubeLook(defaults: .standard, base: .solid)
+
+    /// The Tube look to run, or nil. Reduce Motion keeps the glow and drops the flicker and the
+    /// sweep. Not `paused`: a park comes and goes with the keyboard, and every change of look
+    /// re-sets the effect (a pipeline rebuild and the camera step-out).
+    private var tubeLook: TubeLook? {
+        guard skin.tube else { return nil }
+        let look = TubeLook.base(for: companion) == .house ? Self.launchWireLook : Self.launchSolidLook
+        return reduceMotion ? look.still : look
     }
 
     /// Settings ▸ Companion ▸ Seasonal looks (opt-out, default on).
@@ -438,6 +469,8 @@ struct CompanionAvatarView: View {
                 addCamera(to: &content)
             #endif
             scene.scaffoldBuilt = true
+            // A fresh content has no post-process yet, whatever an earlier one had.
+            scene.tubeLook = nil
             scene.loadedCompanionID = companion.id
             await reload(to: companion)
         } update: { content in
@@ -450,8 +483,13 @@ struct CompanionAvatarView: View {
             }
             if scene.built { applyPause(paused) }
             if let spinner { steer(spinner, in: content) }
+            #if !os(visionOS)
+                // Not before the creature has loaded into a mounted view: RealityKit traps setting the
+                // post-process on a view that isn't drawing yet (iPhone, 2026-12-06, two crashes).
+                if scene.built, scene.mounted { runTube(tubeLook, in: &content) }
+            #endif
         }
-        .overlay { if tile { CRTOverlay(paused: paused) } }
+        .overlay { if tile { CRTOverlay(paused: paused, tube: tubeLook) } }
         // `update` alone isn't enough: a hero covered by a pushed Settings may not render, and
         // nothing invalidates it on the way back, so the old creature stayed on (Kev, 10-30).
         .onChange(of: companion.id) { claimSwitch() }
@@ -744,6 +782,23 @@ struct CompanionAvatarView: View {
         // necessary read (not a cacheable duplicate of the pre-scale bounds above).
         host.position -= host.visualBounds(relativeTo: nil).center
     }
+
+    #if !os(visionOS)
+        /// Point the RealityView's post-process at `look` (nil: none), only when it changes.
+        private func runTube(_ look: TubeLook?, in content: inout AvatarRealityContent) {
+            guard look != scene.tubeLook else { return }
+            scene.tubeLook = look
+            // RealityKit (iOS 27.3) force-unwraps something on the ACTIVE camera when the effect is set, and our
+            // own PerspectiveCamera lacks it: the set traps. With no camera in the scene it takes its clean path
+            // ("No active camera found") and the effect still runs, so the camera steps out for the set.
+            let camera = scene.camera
+            if let camera { content.remove(camera) }
+            content.renderingEffects.customPostProcessing = look.map { .effect(TubeEffect(look: $0)) } ?? .none
+            if let camera { content.add(camera) }
+            let state = look == nil ? "off" : "on"
+            Self.log.notice("companion [\(scene.tag, privacy: .public)] tube \(state, privacy: .public)")
+        }
+    #endif
 
     private func addLighting(to content: inout some RealityViewContentProtocol) {
         let key = DirectionalLight()

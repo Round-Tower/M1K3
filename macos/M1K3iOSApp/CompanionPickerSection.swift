@@ -45,6 +45,8 @@
 //  (ReadableSecondary.swift), as on the Mac in #831. Not yet measured on the phone at the time of writing.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the face names and footer lines are String(localized:);
 //  English unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — the Skin footer adds Tube's sentence as its own key, so the first
+//  keeps its translations. Copy only.
 //
 
 import M1K3Avatar
@@ -119,9 +121,13 @@ struct CompanionPickerSection: View {
         #if os(visionOS)
             return String(localized: "The creature shows its own textures.")
         #else
+            // Two strings, so the first keeps its translations; Tube's sentence is its own key.
             return String(
                 localized: "Phosphor glows with M1K3's mood. Cel toon-shades the creature.",
                 comment: "Phosphor and Cel are the Skin picker's choices: use the same words as those options."
+            ) + " " + String(
+                localized: "Tube glows like an old television.",
+                comment: "Tube is a Skin picker choice: use the same word as that option. The creature glows behind scanlines, like on an old cathode-ray television."
             )
         #endif
     }
