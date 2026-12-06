@@ -70,6 +70,9 @@ import app.m1k3.ai.domain.sound.Touch
  * Signed: Kev + claude-fable-5.2, 2026-12-06
  * Prior: HomeScreen.kt's Sheet (Kev + claude-opus-5.5, 2026-12-06): two full-screen panels.
  * Context: the launcher's second pass (Kev, 2026-12-06). Confidence: 0.6 (seen on an emulator).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — one more panel, for the look-around
+ * buttons: switched off it explains its sense, switched on it says what was counted.
  */
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -143,6 +146,12 @@ private fun SheetCard(
                         is HomeSheet.Day -> "Today"
                         is HomeSheet.Senses -> "Senses"
                         is HomeSheet.Look -> "Look"
+                        is HomeSheet.Around ->
+                            when (sheet.kind) {
+                                HomeSheetKind.NEARBY -> "Nearby"
+                                HomeSheetKind.NETWORK -> "Network"
+                                else -> "Here"
+                            }
                     },
                     style = pixelStyle(20.sp, color = HomeColors.Ink),
                     modifier = Modifier.weight(1f),
@@ -159,6 +168,7 @@ private fun SheetCard(
                 is HomeSheet.Day -> DaySheet(sheet, on)
                 is HomeSheet.Senses -> SensesSheet(sheet, on)
                 is HomeSheet.Look -> LookSheet(sheet, on)
+                is HomeSheet.Around -> AroundSheet(sheet, on)
             }
         }
     }
@@ -270,6 +280,68 @@ private fun DaySheet(
     Spacer(Modifier.height(18.dp))
     Link("Senses…", "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) }
     Link("Look…", "Choose the backdrop") { on.onSheet(HomeSheetKind.LOOK) }
+}
+
+/** Here, Nearby or Network: switched off it explains itself; switched on it says what it found. */
+@Composable
+private fun AroundSheet(
+    sheet: HomeSheet.Around,
+    on: HomeCallbacks,
+) {
+    val body = TextStyle(color = HomeColors.Ink, fontSize = 16.sp, lineHeight = 23.sp)
+    when (sheet.state) {
+        SenseState.OFF -> {
+            Text(sheet.about, style = body)
+            Spacer(Modifier.height(16.dp))
+            AroundAction("Switch on", "Switch this sense on") { on.onSense(sheet.sense, true) }
+        }
+
+        SenseState.NEEDS_GRANT -> {
+            Text(sheet.about, style = body)
+            Spacer(Modifier.height(16.dp))
+            AroundAction("Give your OK", "Grant this sense") { on.onGrant(sheet.sense) }
+        }
+
+        SenseState.ON -> {
+            Text(
+                if (sheet.looking) "Looking…" else sheet.headline.orEmpty(),
+                style = TextStyle(color = HomeColors.Ink, fontSize = 20.sp, lineHeight = 27.sp),
+            )
+            if (!sheet.looking) {
+                sheet.lines.forEach { line -> Text(line, style = body, modifier = Modifier.padding(top = 8.dp)) }
+            }
+            sheet.here?.let { here ->
+                Spacer(Modifier.height(14.dp))
+                PlaceName(here.name.orEmpty(), on)
+            }
+            if (sheet.canLook && !sheet.looking) {
+                Spacer(Modifier.height(16.dp))
+                AroundAction("Look again", "Look around again") { on.onLookAgain(sheet.kind) }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(sheet.about, style = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Link("Senses…", "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) }
+}
+
+@Composable
+private fun AroundAction(
+    label: String,
+    says: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        label,
+        style = TextStyle(color = HomeColors.OnChipLit, fontSize = 15.sp),
+        modifier =
+            Modifier
+                .clip(CircleShape)
+                .background(HomeColors.ChipLit)
+                .clickableFelt(onClickLabel = says, onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+    )
 }
 
 /** A name for where the phone is. Saved on Done or the Save word; saved blank, the name is forgotten. */

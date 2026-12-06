@@ -1,7 +1,7 @@
 package app.m1k3.ai.domain.home
 
 /** What M1K3 Home may sense beyond the phone's own vitals. */
-enum class Sense { USAGE, NOTIFICATIONS, CALENDAR, PLACE }
+enum class Sense { USAGE, NOTIFICATIONS, CALENDAR, PLACE, NEARBY, NETWORK }
 
 enum class SenseState { OFF, NEEDS_GRANT, ON }
 
@@ -19,6 +19,10 @@ enum class SenseState { OFF, NEEDS_GRANT, ON }
  * Review: Kev + claude-fable-5.2, 2026-12-06 — a fourth sense, PLACE (approximate location, for
  * "usually here"), under the same rule: off until switched on, then the system's grant. Kev asked
  * for location in the second pass; that it is approximate-only is my choice. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — two more, NEARBY (Bluetooth) and
+ * NETWORK (the local network), for Kev's "BLE intellegence, local network intellegence". Same
+ * rule, and both look only when asked (Around.kt). Confidence unchanged.
  */
 object SenseConsent {
     fun state(

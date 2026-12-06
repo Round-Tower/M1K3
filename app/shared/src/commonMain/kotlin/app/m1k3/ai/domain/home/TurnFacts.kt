@@ -17,6 +17,9 @@ import app.m1k3.ai.domain.chat.EnrichedContext
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass adds the place's name (never
  * coordinates), the day's pickups, and the waiting notifications by kind. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — the last look around (Bluetooth in
+ * range, the local network) rides as counts, with no device's name. Confidence unchanged.
  */
 object TurnFacts {
     const val HEADER = "What the phone shows right now (use it only if the question is about it):"
@@ -41,6 +44,8 @@ object TurnFacts {
                         add("- Notifications waiting: ${it.count}$from.")
                     }
                 }
+                input.nearby?.let { add("- ${it.fact}") }
+                input.network?.let { add("- ${it.fact}") }
                 input.heartbeat?.takeIf { it.pickups > 0 }?.let { add("- Pickups today: ${it.pickups}.") }
                 input.screenTime?.takeIf { it.totalMinutes >= 1 }?.let {
                     val h = it.totalMinutes / 60

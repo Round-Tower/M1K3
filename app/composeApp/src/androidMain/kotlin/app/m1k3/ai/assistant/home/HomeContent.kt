@@ -47,6 +47,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -308,7 +311,7 @@ fun HomeContent(
             Spacer(Modifier.weight(1f))
 
             AnimatedVisibility(
-                visible = !compact && (ui.day != null || ui.chips.isNotEmpty()),
+                visible = !compact && (ui.day != null || ui.chips.isNotEmpty() || ui.around.isNotEmpty()),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -317,6 +320,10 @@ fun HomeContent(
                     if (ui.chips.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         Chips(ui.chips, on)
+                    }
+                    if (ui.around.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        AroundRow(ui.around, on)
                     }
                 }
             }
@@ -561,6 +568,38 @@ private fun Chips(
                         .clickableFelt(onClickLabel = "Show what is waiting") { on.onSheet(HomeSheetKind.DAY) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
             )
+        }
+    }
+}
+
+/** The buttons that look around: where the phone is, what Bluetooth hears, what is on the network. */
+@Composable
+private fun AroundRow(
+    chips: List<AroundChip>,
+    on: HomeCallbacks,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        chips.forEach { chip ->
+            val (icon, says) =
+                when (chip.kind) {
+                    HomeSheetKind.NEARBY -> Icons.Outlined.Bluetooth to "Show what is nearby"
+                    HomeSheetKind.NETWORK -> Icons.Outlined.Wifi to "Show the network"
+                    else -> Icons.Outlined.Place to "Show where this is"
+                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .clip(CircleShape)
+                        .background(HomeColors.Chip)
+                        .clickableFelt(onClickLabel = says) { on.onSheet(chip.kind) }
+                        .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+            ) {
+                Icon(icon, contentDescription = null, tint = HomeColors.TextSecondary, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = HomeColors.Ink, fontSize = 13.sp))
+            }
         }
     }
 }

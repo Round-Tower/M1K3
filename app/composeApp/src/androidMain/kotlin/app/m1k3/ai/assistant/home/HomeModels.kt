@@ -19,6 +19,10 @@ import app.m1k3.ai.domain.home.SenseState
  * Context: the launcher's second pass (Kev: "a great first draft ... now to take it to the next
  * level"): a backdrop, the picked face, the day's heartbeat, sorted notifications, usual apps.
  * Confidence: 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — the look-around buttons and their
+ * panel (Kev: "buttons for Location based context / intellegence, BLE intellegence, local network
+ * intellegence"). Confidence unchanged.
  */
 
 /** Everything [HomeContent] draws. */
@@ -49,6 +53,8 @@ data class HomeUi(
     val backdrop: HomeBackdrop = HomeBackdrop.LIFE,
     val day: DayCard? = null,
     val chips: List<TriageChip> = emptyList(),
+    /** The buttons that look around: here, nearby, the network. */
+    val around: List<AroundChip> = emptyList(),
     /** Ticks each time the home comes back, so it can settle in. */
     val arrival: Int = 0,
 )
@@ -70,8 +76,29 @@ data class TriageChip(
     val label: String,
 )
 
+/** A button that opens one of the look-around panels; [label] is its last answer, or its name. */
+data class AroundChip(
+    val kind: HomeSheetKind,
+    val label: String,
+)
+
 /** A panel over the home. */
 sealed interface HomeSheet {
+    /** Here, Nearby or Network: one sense, what it last found, and a way to look again. */
+    data class Around(
+        val kind: HomeSheetKind,
+        val sense: Sense,
+        val state: SenseState,
+        /** What this sense does, in a sentence or two. */
+        val about: String,
+        val headline: String?,
+        val lines: List<String> = emptyList(),
+        val looking: Boolean = false,
+        /** The panel offers "Look again" (not Here: a place reads itself). */
+        val canLook: Boolean = false,
+        val here: PlaceRow? = null,
+    ) : HomeSheet
+
     data class Day(
         val card: DayCard?,
         val stats: List<Pair<String, String>>,
@@ -129,7 +156,7 @@ sealed interface HomeRow {
 }
 
 /** Which panel to open (the home fills it in). */
-enum class HomeSheetKind { DAY, SENSES, LOOK }
+enum class HomeSheetKind { DAY, SENSES, LOOK, HERE, NEARBY, NETWORK }
 
 /** What the person did on the home screen. */
 interface HomeCallbacks {
@@ -182,4 +209,7 @@ interface HomeCallbacks {
 
     /** Name where the phone is now; blank forgets the name. */
     fun onNamePlace(name: String) {}
+
+    /** Look around again, from the Nearby or Network panel. */
+    fun onLookAgain(kind: HomeSheetKind) {}
 }

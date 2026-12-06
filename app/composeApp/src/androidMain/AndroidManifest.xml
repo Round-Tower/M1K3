@@ -37,6 +37,17 @@
       name Kev gives a place and counts of what he opens there, on this phone, out of backups.
     -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!--
+      M1K3 Home's nearby sense (Kev, 2026-12-06, third pass): counts the Bluetooth devices in
+      range for a few seconds when its button is pressed, never in the background. Declared
+      "never for location", so the system strips location beacons from the scan. CONNECT is
+      only to tell which devices are Kev's own (paired); M1K3 connects to nothing.
+    -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- M1K3 Home's "Uninstall" (an app's long-press menu): asks the system's own uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />

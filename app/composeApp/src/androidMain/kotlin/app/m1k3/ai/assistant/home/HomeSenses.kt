@@ -69,6 +69,10 @@ import java.util.Calendar
  * counts off the main thread and a few times a second at most; a place reading is asked for only
  * when the last is over ten minutes old, is cancellable, and goes stale after 45 minutes (was six
  * hours); the screen-time total an ask carries is the heartbeat's. Confidence 0.65, unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — two senses that look around when
+ * asked, Nearby (Bluetooth) and Network, live in HomeAround; here they only join the switches
+ * and grants. Confidence unchanged.
  */
 
 /** The phone's own state; no permission needed. */
@@ -119,7 +123,13 @@ class HomeSenses(
     private val context: Context,
     private val prefs: HomePrefs,
 ) {
+    /** The two senses that look around when asked (HomeAround). */
+    val around = AroundReader(context)
+
     fun state(sense: Sense): SenseState = SenseConsent.state(prefs.senseOn(sense), granted(sense))
+
+    /** A sense this phone can not have is not offered at all. */
+    fun available(sense: Sense): Boolean = sense != Sense.NEARBY || around.bluetoothAvailable
 
     fun granted(sense: Sense): Boolean =
         when (sense) {
@@ -138,14 +148,24 @@ class HomeSenses(
             Sense.PLACE -> {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             }
+
+            Sense.NEARBY -> {
+                around.bluetoothGranted()
+            }
+
+            // Asking the local network who is there needs no grant of its own: the switch is the consent.
+            Sense.NETWORK -> {
+                true
+            }
         }
 
-    /** The runtime permission [sense] is granted by, for the senses that have one. */
-    fun permissionFor(sense: Sense): String? =
+    /** The runtime permissions [sense] is granted by, for the senses that have any. */
+    fun permissionsFor(sense: Sense): List<String> =
         when (sense) {
-            Sense.CALENDAR -> Manifest.permission.READ_CALENDAR
-            Sense.PLACE -> Manifest.permission.ACCESS_COARSE_LOCATION
-            Sense.USAGE, Sense.NOTIFICATIONS -> null
+            Sense.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR)
+            Sense.PLACE -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+            Sense.NEARBY -> AroundReader.BLUETOOTH_PERMISSIONS
+            Sense.USAGE, Sense.NOTIFICATIONS, Sense.NETWORK -> emptyList()
         }
 
     /** The system screen where [sense] is granted (calendar and place are runtime prompts instead: null). */
@@ -167,7 +187,7 @@ class HomeSenses(
                 }
             }
 
-            Sense.CALENDAR, Sense.PLACE -> {
+            Sense.CALENDAR, Sense.PLACE, Sense.NEARBY, Sense.NETWORK -> {
                 null
             }
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

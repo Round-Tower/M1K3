@@ -48,6 +48,9 @@ data class PulseInput(
     val wellbeing: String? = null,
     /** The name Kev gave where the phone is. Never coordinates. */
     val place: String? = null,
+    /** The last look around, when fresh: Bluetooth in range and the local network (Around.kt). Counts only. */
+    val nearby: NearbySummary? = null,
+    val network: NetworkSummary? = null,
 )
 
 /**
@@ -62,6 +65,9 @@ data class PulseInput(
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass. Sorted notifications lead with
  * people (NotificationTriage), and one wellbeing note may follow the screen time. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — PulseInput carries the last look
+ * around for an ask's facts; the pulse's own lines do not use it. Confidence unchanged.
  */
 object DayPulse {
     const val MAX_LINES = 2

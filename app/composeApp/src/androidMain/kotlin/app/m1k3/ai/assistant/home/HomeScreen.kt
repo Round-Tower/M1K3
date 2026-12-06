@@ -55,6 +55,8 @@ import app.m1k3.ai.domain.home.NextEvent
 import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.home.PulseInput
 import app.m1k3.ai.domain.home.Sense
+import app.m1k3.ai.domain.home.NearbySummary
+import app.m1k3.ai.domain.home.NetworkSummary
 import app.m1k3.ai.domain.home.StarterPins
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.home.Triage
@@ -101,6 +103,11 @@ import java.util.Date
  * request is cancelled with the screen, a silently refused permission opens the app's settings
  * page, and a failed settings read keeps the last good one. Confidence 0.75: each fold is small;
  * the notification and permission paths are unrun on a device.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — three buttons that look around (Here,
+ * Nearby, Network). A look runs only while its panel is open and its sense is on; what it finds
+ * is held in memory, shown as counts, and rides an ask for ten minutes. Confidence 0.5 for the
+ * two new looks until they have run on the Pixel.
  */
 @Composable
 fun HomeScreen(
@@ -152,7 +159,8 @@ fun HomeScreen(
     // prompt was shown, so the app's own settings page is the only way left to say yes.
     var askedAtMs by remember { mutableStateOf(0L) }
     val askPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+            val granted = answers.isNotEmpty() && answers.values.all { it }
             senseTick++
             if (!granted && android.os.SystemClock.elapsedRealtime() - askedAtMs < SILENT_REFUSAL_MS) {
                 runCatching {
@@ -164,6 +172,31 @@ fun HomeScreen(
                 }
             }
         }
+
+    // The last look around, held in memory only: what Bluetooth heard and what the network
+    // answered. A look runs while its panel is open and its sense is on, and at no other time.
+    var nearby by remember { mutableStateOf<Looked<NearbySummary?>?>(null) }
+    var network by remember { mutableStateOf<Looked<NetworkSummary>?>(null) }
+    var looking by remember { mutableStateOf<HomeSheetKind?>(null) }
+    var lookTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sheetKind, senseTick, lookTick) {
+        val kind = sheetKind
+        try {
+            when {
+                kind == HomeSheetKind.NEARBY && senses.state(Sense.NEARBY) == SenseState.ON && !nearby.within(LOOK_AGAIN_MS) -> {
+                    looking = kind
+                    nearby = Looked(senses.around.nearby(), android.os.SystemClock.elapsedRealtime())
+                }
+
+                kind == HomeSheetKind.NETWORK && senses.state(Sense.NETWORK) == SenseState.ON && !network.within(LOOK_AGAIN_MS) -> {
+                    looking = kind
+                    network = Looked(senses.around.network(), android.os.SystemClock.elapsedRealtime())
+                }
+            }
+        } finally {
+            looking = null
+        }
+    }
 
     // Home pressed on home: everything folds back to the plain home.
     LaunchedEffect(homePressed) {
@@ -226,7 +259,7 @@ fun HomeScreen(
                     badges = emptyMap(),
                     usage = senses.usageToday(),
                     here = senses.here(),
-                    states = Sense.entries.associateWith { senses.state(it) },
+                    states = Sense.entries.filter(senses::available).associateWith { senses.state(it) },
                     hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
                 )
             }
@@ -303,7 +336,15 @@ fun HomeScreen(
                 }
 
                 override fun onAsk(text: String) {
-                    askM1K3(context, text, facts = reading?.facts())
+                    askM1K3(
+                        context,
+                        text,
+                        facts =
+                            reading?.facts(
+                                nearby = nearby?.takeIf { it.within(AroundReader.FRESH_MS) && senses.state(Sense.NEARBY) == SenseState.ON }?.found,
+                                network = network?.takeIf { it.within(AroundReader.FRESH_MS) && senses.state(Sense.NETWORK) == SenseState.ON }?.found,
+                            ),
+                    )
                     query = ""
                 }
 
@@ -398,10 +439,10 @@ fun HomeScreen(
                 }
 
                 override fun onGrant(sense: Sense) {
-                    val permission = senses.permissionFor(sense)
-                    if (permission != null) {
+                    val permissions = senses.permissionsFor(sense)
+                    if (permissions.isNotEmpty()) {
                         askedAtMs = android.os.SystemClock.elapsedRealtime()
-                        askPermission.launch(permission)
+                        askPermission.launch(permissions.toTypedArray())
                     } else {
                         senses.grantIntent(sense)?.let { runCatching { context.startActivity(it) } }
                     }
@@ -418,6 +459,12 @@ fun HomeScreen(
                             Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose a wallpaper").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
+                }
+
+                override fun onLookAgain(kind: HomeSheetKind) {
+                    if (kind == HomeSheetKind.NEARBY) nearby = null
+                    if (kind == HomeSheetKind.NETWORK) network = null
+                    lookTick++
                 }
 
                 override fun onNamePlace(name: String) {
@@ -474,12 +521,15 @@ fun HomeScreen(
                         pulse = reading?.pulse().orEmpty(),
                         day = reading?.dayCard(),
                         chips = reading?.chips().orEmpty(),
+                        around = reading?.aroundChips(nearby, network).orEmpty(),
                         arrival = resumed,
                         sheet =
                             when (sheetKind) {
                                 HomeSheetKind.DAY -> reading?.daySheet()
                                 HomeSheetKind.SENSES -> reading?.sensesSheet()
                                 HomeSheetKind.LOOK -> HomeSheet.Look(backdrop, settings?.face ?: FaceChoice.default, settings?.sounds ?: true)
+                                HomeSheetKind.HERE, HomeSheetKind.NEARBY, HomeSheetKind.NETWORK ->
+                                    sheetKind?.let { reading?.aroundSheet(it, nearby, network, looking == it) }
                                 null -> null
                             },
                     ),
@@ -508,9 +558,14 @@ private data class HomeReading(
     fun pulse(): List<String> = DayPulse.lines(PulseInput(vitals = vitals, nextEvent = nextEvent))
 
     /** What an ask from home carries for its one turn (TurnFacts). A place goes only by the name Kev gave it. */
-    fun facts(): String? =
+    fun facts(
+        nearby: NearbySummary? = null,
+        network: NetworkSummary? = null,
+    ): String? =
         TurnFacts.render(
             PulseInput(
+                nearby = nearby,
+                network = network,
                 vitals = vitals,
                 nextEvent = nextEvent,
                 screenTime = usage?.screenTime,
@@ -630,23 +685,93 @@ private data class HomeReading(
 
     fun sensesSheet(): HomeSheet.Senses =
         HomeSheet.Senses(
-            Sense.entries.map { sense ->
-                SenseRow(
-                    sense = sense,
-                    title = senseTitle(sense),
-                    detail =
-                        when (sense) {
-                            Sense.USAGE -> "Screen time by the hour, pickups, and the apps you use most. Ranks the app list."
-                            Sense.CALENDAR -> "Your next event in the coming day: its title and time."
-                            Sense.NOTIFICATIONS -> "What is waiting, sorted into people, events, updates and quiet ones. Never their words."
-                            Sense.PLACE ->
-                                "Roughly where the phone is, to learn what you open where. Approximate location, read on the phone; " +
-                                    "only a name you type is kept."
-                        },
-                    state = states[sense] ?: SenseState.OFF,
-                )
+            Sense.entries.filter { it in states }.map { sense ->
+                SenseRow(sense = sense, title = senseTitle(sense), detail = senseDetail(sense), state = states[sense] ?: SenseState.OFF)
             },
         )
+
+    private fun senseDetail(sense: Sense): String =
+        when (sense) {
+            Sense.USAGE -> "Screen time by the hour, pickups, and the apps you use most. Ranks the app list."
+            Sense.CALENDAR -> "Your next event in the coming day: its title and time."
+            Sense.NOTIFICATIONS -> "What is waiting, sorted into people, events, updates and quiet ones. Never their words."
+            Sense.PLACE ->
+                "Roughly where the phone is, to learn what you open where. Approximate location, read on the phone; " +
+                    "only a name you type is kept."
+            Sense.NEARBY ->
+                "Counts the Bluetooth devices in range when you press Nearby: how many, how close, which are yours. " +
+                    "Other people's are counted and never named. It listens for a few seconds and connects to nothing."
+            Sense.NETWORK ->
+                "Says how the phone is connected and, on Wi-Fi, counts what answers on the local network when you press " +
+                    "Network: speakers, printers, computers. It asks that network only, for a few seconds, and names nothing."
+        }
+
+    /** The look-around buttons: each shows its last answer while that is fresh, its name otherwise. */
+    fun aroundChips(
+        nearby: Looked<NearbySummary?>?,
+        network: Looked<NetworkSummary>?,
+    ): List<AroundChip> =
+        buildList {
+            add(AroundChip(HomeSheetKind.HERE, here?.name ?: "Here"))
+            if (Sense.NEARBY in states) {
+                val heard = nearby?.takeIf { it.within(AroundReader.FRESH_MS) && states[Sense.NEARBY] == SenseState.ON }?.found
+                add(AroundChip(HomeSheetKind.NEARBY, heard?.let { "${it.total} nearby" } ?: "Nearby"))
+            }
+            val seen = network?.takeIf { it.within(AroundReader.FRESH_MS) && states[Sense.NETWORK] == SenseState.ON }?.found
+            add(AroundChip(HomeSheetKind.NETWORK, seen?.takeIf { it.things > 0 }?.let { "${it.things} on network" } ?: "Network"))
+        }
+
+    fun aroundSheet(
+        kind: HomeSheetKind,
+        nearby: Looked<NearbySummary?>?,
+        network: Looked<NetworkSummary>?,
+        looking: Boolean,
+    ): HomeSheet.Around =
+        when (kind) {
+            HomeSheetKind.NEARBY -> {
+                val heard = nearby?.found
+                HomeSheet.Around(
+                    kind = kind,
+                    sense = Sense.NEARBY,
+                    state = states[Sense.NEARBY] ?: SenseState.OFF,
+                    about = senseDetail(Sense.NEARBY),
+                    headline = if (nearby == null) "Looking…" else heard?.headline ?: "Bluetooth is off, so there is nothing to hear.",
+                    lines = heard?.lines.orEmpty(),
+                    looking = looking,
+                    canLook = true,
+                )
+            }
+
+            HomeSheetKind.NETWORK -> {
+                HomeSheet.Around(
+                    kind = kind,
+                    sense = Sense.NETWORK,
+                    state = states[Sense.NETWORK] ?: SenseState.OFF,
+                    about = senseDetail(Sense.NETWORK),
+                    headline = network?.found?.headline ?: "Looking…",
+                    lines = network?.found?.lines.orEmpty(),
+                    looking = looking,
+                    canLook = true,
+                )
+            }
+
+            else -> {
+                val name = here?.name
+                HomeSheet.Around(
+                    kind = HomeSheetKind.HERE,
+                    sense = Sense.PLACE,
+                    state = states[Sense.PLACE] ?: SenseState.OFF,
+                    about = senseDetail(Sense.PLACE),
+                    headline =
+                        when {
+                            here == null -> "No reading yet. Outdoors it takes a minute; indoors it can take longer."
+                            name == null -> "M1K3 has no name for this place. Name it, and the home learns what you open here from then on."
+                            else -> "This is $name."
+                        },
+                    here = here?.let { PlaceRow(it.name) },
+                )
+            }
+        }
 
     private fun senseTitle(sense: Sense): String =
         when (sense) {
@@ -654,8 +779,21 @@ private data class HomeReading(
             Sense.CALENDAR -> "Calendar"
             Sense.NOTIFICATIONS -> "Notifications"
             Sense.PLACE -> "Place"
+            Sense.NEARBY -> "Nearby"
+            Sense.NETWORK -> "Network"
         }
 }
+
+/** Something a look found, and when (on the phone's uptime clock). */
+private data class Looked<T>(
+    val found: T,
+    val atMs: Long,
+)
+
+private fun Looked<*>?.within(ms: Long): Boolean = this != null && android.os.SystemClock.elapsedRealtime() - atMs < ms
+
+/** A panel opened again this soon shows the last look; later it looks again. */
+private const val LOOK_AGAIN_MS = 60_000L
 
 /** The quiet cross-fade M1K3 opens with from the home. */
 private fun fade(context: Context) = ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
