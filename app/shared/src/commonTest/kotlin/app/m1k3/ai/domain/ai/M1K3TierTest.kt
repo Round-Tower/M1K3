@@ -148,4 +148,24 @@ class M1K3TierTest {
             assertTrue(tier.description.isNotEmpty(), "description empty for $tier")
         }
     }
+
+    // Kev, 2026-12-06: "let's review model selection and inference engine as now it's back to just
+    // basic namings". A developer's build says both: the model that answers, and what runs it.
+    @Test
+    fun `a developer's build names the model and the engine that runs it`() {
+        assertEquals("Qwen3.5-2B-Q4_K_M · llama.cpp", M1K3Tier.Lil.answeredBy())
+        assertEquals("gemma-4-E2B-it-Q4_K_M · llama.cpp", M1K3Tier.Big.answeredBy())
+        assertEquals("Qwen3.5-0.8B-Q4_K_M · llama.cpp", M1K3Tier.Mini.answeredBy(mini = MiniBrain.Weights(LlmModel.Qwen35_0B8)))
+        assertEquals("Gemini Nano · the phone's own (AICore)", M1K3Tier.Mini.answeredBy(mini = MiniBrain.SystemModel))
+        assertEquals("gemma-4-E2B-it · LiteRT · GPU", M1K3Tier.Big.answeredBy(bigEngine = BigEngineChoice.LITERT_GPU))
+        // The phone's own brain only ever answers for Mini.
+        assertEquals("Qwen3.5-2B-Q4_K_M · llama.cpp", M1K3Tier.Lil.answeredBy(mini = MiniBrain.SystemModel))
+    }
+
+    @Test
+    fun `only a brain with a projector looks and listens`() {
+        assertEquals(true, M1K3Tier.Big.looksAndListens)
+        assertEquals(false, M1K3Tier.Lil.looksAndListens)
+        assertEquals(false, M1K3Tier.Mini.looksAndListens)
+    }
 }

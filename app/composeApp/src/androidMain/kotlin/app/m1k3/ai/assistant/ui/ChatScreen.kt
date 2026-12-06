@@ -394,6 +394,15 @@ fun ChatScreen(
     val preConversation = uiState.messages.none { it.isUser }
     val composing = inputFocused || uiState.inputText.isNotEmpty()
     val arrival = uiState.brainArrival()
+    // The offer to be the phone's home: only on a quiet, empty chat (HomeNudge decides when). While it
+    // is up it has the wordmark's place, so the two never sit on each other on a short screen.
+    // Signed (the offer, and the model-with-engine lines in the brain menu): Kev + claude-fable-5.2,
+    // 2026-12-06. Prior: Unknown. Confidence 0.7 (HomeNudgeCard.kt, M1K3Tier.answeredBy).
+    val homeNudge = rememberHomeNudge()
+    val nudging =
+        homeNudge.offered && preConversation && !composing && arrival == null && !sttState.isListening &&
+            // "The download stopped" has that space, and is the more pressing thing to read.
+            uiState.modelDownload !is ModelDownloadState.Failed
 
     // The face is the backdrop for the whole chat (the iPhone app's layout):
     // it sits under a see-through top bar and the transcript scrolls over it.
@@ -520,7 +529,7 @@ fun ChatScreen(
                     // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
                     Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
                     AnimatedVisibility(
-                        visible = preConversation && !composing,
+                        visible = preConversation && !composing && !nudging,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
@@ -537,8 +546,8 @@ fun ChatScreen(
                             app.m1k3.ai.assistant.design.components.BrainArrivalRow(
                                 phase = status.phase,
                                 name = status.name,
-                                // No Android brain is wired to read photos yet, so the row never says one can.
-                                sees = false,
+                                // Only a brain with a projector looks (Big, since #956); said of the brain arriving.
+                                sees = status.sees,
                                 facts = status.facts,
                             )
                         }
@@ -617,6 +626,12 @@ fun ChatScreen(
                             )
                         }
                     }
+                    // It rides the composer's stack, so it can never sit under the brain chip.
+                    HomeNudgeCard(
+                        nudge = homeNudge,
+                        show = nudging,
+                        modifier = Modifier.padding(horizontal = MaSpacing.lg).padding(bottom = MaSpacing.sm),
+                    )
                     BrainChip(
                         current = uiState.currentModel,
                         engine = uiState.bigEngine,
@@ -886,9 +901,13 @@ private fun BrainChip(
                         text = {
                             Column {
                                 Text(tier.displayName.removeSuffix(" M1K3"), style = MaTypography.bodyLarge)
-                                Text(tier.tagline, style = MaTypography.bodySmall, color = MaColors.textMuted())
+                                Text(
+                                    if (tier.looksAndListens) "${tier.tagline} · sees and hears" else tier.tagline,
+                                    style = MaTypography.bodySmall,
+                                    color = MaColors.textMuted(),
+                                )
                                 if (debugBuild) {
-                                    Text(tier.modelName(miniBrain, engine), style = MaTypography.labelSmall, color = MaColors.textMuted())
+                                    Text(tier.answeredBy(miniBrain, engine), style = MaTypography.labelSmall, color = MaColors.textMuted())
                                 }
                             }
                         },

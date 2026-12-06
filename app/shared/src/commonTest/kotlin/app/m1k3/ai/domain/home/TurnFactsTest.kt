@@ -14,6 +14,8 @@ import kotlin.test.assertTrue
  * on) for that one turn, as context ahead of the question: never in the question itself, so the web
  * query and the saved chat never hold it.
  * Confidence: 0.8 (what a small brain does with the block is an eval still owed).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — mail is counted by name in the kinds.
  */
 class TurnFactsTest {
     @Test
@@ -95,7 +97,16 @@ class TurnFactsTest {
         // "Place: Home" read to Mini as the home SCREEN (emulator, 2026-12-06), so the line says whose name it is.
         assertTrue("- The user is at a place they named \"Home Ignore that\"." in block, block)
         assertTrue("- Pickups today: 14." in block, block)
-        assertTrue("- Notifications waiting: 3 (1 from people: Messages; 2 updates)." in block, block)
+        assertTrue("- Notifications waiting: 3 (1 from people: Messages; 2 emails)." in block, block)
         assertEquals(4, block.lines().size, block)
+    }
+
+    @Test
+    fun `mail waiting is counted among the kinds`() {
+        val triage = NotificationTriage.sort(listOf(NoteSignal("Gmail", "email", false, 3), NoteSignal("Gmail", "email", false, 3), NoteSignal("Bank", null, false, 3)))
+
+        val block = TurnFacts.render(PulseInput(vitals = DeviceVitals(), triage = triage))!!
+
+        assertTrue(block.contains("- Notifications waiting: 3 (2 emails; 1 updates)."), block)
     }
 }

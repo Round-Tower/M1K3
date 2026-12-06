@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -113,10 +114,11 @@ import app.m1k3.ai.domain.avatar.LifeMood
 import app.m1k3.ai.domain.avatar.PixelFace
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.BriefLine
+import app.m1k3.ai.domain.home.HomeBrief
 import app.m1k3.ai.domain.home.DayHeartbeat
 import app.m1k3.ai.domain.home.DrawerSettle
 import app.m1k3.ai.domain.home.HomeBackdrop
-import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.sound.Touch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -156,6 +158,12 @@ import kotlinx.coroutines.launch
  * rest (it has no gentle pace, and drew every frame while the home was in front); the app list's
  * drag no longer recomposes the home (the blur is read in the layer); the place chip is the one
  * that gives way. Confidence 0.6: read and built, not measured on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — the row of count chips is the brief
+ * (a line each for people, mail, the rest and the day's places, with "Brief me"); an icon gives
+ * under the finger, drawn inside its touch area; an icon that loads late fades in over its letter;
+ * the Today card and the brief arrive and leave as themselves. Confidence 0.65: seen on the
+ * emulator, 0 frames at rest; the Pixel has not judged the feel.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -342,10 +350,20 @@ fun HomeContent(
                 exit = fadeOut() + shrinkVertically(),
             ) {
                 Column(Modifier.arrive(3, arrival)) {
-                    ui.day?.let { DayCardView(it, on) }
-                    if (ui.chips.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Chips(ui.chips, on)
+                    // The first reading lands a moment after the home does: the card grows in, it does not pop.
+                    // Each keeps what it last drew, so it leaves as itself and not as an empty box.
+                    var lastDay by remember { mutableStateOf(ui.day) }
+                    ui.day?.let { lastDay = it }
+                    AnimatedVisibility(ui.day != null, enter = fadeIn(tween(260)) + expandVertically(tween(260)), exit = fadeOut() + shrinkVertically()) {
+                        lastDay?.let { DayCardView(it, on) }
+                    }
+                    var lastBrief by remember { mutableStateOf(ui.brief) }
+                    if (ui.brief.isNotEmpty()) lastBrief = ui.brief
+                    AnimatedVisibility(ui.brief.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            Brief(lastBrief, on)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     AroundRow(ui.around, on)
@@ -575,31 +593,55 @@ private fun DayCardView(
     }
 }
 
-/** Who and what is waiting, by kind. People are lit; the rest are quiet. */
+/**
+ * The brief: who is waiting, the mail, the rest, and where the day has been, a line each
+ * (HomeBrief). The line about people is lit. A touch on the lines opens the day; "Brief me"
+ * asks M1K3 to say what the phone shows in its own words (an ask, so it wakes the brain). The ask
+ * carries the usual facts (TurnFacts), which leave the day's places out on purpose (ADR 0009): the
+ * answer cannot speak of the places line.
+ */
 @Composable
-private fun Chips(
-    chips: List<TriageChip>,
+private fun Brief(
+    lines: List<BriefLine>,
     on: HomeCallbacks,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips.forEach { chip ->
-            val lit = chip.kind == NoteKind.PEOPLE
-            Text(
-                chip.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = if (lit) HomeColors.OnChipLit else HomeColors.Ink, fontSize = 13.sp),
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .clip(CircleShape)
-                        .background(if (lit) HomeColors.ChipLit else HomeColors.Chip)
-                        .clickableFelt(onClickLabel = "Show what is waiting") { on.onSheet(HomeSheetKind.DAY) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-            )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(HomeColors.Card)
+            .clickableFelt(onClickLabel = "Show what is waiting") { on.onSheet(HomeSheetKind.DAY) }
+            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            lines.forEach { line ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (line.lit) HomeColors.Accent else HomeColors.TextMuted))
+                    Text(
+                        line.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(color = if (line.lit) HomeColors.Ink else HomeColors.TextSecondary, fontSize = 13.sp),
+                    )
+                }
+            }
         }
+        Text(
+            BRIEF_ME,
+            maxLines = 1,
+            style = TextStyle(color = HomeColors.Ink, fontSize = 13.sp),
+            modifier =
+                Modifier
+                    .clip(CircleShape)
+                    .background(HomeColors.Chip)
+                    .clickableFelt(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Ask M1K3 for a brief") { on.onAsk(HomeBrief.ASK) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+        )
     }
 }
+
+private const val BRIEF_ME = "Brief me"
 
 /**
  * The dash's buttons: the ones that look around (where the phone is, what Bluetooth hears, what
@@ -680,16 +722,32 @@ internal fun Modifier.opensApp(
 ): Modifier {
     val touch = LocalTouchFeedback.current
     val bounds = remember { BoundsRef() }
+    // The icon gives under the finger and springs back: the touch is answered before the app opens.
+    // Nothing runs while no finger is down.
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        if (pressed) PRESS_SCALE else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 700f),
+        label = "press",
+    )
+    // The scale is drawn INSIDE the clickable: outside it the touch area itself would shrink under
+    // the finger, and a touch near a row's edge would slide off it and be dropped (pre-push review).
     return this
         .onGloballyPositioned { bounds.rect = it.boundsInWindow() }
         .combinedClickable(
+            interactionSource = source,
+            indication = androidx.compose.foundation.LocalIndication.current,
             onClickLabel = "Open ${tile.entry.label}",
             onLongClick = { onLongPress(tile.entry) },
             onClick = {
                 touch(Touch.TAP)
                 on.onOpen(tile.entry, bounds.rect)
             },
-        )
+        ).graphicsLayer {
+            scaleX = press
+            scaleY = press
+        }
 }
 
 @Composable
@@ -918,16 +976,25 @@ internal fun AppIcon(
 ) {
     Box {
         val icon = tile.icon
-        if (icon != null) {
-            Image(icon, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
-        } else {
+        // An icon that arrives after its tile fades in over the letter; one already there is just drawn
+        // (the animation starts at its target, so a loaded list costs nothing).
+        val shownState = animateFloatAsState(if (icon != null) 1f else 0f, tween(ICON_FADE_MS), label = "icon")
+        // Only the two ends of the fade recompose the tile; the frames between are drawn in the layers.
+        val letter by remember { derivedStateOf { shownState.value < 1f } }
+        if (letter) {
             // No icon yet (or none at all): the label's first letter, in the pixel face's ink.
             Box(
-                Modifier.size(sizeDp.dp).background(HomeColors.Ink.copy(alpha = 0.10f), RoundedCornerShape(sizeDp.dp / 4)),
+                Modifier
+                    .size(sizeDp.dp)
+                    .graphicsLayer { alpha = 1f - shownState.value }
+                    .background(HomeColors.Ink.copy(alpha = 0.10f), RoundedCornerShape(sizeDp.dp / 4)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(tile.entry.label.take(1), style = pixelStyle((sizeDp / 2).sp, color = HomeColors.Ink))
             }
+        }
+        if (icon != null) {
+            Image(icon, contentDescription = null, modifier = Modifier.size(sizeDp.dp).graphicsLayer { alpha = shownState.value })
         }
         // Something is waiting from this app (the notifications sense, when on).
         if (tile.waiting > 0) {
@@ -952,5 +1019,9 @@ private const val PIXEL_FACE = 104
 private const val FOX_HEIGHT = 176
 
 private const val ARRIVE_MS = 620
+
+/** How far an app's icon gives under a finger. */
+private const val PRESS_SCALE = 0.94f
+private const val ICON_FADE_MS = 220
 private const val ARRIVE_STAGGER = 0.09f
 private const val ARRIVE_SPAN = 0.5f

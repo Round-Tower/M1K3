@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Psychology
@@ -90,6 +91,7 @@ import app.m1k3.ai.domain.chat.BrainWordmark
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
+import app.m1k3.ai.domain.home.HomeNudge
 import app.m1k3.ai.domain.settings.SettingsCopy
 import app.m1k3.ai.domain.settings.SettingsCopy.Section
 import app.m1k3.ai.domain.sound.Touch
@@ -119,6 +121,10 @@ import org.koin.compose.koinInject
  * with a check, the wordmark and the positioning line at the top. Every setting, preference key and
  * test tag is unchanged. Prior: Unknown (the file was unsigned; the Face, Reading, Logs and voice
  * rows carry their earlier signatures below).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — Workspace gains the home row (the
+ * door HomeNudge's card also opens); a brain's row says whether it can look and listen, and on a
+ * developer's build names the model with the engine that runs it. Confidence 0.75.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -387,6 +393,27 @@ private fun WorkspaceGroup(
             SettingsCopy.CONVERSATIONS_DETAIL,
             onClick = onNavigateToConversations,
         )
+        RowDivider()
+        HomeRow()
+    }
+}
+
+/**
+ * M1K3 as the phone's home screen: the door that is always here, whatever the chat's offer was
+ * told (HomeNudge). The choice itself is the system's sheet.
+ */
+@Composable
+private fun HomeRow() {
+    val nudge = rememberHomeNudge()
+    if (nudge.isHome) {
+        SettingsRow(
+            icon = Icons.Default.Home,
+            title = HomeNudge.IS_HOME,
+            detail = HomeNudge.IS_HOME_DETAIL,
+            trailing = { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        )
+    } else {
+        NavigationRow(Icons.Default.Home, HomeNudge.TITLE, HomeNudge.DETAIL, onClick = nudge.accept)
     }
 }
 
@@ -427,7 +454,7 @@ private fun BrainGroup(
                     isSelected = tier.model == currentModel,
                     isRecommended = tier == recommended,
                     isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
-                    debugLine = if (debugBuild) tier.modelName(miniBrain, bigEngine) else null,
+                    debugLine = if (debugBuild) tier.answeredBy(miniBrain, bigEngine) else null,
                     onClick = { onSelectBrain(tier.model) },
                 )
             }
@@ -459,6 +486,10 @@ private fun BrainRow(
                 }
             val line = if (isRecommended) "$status · ${SettingsCopy.RECOMMENDED}" else status
             Text(line, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
+            // What only this brain can do, said where the brain is chosen (the eye button needs it).
+            if (tier.looksAndListens) {
+                Text(SettingsCopy.LOOKS_AND_LISTENS, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted)
+            }
             if (debugLine != null) {
                 Text(debugLine, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted)
             }

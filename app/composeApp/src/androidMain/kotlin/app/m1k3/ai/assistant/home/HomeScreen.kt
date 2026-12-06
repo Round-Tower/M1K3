@@ -43,6 +43,10 @@ import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.avatar.FacePaces
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.BriefKind
+import app.m1k3.ai.domain.home.BriefLine
+import app.m1k3.ai.domain.home.HomeBrief
+import app.m1k3.ai.domain.home.PlaceTrail
 import app.m1k3.ai.domain.home.DayBand
 import app.m1k3.ai.domain.home.DayHeartbeat
 import app.m1k3.ai.domain.home.DayPulse
@@ -57,13 +61,13 @@ import app.m1k3.ai.domain.home.NextEvent
 import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.home.PulseInput
 import app.m1k3.ai.domain.home.Sense
+import app.m1k3.ai.domain.home.SenseConsent
 import app.m1k3.ai.domain.home.NearbySummary
 import app.m1k3.ai.domain.home.NetworkSummary
 import app.m1k3.ai.domain.home.StarterPins
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.home.Triage
 import app.m1k3.ai.domain.home.TurnFacts
-import app.m1k3.ai.domain.home.Waiting
 import app.m1k3.ai.domain.home.Wellbeing
 import app.m1k3.ai.domain.home.AppSuggestions
 import app.m1k3.ai.domain.home.AppUse
@@ -93,6 +97,11 @@ import java.util.Date
  * backdrop pick (Life, the wallpaper, black), the face and sounds read from M1K3's own settings,
  * the day's heartbeat and wellbeing note, sorted notifications, the place sense and "usual" apps,
  * and apps that open from their icon. Confidence 0.6: an emulator has seen it, a Pixel has not.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — a reading also keeps the day's trail
+ * (named places only; yesterday's, or any once Place stops reading, comes off the disk first) and
+ * builds the brief from it and from what is waiting. Confidence 0.65: the places line has not been
+ * seen on a device.
  */
 
 /**
@@ -276,7 +285,21 @@ fun HomeScreen(
                     here = senses.here(),
                     states = Sense.entries.filter(senses::available).associateWith { senses.state(it) },
                     hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
-                )
+                ).let { read ->
+                    // The day's trail: a NAMED place the home is opened at is noted by its id, and the
+                    // line is written from the names as they are now. Nothing is kept while the sense
+                    // is off (here() is null then) or for a place with no name.
+                    val today = java.time.LocalDate.now().toEpochDay()
+                    val named = read.here?.takeIf { it.name != null }
+                    // Yesterday's trail, or any once Place no longer reads, comes off the disk first.
+                    val kept = prefs.trail(today, placeReads = SenseConsent.reads(senses.state(Sense.PLACE)))
+                    val trail = if (named != null) prefs.visit(named.id, today) else kept
+                    val places = prefs.places()
+                    read.copy(
+                        placeLine =
+                            if (read.here == null) null else PlaceTrail.says(trail, today) { id -> places.firstOrNull { it.id == id }?.name },
+                    )
+                }
             }
     }
     // What is waiting has its own, cheap reading: a busy group chat must not re-read two days
@@ -582,7 +605,7 @@ fun HomeScreen(
                         backdrop = backdrop,
                         pulse = reading?.pulse().orEmpty(),
                         day = reading?.dayCard(),
-                        chips = reading?.chips().orEmpty(),
+                        brief = reading?.brief().orEmpty(),
                         around = reading?.aroundChips(nearby, network).orEmpty(),
                         arrival = resumed,
                         sheet =
@@ -611,6 +634,8 @@ private data class HomeReading(
     val here: HomeSenses.Here?,
     val states: Map<Sense, SenseState>,
     val hourOfDay: Int,
+    /** "Today: Work, then Home.", once the day has been to two named places (PlaceTrail). */
+    val placeLine: String? = null,
 ) {
     val minutesByPackage get() = usage?.minutesByPackage.orEmpty()
 
@@ -658,27 +683,8 @@ private data class HomeReading(
         )
     }
 
-    fun chips(): List<TriageChip> {
-        val sorted = triage ?: return emptyList()
-        return NoteKind.entries.mapNotNull { kind ->
-            val waiting = sorted.of(kind)
-            if (waiting.count == 0) null else TriageChip(kind, chipLabel(kind, waiting))
-        }
-    }
-
-    private fun chipLabel(
-        kind: NoteKind,
-        waiting: Waiting,
-    ): String {
-        val n = waiting.count
-        return when (kind) {
-            // A count of notifications, not of people: three from one person is still three.
-            NoteKind.PEOPLE -> "$n from people" + (waiting.apps.firstOrNull()?.let { " · $it" } ?: "")
-            NoteKind.EVENTS -> if (n == 1) "1 event" else "$n events"
-            NoteKind.UPDATES -> if (n == 1) "1 update" else "$n updates"
-            NoteKind.QUIET -> "$n quiet"
-        }
-    }
+    /** Who is waiting, the mail, the rest and where the day has been (HomeBrief). */
+    fun brief(): List<BriefLine> = HomeBrief.lines(triage, placeLine)
 
     fun daySheet(): HomeSheet.Day {
         val day = usage
@@ -698,6 +704,7 @@ private data class HomeReading(
                     val words =
                         when (kind) {
                             NoteKind.PEOPLE -> "from people"
+                            NoteKind.MAIL -> if (w.count == 1) "email" else "emails"
                             NoteKind.EVENTS -> if (w.count == 1) "event" else "events"
                             NoteKind.UPDATES -> if (w.count == 1) "update" else "updates"
                             NoteKind.QUIET -> "quiet"
@@ -903,11 +910,11 @@ private val previewDay =
         footer = "40m lighter than this time yesterday.",
     )
 
-private val previewChips =
+private val previewBrief =
     listOf(
-        TriageChip(NoteKind.PEOPLE, "2 from people · Messages"),
-        TriageChip(NoteKind.UPDATES, "5 updates"),
-        TriageChip(NoteKind.QUIET, "12 quiet"),
+        BriefLine(BriefKind.PEOPLE, "2 from people · Messages", lit = true),
+        BriefLine(BriefKind.MAIL, "3 emails in Gmail"),
+        BriefLine(BriefKind.PLACE, "Today: Work, then Home."),
     )
 
 private fun previewHome() =
@@ -922,7 +929,7 @@ private fun previewHome() =
         usualLabel = "Usually at Home",
         all = previewApps,
         day = previewDay,
-        chips = previewChips,
+        brief = previewBrief,
     )
 
 @Preview(widthDp = 412, heightDp = 892)

@@ -11,6 +11,9 @@ import kotlin.test.assertNull
  * only what the system already labels (the category, whether it is a conversation, the channel's
  * importance): never a title or a word of the notification.
  * Confidence: 0.7 (apps label themselves unevenly; the Pixel will show where it is wrong).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — mail is its own kind unless its
+ * channel is silenced or it is a conversation; the older cases follow it there.
  */
 class NotificationTriageTest {
     private fun note(
@@ -32,7 +35,12 @@ class NotificationTriageTest {
         assertEquals(NoteKind.EVENTS, NotificationTriage.kind(note("Calendar", "reminder")))
         assertEquals(NoteKind.QUIET, NotificationTriage.kind(note("Shop", "promo")))
         assertEquals(NoteKind.QUIET, NotificationTriage.kind(note("Photos", importance = 2)))
-        assertEquals(NoteKind.UPDATES, NotificationTriage.kind(note("Gmail", "email")))
+        // Mail is its own kind (Kev, 2026-12-06: "notification, email, and location based" summaries).
+        assertEquals(NoteKind.MAIL, NotificationTriage.kind(note("Gmail", "email")))
+        // Mail from a channel the person has silenced stays quiet (pre-push review, 2026-12-06).
+        assertEquals(NoteKind.QUIET, NotificationTriage.kind(note("Gmail", "email", importance = 2)))
+        // A mail app that marks a thread as a conversation is still someone waiting.
+        assertEquals(NoteKind.PEOPLE, NotificationTriage.kind(note("Gmail", "email", conversation = true)))
         assertEquals(NoteKind.UPDATES, NotificationTriage.kind(note("Bank")))
     }
 
@@ -43,7 +51,8 @@ class NotificationTriageTest {
                 listOf(note("WhatsApp", "msg"), note("Messages", "msg"), note("WhatsApp", "msg"), note("Gmail", "email"), note("Shop", "promo")),
             )
         assertEquals(Waiting(3, listOf("WhatsApp", "Messages")), triage.of(NoteKind.PEOPLE))
-        assertEquals(Waiting(1, listOf("Gmail")), triage.of(NoteKind.UPDATES))
+        assertEquals(Waiting(1, listOf("Gmail")), triage.of(NoteKind.MAIL))
+        assertEquals(Waiting(0, emptyList()), triage.of(NoteKind.UPDATES))
         assertEquals(Waiting(0, emptyList()), triage.of(NoteKind.EVENTS))
         assertEquals(5, triage.total)
     }

@@ -726,8 +726,13 @@ private fun engineForModel(
     }
 }
 
-/** The app's own debuggable flag (AGP's build type), not the same-named utils.BuildConfig. */
-private fun isDebugBuild(context: Context): Boolean = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+/**
+ * The app's own debuggable flag (AGP's build type), not the same-named utils.BuildConfig. Big's second
+ * engine stays behind this one, not DevBuild.isDev: LiteRT-LM has never run under R8, and a saved
+ * pick from a Debug build would otherwise change which engine answers on the optimized build.
+ * Signed (this note and the DevBuild call): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown.
+ */
+private fun isDebugBuild(context: Context): Boolean = app.m1k3.ai.assistant.utils.DevBuild.debuggable(context)
 
 /** Whether Big's LiteRT model file is in the app's models folder (it is put there by hand, for now). */
 private fun liteRtFileOnDevice(context: Context): Boolean =

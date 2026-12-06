@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import app.m1k3.ai.domain.home.DayBand
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.Place
+import app.m1k3.ai.domain.home.PlaceTrail
 import app.m1k3.ai.domain.home.TurnFacts
 
 /**
@@ -29,6 +30,14 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Review: Kev + claude-fable-5.2, 2026-12-06 — when each app was last opened from home, for the
  * app list's suggestions (Kev: "depending on usage / recently open"). A time per app, in this
  * file only; uninstalling M1K3 or clearing its data removes it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — one more thing kept: the day's trail, the ids of
+ * the NAMED places the home was opened at today, in order, six at most (Kev: "location based
+ * intelligence summarise appearing on the laucher"). No time, and no position finer than the
+ * place's own coarse cell id (already kept above for each named place). The next reading after
+ * the day turns takes it off the disk, as does the place sense no longer reading (switched off
+ * here or in the phone's settings); forgetting a place takes that place out. This is
+ * new retention, so it is named in ADR 0009 for Kev to rule on. Confidence 0.7.
  */
 class HomePrefs(
     context: Context,
@@ -77,7 +86,41 @@ class HomePrefs(
         sense: app.m1k3.ai.domain.home.Sense,
         on: Boolean,
     ) {
-        prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on).apply()
+        val edit = prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on)
+        // Switching the place sense off takes the day's trail with it.
+        if (sense == app.m1k3.ai.domain.home.Sense.PLACE && !on) edit.remove(TRAIL)
+        edit.apply()
+    }
+
+    /** The named places the home was opened at today (PlaceTrail): ids only, one day, six at most. */
+    fun trail(): PlaceTrail = PlaceTrail.decode(prefs.getString(TRAIL, null))
+
+    /**
+     * The trail as it may stand on [today] (PlaceTrail.current). What may no longer be kept is
+     * taken off the disk here: yesterday's, or any once the place sense has stopped reading,
+     * however it was stopped.
+     */
+    fun trail(
+        today: Long,
+        placeReads: Boolean,
+    ): PlaceTrail {
+        val stored = trail()
+        val kept = PlaceTrail.current(stored, today, placeReads)
+        if (kept != stored) prefs.edit().remove(TRAIL).apply()
+        return kept
+    }
+
+    /** The home was seen at the named place [id] on [epochDay]; written only when the trail changes. */
+    fun visit(
+        id: String,
+        epochDay: Long,
+    ): PlaceTrail {
+        val was = trail()
+        // A reading taken just before its place was forgotten must not write the place back.
+        if (places().none { it.id == id }) return was
+        val next = PlaceTrail.visit(was, id, epochDay)
+        if (next != was) prefs.edit().putString(TRAIL, PlaceTrail.encode(next)).apply()
+        return next
     }
 
     fun backdrop(): HomeBackdrop = HomeBackdrop.fromKey(prefs.getString(HomeBackdrop.PREF_KEY, null))
@@ -111,8 +154,12 @@ class HomePrefs(
         fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
         val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
         val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
-        // A forgotten place takes what was opened there with it.
-        if (clean.isEmpty()) prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+        // A forgotten place takes what was opened there with it, and leaves the day's trail.
+        if (clean.isEmpty()) {
+            prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+            val was = trail()
+            if (id in was.ids) edit.putString(TRAIL, PlaceTrail.encode(was.copy(ids = was.ids.filter { it != id })))
+        }
         edit.apply()
         return next
     }
@@ -171,6 +218,7 @@ class HomePrefs(
         const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24
         private const val PLACES = "places"
+        private const val TRAIL = "place_trail"
         private const val HABIT_PREFIX = "habit:"
         private const val BAR = "|"
         private const val TAB = "\t"

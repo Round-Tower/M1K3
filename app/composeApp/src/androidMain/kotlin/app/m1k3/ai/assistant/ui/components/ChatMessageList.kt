@@ -1,6 +1,9 @@
 package app.m1k3.ai.assistant.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,7 +15,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.chat.ChatMessage
@@ -85,12 +91,26 @@ fun ChatMessageList(
         items(if (preConversation) messages.filter { !it.isStatusMessage } else messages) { message ->
             val isLastAiMessage = !message.isUser && message == messages.lastOrNull { !it.isUser }
             val streamingState = generationState as? app.m1k3.ai.assistant.chat.GenerationState.Streaming
-            ChatBubble(
-                message = message,
-                onSpeak = onSpeak,
-                isStreaming = isLastAiMessage && streamingState != null,
-                isThinking = isLastAiMessage && (streamingState?.isThinking == true),
-            )
+            // A message that has just been said eases in; one from before (or scrolled back to) is
+            // simply there. Decided once, when the row is first drawn.
+            // Signed (this entrance): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown.
+            // Context: Kev: "improve animations and loading". Confidence 0.6: by eye on the emulator.
+            val fresh = remember { System.currentTimeMillis() - message.timestamp in 0..FRESH_MS }
+            val entered = remember { Animatable(if (fresh) 0f else 1f) }
+            LaunchedEffect(Unit) { if (fresh) entered.animateTo(1f, tween(ENTER_MS, easing = LinearOutSlowInEasing)) }
+            Box(
+                Modifier.graphicsLayer {
+                    alpha = entered.value
+                    translationY = (1f - entered.value) * ENTER_RISE_DP * density
+                },
+            ) {
+                ChatBubble(
+                    message = message,
+                    onSpeak = onSpeak,
+                    isStreaming = isLastAiMessage && streamingState != null,
+                    isThinking = isLastAiMessage && (streamingState?.isThinking == true),
+                )
+            }
         }
 
         if (searchOffer != null && onSearchWeb != null) {
@@ -180,3 +200,8 @@ private fun ChatMessageListGeneratingPreview() {
         )
     }
 }
+
+/** A message counts as just said for this long after its time. */
+private const val FRESH_MS = 1_500L
+private const val ENTER_MS = 260
+private const val ENTER_RISE_DP = 10f

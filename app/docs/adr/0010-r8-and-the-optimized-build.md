@@ -85,3 +85,15 @@ Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review of the build 
 here: the second engine cannot be reached on an optimized build at all, and neither can the
 eval harness; the LiteRT keep matched no class and is gone; engine and exception names are kept
 so the turn log stays readable; the log-stripping file never covered `println`. Confidence 0.6.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass; Kev: "let's review model selection and
+inference engine as now it's back to just basic namings") — the optimized build is a developer's
+build again in what it says: `DevBuild.isDev` is true for a debuggable build or one that sets the
+`m1k3_dev_build` resource (debug and `optimized` do, `release` sets it false, pinned by
+`DevBuildTest`). On it the brain rows name the model and the engine that answers; that is all
+it changes. Unchanged from the correction above: the second engine, the fox switch beside it and
+the eval harness stay behind the debuggable flag, so the optimized build always answers on
+llama.cpp. The kept log stays behind it too: a Debug build keeps one by default at every level,
+and it can hold parts of chats, so the build on a carried phone keeps none until asked. Opening LiteRT there is one run on the Pixel away, and is Kev's call.
+Confidence 0.65.
+

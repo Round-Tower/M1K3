@@ -249,3 +249,23 @@ in the phone's Keystore and never travels, so a restored database could not be o
 restored key file fails the first open. Chat history did not survive a move to a new phone
 before this either; now the new phone starts clean instead of failing. Not run: a real restore
 onto a second phone. Also folded: the look's JNI entry checks what the VM hands it. Confidence 0.65.
+
+Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass; Kev: "would love love notification, email,
+and location based intelligence summarise appearing on the laucher") — the row of count chips is
+now a brief: a line for people, a line for mail, one for the rest, and one for where the day has
+been, with "Brief me" to hand the same facts to M1K3. Two things here are new and are Kev's to
+rule on. First, mail is its own kind, taken from the system's "email" category alone; still no
+title, sender or word of any notification is read, so the line can say "2 emails in Gmail" and
+nothing about who or what. A richer line would need the sender or the subject, which rule 3
+forbids; I have not built it and would not without Kev's word. Second, new retention: the ids of
+the NAMED places the home was opened at today, in order, six at most, in M1K3 Home's own file
+(out of every backup). No time, no position finer than the place's own coarse cell id (already
+kept there for each named place), nothing for a place without a name. The next reading after
+the day turns takes it off the disk, as does Place no longer reading, whether switched off in
+M1K3 or in the phone's settings; forgetting a place removes that place. It is not
+added to an ask's facts. Also in this pass: the app offers to be the home (a card on an empty
+chat from the second visit, three asks at most, a week apart; the choice is the system's sheet),
+and a developer's build is now a debuggable one or the R8 `optimized` one (ADR 0010). "Brief me"
+asks in the facts header's own words because, on the emulator's Mini, the plainer wording called
+the clock tool once in three asks; three asks is a look, not an eval. Confidence 0.6.
+
