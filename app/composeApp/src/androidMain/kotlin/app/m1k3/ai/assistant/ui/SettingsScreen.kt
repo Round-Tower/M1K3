@@ -1,43 +1,52 @@
 package app.m1k3.ai.assistant.ui
 
-import app.m1k3.ai.domain.sound.Touch
-import app.m1k3.ai.assistant.design.feedback.clickableFelt
-import app.m1k3.ai.assistant.design.feedback.feel
-import app.m1k3.ai.assistant.design.feedback.feelChange
-import app.m1k3.ai.domain.avatar.FaceChoice
-import app.m1k3.ai.domain.chat.ReadingMode
-import app.m1k3.ai.domain.applog.LogSettings
-import app.m1k3.ai.assistant.applog.AppLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -47,33 +56,69 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.m1k3.ai.assistant.applog.AppLog
+import app.m1k3.ai.assistant.design.components.M1K3Wordmark
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
+import app.m1k3.ai.assistant.design.tokens.MaColors
+import app.m1k3.ai.assistant.design.tokens.MaRadius
+import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.ai.ModelDownloadManager
+import app.m1k3.ai.domain.applog.LogSettings
+import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.BrainWordmark
+import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
+import app.m1k3.ai.domain.settings.SettingsCopy
+import app.m1k3.ai.domain.settings.SettingsCopy.Section
+import app.m1k3.ai.domain.sound.Touch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
- * SettingsScreen — the M1K3 shape: Workspace, Brain, Grounding, Voice, You,
- * Data, About. Pushed from Chat's own top bar (chat is the app; this is a
- * workspace room, not a destination in its own right).
+ * SettingsScreen: the page behind Chat's gear. Pushed from Chat's own top bar (chat is the app; this
+ * is a workspace room, not a destination in its own right).
  *
- * Uses plain Material 3 (ListItem/Switch/Card) throughout — the container is
- * the platform's, M1K3's layer is the pixel face + the copy, and
- * neither of those belongs on a settings form (macos/docs/DESIGN_DOCTRINE.md).
+ * The look follows the design doctrine (macos/docs/DESIGN_DOCTRINE.md). The container is the
+ * platform's: grouped rounded cards as Android's own Settings draws them, system type, and the
+ * system accent (Material You) on the controls. M1K3's layer is the pixel wordmark at the top and
+ * the copy. Retro never dresses a control. The words live in [SettingsCopy] (tested against the
+ * doctrine's closed vocabulary); FaceChoice, ReadingMode and LogSettings keep their own.
  *
- * No "ML Kit GenAI" / "AICore Model" rows: that engine path
- * (OnDeviceAi/MlKitGenAiEngine) was never wired into the real chat flow —
- * ChatScreenViewModel talks to [app.m1k3.ai.assistant.ai.BaseLlmEngine]
- * directly — and was cut entirely 2026-08 (see project memory for the trace).
+ * No "ML Kit GenAI" / "AICore Model" rows: that engine path (OnDeviceAi/MlKitGenAiEngine) was never
+ * wired into the real chat flow — ChatScreenViewModel talks to
+ * [app.m1k3.ai.assistant.ai.BaseLlmEngine] directly — and was cut entirely 2026-08.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-06, Confidence 0.75. Kev: "overhauling the Android Settings
+ * page to make it more sleek, modern, onbrand, and usable", then "you have creative freedom on it".
+ * Grouped cards with a leading icon on every row, the explanations moved from footers into each
+ * row, a whole row toggles its switch, Voice split from Sound and touch, the three brains in one card
+ * with a check, the wordmark and the positioning line at the top. Every setting, preference key and
+ * test tag is unchanged. Prior: Unknown (the file was unsigned; the Face, Reading, Logs and voice
+ * rows carry their earlier signatures below).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,58 +142,228 @@ fun SettingsScreen(
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding =
-                androidx.compose.foundation.layout
-                    .PaddingValues(bottom = 48.dp),
+            contentPadding = PaddingValues(bottom = MaSpacing.xxl),
         ) {
+            item { IdentityHeader(currentModel) }
             item {
-                WorkspaceSection(
+                WorkspaceGroup(
                     onNavigateToMemories = onNavigateToMemories,
                     onNavigateToDocuments = onNavigateToDocuments,
                     onNavigateToConversations = onNavigateToConversations,
                 )
             }
             item {
-                BrainSection(
+                BrainGroup(
                     currentModel = currentModel,
                     onSelectBrain = onSelectBrain,
                     deviceInfo = deviceInfo,
                     modelDownloadManager = modelDownloadManager,
                 )
             }
-            item { FaceSection(prefs = prefs) }
-            item { ReadingSection(prefs = prefs) }
-            item { GroundingSection(prefs = prefs) }
-            item { VoiceSection(prefs = prefs) }
-            item { YouSection(prefs = prefs) }
-            item { LogsSection(prefs = prefs) }
-            item { AboutSection(onNavigateToLicenses = onNavigateToLicenses) }
+            item { FaceGroup(prefs = prefs) }
+            item { ReadingGroup(prefs = prefs) }
+            item { VoiceGroup(prefs = prefs) }
+            item { SoundAndTouchGroup(prefs = prefs) }
+            item { GroundingGroup(prefs = prefs) }
+            item { YouGroup(prefs = prefs) }
+            item { LogsGroup(prefs = prefs) }
+            item { AboutGroup(onNavigateToLicenses = onNavigateToLicenses) }
         }
     }
 }
 
 // ─────────────────────────────────────────────────────────────
-// Section header
+// The kit: a group card, a row, a switch row, a choice pill
 // ─────────────────────────────────────────────────────────────
 
+/** The width of a row's icon column, so dividers start under the text, as Android's Settings draws them. */
+private val IconColumn = 56.dp
+
+/** A titled card of rows, with an optional line under it. */
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
-    )
+private fun SettingsGroup(
+    section: Section?,
+    footer: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaSpacing.base)) {
+        if (section != null) {
+            Text(
+                text = section.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaColors.TextSecondary,
+                modifier = Modifier.padding(start = MaSpacing.xs, top = MaSpacing.lg, bottom = MaSpacing.sm).semantics { heading() },
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(MaRadius.xl),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(content = content)
+        }
+        if (footer != null) {
+            Text(
+                text = footer,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaColors.TextMuted,
+                modifier = Modifier.padding(start = MaSpacing.xs, end = MaSpacing.xs, top = MaSpacing.sm),
+            )
+        }
+    }
 }
 
 @Composable
-private fun SectionFooter(text: String) {
-    Text(
-        text = text,
-        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+private fun RowDivider() {
+    HorizontalDivider(modifier = Modifier.padding(start = IconColumn), color = MaColors.BorderSubtle)
+}
+
+/** One row: an icon, a title, an optional line under it, and whatever sits at the end. */
+@Composable
+private fun SettingsRow(
+    icon: ImageVector?,
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    detailContent: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = MaSpacing.base, top = MaSpacing.md, bottom = MaSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.width(IconColumn), contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = MaColors.TextSecondary, modifier = Modifier.size(22.dp))
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = MaColors.TextPrimary)
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaColors.TextMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            detailContent?.invoke()
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(MaSpacing.md))
+            trailing()
+        }
+    }
+}
+
+/** A row that opens somewhere else. */
+@Composable
+private fun NavigationRow(
+    icon: ImageVector,
+    title: String,
+    detail: String? = null,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    touch: Touch = Touch.TAP,
+    showChevron: Boolean = true,
+    onClick: () -> Unit,
+) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        detail = detail,
+        modifier = modifier.clickableFelt(enabled = enabled, role = Role.Button, touch = touch, onClick = onClick),
+        trailing =
+            if (showChevron) {
+                { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaColors.TextMuted) }
+            } else {
+                null
+            },
     )
+}
+
+/** A switch whose whole row is the target: tapping the words flips it too. */
+@Composable
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    detail: String?,
+    checked: Boolean,
+    switchTag: String? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        detail = detail,
+        // The tag goes on the toggleable row: that merged node is the one holding the on/off state.
+        modifier =
+            (if (switchTag != null) Modifier.testTag(switchTag) else Modifier)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = feelChange(onChange = onCheckedChange)),
+        trailing = { Switch(checked = checked, onCheckedChange = null) },
+    )
+}
+
+/** One choice in a group of pills (Face, Reading): the pick wears the system accent's outline. */
+@Composable
+private fun ChoicePill(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onPick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier =
+            modifier
+                .heightIn(min = 52.dp)
+                .testTag(tag)
+                .clip(RoundedCornerShape(MaRadius.lg))
+                .selectable(selected = selected, role = Role.RadioButton, onClick = feel(Touch.PICK, onPick)),
+        shape = RoundedCornerShape(MaRadius.lg),
+        color = if (selected) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else MaColors.BorderSubtle),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = MaSpacing.sm, vertical = MaSpacing.md), contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaColors.TextPrimary else MaColors.TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// The top: M1K3's own layer
+// ─────────────────────────────────────────────────────────────
+
+/** The pixel wordmark with the brain that answers ("BIG M1K3") and the positioning line. */
+@Composable
+private fun IdentityHeader(currentModel: LlmModel) {
+    val shortName =
+        M1K3Tier
+            .all()
+            .find { it.model == currentModel }
+            ?.displayName
+            ?.removeSuffix(" M1K3")
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaSpacing.lg, vertical = MaSpacing.sm)) {
+        M1K3Wordmark(
+            tag = shortName?.let { BrainWordmark.tag(it, elsewhere = false) },
+            size = 24.sp,
+            animate = false,
+        )
+        Text(
+            text = SettingsCopy.TAGLINE,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaColors.TextSecondary,
+            modifier = Modifier.padding(top = MaSpacing.sm),
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -156,30 +371,21 @@ private fun SectionFooter(text: String) {
 // ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun WorkspaceSection(
+private fun WorkspaceGroup(
     onNavigateToMemories: () -> Unit,
     onNavigateToDocuments: () -> Unit,
     onNavigateToConversations: () -> Unit,
 ) {
-    Column {
-        SectionHeader("Workspace")
-        ListItem(
-            headlineContent = { Text("Memories") },
-            leadingContent = { Icon(Icons.Default.Psychology, contentDescription = null) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToMemories)),
-        )
-        ListItem(
-            headlineContent = { Text("Documents") },
-            leadingContent = { Icon(Icons.Default.Book, contentDescription = null) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToDocuments)),
-        )
-        ListItem(
-            headlineContent = { Text("Conversations") },
-            leadingContent = { Icon(Icons.Default.History, contentDescription = null) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToConversations)),
+    SettingsGroup(Section.Workspace) {
+        NavigationRow(Icons.Default.Lightbulb, SettingsCopy.MEMORIES, SettingsCopy.MEMORIES_DETAIL, onClick = onNavigateToMemories)
+        RowDivider()
+        NavigationRow(Icons.Default.Book, SettingsCopy.DOCUMENTS, SettingsCopy.DOCUMENTS_DETAIL, onClick = onNavigateToDocuments)
+        RowDivider()
+        NavigationRow(
+            Icons.Default.History,
+            SettingsCopy.CONVERSATIONS,
+            SettingsCopy.CONVERSATIONS_DETAIL,
+            onClick = onNavigateToConversations,
         )
     }
 }
@@ -189,108 +395,90 @@ private fun WorkspaceSection(
 // ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun BrainSection(
+private fun BrainGroup(
     currentModel: LlmModel,
     onSelectBrain: (LlmModel) -> Unit,
     deviceInfo: DeviceInfoProviderInterface,
     modelDownloadManager: ModelDownloadManager,
 ) {
     val recommended = M1K3Tier.forDevice(DeviceTier.fromRamGB(deviceInfo.getDeviceRamGB()))
-
-    Column {
-        SectionHeader("Brain")
-        M1K3Tier.all().forEach { tier ->
-            BrainCard(
-                tier = tier,
-                isSelected = tier.model == currentModel,
-                isRecommended = tier == recommended,
-                isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
-                onClick = feel(Touch.PICK) { onSelectBrain(tier.model) },
+    // A Debug build names the model that answers for each tier (Kev, 2026-12-06): what Mini resolved to,
+    // and Big's effective engine, read as the chat reads it.
+    val debugBuild = rememberDebugBuild()
+    val context = LocalContext.current
+    val prefs: PreferencesStoreInterface = koinInject()
+    val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
+    val bigEngine =
+        remember(debugBuild) {
+            app.m1k3.ai.domain.ai.BigEngineChoice.effective(
+                prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
+                app.m1k3.ai.assistant.di
+                    .bigEngineMenu(context),
             )
+        }
+    val tiers = M1K3Tier.all()
+
+    SettingsGroup(Section.Brain, footer = SettingsCopy.BRAIN_FOOTER) {
+        Column(modifier = Modifier.selectableGroup()) {
+            tiers.forEachIndexed { index, tier ->
+                if (index > 0) RowDivider()
+                BrainRow(
+                    tier = tier,
+                    isSelected = tier.model == currentModel,
+                    isRecommended = tier == recommended,
+                    isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
+                    debugLine = if (debugBuild) tier.modelName(miniBrain, bigEngine) else null,
+                    onClick = { onSelectBrain(tier.model) },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BrainCard(
+private fun BrainRow(
     tier: M1K3Tier,
     isSelected: Boolean,
     isRecommended: Boolean,
     isDownloaded: Boolean,
+    debugLine: String?,
     onClick: () -> Unit,
 ) {
-    // A Debug build names the model that answers for the tier (Kev, 2026-12-06): what Mini resolved to,
-    // and Big's effective engine, read as the chat reads it.
-    val debugBuild = rememberDebugBuild()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs: PreferencesStoreInterface = koinInject()
-    val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
-    val bigEngine =
-        androidx.compose.runtime.remember(debugBuild) {
-            app.m1k3.ai.domain.ai.BigEngineChoice.effective(
-                prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
-                app.m1k3.ai.assistant.di.bigEngineMenu(context),
-            )
-        }
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    if (isSelected) {
-                        androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
-                    },
-            ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(
-                        text = tier.displayName.removeSuffix(" M1K3"),
-                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (isRecommended) {
-                        Spacer(modifier = Modifier.padding(start = 4.dp))
-                        Text(
-                            text = "Recommended",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+    val accent = MaterialTheme.colorScheme.primary
+    SettingsRow(
+        icon = brainGlyph(tier),
+        title = tier.displayName.removeSuffix(" M1K3"),
+        modifier = Modifier.selectable(selected = isSelected, role = Role.RadioButton, onClick = feel(Touch.PICK, onClick)),
+        detailContent = {
+            Text(tier.tagline, style = MaterialTheme.typography.bodySmall, color = MaColors.TextSecondary)
+            val status =
+                if (isDownloaded) {
+                    SettingsCopy.DOWNLOADED
+                } else {
+                    "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(tier.downloadSizeMb)} download on first use"
                 }
-                Text(
-                    text = if (debugBuild) "${tier.tagline}\n${tier.modelName(miniBrain, bigEngine)}" else tier.tagline,
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (isDownloaded) {
-                            "Downloaded"
-                        } else {
-                            "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(tier.downloadSizeMb)} download on first use"
-                        },
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val line = if (isRecommended) "$status · ${SettingsCopy.RECOMMENDED}" else status
+            Text(line, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
+            if (debugLine != null) {
+                Text(debugLine, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted)
             }
-            if (isSelected) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                )
+        },
+        trailing = {
+            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                // The row is selectable, so TalkBack already says "selected"; the check is only for the eye.
+                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = accent)
             }
-        }
-    }
+        },
+    )
 }
+
+/** The Apple app's brain glyphs, as near as Material's set comes: a bolt, a flash, a brain. */
+private fun brainGlyph(tier: M1K3Tier): ImageVector =
+    when (tier) {
+        M1K3Tier.Mini -> Icons.Default.Bolt
+        M1K3Tier.Lil -> Icons.Default.FlashOn
+        M1K3Tier.Big -> Icons.Default.Psychology
+    }
 
 // ─────────────────────────────────────────────────────────────
 // Face
@@ -304,52 +492,32 @@ private fun BrainCard(
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7. Kev asked for "an
  * avatar selector". The list is [FaceChoice] (unit-tested); the cards were seen
  * on an emulator. Prior: Unknown (the rest of this file is unsigned).
+ * Review: Kev + claude-opus-5.5, 2026-12-06 — the cards are the overhaul's ChoicePills inside a group
+ * card; the pick and the line under it are unchanged. Confidence 0.75.
  */
 @Composable
-private fun FaceSection(prefs: PreferencesStoreInterface) {
+private fun FaceGroup(prefs: PreferencesStoreInterface) {
     var selected by remember {
         mutableStateOf(FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)))
     }
 
-    Column {
-        SectionHeader("Face")
+    SettingsGroup(Section.Face, footer = selected.footer) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(MaSpacing.md).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
         ) {
             FaceChoice.picker().forEach { choice ->
-                val isSelected = choice == selected
-                val colors = androidx.compose.material3.MaterialTheme.colorScheme
-                androidx.compose.material3.Surface(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 64.dp)
-                            .testTag("face_${choice.key}")
-                            .selectable(
-                                selected = isSelected,
-                                role = androidx.compose.ui.semantics.Role.RadioButton,
-                                onClick = feel(Touch.PICK) {
-                                    selected = choice
-                                    prefs.setString(FaceChoice.PREF_KEY, choice.key)
-                                },
-                            ),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
-                    border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                ChoicePill(
+                    label = choice.displayName,
+                    selected = choice == selected,
+                    tag = "face_${choice.key}",
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        Text(
-                            text = choice.displayName,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
+                    selected = choice
+                    prefs.setString(FaceChoice.PREF_KEY, choice.key)
                 }
             }
         }
-        SectionFooter(selected.footer)
     }
 }
 
@@ -371,132 +539,80 @@ private const val READING_SAMPLE =
  * reader". The list is [ReadingMode] (unit-tested); two rows of two cards and the
  * sample are mine, seen on an emulator. Prior: Unknown (the rest of this file is
  * unsigned).
+ * Review: Kev + claude-opus-5.5, 2026-12-06 — the cards are the overhaul's ChoicePills, and the sample
+ * sits inside the same group card under them. Confidence 0.75.
  */
 @Composable
-private fun ReadingSection(prefs: PreferencesStoreInterface) {
+private fun ReadingGroup(prefs: PreferencesStoreInterface) {
     var selected by remember {
         mutableStateOf(ReadingMode.fromKey(prefs.getString(ReadingMode.PREF_KEY, null)))
     }
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
 
-    Column {
-        SectionHeader("Reading")
+    SettingsGroup(Section.Reading, footer = selected.detail) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(MaSpacing.md).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(MaSpacing.sm),
         ) {
             ReadingMode.entries.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm)) {
                     pair.forEach { mode ->
-                        val isSelected = mode == selected
-                        androidx.compose.material3.Surface(
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 56.dp)
-                                    .testTag("reading_${mode.key}")
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = androidx.compose.ui.semantics.Role.RadioButton,
-                                        onClick = feel(Touch.PICK) {
-                                            selected = mode
-                                            prefs.setString(ReadingMode.PREF_KEY, mode.key)
-                                        },
-                                    ),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                            color = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
-                            border = androidx.compose.foundation.BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+                        ChoicePill(
+                            label = mode.displayName,
+                            selected = mode == selected,
+                            tag = "reading_${mode.key}",
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Text(
-                                    text = mode.displayName,
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
-                            }
+                            selected = mode
+                            prefs.setString(ReadingMode.PREF_KEY, mode.key)
                         }
                     }
                 }
             }
-        }
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("reading_sample"),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            color = colors.surfaceContainerHigh,
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides selected,
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("reading_sample"),
+                shape = RoundedCornerShape(MaRadius.lg),
+                color = colors.surfaceContainerLowest,
             ) {
-                app.m1k3.ai.assistant.design.components.MarkdownText(
-                    text = READING_SAMPLE,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides selected,
+                ) {
+                    app.m1k3.ai.assistant.design.components.MarkdownText(
+                        text = READING_SAMPLE,
+                        modifier = Modifier.padding(horizontal = MaSpacing.md, vertical = 10.dp),
+                    )
+                }
             }
         }
-        SectionFooter(selected.detail)
     }
 }
 
 // ─────────────────────────────────────────────────────────────
-// Grounding
+// Voice, and Sound and touch
 // ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun GroundingSection(prefs: PreferencesStoreInterface) {
-    var webSearchEnabled by remember {
-        mutableStateOf(prefs.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true))
-    }
-    var ragEnabled by remember {
-        mutableStateOf(prefs.getBoolean(PreferenceKeys.RAG_ENABLED, true))
-    }
-
-    Column {
-        SectionHeader("Grounding")
-        ListItem(
-            headlineContent = { Text("Web search in chat") },
-            trailingContent = {
-                Switch(
-                    checked = webSearchEnabled,
-                    onCheckedChange = feelChange {
-                        webSearchEnabled = it
-                        prefs.setBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, it)
-                    },
-                )
-            },
-        )
-        SectionFooter(
-            "When on, M1K3 can search the web to answer. The only capability " +
-                "that sends chat-derived queries off this device.",
-        )
-        ListItem(
-            headlineContent = { Text("Ground replies in your documents") },
-            trailingContent = {
-                Switch(
-                    checked = ragEnabled,
-                    onCheckedChange = feelChange {
-                        ragEnabled = it
-                        prefs.setBoolean(PreferenceKeys.RAG_ENABLED, it)
-                    },
-                )
-            },
-        )
-        SectionFooter(
-            "On by default — M1K3 answers from the notes and documents you add. " +
-                "Runs entirely on this device; nothing is sent anywhere.",
-        )
-    }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Voice
-// ─────────────────────────────────────────────────────────────
-
-@Composable
-private fun VoiceSection(prefs: PreferencesStoreInterface) {
+private fun VoiceGroup(prefs: PreferencesStoreInterface) {
     var speakRepliesAloud by remember {
         mutableStateOf(prefs.getBoolean(PreferenceKeys.VOICE_AUTO_REPLY, false))
     }
+    SettingsGroup(Section.Voice) {
+        OwnVoiceRow()
+        RowDivider()
+        SwitchRow(
+            icon = Icons.AutoMirrored.Filled.VolumeUp,
+            title = SettingsCopy.SPEAK_REPLIES,
+            detail = SettingsCopy.SPEAK_REPLIES_DETAIL,
+            checked = speakRepliesAloud,
+        ) {
+            speakRepliesAloud = it
+            prefs.setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, it)
+        }
+    }
+}
+
+@Composable
+private fun SoundAndTouchGroup(prefs: PreferencesStoreInterface) {
     var soundEffects by remember {
         mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true))
     }
@@ -508,49 +624,62 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
             ),
         )
     }
+    SettingsGroup(Section.SoundAndTouch) {
+        SwitchRow(
+            icon = Icons.Default.MusicNote,
+            title = SettingsCopy.SOUND_EFFECTS,
+            detail = SettingsCopy.SOUND_EFFECTS_DETAIL,
+            checked = soundEffects,
+        ) {
+            soundEffects = it
+            prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
+        }
+        RowDivider()
+        SwitchRow(
+            icon = Icons.Default.Vibration,
+            title = SettingsCopy.HAPTICS,
+            detail = SettingsCopy.HAPTICS_DETAIL,
+            checked = haptics,
+            switchTag = "haptics_switch",
+        ) {
+            haptics = it
+            prefs.setBoolean(app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY, it)
+        }
+    }
+}
 
-    Column {
-        SectionHeader("Voice")
-        OwnVoiceRow()
-        ListItem(
-            headlineContent = { Text("Speak replies aloud") },
-            trailingContent = {
-                Switch(
-                    checked = speakRepliesAloud,
-                    onCheckedChange = feelChange {
-                        speakRepliesAloud = it
-                        prefs.setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, it)
-                    },
-                )
-            },
-        )
-        ListItem(
-            headlineContent = { Text("Sound effects") },
-            trailingContent = {
-                Switch(
-                    checked = soundEffects,
-                    onCheckedChange = feelChange {
-                        soundEffects = it
-                        prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
-                    },
-                )
-            },
-        )
-        SectionFooter("Short sounds when you tap, an answer lands, something fails, or the mic opens in voice mode. Never while M1K3 is speaking.")
-        ListItem(
-            headlineContent = { Text("Haptics") },
-            trailingContent = {
-                Switch(
-                    checked = haptics,
-                    onCheckedChange = feelChange {
-                        haptics = it
-                        prefs.setBoolean(app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY, it)
-                    },
-                    modifier = Modifier.testTag("haptics_switch"),
-                )
-            },
-        )
-        SectionFooter("A touch you can feel on every button. Your phone's own touch feedback setting still applies.")
+// ─────────────────────────────────────────────────────────────
+// Grounding
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun GroundingGroup(prefs: PreferencesStoreInterface) {
+    var webSearchEnabled by remember {
+        mutableStateOf(prefs.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true))
+    }
+    var ragEnabled by remember {
+        mutableStateOf(prefs.getBoolean(PreferenceKeys.RAG_ENABLED, true))
+    }
+    SettingsGroup(Section.Grounding) {
+        SwitchRow(
+            icon = Icons.Default.TravelExplore,
+            title = SettingsCopy.WEB_SEARCH,
+            detail = SettingsCopy.WEB_SEARCH_DETAIL,
+            checked = webSearchEnabled,
+        ) {
+            webSearchEnabled = it
+            prefs.setBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, it)
+        }
+        RowDivider()
+        SwitchRow(
+            icon = Icons.Default.Description,
+            title = SettingsCopy.DOCUMENT_ANSWERS,
+            detail = SettingsCopy.DOCUMENT_ANSWERS_DETAIL,
+            checked = ragEnabled,
+        ) {
+            ragEnabled = it
+            prefs.setBoolean(PreferenceKeys.RAG_ENABLED, it)
+        }
     }
 }
 
@@ -559,20 +688,20 @@ private fun VoiceSection(prefs: PreferencesStoreInterface) {
 // ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun YouSection(prefs: PreferencesStoreInterface) {
+private fun YouGroup(prefs: PreferencesStoreInterface) {
     var name by remember { mutableStateOf(prefs.getString(PreferenceKeys.USER_NAME, "") ?: "") }
 
-    Column {
-        SectionHeader("You")
+    SettingsGroup(Section.You, footer = SettingsCopy.NAME_FOOTER) {
         OutlinedTextField(
             value = name,
             onValueChange = {
                 name = it
                 prefs.setString(PreferenceKeys.USER_NAME, it.trim())
             },
-            label = { Text("Your name") },
+            label = { Text(SettingsCopy.NAME_LABEL) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(MaRadius.lg),
+            modifier = Modifier.fillMaxWidth().padding(MaSpacing.md),
         )
     }
 }
@@ -586,7 +715,7 @@ private fun YouSection(prefs: PreferencesStoreInterface) {
 // one on the main road).
 
 // ─────────────────────────────────────────────────────────────
-// About
+// Logs
 // ─────────────────────────────────────────────────────────────
 
 /**
@@ -597,69 +726,82 @@ private fun YouSection(prefs: PreferencesStoreInterface) {
  * Signed: Kev + claude-fable-5.2, 2026-12-05, Confidence 0.7. Kev: "logs on
  * Android into a file for easy sharing and debugging". Run on an emulator.
  * Prior: Unknown (the rest of this file is unsigned).
+ * Review: Kev + claude-opus-5.5, 2026-12-06 — the overhaul's rows; the switch's footer is now its row's
+ * line, and the behaviour (off deletes the log; the copy is made off the main thread) is unchanged.
+ * Confidence 0.75.
  */
 @Composable
-private fun LogsSection(prefs: PreferencesStoreInterface) {
+private fun LogsGroup(prefs: PreferencesStoreInterface) {
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     var keeping by remember {
         mutableStateOf(prefs.getBoolean(LogSettings.PREF_KEY, LogSettings.defaultOn(AppLog.isDebugBuild(context))))
     }
     var sizeBytes by remember { mutableStateOf(AppLog.sizeBytes()) }
     var busy by remember { mutableStateOf(false) }
 
-    Column {
-        SectionHeader("Logs")
-        ListItem(
-            headlineContent = { Text(LogSettings.KEEP_LABEL) },
-            trailingContent = {
-                Switch(
-                    checked = keeping,
-                    onCheckedChange = feelChange { on ->
-                        keeping = on
-                        prefs.setBoolean(LogSettings.PREF_KEY, on)
-                        AppLog.keeping = on
-                        // Off means no log on this phone, not a log left behind (security pass, Kev + claude-opus-5.5, 2026-12-05).
-                        if (!on) {
-                            AppLog.delete(context)
-                            sizeBytes = 0L
-                        }
-                    },
-                    modifier = Modifier.testTag("keep_log"),
-                )
-            },
-        )
-        SectionFooter(LogSettings.KEEP_FOOTER)
-        ListItem(
-            headlineContent = { Text(LogSettings.SHARE_LABEL) },
-            supportingContent = { Text(LogSettings.SHARE_DETAIL) },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier =
-                Modifier.testTag("share_log").clickableFelt(enabled = !busy) {
-                    busy = true
-                    scope.launch {
-                        // The copy is file work and a read of the system log: off the main thread.
-                        val file = runCatching { withContext(Dispatchers.IO) { AppLog.writeSharedCopy(context) } }.getOrNull()
-                        busy = false
-                        if (file != null) runCatching { context.startActivity(AppLog.shareIntent(context, file)) }
+    SettingsGroup(Section.Logs) {
+        SwitchRow(
+            icon = Icons.AutoMirrored.Filled.Article,
+            title = LogSettings.KEEP_LABEL,
+            detail = LogSettings.KEEP_FOOTER,
+            checked = keeping,
+            switchTag = "keep_log",
+        ) { on ->
+            keeping = on
+            prefs.setBoolean(LogSettings.PREF_KEY, on)
+            AppLog.keeping = on
+            // Off means no log on this phone, not a log left behind (security pass, Kev + claude-opus-5.5, 2026-12-05).
+            if (!on) {
+                AppLog.delete(context)
+                sizeBytes = 0L
+            }
+        }
+        RowDivider()
+        NavigationRow(
+            icon = Icons.Default.Share,
+            title = LogSettings.SHARE_LABEL,
+            detail = LogSettings.SHARE_DETAIL,
+            modifier = Modifier.testTag("share_log"),
+            enabled = !busy,
+        ) {
+            busy = true
+            scope.launch {
+                // The copy is file work and a read of the system log: off the main thread.
+                val file = runCatching { withContext(Dispatchers.IO) { AppLog.writeSharedCopy(context) } }.getOrNull()
+                busy = false
+                if (file != null) {
+                    try {
+                        context.startActivity(AppLog.shareIntent(context, file))
+                    } catch (_: Exception) {
+                        // No app to share to: nothing to do.
                     }
-                },
-        )
-        ListItem(
-            headlineContent = { Text(LogSettings.DELETE_LABEL) },
-            supportingContent = { Text(if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.") },
-            modifier =
-                Modifier.testTag("delete_log").clickableFelt(enabled = sizeBytes > 0L && !busy, touch = Touch.REMOVE) {
-                    // Runs after the lines already queued, so it is gone once they are written.
-                    AppLog.delete(context)
-                    sizeBytes = 0L
-                },
-        )
+                }
+            }
+        }
+        RowDivider()
+        NavigationRow(
+            icon = Icons.Default.DeleteOutline,
+            title = LogSettings.DELETE_LABEL,
+            detail = if (sizeBytes == 0L) "Nothing saved." else "${(sizeBytes + 1023) / 1024} KB saved on this phone.",
+            modifier = Modifier.testTag("delete_log"),
+            enabled = sizeBytes > 0L && !busy,
+            touch = Touch.REMOVE,
+            showChevron = false,
+        ) {
+            // Runs after the lines already queued, so it is gone once they are written.
+            AppLog.delete(context)
+            sizeBytes = 0L
+        }
     }
 }
 
+// ─────────────────────────────────────────────────────────────
+// About
+// ─────────────────────────────────────────────────────────────
+
 @Composable
-private fun AboutSection(onNavigateToLicenses: () -> Unit) {
+private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
     val context = LocalContext.current
     val version =
         try {
@@ -668,26 +810,22 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
             "1.0"
         }
 
-    Column {
-        SectionHeader("About")
-        ListItem(
-            headlineContent = { Text("Version") },
-            trailingContent = { Text(version) },
+    SettingsGroup(Section.About) {
+        SettingsRow(
+            icon = Icons.Default.Info,
+            title = SettingsCopy.VERSION,
+            trailing = { Text(version, style = MaterialTheme.typography.bodyMedium, color = MaColors.TextMuted) },
         )
-        ListItem(
-            headlineContent = { Text("m1k3.app") },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier =
-                Modifier.clickableFelt {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
-                },
-        )
-        ListItem(
-            headlineContent = { Text("Licenses") },
-            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
-            modifier = Modifier.clickable(onClick = feel(onClick = onNavigateToLicenses)),
-        )
-        SectionFooter("M1K3: an AI with a face that lives on your devices.")
+        RowDivider()
+        NavigationRow(Icons.Default.Language, SettingsCopy.WEBSITE) {
+            // A phone with no browser has nothing to open it: do nothing rather than crash.
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://m1k3.app")))
+            } catch (_: android.content.ActivityNotFoundException) {
+            }
+        }
+        RowDivider()
+        NavigationRow(Icons.Default.Gavel, SettingsCopy.LICENSES, onClick = onNavigateToLicenses)
     }
 }
 
@@ -699,42 +837,62 @@ private fun AboutSection(onNavigateToLicenses: () -> Unit) {
  * three voice chips (Daniel, Bella, Emma) that changed nothing: no Kokoro model
  * was ever in the app, so the phone's voice spoke whichever was picked.
  * Prior: Unknown.
+ * Review: Kev + claude-opus-5.5, 2026-12-06 — drawn as an overhaul row (an icon, the line under it, the
+ * button at the end); the states and actions are unchanged. Confidence 0.7.
  */
 @Composable
 private fun OwnVoiceRow() {
-    val store: app.m1k3.ai.assistant.tts.KokoroVoiceStore = org.koin.compose.koinInject()
+    val store: app.m1k3.ai.assistant.tts.KokoroVoiceStore = koinInject()
     val state by store.state.collectAsState()
     val size = app.m1k3.ai.domain.tts.KokoroVoicePack.sizeLabel
-    ListItem(
+    SettingsRow(
+        icon = Icons.Default.RecordVoiceOver,
+        title = "M1K3's voice",
         modifier = Modifier.testTag("own_voice"),
-        headlineContent = { Text("M1K3's voice") },
-        supportingContent = {
-            when (val now = state) {
-                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
-                    Text("M1K3 speaks with this phone's voice until its own is downloaded ($size, from Hugging Face).")
-                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
-                    Column {
-                        Text("Downloading: ${(now.fraction * 100).toInt()}%")
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { now.fraction },
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        )
+        detailContent = {
+            val line =
+                when (val now = state) {
+                    app.m1k3.ai.domain.tts.VoicePackState.NotInstalled -> {
+                        "M1K3 speaks with this phone's voice until its own is downloaded ($size, from Hugging Face)."
                     }
-                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
-                    Text("On this phone ($size). It speaks without the network.")
-                is app.m1k3.ai.domain.tts.VoicePackState.Failed -> Text(now.message)
+
+                    is app.m1k3.ai.domain.tts.VoicePackState.Downloading -> {
+                        "Downloading: ${(now.fraction * 100).toInt()}%"
+                    }
+
+                    app.m1k3.ai.domain.tts.VoicePackState.Installed -> {
+                        "On this phone ($size). It speaks without the network."
+                    }
+
+                    is app.m1k3.ai.domain.tts.VoicePackState.Failed -> {
+                        now.message
+                    }
+                }
+            Text(line, style = MaterialTheme.typography.bodySmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
+            (state as? app.m1k3.ai.domain.tts.VoicePackState.Downloading)?.let { now ->
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { now.fraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
             }
         },
-        trailingContent = {
+        trailing = {
             when (state) {
-                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled ->
+                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Download") }
-                is app.m1k3.ai.domain.tts.VoicePackState.Downloading ->
+                }
+
+                is app.m1k3.ai.domain.tts.VoicePackState.Downloading -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
-                app.m1k3.ai.domain.tts.VoicePackState.Installed ->
+                }
+
+                app.m1k3.ai.domain.tts.VoicePackState.Installed -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::remove)) { Text("Remove") }
-                is app.m1k3.ai.domain.tts.VoicePackState.Failed ->
+                }
+
+                is app.m1k3.ai.domain.tts.VoicePackState.Failed -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Try again") }
+                }
             }
         },
     )
