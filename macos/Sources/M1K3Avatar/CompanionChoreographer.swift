@@ -13,7 +13,7 @@
 //   1. Loops follow the ACTIVITY (generating/speaking → the dialect's move
 //      clip); the react clip is a one-shot BEAT when the answer starts landing.
 //   2. Idle life: a fidget one-shot every 12–25 s, then Sit after a quiet spell
-//      (the dialect's `restSchedule`: two minutes, the fox 20 s), then for the
+//      (20 s, the dialect's `restSchedule`), then for the
 //      fox Lie, until the next activity or beat.
 //   3. Explicit emotions get clips: sad/angry → distress loop, sleepy → Sit
 //      loop, surprised / sparkle → react one-shot, love → Clicked one-shot.
@@ -38,6 +38,8 @@
 //  the posture fade, comes back to its rest clip and the wait starts over (it used to swing up in 0.15 s
 //  and drop straight back down); and a hide while sitting keeps the sitting done before it (it was
 //  reset). Confidence 0.85.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev took "the others sit at 20 s too, no Lie": they share the
+//  fox's sit timing, and `sleepAfter` (which never meant sleep) is `sitAfter`. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — zoomies, for the turntable: a hard flick (`zoom`) runs the
 //  dialect's react clip for `zoomSeconds`, whatever M1K3 is doing, then back to the state's loop. It gets
 //  a resting companion up (the posture fade) and the rest wait starts after the run. No zoomies while
@@ -53,9 +55,9 @@ public struct CompanionChoreographer {
         case oneShot(clip: String, thenLoop: String, crossfade: Double)
     }
 
-    /// Quiet seconds at rest before a companion settles into Sit: the default
-    /// `CompanionDialect.restSchedule` (the fox sits sooner).
-    public static let sleepAfter: Double = 120
+    /// Quiet seconds at rest before any companion settles into Sit (`CompanionDialect.restSchedule`):
+    /// Android's fox timing, for every companion since 2026-12-06 (it was two minutes).
+    public static let sitAfter: Double = 20
     /// How long a hard flick's zoomies run: about two of the fox's strides (Android's 2.25 s).
     public static let zoomSeconds: Double = 2.25
     /// Fidget cadence, seconds: `nextUnit` 0 → min, 1 → max.

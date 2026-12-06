@@ -34,6 +34,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — both foxes ship Sit and Lie (M1K3's own clips from Android,
 //  keyed on tomkranis's rig; rkprobe_tick --onto Survey: Sit 118°, Lie 143° from rest). `restSchedule`: the
 //  fox sits at 20 s and lies at 75 s, the others keep 120 s and no Lie. Confidence 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — Kev: the others sit at 20 s too (their packs have no lying
+//  clip, so still no Lie). Confidence 0.85.
 
 /// The two animation vocabularies in M1K3's companion lineup. The Quaternius
 /// "Quirky Series" pack shares a rich clip set (Idle_A/Idle_B/Walk/Run/Jump/Fear/…);
@@ -99,13 +101,15 @@ public enum CompanionDialect: Equatable, Sendable {
 }
 
 public extension CompanionDialect {
-    /// When a resting companion sits, and lies down. The fox keeps Android's timings (sit after
-    /// 20 quiet seconds, lie down after 75); the others keep the two quiet minutes and have no
-    /// Lie clip. Kev + claude-opus-5.5, 2026-12-05.
+    /// When a resting companion sits, and lies down. Every companion sits after 20 quiet seconds
+    /// (Android's fox timing); only the fox has a Lie clip, so only it lies down, after 75. The
+    /// other pack's models ship Sit but no lying clip (their nearest, Death, is a collapse).
+    /// Kev + claude-opus-5.5, 2026-12-05; the others' sit moved from two minutes to 20 s on 12-06.
     var restSchedule: RestSchedule {
-        switch self {
-        case .fox: RestSchedule(sitAfter: 20, lieAfter: 75)
-        case .quaternius, .aquatic, .avian: RestSchedule(sitAfter: CompanionChoreographer.sleepAfter, lieAfter: nil)
+        let sitAfter = CompanionChoreographer.sitAfter
+        return switch self {
+        case .fox: RestSchedule(sitAfter: sitAfter, lieAfter: 75)
+        case .quaternius, .aquatic, .avian: RestSchedule(sitAfter: sitAfter, lieAfter: nil)
         }
     }
 }

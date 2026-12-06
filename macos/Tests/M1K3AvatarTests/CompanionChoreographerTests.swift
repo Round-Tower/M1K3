@@ -5,6 +5,7 @@
 //  Signed: Kev + claude-opus-5-5, 2026-10-01, Confidence 0.8, Prior: none (new file)
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — the fox sits and lies down (Android's schedule, Kev: "port
 //  the new animations … over to iOS & Mac"); getting up from a posture takes the posture fade.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — `sleepAfter` is `sitAfter` (20 s, every companion).
 //
 
 import M1K3Avatar
@@ -169,20 +170,23 @@ struct CompanionChoreographerTests {
         #expect(c.tick(at: 12) == .oneShot(clip: "Idle_B", thenLoop: "Idle_A", crossfade: fade(.fidget)))
         #expect(c.nextWake == nil) // nothing scheduled while the one-shot plays
         #expect(c.oneShotFinished(at: 14) == .loop(clip: "Idle_A", crossfade: fade(.rest)))
-        #expect(c.nextWake == 26)
+        // The next fidget would be at 26, but the sit (20 s, every companion since 2026-12-06) comes first.
+        #expect(c.nextWake == CompanionChoreographer.sitAfter)
     }
 
-    @Test("the RNG sets the interval between 12 and 25 seconds")
+    @Test("the RNG sets the interval between 12 and 25 seconds; a wait longer than the sit's never fidgets")
     func fidgetIntervalRange() {
+        #expect(CompanionChoreographer.fidgetInterval == 12 ... 25)
         var low = make(random: 0)
         _ = low.stateChanged(.idle, at: 100)
         #expect(low.nextWake == 112)
-        var high = make(random: 1)
+        var high = make(random: 1) // 25 s: the sit, at 20, comes first
         _ = high.stateChanged(.idle, at: 100)
-        #expect(high.nextWake == 125)
+        #expect(high.nextWake == 100 + CompanionChoreographer.sitAfter)
+        #expect(high.tick(at: 120) == .loop(clip: "Sit", crossfade: ClipMapper.postureFade))
     }
 
-    @Test("two quiet minutes settle into Sit, and stay there")
+    @Test("a quiet spell settles into Sit, and stays there")
     func settlesToSit() {
         var c = make(random: 1) // fidget every 25 s
         _ = c.stateChanged(.idle, at: 0)
@@ -200,7 +204,7 @@ struct CompanionChoreographerTests {
             }
             if sat != nil { break }
         }
-        #expect(sat == CompanionChoreographer.sleepAfter)
+        #expect(sat == CompanionChoreographer.sitAfter)
         #expect(c.nextWake == nil) // asleep: nothing more to schedule
     }
 
@@ -208,7 +212,7 @@ struct CompanionChoreographerTests {
     func wakesOnActivity() {
         var c = make(random: 0)
         _ = c.stateChanged(.idle, at: 0)
-        _ = c.tick(at: 130) // past sleepAfter → Sit
+        _ = c.tick(at: 130) // well past sitAfter → Sit
         // Getting up moves the whole body: the posture fade, not the alert snap.
         let getUp = c.stateChanged(state(.listening, .thinking), at: 200)
         #expect(getUp == .loop(clip: "Idle_B", crossfade: ClipMapper.postureFade))
@@ -325,7 +329,7 @@ struct CompanionChoreographerTests {
     func noLieClipStaysSitting() {
         var c = make(random: 1)
         _ = c.stateChanged(.idle, at: 0)
-        _ = c.tick(at: CompanionChoreographer.sleepAfter)
+        _ = c.tick(at: CompanionChoreographer.sitAfter)
         #expect(c.nextWake == nil)
         #expect(c.tick(at: 10000) == nil)
     }
