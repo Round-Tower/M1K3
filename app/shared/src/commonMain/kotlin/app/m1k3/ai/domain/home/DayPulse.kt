@@ -41,6 +41,13 @@ data class PulseInput(
     val waiting: Waiting? = null,
     val screenTime: ScreenTime? = null,
     val chatsToday: Int? = null,
+    /** The waiting notifications sorted by kind (NotificationTriage), when the sense is on. */
+    val triage: Triage? = null,
+    val heartbeat: Heartbeat? = null,
+    /** The day's one wellbeing line (Wellbeing.note), if it has one. */
+    val wellbeing: String? = null,
+    /** The name Kev gave where the phone is. Never coordinates. */
+    val place: String? = null,
 )
 
 /**
@@ -52,6 +59,9 @@ data class PulseInput(
  * Prior: none (new file).
  * Context: Kev asked for "activity summary, overall device and user intelligence" on the home screen.
  * Screen time is stated, never judged. Confidence: 0.75 (the order will change once lived with).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass. Sorted notifications lead with
+ * people (NotificationTriage), and one wellbeing note may follow the screen time. Confidence unchanged.
  */
 object DayPulse {
     const val MAX_LINES = 2
@@ -68,9 +78,11 @@ object DayPulse {
         if (low) lines += "$battery% battery, worth a charge."
         if (v.hot) lines += "The phone is running hot."
         input.nextEvent?.takeIf { it.startsInMinutes <= SOON_MINUTES }?.let { lines += soon(it) }
-        input.waiting?.takeIf { it.count > 0 }?.let { lines += waiting(it) }
+        val sorted = input.triage?.let(NotificationTriage::line)
+        if (sorted != null) lines += sorted else input.waiting?.takeIf { it.count > 0 }?.let { lines += waiting(it) }
         input.nextEvent?.takeIf { it.startsInMinutes > SOON_MINUTES }?.let { lines += "Next: ${it.title} at ${it.startLabel}." }
         input.screenTime?.takeIf { it.totalMinutes >= 1 }?.let { lines += screen(it) }
+        input.wellbeing?.let { lines += it }
         v.storageUsedPct?.takeIf { it >= FULL_STORAGE_PCT }?.let { lines += "Storage $it% full." }
         input.chatsToday?.takeIf { it > 0 }?.let { lines += if (it == 1) "1 chat with M1K3 today." else "$it chats with M1K3 today." }
 

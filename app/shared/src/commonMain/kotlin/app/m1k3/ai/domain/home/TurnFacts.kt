@@ -14,6 +14,9 @@ import app.m1k3.ai.domain.chat.EnrichedContext
  * web" (2026-12-06). Tool and prompt words move small brains (12-05: a few words of a tool schema
  * took two refusals to zero), so this block is plain and says when to use it; an eval is owed.
  * Confidence: 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass adds the place's name (never
+ * coordinates), the day's pickups, and the waiting notifications by kind. Confidence unchanged.
  */
 object TurnFacts {
     const val HEADER = "What the phone shows right now (use it only if the question is about it):"
@@ -28,10 +31,17 @@ object TurnFacts {
                     val whenText = if (it.startsInMinutes <= 0) "now" else "in ${it.startsInMinutes} min"
                     add("- Next event: ${clean(it.title)} at ${clean(it.startLabel)}, $whenText.")
                 }
-                input.waiting?.takeIf { it.count > 0 }?.let {
-                    val from = if (it.apps.isEmpty()) "" else " (${it.apps.take(3).joinToString(", ") { app -> clean(app) }})"
-                    add("- Notifications waiting: ${it.count}$from.")
+                input.place?.let { add("- Place: ${clean(it)}.") }
+                val triage = input.triage
+                if (triage != null && triage.total > 0) {
+                    add("- Notifications waiting: ${triage.total} (${kinds(triage)}).")
+                } else {
+                    input.waiting?.takeIf { it.count > 0 }?.let {
+                        val from = if (it.apps.isEmpty()) "" else " (${it.apps.take(3).joinToString(", ") { app -> clean(app) }})"
+                        add("- Notifications waiting: ${it.count}$from.")
+                    }
                 }
+                input.heartbeat?.takeIf { it.pickups > 0 }?.let { add("- Pickups today: ${it.pickups}.") }
                 input.screenTime?.takeIf { it.totalMinutes >= 1 }?.let {
                     val h = it.totalMinutes / 60
                     val m = it.totalMinutes % 60
@@ -43,6 +53,15 @@ object TurnFacts {
         if (lines.isEmpty()) return null
         return (listOf(HEADER) + lines).joinToString("\n")
     }
+
+    private fun kinds(triage: Triage): String =
+        buildList {
+            val people = triage.of(NoteKind.PEOPLE)
+            if (people.count > 0) add("${people.count} from people: ${people.apps.take(3).joinToString(", ") { clean(it) }}")
+            triage.of(NoteKind.EVENTS).count.takeIf { it > 0 }?.let { add("$it events") }
+            triage.of(NoteKind.UPDATES).count.takeIf { it > 0 }?.let { add("$it updates") }
+            triage.of(NoteKind.QUIET).count.takeIf { it > 0 }?.let { add("$it quiet") }
+        }.joinToString("; ")
 
     /** Longest a calendar title or app name may run in the block. */
     const val MAX_FIELD = 80

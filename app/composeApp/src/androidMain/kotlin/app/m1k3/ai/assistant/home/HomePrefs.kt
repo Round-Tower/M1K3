@@ -2,6 +2,10 @@ package app.m1k3.ai.assistant.home
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.m1k3.ai.domain.home.DayBand
+import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.Place
+import app.m1k3.ai.domain.home.TurnFacts
 
 /**
  * What M1K3 Home keeps: the pinned apps (in order, four at most) and how often
@@ -12,6 +16,11 @@ import android.content.SharedPreferences
  * Signed: Kev + claude-opus-5.5, 2026-12-06
  * Prior: none (new file).
  * Context: M1K3 Home, the launcher jam. Confidence: 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass keeps three more things here: the
+ * backdrop pick, the places Kev has named (approximate coordinates, this phone only, out of
+ * backups with the rest of this file), and what was opened from home at each place and time of
+ * day (Habits). Confidence 0.8.
  */
 class HomePrefs(
     context: Context,
@@ -49,7 +58,80 @@ class HomePrefs(
         prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on).apply()
     }
 
+    fun backdrop(): HomeBackdrop = HomeBackdrop.fromKey(prefs.getString(HomeBackdrop.PREF_KEY, null))
+
+    fun setBackdrop(choice: HomeBackdrop) {
+        prefs.edit().putString(HomeBackdrop.PREF_KEY, choice.key).apply()
+    }
+
+    /** The places Kev has named. */
+    fun places(): List<Place> =
+        prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull { line ->
+            val parts = line.split(TAB)
+            val lat = parts.getOrNull(2)?.toDoubleOrNull()
+            val lon = parts.getOrNull(3)?.toDoubleOrNull()
+            if (parts.size == 4 && lat != null && lon != null) Place(parts[0], parts[1], lat, lon) else null
+        }
+
+    /** Names the place [id] (first seen at [lat], [lon]); a blank name forgets it. Returns the places. */
+    fun namePlace(
+        id: String,
+        name: String,
+        lat: Double,
+        lon: Double,
+    ): List<Place> {
+        val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
+        val all = places()
+        val kept = all.filter { it.id != id }
+        // A rename keeps where the place was first named: the phone may be at its edge now.
+        val was = all.firstOrNull { it.id == id }
+        val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: lat, was?.lon ?: lon)
+        prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) }).apply()
+        return next
+    }
+
+    /** One more launch of [appKey] from home at [placeId] in [band]. */
+    fun recordHabit(
+        placeId: String,
+        band: DayBand,
+        appKey: String,
+    ) {
+        val key = habitKey(placeId, band, appKey)
+        prefs.edit().putLong(key, prefs.getLong(key, 0L) + 1).apply()
+    }
+
+    /** Launch counts at [placeId]: in [band], and at any time of day. */
+    fun habits(
+        placeId: String,
+        band: DayBand,
+    ): Pair<Map<String, Long>, Map<String, Long>> {
+        val hereNow = HashMap<String, Long>()
+        val here = HashMap<String, Long>()
+        val prefix = "$HABIT_PREFIX$placeId$BAR"
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith(prefix) || value !is Long) continue
+            val rest = key.removePrefix(prefix).split(BAR, limit = 2)
+            val app = rest.getOrNull(1) ?: continue
+            here[app] = (here[app] ?: 0L) + value
+            if (rest[0] == band.name) hereNow[app] = value
+        }
+        return hereNow to here
+    }
+
+    private fun habitKey(
+        placeId: String,
+        band: DayBand,
+        appKey: String,
+    ) = "$HABIT_PREFIX$placeId$BAR${band.name}$BAR$appKey"
+
     companion object {
+        /** Where habits are kept while the place sense is off. */
+        const val ANYWHERE = "anywhere"
+        const val MAX_PLACE_NAME = 24
+        private const val PLACES = "places"
+        private const val HABIT_PREFIX = "habit:"
+        private const val BAR = "|"
+        private const val TAB = "\t"
         private const val SENSE_PREFIX = "sense:"
         const val FILE = "m1k3_home"
         const val MAX_PINS = 4

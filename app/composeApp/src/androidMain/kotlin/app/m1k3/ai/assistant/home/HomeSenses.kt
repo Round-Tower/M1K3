@@ -27,7 +27,14 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.m1k3.ai.domain.home.DeviceVitals
 import app.m1k3.ai.domain.home.NextEvent
+import app.m1k3.ai.domain.home.DayHeartbeat
+import app.m1k3.ai.domain.home.Heartbeat
+import app.m1k3.ai.domain.home.NoteSignal
+import app.m1k3.ai.domain.home.NotificationTriage
+import app.m1k3.ai.domain.home.Places
 import app.m1k3.ai.domain.home.ScreenTime
+import app.m1k3.ai.domain.home.Triage
+import android.location.LocationManager
 import app.m1k3.ai.domain.home.ScreenTimeTally
 import app.m1k3.ai.domain.home.Sense
 import app.m1k3.ai.domain.home.SenseConsent
@@ -50,6 +57,13 @@ import java.util.Calendar
  * Context: Kev, 2026-12-06: "activity summary, overall device and user intelligence"; he picked
  * usage access, notifications and calendar. Every reader fails soft to null.
  * Confidence: 0.75 (readers are device checks).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass (Kev: "heartbeat of activity",
+ * "notification summaries / classifications", "location"). Usage is read since yesterday began,
+ * so the day has a heartbeat and a "this time yesterday"; notifications carry the system's
+ * labels (category, conversation, importance) and still no words; a fourth sense reads the
+ * phone's approximate place, used on the spot and kept only as a name Kev types. Confidence 0.65:
+ * the place reader has only seen an emulator.
  */
 
 /** The phone's own state; no permission needed. */
@@ -115,9 +129,21 @@ class HomeSenses(
             Sense.NOTIFICATIONS -> {
                 NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
             }
+
+            Sense.PLACE -> {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            }
         }
 
-    /** The system screen where [sense] is granted (calendar is a runtime prompt instead: null). */
+    /** The runtime permission [sense] is granted by, for the senses that have one. */
+    fun permissionFor(sense: Sense): String? =
+        when (sense) {
+            Sense.CALENDAR -> Manifest.permission.READ_CALENDAR
+            Sense.PLACE -> Manifest.permission.ACCESS_COARSE_LOCATION
+            Sense.USAGE, Sense.NOTIFICATIONS -> null
+        }
+
+    /** The system screen where [sense] is granted (calendar and place are runtime prompts instead: null). */
     fun grantIntent(sense: Sense): Intent? =
         when (sense) {
             Sense.USAGE -> {
@@ -136,46 +162,33 @@ class HomeSenses(
                 }
             }
 
-            Sense.CALENDAR -> {
+            Sense.CALENDAR, Sense.PLACE -> {
                 null
             }
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Today's usage: the pulse's summary and the minutes per package that rank the app list. */
+    /** Today's usage: the pulse's summary, the minutes per package that rank the app list, and the heartbeat. */
     data class UsageToday(
         val screenTime: ScreenTime,
         val minutesByPackage: Map<String, Long>,
+        val heartbeat: Heartbeat,
+        /** Screen minutes by this time yesterday, or null when yesterday has no record. */
+        val yesterdayByNowMinutes: Int?,
+        /** The day's most used apps by name, with their minutes. */
+        val topApps: List<Pair<String, Int>>,
     )
 
-    /** One read of the day's usage events (null while the sense is off). */
+    /** One read of the usage events since yesterday began (null while the sense is off). */
     fun usageToday(): UsageToday? {
-        val tally = tallyToday() ?: return null
-        return UsageToday(
-            screenTime =
-                ScreenTime(
-                    totalMinutes = tally.sumOf { it.second } / 60_000L,
-                    topApps = tally.filter { it.second >= 60_000L }.take(3).map { labelOf(it.first) },
-                ),
-            minutesByPackage = tally.associate { it.first to it.second / 60_000L },
-        )
-    }
-
-    /** The app's own name (the package label), not one of its launcher entries: a debug build's
-     *  LeakCanary entry shares M1K3's package and was read as "Leaks". */
-    fun labelOf(pkg: String): String =
-        runCatching {
-            val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg.substringAfterLast('.'))
-
-    private fun tallyToday(): List<Pair<String, Long>>? {
         if (!SenseConsent.reads(state(Sense.USAGE))) return null
         return runCatching {
             val usm = context.getSystemService(UsageStatsManager::class.java)
             val start = startOfDay()
+            val yesterdayStart = startOfDay(daysAgo = 1)
             val now = System.currentTimeMillis()
             val list = ArrayList<UsageEvent>()
-            val events = usm.queryEvents(start, now)
+            val unlocks = ArrayList<Long>()
+            val events = usm.queryEvents(yesterdayStart, now)
             val e = UsageEvents.Event()
             while (events.hasNextEvent()) {
                 events.getNextEvent(e)
@@ -187,12 +200,47 @@ class HomeSenses(
                     UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
                         list += UsageEvent(e.packageName, e.className, resumed = false, atMs = e.timeStamp)
                     }
+
+                    // The lock screen went away: the phone was picked up.
+                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                        unlocks += e.timeStamp
+                    }
+
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                        list += UsageEvent("", null, resumed = false, atMs = e.timeStamp, screenOff = true)
+                    }
                 }
             }
-            // The home is in front between everything else: its own time would top every day.
-            ScreenTimeTally.byApp(list, start, now) { it.className == HomeActivity::class.java.name }
+            // A home screen is in front between everything else: its time would top every day.
+            // That goes for this one and for any other launcher on the phone.
+            val homes = homePackages()
+            val ignore: (UsageEvent) -> Boolean = { it.className == HomeActivity::class.java.name || (it.app in homes && it.app != context.packageName) }
+            val spans = ScreenTimeTally.spans(list, start, now, ignore)
+            val tally = ScreenTimeTally.byApp(spans)
+            // The same clock time yesterday, read from the same events.
+            val thenNow = now - (start - yesterdayStart)
+            val before = ScreenTimeTally.spans(list.filter { it.atMs <= thenNow }, yesterdayStart, thenNow, ignore)
+            UsageToday(
+                screenTime =
+                    ScreenTime(
+                        totalMinutes = tally.sumOf { it.second } / 60_000L,
+                        topApps = tally.filter { it.second >= 60_000L }.take(3).map { labelOf(it.first) },
+                    ),
+                minutesByPackage = tally.associate { it.first to it.second / 60_000L },
+                heartbeat = DayHeartbeat.of(spans, unlocks, start, now),
+                yesterdayByNowMinutes = if (before.isEmpty()) null else DayHeartbeat.of(before, emptyList(), yesterdayStart, thenNow).totalMinutes,
+                topApps = tally.filter { it.second >= 60_000L }.take(5).map { labelOf(it.first) to (it.second / 60_000L).toInt() },
+            )
         }.getOrNull()
     }
+
+    /** The app's own name (the package label), not one of its launcher entries: a debug build's
+     *  LeakCanary entry shares M1K3's package and was read as "Leaks". */
+    fun labelOf(pkg: String): String =
+        runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg.substringAfterLast('.'))
 
     fun nextEvent(): NextEvent? {
         if (!SenseConsent.reads(state(Sense.CALENDAR))) return null
@@ -230,13 +278,71 @@ class HomeSenses(
         }.getOrNull()
     }
 
-    fun waiting(): Waiting? {
+    /** The waiting notifications sorted by kind, with apps by name (null while the sense is off). */
+    fun triage(): Triage? {
         if (!SenseConsent.reads(state(Sense.NOTIFICATIONS))) return null
-        val counts = HomeNotificationListener.counts.value
-        if (counts.isEmpty()) return Waiting(0, emptyList())
-        val ordered = counts.entries.sortedByDescending { it.value }
-        return Waiting(count = ordered.sumOf { it.value }, apps = ordered.map { labelOf(it.key) })
+        return NotificationTriage.sort(HomeNotificationListener.notes.value.map { it.copy(app = labelOf(it.app)) })
     }
+
+    /** Waiting notifications per package, for the dots on app icons. */
+    fun badges(): Map<String, Int> =
+        if (!SenseConsent.reads(state(Sense.NOTIFICATIONS))) {
+            emptyMap()
+        } else {
+            HomeNotificationListener.notes.value
+                .groupingBy { it.app }
+                .eachCount()
+        }
+
+    /** Where the phone is: a place Kev named, or an unnamed cell. */
+    data class Here(
+        val id: String,
+        val name: String?,
+        val lat: Double,
+        val lon: Double,
+    )
+
+    /**
+     * The place the phone was last seen at (null while the sense is off, or with no recent
+     * reading). Approximate location only; the reading is used here and not kept.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun here(): Here? {
+        if (!SenseConsent.reads(state(Sense.PLACE))) return null
+        return runCatching {
+            val lm = context.getSystemService(LocationManager::class.java)
+            val fix =
+                lm
+                    .getProviders(true)
+                    .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+                    .maxByOrNull { it.time } ?: return@runCatching null
+            if (System.currentTimeMillis() - fix.time > PLACE_STALE_MS) return@runCatching null
+            val named = prefs.places()
+            val id = Places.resolve(fix.latitude, fix.longitude, named)
+            Here(id, named.firstOrNull { it.id == id }?.name, fix.latitude, fix.longitude)
+        }.getOrNull()
+    }
+
+    /** Asks the phone for one approximate reading, then calls [onFix]. A no-op while the sense is off. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun freshenPlace(onFix: () -> Unit) {
+        if (!SenseConsent.reads(state(Sense.PLACE)) || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val lm = context.getSystemService(LocationManager::class.java)
+            val provider =
+                listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
+                    ?: return
+            lm.getCurrentLocation(provider, null, context.mainExecutor) { onFix() }
+        }
+    }
+
+    private fun homePackages(): Set<String> =
+        runCatching {
+            context.packageManager
+                .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }
+                .toSet()
+        }.getOrDefault(emptySet())
 
     private fun usageGranted(): Boolean =
         runCatching {
@@ -251,10 +357,11 @@ class HomeSenses(
             mode == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
 
-    private fun startOfDay(): Long =
+    private fun startOfDay(daysAgo: Int = 0): Long =
         Calendar
             .getInstance()
             .apply {
+                add(Calendar.DAY_OF_YEAR, -daysAgo)
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
@@ -263,25 +370,35 @@ class HomeSenses(
 }
 
 /**
- * The notifications sense: how many notifications are waiting, per app, held in
- * memory only. No title or text is ever read. Runs in `:home`; while the sense is
- * switched off in M1K3 it keeps nothing, even with the system's grant in place.
+ * The notifications sense: what is waiting, as the labels the system already carries (the app,
+ * the category, whether it is a conversation, the channel's importance), held in memory only.
+ * No title or text is ever read. Runs in `:home`; while the sense is switched off in M1K3 it
+ * keeps nothing, even with the system's grant in place.
  */
 class HomeNotificationListener : NotificationListenerService() {
     internal fun recount() {
         val on = HomePrefs(this).senseOn(Sense.NOTIFICATIONS)
         if (!on) {
-            _counts.value = emptyMap()
+            _notes.value = emptyList()
             return
         }
         val active: Array<StatusBarNotification> = runCatching { activeNotifications }.getOrNull() ?: emptyArray()
-        _counts.value =
+        val ranking = runCatching { currentRanking }.getOrNull()
+        val rank = Ranking()
+        _notes.value =
             active
                 .filter {
                     !it.isOngoing && it.packageName != packageName &&
                         (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
-                }.groupingBy { it.packageName }
-                .eachCount()
+                }.map { sbn ->
+                    val ranked = ranking?.getRanking(sbn.key, rank) == true
+                    NoteSignal(
+                        app = sbn.packageName,
+                        category = sbn.notification.category,
+                        conversation = ranked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && rank.isConversation,
+                        importance = if (ranked) rank.importance else DEFAULT_IMPORTANCE,
+                    )
+                }
     }
 
     override fun onListenerConnected() {
@@ -291,18 +408,21 @@ class HomeNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         live = null
-        _counts.value = emptyMap()
+        _notes.value = emptyList()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) = recount()
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = recount()
 
-    companion object {
-        private val _counts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = recount()
 
-        /** Waiting notifications per package (this process only). */
-        val counts: StateFlow<Map<String, Int>> = _counts.asStateFlow()
+    companion object {
+        private const val DEFAULT_IMPORTANCE = 3
+        private val _notes = MutableStateFlow<List<NoteSignal>>(emptyList())
+
+        /** The waiting notifications' labels, by package (this process only). */
+        val notes: StateFlow<List<NoteSignal>> = _notes.asStateFlow()
 
         @Volatile
         private var live: HomeNotificationListener? = null
@@ -310,7 +430,10 @@ class HomeNotificationListener : NotificationListenerService() {
         /** Called when the switch changes: a switch-off forgets at once, a switch-on counts now. */
         fun refresh() {
             val service = live
-            if (service == null) _counts.value = emptyMap() else service.recount()
+            if (service == null) _notes.value = emptyList() else service.recount()
         }
     }
 }
+
+/** A reading older than this says nothing about where the phone is now. */
+private const val PLACE_STALE_MS = 6 * 60 * 60_000L

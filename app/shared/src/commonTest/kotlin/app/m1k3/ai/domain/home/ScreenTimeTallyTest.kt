@@ -61,4 +61,30 @@ class ScreenTimeTallyTest {
         val events = listOf(on("maps", 0), off("maps", 5 * min), off("maps", 6 * min))
         assertEquals(listOf("maps" to 5 * min), ScreenTimeTally.byApp(events, start, nowMs = 10 * min))
     }
+
+    // The second pass (Kev + claude-fable-5.2, 2026-12-06), from an emulator that read "32h 39m"
+    // in an 18-hour day: a killed app records no pause, and two of one app's screens overlap.
+    @Test
+    fun `a newly opened app ends the one before it, pause or no pause`() {
+        val events = listOf(on("maps", 0), on("mail", 10 * min), off("mail", 15 * min))
+        assertEquals(listOf("maps" to 10 * min, "mail" to 5 * min), ScreenTimeTally.byApp(events, start, nowMs = 60 * min))
+    }
+
+    @Test
+    fun `going to an ignored screen still ends what was open`() {
+        val events = listOf(on("maps", 0), on("home", 10 * min))
+        assertEquals(listOf("maps" to 10 * min), ScreenTimeTally.byApp(events, start, nowMs = 60 * min) { it.app == "home" })
+    }
+
+    @Test
+    fun `the screen going off ends what was open`() {
+        val events = listOf(on("maps", 0), UsageEvent("", null, resumed = false, atMs = 20 * min, screenOff = true))
+        assertEquals(listOf("maps" to 20 * min), ScreenTimeTally.byApp(events, start, nowMs = 60 * min))
+    }
+
+    @Test
+    fun `two of an app's screens open at once count once`() {
+        val events = listOf(on("maps", 0, cls = "A"), on("maps", 5 * min, cls = "B"), off("maps", 10 * min, cls = "A"), off("maps", 12 * min, cls = "B"))
+        assertEquals(listOf("maps" to 12 * min), ScreenTimeTally.byApp(events, start, nowMs = 60 * min))
+    }
 }

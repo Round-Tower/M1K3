@@ -42,6 +42,9 @@ data class LaunchableApp(
  * Prior: none (new file).
  * Context: M1K3 Home, the launcher jam. The main user only: work-profile apps are out of scope.
  * Confidence: 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — [launch] takes the icon's place on screen and an
+ * opening animation, so an app opens out of its icon. Confidence unchanged.
  */
 class AppCatalog(
     private val context: Context,
@@ -131,8 +134,13 @@ class AppCatalog(
         return AdaptiveIconDrawable(ColorDrawable(Color.TRANSPARENT), mono.mutate().apply { setTint(tint) })
     }
 
-    fun launch(app: LaunchableApp) {
-        launcherApps.startMainActivity(app.component, app.user, null, null)
+    /** Opens [app]. [from] is its icon's place on screen and [options] the opening animation, if any. */
+    fun launch(
+        app: LaunchableApp,
+        from: android.graphics.Rect? = null,
+        options: android.os.Bundle? = null,
+    ) {
+        launcherApps.startMainActivity(app.component, app.user, from, options)
     }
 
     fun openAppInfo(app: LaunchableApp) {

@@ -47,6 +47,10 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * Review: Kev + claude-opus-5.5, 2026-12-05 (later still) — hands the fox what M1K3 is doing, not a
  * clip (the fox's choreography now picks: it sits and lies down when left alone), and a [steer] that
  * lets a finger turn it. Used by voice mode as well as the chat now. Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — [fallbackAnimates]: M1K3 Home shows the picked face
+ * all day, so the pixel face that stands in for the fox must be able to hold still there (a
+ * moving one is a frame clock that never stops). The chat passes nothing and is unchanged.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -59,6 +63,8 @@ fun PhosphorFoxHero(
     forced: Boolean = false,
     /** A finger's turntable for the fox, where it can be turned. */
     steer: FoxSteer? = null,
+    /** Whether the pixel face that stands in for the fox moves. M1K3 Home holds it still at rest. */
+    fallbackAnimates: Boolean = true,
 ) {
     val context = LocalContext.current
     val decision =
@@ -74,7 +80,7 @@ fun PhosphorFoxHero(
             // 2D face rather than stranding the user on an empty CRT.
             var foxFailed by remember { mutableStateOf(false) }
             if (foxFailed) {
-                PixelFaceAvatar(state = state, modifier = modifier)
+                PixelFaceAvatar(state = state, modifier = modifier, animate = fallbackAnimates)
             } else {
                 val treatment = CrtTreatment.forActivity(state.activity.isActive, state.intensity)
                 Box(modifier) {
@@ -97,7 +103,7 @@ fun PhosphorFoxHero(
         }
 
         Companion3DDecision.FALLBACK_2D ->
-            PixelFaceAvatar(state = state, modifier = modifier)
+            PixelFaceAvatar(state = state, modifier = modifier, animate = fallbackAnimates)
     }
 }
 

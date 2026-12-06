@@ -92,4 +92,19 @@ class DayPulseTest {
     fun `nothing known says nothing`() {
         assertEquals(emptyList(), DayPulse.lines(PulseInput(vitals = DeviceVitals())))
     }
+
+    // The second pass (Kev + claude-fable-5.2, 2026-12-06): with the notifications sorted, the
+    // line leads with people; a wellbeing note fills the quiet after screen time.
+    @Test
+    fun `sorted notifications lead with people`() {
+        val triage = NotificationTriage.sort(listOf(NoteSignal("Messages", "msg", false, 3), NoteSignal("Shop", "promo", false, 3)))
+        val lines = DayPulse.lines(PulseInput(vitals = calm, waiting = Waiting(2, listOf("Messages", "Shop")), triage = triage))
+        assertEquals(listOf("1 from people (Messages), 1 more."), lines)
+    }
+
+    @Test
+    fun `a wellbeing note follows the screen time`() {
+        val lines = DayPulse.lines(PulseInput(vitals = calm, screenTime = ScreenTime(30, emptyList()), wellbeing = "12 pickups today."))
+        assertEquals(listOf("30m on the phone today.", "12 pickups today."), lines)
+    }
 }

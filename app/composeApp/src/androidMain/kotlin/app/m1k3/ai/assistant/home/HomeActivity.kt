@@ -25,6 +25,10 @@ import androidx.compose.runtime.setValue
  * Context: Kev, 2026-12-06: "we want to deeply integrate M1K3 into my Android device for Christmas".
  * Kev chose it as home himself, from the system's Default home app setting.
  * Confidence: 0.75 (launcher behaviour is a device check).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — the window can let the phone's wallpaper through
+ * (Kev: "live wallpaper support (so Cartogram can run also...)"), set before the first frame and
+ * again when the backdrop pick changes. Confidence 0.6 until a live wallpaper has run behind it on a Pixel.
  */
 class HomeActivity : ComponentActivity() {
     private lateinit var catalog: AppCatalog
@@ -48,7 +52,21 @@ class HomeActivity : ComponentActivity() {
         )
         catalog = AppCatalog(this).also { it.start() }
         prefs = HomePrefs(this)
-        setContent { HomeScreen(catalog, prefs, homePressed, resumed) }
+        // The window is see-through from its first frame, and the home paints its own black when
+        // the wallpaper is not wanted. Made see-through later, the renderer went on treating it as
+        // solid and left stale pixels behind every panel (seen on an emulator, 2026-12-06).
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        showWallpaper(prefs.backdrop() == app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER)
+        setContent { HomeScreen(catalog, prefs, homePressed, resumed, onShowWallpaper = ::showWallpaper) }
+    }
+
+    /**
+     * Lets the phone's wallpaper (a live one included) show behind the home, or not. Without
+     * the flag the system stops drawing the wallpaper, so a live one costs nothing unseen.
+     */
+    private fun showWallpaper(show: Boolean) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
+        if (show) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     override fun onNewIntent(intent: Intent) {

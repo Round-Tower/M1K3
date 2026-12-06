@@ -1,7 +1,7 @@
 package app.m1k3.ai.domain.home
 
 /** What M1K3 Home may sense beyond the phone's own vitals. */
-enum class Sense { USAGE, NOTIFICATIONS, CALENDAR }
+enum class Sense { USAGE, NOTIFICATIONS, CALENDAR, PLACE }
 
 enum class SenseState { OFF, NEEDS_GRANT, ON }
 
@@ -15,6 +15,10 @@ enum class SenseState { OFF, NEEDS_GRANT, ON }
  * Context: Kev picked usage, notifications and calendar for M1K3 Home (2026-12-06), each off until
  * he switches it on, summaries only, never saved to memory, never sent to the web. The rule is the
  * Mac's (macos/docs/CONTEXT_TOOLS_PLAN.md). Confidence: 0.9.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 — a fourth sense, PLACE (approximate location, for
+ * "usually here"), under the same rule: off until switched on, then the system's grant. Kev asked
+ * for location in the second pass; that it is approximate-only is my choice. Confidence unchanged.
  */
 object SenseConsent {
     fun state(

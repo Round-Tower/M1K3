@@ -31,6 +31,12 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!--
+      M1K3 Home's place sense (Kev, 2026-12-06, second pass): approximate location only, off until
+      switched on in M1K3. A reading is used on the spot to tell places apart; what is kept is the
+      name Kev gives a place and counts of what he opens there, on this phone, out of backups.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- M1K3 Home's "Uninstall" (an app's long-press menu): asks the system's own uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -60,6 +66,11 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Other home screens, so their time is left out of the day's screen time. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 

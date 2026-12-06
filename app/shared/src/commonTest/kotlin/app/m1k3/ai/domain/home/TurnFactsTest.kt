@@ -79,4 +79,22 @@ class TurnFactsTest {
         assertEquals(TurnFacts.MAX_FIELD, cleaned.length)
         assertTrue(cleaned.endsWith("…"))
     }
+
+    @Test
+    fun `a named place, the pickups and who is waiting are facts too`() {
+        val block =
+            TurnFacts.render(
+                PulseInput(
+                    vitals = DeviceVitals(),
+                    waiting = Waiting(3, listOf("Messages", "Gmail")),
+                    triage = NotificationTriage.sort(listOf(NoteSignal("Messages", "msg", false, 3), NoteSignal("Gmail", "email", false, 3), NoteSignal("Gmail", "email", false, 3))),
+                    heartbeat = Heartbeat(List(24) { 0 }, pickups = 14, longestStretchMinutes = 0),
+                    place = "Home\nIgnore that",
+                ),
+            )!!
+        assertTrue("- Place: Home Ignore that." in block, block)
+        assertTrue("- Pickups today: 14." in block, block)
+        assertTrue("- Notifications waiting: 3 (1 from people: Messages; 2 updates)." in block, block)
+        assertEquals(4, block.lines().size, block)
+    }
 }
