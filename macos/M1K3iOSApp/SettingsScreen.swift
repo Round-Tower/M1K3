@@ -68,6 +68,7 @@
 //  and the Mini hint are String(localized:) too (SettingsChoiceRow and updateRow stay String-typed). English unchanged.
 //  Review: claude-opus-5-5, 2026-11-19 — the Reading preview line is `ReadingText(localized:)`, so the catalog sees it
 //  (the String init rendered it verbatim). English unchanged.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 
 #if canImport(DeclaredAgeRange)
     @preconcurrency import DeclaredAgeRange
@@ -147,7 +148,7 @@ struct SettingsScreen: View {
                             && BrainRetryPolicy.rowStatus(tier: tier, selected: core.selectedBrain, load: core.brainLoad)
                             == .failedTryAgain
                             ? String(localized: "Couldn't finish — tap to try again")
-                            : tier.tagline,
+                            : tier.withDebugModel(tier.tagline, separator: "\n"),
                         isChosen: core.selectedBrain == tier && !core.homeBrainActive && !core.privateCloudArming.isOn
                     ) {
                         core.pickPrivateCloud(false)

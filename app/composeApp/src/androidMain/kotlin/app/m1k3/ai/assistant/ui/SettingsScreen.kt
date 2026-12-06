@@ -219,6 +219,19 @@ private fun BrainCard(
     isDownloaded: Boolean,
     onClick: () -> Unit,
 ) {
+    // A Debug build names the model that answers for the tier (Kev, 2026-12-06): what Mini resolved to,
+    // and Big's effective engine, read as the chat reads it.
+    val debugBuild = rememberDebugBuild()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs: PreferencesStoreInterface = koinInject()
+    val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
+    val bigEngine =
+        androidx.compose.runtime.remember(debugBuild) {
+            app.m1k3.ai.domain.ai.BigEngineChoice.effective(
+                prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
+                app.m1k3.ai.assistant.di.bigEngineMenu(context),
+            )
+        }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -254,7 +267,7 @@ private fun BrainCard(
                     }
                 }
                 Text(
-                    text = tier.tagline,
+                    text = if (debugBuild) "${tier.tagline}\n${tier.modelName(miniBrain, bigEngine)}" else tier.tagline,
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )

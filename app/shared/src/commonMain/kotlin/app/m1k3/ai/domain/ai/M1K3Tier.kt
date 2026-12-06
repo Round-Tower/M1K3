@@ -46,6 +46,24 @@ sealed class M1K3Tier(
      */
     val downloadSizeMb: Int get() = model.minFileSizeMb
 
+    /**
+     * The model that answers for this tier on this phone, as a person reads it. Debug builds show it on the
+     * brain rows (Kev, 2026-12-06: "name the models on each brain tier - at least in Debug so it's easy for
+     * me to see"). [mini] is what Mini resolved to ([SystemBrainResolver.current]): Gemini Nano, or our
+     * weights. [bigEngine] is the EFFECTIVE engine ([BigEngineChoice.effective]): a LiteRT pick names the
+     * LiteRT file and its backend. A weights file is named without its extension.
+     */
+    fun modelName(
+        mini: MiniBrain = MiniBrain.Weights(model),
+        bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
+    ): String {
+        if (usesSystemModelWhenAvailable && mini is MiniBrain.SystemModel) return "Gemini Nano"
+        val liteRt = this == Big && bigEngine != BigEngineChoice.LLAMA_CPP
+        val answering = if (liteRt) LlmModel.Gemma4_E2B_LiteRt else (mini as? MiniBrain.Weights)?.model?.takeIf { usesSystemModelWhenAvailable } ?: model
+        val name = answering.filename.substringBeforeLast('.')
+        return if (liteRt) "$name · ${bigEngine.label}" else name
+    }
+
     /** <4GB RAM — Qwen3.5 0.8B — March 2026, multimodal, best sub-1B */
     data object Mini : M1K3Tier(
         displayName = "Mini M1K3",

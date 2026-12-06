@@ -20,6 +20,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the Auto card's caption is a single literal (no `+`
 //  join), and a brain card's size line is whole with or without the memory note (no `+=` fragment). English unchanged.
 //  Review: claude-opus-5-5, 2026-11-20 — user-visible English reaches the string catalog; English unchanged. Confidence 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 
 import M1K3Inference
 import SwiftUI
@@ -71,6 +72,11 @@ struct BrainCard: View {
                     Text(tier.tagline)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.tint)
+                    if let model = tier.debugModelName {
+                        Text(verbatim: model)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.readableSecondary)
+                    }
                     Text(tier.detail)
                         .font(.callout)
                         .foregroundStyle(.readableSecondary)

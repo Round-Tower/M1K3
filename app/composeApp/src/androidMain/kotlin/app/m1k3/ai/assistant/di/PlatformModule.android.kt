@@ -717,8 +717,8 @@ private fun isDebugBuild(context: Context): Boolean = (context.applicationInfo.f
 private fun liteRtFileOnDevice(context: Context): Boolean =
     java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let { it.exists() && it.length() > 0L }
 
-/** The debug engine menu's rows for this device; empty in a release build. */
-private fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
+/** The debug engine menu's rows for this device; empty in a release build. Settings reads it too (the brain rows' model names). */
+internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
     app.m1k3.ai.domain.ai.BigEngineChoice
         .menu(debugBuild = isDebugBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
 

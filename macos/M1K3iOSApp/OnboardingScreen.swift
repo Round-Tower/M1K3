@@ -44,6 +44,7 @@
 //  String(localized:) at the call sites; "Home" stays English (Brain at Home's short name). English unchanged.
 //  Review: claude-opus-5-5, 2026-11-19 — build stage: Int arguments go in as String, because a localized Int
 //  interpolation groups digits ("3,060") where the old plain String did not.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 
 import M1K3Avatar
 import M1K3Inference
@@ -236,7 +237,7 @@ struct OnboardingScreen: View {
             cardBody(
                 glyph: tier.glyph,
                 title: tier.displayName,
-                detail: cardDetail(tier),
+                detail: tier.withDebugModel(cardDetail(tier), separator: "\n"),
                 footnote: cardFootnote(tier)
             )
         }
