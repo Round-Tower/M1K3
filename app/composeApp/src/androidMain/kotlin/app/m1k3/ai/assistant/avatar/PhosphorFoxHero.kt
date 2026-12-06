@@ -55,6 +55,9 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * Review: Kev + claude-fable-5.2, 2026-12-06 — [crt]: over the phone's wallpaper the home shows the
  * fox without its tube, so it stands in the picture instead of in a dark box (Kev: "doesn't quite
  * blend"). The chat passes nothing and is unchanged. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (later) — [resting], passed to the fox's view; the
+ * tube's own flicker holds still at rest. The chat passes nothing and is unchanged. Confidence 0.6.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -71,6 +74,8 @@ fun PhosphorFoxHero(
     fallbackAnimates: Boolean = true,
     /** Whether the fox stands inside its tube (scanlines, vignette). Off, it floats on what is behind. */
     crt: Boolean = true,
+    /** Moving, but gently (M1K3 Home at rest): the fox draws about half as often and its tube holds still. */
+    resting: Boolean = false,
 ) {
     val context = LocalContext.current
     val decision =
@@ -98,12 +103,13 @@ fun PhosphorFoxHero(
                         mood = state.activity.lifeMood(),
                         steer = steer,
                         onFailure = { foxFailed = true },
+                        resting = resting,
                     )
                     if (crt) {
                         CrtOverlay(
                             treatment = treatment,
                             modifier = Modifier.matchParentSize(),
-                            animate = animate,
+                            animate = animate && !resting,
                         )
                     }
                 }

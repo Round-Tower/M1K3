@@ -3,6 +3,7 @@ package app.m1k3.ai.assistant.home
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.avatar.FacePace
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
 import app.m1k3.ai.domain.home.HomeBackdrop
@@ -23,6 +24,9 @@ import app.m1k3.ai.domain.home.SenseState
  * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — the look-around buttons and their
  * panel (Kev: "buttons for Location based context / intellegence, BLE intellegence, local network
  * intellegence"). Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — `faceAwake` became `facePace`, and
+ * two callbacks for the dash's new buttons (Look, Settings). Confidence unchanged.
  */
 
 /** Everything [HomeContent] draws. */
@@ -40,8 +44,8 @@ data class HomeUi(
     val usualLabel: String = "",
     val all: List<HomeTile> = emptyList(),
     val drawerOpen: Boolean = false,
-    /** The face moves (a moment after arriving or a touch). */
-    val faceAwake: Boolean = false,
+    /** How much the face moves: lively for a moment after arriving or a touch, then resting; still when unseen. */
+    val facePace: FacePace = FacePace.STILL,
     /** The backdrop moves (longer than the face: it costs far less). */
     val lifeAwake: Boolean = false,
     /** The home is on screen: a 3D face is only built while it is. */
@@ -175,6 +179,12 @@ interface HomeCallbacks {
     fun onTalk() {}
 
     fun onOpenM1K3() {}
+
+    /** M1K3's Settings, from the dash's gear. */
+    fun onOpenSettings() {}
+
+    /** M1K3's Look panel (a photo, a picture or a listen), from the dash's eye. */
+    fun onLook() {}
 
     fun onTogglePin(entry: AppEntry) {}
 

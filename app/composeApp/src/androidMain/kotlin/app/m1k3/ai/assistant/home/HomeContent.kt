@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.m1k3.ai.assistant.avatar.AvatarState
+import app.m1k3.ai.domain.avatar.FacePace
 import app.m1k3.ai.assistant.avatar.LifeBackdrop
 import app.m1k3.ai.assistant.avatar.LifeSeed
 import app.m1k3.ai.assistant.avatar.PhosphorFoxHero
@@ -138,6 +141,12 @@ import kotlinx.coroutines.launch
  * whether or not anything is typed (Kev: the field stayed behind the keys; reproduced on the
  * emulator with its soft keyboard switched on, which it never was before). The backdrop blurs
  * behind the app list and panels (HomeBlur). Confidence 0.6: the fold is seen on the emulator.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — Kev: "sometimes the avatar stops /
+ * hangs on the Launcher ... we also need a settings button for M1K3 on the dash". The face takes a
+ * pace ([FacePace]) in place of awake-or-frozen, and the dash's row ends in two round buttons,
+ * Look and Settings; the row is always there now, and only its last chip shortens. Confidence
+ * 0.65: seen on the emulator with the pixel face; the fox at rest is a Pixel check.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -311,7 +320,8 @@ fun HomeContent(
             Spacer(Modifier.weight(1f))
 
             AnimatedVisibility(
-                visible = !compact && (ui.day != null || ui.chips.isNotEmpty() || ui.around.isNotEmpty()),
+                // Always there when the home is unfolded: the dash's own two buttons need no sense.
+                visible = !compact,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -321,10 +331,8 @@ fun HomeContent(
                         Spacer(Modifier.height(10.dp))
                         Chips(ui.chips, on)
                     }
-                    if (ui.around.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        AroundRow(ui.around, on)
-                    }
+                    Spacer(Modifier.height(10.dp))
+                    AroundRow(ui.around, on)
                 }
             }
             Spacer(Modifier.weight(0.45f))
@@ -461,15 +469,16 @@ private fun HomeFace(
             PhosphorFoxHero(
                 state = AvatarState(),
                 brainReady = true,
-                animate = ui.faceAwake,
-                fallbackAnimates = ui.faceAwake,
+                animate = ui.facePace != FacePace.STILL,
+                fallbackAnimates = ui.facePace != FacePace.STILL,
+                resting = ui.facePace == FacePace.RESTING,
                 // Over the phone's wallpaper the fox stands in the picture: no tube, no dark box.
                 crt = !HomeColors.palette.fromPhone,
                 modifier = Modifier.fillMaxWidth().height(FOX_HEIGHT.dp).clip(RoundedCornerShape(18.dp)),
             )
         } else {
             Box(Modifier.padding(vertical = 8.dp).size(PIXEL_FACE.dp)) {
-                PixelFaceAvatar(state = AvatarState(), animate = ui.faceAwake, modifier = Modifier.fillMaxSize())
+                PixelFaceAvatar(state = AvatarState(), animate = ui.facePace != FacePace.STILL, modifier = Modifier.fillMaxSize())
                 ui.look?.let { SeasonalHat(it, Modifier.fillMaxSize()) }
             }
         }
@@ -572,35 +581,65 @@ private fun Chips(
     }
 }
 
-/** The buttons that look around: where the phone is, what Bluetooth hears, what is on the network. */
+/**
+ * The dash's buttons: the ones that look around (where the phone is, what Bluetooth hears, what
+ * is on the network), then M1K3's own two at the end, Look and Settings (Kev, 2026-12-06).
+ */
 @Composable
 private fun AroundRow(
     chips: List<AroundChip>,
     on: HomeCallbacks,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips.forEach { chip ->
-            val (icon, says) =
-                when (chip.kind) {
-                    HomeSheetKind.NEARBY -> Icons.Outlined.Bluetooth to "Show what is nearby"
-                    HomeSheetKind.NETWORK -> Icons.Outlined.Wifi to "Show the network"
-                    else -> Icons.Outlined.Place to "Show where this is"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The chips share what the two buttons leave, and shorten their words before they crowd them.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chips.forEachIndexed { index, chip ->
+                val (icon, says) =
+                    when (chip.kind) {
+                        HomeSheetKind.NEARBY -> Icons.Outlined.Bluetooth to "Show what is nearby"
+                        HomeSheetKind.NETWORK -> Icons.Outlined.Wifi to "Show the network"
+                        else -> Icons.Outlined.Place to "Show where this is"
+                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            // Only the last chip gives way: the others keep their whole word.
+                            .then(if (index == chips.lastIndex) Modifier.weight(1f, fill = false) else Modifier)
+                            .clip(CircleShape)
+                            .background(HomeColors.Chip)
+                            .clickableFelt(onClickLabel = says) { on.onSheet(chip.kind) }
+                            .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+                ) {
+                    Icon(icon, contentDescription = null, tint = HomeColors.TextSecondary, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = HomeColors.Ink, fontSize = 13.sp))
                 }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .clip(CircleShape)
-                        .background(HomeColors.Chip)
-                        .clickableFelt(onClickLabel = says) { on.onSheet(chip.kind) }
-                        .padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
-            ) {
-                Icon(icon, contentDescription = null, tint = HomeColors.TextSecondary, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = HomeColors.Ink, fontSize = 13.sp))
             }
         }
+        DashButton(Icons.Outlined.Visibility, "Show M1K3 something") { on.onLook() }
+        DashButton(Icons.Outlined.Settings, "M1K3's settings") { on.onOpenSettings() }
+    }
+}
+
+/** A round button on the dash, the chips' height. */
+@Composable
+private fun DashButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    says: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(HomeColors.Chip)
+                .clickableFelt(onClickLabel = says, onClick = onClick)
+                .semantics { contentDescription = says },
+    ) {
+        Icon(icon, contentDescription = null, tint = HomeColors.TextSecondary, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -126,6 +126,18 @@ class MainActivity : ComponentActivity() {
         fun consumeAskFocus() {
             _askFocus.value = false
         }
+
+        /** Set when Look was pressed on M1K3 Home: the chat opens its Look panel once. */
+        private val _lookAsked = MutableStateFlow(false)
+        val lookAsked: StateFlow<Boolean> = _lookAsked.asStateFlow()
+
+        fun requestLook() {
+            _lookAsked.value = true
+        }
+
+        fun consumeLook() {
+            _lookAsked.value = false
+        }
     }
 
     private val embeddingManager: EmbeddingEngineManager by inject()
@@ -379,6 +391,22 @@ private fun MaAppContent() {
                     app.m1k3.ai.domain.launch.LaunchShortcut.ASK -> {
                         navController.popBackStack(Screen.Chat.route, inclusive = false)
                         MainActivity.requestAskFocus()
+                    }
+
+                    // M1K3 Home's gear: Settings over the chat, so Back returns to the chat.
+                    app.m1k3.ai.domain.launch.LaunchShortcut.SETTINGS -> {
+                        if (navController.currentDestination?.route != Screen.Settings.route) {
+                            navController.navigate(Screen.Settings.route) {
+                                popUpTo(Screen.Chat.route)
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    // M1K3 Home's Look: the chat, with its Look panel open. The person still picks the picture.
+                    app.m1k3.ai.domain.launch.LaunchShortcut.LOOK -> {
+                        navController.popBackStack(Screen.Chat.route, inclusive = false)
+                        MainActivity.requestLook()
                     }
 
                     null -> {}

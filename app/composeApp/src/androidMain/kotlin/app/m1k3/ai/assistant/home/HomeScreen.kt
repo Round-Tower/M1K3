@@ -3,6 +3,7 @@ package app.m1k3.ai.assistant.home
 import android.app.ActivityOptions
 import android.app.WallpaperManager
 import android.content.Context
+import android.os.PowerManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -39,6 +40,7 @@ import app.m1k3.ai.assistant.design.haptics.rememberHapticFeedback
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.theme.rememberSystemAccent
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.avatar.FacePaces
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
 import app.m1k3.ai.domain.home.DayBand
@@ -108,6 +110,11 @@ import java.util.Date
  * Nearby, Network). A look runs only while its panel is open and its sense is on; what it finds
  * is held in memory, shown as counts, and rides an ask for ten minutes. Confidence 0.5 for the
  * two new looks until they have run on the Pixel.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-06 (fourth pass) — the face's pace is worked out here
+ * (lively for six seconds, then resting; still under a panel or the app list, when the home is
+ * not in front, and at rest in battery saver), and the dash's Look and Settings buttons open
+ * M1K3's own app at those screens. Confidence 0.6: what a resting face costs is unmeasured.
  */
 @Composable
 fun HomeScreen(
@@ -128,6 +135,8 @@ fun HomeScreen(
     // (HomePalette). Read again on each return, since a new wallpaper brings new colours.
     val palette = remember(backdrop, resumed) { HomePalette.of(context, backdrop).also { HomeColors.palette = it } }
     var faceAwake by remember { mutableStateOf(true) }
+    // Read on each return: in battery saver the face answers a touch and then holds still.
+    val batterySaver = remember(resumed) { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true }
     var lifeAwake by remember { mutableStateOf(true) }
     var wakeTick by remember { mutableIntStateOf(0) }
     var launchTick by remember { mutableIntStateOf(0) }
@@ -205,7 +214,8 @@ fun HomeScreen(
         sheetKind = null
         focus.clearFocus()
     }
-    // The face moves for a moment when the home comes back or is touched, then holds still;
+    // The face is lively for a moment when the home comes back or is touched, then rests
+    // (it never freezes while it can be seen: FacePaces);
     // the backdrop, which costs far less, runs a while longer.
     LaunchedEffect(resumed, wakeTick) {
         faceAwake = true
@@ -368,6 +378,20 @@ fun HomeScreen(
                     sheetKind = null
                 }
 
+                override fun onOpenSettings() = openM1K3At(LaunchShortcut.SETTINGS)
+
+                override fun onLook() = openM1K3At(LaunchShortcut.LOOK)
+
+                /** M1K3's own app, at one of its screens (the app reads the action: MainActivity.handleShortcut). */
+                private fun openM1K3At(shortcut: LaunchShortcut) {
+                    runCatching {
+                        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                            context.startActivity(it.setAction(shortcut.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fade(context))
+                        }
+                    }
+                    sheetKind = null
+                }
+
                 override fun onTogglePin(entry: AppEntry) {
                     val before = pinKeys.size
                     pinKeys = prefs.togglePin(entry.key)
@@ -525,7 +549,13 @@ fun HomeScreen(
                             },
                         all = apps.map(::tile),
                         drawerOpen = drawerOpen,
-                        faceAwake = faceAwake,
+                        facePace =
+                            FacePaces.of(
+                                inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+                                covered = drawerOpen || sheetKind != null,
+                                awake = faceAwake,
+                                saver = batterySaver,
+                            ),
                         lifeAwake = lifeAwake,
                         inFront = lifecycleState.isAtLeast(Lifecycle.State.STARTED),
                         look = SeasonalLook.on(calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH)),
