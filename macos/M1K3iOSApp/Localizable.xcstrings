@@ -5788,6 +5788,35 @@
         }
       }
     },
+    "Tube glows like an old television." : {
+      "comment" : "Tube is a Skin picker choice: use the same word as that option. The creature glows behind scanlines, like on an old cathode-ray television.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Röhre leuchtet wie ein alter Fernseher."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tubo brilla como una televisión antigua."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tube brille comme un vieux téléviseur."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tubo brilha como uma TV antiga."
+          }
+        }
+      }
+    },
     "Turn on Apple Intelligence in Settings — or %@ in Settings." : {
       "comment" : "%@ is what else to do, a verb phrase such as “pick Lil” or “pair with your Mac”",
       "localizations" : {

@@ -367,14 +367,26 @@ struct AvatarView: View {
 /// end to end once the companion became the full-window backdrop. Dark is
 /// unchanged; a host on its own black field (the notch HUD) pins dark ink.
 /// Confidence 0.8 (light numbers judged by eye).
+/// Review: Kev + claude-opus-5.5, 2026-12-06 — `tube:` the Tube skin's scanlines and band, at its
+/// strength (`TubeLook`); nil keeps every host as it was. Confidence 0.7 (judged by eye on device).
 struct CRTOverlay: View {
     /// Freeze the rolling band + phosphor breathe (see AvatarView.paused).
     var paused = false
     /// Pin the ink instead of following the appearance — for a host that draws
     /// its own dark field under the pass whatever the system appearance is.
     var ink: BackdropInk?
+    /// The Tube skin's look: stronger scanlines and a brighter band over its glow. Nil: the house pass.
+    var tube: TubeLook?
 
     @Environment(\.colorScheme) private var colorScheme
+
+    private var scanlineOpacity: Double {
+        tube?.scanlineOpacity ?? resolvedInk.scanlineOpacity
+    }
+
+    private var bandOpacity: Double {
+        tube?.bandOpacity ?? 0.05
+    }
 
     private var resolvedInk: BackdropInk {
         ink ?? BackdropInk(isDark: colorScheme == .dark)
@@ -426,9 +438,9 @@ struct CRTOverlay: View {
             let time = context.date.timeIntervalSince(start)
             GeometryReader { geometry in
                 ZStack(alignment: .top) {
-                    Scanlines(opacity: resolvedInk.scanlineOpacity)
+                    Scanlines(opacity: scanlineOpacity)
                         .opacity(Self.breathe(time: time) / Self.breathePeak)
-                    RollingBand()
+                    RollingBand(opacity: bandOpacity)
                         .offset(y: Self.bandY(time: time, height: geometry.size.height))
                     Vignette(opacity: resolvedInk.vignetteOpacity)
                 }
@@ -479,11 +491,13 @@ struct CRTOverlay: View {
     /// A soft bright band rolling down the screen — the classic out-of-sync
     /// refresh artifact. A static gradient; the clock only offsets it.
     private struct RollingBand: View {
+        let opacity: Double
+
         var body: some View {
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0),
-                    .init(color: .white.opacity(0.05), location: 0.5),
+                    .init(color: .white.opacity(opacity), location: 0.5),
                     .init(color: .clear, location: 1),
                 ],
                 startPoint: .top,

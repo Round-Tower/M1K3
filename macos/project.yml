@@ -554,6 +554,11 @@ targets:
       # header and no CustomMaterial; the visionOS sibling shows baked textures.
       - path: M1K3App/PhosphorMaterial.swift
       - path: M1K3App/Phosphor.metal
+      # The Tube skin's screen pass: RealityView's custom post-process (iOS 26), which visionOS lacks.
+      # Review: Kev + claude-opus-5.5, 2026-12-06 — TubeEffect.swift + Tube.metal join the iOS target beside
+      # Phosphor's pair (the Mac target takes all of M1K3App). Confidence 0.9.
+      - path: M1K3App/TubeEffect.swift
+      - path: M1K3App/Tube.metal
       # The iOS permission texts as a String Catalog (localisation Phase 0). iOS only: the MobileShell template
       # excludes it, because visionOS's camera text differs and each shell carries its own InfoPlist.xcstrings.
       - path: M1K3iOSApp/InfoPlist.xcstrings

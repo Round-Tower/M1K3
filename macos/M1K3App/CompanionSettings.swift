@@ -27,6 +27,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` (measured 3.2–3.7:1 in light mode)
 //  to `.readableSecondary` (ReadableSecondary.swift): 5:1 or better in both appearances on the audit's screenshots.
 //  Not yet seen by Kev's eye.
+//  Review: Kev + claude-opus-5.5, 2026-12-06 — the Skin caption names Tube (the picker lists it from allCases). Copy only.
 
 import M1K3Avatar
 import SwiftUI
@@ -90,7 +91,8 @@ struct CompanionSettingsSection: View {
                     }
                 }
                 caption("Phosphor is a glowing rim that shifts with M1K3's state; "
-                    + "Cel toon-bands the creature's own texture.")
+                    + "Cel toon-bands the creature's own texture; "
+                    + "Tube glows like an old television, scanlines and all.")
             }
             Toggle("Seasonal looks", isOn: $seasonalLooks)
                 .help("Dress M1K3 up for the occasional holiday — Halloween, and flight colours while you are offline.")
