@@ -14,4 +14,7 @@
     <exclude domain="sharedpref" path="m1k3_home.xml" />
     <exclude domain="database" path="." />
     <exclude domain="sharedpref" path="ma_secure_prefs.xml" />
+    <!-- Gigabytes of downloadable model files: over a cloud backup's size cap, they would
+         stop the settings from being backed up at all. They are fetched again on request. -->
+    <exclude domain="file" path="models" />
 </full-backup-content>

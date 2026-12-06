@@ -8,6 +8,9 @@
         <exclude domain="sharedpref" path="m1k3_home.xml" />
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="ma_secure_prefs.xml" />
+        <!-- Model files (gigabytes) would sink the backup's size cap; a phone-to-phone
+             transfer has no cap and may carry them. -->
+        <exclude domain="file" path="models" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="m1k3_home.xml" />

@@ -49,4 +49,12 @@ class BackupRulesTest {
             assertTrue(got.containsAll(mustStay), "$section: $got")
         }
     }
+
+    // Auto Backup has a size cap (25 MB when this was written, recalled not re-read); 4.6 GB of
+    // models under files/models would stop the settings travelling at all.
+    @Test
+    fun `the model files stay out of a cloud backup, so the settings fit`() {
+        assertTrue("file:models" in excluded("backup_rules.xml", null))
+        assertTrue("file:models" in excluded("data_extraction_rules.xml", "cloud-backup"))
+    }
 }

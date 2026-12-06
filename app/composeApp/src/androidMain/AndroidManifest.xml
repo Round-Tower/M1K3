@@ -3,9 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Network — user-initiated only. Two callers:
+      Network — user-initiated only. Three callers:
         - HttpModelDownloadManager: HuggingFace GGUF model downloads (user opts in).
         - WebSearchExecutor: DuckDuckGo Instant Answer API (LLM tool).
+        - M1K3 Home's Network look (AroundReader): the system's mDNS discovery on the
+          LOCAL network only, when the Network button is pressed. Nothing leaves the LAN.
       Chat inference stays 100% on-device. No background network, no telemetry.
       See docs/adr/0006-user-initiated-network.md.
     -->

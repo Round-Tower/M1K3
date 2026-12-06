@@ -1238,7 +1238,7 @@ int ma_core_embed(
  * Look and listen: one image or audio clip, one question, one answer.
  * ---------------------------------------------------------------------- */
 
-char *ma_core_describe_media(
+static char *describe_media_unguarded(
         ma_handle            handle,
         const char          *mmproj_path,
         const unsigned char *media,
@@ -1421,6 +1421,35 @@ char *ma_core_describe_media(
     result["kind"]    = is_audio ? "audio" : "image";
     return heap_cstr(result.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace));
 #endif
+}
+
+/* The entry point. Nothing thrown inside (an allocation that fails beside a 3 GB
+ * brain, or anything mtmd throws) may cross into the caller: over JNI that ends
+ * the process. What the failed turn had allocated is not given back (rare, and
+ * better than a crash); the cache is forgotten so the next chat turn starts clean
+ * (#956's review passes, 2026-12-06). */
+char *ma_core_describe_media(
+        ma_handle            handle,
+        const char          *mmproj_path,
+        const unsigned char *media,
+        uint64_t             media_len,
+        const char          *prompt,
+        int                  max_tokens,
+        float                temperature,
+        ma_token_cb          cb,
+        void                *cb_user_data) {
+    try {
+        return describe_media_unguarded(
+                handle, mmproj_path, media, media_len, prompt, max_tokens, temperature, cb, cb_user_data);
+    } catch (...) {
+        LOGE("describe_media: threw; the turn is dropped");
+        try {
+            MaContext *ma = handle_to_ctx(handle);
+            if (ma && ma->ctx) forget_cache(ma);
+        } catch (...) {
+        }
+        return heap_cstr("{\"error\":\"could not take that in\"}");
+    }
 }
 
 /* ---------------------------------------------------------------------- */

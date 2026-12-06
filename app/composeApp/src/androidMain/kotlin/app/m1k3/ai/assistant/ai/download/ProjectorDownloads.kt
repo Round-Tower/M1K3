@@ -60,6 +60,8 @@ object ProjectorDownloads {
     private var watching: Job? = null
 
     /** The work this process started; an older run's failure is not this one's. */
+    // started, fresh and watching are plain fields: every reader and writer is on the main thread
+    // (start and watch are called from it, and the mirror collects on Dispatchers.Main).
     private var started: java.util.UUID? = null
 
     /** True from a start until the work it queued (or the pending work it joined) is seen alive. */
