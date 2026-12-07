@@ -78,6 +78,10 @@ sealed interface PlaceHint {
  * 100 m); a pinned place beats a rough one; a new precise place's id is a bare number, not its
  * coordinates; only a precise reading may place a new spot; and someone who keeps approximate
  * is not asked again. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the bot review of #963) — a pinned place beats a
+ * rough one only under a precise reading. Under an approximate one a pinned place reaches 2 km
+ * and would have won over the rough place you stand in: the same sticking, the other way round.
  */
 object Places {
     /** Degrees of latitude per cell: about 2.2 km. */
@@ -162,7 +166,9 @@ object Places {
      * number of its own ("pin:3"): two places a kilometre apart share a square, and by the
      * square the second replaced the first. It says nothing of where the place is, because it
      * goes into the day's trail and the habit counts; the position stays in the place. Under an
-     * approximate reading it is the square's, as before.
+     * approximate reading it is the square's, as before. A number is used again once the place
+     * that held it is forgotten; forgetting a place takes its habits and its trail entries with
+     * it (HomePrefs.namePlace), so nothing of the old place is left under the number.
      */
     fun idForNew(
         lat: Double,
@@ -215,8 +221,10 @@ object Places {
 
     /**
      * The id of the named place this reading is at, or its own cell. Of the places that reach
-     * it, a pinned one beats any rough one (a rough place's saved point is rounded to about a
-     * kilometre, and can land beside you); among equals the nearest wins.
+     * it the nearest wins, except that under a PRECISE reading a pinned place beats any rough
+     * one: a rough place's saved point is rounded to about a kilometre and can land beside you.
+     * Under an approximate reading that preference would be wrong (a pinned place then reaches
+     * 2 km, and would win over the rough place you are standing in), so nearest decides alone.
      */
     fun resolve(
         lat: Double,
@@ -227,7 +235,7 @@ object Places {
         named
             .map { it to metres(lat, lon, it.lat, it.lon) }
             .filter { (place, away) -> away <= reach(place, accuracyMetres) }
-            .minWithOrNull(compareBy({ (place, _) -> if (isPrecise(place.pinnedWithin)) 0 else 1 }, { it.second }))
+            .minWithOrNull(compareBy({ (place, _) -> if (isPrecise(accuracyMetres) && isPrecise(place.pinnedWithin)) 0 else 1 }, { it.second }))
             ?.first
             ?.id ?: cell(lat, lon)
 

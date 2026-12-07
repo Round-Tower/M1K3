@@ -77,6 +77,19 @@ class PrecisePlacesTest {
         assertEquals("pin:home", Places.resolve(homeLat, homeLon, listOf(gymRough, home), accuracyMetres = 15.0))
     }
 
+    // From the bot review of #963: "pinned beats rough" held for an approximate reading too,
+    // where a pinned place reaches 2 km. Standing in a rough Home with a pinned Gym 2 km off,
+    // the home said "Gym": the bug this fixes, the other way round.
+    @Test
+    fun `under an approximate reading the nearest place wins, pinned or not`() {
+        val roughHome = Place("cell:home", "Home", homeLat, homeLon)
+        // The reading is 200 m from the rough Home's saved point and about 1.5 km from the pinned
+        // Gym, which an 1,800 m reading still reaches.
+        val pinnedGym = Place("pin:1", "Gym", homeLat + 0.0018 - 0.0135, homeLon, pinnedWithin = 15.0)
+        assertEquals("cell:home", Places.resolve(homeLat + 0.0018, homeLon, listOf(pinnedGym, roughHome), accuracyMetres = 1_800.0))
+        assertEquals("cell:home", Places.resolve(homeLat + 0.0018, homeLon, listOf(pinnedGym, roughHome)))
+    }
+
     @Test
     fun `how far a place reaches follows how sure both readings were`() {
         assertEquals(Places.AT_METRES, Places.reach(gymPinned, accuracyMetres = 15.0))

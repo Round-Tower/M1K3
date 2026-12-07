@@ -137,7 +137,8 @@ import java.util.Date
  * Review: Kev + claude-fable-5.2, 2026-12-07 (night) — precise places: a new spot named under a
  * precise reading gets an id of its own, and the Here panel's answers are handled here. A new
  * spot is placed only on a precise reading (the pre-push review: a vague one renamed the place
- * up the road).
+ * up the road). From the bot review of #963: an answer of "Approximate" to the Place prompt is a
+ * yes, not a refusal.
  */
 @Composable
 fun HomeScreen(
@@ -192,7 +193,10 @@ fun HomeScreen(
     var askedAtMs by remember { mutableStateOf(0L) }
     val askPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-            val granted = answers.isNotEmpty() && answers.values.all { it }
+            // The Place sense asks for precise and approximate together, and "Approximate" is a yes:
+            // read as a refusal, a quick answer would open the app's settings page on the person.
+            val approximate = answers[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            val granted = answers.isNotEmpty() && (answers.values.all { it } || approximate)
             senseTick++
             if (!granted && android.os.SystemClock.elapsedRealtime() - askedAtMs < SILENT_REFUSAL_MS) {
                 runCatching {
