@@ -1,82 +1,99 @@
 package app.m1k3.ai.assistant.memory
 
-import app.m1k3.ai.assistant.database.MemoryMetadata
+import app.m1k3.ai.domain.memory.KeptMemory
+import app.m1k3.ai.domain.memory.MemoryBook
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * MemoriesViewModel — state for the Memories screen: a live fact count and a
- * search-on-submit lookup over what M1K3 remembers, all on device.
+ * The Memories screen's state: everything the person asked M1K3 to remember, one they can add by
+ * hand, one they can forget, and a filter once the list is long.
  *
- * Search is TEXT search ([MemoryDataSource.searchMemoriesByContent]), not
- * semantic. [MemoryManager]'s semantic retrieval needs an EmbeddingRepository
- * + VectorSearchRepository, both wired per-conversation inside
- * ChatScreenViewModel's Koin factory. Memories is a standalone workspace room
- * with no conversation context to borrow those from, so this takes the
- * documented fallback path rather than manufacture a second embedder wiring
- * just for a read-only search screen.
+ * Pure Kotlin: it takes a [CoroutineScope] rather than owning one (the shape of
+ * [app.m1k3.ai.assistant.passages.DocumentsViewModel]), so a test passes a test scope and the
+ * screen passes its own. The book is read and written on [io] when one is given.
  *
- * Pure Kotlin — takes a [CoroutineScope] rather than owning one, same shape as
- * [app.m1k3.ai.assistant.passages.DocumentsViewModel], so tests can inject a
- * [kotlinx.coroutines.test.TestScope] and Compose hosts can supply the
- * composition scope.
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — rewritten over [MemoryBook]. It was a search, on
+ * submit, over a table nothing on the phone wrote to (Kev: "no memories either.."). It now lists
+ * what is kept, adds and forgets. Prior: Unknown (the file was unsigned). Confidence 0.8
+ * (MemoriesViewModelTest).
  */
 class MemoriesViewModel(
-    private val dataSource: MemoryDataSource,
-    private val projectId: String,
+    private val book: MemoryBook,
     private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher? = null,
 ) {
     private val _state = MutableStateFlow(MemoriesUiState())
     val state: StateFlow<MemoriesUiState> = _state.asStateFlow()
 
-    /** Loads the live memory count. Safe to call more than once (refresh). */
+    private suspend fun <T> onBook(work: MemoryBook.() -> T): T = if (io != null) withContext(io) { book.work() } else book.work()
+
+    /** Reads the book. Safe to call again: a memory kept in a chat shows on the next load. */
     fun load() {
         scope.launch {
-            val count = dataSource.getMemoryCount(projectId)
-            _state.update { it.copy(liveCount = count) }
+            val kept = onBook { all() }
+            _state.update { it.copy(memories = kept, loaded = true) }
         }
     }
 
-    /**
-     * Updates the in-progress query text WITHOUT searching — search only runs
-     * on [submitSearch] (search-on-submit, not live-as-you-type). Clearing the
-     * field back to blank also clears any stale results immediately.
-     */
     fun updateQuery(text: String) {
         _state.update { it.copy(query = text) }
-        if (text.isBlank()) {
-            _state.update { it.copy(results = emptyList(), isSearching = false) }
+    }
+
+    /** The text being typed to add. It can hold no more than a memory may. */
+    fun updateDraft(text: String) {
+        _state.update { it.copy(draft = text.take(KeptMemory.MAX_CHARS)) }
+    }
+
+    /** Keeps the draft. An empty one adds nothing; one already kept adds no twin. */
+    fun add() {
+        val draft = _state.value.draft
+        if (KeptMemory.clean(draft) == null) return
+        scope.launch {
+            val kept =
+                onBook {
+                    keep(draft)
+                    all()
+                }
+            _state.update { it.copy(memories = kept, draft = "", loaded = true) }
         }
     }
 
-    /** Runs the search for the current query. A blank query is a no-op (already cleared). */
-    fun submitSearch() {
-        val query = _state.value.query.trim()
-        if (query.isEmpty()) {
-            _state.update { it.copy(results = emptyList(), isSearching = false) }
-            return
-        }
+    fun forget(id: String) {
         scope.launch {
-            _state.update { it.copy(isSearching = true) }
-            val hits = dataSource.searchMemoriesByContent(projectId, query)
-            _state.update { it.copy(results = hits, isSearching = false) }
+            val kept =
+                onBook {
+                    forget(id)
+                    all()
+                }
+            _state.update { it.copy(memories = kept, loaded = true) }
         }
     }
 }
 
-/**
- * UI state for [MemoriesViewModel].
- */
 data class MemoriesUiState(
+    val memories: List<KeptMemory> = emptyList(),
     val query: String = "",
-    val liveCount: Long = 0,
-    val results: List<MemoryMetadata> = emptyList(),
-    val isSearching: Boolean = false,
+    val draft: String = "",
+    /** False until the book has been read once: an unread book is not an empty one. */
+    val loaded: Boolean = false,
 ) {
-    /** True once the user has typed a non-blank query — gates the "no results" empty state. */
-    val hasQuery: Boolean get() = query.isNotBlank()
+    /** What the list shows: everything, or what the filter's words are in. */
+    val shown: List<KeptMemory>
+        get() = if (query.isBlank()) memories else memories.filter { it.text.contains(query.trim(), ignoreCase = true) }
+
+    val canAdd: Boolean get() = KeptMemory.clean(draft) != null
+
+    /** A filter is offered once there is enough to look through. */
+    val offersFilter: Boolean get() = memories.size >= FILTER_FROM
+
+    companion object {
+        const val FILTER_FROM = 8
+    }
 }
