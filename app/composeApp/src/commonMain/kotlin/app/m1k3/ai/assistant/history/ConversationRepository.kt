@@ -137,6 +137,16 @@ class ConversationRepository(private val database: MaDatabase) {
     }
 
     /**
+     * The chats to show for a project: the conversations something was said in, newest first.
+     * One with no message is not a chat. Until 2026-12-07 the chat code left an empty
+     * conversation at every open of the app, and they are hidden here rather than deleted.
+     *
+     * Signed (this function): Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown (unsigned file).
+     * Confidence 0.85 (ConversationRepositoryTest).
+     */
+    fun getChatsByProject(projectId: String): List<ConversationInfo> = getConversationsByProject(projectId).filter { it.messageCount > 0 }
+
+    /**
      * Get a single conversation by ID.
      *
      * @param conversationId Conversation ID

@@ -103,6 +103,57 @@ class ContextRetrievalUseCaseTest {
 
     // ===== Use Case Preference Tests =====
 
+    // Added 2026-12-07: chats are kept now, so a project holds more than one. A prompt may
+    // remember its own chat's earlier turns and never another's.
+
+    private fun databaseWithTwoChats(): Triple<app.m1k3.ai.assistant.database.MaDatabase, Long, Long> {
+        val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+        val repo = app.m1k3.ai.assistant.history.ConversationRepository(database)
+        val garden = repo.createConversation("p", "garden")
+        val car = repo.createConversation("p", "car")
+        listOf(garden to "when do I prune the roses", car to "what tyre pressure for the car").forEachIndexed { i, (chat, text) ->
+            database.messageQueries.insertMessage(
+                id = "m$i", project_id = "p", conversation_id = chat, role = "user", content = text, tokens = 5, timestamp = 1_000L + i,
+                image_uri = null, sentiment_valence = null, sentiment_arousal = null, sentiment_dominance = null,
+                sentiment_emotion = null, sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+            )
+        }
+        return Triple(database, garden, car)
+    }
+
+    private fun retrieverFor(
+        database: app.m1k3.ai.assistant.database.MaDatabase,
+        chat: (() -> Long?)?,
+    ) = ContextRetrievalUseCase(
+        deviceInfo = MockDeviceInfoProvider.midRange(),
+        preferences = TestPreferencesStore(),
+        database = database,
+        projectId = "p",
+        conversation = chat,
+    )
+
+    @Test
+    fun `a prompt remembers its own chat's turns and not another chat's`() =
+        runTest {
+            val (database, garden, _) = databaseWithTwoChats()
+            val asked = retrieverFor(database) { garden }.retrieveContext("and the hedge?").recentUserMessages.map { it.text }
+            assertEquals(listOf("when do I prune the roses"), asked)
+        }
+
+    @Test
+    fun `a chat nothing has been said in remembers nothing`() =
+        runTest {
+            val (database, _, _) = databaseWithTwoChats()
+            assertTrue(retrieverFor(database) { null }.retrieveContext("hello").recentUserMessages.isEmpty())
+        }
+
+    @Test
+    fun `told of no chat it remembers the project's, as before`() =
+        runTest {
+            val (database, _, _) = databaseWithTwoChats()
+            assertEquals(2, retrieverFor(database, chat = null).retrieveContext("hello").recentUserMessages.size)
+        }
+
     @Test
     fun `isRagEnabled returns true by default`() {
         // On-device grounding is the product; it defaults ON (was off only

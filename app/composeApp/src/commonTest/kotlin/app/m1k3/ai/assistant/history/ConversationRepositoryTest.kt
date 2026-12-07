@@ -396,4 +396,22 @@ class ConversationRepositoryTest {
         assertNull(repository.getConversationById(1L))
         assertNull(repository.getConversationStats())
     }
+
+    // Added 2026-12-07 (Kev: "was trying to get to an older chat, and it's not showing"). The old
+    // chat code left an empty conversation at every open of the app: the list was mostly those.
+    @Test
+    fun `the chats to list are the ones something was said in, newest first`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val repository = ConversationRepository(database)
+        repository.createConversation("project_001", "New Conversation")
+        val spoken = repository.createConversation("project_001", "About the garden")
+        repository.incrementMessageCount(spoken, tokensAdded = 12)
+        repository.createConversation("project_001", "New Conversation")
+        val other = repository.createConversation("project_002", "Elsewhere")
+        repository.incrementMessageCount(other, tokensAdded = 3)
+
+        assertEquals(listOf("About the garden"), repository.getChatsByProject("project_001").map { it.title })
+        // The empty ones are hidden, not deleted: nothing here removes a row.
+        assertEquals(3, repository.getConversationsByProject("project_001").size)
+    }
 }

@@ -98,6 +98,13 @@ WHERE project_id = ?
 ORDER BY timestamp DESC
 LIMIT ?;
 
+-- The newest messages of one chat: what a prompt may remember (never another chat's turns)
+getRecentMessagesForConversation:
+SELECT * FROM Message
+WHERE conversation_id = ?
+ORDER BY timestamp DESC
+LIMIT ?;
+
 -- Get messages with images (multi-modal)
 getMessagesWithImages:
 SELECT * FROM Message

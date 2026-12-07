@@ -29,11 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import app.m1k3.ai.assistant.app.InitializationState
 import app.m1k3.ai.assistant.app.InitializationViewModel
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
@@ -546,54 +544,29 @@ private fun MaAppContent() {
                 }
 
                 composable(Screen.History.route) {
+                    // The chat's own view model (as Settings takes it): a chat picked here is opened
+                    // in the chat and carried on there. Until 2026-12-07 a tap led to a placeholder.
+                    val chatViewModel =
+                        koinViewModel<ChatScreenViewModel>(
+                            viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
+                        ) { parametersOf("default") }
                     HistoryScreen(
                         database = database,
                         projectId = "default",
-                        onBackClick = { navController.navigateUp() },
+                        onBackClick = {
+                            // A chat deleted here while it was open gives way to a new one.
+                            chatViewModel.backFromHistory()
+                            navController.navigateUp()
+                        },
                         onConversationClick = { conversationId ->
-                            navController.navigate("conversation/$conversationId")
+                            chatViewModel.openConversation(conversationId)
+                            navController.popBackStack(Screen.Chat.route, inclusive = false)
                         },
                     )
                 }
 
                 composable(Screen.Licenses.route) {
                     LicensesScreen(onBack = { navController.navigateUp() })
-                }
-
-                // Conversation Detail Screen
-                composable(
-                    route = Screen.ConversationDetail.route,
-                    arguments =
-                        listOf(
-                            navArgument(Screen.ConversationDetail.argConversationId) {
-                                type = NavType.LongType
-                            },
-                        ),
-                ) { backStackEntry ->
-                    val conversationId =
-                        backStackEntry.arguments?.getLong(
-                            Screen.ConversationDetail.argConversationId,
-                        ) ?: 0L
-
-                    // TODO: Create ConversationDetailScreen in Phase 3
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Text(
-                                "Conversation Detail",
-                                style = MaterialTheme.typography.headlineMedium,
-                            )
-                            Text("ID: $conversationId")
-                            TextButton(onClick = { navController.navigateUp() }) {
-                                Text("← Back")
-                            }
-                        }
-                    }
                 }
             }
         }
