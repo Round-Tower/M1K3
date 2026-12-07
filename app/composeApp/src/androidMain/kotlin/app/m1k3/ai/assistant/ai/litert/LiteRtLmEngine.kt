@@ -254,7 +254,8 @@ class LiteRtLmEngine(
                 lastBenchmark = null
                 val model = awake()?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
                 try {
-                    if (stopAsked) return@withLock Result.failure(CancellationException("stopped"))
+                    // A stop that arrived during the wake had no model to cancel: honour it here.
+                    if (stopAsked) return@withLock Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
                     val said = StringBuilder()
                     lastBenchmark =
                         model.describe(media, kind, prompt, maxTokens) {
@@ -263,7 +264,12 @@ class LiteRtLmEngine(
                         }
                     lastBenchmark?.let { logger.i { "$backend look $it" } }
                     val text = said.toString().trim()
-                    if (text.isEmpty()) Result.failure(RuntimeException("Could not take that in: nothing was said")) else Result.success(app.m1k3.ai.domain.ai.MediaAnswer.Said(text, kind))
+                    when {
+                        text.isNotEmpty() -> Result.success(app.m1k3.ai.domain.ai.MediaAnswer.Said(text, kind))
+                        // Stopped before a word: the person's own doing, not something that went wrong.
+                        stopAsked -> Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
+                        else -> Result.failure(RuntimeException("Could not take that in: nothing was said"))
+                    }
                 } catch (e: CancellationException) {
                     model.cancel()
                     throw e
@@ -333,6 +339,8 @@ class LiteRtLmEngine(
     }
 
     override fun getOptimalMaxTokens(): Int = tuning.maxTokens
+
+    override val isLoaded: Boolean get() = loaded != null
 
     override fun release() {
         var stop: LiteRtLoadedModel? = null
@@ -457,7 +465,9 @@ object LiteRtMediaKinds {
         return when {
             starts(0xFF, 0xD8, 0xFF) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // JPEG
             starts(0x89, 0x50, 0x4E, 0x47) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // PNG
-            starts(0x52, 0x49, 0x46, 0x46) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // RIFF (WAV)
+            // RIFF is a wrapper: WebP and AVI start with it too. Only its WAVE form is a sound.
+            starts(0x52, 0x49, 0x46, 0x46) ->
+                if (media.size >= 12 && String(media, 8, 4, Charsets.US_ASCII) == "WAVE") app.m1k3.ai.domain.ai.MediaKind.AUDIO else null
             starts(0x49, 0x44, 0x33) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // ID3 (MP3)
             starts(0x66, 0x4C, 0x61, 0x43) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // fLaC
             else -> null

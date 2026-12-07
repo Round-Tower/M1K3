@@ -222,6 +222,35 @@ hang or a silent pass. Gemma 4's first-run weight load can take several
 minutes — the default `--cell-timeout` is 20 minutes; raise it for a
 cold-cache run.
 
+## A look, timed (`look.py`)
+
+Big's LiteRT file takes pictures and sound itself (no projector download). `look.py` times one
+look on a phone and weighs what the picture and sound encoders cost:
+
+```bash
+./look.py --device <serial>                    # the stock picture; CPU and GPU, three
+                                               # cells each
+./look.py --device <serial> --backends gpu --picture my.jpg --ask "What colour is it?"
+```
+
+Each cell is one launch of the app's look probe (`LookProbeRequest`). It loads the LiteRT file
+on one backend, answers, and writes the load time, the first word, the whole answer and what
+the app weighed once it had answered. Three cells a backend tell the costs apart: a look; the
+encoders loaded but no picture shown; and no encoders at all. The weight is read after the
+answer, never straight after the load: the weights are paged in as they are used (the emulator
+read less for a load with the encoders than for one without). The table also says how many of
+the driver's looks found the app in front while the probe was still answering, as the scorecard
+does: a cell behind another app ran on the small cores.
+
+The stock picture is three shapes drawn by `look_shapes.py` at run time, so no image sits in
+the repo and nothing of anyone's is in it. With it, the driver checks that the answer names at
+least two of the shapes. That is a check that the model saw the picture at all, not a score.
+
+The probe passes the same door as a run (`EvalAccess`): on the optimized build the picture goes
+into the app's own outside eval folder, the app deletes it once read, and a launch that names
+both a fixtures file and a picture is refused. The driver takes everything off the phone
+afterwards. The LiteRT file must already be on the phone (the chat's engine row fetches it).
+
 ## Reading the scorecard
 
 Pass/fail counts per kind × cell, median latency, and the failures list with

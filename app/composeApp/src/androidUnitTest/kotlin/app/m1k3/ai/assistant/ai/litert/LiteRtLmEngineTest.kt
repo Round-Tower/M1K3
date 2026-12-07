@@ -314,6 +314,100 @@ class LiteRtLmEngineTest {
 
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(32)
 
+    // From the pre-push review, 2026-12-07: the look's comment claimed an answer's ownership
+    // rules and no test tried one; a stop came back as an error; and a WebP was read as sound.
+
+    @Test
+    fun `a stop pressed while a slept brain wakes for a look is a stopped look, not an error`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            engine.sleep()
+            runtime.duringLoad = { engine.stopGeneration() }
+
+            val result = engine.describeMedia(jpeg, "What is this?")
+
+            assertTrue(result.exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertEquals(null, runtime.model.lastMedia)
+        }
+
+    @Test
+    fun `a look stopped before it has said anything is a stopped look`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.pieces = emptyList()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runtime.model.started.await()
+
+            engine.stopGeneration()
+            runtime.model.hold?.complete(Unit)
+
+            assertTrue(looking.await().exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertEquals(1, runtime.model.cancels)
+        }
+
+    @Test
+    fun `a look that says nothing with no stop is still a failure`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.pieces = emptyList()
+
+            val failure = engine.describeMedia(jpeg, "What is this?").exceptionOrNull()
+
+            assertTrue(failure != null && failure !is app.m1k3.ai.assistant.ai.LookStopped)
+        }
+
+    @Test
+    fun `release during a look stops it, and closes the model only once the look has ended`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runtime.model.started.await()
+
+            engine.release()
+            assertEquals(1, runtime.model.cancels)
+            assertEquals(0, runtime.model.closes)
+
+            runtime.model.hold?.complete(Unit)
+            looking.await()
+            assertEquals(listOf("answered", "closed"), runtime.model.events)
+        }
+
+    @Test
+    fun `sleep waits for the look in flight`() =
+        runTest {
+            val engine = engine(io = StandardTestDispatcher(testScheduler), media = true)
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runCurrent()
+            assertTrue(runtime.model.started.isCompleted, "the look should be in flight")
+
+            val sleeping = async { engine.sleep() }
+            runCurrent()
+            assertEquals(0, runtime.model.closes, "sleep must not close a model a look is using")
+            assertFalse(sleeping.isCompleted)
+
+            runtime.model.hold?.complete(Unit)
+            assertTrue(looking.await().isSuccess)
+            assertTrue(sleeping.await())
+            assertEquals(1, runtime.model.closes)
+        }
+
+    @Test
+    fun `a WebP or an AVI is not a sound, though it starts as a WAV does`() {
+        fun riff(form: String) = "RIFF".toByteArray() + ByteArray(4) + form.toByteArray() + ByteArray(32)
+        assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, LiteRtMediaKinds.of(riff("WAVE")))
+        assertEquals(null, LiteRtMediaKinds.of(riff("WEBP")))
+        assertEquals(null, LiteRtMediaKinds.of(riff("AVI ")))
+        assertEquals(null, LiteRtMediaKinds.of("RIFF".toByteArray()))
+    }
+
     @Test
     fun `an engine that never loaded neither sleeps nor wakes`() =
         runTest {
@@ -542,7 +636,10 @@ private class FakeLoadedModel : LiteRtLoadedModel {
         lastMedia = media
         lastMediaKind = kind
         lastMediaPrompt = prompt
+        started.complete(Unit)
+        hold?.await()
         pieces.forEach(onText)
+        events += "answered"
         return benchmark
     }
 

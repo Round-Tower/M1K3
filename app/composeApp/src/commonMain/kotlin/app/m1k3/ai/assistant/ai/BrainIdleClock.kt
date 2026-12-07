@@ -83,7 +83,8 @@ class BrainIdleClock(
     fun quiet(engine: BaseLlmEngine) {
         busy = false
         this.engine = engine
-        say(true)
+        // The engine's own word: a turn whose wake failed ends quiet too, with nothing in memory.
+        say(engine.isLoaded)
         timer?.cancel()
         val armedAt = wallClockMs()
         timer =
@@ -94,6 +95,9 @@ class BrainIdleClock(
                 } else if (engine.sleep()) {
                     say(false)
                     logger.i { "Brain asleep after ${idleMs / 1000}s idle" }
+                } else if (!engine.isLoaded) {
+                    // Nothing to put to sleep: it was never there (a wake that failed).
+                    say(false)
                 }
             }
     }

@@ -167,6 +167,11 @@ class MockBaseLlmEngine : BaseLlmEngine {
     /** What [sleep] answers: false is a brain that would not sleep (a turn was running). */
     var sleeps = true
 
+    /** Whether the model is in memory: false is a brain whose wake failed. */
+    var loadedNow = true
+
+    override val isLoaded: Boolean get() = loadedNow
+
     override suspend fun sleep(): Boolean {
         sleepCallCount++
         return sleeps

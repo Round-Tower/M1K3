@@ -143,6 +143,7 @@ class BrainIdleClockTest {
         runTest {
             val said = mutableListOf<Boolean>()
             val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            // A turn was running when the window passed: the model is still in memory.
             clock.quiet(MockBaseLlmEngine().apply { sleeps = false })
             advanceTimeBy(1_001)
             runCurrent()
@@ -164,6 +165,24 @@ class BrainIdleClockTest {
             // A turn on the screen's retry does not call it awake again by itself.
             clock.busy()
             assertEquals(listOf(true, false), said)
+        }
+
+    @Test
+    fun `a slept brain whose wake failed is not called awake when its turn ends`() =
+        runTest {
+            // From the pre-push review: the turn calls it awake as it starts, the wake fails, the
+            // chat goes quiet again, and nothing ever said asleep (there was nothing to put to sleep).
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            advanceTimeBy(1_001)
+            runCurrent()
+            clock.busy()
+            engine.loadedNow = false
+            engine.sleeps = false
+            clock.quiet(engine)
+            assertEquals(listOf(true, false, true, false), said)
         }
 
     @Test

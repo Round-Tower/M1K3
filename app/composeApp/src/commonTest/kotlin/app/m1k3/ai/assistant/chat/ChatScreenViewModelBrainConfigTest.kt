@@ -161,12 +161,74 @@ class ChatScreenViewModelBrainConfigTest {
             assertEquals(1, launch.releaseCallCount)
         }
 
+    // From the pre-push review, 2026-12-07.
+
+    @Test
+    fun `a chat that opens on a brain nobody saved yet saves it once it is up`() =
+        runTest {
+            // A switch whose chat was left mid-load: the app's live brain is Mini, the saved one
+            // still Lil. The next chat in this process opens on Mini, and must leave it saved.
+            val prefs = TestPreferencesStore().apply { setString(BrainConfig.TIER_KEY, "lil") }
+            val viewModel = createViewModel(prefs, initialModel = LlmModel.Qwen35_0B8)
+
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+
+            assertEquals("mini", savedTier(prefs))
+        }
+
+    @Test
+    fun `a first load that fails saves nothing`() =
+        runTest {
+            val prefs = TestPreferencesStore().apply { setString(BrainConfig.TIER_KEY, "lil") }
+            val broken = MockBaseLlmEngine().apply { setInitializeError(RuntimeException("no file")) }
+            val viewModel = createViewModel(prefs, initialModel = LlmModel.Qwen35_0B8, aiEngine = broken)
+
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+
+            assertEquals("lil", savedTier(prefs))
+        }
+
+    @Test
+    fun `when LiteRT gives up and Big's other file is not here, the app's brain is no longer the engine that failed`() =
+        runTest {
+            // The pick goes back to llama.cpp and the chat stops to ask for the file. A chat
+            // opened later in this process must not be handed the LiteRT engine that failed.
+            val prefs =
+                TestPreferencesStore().apply {
+                    setString(BrainConfig.TIER_KEY, "big")
+                    setString(BrainConfig.BIG_ENGINE_KEY, BigEngineChoice.LITERT_GPU.key)
+                }
+            val failed = MockBaseLlmEngine().apply { setInitializeError(RuntimeException("no OpenCL")) }
+            val live = LiveBrain(LlmModel.Gemma4_E2B, failed)
+            val fresh = MockBaseLlmEngine()
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    initialModel = live.model,
+                    aiEngine = failed,
+                    engineFactory = { fresh },
+                    onBrainBuilt = live::becomes,
+                    isModelDownloaded = { false },
+                )
+
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+
+            assertEquals(BigEngineChoice.LLAMA_CPP.key, prefs.getString(BrainConfig.BIG_ENGINE_KEY, null))
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Failed)
+            assertSame(fresh, live.engine)
+            assertEquals(1, failed.releaseCallCount)
+        }
+
     private fun createViewModel(
         preferences: TestPreferencesStore,
         initialModel: LlmModel,
         engineFactory: ((LlmModel) -> BaseLlmEngine)? = { MockBaseLlmEngine() },
         aiEngine: MockBaseLlmEngine = MockBaseLlmEngine(),
         onBrainBuilt: ((LlmModel, BaseLlmEngine) -> Unit)? = null,
+        isModelDownloaded: ((LlmModel) -> Boolean)? = null,
     ): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
@@ -178,6 +240,7 @@ class ChatScreenViewModelBrainConfigTest {
             projectId = "test_project",
             memoryManager = null,
             engineFactory = engineFactory,
+            isModelDownloaded = isModelDownloaded,
             initialModel = initialModel,
             bigEngineMenu = allRows,
             onBrainBuilt = onBrainBuilt,

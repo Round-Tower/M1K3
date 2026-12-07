@@ -322,6 +322,9 @@ class ChatScreenViewModel(
                     .onSuccess {
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "AI engine ready" }
+                        // Usually what is saved already. Not when a switch's chat was left while
+                        // the new brain loaded: the app carried the brain here, unsaved.
+                        rememberBrain(_uiState.value.currentModel)
 
                         if (_uiState.value.messages.isEmpty()) {
                             primeSystemPrompt()
@@ -564,6 +567,11 @@ class ChatScreenViewModel(
                 ChatError.Notice(
                     "${picked.label} would not load on this phone, and Big's llama.cpp file is not on it yet. Fetch it to carry on.",
                 )
+            // The engine that failed is no longer the app's brain: a chat opened later in this
+            // process would be handed it, retry LiteRT, and get a failure with no plain words.
+            aiEngine.release()
+            aiEngine = factory(big)
+            onBrainBuilt?.invoke(big, aiEngine)
             _uiState.update { it.copy(engineState = EngineState.Failed(stopped), error = stopped) }
         } else {
             // Not a failure to start: Big is answering, on the other engine.
@@ -875,7 +883,15 @@ class ChatScreenViewModel(
                         recordMessage(content = finalText, role = "assistant", tokens = tokenCount)
                         logger.i { "Media turn (${said.kind}): $tokenCount tokens in ${duration}ms, ${media.size} bytes in" }
                         answerLanded()
-                    }.onFailure { handleGenerationFailure(it) }
+                    }.onFailure { failure ->
+                        if (failure is app.m1k3.ai.assistant.ai.LookStopped) {
+                            // Stopped before a word: their own doing. The empty reply goes; no
+                            // error sound, no banner.
+                            _uiState.update { it.copy(messages = it.messages.dropLast(1), generationState = GenerationState.Idle) }
+                        } else {
+                            handleGenerationFailure(failure)
+                        }
+                    }
             }
         }
     }

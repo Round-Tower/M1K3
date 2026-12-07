@@ -19,6 +19,9 @@ import app.m1k3.ai.domain.ai.LlmModel
  * Found while saving the tier: with the tier saved and the engine not carried, a reopened chat
  * would have named one brain and held another.
  * Confidence: 0.75 (the hand-over is unit-tested; back-and-in is seen on the emulator).
+ * Open: two chats alive at once (two projects) still hold one engine each way: one switching
+ * releases the engine the other holds. That is older than this file, which fixes only a chat
+ * opened LATER. It wants the chats to read the brain from here every turn, not keep their own.
  */
 class LiveBrain(
     model: LlmModel,

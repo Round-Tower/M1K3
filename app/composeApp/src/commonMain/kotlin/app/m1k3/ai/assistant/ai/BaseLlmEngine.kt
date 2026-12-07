@@ -152,6 +152,13 @@ interface BaseLlmEngine : LlmEngine {
     suspend fun sleep(): Boolean = false
 
     /**
+     * Whether the model is in memory right now. False after a [sleep], a [release], or a wake
+     * that failed. M1K3 Home's "Brain" row is told from it (BrainIdleClock): a brain whose wake
+     * failed must not read as awake. Default: an engine that holds nothing to free is always there.
+     */
+    val isLoaded: Boolean get() = true
+
+    /**
      * Close engine (alias for release() for AutoCloseable compatibility).
      *
      * Allows use with `use {}` blocks for automatic resource management.

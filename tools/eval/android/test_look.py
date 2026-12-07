@@ -30,6 +30,13 @@ class PathsTest(unittest.TestCase):
         self.assertIn(["shell", "chmod", "777", run.OUTSIDE_EVAL_DIR], steps)
         self.assertEqual(steps[-1][:3], ["shell", "chmod", "666"])
 
+    def test_a_folder_the_app_already_owns_is_not_a_failure(self):
+        # Seen on the emulator: the second cell's chmod on the folder was refused (the app owned
+        # it by then), though the app can read its own folder whatever its mode.
+        self.assertTrue(look.may_fail(["shell", "chmod", "777", run.OUTSIDE_EVAL_DIR]))
+        self.assertFalse(look.may_fail(["push", "/tmp/shapes.png", "/x"]))
+        self.assertFalse(look.may_fail(["shell", "chmod", "666", "/x"]))
+
     def test_run_as_copies_through_the_shells_folder(self):
         t = run.Transport("run-as")
         steps = look.push_steps(t, "/tmp/shapes.png", look.paths(t, "shapes.png").picture)
@@ -50,7 +57,7 @@ class LaunchTest(unittest.TestCase):
 
     def test_text_only_is_said_as_a_boolean(self):
         p = look.paths(run.Transport("outside"), "shapes.png")
-        args = look.launch_args(p, backend="cpu", media=False, ask=None)
+        args = look.launch_args(p, backend="cpu", media=False, ask=None, show=False)
         i = args.index("m1k3.eval.look.media")
         self.assertEqual(args[i - 1 : i + 2], ["--ez", "m1k3.eval.look.media", "false"])
 
@@ -66,29 +73,63 @@ class LaunchTest(unittest.TestCase):
             look.launch_args(look.paths(run.Transport("outside"), "shapes.png"), backend="npu", media=True, ask=None)
 
 
-class TableTest(unittest.TestCase):
-    GPU = {"probe": "look", "media": True, "backend": "gpu", "loadMs": 2900, "firstMs": 640, "totalMs": 4100,
-           "pssLoadedKb": 2_900_000, "pssAfterKb": 3_050_000, "said": "A red circle, a blue square and a green triangle."}
-    GPU_TEXT = {"probe": "look", "media": False, "backend": "gpu", "loadMs": 2500, "firstMs": 500, "totalMs": 2000,
-                "pssLoadedKb": 2_600_000, "pssAfterKb": 2_650_000, "said": "I can't see a picture."}
+class CellsTest(unittest.TestCase):
+    def test_three_cells_a_backend_tell_the_costs_apart(self):
+        self.assertEqual([c.name for c in look.CELLS], ["a look", "encoders, no picture", "no encoders"])
+        self.assertEqual([(c.media, c.show) for c in look.CELLS], [(True, True), (True, False), (False, False)])
 
-    def test_a_row_reads_in_seconds_and_megabytes(self):
-        row = look.table([{**self.GPU, "peakPssKb": 3_100_000, "inFront": "5 of 5"}])[2]
-        self.assertEqual(row, "| gpu | picture | 2.9 s | 0.6 s | 4.1 s | 2,832 MB | 2,979 MB | 3,027 MB | 5 of 5 |")
+    def test_the_launch_says_which_cell_it_is(self):
+        p = look.paths(run.Transport("outside"), "shapes.png")
+        unused = look.launch_args(p, backend="cpu", media=True, ask=None, show=False)
+        i = unused.index("m1k3.eval.look.show")
+        self.assertEqual(unused[i - 1 : i + 2], ["--ez", "m1k3.eval.look.show", "false"])
+        self.assertNotIn("m1k3.eval.look.media", unused)
+        self.assertNotIn("m1k3.eval.look.show", look.launch_args(p, backend="cpu", media=True, ask=None, show=True))
+
+
+class FrontTest(unittest.TestCase):
+    """The same lesson as run.py's: a look after the answer finds the app behind, because the probe
+    has closed its own screen. Seen on the emulator: a five-second cell read "0 of 1"."""
+
+    def test_a_look_counts_only_while_the_result_has_not_been_written(self):
+        front = run.new_front_tally()
+        look.tally(front, "top-app", result_written=False)
+        look.tally(front, "background", result_written=True)
+        look.tally(front, None, result_written=False)
+        self.assertEqual(front, {"placeChecks": 1, "behindChecks": 0})
+
+
+class TableTest(unittest.TestCase):
+    LOOK = {"probe": "look", "media": True, "show": True, "backend": "gpu", "loadMs": 2900, "firstMs": 640, "totalMs": 4100,
+            "pssLoadedKb": 900_000, "pssAfterKb": 3_050_000, "said": "A red circle, a blue square and a green triangle."}
+    UNUSED = {"probe": "look", "media": True, "show": False, "backend": "gpu", "loadMs": 2800, "firstMs": 500, "totalMs": 2000,
+              "pssLoadedKb": 880_000, "pssAfterKb": 2_750_000, "said": "I can't see a picture."}
+    BARE = {"probe": "look", "media": False, "show": False, "backend": "gpu", "loadMs": 2500, "firstMs": 500, "totalMs": 2000,
+            "pssLoadedKb": 850_000, "pssAfterKb": 2_650_000, "said": "I can't see a picture."}
+
+    def test_a_row_reads_in_seconds_and_megabytes_and_names_its_cell(self):
+        rows = look.table([{**self.LOOK, "inFront": "5 of 5"}, self.UNUSED, self.BARE])
+        self.assertEqual(rows[2], "| gpu | a look | 2.9 s | 0.6 s | 4.1 s | 2,979 MB | 5 of 5 |")
+        self.assertEqual(rows[3], "| gpu | encoders, no picture | 2.8 s | 0.5 s | 2.0 s | 2,686 MB | — |")
+        self.assertEqual(rows[4], "| gpu | no encoders | 2.5 s | 0.5 s | 2.0 s | 2,588 MB | — |")
 
     def test_a_cell_that_failed_or_never_reported_leaves_gaps_and_its_reason(self):
-        rows = look.table([{"probe": "look", "media": True, "backend": "cpu", "error": "IllegalStateException: no file"}, {"backend": "gpu", "media": False, "missing": True}])
-        self.assertEqual(rows[2], "| cpu | picture | — | — | — | — | — | — | — |")
-        self.assertIn("cpu picture: IllegalStateException: no file", "\n".join(rows))
-        self.assertIn("gpu text only: no result came back", "\n".join(rows))
+        rows = look.table([{"probe": "look", "media": True, "show": True, "backend": "cpu", "error": "IllegalStateException: no file"},
+                           {"backend": "gpu", "media": False, "show": False, "missing": True}])
+        self.assertEqual(rows[2], "| cpu | a look | — | — | — | — | — |")
+        self.assertIn("cpu a look: IllegalStateException: no file", "\n".join(rows))
+        self.assertIn("gpu no encoders: no result came back", "\n".join(rows))
 
-    def test_the_encoders_cost_is_the_difference_between_the_two_loads(self):
-        cost = look.encoders_cost([self.GPU, self.GPU_TEXT])
-        self.assertEqual(cost, {"gpu": {"loadMs": 400, "pssLoadedKb": 300_000}})
+    def test_the_costs_are_read_after_an_answer_not_after_the_load(self):
+        # Straight after a load the weights are not paged in: the emulator read 505 MB for a load
+        # WITH the encoders and 858 MB for one without.
+        costs = look.costs([self.LOOK, self.UNUSED, self.BARE])
+        self.assertEqual(costs, {"gpu": {"encodersKb": 100_000, "lookKb": 300_000, "loadMs": 300}})
 
-    def test_no_pair_is_no_cost(self):
-        self.assertEqual(look.encoders_cost([self.GPU]), {})
-        self.assertEqual(look.encoders_cost([self.GPU, {"backend": "gpu", "media": False, "error": "x"}]), {})
+    def test_a_cost_needs_both_its_cells(self):
+        self.assertEqual(look.costs([self.LOOK]), {})
+        self.assertEqual(look.costs([self.LOOK, self.UNUSED]), {"gpu": {"lookKb": 300_000}})
+        self.assertEqual(look.costs([self.LOOK, {**self.UNUSED, "error": "x", "pssAfterKb": None}, self.BARE]), {})
 
 
 class ChecksTest(unittest.TestCase):

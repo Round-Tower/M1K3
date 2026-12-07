@@ -46,6 +46,16 @@ class LookProbeTest {
     }
 
     @Test
+    fun `the encoders can be loaded and left unused, which is how their cost is told from a look's`() {
+        val unused = LookProbeRequest.fromExtras(look = "/e/cat.jpg", out = "/e/out.json", backend = null, ask = null, media = true, show = false)!!
+        assertTrue(unused.media)
+        assertFalse(unused.show)
+        // Without the encoders there is nothing to show a picture to.
+        assertFalse(LookProbeRequest.fromExtras("/e/cat.jpg", "/e/out.json", null, null, media = false, show = true)!!.show)
+        assertTrue(LookProbeRequest.fromExtras("/e/cat.jpg", "/e/out.json", null, null, media = null)!!.show)
+    }
+
+    @Test
     fun `a question is cut to a length a person would type`() {
         val request = LookProbeRequest.fromExtras(look = "/e/cat.jpg", out = "/e/out.json", backend = null, ask = "x".repeat(5_000), media = null)!!
         assertEquals(LookProbeRequest.MAX_ASK_CHARS, request.ask.length)
@@ -76,6 +86,7 @@ class LookProbeTest {
         val parsed = Json.parseToJsonElement(result.toJson()).jsonObject
         assertEquals("A \"red\" bike\\path.\nTwo wheels.", parsed["said"]!!.jsonPrimitive.content)
         assertEquals("look", parsed["probe"]!!.jsonPrimitive.content)
+        assertEquals("true", parsed["show"]!!.jsonPrimitive.content)
         assertEquals(2900L, parsed["loadMs"]!!.jsonPrimitive.content.toLong())
         assertFalse(result.toJson().contains('\n'))
     }

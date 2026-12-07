@@ -248,6 +248,7 @@ object EvalHarness {
             backend = intent.getStringExtra(LookProbeRequest.EXTRA_BACKEND),
             ask = intent.getStringExtra(LookProbeRequest.EXTRA_ASK),
             media = if (intent.hasExtra(LookProbeRequest.EXTRA_MEDIA)) intent.getBooleanExtra(LookProbeRequest.EXTRA_MEDIA, true) else null,
+            show = if (intent.hasExtra(LookProbeRequest.EXTRA_SHOW)) intent.getBooleanExtra(LookProbeRequest.EXTRA_SHOW, true) else null,
         )
 
     /**
@@ -258,7 +259,7 @@ object EvalHarness {
      *
      * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: none (the spike's inline probe, which
      * ran on debuggable builds only and wrote its JSON by hand). Confidence 0.7: the request and
-     * the result are tested; the run itself is seen on the phone.
+     * the result are tested; the run has been seen on an emulator's optimized build, on no phone.
      */
     private fun maybeRunLookProbe(
         activity: MainActivity,
@@ -302,14 +303,19 @@ object EvalHarness {
                         said.append(piece)
                         Unit
                     }
-                    if (request.media) {
-                        engine.describeMedia(bytes, request.ask, onToken = onPiece).onFailure { throw it }
-                    } else {
-                        val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
-                        engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece).onFailure { throw it }
-                    }
+                    val answered =
+                        if (request.show) {
+                            engine.describeMedia(bytes, request.ask, onToken = onPiece)
+                        } else {
+                            val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
+                            engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece)
+                        }
+                    // Wrapped: a failure that is itself a cancellation would end this coroutine
+                    // without a word, and the driver would wait out its whole timeout.
+                    answered.exceptionOrNull()?.let { throw IllegalStateException(it.message ?: it::class.simpleName, it) }
                     LookProbeResult(
                         media = request.media,
+                        show = request.show,
                         backend = backendName,
                         loadMs = engine.lastLoadMs,
                         firstMs = firstMs,
@@ -323,7 +329,7 @@ object EvalHarness {
                     throw e
                 } catch (e: Throwable) {
                     Log.e(TAG, "look probe failed", e)
-                    LookProbeResult.failed(request.media, backendName, e)
+                    LookProbeResult.failed(request.media, backendName, e, show = request.show)
                 } finally {
                     engine.release()
                 }

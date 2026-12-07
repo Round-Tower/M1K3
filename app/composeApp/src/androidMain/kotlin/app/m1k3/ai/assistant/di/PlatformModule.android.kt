@@ -508,9 +508,11 @@ actual val platformModule =
             // view model) and gets an engine of its own: it never borrows the person's loaded brain,
             // and the brain it builds is never left behind as theirs. Everything else is handed the
             // brain that is loaded (LiveBrain).
-            val evalModel = app.m1k3.ai.assistant.eval.EvalAudition.model
-            val live = if (evalModel == null) get<app.m1k3.ai.assistant.ai.LiveBrain>() else null
-            val startModel = evalModel ?: live!!.model
+            val evalRun = app.m1k3.ai.assistant.eval.EvalAudition.running
+            val live = if (evalRun) null else get<app.m1k3.ai.assistant.ai.LiveBrain>()
+            // A run that names no model measures the saved one, on an engine built for the run.
+            val startModel =
+                live?.model ?: app.m1k3.ai.assistant.eval.EvalAudition.model ?: resolveSelectedModel(get<PreferencesStoreInterface>())
             val startEngine =
                 live?.engine
                     ?: engineForModel(
@@ -705,7 +707,10 @@ private fun wipeLegacyPlaintextDbIfNeeded(context: Context) {
  * menu. Prior: Unknown (this function was unsigned).
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the saved pick is read through `BrainConfig`,
- * and the engine built here at launch lives in `LiveBrain`, not in a singleton of its own.
+ * and the engine built here at launch lives in `LiveBrain`, not in a singleton of its own. The
+ * chat's view model is handed the live brain; an eval run is built an engine of its own (it used
+ * to share the app's one engine, which the driver hid by stopping the app before every cell).
+ * Open: the eval's engine is not released when the run ends; the driver stops the app.
  */
 private fun engineForModel(
     context: Context,
