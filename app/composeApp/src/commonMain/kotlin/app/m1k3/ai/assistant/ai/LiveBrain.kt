@@ -10,7 +10,7 @@ import app.m1k3.ai.domain.ai.LlmModel
  * switch. Back at the chat's root and in again handed the new chat the launch engine, already
  * released, while the brain that had been switched to stayed loaded with nobody holding it.
  *
- * Read and written on the main thread (the chat's view model); the fields are volatile because
+ * Read and written on the main thread (the chat's view model); the pair is volatile because
  * the app's graph may build the next view model from another one.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-07
@@ -27,20 +27,19 @@ class LiveBrain(
     model: LlmModel,
     engine: BaseLlmEngine,
 ) {
+    /** The two change together, as one value: no reader sees one brain's name with another's engine. */
     @Volatile
-    var model: LlmModel = model
-        private set
+    private var now: Pair<LlmModel, BaseLlmEngine> = model to engine
 
-    @Volatile
-    var engine: BaseLlmEngine = engine
-        private set
+    val model: LlmModel get() = now.first
+
+    val engine: BaseLlmEngine get() = now.second
 
     /** A switch built [engine] for [model]: from here on it is the app's brain. */
     fun becomes(
         model: LlmModel,
         engine: BaseLlmEngine,
     ) {
-        this.model = model
-        this.engine = engine
+        now = model to engine
     }
 }

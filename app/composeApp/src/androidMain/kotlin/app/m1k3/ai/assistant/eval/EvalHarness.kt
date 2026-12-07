@@ -141,6 +141,9 @@ object EvalHarness {
         return ok
     }
 
+    /** [path] with its links and dots resolved; as given when it cannot be resolved (it then fails where it is used). */
+    private fun canonical(path: String): String = runCatching { java.io.File(path).canonicalPath }.getOrDefault(path)
+
     /** Whether [file] is inside the app's own eval folder: the only place a result is opened to adb's shell. */
     private fun inEvalFolder(
         activity: MainActivity,
@@ -240,11 +243,15 @@ object EvalHarness {
         return true
     }
 
-    /** The look probe this launch asks for ([LookProbeRequest]), or null. */
+    /**
+     * The look probe this launch asks for ([LookProbeRequest]), or null. Its two paths are made
+     * canonical here, so the files it reads, deletes and writes are the very ones [allowed]
+     * judged, whatever links the given paths ran through (from the bot review of #960).
+     */
     private fun lookProbeRequest(intent: Intent): LookProbeRequest? =
         LookProbeRequest.fromExtras(
-            look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK),
-            out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT),
+            look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK)?.let(::canonical),
+            out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT)?.let(::canonical),
             backend = intent.getStringExtra(LookProbeRequest.EXTRA_BACKEND),
             ask = intent.getStringExtra(LookProbeRequest.EXTRA_ASK),
             media = if (intent.hasExtra(LookProbeRequest.EXTRA_MEDIA)) intent.getBooleanExtra(LookProbeRequest.EXTRA_MEDIA, true) else null,

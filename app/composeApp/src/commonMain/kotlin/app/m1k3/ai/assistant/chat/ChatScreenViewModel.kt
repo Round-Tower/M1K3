@@ -671,9 +671,6 @@ class ChatScreenViewModel(
     private var activeDownload: Pair<LlmModel, DownloadHandle>? = null
 
     /**
-     * Perform the actual model switch (release old, create new, init).
-     */
-    /**
      * The brain that has just come up is the brain at the next open (Kev, 2026-12-07: "let's
      * persist the model choice across opens"). Saved here, when it is answering, never when it
      * was picked: a brain that will not load must not be what the next open tries. An eval run
@@ -687,6 +684,9 @@ class ChatScreenViewModel(
         BrainConfig.tierFor(model)?.let(brainConfig::saveTier)
     }
 
+    /**
+     * Perform the actual model switch (release old, create new, init).
+     */
     private fun performModelSwitch(
         model: LlmModel,
         factory: (LlmModel) -> BaseLlmEngine,
