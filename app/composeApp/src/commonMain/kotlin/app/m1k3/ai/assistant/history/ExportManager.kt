@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.history
 
+import app.m1k3.ai.domain.history.HistoryList
+import app.m1k3.ai.domain.history.toDisplayTitle
 import app.m1k3.ai.assistant.database.MaDatabase
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -72,7 +74,7 @@ class ExportManager(private val database: MaDatabase) {
             projectId = conversation.project_id,
             startedAt = conversation.started_at,
             lastMessageAt = conversation.last_message_at,
-            messageCount = conversation.message_count.toInt(),
+            messageCount = messages.size, // both sides: the saved count is the person's side only
             tokenCount = conversation.token_count.toInt(),
             messages = messages.map { message ->
                 MessageExport(
@@ -113,7 +115,7 @@ class ExportManager(private val database: MaDatabase) {
                 projectId = conversation.project_id,
                 startedAt = conversation.started_at,
                 lastMessageAt = conversation.last_message_at,
-                messageCount = conversation.message_count.toInt(),
+                messageCount = messages.size, // both sides: the saved count is the person's side only
                 tokenCount = conversation.token_count.toInt(),
                 messages = messages.map { message ->
                     MessageExport(
@@ -135,6 +137,15 @@ class ExportManager(private val database: MaDatabase) {
         )
 
         return json.encodeToString(projectExport)
+    }
+
+    /**
+     * [content] with a code block it left open closed: an answer cut off inside one would turn
+     * every later message of the shared text into code.
+     */
+    private fun withFencesClosed(content: String): String {
+        val fences = content.lines().count { it.trimStart().startsWith("```") }
+        return if (fences % 2 == 0) content else content.trimEnd('\n') + "\n```"
     }
 
     // ==================== Markdown Export ====================
@@ -166,15 +177,20 @@ class ExportManager(private val database: MaDatabase) {
         // Build Markdown document
         val markdown = buildString {
             // Title
-            appendLine("# ${conversation.title ?: "Untitled Conversation"}")
+            appendLine("# ${conversation.title.toDisplayTitle()}")
             appendLine()
 
-            // Metadata section
-            appendLine("---")
-            appendLine("**Started:** ${formatTimestamp(conversation.started_at)}")
-            appendLine("**Last Message:** ${formatTimestamp(conversation.last_message_at)}")
-            appendLine("**Messages:** ${conversation.message_count}")
-            appendLine("**Tokens:** ${conversation.token_count}")
+            // The details, then the chat. The count is what is really here, both sides: the
+            // saved `message_count` is raised only when the person speaks. No token counts: this
+            // is the text a person hands to someone else. The details are a list and every part
+            // is its own paragraph: a ruler straight under a line of text makes that line a
+            // heading, and a label on the line above an answer runs into it.
+            // Signed (this block): Kev + claude-fable-5.2, 2026-12-07, Confidence 0.85
+            // (ExportManagerTest). Prior: Unknown (unsigned file).
+            appendLine("- **Started:** ${formatTimestamp(conversation.started_at)}")
+            appendLine("- **Last message:** ${formatTimestamp(conversation.last_message_at)}")
+            appendLine("- **Messages:** ${messages.size}")
+            appendLine()
             appendLine("---")
             appendLine()
 
@@ -183,19 +199,11 @@ class ExportManager(private val database: MaDatabase) {
                 appendLine("*No messages in this conversation.*")
             } else {
                 messages.forEach { message ->
-                    val roleLabel = when (message.role) {
-                        "user" -> "**User:**"
-                        "assistant" -> "**Assistant:**"
-                        else -> "**${message.role.replaceFirstChar { it.uppercase() }}:**"
-                    }
-
-                    appendLine("$roleLabel")
-                    appendLine(message.content)
+                    appendLine("**${HistoryList.speaker(message.role)}:**")
+                    appendLine()
+                    appendLine(withFencesClosed(message.content))
                     appendLine()
                     appendLine("*${formatTimestamp(message.timestamp)}*")
-                    if (message.tokens != null) {
-                        appendLine("*(${message.tokens} tokens)*")
-                    }
                     appendLine()
                 }
             }

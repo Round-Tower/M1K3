@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The one folder the log's FileProvider can hand out: copies of the log the person asked to share. -->
+<!--
+  The two folders this FileProvider can hand out, each holding only copies the person asked to
+  share: the log (Settings > Logs) and one chat at a time (Conversations > Share, 2026-12-07).
+-->
 <paths>
     <cache-path name="logs" path="shared-logs/" />
+    <cache-path name="chats" path="shared-chats/" />
 </paths>

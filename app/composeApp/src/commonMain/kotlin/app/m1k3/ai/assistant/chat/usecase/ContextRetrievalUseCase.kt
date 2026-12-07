@@ -56,6 +56,16 @@ class ContextRetrievalUseCase(
     private val passageRetriever: RetrievePassagesUseCase? = null,
     private val contextAssembler: ContextAssembler = ContextAssembler(),
     private val intentClassifier: IntentClassifier = IntentClassifier(),
+    /**
+     * The chat this turn belongs to. Given, a prompt remembers only that chat's earlier turns
+     * (none while it is null: a chat nothing has been said in yet). Not given, it remembers the
+     * project's, as it did when a project only ever held one chat.
+     *
+     * Signed (this parameter and its use below): Kev + claude-fable-5.2, 2026-12-07. Prior:
+     * Unknown (this file is unsigned). Chats are kept now; without this an old chat's questions
+     * would ride into a new chat's prompt. Confidence 0.8 (ContextRetrievalUseCaseTest).
+     */
+    private val conversation: (() -> Long?)? = null,
 ) : ContextRetrieverInterface {
     /**
      * Retrieve context for a given prompt.
@@ -181,12 +191,12 @@ class ContextRetrievalUseCase(
     private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<app.m1k3.ai.domain.tools.web.AskedBefore>> {
         return try {
             val limit = getConversationHistoryLimit()
+            val chat = conversation
             val messages =
-                database!!
-                    .messageQueries
-                    .getRecentMessagesForProject(projectId!!, limit.toLong())
-                    .executeAsList()
-                    .reversed() // Reverse to get chronological order (oldest first)
+                when {
+                    chat == null -> database!!.messageQueries.getRecentMessagesForProject(projectId!!, limit.toLong()).executeAsList()
+                    else -> chat()?.let { database!!.messageQueries.getRecentMessagesForConversation(it, limit.toLong()).executeAsList() }.orEmpty()
+                }.reversed() // Reverse to get chronological order (oldest first)
 
             if (messages.isEmpty()) {
                 return "" to emptyList()

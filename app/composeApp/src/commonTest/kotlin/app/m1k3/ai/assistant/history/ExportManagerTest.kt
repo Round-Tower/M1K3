@@ -180,10 +180,86 @@ class ExportManagerTest {
         // Assert
         assertNotNull(markdown, "Should return Markdown string")
         assertTrue(markdown.contains("# Markdown Test"), "Should include title as heading")
-        assertTrue(markdown.contains("**User:**"), "Should label user messages")
-        assertTrue(markdown.contains("**Assistant:**"), "Should label assistant messages")
+        // 2026-12-07: this text is what a person hands to someone else. It names the two speakers
+        // as the chat does, counts what is really in it, and carries no engineering nouns.
+        assertTrue(markdown.contains("**You:**"), "Should label the person's messages as the chat does")
+        assertTrue(markdown.contains("**M1K3:**"), "Should label M1K3's messages by name")
+        assertTrue(markdown.contains("**Messages:** 2"), "Should count both sides, not the saved count")
+        assertTrue(!markdown.contains("token", ignoreCase = true), "Tokens are not a person's word")
         assertTrue(markdown.contains("What is Kotlin Multiplatform?"), "Should include question")
         assertTrue(markdown.contains("Kotlin Multiplatform lets you share code"), "Should include answer")
+    }
+
+    // ===== From the pre-push review, 2026-12-07 =====
+
+    private fun said(
+        database: app.m1k3.ai.assistant.database.MaDatabase,
+        chat: Long,
+        id: String,
+        role: String,
+        text: String,
+    ) = database.messageQueries.insertMessage(
+        id = id, project_id = "project_001", conversation_id = chat, role = role, content = text, tokens = 1, timestamp = 1_000L,
+        image_uri = null, sentiment_valence = null, sentiment_arousal = null, sentiment_dominance = null,
+        sentiment_emotion = null, sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+    )
+
+    @Test
+    fun `the JSON a chat is shared as counts both sides - as the text does`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val chats = ConversationRepository(database)
+        val chat = chats.createConversation("project_001", "Name one planet.")
+        said(database, chat, "q", "user", "Name one planet.")
+        chats.incrementMessageCount(chat, tokensAdded = 0) // the saved count: the person's side only
+        said(database, chat, "a", "assistant", "Mars.")
+
+        val json = ExportManager(database).exportConversationToJson(chat)!!
+
+        assertTrue(Regex("\"messageCount\"\\s*:\\s*2").containsMatchIn(json), json)
+    }
+
+    @Test
+    fun `the text's details are a list - not a run of lines a ruler turns into one heading`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val chat = ConversationRepository(database).createConversation("project_001", "Name one planet.")
+        said(database, chat, "q", "user", "Name one planet.")
+
+        val lines = ExportManager(database).exportConversationToMarkdown(chat)!!.lines()
+
+        val ruler = lines.indexOf("---")
+        assertTrue(ruler > 0, "one ruler, after the details")
+        assertEquals(1, lines.count { it == "---" })
+        assertEquals("", lines[ruler - 1], "a ruler straight under text makes that text a heading")
+        assertTrue(lines.filter { it.startsWith("- **") }.size == 3, "Started, Last message, Messages")
+    }
+
+    @Test
+    fun `who spoke and what they said are separate paragraphs`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val chat = ConversationRepository(database).createConversation("project_001", "Name one planet.")
+        said(database, chat, "q", "user", "Name one planet.")
+
+        val lines = ExportManager(database).exportConversationToMarkdown(chat)!!.lines()
+
+        val label = lines.indexOf("**You:**")
+        assertEquals("", lines[label + 1])
+        assertEquals("Name one planet.", lines[label + 2])
+    }
+
+    @Test
+    fun `an answer cut off inside a code block does not turn the rest of the chat into code`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val chat = ConversationRepository(database).createConversation("project_001", "Code")
+        said(database, chat, "a", "assistant", "Here:\n```kotlin\nval x = 1")
+        said(database, chat, "q", "user", "Thanks")
+        said(database, chat, "b", "assistant", "Whole:\n```\nok\n```")
+
+        val markdown = ExportManager(database).exportConversationToMarkdown(chat)!!
+
+        val beforeThanks = markdown.substringBefore("**You:**")
+        assertEquals(0, beforeThanks.lines().count { it.trimStart().startsWith("```") } % 2, "the open block is closed before the next speaker")
+        assertEquals(0, markdown.lines().count { it.trimStart().startsWith("```") } % 2)
+        assertEquals(1, Regex("Whole:\n```\nok\n```\n").findAll(markdown).count(), "a whole block is left as it was")
     }
 
     @Test

@@ -163,9 +163,11 @@
             tools:node="remove" />
 
         <!--
-          Hands a copy of M1K3's log to the app the person picks in the share
-          sheet (Settings > Logs). Not exported; it can see cache/shared-logs
-          and nothing else, and a grant covers the one file being shared.
+          Hands a copy of M1K3's log (Settings > Logs), or of one chat
+          (Conversations > Share), to the app the person picks in the share
+          sheet. Not exported; it can see cache/shared-logs and
+          cache/shared-chats and nothing else, and a grant covers the one file
+          being shared.
         -->
         <provider
             android:name="androidx.core.content.FileProvider"

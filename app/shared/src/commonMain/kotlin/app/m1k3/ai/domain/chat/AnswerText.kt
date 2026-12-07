@@ -15,5 +15,14 @@ object AnswerText {
     private val reasoning = Regex("< *think *>[\\s\\S]*?</ *think *>", RegexOption.IGNORE_CASE)
     private val artifact = Regex("<artifact[^>]*>[\\s\\S]*?</artifact>", RegexOption.IGNORE_CASE)
 
-    fun displayed(raw: String): String = raw.replace(reasoning, "").replace(artifact, "").trim()
+    /**
+     * Review: Kev + claude-fable-5.2, 2026-12-07 — an artifact with no page in it is words, and
+     * they are shown ([ArtifactParser.unwrapWords]): an answer wrapped whole in the tag had
+     * shown as nothing. Confidence unchanged.
+     */
+    fun displayed(raw: String): String =
+        app.m1k3.ai.domain.chat.artifact.ArtifactParser
+            .unwrapWords(raw.replace(reasoning, ""))
+            .replace(artifact, "")
+            .trim()
 }

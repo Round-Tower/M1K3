@@ -92,6 +92,32 @@ class AssistantOfferTest {
         )
     }
 
+    // Read off Kev's Pixel 9a (Android 17), 2026-12-07, with M1K3 already its assistant: holding
+    // the power button was set to the power menu, the corner swipe was switched off, and the
+    // gesture he tried ("long press of home") was Google's Circle to Search, which never goes to
+    // an assistant. The sheet said "hold the power button, or swipe up from a bottom corner" and
+    // stopped there, so neither opened M1K3 and nothing said why.
+    @Test
+    fun `the sheet says what to do when the phone's own triggers are switched off`() {
+        assertTrue("Press & hold power button" in AssistantOffer.GESTURES)
+        assertTrue("Digital assistant" in AssistantOffer.GESTURES)
+        assertTrue("Swipe to invoke assistant" in AssistantOffer.GESTURES)
+        // Named by searching Settings, not by a path: the path moves between Android versions.
+        assertTrue("search" in AssistantOffer.GESTURES.lowercase())
+    }
+
+    @Test
+    fun `the sheet says which gesture is Google's own search and never the assistant`() {
+        assertTrue("bar at the bottom" in AssistantOffer.GESTURES)
+        assertTrue("never" in AssistantOffer.GESTURES)
+    }
+
+    @Test
+    fun `the sheet does not promise that a trigger works on every phone`() {
+        assertTrue("On a Pixel:" !in AssistantOffer.AFTER)
+        assertTrue("if your phone has them switched on" in AssistantOffer.AFTER.lowercase() || "as your phone is set" in AssistantOffer.AFTER.lowercase())
+    }
+
     @Test
     fun `each step names the one thing to look for, so the sheet can make it stand out`() {
         // Kev, 2026-12-07, on the first cut: "the styling needs to be more onbrand".

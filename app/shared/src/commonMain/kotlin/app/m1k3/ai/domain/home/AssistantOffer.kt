@@ -22,6 +22,14 @@ package app.m1k3.ai.domain.home
  * selector ... push to talk would be awesome".
  * Confidence: 0.75. The rule is tested and the path was walked on the emulator (Android 16); the
  * cadence is the home offer's and is unmeasured. Not seen on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (night) — read off Kev's Pixel 9a (Android 17) with
+ * M1K3 already its assistant: `power_button_long_press` was 1 (the power menu), SystemUI
+ * reported the corner swipe off, and the gesture he had tried (Kev: "Gemini still seems to load
+ * on long press of home") was Circle to Search, which is not an assistant trigger. M1K3's entry
+ * was right; the sheet stopped at "choose M1K3". It now says what to switch on ([GESTURES]).
+ * The two labels are Android's own strings; Kev has not yet confirmed them on his phone.
+ * Confidence 0.7.
  */
 object AssistantOffer {
     const val TITLE = "Make M1K3 your assistant"
@@ -51,8 +59,20 @@ object AssistantOffer {
     /** The sheet's two small headings, and what sits under each. */
     const val THEN = "Then"
     const val AFTER =
-        "Call the assistant the way your phone does. On a Pixel: hold the power button, or swipe up from a bottom corner. " +
+        "Call the assistant as your phone is set to: hold the power button, or swipe up from a bottom corner. " +
             "M1K3 opens listening and hears when you stop."
+
+    /**
+     * What to do when neither trigger opens M1K3, which is how Kev's Pixel 9a (Android 17) came:
+     * power held for the power menu, the corner swipe off. The switches are named by their
+     * Android labels, to be searched for in Settings: the path to them moves between versions.
+     * And the gesture that looks like the assistant but is not.
+     */
+    const val IF_NOT = "If neither opens M1K3"
+    const val GESTURES =
+        "Your phone may have both switched off. In Settings, search for \"Press & hold power button\" and choose Digital assistant, " +
+            "or search for \"Swipe to invoke assistant\" and switch it on. " +
+            "Holding the bar at the bottom of the screen is Google's own search: it never opens an assistant, M1K3 or any other."
 
     const val TAKES = "What M1K3 takes"
     const val PRIVACY =
@@ -61,7 +81,7 @@ object AssistantOffer {
 
     /** Settings' row once it is the assistant. */
     const val IS_ASSISTANT = "M1K3 is your assistant"
-    const val IS_ASSISTANT_DETAIL = "Call the phone's assistant and M1K3 listens."
+    const val IS_ASSISTANT_DETAIL = "Call the phone's assistant and M1K3 listens. Tap to see how."
 
     /**
      * Whether the card shows. [isAssistant] is null on a phone that cannot say who its assistant
