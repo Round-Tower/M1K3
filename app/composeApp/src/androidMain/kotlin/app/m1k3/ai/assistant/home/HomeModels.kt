@@ -33,6 +33,10 @@ import app.m1k3.ai.domain.home.SenseState
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — `brief` takes the place of `chips`
  * (HomeBrief's lines). Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the Here panel carries a `placeHint`, and three
+ * callbacks answer it: allow precise readings, pin the place here, name this spot as a new place
+ * (Kev: "Yes on using precise location"). Confidence 0.75.
  */
 
 /** Everything [HomeContent] draws. */
@@ -107,6 +111,8 @@ sealed interface HomeSheet {
         /** The panel offers "Look again" (not Here: a place reads itself). */
         val canLook: Boolean = false,
         val here: PlaceRow? = null,
+        /** Here only: what to offer when the reading and the place differ in kind (Places.hint). */
+        val placeHint: app.m1k3.ai.domain.home.PlaceHint? = null,
     ) : HomeSheet
 
     data class Day(
@@ -132,7 +138,9 @@ sealed interface HomeSheet {
     ) : HomeSheet
 }
 
-/** Where the phone is, for the Today panel. [name] is null until Kev names the place. */
+/**
+ * Where the phone is, for the Today panel. [name] is null until Kev names the place.
+ */
 data class PlaceRow(
     val name: String?,
 )
@@ -228,6 +236,15 @@ interface HomeCallbacks {
 
     /** Name where the phone is now; blank forgets the name. */
     fun onNamePlace(name: String) {}
+
+    /** Ask the phone for precise readings (the person may still answer "Approximate"). */
+    fun onAllowPrecise() {}
+
+    /** "I am at this place now": move the place the reading resolved to onto this precise reading. */
+    fun onPinHere() {}
+
+    /** "This is somewhere else": name the spot the phone is at as a place of its own. */
+    fun onNameNewPlace(name: String) {}
 
     /** Look around again, from the Nearby or Network panel. */
     fun onLookAgain(kind: HomeSheetKind) {}

@@ -39,6 +39,9 @@
       name Kev gives a place and counts of what he opens there, on this phone, out of backups.
     -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Precise places (Kev, 2026-12-07: "Yes on using precise location"): asked for only from
+         the Place sense, and Android lets the person answer "Approximate" all the same. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!--
       M1K3 Home's nearby sense (Kev, 2026-12-06, third pass): counts the Bluetooth devices in
       range for a few seconds when its button is pressed, never in the background. Declared

@@ -60,6 +60,7 @@ import app.m1k3.ai.domain.home.HomeQueryRouter
 import app.m1k3.ai.domain.home.NextEvent
 import app.m1k3.ai.domain.home.NoteKind
 import app.m1k3.ai.domain.home.PulseInput
+import app.m1k3.ai.domain.home.Places
 import app.m1k3.ai.domain.home.Sense
 import app.m1k3.ai.domain.home.SenseConsent
 import app.m1k3.ai.domain.home.NearbySummary
@@ -132,6 +133,9 @@ import java.util.Date
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the Day sheet's device rows gain "Brain": which
  * brain the chat is set to, and whether it is in memory or wakes on the next ask (BrainPresence).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (night) — precise places: a new spot named under a
+ * precise reading gets an id of its own, and the Here panel's three answers are handled here.
  */
 @Composable
 fun HomeScreen(
@@ -289,6 +293,7 @@ fun HomeScreen(
                     states = Sense.entries.filter(senses::available).associateWith { senses.state(it) },
                     hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
                     brain = MainSettingsPeek.brainLine(context),
+                    preciseAllowed = senses.preciseAllowed(),
                 ).let { read ->
                     // The day's trail: a NAMED place the home is opened at is noted by its id, and the
                     // line is written from the names as they are now. Nothing is kept while the sense
@@ -550,7 +555,32 @@ fun HomeScreen(
 
                 override fun onNamePlace(name: String) {
                     val here = reading?.here ?: return
-                    prefs.namePlace(here.id, name, here.lat, here.lon)
+                    // A spot with no name yet gets an id of its own under a precise reading
+                    // (Places.idForNew): by its square, a second place a street away replaced the first.
+                    val id = if (here.place == null) Places.idForNew(here.lat, here.lon, here.accuracyMetres) else here.id
+                    prefs.namePlace(id, name, here.lat, here.lon, here.accuracyMetres)
+                    focus.clearFocus()
+                    feedback.play(Earcon.SAVE)
+                    senseTick++
+                }
+
+                override fun onAllowPrecise() {
+                    askedAtMs = android.os.SystemClock.elapsedRealtime()
+                    askPermission.launch(senses.permissionsFor(Sense.PLACE).toTypedArray())
+                }
+
+                override fun onPinHere() {
+                    val here = reading?.here ?: return
+                    val place = here.place ?: return
+                    prefs.pinPlace(place.id, here.lat, here.lon, here.accuracyMetres)
+                    feedback.play(Earcon.SAVE)
+                    senseTick++
+                }
+
+                override fun onNameNewPlace(name: String) {
+                    val here = reading?.here ?: return
+                    if (name.isBlank()) return
+                    prefs.namePlace(Places.idForNew(here.lat, here.lon, here.accuracyMetres), name, here.lat, here.lon, here.accuracyMetres)
                     focus.clearFocus()
                     feedback.play(Earcon.SAVE)
                     senseTick++
@@ -640,6 +670,8 @@ private data class HomeReading(
     val hourOfDay: Int,
     /** "Today: Work, then Home.", once the day has been to two named places (PlaceTrail). */
     val placeLine: String? = null,
+    /** Whether the phone gives M1K3 precise readings (the person's answer to the Place sense's prompt). */
+    val preciseAllowed: Boolean = false,
     /** "Big, awake": which brain the chat is set to and whether it is in memory (BrainPresence). */
     val brain: String? = null,
 ) {
@@ -772,8 +804,9 @@ private data class HomeReading(
             Sense.CALENDAR -> "Your next event in the coming day: its title and time."
             Sense.NOTIFICATIONS -> "What is waiting, sorted into people, events, updates and quiet ones. Never their words."
             Sense.PLACE ->
-                "Roughly where the phone is, to learn what you open where. Approximate location, read on the phone; " +
-                    "only a name you type is kept."
+                "Where the phone is, to learn what you open where. Read on the phone and never sent anywhere; only a " +
+                    "place you name is kept. Precise location tells places a street apart; approximate treats anywhere " +
+                    "within about 2 km of a named place as that place."
             Sense.NEARBY ->
                 "Counts the Bluetooth devices in range when you press Nearby: how many, how close, which are yours. " +
                     "Other people's are counted and never named. It listens for a few seconds and connects to nothing."
@@ -845,6 +878,8 @@ private data class HomeReading(
                             else -> "This is $name."
                         },
                     here = here?.let { PlaceRow(it.name) },
+                    // An approximate reading, or a place named from one met with a precise reading.
+                    placeHint = Places.hint(here?.place, here?.accuracyMetres, preciseAllowed),
                 )
             }
         }
@@ -1035,7 +1070,7 @@ fun HomeSensesPreview() {
                             SenseRow(Sense.USAGE, "Screen time", "Screen time by the hour, pickups, and the apps you use most.", SenseState.ON),
                             SenseRow(Sense.NOTIFICATIONS, "Notifications", "What is waiting, sorted. Never their words.", SenseState.NEEDS_GRANT),
                             SenseRow(Sense.CALENDAR, "Calendar", "Your next event in the coming day.", SenseState.OFF),
-                            SenseRow(Sense.PLACE, "Place", "Roughly where the phone is.", SenseState.OFF),
+                            SenseRow(Sense.PLACE, "Place", "Where the phone is, by places you name.", SenseState.OFF),
                         ),
                     ),
             ),

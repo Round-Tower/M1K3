@@ -289,3 +289,43 @@ place, or a sender or a subject, is still Kev's ruling and still not built. Conf
 rules are tested and both rows were seen on the emulator (awake with the chat's brain loaded,
 asleep after its process was killed).
 
+Review: Kev + claude-fable-5.2, 2026-12-07 (night). **The Place sense may read precisely.** Kev
+named his gym and the home kept saying he was there: "noticed that the place / location name
+sticks - entered my gym in today, and still says I'm there.. I wonder can w use actual latlng
+for this", and then "Yes on using precise location". The cause was the rule, not a stale
+reading: with an approximate reading (Android blurs it to about 2 km) anything within 2.5 km of
+a named place had to count as that place. This changes the earlier ruling that the sense is
+"approximate location only", on Kev's word. What it changes and what it does not:
+
+- The sense asks for precise location. Android's prompt still offers "Approximate", and the
+  sense reads either way; a person who was already on approximate is offered the change from
+  the Here panel, never asked unbidden.
+- A place named under a precise reading is kept to about a metre and reaches 150 m. One named
+  from an approximate reading keeps its 2.5 km reach, because its saved position is itself that
+  far out, until the person stands in it and pins it; the Here panel asks "Pin it here" or
+  "Somewhere else" when it meets one. The nearest place wins, so pinning where you are beats a
+  rough place up the road.
+- Unchanged: only places the person names are kept; a reading is used and dropped; coordinates
+  never reach a prompt, the web or a log (an ask still gets only the name); the home's file is
+  out of every backup; an unnamed spot is still only its 2 km square, and nothing is counted
+  under it.
+- First guesses, not measurements: "precise" is a reading that says it is within 100 m; a
+  pinned place reaches 150 m; a precise reading goes off after three minutes where an
+  approximate one lasts ten (the home asks only when it is opened). They want a walk between two
+  real places on the Pixel, and the three-minute figure wants a battery reading.
+
+Asked for and **not built**, each waiting on Kev:
+
+- *A street address for a place, as context for M1K3* ("we could geo-location and resolve the
+  address at street level to give contest to M1K3 also"). As far as is known here, Android's
+  geocoder answers by sending the coordinates to Google's servers; that is a reading leaving the
+  phone, which this ADR and ADR 0006 both rule out unless the person starts it. The shape that
+  would fit: a "Look up this address" button when a place is named, one request, the answer
+  kept with the place and handed to an ask beside its name. It needs Kev's yes with that cost
+  said plainly, and a check of what the geocoder really does on his phone.
+- *A map* ("would to bring back a map hahaha but not right now"). Not now, by his word.
+  Cartogram draws with Google Maps, which is a network call and a key.
+
+Confidence 0.65: the rules are tested; on the emulator, with set positions, the panel offered
+the precise reading, asked about a rough place, and named a new place a few metres from it.
+
