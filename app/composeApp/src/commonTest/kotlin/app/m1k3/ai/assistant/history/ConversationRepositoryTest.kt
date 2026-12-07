@@ -405,9 +405,11 @@ class ConversationRepositoryTest {
         val repository = ConversationRepository(database)
         repository.createConversation("project_001", "New Conversation")
         val spoken = repository.createConversation("project_001", "About the garden")
+        say(database, spoken, "g1", "When do I prune the roses?")
         repository.incrementMessageCount(spoken, tokensAdded = 12)
         repository.createConversation("project_001", "New Conversation")
         val other = repository.createConversation("project_002", "Elsewhere")
+        say(database, other, "e1", "Hello", project = "project_002")
         repository.incrementMessageCount(other, tokensAdded = 3)
 
         assertEquals(listOf("About the garden"), repository.getChatsByProject("project_001").map { it.title })
@@ -415,13 +417,34 @@ class ConversationRepositoryTest {
         assertEquals(3, repository.getConversationsByProject("project_001").size)
     }
 
+    // Added 2026-12-07 (later): the list said "1 message" under a question and its answer. The
+    // saved count is raised only when the person speaks, so the list counts what is really there.
+    @Test
+    fun `a chat's count is everything said in it, the replies included`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val repository = ConversationRepository(database)
+        val chat = repository.createConversation("project_001", "Name one planet.")
+        say(database, chat, "q1", "Name one planet.")
+        repository.incrementMessageCount(chat, tokensAdded = 0)
+        say(database, chat, "a1", "Mars.", role = "assistant")
+        val quiet = repository.createConversation("project_001", "Counted, but nothing kept")
+        repository.incrementMessageCount(quiet, tokensAdded = 0)
+
+        val chats = repository.getChatsByProject("project_001")
+
+        assertEquals(listOf("Name one planet."), chats.map { it.title })
+        assertEquals(2, chats.single().messageCount)
+    }
+
     private fun say(
         database: MaDatabase,
         chat: Long,
         id: String,
         text: String,
+        role: String = "user",
+        project: String = "project_001",
     ) = database.messageQueries.insertMessage(
-        id = id, project_id = "project_001", conversation_id = chat, role = "user", content = text, tokens = 1, timestamp = 1L,
+        id = id, project_id = project, conversation_id = chat, role = role, content = text, tokens = 1, timestamp = 1L,
         image_uri = null, sentiment_valence = null, sentiment_arousal = null, sentiment_dominance = null,
         sentiment_emotion = null, sentiment_intensity = null, rag_sources = null, rag_confidence = null,
     )

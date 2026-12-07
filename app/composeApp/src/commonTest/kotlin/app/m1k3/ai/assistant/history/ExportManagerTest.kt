@@ -180,8 +180,12 @@ class ExportManagerTest {
         // Assert
         assertNotNull(markdown, "Should return Markdown string")
         assertTrue(markdown.contains("# Markdown Test"), "Should include title as heading")
-        assertTrue(markdown.contains("**User:**"), "Should label user messages")
-        assertTrue(markdown.contains("**Assistant:**"), "Should label assistant messages")
+        // 2026-12-07: this text is what a person hands to someone else. It names the two speakers
+        // as the chat does, counts what is really in it, and carries no engineering nouns.
+        assertTrue(markdown.contains("**You:**"), "Should label the person's messages as the chat does")
+        assertTrue(markdown.contains("**M1K3:**"), "Should label M1K3's messages by name")
+        assertTrue(markdown.contains("**Messages:** 2"), "Should count both sides, not the saved count")
+        assertTrue(!markdown.contains("token", ignoreCase = true), "Tokens are not a person's word")
         assertTrue(markdown.contains("What is Kotlin Multiplatform?"), "Should include question")
         assertTrue(markdown.contains("Kotlin Multiplatform lets you share code"), "Should include answer")
     }

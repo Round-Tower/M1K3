@@ -160,6 +160,13 @@ DELETE FROM Message WHERE conversation_id = ?;
 deleteMessagesForProject:
 DELETE FROM Message WHERE project_id = ?;
 
+-- How much was said in each of a project's chats, both sides (the Conversations list)
+countMessagesByConversation:
+SELECT conversation_id, COUNT(*) AS said
+FROM Message
+WHERE project_id = ? AND conversation_id IS NOT NULL
+GROUP BY conversation_id;
+
 -- Get message count for a project
 getMessageCount:
 SELECT COUNT(*) FROM Message WHERE project_id = ?;
