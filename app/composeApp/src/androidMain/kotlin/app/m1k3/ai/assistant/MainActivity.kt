@@ -551,7 +551,6 @@ private fun MaAppContent() {
                             viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
                         ) { parametersOf("default") }
                     HistoryScreen(
-                        database = database,
                         projectId = "default",
                         onBackClick = { navController.navigateUp() },
                         onConversationClick = { conversationId ->

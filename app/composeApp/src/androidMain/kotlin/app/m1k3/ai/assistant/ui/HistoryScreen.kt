@@ -1,347 +1,383 @@
 package app.m1k3.ai.assistant.ui
 
-import androidx.compose.foundation.layout.*
+import android.content.Context
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.m1k3.ai.assistant.database.MaDatabase
-import app.m1k3.ai.assistant.design.haptics.HapticFeedbackType
-import app.m1k3.ai.assistant.design.haptics.rememberHapticFeedback
-import app.m1k3.ai.assistant.design.theme.MaTheme
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
 import app.m1k3.ai.assistant.design.tokens.MaColors
-import app.m1k3.ai.assistant.design.tokens.MaFontFamilyCaption
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
-import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.assistant.history.ChatShare
+import app.m1k3.ai.assistant.history.ConversationInfo
+import app.m1k3.ai.assistant.history.ExportFormat
 import app.m1k3.ai.assistant.history.HistoryViewModel
+import app.m1k3.ai.assistant.history.SearchResult
 import app.m1k3.ai.assistant.history.collectAsState
-import app.m1k3.ai.assistant.ui.components.*
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import app.m1k3.ai.assistant.ui.components.RoomDivider
+import app.m1k3.ai.assistant.ui.components.RoomEmpty
+import app.m1k3.ai.assistant.ui.components.RoomGroup
+import app.m1k3.ai.assistant.ui.components.RoomSearchField
+import app.m1k3.ai.domain.history.HistoryList
+import app.m1k3.ai.domain.history.toDisplayTitle
+import app.m1k3.ai.domain.sound.Touch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
 
 /**
- * HistoryScreen - Conversation History Screen
+ * Conversations: every chat that is kept, under the day it was last spoken in. A tap opens the
+ * chat and carries it on; the row's menu shares it as a file or deletes it; the field searches
+ * what was said.
  *
- * Comprehensive conversation management:
- * - Browse all conversations by project
- * - Search messages across conversations
- * - Export to JSON/Markdown
- * - Delete conversations
+ * The look is Settings' (#955): the platform's container (rounded cards on the system surface,
+ * system type), M1K3's own layer in the words and the pixel line of an empty list. Everything the
+ * screen says is decided in [HistoryList], which is tested; this file draws.
  *
- * **Architecture:**
- * - Uses HistoryViewModel for state management
- * - Delegates to extracted components (HistorySearchBar, ConversationCard, etc.)
- * - Minimal UI logic - ViewModel handles business logic
- *
- * Philosophy: Your data, your control - full transparency and portability
+ * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.7 (walked on the emulator; Kev's Pixel
+ * read is in QA_2_0). Kev: "the chat history needs some work... the screens have likely drifted
+ * from the past". Replaces boxed cards with a caret, "1 hours ago", a "% match" on search results
+ * (an engineering noun) and an Export that printed the chat to the system log and shared nothing.
+ * Prior: Unknown (the file was unsigned).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
-    database: MaDatabase,
     projectId: String,
     onBackClick: () -> Unit = {},
     onConversationClick: (Long) -> Unit = {},
 ) {
-    val haptics = rememberHapticFeedback()
-
-    // HistoryViewModel - Single source of truth for history state
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val viewModel = koinViewModel<HistoryViewModel>()
     val state by viewModel.collectAsState()
+    var deleting by remember { mutableStateOf<ConversationInfo?>(null) }
+    var sharing by remember { mutableStateOf(false) }
 
-    // Load conversations on first composition
     LaunchedEffect(projectId) {
         viewModel.loadConversations(projectId)
+        // A copy shared earlier is not kept once the list is opened again.
+        withContext(Dispatchers.IO) { ChatShare.clear(context) }
     }
 
-    // Dialog states
-    var showDeleteDialog by remember { mutableStateOf<Long?>(null) }
-    var showExportDialog by remember { mutableStateOf<Long?>(null) }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Conversations") },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+    fun share(
+        chat: ConversationInfo,
+        shape: HistoryList.Shape,
+    ) {
+        if (sharing) return
+        sharing = true
+        scope.launch {
+            val file =
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val format = if (shape == HistoryList.Shape.JSON) ExportFormat.JSON else ExportFormat.MARKDOWN
+                        viewModel.exportConversation(chat.id, format)?.let { ChatShare.write(context, chat.title, shape, it) }
                     }
-                },
-            )
-        },
-    ) { scaffoldPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(scaffoldPadding)) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(MaSpacing.md),
-            ) {
-                // Search bar
-                HistorySearchBar(
+                }.getOrNull()
+            sharing = false
+            if (file != null) {
+                try {
+                    context.startActivity(ChatShare.intent(context, file, shape))
+                } catch (_: Exception) {
+                    // No app to share to: nothing to do.
+                }
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(HistoryList.TITLE) },
+            navigationIcon = {
+                IconButton(onClick = feel(onClick = onBackClick)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = MaSpacing.base, end = MaSpacing.base, bottom = MaSpacing.xxl),
+        ) {
+            item(key = "search") {
+                RoomSearchField(
                     query = state.searchQuery,
-                    onQueryChange = { viewModel.searchConversations(it) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = MaSpacing.md),
+                    hint = HistoryList.SEARCH_HINT,
+                    onQueryChange = viewModel::searchConversations,
+                    modifier = Modifier.padding(top = MaSpacing.sm).testTag("history_search"),
                 )
-
-                // Error display
-                state.error?.let { error ->
-                    HistoryErrorCard(
-                        message = error,
-                        onDismiss = { viewModel.clearError() },
-                        modifier = Modifier.padding(bottom = MaSpacing.md),
-                    )
+            }
+            state.error?.let { message ->
+                item(key = "error") { ErrorRow(message = message, onDismiss = viewModel::clearError) }
+            }
+            val results = state.searchResults
+            when {
+                state.isLoading -> {
+                    item(key = "loading") {
+                        Box(modifier = Modifier.fillMaxWidth().padding(MaSpacing.xxl), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
                 }
 
-                // Content: Loading, Search Results, or Conversation List
-                HistoryContent(
-                    isLoading = state.isLoading,
-                    searchResults = state.searchResults,
-                    conversations = state.conversations,
-                    onConversationClick = onConversationClick,
-                    onDeleteClick = { showDeleteDialog = it },
-                    onExportClick = { showExportDialog = it },
-                    onResultClick = { result ->
-                        result.conversationId?.let { onConversationClick(it) }
-                    },
-                )
-            }
+                results != null && results.isEmpty() -> {
+                    item(key = "none") { RoomEmpty(HistoryList.NO_RESULTS, HistoryList.NO_RESULTS_DETAIL) }
+                }
 
-            // Delete confirmation dialog
-            showDeleteDialog?.let { conversationId ->
-                DeleteConfirmationDialog(
-                    conversation = state.conversations.find { it.id == conversationId },
-                    onConfirm = {
-                        viewModel.deleteConversation(conversationId)
-                        showDeleteDialog = null
-                    },
-                    onDismiss = { showDeleteDialog = null },
-                )
-            }
+                results != null -> {
+                    item(key = "results") {
+                        RoomGroup(title = HistoryList.RESULTS) {
+                            results.forEachIndexed { index, result ->
+                                if (index > 0) RoomDivider()
+                                FoundRow(
+                                    result = result,
+                                    whenText = whenText(context, result.timestamp),
+                                    onClick = { result.conversationId?.let(onConversationClick) },
+                                )
+                            }
+                        }
+                    }
+                }
 
-            // Export dialog
-            showExportDialog?.let { conversationId ->
-                ExportDialog(
-                    conversation = state.conversations.find { it.id == conversationId },
-                    onExport = { format ->
-                        val exported = viewModel.exportConversation(conversationId, format)
-                        // TODO: Share exported content via Android share sheet
-                        println("Exported: ${exported?.take(100)}...")
-                        showExportDialog = null
-                    },
-                    onDismiss = { showExportDialog = null },
-                )
+                state.conversations.isEmpty() -> {
+                    item(key = "empty") { RoomEmpty(HistoryList.EMPTY, HistoryList.EMPTY_DETAIL) }
+                }
+
+                else -> {
+                    val sections = HistoryList.sections(state.conversations, startOfToday()) { it.lastMessageAt }
+                    sections.forEach { section ->
+                        item(key = section.day.name) {
+                            RoomGroup(title = section.day.title) {
+                                section.rows.forEachIndexed { index, chat ->
+                                    if (index > 0) RoomDivider()
+                                    ChatRow(
+                                        chat = chat,
+                                        whenText = whenText(context, chat.lastMessageAt),
+                                        busy = sharing,
+                                        onOpen = { onConversationClick(chat.id) },
+                                        onShare = { shape -> share(chat, shape) },
+                                        onDelete = { deleting = chat },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+
+    deleting?.let { chat ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(HistoryList.DELETE_TITLE) },
+            text = { Text(HistoryList.deleteBody(chat.title, chat.messageCount)) },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.testTag("history_delete_confirm"),
+                    onClick =
+                        feel(Touch.REMOVE) {
+                            viewModel.deleteConversation(chat.id)
+                            // A copy shared earlier may be this chat's: it goes with it.
+                            ChatShare.clear(context)
+                            deleting = null
+                        },
+                ) { Text(HistoryList.DELETE, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = feel(onClick = { deleting = null })) { Text(HistoryList.CANCEL) } },
+        )
+    }
 }
 
-/**
- * HistoryTopBar - Top app bar for history screen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** One chat: its first words, how long it is and when it was last spoken in, and its menu. */
 @Composable
-private fun HistoryTopBar(
-    conversationCount: Int,
-    onBackClick: () -> Unit,
+private fun ChatRow(
+    chat: ConversationInfo,
+    whenText: String,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    onShare: (HistoryList.Shape) -> Unit,
+    onDelete: () -> Unit,
 ) {
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    "Conversation History",
-                    style = MaTypography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaColors.textPrimary(),
-                )
-                Text(
-                    "$conversationCount conversations",
-                    style =
-                        TextStyle(
-                            fontFamily = MaFontFamilyCaption,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            letterSpacing = 0.25.sp,
-                        ),
-                    color = MaColors.textSecondary(),
-                )
-            }
-        },
-        navigationIcon = {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaColors.textPrimary(),
-                )
-            }
-        },
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-            ),
-    )
-}
-
-/**
- * HistoryContent - Main content area showing loading, search results, or conversations.
- */
-@Composable
-private fun HistoryContent(
-    isLoading: Boolean,
-    searchResults: List<app.m1k3.ai.assistant.history.SearchResult>?,
-    conversations: List<app.m1k3.ai.assistant.history.ConversationInfo>,
-    onConversationClick: (Long) -> Unit,
-    onDeleteClick: (Long) -> Unit,
-    onExportClick: (Long) -> Unit,
-    onResultClick: (app.m1k3.ai.assistant.history.SearchResult) -> Unit,
-) {
-    when {
-        isLoading -> {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = MaColors.accent())
-            }
-        }
-
-        searchResults != null -> {
-            SearchResultsList(
-                results = searchResults,
-                onResultClick = onResultClick,
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickableFelt(role = Role.Button, onClick = onOpen)
+                .padding(start = MaSpacing.base, top = MaSpacing.md, bottom = MaSpacing.md, end = MaSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = chat.title.toDisplayTitle(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = HistoryList.detail(chat.messageCount, whenText),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaColors.TextMuted,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
+        Box {
+            IconButton(onClick = feel(onClick = { menu = true }), modifier = Modifier.testTag("history_more")) {
+                Icon(Icons.Default.MoreVert, contentDescription = HistoryList.MORE, tint = MaColors.TextSecondary)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(HistoryList.SHARE_TEXT) },
+                    enabled = !busy,
+                    onClick =
+                        feel {
+                            menu = false
+                            onShare(HistoryList.Shape.TEXT)
+                        },
+                )
+                DropdownMenuItem(
+                    text = { Text(HistoryList.SHARE_JSON) },
+                    enabled = !busy,
+                    onClick =
+                        feel {
+                            menu = false
+                            onShare(HistoryList.Shape.JSON)
+                        },
+                )
+                DropdownMenuItem(
+                    text = { Text(HistoryList.DELETE, color = MaterialTheme.colorScheme.error) },
+                    onClick =
+                        feel {
+                            menu = false
+                            onDelete()
+                        },
+                )
+            }
+        }
+    }
+}
 
-        else -> {
-            ConversationsList(
-                conversations = conversations,
-                onConversationClick = onConversationClick,
-                onDeleteClick = onDeleteClick,
-                onExportClick = onExportClick,
+/** One line a search found: who said it, the line, and when. */
+@Composable
+private fun FoundRow(
+    result: SearchResult,
+    whenText: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickableFelt(enabled = result.conversationId != null, role = Role.Button, onClick = onClick)
+                .padding(horizontal = MaSpacing.base, vertical = MaSpacing.md),
+    ) {
+        Text(
+            text = "${HistoryList.speaker(result.role)} · $whenText",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaColors.TextSecondary,
+        )
+        Text(
+            text = result.content,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaColors.TextPrimary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun ErrorRow(
+    message: String,
+    onDismiss: () -> Unit,
+) {
+    RoomGroup(title = null, modifier = Modifier.padding(top = MaSpacing.md)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = MaSpacing.base, end = MaSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f).padding(vertical = MaSpacing.md),
             )
-        }
-    }
-}
-
-// ============================================================
-// Previews
-// ============================================================
-
-@Preview
-@Composable
-private fun HistoryScreenEmptyPreview() {
-    MaTheme {
-        Scaffold(
-            topBar = {
-                HistoryTopBar(
-                    conversationCount = 0,
-                    onBackClick = {},
-                )
-            },
-        ) { paddingValues ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "📭",
-                        style = MaterialTheme.typography.displayLarge,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "No conversations yet",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
+            IconButton(onClick = feel(onClick = onDismiss)) {
+                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MaColors.TextSecondary)
             }
         }
     }
 }
 
-@Preview
-@Composable
-private fun HistoryScreenLoadingPreview() {
-    MaTheme {
-        Scaffold(
-            topBar = {
-                HistoryTopBar(
-                    conversationCount = 0,
-                    onBackClick = {},
-                )
-            },
-        ) { paddingValues ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = MaColors.accent())
-            }
+/** The midnight that began today, by the phone's own clock and zone. */
+private fun startOfToday(): Long =
+    LocalDate
+        .now()
+        .atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+
+/** When a chat was last spoken in, as the phone words it: the time for today and yesterday, the weekday this week, else the date. */
+private fun whenText(
+    context: Context,
+    at: Long,
+): String =
+    when (HistoryList.dayOf(at, startOfToday())) {
+        HistoryList.Day.TODAY, HistoryList.Day.YESTERDAY -> {
+            DateFormat.getTimeFormat(context).format(Date(at))
+        }
+
+        HistoryList.Day.THIS_WEEK -> {
+            DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
+        }
+
+        HistoryList.Day.EARLIER -> {
+            DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
         }
     }
-}
-
-@Preview
-@Composable
-private fun HistoryScreenWithConversationsPreview() {
-    MaTheme {
-        Scaffold(
-            topBar = {
-                HistoryTopBar(
-                    conversationCount = 3,
-                    onBackClick = {},
-                )
-            },
-        ) { paddingValues ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(MaSpacing.md),
-                ) {
-                    HistorySearchBar(
-                        query = "",
-                        onQueryChange = {},
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = MaSpacing.md),
-                    )
-
-                    Text(
-                        "Showing 3 conversations",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = MaSpacing.md),
-                    )
-                }
-            }
-        }
-    }
-}
