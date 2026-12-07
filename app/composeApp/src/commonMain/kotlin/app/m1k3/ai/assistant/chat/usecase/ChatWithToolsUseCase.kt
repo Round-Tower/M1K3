@@ -16,6 +16,10 @@ import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.TurnTrace
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
+import app.m1k3.ai.domain.memory.KeptMemory
+import app.m1k3.ai.domain.memory.MemoryLines
+import app.m1k3.ai.domain.memory.MemoryPick
+import app.m1k3.ai.domain.memory.withMemories
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.events.ChatResponse
 import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
@@ -122,6 +126,18 @@ class ChatWithToolsUseCase(
      * view model rebuilds this use case on a model switch, and a setter was lost there (pre-push review).
      */
     private val spokenTurns: () -> Boolean = { false },
+    /**
+     * What the person asked to have remembered (their project's [app.m1k3.ai.domain.memory.MemoryBook]),
+     * read fresh each turn. It rides a PLAIN turn only: one that searches the web or offers a tool
+     * leaves it out, so a remembered fact can be in no search and in no words a brain writes for
+     * a tool that opens another app. Null: this chat keeps no memories.
+     *
+     * Signed (this parameter and [withKeptMemories]): Kev + claude-fable-5.2, 2026-12-07.
+     * Prior: Unknown (the file's earlier parts are unsigned here). Kev: "no memories either..",
+     * then "Let's do all 3 pal". Confidence 0.75: the routes are pinned in ChatWithToolsUseCaseTest
+     * and ChatWithToolsWebSearchTest; what the block does to answers is the eval's (memory.json).
+     */
+    private val memories: (() -> List<KeptMemory>)? = null,
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -311,7 +327,10 @@ class ChatWithToolsUseCase(
                 }
                 box.trace = box.trace.routed(if (box.trace.route == "native") "native>prompt" else if (relevantTools.isEmpty()) "plain" else "prompt")
 
-                val fullPrompt = buildPromptWithTools(box.asked(prompt), context, deviceContext, relevantTools)
+                // Memories ride here and nowhere above: the web turn and the native tool turn
+                // have both returned by now when they applied.
+                val plainContext = if (relevantTools.isEmpty()) withKeptMemories(context, prompt) else context
+                val fullPrompt = buildPromptWithTools(box.asked(prompt), plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -882,6 +901,26 @@ class ChatWithToolsUseCase(
 
             append("User: $userPrompt")
         }
+    }
+
+    /**
+     * [context] with the memories this [question] should carry ahead of it. A book that cannot be
+     * read is no memories: the turn is answered without them. Only the count is logged.
+     */
+    private fun withKeptMemories(
+        context: EnrichedContext,
+        question: String,
+    ): EnrichedContext {
+        val kept =
+            try {
+                memories?.invoke().orEmpty()
+            } catch (e: Exception) {
+                logger.w { "Memories could not be read: ${e::class.simpleName}" }
+                emptyList()
+            }
+        val picked = MemoryPick.forTurn(kept, question)
+        if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
+        return context.withMemories(MemoryLines.block(picked))
     }
 
     /**

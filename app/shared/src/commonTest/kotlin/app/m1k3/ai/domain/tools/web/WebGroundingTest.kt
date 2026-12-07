@@ -475,6 +475,16 @@ class WebGroundingTest {
 
     // Pre-push review, 2026-12-06: after a look, a bare "search it" borrowed the saved line
     // "[picture] What is this?" and would have sent those words to the web.
+    // 2026-12-07 (memories on the phone): "remember that my PIN is 4471", then "search it".
+    // What the person asked M1K3 to keep is never what they meant to send to a search service.
+    @Test
+    fun `a bare ask never borrows something the person asked M1K3 to remember`() {
+        val earlier = asked("Remember that I'm vegetarian and I live near Blackrock" to 5_000L)
+
+        assertNull(WebGrounding.borrowedQuestion("search it", earlier, now))
+        assertEquals("search it", WebGrounding.query("search it", earlier, now))
+    }
+
     @Test
     fun `a bare ask never borrows the line a picture or a sound left in the chat`() {
         assertNull(WebGrounding.borrowedQuestion("search it", asked("[picture] What is this?" to 5_000L), now))

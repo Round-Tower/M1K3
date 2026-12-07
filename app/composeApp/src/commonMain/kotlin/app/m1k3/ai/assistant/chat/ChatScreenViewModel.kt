@@ -129,6 +129,11 @@ class ChatScreenViewModel(
      * so a chat opened later in this process is handed the brain that is loaded.
      */
     private val onBrainBuilt: ((LlmModel, BaseLlmEngine) -> Unit)? = null,
+    /**
+     * Where what the person asks to have remembered is kept (this project's book). Null: this
+     * chat keeps no memories, and "remember that..." is answered like anything else.
+     */
+    private val memoryBook: app.m1k3.ai.domain.memory.MemoryBook? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -189,6 +194,7 @@ class ChatScreenViewModel(
                 // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
                 // Here, not in init: a model switch rebuilds this use case (pre-push review).
                 spokenTurns = { voiceModeActive },
+                memories = memoryBook?.let { book -> { book.all() } },
             )
         } else {
             null
@@ -1281,10 +1287,57 @@ class ChatScreenViewModel(
         }
     }
 
+    /**
+     * The person telling M1K3 to remember something: it is kept, in their words, and M1K3 says
+     * exactly what was kept. No brain is asked: the words are the same on every tier, the brain
+     * may be asleep, and a small brain asked to confirm is as likely to say it cannot remember
+     * things. True when the turn was answered here. A book that cannot be written to answers
+     * nothing: the turn goes to the brain, and nothing is claimed kept.
+     *
+     * Signed (this function, its call in [generateResponse] and the `memoryBook` parameter):
+     * Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown (this file's earlier parts are unsigned
+     * here). Kev: "no memories either..", then "Let's do all 3 pal".
+     * Confidence 0.8 (ChatScreenViewModelMemoryTest).
+     */
+    private fun keptOnSaySo(said: String): Boolean {
+        val book = memoryBook ?: return false
+        val fact =
+            app.m1k3.ai.domain.memory.SaidToRemember
+                .fact(said) ?: return false
+        val kept =
+            try {
+                book.keep(fact)
+            } catch (e: Exception) {
+                // The type only: the log can be shared, and the fact is the person's.
+                logger.w { "A memory could not be kept: ${e::class.simpleName}" }
+                null
+            } ?: return false
+        val reply =
+            app.m1k3.ai.domain.memory.SaidToRemember
+                .reply(kept.memory.text, kept.alreadyKept)
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages + ChatMessage(text = reply, isUser = false, timestamp = Clock.System.now().toEpochMilliseconds()),
+                generationState =
+                    GenerationState.Complete(
+                        finalText = reply,
+                        stats =
+                            app.m1k3.ai.domain.chat
+                                .GenerationStats(tokenCount = 0, durationMs = 0, tokensPerSecond = 0f),
+                    ),
+            )
+        }
+        recordMessage(content = reply, role = "assistant", tokens = 0, conversationId = turnConversationId)
+        logger.i { "A memory was kept on the person's say-so (already there: ${kept.alreadyKept})" }
+        answerLanded()
+        return true
+    }
+
     private suspend fun generateResponse(
         prompt: String,
         turnFacts: String? = null,
     ) {
+        if (keptOnSaySo(prompt)) return
         // Use ChatWithToolsUseCase if available for agentic capabilities
         // Facts go only with the tools path, the app's normal one; with tools switched
         // off the turn is answered without them (M1K3 Home, 2026-12-06).
