@@ -83,7 +83,8 @@ class LiteRtLmEngine(
      * pinned size exactly, so a file cut short is refused here and never handed to the runtime.
      */
     private val wholeFile: (Long) -> Boolean = model::isWholeFile,
-) : BaseLlmEngine {
+) : BaseLlmEngine,
+    app.m1k3.ai.assistant.ai.MediaCapable {
     private val loadMutex = Mutex()
 
     /** One answer at a time. [sleep] takes it first, then [loadMutex]: the order a waking turn takes them. */
@@ -215,6 +216,52 @@ class LiteRtLmEngine(
                     Result.failure(e)
                 } finally {
                     // A release that arrived mid-answer left the closing to us.
+                    synchronized(state) {
+                        inUse = null
+                        closeWhenAnswered.also { closeWhenAnswered = null }
+                    }?.let(::close)
+                }
+            }
+        }
+    }
+
+    // ---- SPIKE (Kev + claude-fable-5.2, 2026-12-07; Prior: none; Confidence 0.4: tested against
+    // a fake and tried on an emulator's CPU only). The LiteRT file takes pictures and sound itself,
+    // so there is no projector to fetch: "ready" is the switch, read when the model is loaded.
+
+    override fun projectorReady(): Boolean = LiteRtMediaOverride.enabled
+
+    override suspend fun describeMedia(
+        media: ByteArray,
+        prompt: String,
+        maxTokens: Int,
+        onToken: (String) -> Unit,
+    ): Result<app.m1k3.ai.domain.ai.MediaAnswer.Said> {
+        if (!projectorReady()) return Result.failure(UnsupportedOperationException("${model.displayName} reads text only here."))
+        val kind = LiteRtMediaKinds.of(media) ?: return Result.failure(IllegalArgumentException("Not a picture or a sound M1K3 can take in."))
+        return withContext(io) {
+            generationMutex.withLock {
+                stopAsked = false
+                lastBenchmark = null
+                val model = awake()?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
+                try {
+                    if (stopAsked) return@withLock Result.failure(CancellationException("stopped"))
+                    val said = StringBuilder()
+                    lastBenchmark =
+                        model.describe(media, kind, prompt, maxTokens) {
+                            said.append(it)
+                            onToken(it)
+                        }
+                    lastBenchmark?.let { logger.i { "$backend look $it" } }
+                    val text = said.toString().trim()
+                    if (text.isEmpty()) Result.failure(RuntimeException("Could not take that in: nothing was said")) else Result.success(app.m1k3.ai.domain.ai.MediaAnswer.Said(text, kind))
+                } catch (e: CancellationException) {
+                    model.cancel()
+                    throw e
+                } catch (e: Throwable) {
+                    logger.e(e) { "describeMedia failed" }
+                    Result.failure(e)
+                } finally {
                     synchronized(state) {
                         inUse = null
                         closeWhenAnswered.also { closeWhenAnswered = null }
@@ -379,6 +426,36 @@ interface LiteRtLoadedModel : AutoCloseable {
         onText: (String) -> Unit,
     ): LiteRtBenchmark?
 
+    /** SPIKE: answers [prompt] about one picture or sound. A runtime that cannot says so. */
+    suspend fun describe(
+        media: ByteArray,
+        kind: app.m1k3.ai.domain.ai.MediaKind,
+        prompt: String,
+        maxTokens: Int,
+        onText: (String) -> Unit,
+    ): LiteRtBenchmark? = throw UnsupportedOperationException("this runtime reads text only")
+
     /** Stops an answer in flight; what has streamed so far stands. */
     fun cancel()
+}
+
+/** SPIKE: whether LiteRT is loaded with its picture and sound encoders. Off, it is text only as before. */
+object LiteRtMediaOverride {
+    @Volatile
+    var enabled: Boolean = false
+}
+
+/** SPIKE: a picture or a sound, told by the file's first bytes; null for anything else. */
+object LiteRtMediaKinds {
+    fun of(media: ByteArray): app.m1k3.ai.domain.ai.MediaKind? {
+        fun starts(vararg bytes: Int) = media.size >= bytes.size && bytes.indices.all { media[it] == bytes[it].toByte() }
+        return when {
+            starts(0xFF, 0xD8, 0xFF) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // JPEG
+            starts(0x89, 0x50, 0x4E, 0x47) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // PNG
+            starts(0x52, 0x49, 0x46, 0x46) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // RIFF (WAV)
+            starts(0x49, 0x44, 0x33) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // ID3 (MP3)
+            starts(0x66, 0x4C, 0x61, 0x43) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // fLaC
+            else -> null
+        }
+    }
 }

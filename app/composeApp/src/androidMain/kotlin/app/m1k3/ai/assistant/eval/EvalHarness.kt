@@ -164,6 +164,7 @@ object EvalHarness {
         // matching document than an unrelated one. Verifies the whole native
         // embedding chain (JNI → pooling → decode → cosine) on device.
         if (maybeRunEmbedProbe(activity, intent)) return true
+        if (maybeRunLookProbe(activity, intent)) return true
 
         // EXTRA_THINKING is sent as a boolean (`--ez`, not `--es` — run.py's
         // choice, matching Android's own am-start convention for flags), so
@@ -224,6 +225,83 @@ object EvalHarness {
             return false
         }
 
+        return true
+    }
+
+    /**
+     * SPIKE (Kev + claude-fable-5.2, 2026-12-07; Prior: none; Confidence 0.4): one picture or sound
+     * through Big's LiteRT file, on a debuggable build only.
+     *   --es m1k3.eval.look <file on the phone>  --es m1k3.eval.out <file>
+     *   [--es m1k3.eval.look.backend cpu|gpu]  [--es m1k3.eval.look.ask "<question>"]
+     *   [--ez m1k3.eval.look.media false]  loads without the encoders and answers the ask as
+     *   text, for the cost of the encoders by difference.
+     * Writes one line of JSON: load ms, first word ms, total ms, memory, and what was said.
+     */
+    private fun maybeRunLookProbe(
+        activity: MainActivity,
+        intent: Intent,
+    ): Boolean {
+        val lookPath = intent.getStringExtra("m1k3.eval.look") ?: return false
+        if (!isDebuggable(activity)) return false
+        val outPath = intent.getStringExtra(EvalRunRequest.EXTRA_OUT)
+        val gpu = intent.getStringExtra("m1k3.eval.look.backend") == "gpu"
+        val withMedia = intent.getBooleanExtra("m1k3.eval.look.media", true)
+        val ask = intent.getStringExtra("m1k3.eval.look.ask") ?: "What is in this picture? Two short sentences."
+
+        activity.setContent { EvalRunningPlaceholder() }
+        activity.lifecycleScope.launch {
+            val model = LlmModel.Gemma4_E2B_LiteRt
+            app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled = withMedia
+            val engine =
+                app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+                    model = model,
+                    modelsDir = java.io.File(activity.filesDir, "models"),
+                    cacheDir = java.io.File(activity.cacheDir, "litertlm").apply { mkdirs() },
+                    tuning = app.m1k3.ai.domain.ai.InferenceTuning.resolve(app.m1k3.ai.domain.platform.DeviceTier.HIGH_END, model),
+                    backend = if (gpu) LiteRtBackend.GPU else LiteRtBackend.CPU,
+                )
+            val result =
+                try {
+                    engine.initialize().getOrThrow()
+                    val loadMs = engine.lastLoadMs
+                    val pssLoaded = android.os.Debug.getPss()
+                    val started = System.currentTimeMillis()
+                    var firstMs = -1L
+                    val said = StringBuilder()
+                    val onPiece = { piece: String ->
+                        if (firstMs < 0) firstMs = System.currentTimeMillis() - started
+                        said.append(piece)
+                        Unit
+                    }
+                    if (withMedia) {
+                        engine.describeMedia(java.io.File(lookPath).readBytes(), ask, onToken = onPiece).getOrThrow()
+                    } else {
+                        val prompt = "<start_of_turn>user\n$ask<end_of_turn>\n<start_of_turn>model\n"
+                        engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece).getOrThrow()
+                    }
+                    val totalMs = System.currentTimeMillis() - started
+                    val text = said.toString().trim().replace("\\", "/").replace("\"", "'").replace("\n", " ")
+                    """{"probe":"look","media":$withMedia,"backend":"${if (gpu) "gpu" else "cpu"}","loadMs":$loadMs,""" +
+                        """"firstMs":$firstMs,"totalMs":$totalMs,"pssLoadedKb":$pssLoaded,"pssAfterKb":${android.os.Debug.getPss()},""" +
+                        """"bench":"${engine.lastBenchmark}","said":"$text"}"""
+                } catch (e: Throwable) {
+                    Log.e(TAG, "look-probe failed", e)
+                    """{"probe":"look","media":$withMedia,"error":"${e.javaClass.simpleName}: ${e.message?.replace("\"", "'")?.replace("\n", " ")?.take(400)}"}"""
+                } finally {
+                    engine.release()
+                    app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled = false
+                }
+            Log.i(TAG, "look-probe result: $result")
+            outPath?.let { path ->
+                runCatching {
+                    java.io.File(path).apply {
+                        writeText(result)
+                        if (inEvalFolder(activity, this)) setReadable(true, false)
+                    }
+                }.onFailure { Log.e(TAG, "look-probe: failed to write $path", it) }
+            }
+            activity.finish()
+        }
         return true
     }
 
