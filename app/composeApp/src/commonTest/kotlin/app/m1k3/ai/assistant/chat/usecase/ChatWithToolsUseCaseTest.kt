@@ -520,6 +520,29 @@ class ChatWithToolsUseCaseTest {
             assertIs<ToolResult.Success>(toolEvent.results[0])
         }
 
+    // Kev's Pixel, 2026-12-07: "sources and tool turns need UI updates". A tool turn's answer was
+    // the tool's id and a tick ("get_battery_level: Battery is at 100%", "✓ Battery is at 75%").
+    @Test
+    fun `a tool turn's answer is the tool's own words - no id and no tick`() =
+        runTest {
+            val parser = MockToolCallParser(toolCalls = listOf(ToolCall("get_battery_level", emptyMap(), "")), plainText = "Let me check.")
+            val executor = MockToolExecutor("get_battery_level", ToolResult.Success("get_battery_level", "Battery is at 75%", null, 5))
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool), executors = mapOf("get_battery_level" to executor))
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = """{"tool": "get_battery_level"}"""), toolCallParser = parser, toolRegistry = registry)
+
+            val shown =
+                useCase
+                    .execute("What's my battery level?")
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+                    .response
+                    .getDisplayText()
+
+            // What the brain said, once, then what the tool said: no id, no tick.
+            assertEquals("Let me check.\nBattery is at 75%", shown)
+        }
+
     @Test
     fun `emits ToolsExecuted before Complete when tools found`() =
         runTest {

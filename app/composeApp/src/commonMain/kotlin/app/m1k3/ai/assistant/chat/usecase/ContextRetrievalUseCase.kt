@@ -66,6 +66,12 @@ class ContextRetrievalUseCase(
      * would ride into a new chat's prompt. Confidence 0.8 (ContextRetrievalUseCaseTest).
      */
     private val conversation: (() -> Long?)? = null,
+    /**
+     * The title of one of the person's documents, by its id; null when it has none or cannot be
+     * read. What an answer read is shown by title ([TurnNotes.documents]), never by id: the chat
+     * showed "1 fact" opening to two raw ids (Kev's Pixel, 2026-12-07).
+     */
+    private val sourceTitle: (suspend (String) -> String?)? = null,
 ) : ContextRetrieverInterface {
     /**
      * Retrieve context for a given prompt.
@@ -267,7 +273,7 @@ class ContextRetrievalUseCase(
                 RagResult(
                     context = ctx,
                     ragInfo = info,
-                    ragSources = passages.map(Passage::sourceId).distinct().joinToString("; "),
+                    ragSources = documentsLine(passages.map(Passage::sourceId).distinct()),
                     ragConfidence = null,
                 )
             }
@@ -276,6 +282,23 @@ class ContextRetrievalUseCase(
             errors += "passages: ${e.message ?: e::class.simpleName}"
             RagResult(context = "", ragInfo = null, ragSources = null, ragConfidence = null)
         }
+
+    /** The line under an answer for the documents it read: their titles, or a count of the ones with none. */
+    private suspend fun documentsLine(sourceIds: List<String>): String? {
+        val titles =
+            sourceIds.map { id ->
+                try {
+                    sourceTitle?.invoke(id)?.takeIf { it.isNotBlank() }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.w { "A document's title could not be read: ${e::class.simpleName}" }
+                    null
+                }
+            }
+        return app.m1k3.ai.domain.chat.TurnNotes
+            .documents(titles.filterNotNull(), untitled = titles.count { it == null })
+    }
 
     private fun formatPassages(passages: List<Passage>): String = passages.joinToString(" ") { it.content.trim() }.let { "Context: $it" }
 

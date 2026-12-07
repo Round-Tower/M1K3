@@ -134,6 +134,8 @@ class ChatScreenViewModel(
      * chat keeps no memories, and "remember that..." is answered like anything else.
      */
     private val memoryBook: app.m1k3.ai.domain.memory.MemoryBook? = null,
+    /** The title of one of the person's documents, by id: what an answer read is shown by title, never by id. */
+    private val documentTitle: (suspend (String) -> String?)? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -145,6 +147,7 @@ class ChatScreenViewModel(
             projectId = projectId,
             memoryManager = memoryManager,
             passageRetriever = passageRetriever,
+            sourceTitle = documentTitle,
             // A prompt remembers this chat's earlier turns, never another chat's.
             conversation = { currentConversationId },
         )

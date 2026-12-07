@@ -15,6 +15,7 @@ import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.TurnTrace
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
 import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryLines
@@ -425,13 +426,7 @@ class ChatWithToolsUseCase(
                                             context = context,
                                             toolResults = forceResults,
                                             toolResultsFormatted =
-                                                forceResults.joinToString("\n") { r ->
-                                                    when (r) {
-                                                        is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                                        is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                                        else -> ""
-                                                    }
-                                                },
+                                                said(forceResults),
                                         )
                                     send(ChatEvent.Complete(response))
                                 } else {
@@ -730,13 +725,7 @@ class ChatWithToolsUseCase(
                                 context = context,
                                 toolResults = results,
                                 toolResultsFormatted =
-                                    results?.joinToString("\n") { r ->
-                                        when (r) {
-                                            is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                            is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                            else -> ""
-                                        }
-                                    },
+                                    results?.let(::said),
                             ),
                         ),
                     )
@@ -754,13 +743,7 @@ class ChatWithToolsUseCase(
                                 context = context,
                                 toolResults = toolResults,
                                 toolResultsFormatted =
-                                    toolResults.joinToString("\n") { r ->
-                                        when (r) {
-                                            is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                            is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                            else -> ""
-                                        }
-                                    },
+                                    said(toolResults),
                             ),
                         ),
                     )
@@ -937,6 +920,22 @@ class ChatWithToolsUseCase(
      * first ([ArtifactParser.unwrapWords]): Big wrapped "Mercury" in one and the chat showed no
      * answer. Prior: Unknown (this function is unsigned). Confidence 0.8 (ChatWithToolsUseCaseTest).
      */
+    /**
+     * What the tools of a turn said, a line each, in their own words. Until 2026-12-07 each line
+     * led with the id of the tool that ran ("get_battery_level: Battery is at 100%"): M1K3's
+     * wiring, shown as the answer (Kev: "sources and tool turns need UI updates").
+     */
+    private fun said(results: List<ToolResult>): String =
+        TurnNotes.answer(
+            results.mapNotNull { r ->
+                when (r) {
+                    is ToolResult.Success -> r.toolId to r.output
+                    is ToolResult.Failure -> r.toolId to r.error.displayMessage
+                    else -> null
+                }
+            },
+        )
+
     private fun cleanAnswer(raw: String): String =
         // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
         WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(ArtifactParser.unwrapWords(LlmOutputSanitizer.strip(raw))))
