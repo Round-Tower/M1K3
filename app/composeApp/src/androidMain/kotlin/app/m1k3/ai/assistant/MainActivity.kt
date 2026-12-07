@@ -553,14 +553,12 @@ private fun MaAppContent() {
                     HistoryScreen(
                         database = database,
                         projectId = "default",
-                        onBackClick = {
-                            // A chat deleted here while it was open gives way to a new one.
-                            chatViewModel.backFromHistory()
-                            navController.navigateUp()
-                        },
+                        onBackClick = { navController.navigateUp() },
                         onConversationClick = { conversationId ->
-                            chatViewModel.openConversation(conversationId)
-                            navController.popBackStack(Screen.Chat.route, inclusive = false)
+                            // Not opened while an answer is being written: stay here, on the list.
+                            if (chatViewModel.openConversation(conversationId)) {
+                                navController.popBackStack(Screen.Chat.route, inclusive = false)
+                            }
                         },
                     )
                 }

@@ -1,12 +1,16 @@
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.assistant.ai.GenerationResult
 import app.m1k3.ai.domain.ai.LlmModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -44,11 +48,36 @@ class ChatScreenViewModelHistoryTest {
         Dispatchers.resetMain()
     }
 
+    /** An engine whose answers wait at [gate] when one is set, so a test can act while a turn is in flight. */
+    private class Held(
+        private val inner: MockBaseLlmEngine,
+    ) : BaseLlmEngine by inner {
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun generate(
+            prompt: String,
+            config: GenerationConfig,
+        ): Result<GenerationResult> {
+            gate?.await()
+            return inner.generate(prompt, config)
+        }
+
+        override suspend fun generateStreaming(
+            prompt: String,
+            config: GenerationConfig,
+            onToken: (String) -> Unit,
+        ): Result<Unit> {
+            gate?.await()
+            return inner.generateStreaming(prompt, config, onToken)
+        }
+    }
+
     private fun viewModel(
         database: MaDatabase,
         initialModel: LlmModel = LlmModel.default,
+        engine: BaseLlmEngine = MockBaseLlmEngine.withGreeting(),
     ) = ChatScreenViewModel(
-        aiEngine = MockBaseLlmEngine.withGreeting(),
+        aiEngine = engine,
         conversationRepo = ConversationRepository(database),
         database = database,
         deviceInfo = MockDeviceInfoProvider.midRange(),
@@ -154,7 +183,7 @@ class ChatScreenViewModelHistoryTest {
             vm.sendSharedText("about the car")
             advanceUntilIdle()
 
-            vm.openConversation(garden)
+            assertEquals(true, vm.openConversation(garden))
             advanceUntilIdle()
             assertEquals(listOf("about the garden"), vm.uiState.value.messages.filter { it.isUser }.map { it.text })
             vm.sendSharedText("and the shed")
@@ -173,15 +202,113 @@ class ChatScreenViewModelHistoryTest {
             advanceUntilIdle()
             vm.sendSharedText("to be deleted")
             advanceUntilIdle()
-            ConversationRepository(database).deleteConversation(chats(database).single().id)
+            val deleted = chats(database).single().id
+            ConversationRepository(database).deleteConversation(deleted)
 
-            vm.backFromHistory()
+            vm.ensureChatStillThere()
             advanceUntilIdle()
             assertTrue(vm.uiState.value.messages.isEmpty())
             vm.sendSharedText("afterwards")
             advanceUntilIdle()
 
             assertEquals(listOf(listOf("afterwards")), chats(database).map { words(database, it.id) })
+            assertTrue(words(database, deleted).isEmpty(), "what was said in the deleted chat is gone too")
+        }
+
+    // From the pre-push review, 2026-12-07.
+
+    @Test
+    fun `a question asked after its chat was deleted behind the chat's back still makes a chat that is listed`() =
+        runTest(testDispatcher) {
+            // System Back from the history skipped the check: the next question went in under
+            // the deleted chat's id and was never seen again.
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val vm = viewModel(database)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.sendSharedText("to be deleted")
+            advanceUntilIdle()
+            ConversationRepository(database).deleteConversation(chats(database).single().id)
+
+            vm.sendSharedText("asked without the check")
+            advanceUntilIdle()
+
+            assertEquals(listOf(listOf("asked without the check")), chats(database).map { words(database, it.id) })
+        }
+
+    @Test
+    fun `a question asked as a new brain comes up lands whole in the new chat`() =
+        runTest(testDispatcher) {
+            // The brain was called ready before the chat was reset, so a waiting ask could put
+            // its question in the old chat and its answer in a new, hidden one.
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val vm = viewModel(database, initialModel = LlmModel.Qwen35_2B)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.sendSharedText("asked of Lil")
+            advanceUntilIdle()
+
+            vm.switchModel(LlmModel.Qwen35_0B8)
+            vm.sendSharedText("asked during the switch")
+            advanceUntilIdle()
+
+            val listed = chats(database)
+            assertEquals(setOf(listOf("asked of Lil"), listOf("asked during the switch")), listed.map { words(database, it.id) }.toSet())
+            val fresh = listed.single { words(database, it.id) == listOf("asked during the switch") }
+            assertEquals(listOf("user", "assistant"), database.messageQueries.getMessagesByConversation(fresh.id).executeAsList().map { it.role })
+            // Nothing was said into a chat that is not listed.
+            assertEquals(4L, database.messageQueries.getMessageCount(project).executeAsOne())
+        }
+
+    @Test
+    fun `a reply whose chat was deleted while it was being written is not kept, and makes no hidden chat`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val slow = Held(MockBaseLlmEngine.withGreeting())
+            val vm = viewModel(database, engine = slow)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.sendSharedText("a chat to keep")
+            advanceUntilIdle()
+            vm.startNewChat()
+            advanceUntilIdle()
+
+            slow.gate = CompletableDeferred()
+            vm.sendSharedText("deleted mid-answer")
+            advanceUntilIdle()
+            val doomed = chats(database).single { words(database, it.id) == listOf("deleted mid-answer") }.id
+            ConversationRepository(database).deleteConversation(doomed)
+            vm.ensureChatStillThere()
+            slow.gate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(listOf("a chat to keep")), chats(database).map { words(database, it.id) })
+            assertEquals(1, ConversationRepository(database).getConversationsByProject(project).size, "no hidden chat was made for the answer")
+            assertEquals(2L, database.messageQueries.getMessageCount(project).executeAsOne())
+        }
+
+    @Test
+    fun `an older chat is not opened over an answer in flight, and says so`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val slow = Held(MockBaseLlmEngine.withGreeting())
+            val vm = viewModel(database, engine = slow)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.sendSharedText("the first")
+            advanceUntilIdle()
+            val first = chats(database).single().id
+            vm.startNewChat()
+            advanceUntilIdle()
+            slow.gate = CompletableDeferred()
+            vm.sendSharedText("the second, still being answered")
+            advanceUntilIdle()
+
+            assertEquals(false, vm.openConversation(first))
+            slow.gate?.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(true, vm.openConversation(first))
+            assertEquals(listOf("the first"), vm.uiState.value.messages.filter { it.isUser }.map { it.text })
         }
 
     @Test

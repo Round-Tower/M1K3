@@ -414,4 +414,37 @@ class ConversationRepositoryTest {
         // The empty ones are hidden, not deleted: nothing here removes a row.
         assertEquals(3, repository.getConversationsByProject("project_001").size)
     }
+
+    private fun say(
+        database: MaDatabase,
+        chat: Long,
+        id: String,
+        text: String,
+    ) = database.messageQueries.insertMessage(
+        id = id, project_id = "project_001", conversation_id = chat, role = "user", content = text, tokens = 1, timestamp = 1L,
+        image_uri = null, sentiment_valence = null, sentiment_arousal = null, sentiment_dominance = null,
+        sentiment_emotion = null, sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+    )
+
+    // From the pre-push review, 2026-12-07: the phone's database never switches foreign keys on,
+    // so the cascade this delete leaned on never ran. Deleting a chat left what was said in it
+    // on the phone, where the history's search still found it. (The old "New chat" wiped the
+    // whole project's messages, which hid it.)
+    @Test
+    fun `deleting a chat deletes what was said in it, and nothing else`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val repository = ConversationRepository(database)
+        val gone = repository.createConversation("project_001", "To delete")
+        val kept = repository.createConversation("project_001", "To keep")
+        say(database, gone, "m1", "something private")
+        say(database, gone, "m2", "and more of it")
+        say(database, kept, "m3", "about the garden")
+
+        repository.deleteConversation(gone)
+
+        assertEquals(0, database.messageQueries.getMessagesByConversation(gone).executeAsList().size)
+        assertEquals(listOf("about the garden"), database.messageQueries.getMessagesByConversation(kept).executeAsList().map { it.content })
+        assertNull(repository.getConversationById(gone))
+        assertEquals(1L, database.messageQueries.getMessageCount("project_001").executeAsOne())
+    }
 }

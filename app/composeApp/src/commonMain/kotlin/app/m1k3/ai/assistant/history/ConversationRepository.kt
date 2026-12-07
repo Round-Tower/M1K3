@@ -241,15 +241,23 @@ class ConversationRepository(private val database: MaDatabase) {
     // ==================== Deletion ====================
 
     /**
-     * Delete a conversation permanently.
+     * Delete a conversation permanently, and everything said in it.
      *
-     * **Warning:** This cannot be undone. Messages linked to this conversation
-     * will also be deleted due to CASCADE foreign key.
+     * **Warning:** This cannot be undone. The messages are deleted here, by name: the phone's
+     * database never switches foreign keys on, so the schema's CASCADE does not run.
+     *
+     * Review (this function): Kev + claude-fable-5.2, 2026-12-07 — the comment promised a
+     * cascade that never ran, so a deleted chat's messages stayed on the phone and the history's
+     * search still found them (the old "New chat" wiped the whole project, which hid it). Prior:
+     * Unknown (unsigned file). Confidence 0.85 (ConversationRepositoryTest).
      *
      * @param conversationId Conversation to delete
      */
     fun deleteConversation(conversationId: Long) {
-        database.conversationMetadataQueries.deleteConversation(conversationId)
+        database.transaction {
+            database.messageQueries.deleteMessagesForConversation(conversationId)
+            database.conversationMetadataQueries.deleteConversation(conversationId)
+        }
     }
 }
 

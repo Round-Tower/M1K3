@@ -167,6 +167,10 @@ fun ChatScreen(
         onDispose { sttEngine.release() }
     }
 
+    // Back on screen, by any way back (the arrow, the gesture, a chat picked in the history): if
+    // the chat that was open was deleted there meanwhile, an empty new one takes its place.
+    LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
+
     // When STT produces a result, populate the input field
     LaunchedEffect(sttState) {
         when (val state = sttState) {

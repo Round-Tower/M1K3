@@ -388,7 +388,7 @@ class ChatScreenViewModel(
                 }
 
                 // Record user message
-                recordMessage(inputText, "user", 0)
+                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
 
                 // Generate AI response
                 generateResponse(inputText)
@@ -729,13 +729,17 @@ class ChatScreenViewModel(
 
                 result
                     .onSuccess {
+                        // A new brain starts a new chat; the one it leaves is kept (History). The
+                        // chat is reset BEFORE the brain is called ready: an ask waiting on "ready"
+                        // would otherwise put its question in the old chat and its answer in a new one.
+                        if (!keepChat) {
+                            currentConversationId = null
+                            showMessagesOf(null)
+                        }
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
                         rememberBrain(model)
-                        if (!keepChat) {
-                            // A new brain starts a new chat. The one it leaves is kept (History).
-                            startNewChat()
-                        }
+                        if (!keepChat) primeSystemPrompt()
                         notice?.let { said -> _uiState.update { it.copy(error = said) } }
                     }.onFailure { e ->
                         if (fallBackFromLiteRt(e)) return@onFailure
@@ -840,7 +844,7 @@ class ChatScreenViewModel(
                         error = null,
                     )
                 }
-                recordMessage(shown, "user", 0)
+                recordMessage(shown, "user", 0, conversationId = chatForNewTurn())
 
                 var tokenCount = 0
                 val heard = StringBuilder()
@@ -881,7 +885,7 @@ class ChatScreenViewModel(
                             }
                             state.copy(messages = messages, generationState = GenerationState.Complete(finalText = finalText, stats = stats))
                         }
-                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount)
+                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount, conversationId = turnConversationId)
                         logger.i { "Media turn (${said.kind}): $tokenCount tokens in ${duration}ms, ${media.size} bytes in" }
                         answerLanded()
                     }.onFailure { failure ->
@@ -909,7 +913,7 @@ class ChatScreenViewModel(
                 error = null,
             )
         }
-        recordMessage(trimmed, "user", 0)
+        recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
         generateResponse(trimmed, turnFacts)
     }
 
@@ -1092,25 +1096,29 @@ class ChatScreenViewModel(
         }
     }
 
-    /** Opens an older chat from the history: it is shown, and what is said next goes into it. */
-    fun openConversation(conversationId: Long) {
-        viewModelScope.launch {
-            if (_uiState.value.generationState.isGenerating) return@launch
-            val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return@launch
-            currentConversationId = chat.id
-            showMessagesOf(chat.id)
-            primeSystemPrompt()
-        }
+    /**
+     * Opens an older chat from the history: it is shown, and what is said next goes into it.
+     * False when it was not opened (an answer is still being written, or the chat is gone): the
+     * caller stays where it is, so a tap on one chat never lands the person in another.
+     */
+    fun openConversation(conversationId: Long): Boolean {
+        if (_uiState.value.generationState.isGenerating) return false
+        val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
+        currentConversationId = chat.id
+        showMessagesOf(chat.id)
+        viewModelScope.launch { primeSystemPrompt() }
+        return true
     }
 
-    /** Back from the history: if the chat that was open was deleted there, a new one takes its place. */
-    fun backFromHistory() {
-        viewModelScope.launch {
-            val open = currentConversationId ?: return@launch
-            if (conversationRepo.getConversationById(open) == null) {
-                currentConversationId = null
-                showMessagesOf(null)
-            }
+    /**
+     * The chat is on screen again (back from the history, by any way back): if the chat that
+     * was open was deleted meanwhile, an empty new one takes its place.
+     */
+    fun ensureChatStillThere() {
+        val open = currentConversationId ?: return
+        if (conversationRepo.getConversationById(open) == null) {
+            currentConversationId = null
+            showMessagesOf(null)
         }
     }
 
@@ -1646,6 +1654,7 @@ class ChatScreenViewModel(
             tokens = stats.tokenCount,
             ragSources = stats.ragSources,
             ragConfidence = stats.ragConfidence,
+            conversationId = turnConversationId,
         )
 
         // A held web search waits in the composer for the person to read and send (#945's review),
@@ -1720,6 +1729,7 @@ class ChatScreenViewModel(
             tokens = tokenCount,
             ragSources = context.ragSources,
             ragConfidence = context.ragConfidence,
+            conversationId = turnConversationId,
         )
 
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
@@ -1741,22 +1751,41 @@ class ChatScreenViewModel(
         }
     }
 
+    /** The chat the turn in flight belongs to: fixed when its question is recorded ([chatForNewTurn]). */
+    private var turnConversationId: Long? = null
+
+    /**
+     * The chat a new turn goes into, decided HERE, as the turn starts, and not when its two
+     * halves are written: the chat on screen can change while M1K3 answers (the history can
+     * delete it; a new brain starts a new one), and a reply written to "the current chat" then
+     * landed in another chat, or made a hidden one of its own. A chat exists from its first
+     * message, never before; one deleted behind the chat's back is replaced, not written under.
+     */
+    private fun chatForNewTurn(): Long {
+        val open = currentConversationId?.takeIf { conversationRepo.getConversationById(it) != null }
+        val chat = open ?: conversationRepo.createConversation(projectId = projectId, title = UNTITLED_CONVERSATION_TITLE)
+        currentConversationId = chat
+        turnConversationId = chat
+        return chat
+    }
+
     private fun recordMessage(
         content: String,
         role: String,
         tokens: Int,
         ragSources: String? = null,
         ragConfidence: Double? = null,
+        /** The turn's chat. A reply whose chat is gone (deleted while it was written) is not kept. */
+        conversationId: Long?,
     ) {
         viewModelScope.launch {
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
                 val messageId = "msg_${now}_${(0..9999).random()}"
-                // A chat exists from its first message, never before: opening the app or starting
-                // a new chat leaves nothing behind until something is said.
-                val conversationId =
-                    currentConversationId
-                        ?: conversationRepo.createConversation(projectId = projectId, title = UNTITLED_CONVERSATION_TITLE).also { currentConversationId = it }
+                if (conversationId == null || conversationRepo.getConversationById(conversationId) == null) {
+                    logger.i { "A $role message was not kept: its chat is gone" }
+                    return@launch
+                }
 
                 database.messageQueries.insertMessage(
                     id = messageId,
