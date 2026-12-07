@@ -408,6 +408,13 @@ fun ChatScreen(
         homeNudge.offered && preConversation && !composing && arrival == null && !sttState.isListening &&
             // "The download stopped" has that space, and is the more pressing thing to read.
             uiState.modelDownload !is ModelDownloadState.Failed
+    // The offer to be the phone's assistant takes the same place, after the home's has had its turn
+    // (AssistantOffer: one offer at a time). Kev + claude-fable-5.2, 2026-12-07.
+    val assistantOffer = rememberAssistantOffer(homeOffered = homeNudge.offered)
+    val offeringAssistant =
+        assistantOffer.offered && preConversation && !composing && arrival == null && !sttState.isListening &&
+            uiState.modelDownload !is ModelDownloadState.Failed
+    AssistantStepsSheet(assistantOffer)
 
     // The face is the backdrop for the whole chat (the iPhone app's layout):
     // it sits under a see-through top bar and the transcript scrolls over it.
@@ -534,7 +541,7 @@ fun ChatScreen(
                     // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
                     Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
                     AnimatedVisibility(
-                        visible = preConversation && !composing && !nudging,
+                        visible = preConversation && !composing && !nudging && !offeringAssistant,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
@@ -635,6 +642,11 @@ fun ChatScreen(
                     HomeNudgeCard(
                         nudge = homeNudge,
                         show = nudging,
+                        modifier = Modifier.padding(horizontal = MaSpacing.lg).padding(bottom = MaSpacing.sm),
+                    )
+                    AssistantOfferCard(
+                        offer = assistantOffer,
+                        show = offeringAssistant,
                         modifier = Modifier.padding(horizontal = MaSpacing.lg).padding(bottom = MaSpacing.sm),
                     )
                     BrainChip(

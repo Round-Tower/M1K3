@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Share
@@ -128,6 +129,9 @@ import org.koin.compose.koinInject
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — `rememberDebugBuild` is `rememberDevBuild` (a rename; the
  * brain rows read as before).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening) — Workspace gains the assistant row under the
+ * home row: the steps to make M1K3 the phone's assistant, or a tick once it is (AssistantOffer).
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — Big's engine is read through `BrainConfig` (the brain's one saved
  * setting; Kev: "we likely need a Domain config here"). The rows read as before.
@@ -401,6 +405,7 @@ private fun WorkspaceGroup(
         )
         RowDivider()
         HomeRow()
+        AssistantRow()
     }
 }
 
@@ -421,6 +426,31 @@ private fun HomeRow() {
     } else {
         NavigationRow(Icons.Default.Home, HomeNudge.TITLE, HomeNudge.DETAIL, onClick = nudge.accept)
     }
+}
+
+/**
+ * M1K3 as the phone's assistant: the door that is always here, whatever the chat's offer was told
+ * (AssistantOffer). Android has no request sheet for this role, so the row opens the steps.
+ */
+@Composable
+private fun AssistantRow() {
+    val offer = rememberAssistantOffer(homeOffered = false)
+    if (offer.isAssistant == true) {
+        SettingsRow(
+            icon = Icons.Default.Mic,
+            title = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT,
+            detail = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT_DETAIL,
+            trailing = { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        )
+    } else {
+        NavigationRow(
+            Icons.Default.Mic,
+            app.m1k3.ai.domain.home.AssistantOffer.TITLE,
+            app.m1k3.ai.domain.home.AssistantOffer.DETAIL,
+            onClick = offer.showSteps,
+        )
+    }
+    AssistantStepsSheet(offer)
 }
 
 // ─────────────────────────────────────────────────────────────

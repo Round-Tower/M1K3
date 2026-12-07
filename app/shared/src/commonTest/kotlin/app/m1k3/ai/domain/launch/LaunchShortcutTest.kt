@@ -57,4 +57,37 @@ class LaunchShortcutTest {
         assertFalse(LaunchShortcut.listensAtOnce(component = "app.m1k3.ai.assistant.MainActivity"))
         assertFalse(LaunchShortcut.listensAtOnce(component = null))
     }
+
+    // Added 2026-12-07 (Kev: "make M1K3 the default assistant on device ... push to talk would be
+    // awesome"). The phone's assist trigger (hold power, the corner swipe) starts M1K3's own
+    // assist entry, which carries Android's action, not one of M1K3's.
+
+    @Test
+    fun `the phone's assist trigger is Talk, and it listens at once`() {
+        val shortcut = LaunchShortcut.from(action = "android.intent.action.ASSIST", component = LaunchShortcut.ASSIST_ENTRY)
+        assertEquals(LaunchShortcut.TALK, shortcut)
+        assertTrue(LaunchShortcut.listensAtOnce(component = LaunchShortcut.ASSIST_ENTRY))
+    }
+
+    @Test
+    fun `the assist action sent anywhere but the assist entry is no shortcut`() {
+        // MainActivity is exported: another app sending Android's assist action to it opens nothing.
+        assertNull(LaunchShortcut.from(action = "android.intent.action.ASSIST", component = "app.m1k3.ai.assistant.MainActivity"))
+        assertNull(LaunchShortcut.from(action = "android.intent.action.ASSIST", component = null))
+    }
+
+    @Test
+    fun `the assist entry is Talk whatever action it is started with`() {
+        // A headset's button and the car's voice key arrive with other actions through the same entry.
+        assertEquals(LaunchShortcut.TALK, LaunchShortcut.from(action = "android.intent.action.VOICE_COMMAND", component = LaunchShortcut.ASSIST_ENTRY))
+        assertEquals(LaunchShortcut.TALK, LaunchShortcut.from(action = null, component = LaunchShortcut.ASSIST_ENTRY))
+    }
+
+    @Test
+    fun `M1K3's own actions are read as before`() {
+        for (shortcut in LaunchShortcut.entries) {
+            assertEquals(shortcut, LaunchShortcut.from(action = shortcut.action, component = "app.m1k3.ai.assistant.MainActivity"))
+        }
+        assertNull(LaunchShortcut.from(action = "android.intent.action.MAIN", component = "app.m1k3.ai.assistant.MainActivity"))
+    }
 }

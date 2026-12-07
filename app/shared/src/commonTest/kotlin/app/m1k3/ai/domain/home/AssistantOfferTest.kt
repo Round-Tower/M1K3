@@ -1,0 +1,68 @@
+package app.m1k3.ai.domain.home
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/*
+ * Signed: Kev + claude-fable-5.2, 2026-12-07
+ * Prior: none (new file).
+ * Context: Kev, 2026-12-07: "we need the open to make M1K3 the default assistant on device - a
+ * prompt, a nice modal with steps, and an open settings directly onto the default assistant
+ * selector". Android will not let an app ask for the assistant role the way it asks for the
+ * home: the person picks it in the phone's settings, so the offer is steps and a door.
+ * Confidence: 0.8 for the rule (pure). The cadence is the home offer's, unmeasured.
+ */
+class AssistantOfferTest {
+    @Test
+    fun `it is offered to someone who has opened M1K3 a few times and has another assistant`() {
+        assertTrue(AssistantOffer.shows(isAssistant = false, homeOffered = false, opens = 3, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `never when M1K3 is the assistant already`() {
+        assertFalse(AssistantOffer.shows(isAssistant = true, homeOffered = false, opens = 3, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `not on a phone that cannot say who its assistant is`() {
+        // Before Android 10 there is no role to read: Settings keeps the row, the card stays away.
+        assertFalse(AssistantOffer.shows(isAssistant = null, homeOffered = false, opens = 3, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `one offer at a time - the home's goes first`() {
+        assertFalse(AssistantOffer.shows(isAssistant = false, homeOffered = true, opens = 3, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `not on the first visit`() {
+        assertFalse(AssistantOffer.shows(isAssistant = false, homeOffered = false, opens = 1, seen = HomeNudge.Seen(), today = 100))
+        assertTrue(AssistantOffer.shows(isAssistant = false, homeOffered = false, opens = HomeNudge.FIRST_ON_OPEN, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `a not-now waits a week, and three are the end of it`() {
+        val once = AssistantOffer.declined(HomeNudge.Seen(), today = 100)
+        assertFalse(AssistantOffer.shows(false, false, opens = 5, seen = once, today = 106))
+        assertTrue(AssistantOffer.shows(false, false, opens = 5, seen = once, today = 107))
+        val thrice = AssistantOffer.declined(AssistantOffer.declined(once, 107), 114)
+        assertFalse(AssistantOffer.shows(false, false, opens = 50, seen = thrice, today = 500))
+    }
+
+    @Test
+    fun `the steps are the phone's own words, in the order they are met`() {
+        // Read off the emulator's settings (Android 16), 2026-12-07.
+        assertEquals(3, AssistantOffer.STEPS.size)
+        assertTrue(AssistantOffer.STEPS[0].contains(AssistantOffer.OPEN))
+        assertTrue(AssistantOffer.STEPS[1].contains("Default digital assistant app"))
+        assertTrue(AssistantOffer.STEPS[2].contains("M1K3"))
+        assertTrue(AssistantOffer.STEPS[2].contains("OK"))
+    }
+
+    @Test
+    fun `it says plainly what M1K3 does not take, since Android's own warning says an assistant can`() {
+        assertTrue(AssistantOffer.PRIVACY.contains("nothing from the screen"))
+    }
+}
