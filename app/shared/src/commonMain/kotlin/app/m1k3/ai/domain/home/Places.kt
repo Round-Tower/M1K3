@@ -16,7 +16,99 @@ data class Place(
     val lat: Double,
     val lon: Double,
     val pinnedWithin: Double? = null,
+    /** The street this place is on, when Kev asked for it to be looked up ([PlaceAddress]). Only a pinned place has one. */
+    val address: String? = null,
 )
+
+/**
+ * A street address for a pinned place, looked up once, when Kev taps for it.
+ *
+ * Everything else the home senses stays on the phone. This does not: the phone's address service
+ * (Google's, on a phone with Google Play) is sent the place's position and answers with a
+ * street. So it is never done unasked. It is offered on the place's own sheet, the offer says
+ * what leaves and to whom ([COST]), and it happens on a tap, once per place: the answer is kept
+ * with the place and not asked for again (a lookup that fails can be tapped again). What is
+ * kept is the street and the town, not the house number ([line]), and it can be forgotten from
+ * the same sheet. The lookup and its saving outlive the screen (StreetLookups): a turn of the
+ * phone mid-lookup must not throw the answer away and offer to send the position a second time.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-07
+ * Prior: none (new in this file).
+ * Context: Kev, 2026-12-07: "Yes on using precise location, we could geo-location and resolve
+ * the address at street level to give contest to M1K3 also" (context). I had said it would send
+ * coordinates to Google and waited for his yes; he gave it ("Let's do all 3 pal").
+ * Confidence: 0.7. The rules are tested; the lookup was run on the emulator, not on his phone.
+ * The tap, the once, and leaving the house number out are my design.
+ */
+object PlaceAddress {
+    const val ASK = "Look up the street"
+    const val COST =
+        "Tapping this sends this spot's position to your phone's address service (Google's, on most phones), " +
+            "to get the street it is on. Once it answers, the street is kept with the place and it is not asked again. " +
+            "M1K3 is told the street when you ask it something here."
+    const val LOOKING = "Looking up the street…"
+    const val FAILED = "No street came back. That needs a connection and the phone's address service; you can try again."
+    const val FORGET = "Forget the street"
+
+    /** Longest an address may run: a street and a town. */
+    const val MAX_CHARS = 80
+
+    /** Whether to offer the lookup: a pinned place with no street yet. A rough place's saved spot is a kilometre or two out. */
+    fun offered(place: Place?): Boolean = place != null && Places.isPrecise(place.pinnedWithin) && place.address == null
+
+    /**
+     * The address to keep, from what the service sent back: the street (or, with none, the area)
+     * and the town. Null when there is neither a street nor an area: a town alone is not an
+     * address, and the lookup found no street. One clean line: it is saved, and told to the brain.
+     *
+     * No house number. The service's own number field is never read, and a number at either end
+     * of the street ("12 Main Street", "Hauptstraße 12") is taken off, because some phones and
+     * some countries put it there; a numbered road ("Route 66", "N 11") keeps its number. A
+     * location code ("9C5M8QXR+2V", a 14 metre square) or "Unnamed Road" is not a street or an
+     * area. This is as far as it can promise: an area's name can still be a building's.
+     */
+    fun line(
+        street: String?,
+        area: String?,
+        town: String?,
+    ): String? {
+        val where = clean(street)?.let(::withoutNumber) ?: clean(area)?.takeUnless(::notAName) ?: return null
+        val parts = listOfNotNull(where, clean(town)).distinct()
+        val joined = parts.joinToString(", ")
+        return if (joined.length <= MAX_CHARS) joined else joined.take(MAX_CHARS).trimEnd(',', ' ')
+    }
+
+    private fun clean(part: String?): String? = part?.let { TurnFacts.clean(it).replace("\t", " ").trim() }?.ifEmpty { null }
+
+    // A house number as its own word: "12", "12A", "12-14".
+    private val houseNumber = Regex("""\d{1,5}[A-Za-z]?(?:-\d{1,5}[A-Za-z]?)?""")
+
+    // A location code has a plus sign in a run of letters and digits ("9C5M8QXR+2V").
+    private val locationCode = Regex("""[A-Z0-9]{2,8}\+[A-Z0-9]{2,3}""")
+
+    // Roads whose number is their name: "Route 66", "Highway 1", "N 11", "US 101", "County Road 12".
+    private val numberedRoad =
+        Regex(
+            """^(?:[A-Za-z]{1,2}|route|highway|hwy|interstate|motorway|autoroute|autobahn|ruta|carretera|strada|(?:county|state|national|regional)\s+(?:road|route|highway))\s+\d""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** Whether [part] names no street or area at all: a location code, or the service's word for a road with no name. */
+    private fun notAName(part: String): Boolean = locationCode.containsMatchIn(part) || part.equals("Unnamed Road", ignoreCase = true)
+
+    /** [street] with a house number at either end taken off; null when what is left is no street. */
+    private fun withoutNumber(street: String): String? {
+        if (notAName(street)) return null
+        var words = street.split(' ').filter { it.isNotEmpty() }
+        if (words.size > 1 && houseNumber.matches(words.first().trimEnd(','))) words = words.drop(1)
+        // At the end too ("Hauptstraße 12"), unless the number is the road's own name ("Route 66").
+        if (words.size > 1 && houseNumber.matches(words.last()) && !numberedRoad.containsMatchIn(words.joinToString(" "))) words = words.dropLast(1)
+        return words.joinToString(" ").trimEnd(',').ifEmpty { null }
+    }
+
+    /** The sheet's line for a place that has one. */
+    fun shown(address: String): String = "On $address."
+}
 
 /** What the place sheet offers when the reading and the place do not match in kind. */
 sealed interface PlaceHint {
@@ -31,7 +123,8 @@ sealed interface PlaceHint {
     data object AllowPrecise : PlaceHint {
         override val text =
             "With an approximate reading, anywhere within about 2 km of a place you named is that place. " +
-                "Allow precise location and M1K3 can tell places a street apart. The reading stays on the phone."
+                "Allow precise location and M1K3 can tell places a street apart. " +
+                "The reading stays on the phone, unless you later ask for a pinned place's street."
         const val LABEL = "Allow precise location"
         const val DECLINE = "Keep approximate"
     }
@@ -201,6 +294,8 @@ object Places {
 
     /** A place as one saved line. A place with no [Place.pinnedWithin] is written as it always was. */
     fun encode(place: Place): String =
+        // The street is not in this line: it is kept beside the place (HomePrefs). A sixth field
+        // here made an older build read the whole place as nothing (pre-push review, 2026-12-07).
         listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin).joinToString(TAB)
 
     /** A saved line as a place; null for anything else. Four fields is a place saved before readings were precise. */

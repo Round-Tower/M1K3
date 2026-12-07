@@ -59,6 +59,7 @@ import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.home.Durations
 import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.PlaceAddress
 import app.m1k3.ai.domain.home.PlaceHint
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.sound.Touch
@@ -362,6 +363,28 @@ private fun AroundSheet(
                     }
                 }
             }
+            sheet.street?.let { street ->
+                val small = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(14.dp))
+                when {
+                    street.address != null -> {
+                        Text(PlaceAddress.shown(street.address), style = body)
+                        Link(PlaceAddress.FORGET, "Forget this place's street") { on.onForgetStreet() }
+                    }
+
+                    street.looking -> {
+                        Text(PlaceAddress.LOOKING, style = body)
+                    }
+
+                    else -> {
+                        // What leaves the phone, and to whom, is said before the button that does it.
+                        Text(PlaceAddress.COST, style = small)
+                        Spacer(Modifier.height(10.dp))
+                        AroundAction(PlaceAddress.ASK, "Look up the street this place is on") { on.onLookUpStreet() }
+                        if (street.failed) Text(PlaceAddress.FAILED, style = small, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            }
             if (sheet.canLook && !sheet.looking) {
                 Spacer(Modifier.height(16.dp))
                 AroundAction("Look again", "Look around again") { on.onLookAgain(sheet.kind) }
@@ -435,7 +458,7 @@ private fun SensesSheet(
 ) {
     Text(
         "Each is off until you switch it on. M1K3 shows a summary here and gives it to an answer only when " +
-            "you ask from home. Nothing is saved to memory or sent anywhere.",
+            "you ask from home. Nothing is saved to memory, and nothing is sent anywhere unless you ask for a pinned place's street.",
         style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp),
     )
     Spacer(Modifier.height(10.dp))

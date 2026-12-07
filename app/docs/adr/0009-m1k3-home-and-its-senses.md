@@ -339,3 +339,48 @@ here" or "Somewhere else"; "Somewhere else" named that spot as a place of its ow
 it read no place; back at the pin it read the pinned place again; and a 300 m reading 600 m
 from the pin did not read as the pin. No phone has walked it.
 
+Review: Kev + claude-fable-5.2, 2026-12-07 (late night). **A pinned place may have its street
+looked up, and that lookup leaves the phone.** Kev: "we could geo-location and resolve the
+address at street level to give contest to M1K3 also" (context). I told him it would send
+coordinates to Google and waited; he said "Let's do all 3 pal". This is the first thing the home
+does that sends anything it sensed off the phone, so the earlier rule ("nothing sensed ... put in
+a web query", "nothing leaves the phone") now has one named exception, and the rule around it is
+strict:
+
+- **Never unasked.** Nothing looks a street up by itself: not on naming a place, not on pinning
+  one, not on a schedule. It is offered on the place's own sheet and runs on the person's tap.
+- **Said first.** The offer says what leaves and to whom before the button that does it: the
+  spot's position, to the phone's address service (Google's, on a phone with Google Play), once
+  (`PlaceAddress.COST`). The Place sense's own description and the senses sheet now say "unless
+  you ask for a pinned place's street" where they said "never sent anywhere".
+- **Not again once it answers.** The answer is kept with the place and not asked for again. A
+  lookup that fails can be tapped again, which sends the position again; the offer says "once it
+  answers", not "once". The lookup and the saving of its answer belong to the home's process, not
+  its screen (`StreetLookups`): run in the screen's own scope, a turn of the phone mid-lookup
+  threw the answer away and offered to send the position a second time (pre-push security read).
+  Moving a place drops its street, an answer for where a place used to be is not kept, and
+  forgetting the street is one tap.
+- **Only a pinned place.** A place named from an approximate reading is saved a kilometre or two
+  out, and the street at that spot would be somebody else's.
+- **What is sent** is the place's saved pin (about a metre), through Android's `Geocoder`. No
+  account, name or note goes with it from M1K3; what the system service adds is the system's.
+- **What is kept** is the street (or the area, with none) and the town, under a key of its own
+  beside the place (the place's saved line is unchanged, so an older build still reads it). The
+  service's house-number and postcode fields are never read, and a number at either end of the
+  street is taken off, because some phones and some countries put it in the street's name
+  ("12 Main Street", "Hauptstraße 12"); a numbered road keeps its number ("Route 66"). A
+  location code or "Unnamed Road" is not taken as a street or an area, and a town alone is not
+  an address: that lookup found no street, nothing is kept and it can be tried again
+  (`PlaceAddress.line`). That is as far
+  as it can promise: an area's name can be a building's, and what Google keeps of the request is
+  Google's.
+- **Who is told.** M1K3, with the place's name, in the facts for a turn asked from home ("at a
+  place they named "Gym", on "Main Street, Kilbride""). Those facts are never saved and never part
+  of a web query (decision 8). The home's own pulse line does not show the street.
+- On a phone with no address service (`Geocoder.isPresent()` false) the tap answers "No street
+  came back" and nothing is sent.
+
+Not decided here, and Kev's: a map; looking streets up without a tap; any service other than
+the phone's own. Confidence 0.7: the rules are tested and the lookup was run on the emulator at
+a public landmark ("Trafalgar Square, Greater London"); it has not been run on his phone.
+

@@ -124,6 +124,107 @@ class HomePrefsTest {
         assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
     }
 
+    // Added 2026-12-07 (later): a street for a pinned place (Kev: "resolve the address at street
+    // level"). The first four were written after the code; the rest came from the pre-push review
+    // and were written before its fixes.
+
+    private val gymLat = 53.34981
+    private val gymLon = -6.26035
+
+    private fun pinnedGym() = prefs.namePlace("pin:1", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
+
+    @Test
+    fun aPinnedPlaceKeepsItsStreetAndARenameDoesNotLoseIt() {
+        pinnedGym()
+
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+        prefs.namePlace("pin:1", "The gym", 0.0, 0.0)
+
+        val place = prefs.places().single()
+        assertEquals("The gym", place.name)
+        assertEquals("Main Street, Kilbride", place.address)
+    }
+
+    @Test
+    fun aRoughPlaceIsNeverGivenAStreet() {
+        // Its saved spot is a kilometre or two out: a street for it would be somebody else's.
+        prefs.namePlace("cell:1:2", "Work", 53.35, -6.26)
+
+        prefs.setPlaceAddress("cell:1:2", "Main Street, Kilbride", 53.35, -6.26)
+
+        assertEquals(null, prefs.places().single().address)
+    }
+
+    @Test
+    fun aStreetCanBeForgottenAndThePlaceStays() {
+        pinnedGym()
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        prefs.forgetPlaceAddress("pin:1")
+
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1", "Gym", gymLat, gymLon, pinnedWithin = 18.0)), prefs.places())
+    }
+
+    @Test
+    fun aPlaceThatIsMovedLeavesItsStreetBehind() {
+        pinnedGym()
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        prefs.pinPlace("pin:1", 53.360612345, -6.2603, accuracyMetres = 12.0)
+
+        assertEquals(null, prefs.places().single().address)
+    }
+
+    @Test
+    fun anAnswerForWhereThePlaceUsedToBeIsNotKept() {
+        // The lookup was sent for the old spot; the place was pinned somewhere else before it answered.
+        pinnedGym()
+        prefs.pinPlace("pin:1", 53.360612345, -6.2603, accuracyMetres = 12.0)
+
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        assertEquals(null, prefs.places().single().address)
+    }
+
+    @Test
+    fun aSecondAnswerDoesNotReplaceTheFirst() {
+        pinnedGym()
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        prefs.setPlaceAddress("pin:1", "Other Road, Elsewhere", gymLat, gymLon)
+
+        assertEquals("Main Street, Kilbride", prefs.places().single().address)
+    }
+
+    @Test
+    fun aForgottenPlaceTakesItsStreetWithItAndAnAnswerForItIsNotKept() {
+        pinnedGym()
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        prefs.namePlace("pin:1", "", 0.0, 0.0)
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+        pinnedGym()
+
+        // Named again at the same spot, it starts with no street: the old one went with the old place.
+        assertEquals(null, prefs.places().single().address)
+    }
+
+    @Test
+    fun thePlacesOwnSavedLineHasNoStreetInIt() {
+        // An older build reads that line; a field it does not know made it drop the place.
+        pinnedGym()
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride", gymLat, gymLon)
+
+        val line =
+            ApplicationProvider
+                .getApplicationContext<android.content.Context>()
+                .getSharedPreferences(HomePrefs.FILE, android.content.Context.MODE_PRIVATE)
+                .getString("places", "")!!
+
+        assertEquals(false, "Main Street" in line)
+        assertEquals(5, line.split("\t").size)
+    }
+
     @Test
     fun aPlaceNamedUnderAnApproximateReadingIsKeptAsItAlwaysWas() {
         prefs.namePlace("cell:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 1_800.0)

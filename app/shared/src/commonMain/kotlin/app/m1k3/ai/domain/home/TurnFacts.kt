@@ -37,7 +37,13 @@ object TurnFacts {
                     val whenText = if (it.startsInMinutes <= 0) "now" else "in ${it.startsInMinutes} min"
                     add("- Next event: ${clean(it.title)} at ${clean(it.startLabel)}, $whenText.")
                 }
-                input.place?.let { add("- The user is at a place they named \"${clean(it).replace('"', '\'')}\".") }
+                input.place?.let {
+                    val name = clean(it).replace('"', '\'')
+                    // The street is the address service's word. In quotes of its own, like the name, a
+                    // sentence in it reads as a quoted name and not as something said to the brain.
+                    val street = input.placeAddress?.let { address -> clean(address).replace('"', '\'') }?.takeIf(String::isNotEmpty)
+                    add("- The user is at a place they named \"$name\"" + (street?.let { s -> ", on \"$s\"." } ?: "."))
+                }
                 val triage = input.triage
                 if (triage != null && triage.total > 0) {
                     add("- Notifications waiting: ${triage.total} (${kinds(triage)}).")

@@ -48,6 +48,8 @@ data class PulseInput(
     val wellbeing: String? = null,
     /** The name Kev gave where the phone is. Never coordinates. */
     val place: String? = null,
+    /** The street that place is on, when Kev had it looked up (PlaceAddress). For the brain only: the pulse line does not say it. */
+    val placeAddress: String? = null,
     /** The last look around, when fresh: Bluetooth in range and the local network (Around.kt). Counts only. */
     val nearby: NearbySummary? = null,
     val network: NetworkSummary? = null,
