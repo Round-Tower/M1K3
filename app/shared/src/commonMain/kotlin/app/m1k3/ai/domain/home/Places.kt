@@ -58,20 +58,22 @@ object PlaceAddress {
 
     /**
      * The address to keep, from what the service sent back: the street (or, with none, the area)
-     * and the town. One clean line: it is saved, and told to the brain.
+     * and the town. Null when there is neither a street nor an area: a town alone is not an
+     * address, and the lookup found no street. One clean line: it is saved, and told to the brain.
      *
      * No house number. The service's own number field is never read, and a number at either end
-     * of the street ("12 Main Street", "Calle Mayor 5") is taken off, because some phones put it
-     * there. A location code ("9C5M8QXR+2V", a 14 metre square) or "Unnamed Road" is not a
-     * street. This is as far as it can promise: an area's name can still be a building's.
+     * of the street ("12 Main Street", "Hauptstraße 12") is taken off, because some phones and
+     * some countries put it there; a numbered road ("Route 66", "N 11") keeps its number. A
+     * location code ("9C5M8QXR+2V", a 14 metre square) or "Unnamed Road" is not a street or an
+     * area. This is as far as it can promise: an area's name can still be a building's.
      */
     fun line(
         street: String?,
         area: String?,
         town: String?,
     ): String? {
-        val parts = listOfNotNull(clean(street)?.let(::withoutNumber) ?: clean(area), clean(town)).distinct()
-        if (parts.isEmpty()) return null
+        val where = clean(street)?.let(::withoutNumber) ?: clean(area)?.takeUnless(::notAName) ?: return null
+        val parts = listOfNotNull(where, clean(town)).distinct()
         val joined = parts.joinToString(", ")
         return if (joined.length <= MAX_CHARS) joined else joined.take(MAX_CHARS).trimEnd(',', ' ')
     }
@@ -84,13 +86,23 @@ object PlaceAddress {
     // A location code has a plus sign in a run of letters and digits ("9C5M8QXR+2V").
     private val locationCode = Regex("""[A-Z0-9]{2,8}\+[A-Z0-9]{2,3}""")
 
+    // Roads whose number is their name: "Route 66", "Highway 1", "N 11", "US 101", "County Road 12".
+    private val numberedRoad =
+        Regex(
+            """^(?:[A-Za-z]{1,2}|route|highway|hwy|interstate|motorway|autoroute|autobahn|ruta|carretera|strada|(?:county|state|national|regional)\s+(?:road|route|highway))\s+\d""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** Whether [part] names no street or area at all: a location code, or the service's word for a road with no name. */
+    private fun notAName(part: String): Boolean = locationCode.containsMatchIn(part) || part.equals("Unnamed Road", ignoreCase = true)
+
     /** [street] with a house number at either end taken off; null when what is left is no street. */
     private fun withoutNumber(street: String): String? {
-        if (locationCode.containsMatchIn(street) || street.equals("Unnamed Road", ignoreCase = true)) return null
+        if (notAName(street)) return null
         var words = street.split(' ').filter { it.isNotEmpty() }
         if (words.size > 1 && houseNumber.matches(words.first().trimEnd(','))) words = words.drop(1)
-        // At the end only after two words of name: "Calle Mayor 5" loses it, "Route 66" is the road's name.
-        if (words.size > 2 && houseNumber.matches(words.last())) words = words.dropLast(1)
+        // At the end too ("Hauptstraße 12"), unless the number is the road's own name ("Route 66").
+        if (words.size > 1 && houseNumber.matches(words.last()) && !numberedRoad.containsMatchIn(words.joinToString(" "))) words = words.dropLast(1)
         return words.joinToString(" ").trimEnd(',').ifEmpty { null }
     }
 

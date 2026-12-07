@@ -186,14 +186,15 @@ class HomePrefs(
      * Keeps the street the place [id] is on ([app.m1k3.ai.domain.home.PlaceAddress]), looked up
      * for the position [lat], [lon]. Kept only if the place is still pinned at that position
      * and has no street yet: an answer for where a place used to be is not its street, and a
-     * second answer does not replace the first. Returns the places.
+     * second answer does not replace the first. Returns whether it was kept: an answer that is
+     * dropped must not be announced as saved.
      */
     fun setPlaceAddress(
         id: String,
         address: String,
         lat: Double,
         lon: Double,
-    ): List<Place> =
+    ): Boolean =
         synchronized(trailLock) {
             val place = places().firstOrNull { it.id == id }
             val stillThere =
@@ -202,8 +203,9 @@ class HomePrefs(
                     place.address == null &&
                     place.lat == Places.kept(lat, precise = true) &&
                     place.lon == Places.kept(lon, precise = true)
-            if (stillThere && address.isNotBlank()) prefs.edit().putString(STREET_PREFIX + id, address).apply()
-            places()
+            val keep = stillThere && address.isNotBlank()
+            if (keep) prefs.edit().putString(STREET_PREFIX + id, address).apply()
+            keep
         }
 
     /** Forgets the street of the place [id]; the place keeps its name and its pin. Returns the places. */

@@ -93,8 +93,10 @@ class StreetLookupsTest {
     }
 
     @Test
-    fun anAnswerThatArrivesAfterThePlaceWasMovedIsNotKept() {
+    fun anAnswerThatArrivesAfterThePlaceWasMovedIsNotKeptAndIsNotAnnouncedAsSaved() {
+        // From the bot review of #967: the answer was dropped, and the save chime played anyway.
         val gate = CompletableDeferred<String?>()
+        val savedBefore = StreetLookups.saved.value
 
         StreetLookups.lookUp(context, prefs, gym()) { _, _, _ -> gate.await() }
         prefs.pinPlace("pin:1", 53.360612345, -6.2603, accuracyMetres = 12.0)
@@ -102,6 +104,16 @@ class StreetLookupsTest {
 
         assertNull(gym().address)
         assertNull(StreetLookups.looking.value)
+        assertEquals(savedBefore, StreetLookups.saved.value)
+    }
+
+    @Test
+    fun aStreetThatIsKeptIsCountedOnce() {
+        val savedBefore = StreetLookups.saved.value
+
+        StreetLookups.lookUp(context, prefs, gym()) { _, _, _ -> "Main Street, Kilbride" }
+
+        assertEquals(savedBefore + 1, StreetLookups.saved.value)
     }
 
     // Found by the first full run: this case threw inside a scope with no parent, and the test

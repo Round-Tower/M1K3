@@ -367,8 +367,11 @@ strict:
 - **What is kept** is the street (or the area, with none) and the town, under a key of its own
   beside the place (the place's saved line is unchanged, so an older build still reads it). The
   service's house-number and postcode fields are never read, and a number at either end of the
-  street is taken off, because some phones put it in the street's name ("12 Main Street"); a
-  location code or "Unnamed Road" is not taken as a street (`PlaceAddress.line`). That is as far
+  street is taken off, because some phones and some countries put it in the street's name
+  ("12 Main Street", "Hauptstraße 12"); a numbered road keeps its number ("Route 66"). A
+  location code or "Unnamed Road" is not taken as a street or an area, and a town alone is not
+  an address: that lookup found no street, nothing is kept and it can be tried again
+  (`PlaceAddress.line`). That is as far
   as it can promise: an area's name can be a building's, and what Google keeps of the request is
   Google's.
 - **Who is told.** M1K3, with the place's name, in the facts for a turn asked from home ("at a

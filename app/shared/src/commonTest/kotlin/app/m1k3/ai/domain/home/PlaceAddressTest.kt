@@ -45,10 +45,18 @@ class PlaceAddressTest {
     }
 
     @Test
-    fun `with no street the area stands in - and with neither the town alone`() {
+    fun `with no street the area stands in`() {
         assertEquals("Old Town, Kilbride", PlaceAddress.line(street = null, area = "Old Town", town = "Kilbride"))
-        assertEquals("Kilbride", PlaceAddress.line(street = " ", area = null, town = "Kilbride"))
         assertEquals("Main Street", PlaceAddress.line(street = "Main Street", area = null, town = null))
+    }
+
+    // From the bot review of #967: a town alone was kept and shown as "On Kilbride.", and the
+    // lookup was never offered again. A town is not a street: that lookup came back with nothing.
+    @Test
+    fun `a town alone is not an address - the lookup found no street`() {
+        assertNull(PlaceAddress.line(street = " ", area = null, town = "Kilbride"))
+        assertNull(PlaceAddress.line(street = "Unnamed Road", area = null, town = "Kilbride"))
+        assertNull(PlaceAddress.line(street = "8QXR+2V Kilbride", area = "9C5M8QXR+2V", town = "Kilbride"))
     }
 
     @Test
@@ -60,6 +68,7 @@ class PlaceAddressTest {
     @Test
     fun `the same word twice is said once`() {
         assertEquals("Kilbride", PlaceAddress.line(street = null, area = "Kilbride", town = "Kilbride"))
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "Main Street", area = "Kilbride", town = "Kilbride"))
     }
 
     @Test
@@ -96,6 +105,29 @@ class PlaceAddressTest {
         assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "12-14 Main Street", area = null, town = "Kilbride"))
     }
 
+    // From the bot review of #967: only a street of three words lost a number at its end, so
+    // "Hauptstraße 12" and "Kerkstraat 5" kept theirs, and that is how German and Dutch addresses
+    // are written. A number at the end comes off unless the street is a numbered road.
+    @Test
+    fun `a house number after a one-word street is left out`() {
+        assertEquals("Hauptstraße, Bonn", PlaceAddress.line(street = "Hauptstraße 12", area = null, town = "Bonn"))
+        assertEquals("Kerkstraat, Leiden", PlaceAddress.line(street = "Kerkstraat 5", area = null, town = "Leiden"))
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "Main Street 5a", area = null, town = "Kilbride"))
+    }
+
+    @Test
+    fun `a numbered road keeps its number - it is the road's name`() {
+        for (road in listOf("Route 66", "Highway 1", "Interstate 5", "N 11", "A 1", "US 101", "County Road 12", "State Route 9")) {
+            assertEquals("$road, Town", PlaceAddress.line(street = road, area = null, town = "Town"), road)
+        }
+    }
+
+    @Test
+    fun `an area that is a location code is not taken either`() {
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "Main Street", area = "9C5M8QXR+2V", town = "Kilbride"))
+        assertNull(PlaceAddress.line(street = null, area = "9C5M8QXR+2V", town = "Kilbride"))
+    }
+
     @Test
     fun `a number that is the street's name stays`() {
         assertEquals("5th Avenue, New York", PlaceAddress.line(street = "5th Avenue", area = null, town = "New York"))
@@ -107,7 +139,6 @@ class PlaceAddressTest {
     fun `a location code or an unnamed road is not a street - the area stands in`() {
         assertEquals("Old Town, Kilbride", PlaceAddress.line(street = "9C5M8QXR+2V", area = "Old Town", town = "Kilbride"))
         assertEquals("Old Town, Kilbride", PlaceAddress.line(street = "Unnamed Road", area = "Old Town", town = "Kilbride"))
-        assertEquals("Kilbride", PlaceAddress.line(street = "8QXR+2V Kilbride", area = null, town = "Kilbride"))
     }
 
     // ===== What the person is told before anything leaves =====

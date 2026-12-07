@@ -58,11 +58,11 @@ object StreetLookups {
         scope.launch {
             try {
                 val street = find(app, place.lat, place.lon)
-                if (street != null) {
-                    prefs.setPlaceAddress(place.id, street, place.lat, place.lon)
-                    _saved.value += 1
-                } else {
-                    _failed.value = place.id
+                when {
+                    street == null -> _failed.value = place.id
+                    // Kept only if the place is still where it was (HomePrefs): an answer that is
+                    // dropped is not a save, and nothing chimes for it.
+                    prefs.setPlaceAddress(place.id, street, place.lat, place.lon) -> _saved.value += 1
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
