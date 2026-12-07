@@ -105,7 +105,8 @@ class EvalRunner(
     }
 
     private suspend fun waitForClear() {
-        viewModel.clearConversation()
+        // The eval's own project: each question starts from nothing, and nothing of it is kept.
+        viewModel.forgetAllChats()
         withTimeoutOrNull(CLEAR_TIMEOUT_MS) {
             viewModel.uiState.first { it.messages.isEmpty() }
         }

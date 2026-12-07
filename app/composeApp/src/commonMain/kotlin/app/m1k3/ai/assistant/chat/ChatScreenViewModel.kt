@@ -140,6 +140,8 @@ class ChatScreenViewModel(
             projectId = projectId,
             memoryManager = memoryManager,
             passageRetriever = passageRetriever,
+            // A prompt remembers this chat's earlier turns, never another chat's.
+            conversation = { currentConversationId },
         )
     }
 
@@ -237,8 +239,7 @@ class ChatScreenViewModel(
     private var currentConversationId: Long? = null
 
     init {
-        loadMessages()
-        initializeConversation()
+        resumeLastChat()
         loadAutoVoiceReplyPreference()
         watchBrainIdle()
     }
@@ -387,7 +388,7 @@ class ChatScreenViewModel(
                 }
 
                 // Record user message
-                recordMessage(inputText, "user", 0)
+                recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
 
                 // Generate AI response
                 generateResponse(inputText)
@@ -728,13 +729,17 @@ class ChatScreenViewModel(
 
                 result
                     .onSuccess {
+                        // A new brain starts a new chat; the one it leaves is kept (History). The
+                        // chat is reset BEFORE the brain is called ready: an ask waiting on "ready"
+                        // would otherwise put its question in the old chat and its answer in a new one.
+                        if (!keepChat) {
+                            currentConversationId = null
+                            showMessagesOf(null)
+                        }
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
                         rememberBrain(model)
-                        if (!keepChat) {
-                            // Clear and regenerate welcome with new model
-                            clearConversation()
-                        }
+                        if (!keepChat) primeSystemPrompt()
                         notice?.let { said -> _uiState.update { it.copy(error = said) } }
                     }.onFailure { e ->
                         if (fallBackFromLiteRt(e)) return@onFailure
@@ -839,7 +844,7 @@ class ChatScreenViewModel(
                         error = null,
                     )
                 }
-                recordMessage(shown, "user", 0)
+                recordMessage(shown, "user", 0, conversationId = chatForNewTurn())
 
                 var tokenCount = 0
                 val heard = StringBuilder()
@@ -880,7 +885,7 @@ class ChatScreenViewModel(
                             }
                             state.copy(messages = messages, generationState = GenerationState.Complete(finalText = finalText, stats = stats))
                         }
-                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount)
+                        recordMessage(content = finalText, role = "assistant", tokens = tokenCount, conversationId = turnConversationId)
                         logger.i { "Media turn (${said.kind}): $tokenCount tokens in ${duration}ms, ${media.size} bytes in" }
                         answerLanded()
                     }.onFailure { failure ->
@@ -908,7 +913,7 @@ class ChatScreenViewModel(
                 error = null,
             )
         }
-        recordMessage(trimmed, "user", 0)
+        recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
         generateResponse(trimmed, turnFacts)
     }
 
@@ -1037,39 +1042,102 @@ class ChatScreenViewModel(
     }
 
     /**
-     * Clear all conversation history.
+     * Chats are kept. Until 2026-12-07 "New chat" and every brain or engine switch DELETED every
+     * message and every conversation of the project (Kev: "was trying to get to an older chat,
+     * and it's not showing"), and each open of the app left an empty conversation behind. Now:
+     * the app opens on the last chat that has anything in it; a new chat, or a new brain, leaves
+     * the old one in the history; a conversation is created when its first message is recorded,
+     * so an empty one is never left; and only the person (History) or an eval (its own project)
+     * deletes anything.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.8 (ChatScreenViewModelHistoryTest;
+     * the screens are seen on the emulator). Prior: Unknown (the rest of this file is unsigned).
      */
-    fun clearConversation() {
+    private fun resumeLastChat() {
         viewModelScope.launch {
             try {
-                logger.i { "Clearing conversation for project: $projectId" }
+                // Newest first; one with nothing said in it is not a chat (the old code left one per open).
+                val last = conversationRepo.getChatsByProject(projectId).firstOrNull()
+                currentConversationId = last?.id
+                showMessagesOf(last?.id)
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to open the last chat" }
+            }
+        }
+    }
 
-                database.messageQueries.deleteMessagesForProject(projectId)
-
-                val conversations = conversationRepo.getConversationsByProject(projectId)
-                conversations.forEach { conv ->
-                    conversationRepo.deleteConversation(conv.id)
-                }
-
-                _uiState.update {
-                    it.copy(
-                        messages = emptyList(),
-                        error = null,
-                        toolState = ToolState(),
+    /** Puts [conversationId]'s messages on screen; none for a chat nothing has been said in. */
+    private fun showMessagesOf(conversationId: Long?) {
+        val chatMessages =
+            conversationId
+                ?.let { database.messageQueries.getMessagesByConversation(it).executeAsList() }
+                .orEmpty()
+                .map { msg ->
+                    ChatMessage(
+                        text = msg.content,
+                        isUser = msg.role == "user",
+                        timestamp = msg.timestamp,
+                        isError = false,
+                        inferenceStats = msg.tokens?.let { "⚡ $it tokens" },
+                        ragSources = msg.rag_sources,
                     )
                 }
+        _uiState.update { it.copy(messages = chatMessages, error = null, toolState = ToolState()) }
+        confirmedToolIds.clear()
+        logger.i { "Showing ${chatMessages.size} messages" }
+    }
 
+    /** A new chat. The one it leaves is kept, and is in the history from its first message on. */
+    fun startNewChat() {
+        viewModelScope.launch {
+            currentConversationId = null
+            showMessagesOf(null)
+            primeSystemPrompt()
+        }
+    }
+
+    /**
+     * Opens an older chat from the history: it is shown, and what is said next goes into it.
+     * False when it was not opened (an answer is still being written, or the chat is gone): the
+     * caller stays where it is, so a tap on one chat never lands the person in another.
+     */
+    fun openConversation(conversationId: Long): Boolean {
+        if (_uiState.value.generationState.isGenerating) return false
+        val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
+        currentConversationId = chat.id
+        showMessagesOf(chat.id)
+        viewModelScope.launch { primeSystemPrompt() }
+        return true
+    }
+
+    /**
+     * The chat is on screen again (back from the history, by any way back): if the chat that
+     * was open was deleted meanwhile, an empty new one takes its place.
+     */
+    fun ensureChatStillThere() {
+        val open = currentConversationId ?: return
+        if (conversationRepo.getConversationById(open) == null) {
+            currentConversationId = null
+            showMessagesOf(null)
+        }
+    }
+
+    /**
+     * Deletes every chat of THIS project. For an eval run, whose project is its own and whose
+     * questions must not see each other; nothing in the app's own chat calls it.
+     */
+    fun forgetAllChats() {
+        viewModelScope.launch {
+            try {
+                logger.i { "Forgetting every chat of project: $projectId" }
+                database.messageQueries.deleteMessagesForProject(projectId)
+                conversationRepo.getConversationsByProject(projectId).forEach { conversationRepo.deleteConversation(it.id) }
                 currentConversationId = null
-                confirmedToolIds.clear()
-                initializeConversation()
-                primeSystemPrompt() // re-prime on new chat
-
-                logger.i { "Conversation cleared" }
+                showMessagesOf(null)
+                primeSystemPrompt()
             } catch (e: Exception) {
-                logger.e(e) { "Failed to clear conversation" }
-                _uiState.update {
-                    it.copy(error = ChatError.Unknown("Failed to clear: ${e.message}"))
-                }
+                logger.e(e) { "Failed to forget the project's chats" }
+                _uiState.update { it.copy(error = ChatError.Unknown("Failed to clear: ${e.message}")) }
             }
         }
     }
@@ -1139,48 +1207,6 @@ class ChatScreenViewModel(
     }
 
     // ===== Internal Methods =====
-
-    private fun loadMessages() {
-        viewModelScope.launch {
-            try {
-                val dbMessages =
-                    database.messageQueries
-                        .getMessagesForProject(projectId)
-                        .executeAsList()
-
-                val chatMessages =
-                    dbMessages.map { msg ->
-                        ChatMessage(
-                            text = msg.content,
-                            isUser = msg.role == "user",
-                            timestamp = msg.timestamp,
-                            isError = false,
-                            inferenceStats = msg.tokens?.let { "⚡ $it tokens" },
-                            ragSources = msg.rag_sources,
-                        )
-                    }
-
-                _uiState.update { it.copy(messages = chatMessages) }
-                logger.i { "Loaded ${chatMessages.size} messages" }
-            } catch (e: Exception) {
-                logger.e(e) { "Failed to load messages" }
-            }
-        }
-    }
-
-    private fun initializeConversation() {
-        viewModelScope.launch {
-            try {
-                currentConversationId =
-                    conversationRepo.createConversation(
-                        projectId = projectId,
-                        title = UNTITLED_CONVERSATION_TITLE,
-                    )
-            } catch (e: Exception) {
-                logger.e(e) { "Failed to create conversation" }
-            }
-        }
-    }
 
     /**
      * Build and install the system prompt M1K3 uses for every real turn in
@@ -1628,6 +1654,7 @@ class ChatScreenViewModel(
             tokens = stats.tokenCount,
             ragSources = stats.ragSources,
             ragConfidence = stats.ragConfidence,
+            conversationId = turnConversationId,
         )
 
         // A held web search waits in the composer for the person to read and send (#945's review),
@@ -1702,6 +1729,7 @@ class ChatScreenViewModel(
             tokens = tokenCount,
             ragSources = context.ragSources,
             ragConfidence = context.ragConfidence,
+            conversationId = turnConversationId,
         )
 
         logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
@@ -1723,22 +1751,46 @@ class ChatScreenViewModel(
         }
     }
 
+    /** The chat the turn in flight belongs to: fixed when its question is recorded ([chatForNewTurn]). */
+    private var turnConversationId: Long? = null
+
+    /**
+     * The chat a new turn goes into, decided HERE, as the turn starts, and not when its two
+     * halves are written: the chat on screen can change while M1K3 answers (the history can
+     * delete it; a new brain starts a new one), and a reply written to "the current chat" then
+     * landed in another chat, or made a hidden one of its own. A chat exists from its first
+     * message, never before; one deleted behind the chat's back is replaced, not written under.
+     */
+    private fun chatForNewTurn(): Long {
+        val open = currentConversationId?.takeIf { conversationRepo.getConversationById(it) != null }
+        val chat = open ?: conversationRepo.createConversation(projectId = projectId, title = UNTITLED_CONVERSATION_TITLE)
+        currentConversationId = chat
+        turnConversationId = chat
+        return chat
+    }
+
     private fun recordMessage(
         content: String,
         role: String,
         tokens: Int,
         ragSources: String? = null,
         ragConfidence: Double? = null,
+        /** The turn's chat. A reply whose chat is gone (deleted while it was written) is not kept. */
+        conversationId: Long?,
     ) {
         viewModelScope.launch {
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
                 val messageId = "msg_${now}_${(0..9999).random()}"
+                if (conversationId == null || conversationRepo.getConversationById(conversationId) == null) {
+                    logger.i { "A $role message was not kept: its chat is gone" }
+                    return@launch
+                }
 
                 database.messageQueries.insertMessage(
                     id = messageId,
                     project_id = projectId,
-                    conversation_id = currentConversationId,
+                    conversation_id = conversationId,
                     role = role,
                     content = content,
                     tokens = tokens.toLong(),
@@ -1754,7 +1806,7 @@ class ChatScreenViewModel(
                 )
 
                 if (role == "user") {
-                    currentConversationId?.let { convId ->
+                    conversationId.let { convId ->
                         val conv = conversationRepo.getConversationById(convId)
                         if (conv?.title == UNTITLED_CONVERSATION_TITLE) {
                             val title = content.take(50) + if (content.length > 50) "..." else ""

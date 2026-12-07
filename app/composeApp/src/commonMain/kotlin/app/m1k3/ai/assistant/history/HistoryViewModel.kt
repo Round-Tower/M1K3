@@ -69,7 +69,7 @@ class HistoryViewModel(
 
         viewModelScope.launch {
             try {
-                val conversations = conversationRepository.getConversationsByProject(projectId)
+                val conversations = conversationRepository.getChatsByProject(projectId)
                 _state.value = _state.value.copy(
                     conversations = conversations,
                     isLoading = false,
@@ -133,7 +133,7 @@ class HistoryViewModel(
 
                 // Refresh conversation list
                 currentProjectId?.let { projectId ->
-                    val conversations = conversationRepository.getConversationsByProject(projectId)
+                    val conversations = conversationRepository.getChatsByProject(projectId)
                     _state.value = _state.value.copy(
                         conversations = conversations,
                         error = null

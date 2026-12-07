@@ -105,7 +105,6 @@ import app.m1k3.ai.assistant.ui.components.ChatContextBarState
 import app.m1k3.ai.assistant.ui.components.ChatInputBar
 import app.m1k3.ai.assistant.ui.components.ChatInputBarContainer
 import app.m1k3.ai.assistant.ui.components.ChatMessageList
-import app.m1k3.ai.assistant.ui.components.ClearConversationDialog
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
@@ -156,7 +155,6 @@ fun ChatScreen(
     val avatarVM = LocalSharedAvatarVM.current
 
     val uiState by viewModel.collectAsState()
-    var showClearDialog by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     val haptics = rememberHapticFeedback()
 
@@ -168,6 +166,10 @@ fun ChatScreen(
     DisposableEffect(Unit) {
         onDispose { sttEngine.release() }
     }
+
+    // Back on screen, by any way back (the arrow, the gesture, a chat picked in the history): if
+    // the chat that was open was deleted there meanwhile, an empty new one takes its place.
+    LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
 
     // When STT produces a result, populate the input field
     LaunchedEffect(sttState) {
@@ -462,7 +464,9 @@ fun ChatScreen(
                     title = {},
                     navigationIcon = {
                         IconButton(
-                            onClick = feel { showClearDialog = true },
+                            // No "are you sure": nothing is deleted. The chat it leaves is kept, and
+                            // is in Settings ▸ chats (until 2026-12-07 this deleted every chat).
+                            onClick = feel { viewModel.startNewChat() },
                             enabled = uiState.messages.isNotEmpty() && !uiState.generationState.isGenerating,
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = "New chat")
@@ -712,18 +716,6 @@ fun ChatScreen(
                 }
 
                 // Clear conversation dialog
-                if (showClearDialog) {
-                    ClearConversationDialog(
-                        messageCount = uiState.messages.size,
-                        onConfirm = {
-                            viewModel.clearConversation()
-                            showClearDialog = false
-                        },
-                        onDismiss = {
-                            showClearDialog = false
-                        },
-                    )
-                }
             }
         }
     }
@@ -853,7 +845,7 @@ private fun BrainChip(
     // A Debug build names the model that answers for each tier in the menu (Kev, 2026-12-06).
     val devBuild = rememberDevBuild()
     val miniBrain = org.koin.compose.koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
-    // Changing brain starts a new chat (the view model clears the transcript), so
+    // Changing brain starts a new chat (the one on screen is kept in the chats list), so
     // with a chat on screen the pick is confirmed first.
     var pending by remember { mutableStateOf<M1K3Tier?>(null) }
     var pendingEngine by remember { mutableStateOf<BigEngineChoice?>(null) }
@@ -1006,7 +998,7 @@ private fun BrainChip(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Switch to $short?") },
-            text = { Text("Changing brain starts a new chat. This one is cleared.") },
+            text = { Text("Changing brain starts a new chat. This one is kept in your chats.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick =
@@ -1025,7 +1017,7 @@ private fun BrainChip(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pendingEngine = null },
             title = { Text("Run Big on ${choice.label}?") },
-            text = { Text("Changing engine starts a new chat. This one is cleared.") },
+            text = { Text("Changing engine starts a new chat. This one is kept in your chats.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick =
