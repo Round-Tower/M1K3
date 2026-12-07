@@ -39,9 +39,10 @@ object TurnFacts {
                 }
                 input.place?.let {
                     val name = clean(it).replace('"', '\'')
-                    // The street rides outside the quotes: it is the address service's word, not the name Kev gave.
-                    val street = input.placeAddress?.let { address -> clean(address) }?.takeIf(String::isNotEmpty)
-                    add("- The user is at a place they named \"$name\"" + (street?.let { s -> ", on $s." } ?: "."))
+                    // The street is the address service's word. In quotes of its own, like the name, a
+                    // sentence in it reads as a quoted name and not as something said to the brain.
+                    val street = input.placeAddress?.let { address -> clean(address).replace('"', '\'') }?.takeIf(String::isNotEmpty)
+                    add("- The user is at a place they named \"$name\"" + (street?.let { s -> ", on \"$s\"." } ?: "."))
                 }
                 val triage = input.triage
                 if (triage != null && triage.total > 0) {

@@ -153,7 +153,11 @@ class HomePrefs(
     }
 
     /** The places Kev has named. */
-    fun places(): List<Place> = prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull(Places::decode)
+    fun places(): List<Place> =
+        prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull(Places::decode).map { place ->
+            // A pinned place's street is kept beside it, under a key of its own (PlaceAddress).
+            if (Places.isPrecise(place.pinnedWithin)) place.copy(address = prefs.getString(STREET_PREFIX + place.id, null)?.takeIf(String::isNotBlank)) else place
+        }
 
     /**
      * Moves the place [id] to this reading and marks it pinned ([accuracyMetres] is the reading's
@@ -174,22 +178,39 @@ class HomePrefs(
                     // A place that moves leaves its street behind: the one it had was the old spot's.
                     if (it.id == id) it.copy(lat = Places.kept(lat, precise = true), lon = Places.kept(lon, precise = true), pinnedWithin = accuracyMetres, address = null) else it
                 }
-            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).apply()
+            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).remove(STREET_PREFIX + id).apply()
             next
         }
 
     /**
-     * Keeps the street the place [id] is on ([app.m1k3.ai.domain.home.PlaceAddress]), or forgets
-     * it when [address] is null. Only a pinned place can have one. Returns the places.
+     * Keeps the street the place [id] is on ([app.m1k3.ai.domain.home.PlaceAddress]), looked up
+     * for the position [lat], [lon]. Kept only if the place is still pinned at that position
+     * and has no street yet: an answer for where a place used to be is not its street, and a
+     * second answer does not replace the first. Returns the places.
      */
     fun setPlaceAddress(
         id: String,
-        address: String?,
+        address: String,
+        lat: Double,
+        lon: Double,
     ): List<Place> =
         synchronized(trailLock) {
-            val next = places().map { if (it.id == id && Places.isPrecise(it.pinnedWithin)) it.copy(address = address?.takeIf(String::isNotBlank)) else it }
-            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).apply()
-            next
+            val place = places().firstOrNull { it.id == id }
+            val stillThere =
+                place != null &&
+                    Places.isPrecise(place.pinnedWithin) &&
+                    place.address == null &&
+                    place.lat == Places.kept(lat, precise = true) &&
+                    place.lon == Places.kept(lon, precise = true)
+            if (stillThere && address.isNotBlank()) prefs.edit().putString(STREET_PREFIX + id, address).apply()
+            places()
+        }
+
+    /** Forgets the street of the place [id]; the place keeps its name and its pin. Returns the places. */
+    fun forgetPlaceAddress(id: String): List<Place> =
+        synchronized(trailLock) {
+            prefs.edit().remove(STREET_PREFIX + id).apply()
+            places()
         }
 
     /**
@@ -217,6 +238,8 @@ class HomePrefs(
             val edit = prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode))
             // A forgotten place takes what was opened there with it, and leaves the day's trail.
             if (clean.isEmpty()) {
+                // And its street: a place named again at the same spot starts with none.
+                edit.remove(STREET_PREFIX + id)
                 prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
                 val was = trail()
                 if (id in was.ids) edit.putString(TRAIL, PlaceTrail.encode(was.copy(ids = was.ids.filter { it != id })))
@@ -290,6 +313,9 @@ class HomePrefs(
         private const val PRECISE_DECLINED = "place_precise_declined"
         private const val TRAIL = "place_trail"
         private const val HABIT_PREFIX = "habit:"
+
+        /** A pinned place's street, by the place's id. Its own key: the place's saved line stays as older builds read it. */
+        private const val STREET_PREFIX = "place_street:"
         private const val BAR = "|"
         private const val TAB = "\t"
         private const val SENSE_PREFIX = "sense:"

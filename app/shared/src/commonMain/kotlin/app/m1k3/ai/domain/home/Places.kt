@@ -27,8 +27,10 @@ data class Place(
  * (Google's, on a phone with Google Play) is sent the place's position and answers with a
  * street. So it is never done unasked. It is offered on the place's own sheet, the offer says
  * what leaves and to whom ([COST]), and it happens on a tap, once per place: the answer is kept
- * with the place and not asked for again. What is kept is the street and the town, not the
- * house number, and it can be forgotten from the same sheet.
+ * with the place and not asked for again (a lookup that fails can be tapped again). What is
+ * kept is the street and the town, not the house number ([line]), and it can be forgotten from
+ * the same sheet. The lookup and its saving outlive the screen (StreetLookups): a turn of the
+ * phone mid-lookup must not throw the answer away and offer to send the position a second time.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-07
  * Prior: none (new in this file).
@@ -41,10 +43,11 @@ data class Place(
 object PlaceAddress {
     const val ASK = "Look up the street"
     const val COST =
-        "This sends this spot's position to your phone's address service (Google's, on most phones) once, " +
-            "to get the street it is on. The street is kept with the place and told to M1K3 when you ask it something here."
+        "Tapping this sends this spot's position to your phone's address service (Google's, on most phones), " +
+            "to get the street it is on. Once it answers, the street is kept with the place and it is not asked again. " +
+            "M1K3 is told the street when you ask it something here."
     const val LOOKING = "Looking up the street…"
-    const val FAILED = "No street came back. That needs a connection; try again later."
+    const val FAILED = "No street came back. That needs a connection and the phone's address service; you can try again."
     const val FORGET = "Forget the street"
 
     /** Longest an address may run: a street and a town. */
@@ -55,26 +58,41 @@ object PlaceAddress {
 
     /**
      * The address to keep, from what the service sent back: the street (or, with none, the area)
-     * and the town. No house number: the street says where a place is, a number says which door.
-     * One clean line, since it is saved in a line of its own fields and told to the brain.
+     * and the town. One clean line: it is saved, and told to the brain.
+     *
+     * No house number. The service's own number field is never read, and a number at either end
+     * of the street ("12 Main Street", "Calle Mayor 5") is taken off, because some phones put it
+     * there. A location code ("9C5M8QXR+2V", a 14 metre square) or "Unnamed Road" is not a
+     * street. This is as far as it can promise: an area's name can still be a building's.
      */
     fun line(
         street: String?,
         area: String?,
         town: String?,
     ): String? {
-        val parts = listOfNotNull(clean(street) ?: clean(area), clean(town)).distinct()
+        val parts = listOfNotNull(clean(street)?.let(::withoutNumber) ?: clean(area), clean(town)).distinct()
         if (parts.isEmpty()) return null
-        return parts.joinToString(", ").take(MAX_CHARS).trimEnd(',', ' ')
+        val joined = parts.joinToString(", ")
+        return if (joined.length <= MAX_CHARS) joined else joined.take(MAX_CHARS).trimEnd(',', ' ')
     }
 
     private fun clean(part: String?): String? = part?.let { TurnFacts.clean(it).replace("\t", " ").trim() }?.ifEmpty { null }
 
-    /** How M1K3 is told where the phone is: the name Kev gave the place, and its street when it has one. Never a position. */
-    fun forTheBrain(
-        name: String,
-        address: String?,
-    ): String = if (address.isNullOrBlank()) name else "$name ($address)"
+    // A house number as its own word: "12", "12A", "12-14".
+    private val houseNumber = Regex("""\d{1,5}[A-Za-z]?(?:-\d{1,5}[A-Za-z]?)?""")
+
+    // A location code has a plus sign in a run of letters and digits ("9C5M8QXR+2V").
+    private val locationCode = Regex("""[A-Z0-9]{2,8}\+[A-Z0-9]{2,3}""")
+
+    /** [street] with a house number at either end taken off; null when what is left is no street. */
+    private fun withoutNumber(street: String): String? {
+        if (locationCode.containsMatchIn(street) || street.equals("Unnamed Road", ignoreCase = true)) return null
+        var words = street.split(' ').filter { it.isNotEmpty() }
+        if (words.size > 1 && houseNumber.matches(words.first().trimEnd(','))) words = words.drop(1)
+        // At the end only after two words of name: "Calle Mayor 5" loses it, "Route 66" is the road's name.
+        if (words.size > 2 && houseNumber.matches(words.last())) words = words.dropLast(1)
+        return words.joinToString(" ").trimEnd(',').ifEmpty { null }
+    }
 
     /** The sheet's line for a place that has one. */
     fun shown(address: String): String = "On $address."
@@ -264,24 +282,17 @@ object Places {
 
     /** A place as one saved line. A place with no [Place.pinnedWithin] is written as it always was. */
     fun encode(place: Place): String =
-        // The street is a sixth field, and only a pinned place (a fifth field) can have one.
-        listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin, place.address.takeIf { place.pinnedWithin != null })
-            .joinToString(TAB)
+        // The street is not in this line: it is kept beside the place (HomePrefs). A sixth field
+        // here made an older build read the whole place as nothing (pre-push review, 2026-12-07).
+        listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin).joinToString(TAB)
 
     /** A saved line as a place; null for anything else. Four fields is a place saved before readings were precise. */
     fun decode(line: String): Place? {
         val parts = line.split(TAB)
-        if (parts.size !in 4..6) return null
+        if (parts.size !in 4..5) return null
         val lat = parts[2].toDoubleOrNull() ?: return null
         val lon = parts[3].toDoubleOrNull() ?: return null
-        return Place(
-            parts[0],
-            parts[1],
-            lat,
-            lon,
-            pinnedWithin = parts.getOrNull(4)?.toDoubleOrNull(),
-            address = parts.getOrNull(5)?.takeIf { it.isNotBlank() },
-        )
+        return Place(parts[0], parts[1], lat, lon, pinnedWithin = parts.getOrNull(4)?.toDoubleOrNull())
     }
 
     private const val METRES_PER_DEGREE = 111_320.0

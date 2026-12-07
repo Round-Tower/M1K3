@@ -71,29 +71,43 @@ class PlaceAddressTest {
     }
 
     // ===== How it is kept =====
+    // From the pre-push review: a sixth field in the place's saved line made an older build read
+    // the whole place as nothing, and the next save there dropped it. The street is kept beside
+    // the place (HomePrefs), and the place's own line is what it always was.
 
     @Test
-    fun `a place with an address round-trips - and one saved before addresses reads as before`() {
+    fun `a place's saved line is the same with a street as without - an older build still reads it`() {
         val withAddress = pinned.copy(address = "Main Street, Kilbride")
 
-        assertEquals(withAddress, Places.decode(Places.encode(withAddress)))
-        assertEquals(pinned, Places.decode(Places.encode(pinned)))
+        assertEquals(Places.encode(pinned), Places.encode(withAddress))
+        assertEquals(pinned, Places.decode(Places.encode(withAddress)))
         assertEquals(rough, Places.decode(Places.encode(rough)))
-        assertEquals(pinned, Places.decode("pin:1\tGym\t53.3501\t-6.2601\t12.0"))
+    }
+
+    // ===== What is taken from the address service's answer =====
+    // From the pre-push review: the street field can carry the number itself ("12 Main St",
+    // "Calle Mayor 5"), and can be a code for a 14 metre square, or nothing at all.
+
+    @Test
+    fun `a house number at either end of the street is left out`() {
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "12 Main Street", area = null, town = "Kilbride"))
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "12A Main Street", area = null, town = "Kilbride"))
+        assertEquals("Calle Mayor, Soria", PlaceAddress.line(street = "Calle Mayor 5", area = null, town = "Soria"))
+        assertEquals("Main Street, Kilbride", PlaceAddress.line(street = "12-14 Main Street", area = null, town = "Kilbride"))
     }
 
     @Test
-    fun `a line with too many fields is not a place`() {
-        assertNull(Places.decode("pin:1\tGym\t53.3501\t-6.2601\t12.0\tMain Street\textra"))
+    fun `a number that is the street's name stays`() {
+        assertEquals("5th Avenue, New York", PlaceAddress.line(street = "5th Avenue", area = null, town = "New York"))
+        assertEquals("Route 66, Tulsa", PlaceAddress.line(street = "Route 66", area = null, town = "Tulsa"))
+        assertEquals("N11, Bray", PlaceAddress.line(street = "N11", area = null, town = "Bray"))
     }
 
-    // ===== What the brain is told =====
-
     @Test
-    fun `the brain is told the street with the place's name - never a position`() {
-        assertEquals("Gym (Main Street, Kilbride)", PlaceAddress.forTheBrain("Gym", "Main Street, Kilbride"))
-        assertEquals("Gym", PlaceAddress.forTheBrain("Gym", null))
-        assertEquals("Gym", PlaceAddress.forTheBrain("Gym", "  "))
+    fun `a location code or an unnamed road is not a street - the area stands in`() {
+        assertEquals("Old Town, Kilbride", PlaceAddress.line(street = "9C5M8QXR+2V", area = "Old Town", town = "Kilbride"))
+        assertEquals("Old Town, Kilbride", PlaceAddress.line(street = "Unnamed Road", area = "Old Town", town = "Kilbride"))
+        assertEquals("Kilbride", PlaceAddress.line(street = "8QXR+2V Kilbride", area = null, town = "Kilbride"))
     }
 
     // ===== What the person is told before anything leaves =====
@@ -102,7 +116,8 @@ class PlaceAddressTest {
     fun `the offer says plainly that the position leaves the phone - and to whom`() {
         assertTrue("leaves" in PlaceAddress.COST || "sends" in PlaceAddress.COST)
         assertTrue("Google" in PlaceAddress.COST)
-        assertTrue("once" in PlaceAddress.COST)
+        // Not "once": a failed lookup can be tapped again. It says what stops it being asked again.
+        assertTrue("not asked again" in PlaceAddress.COST)
         // Never the claim the rest of the home makes, which this one action breaks.
         assertFalse("stays on the phone" in PlaceAddress.COST)
     }

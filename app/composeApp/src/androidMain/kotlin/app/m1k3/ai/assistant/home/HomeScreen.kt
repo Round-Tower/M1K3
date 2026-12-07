@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -218,10 +217,22 @@ fun HomeScreen(
     var network by remember { mutableStateOf<Looked<NetworkSummary>?>(null) }
     var looking by remember { mutableStateOf<HomeSheetKind?>(null) }
     var lookTick by remember { mutableIntStateOf(0) }
-    // The street lookup for the place the phone is at: which place it is running or last failed for.
-    var streetLooking by remember { mutableStateOf<String?>(null) }
-    var streetFailed by remember { mutableStateOf<String?>(null) }
-    val streetScope = rememberCoroutineScope()
+    // The street lookup for the place the phone is at: which place it is running or last failed
+    // for. Held by the process, not this screen (StreetLookups): a turn of the phone mid-lookup
+    // must not put the offer back and send the position a second time.
+    val streetLooking by StreetLookups.looking.collectAsState()
+    val streetFailed by StreetLookups.failed.collectAsState()
+    val streetsSaved by StreetLookups.saved.collectAsState()
+    // Starts at the count as this screen found it, so a screen that comes back does not chime
+    // again for a street saved before it.
+    var streetsSeen by remember { mutableIntStateOf(StreetLookups.saved.value) }
+    LaunchedEffect(streetsSaved) {
+        if (streetsSaved != streetsSeen) {
+            streetsSeen = streetsSaved
+            feedback.play(Earcon.SAVE)
+            senseTick++
+        }
+    }
     LaunchedEffect(sheetKind, senseTick, lookTick) {
         val kind = sheetKind
         try {
@@ -597,23 +608,14 @@ fun HomeScreen(
                 }
 
                 override fun onLookUpStreet() {
-                    // The place's own saved pin is what is sent, once, on this tap (PlaceAddress).
+                    // The place's own saved pin is what is sent, on this tap (PlaceAddress).
                     val place = reading?.here?.place?.takeIf { PlaceAddress.offered(it) } ?: return
-                    if (streetLooking != null) return
-                    streetLooking = place.id
-                    streetFailed = null
-                    streetScope.launch {
-                        val street = AddressLookup.street(context.applicationContext, place.lat, place.lon)
-                        if (street != null) prefs.setPlaceAddress(place.id, street) else streetFailed = place.id
-                        streetLooking = null
-                        if (street != null) feedback.play(Earcon.SAVE)
-                        senseTick++
-                    }
+                    StreetLookups.lookUp(context, prefs, place)
                 }
 
                 override fun onForgetStreet() {
                     val place = reading?.here?.place ?: return
-                    prefs.setPlaceAddress(place.id, null)
+                    prefs.forgetPlaceAddress(place.id)
                     senseTick++
                 }
 
