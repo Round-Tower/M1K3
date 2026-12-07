@@ -66,8 +66,11 @@ object AssistantOffer {
     /**
      * Whether the card shows. [isAssistant] is null on a phone that cannot say who its assistant
      * is (before Android 10): the card stays away there and Settings keeps the row. One offer at
-     * a time: while the home's is showing ([homeOffered]) this one waits. The cadence is the
-     * home offer's ([HomeNudge]): from the second visit, a week after a "Not now", three in all.
+     * a time: while the home's is showing ([homeOffered]) this one waits, and it waits out the
+     * day the home's was last answered ([homeAskedDay]), so the two are never asked back to
+     * back. The cadence is the home offer's ([HomeNudge]): from the second visit, a week after a
+     * no, three noes in all. A no is "Not now", or the steps opened and closed without M1K3
+     * being chosen ([closedSteps]).
      */
     fun shows(
         isAssistant: Boolean?,
@@ -75,14 +78,22 @@ object AssistantOffer {
         opens: Int,
         seen: HomeNudge.Seen,
         today: Long,
+        homeAskedDay: Long? = null,
     ): Boolean {
-        if (isAssistant != false || homeOffered) return false
+        if (isAssistant != false || homeOffered || homeAskedDay == today) return false
         return HomeNudge.shows(isHome = false, seen = seen.copy(opens = opens), today = today)
     }
 
-    /** "Not now" on [today]. */
+    /** "Not now" on [today]. A second one the same day is the same answer, not another. */
     fun declined(
         seen: HomeNudge.Seen,
         today: Long,
-    ): HomeNudge.Seen = HomeNudge.declined(seen, today)
+    ): HomeNudge.Seen = if (seen.lastAskDay == today) seen else HomeNudge.declined(seen, today)
+
+    /** The steps were closed on [today]: a no, unless M1K3 is the assistant now. */
+    fun closedSteps(
+        isAssistant: Boolean?,
+        seen: HomeNudge.Seen,
+        today: Long,
+    ): HomeNudge.Seen = if (isAssistant == true) seen else declined(seen, today)
 }

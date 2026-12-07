@@ -49,9 +49,13 @@ Read off the emulator, not from memory:
    text and no screenshot can reach it, and the launch's extras are not read. Taking either
    would be a new sense, which is Kev's ruling under ADR 0009 and is not asked for here.
 4. **The offer** (`AssistantOffer`): a card on an empty chat, after the home's offer has had its
-   turn and on the same cadence; a sheet with three steps in the phone's own words; a button
-   that opens the assistant page; and a row in Settings that is always there. The sheet says
-   what Android's warning means for M1K3: it takes nothing from the screen.
+   turn and never on the day that one was answered; a sheet with three steps in the phone's own
+   words; a button that opens the assistant page; and a row in Settings that is always there.
+   The cadence is the home offer's: from the second visit, a week after a no, three noes in
+   all, where a no is "Not now" or the steps closed without M1K3 being chosen. The sheet says
+   what Android's warning means for M1K3: it takes nothing from the screen. Both offers wear
+   one card in M1K3's own dress (Kev, of the first cut: "the styling needs to be more onbrand",
+   then "no avatar please").
 
 ## Considered and not built
 
@@ -75,6 +79,10 @@ Read off the emulator, not from memory:
 
 ## Not measured, not seen
 
+- Kev, the same evening, on the Pixel: "Gemini still seems to load on long press of home too".
+  Not diagnosed: the phone was off the cable. A Pixel's long-press of Home has its own switch,
+  apart from the assistant choice, so it may never have been the assistant's to answer; or
+  M1K3 was not yet the role's holder. To be read off the phone.
 - The Pixel's own triggers (hold power, the corner swipe) with M1K3 chosen; another maker's
   settings pages; a call from the lock screen; a call while another app holds the microphone.
 - Whether the picker's listing survives an update of the app (the role was held across two

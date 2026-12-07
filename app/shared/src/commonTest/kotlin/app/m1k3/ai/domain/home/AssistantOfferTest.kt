@@ -51,6 +51,38 @@ class AssistantOfferTest {
         assertFalse(AssistantOffer.shows(false, false, opens = 50, seen = thrice, today = 500))
     }
 
+    // From the pre-push review, 2026-12-07.
+
+    @Test
+    fun `the steps opened and closed without choosing M1K3 is a not-now too`() {
+        // Only "Not now" was counted, so "Show me how" then a closed sheet brought the card back
+        // on every empty chat with no end. The home's offer counts a closed sheet; so does this.
+        val closed = AssistantOffer.closedSteps(isAssistant = false, seen = HomeNudge.Seen(), today = 100)
+        assertEquals(HomeNudge.Seen(asks = 1, lastAskDay = 100), closed)
+        assertFalse(AssistantOffer.shows(false, false, opens = 5, seen = closed, today = 101))
+    }
+
+    @Test
+    fun `the steps closed with M1K3 chosen is not a no`() {
+        assertEquals(HomeNudge.Seen(), AssistantOffer.closedSteps(isAssistant = true, seen = HomeNudge.Seen(), today = 100))
+    }
+
+    @Test
+    fun `a second no on the same day is the same no`() {
+        // A quick double tap, or "Not now" after a closed sheet, is one answer.
+        val once = AssistantOffer.declined(HomeNudge.Seen(), today = 100)
+        assertEquals(once, AssistantOffer.declined(once, today = 100))
+        assertEquals(once, AssistantOffer.closedSteps(isAssistant = false, seen = once, today = 100))
+    }
+
+    @Test
+    fun `it waits out the day the home's offer was turned down`() {
+        // The home card's "Not now" made room, and this one slid into its place in the same breath.
+        assertFalse(AssistantOffer.shows(false, homeOffered = false, opens = 5, seen = HomeNudge.Seen(), today = 100, homeAskedDay = 100))
+        assertTrue(AssistantOffer.shows(false, homeOffered = false, opens = 5, seen = HomeNudge.Seen(), today = 101, homeAskedDay = 100))
+        assertTrue(AssistantOffer.shows(false, homeOffered = false, opens = 5, seen = HomeNudge.Seen(), today = 100, homeAskedDay = null))
+    }
+
     @Test
     fun `the steps are the phone's own words, in the order they are met`() {
         // Read off the emulator's settings (Android 16), 2026-12-07.

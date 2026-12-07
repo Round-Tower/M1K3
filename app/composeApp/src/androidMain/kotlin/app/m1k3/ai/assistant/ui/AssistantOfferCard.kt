@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,14 +93,14 @@ internal object AssistantRole {
     val SETTINGS_PAGES: List<String> =
         listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_SETTINGS)
 
-    /** Opens the first of [SETTINGS_PAGES] the phone has. */
+    /** Opens the first of [SETTINGS_PAGES] the phone will open. */
     fun openSettings(context: Context) {
         for (page in SETTINGS_PAGES) {
             try {
                 context.startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return
-            } catch (_: android.content.ActivityNotFoundException) {
-                // The next page is the way round.
+            } catch (_: RuntimeException) {
+                // No such page, or a maker's page that refuses to be opened: the next is the way round.
             }
         }
     }
@@ -115,10 +117,21 @@ internal object AssistantOfferStore {
     fun decline(
         prefs: PreferencesStoreInterface,
         today: Long,
+    ): HomeNudge.Seen = save(prefs, AssistantOffer.declined(read(prefs), today))
+
+    /** The steps were closed: a no unless M1K3 is the assistant now (AssistantOffer.closedSteps). */
+    fun closedSteps(
+        prefs: PreferencesStoreInterface,
+        isAssistant: Boolean?,
+        today: Long,
+    ): HomeNudge.Seen = save(prefs, AssistantOffer.closedSteps(isAssistant, read(prefs), today))
+
+    private fun save(
+        prefs: PreferencesStoreInterface,
+        next: HomeNudge.Seen,
     ): HomeNudge.Seen {
-        val next = AssistantOffer.declined(read(prefs), today)
         prefs.setInt(ASKS, next.asks)
-        prefs.setString(LAST_DAY, today.toString())
+        next.lastAskDay?.let { prefs.setString(LAST_DAY, it.toString()) }
         return next
     }
 }
@@ -134,14 +147,22 @@ internal class AssistantOfferState(
     val decline: () -> Unit,
 )
 
-/** [homeOffered]: the home's offer is on screen, so this one waits its turn. */
+/**
+ * [homeOffered]: the home's offer is on screen, so this one waits its turn. [answersTheCard]: the
+ * steps were opened from the card, so closing them without choosing M1K3 is a "Not now" (Settings'
+ * row is a door, not an ask, and counts nothing).
+ */
 @Composable
-internal fun rememberAssistantOffer(homeOffered: Boolean): AssistantOfferState {
+internal fun rememberAssistantOffer(
+    homeOffered: Boolean,
+    answersTheCard: Boolean = true,
+): AssistantOfferState {
     val context = LocalContext.current
     val prefs: PreferencesStoreInterface = koinInject()
     var isAssistant by remember { mutableStateOf(AssistantRole.isAssistant(context)) }
     var seen by remember { mutableStateOf(AssistantOfferStore.read(prefs)) }
-    var stepsOpen by remember { mutableStateOf(false) }
+    // Saved across a rotation: the sheet is mid-task, with the phone's settings one tap away.
+    var stepsOpen by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now().toEpochDay()
     // Back from the phone's settings: read the answer off the system, and close the sheet if it is yes.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -150,10 +171,16 @@ internal fun rememberAssistantOffer(homeOffered: Boolean): AssistantOfferState {
     }
     return AssistantOfferState(
         isAssistant = isAssistant,
-        offered = AssistantOffer.shows(isAssistant, homeOffered, HomeNudgeStore.read(prefs).opens, seen, today),
+        offered =
+            HomeNudgeStore.read(prefs).let { home ->
+                AssistantOffer.shows(isAssistant, homeOffered, home.opens, seen, today, homeAskedDay = home.lastAskDay)
+            },
         stepsOpen = stepsOpen,
         showSteps = { stepsOpen = true },
-        closeSteps = { stepsOpen = false },
+        closeSteps = {
+            stepsOpen = false
+            if (answersTheCard) seen = AssistantOfferStore.closedSteps(prefs, AssistantRole.isAssistant(context), today)
+        },
         openSettings = { AssistantRole.openSettings(context) },
         decline = { seen = AssistantOfferStore.decline(prefs, today) },
     )
@@ -255,7 +282,8 @@ private fun StepRow(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
-                    .size(30.dp)
+                    // At least this size: it grows with a large type setting, and never clips its numeral.
+                    .sizeIn(minWidth = 30.dp, minHeight = 30.dp)
                     .clip(tile)
                     .background(MaColors.BgElevated)
                     .border(1.dp, MaColors.BorderMedium, tile),

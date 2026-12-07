@@ -434,7 +434,7 @@ private fun HomeRow() {
  */
 @Composable
 private fun AssistantRow() {
-    val offer = rememberAssistantOffer(homeOffered = false)
+    val offer = rememberAssistantOffer(homeOffered = false, answersTheCard = false)
     if (offer.isAssistant == true) {
         SettingsRow(
             icon = Icons.Default.Mic,

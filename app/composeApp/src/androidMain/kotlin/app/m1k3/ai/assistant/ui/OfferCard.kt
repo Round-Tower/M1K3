@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -90,9 +92,11 @@ internal fun OfferCard(
                 color = MaColors.textSecondary(),
                 modifier = Modifier.padding(top = 6.dp, end = MaSpacing.base),
             )
+            // The card is still on screen while it fades out: a second tap then is not a second answer.
+            val live by rememberUpdatedState(visible)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = feel(Touch.TAP, onNo)) { Text(no, color = MaColors.textMuted()) }
-                TextButton(onClick = feel(Touch.PICK, onYes)) { Text(yes, color = MaColors.accent(), fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = feel(Touch.TAP) { if (live) onNo() }) { Text(no, color = MaColors.textMuted()) }
+                TextButton(onClick = feel(Touch.PICK) { if (live) onYes() }) { Text(yes, color = MaColors.accent(), fontWeight = FontWeight.SemiBold) }
             }
         }
     }
