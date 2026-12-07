@@ -58,10 +58,11 @@ enum class LaunchShortcut(
 
         /**
          * The phone's assist trigger's way in, once M1K3 is the phone's assistant app (hold the
-         * power button, the corner swipe, a headset's button): a non-exported alias of
-         * MainActivity that only the system can start. It arrives with Android's own action, so
-         * it is told by the entry, never by the action: the same action sent to MainActivity by
-         * another app is nothing.
+         * power button, the corner swipe): an alias of MainActivity that is exported, as Android
+         * requires of an assistant, and held behind a permission only the system has
+         * (AndroidManifest.xml), so another app cannot start it. It arrives with Android's own
+         * action, so it is told by the entry, never by the action: the same action sent to
+         * MainActivity by another app is nothing.
          */
         const val ASSIST_ENTRY = "app.m1k3.ai.assistant.AssistEntry"
 

@@ -45,8 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import app.m1k3.ai.assistant.avatar.AvatarState
-import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
 import app.m1k3.ai.assistant.design.components.MaButtonPrimary
 import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.feedback.feel
@@ -184,8 +182,8 @@ internal fun AssistantOfferCard(
 /**
  * The steps, in the phone's own words, and the door to the page the picker is on. Draws nothing
  * until asked for. In M1K3's dress (Kev, 2026-12-07: "the styling needs to be more onbrand"): the
- * face that is asking, the title and the numerals in the pixel font, the thing to look for at
- * each step picked out, and the house button for the door.
+ * title and the numerals in the pixel font, the thing to look for at each step picked out, and
+ * the house button for the door. No avatar: Kev asked for it out.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -216,17 +214,12 @@ internal fun AssistantStepsSheet(offer: AssistantOfferState) {
                     .padding(top = MaSpacing.sm, bottom = MaSpacing.lg)
                     .testTag("assistant_steps"),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PixelFaceAvatar(
-                    state = AvatarState(),
-                    modifier = Modifier.size(width = 66.dp, height = 56.dp).clearAndSetSemantics { },
-                )
-                Text(
-                    AssistantOffer.TITLE,
-                    style = pixelStyle(19.sp, color = MaColors.Ink).copy(lineHeight = 26.sp),
-                    modifier = Modifier.padding(start = MaSpacing.base).semantics { heading() },
-                )
-            }
+            // No face here (Kev, 2026-12-07: "no avatar please"): the title carries it.
+            Text(
+                AssistantOffer.TITLE,
+                style = pixelStyle(19.sp, color = MaColors.Ink).copy(lineHeight = 26.sp),
+                modifier = Modifier.semantics { heading() },
+            )
             Column(
                 verticalArrangement = Arrangement.spacedBy(MaSpacing.md),
                 modifier = Modifier.padding(top = MaSpacing.lg),

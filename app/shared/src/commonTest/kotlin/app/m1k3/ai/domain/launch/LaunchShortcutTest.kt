@@ -78,7 +78,7 @@ class LaunchShortcutTest {
 
     @Test
     fun `the assist entry is Talk whatever action it is started with`() {
-        // A headset's button and the car's voice key arrive with other actions through the same entry.
+        // It is told by the entry alone: whatever action the system starts it with, it is Talk.
         assertEquals(LaunchShortcut.TALK, LaunchShortcut.from(action = "android.intent.action.VOICE_COMMAND", component = LaunchShortcut.ASSIST_ENTRY))
         assertEquals(LaunchShortcut.TALK, LaunchShortcut.from(action = null, component = LaunchShortcut.ASSIST_ENTRY))
     }

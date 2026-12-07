@@ -206,9 +206,14 @@
           assist action is what lets a person pick M1K3 under Default digital
           assistant app; the phone's assist trigger (hold power, the corner swipe)
           then starts this entry, which opens voice mode listening
-          (LaunchShortcut.ASSIST_ENTRY). Not exported: the system starts it, another
-          app cannot, so another app cannot open the microphone through it. M1K3
-          reads nothing the trigger hands over (no screen text, no screenshot).
+          (LaunchShortcut.ASSIST_ENTRY).
+
+          EXPORTED, because Android lists an app as an assistant only when this is
+          (a private one "does not qualify for the role": emulator, Android 16), and
+          HELD BEHIND A PERMISSION only the system and its own preinstalled apps
+          have. That permission is the whole guard: without it any app could start
+          this entry and open the microphone. MicrophoneEntriesTest fails if it goes.
+          M1K3 reads nothing the trigger hands over (no screen text, no screenshot).
         -->
         <activity-alias
             android:name=".AssistEntry"

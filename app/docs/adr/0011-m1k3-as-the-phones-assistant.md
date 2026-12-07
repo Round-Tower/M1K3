@@ -38,7 +38,11 @@ Read off the emulator, not from memory:
    `android.permission.BIND_VOICE_INTERACTION`, which only the system has. On the emulator the
    system's assist key opened it and a start from adb's shell was refused ("Permission Denial
    ... requires android.permission.BIND_VOICE_INTERACTION"). The standing rule is unchanged: no
-   way in that another app can start opens the microphone (`MicrophoneEntriesTest`).
+   way in that another app can start opens the microphone (`MicrophoneEntriesTest`). What that
+   does not cover, and no assistant can: an app that makes the SYSTEM fire its assist trigger
+   (Android offers apps a call for it, and an accessibility service the person has switched on
+   can press keys) gets whatever the chosen assistant does. That is the platform's path, the
+   same for every assistant, and it shows M1K3's voice screen in front when it happens.
 2. **It opens voice mode, listening** (`LaunchShortcut.ASSIST_ENTRY` is Talk). That is the "push
    to talk": call the assistant, talk, and the voice loop hears the end of the turn.
 3. **M1K3 takes nothing the trigger hands over.** No voice interaction service, so no screen
