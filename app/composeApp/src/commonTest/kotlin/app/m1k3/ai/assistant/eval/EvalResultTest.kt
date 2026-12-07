@@ -53,6 +53,15 @@ class EvalResultTest {
     }
 
     @Test
+    fun `the load time rides in the run's facts, and a report written before it existed still reads`() {
+        val timed = sampleReport().let { it.copy(run = it.run.copy(loadMs = 4_200)) }
+        assertEquals(4_200L, parseEvalRunReport(timed.toJson()).run.loadMs)
+
+        val older = sampleReport().toJson().replace(Regex(",?\\s*\"loadMs\"\\s*:\\s*null"), "")
+        assertEquals(null, parseEvalRunReport(older).run.loadMs)
+    }
+
+    @Test
     fun `JSON carries the broken-logits shape a tripwire can read`() {
         val json = sampleReport().toJson()
         assertTrue(json.contains("armv9.0_1"))

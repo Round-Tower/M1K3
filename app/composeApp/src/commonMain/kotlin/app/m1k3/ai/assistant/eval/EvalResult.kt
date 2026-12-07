@@ -34,6 +34,11 @@ data class EvalRunMeta(
     val cpuVariantRequested: String?,
     val cpuVariantLoaded: String?,
     val timestampMs: Long,
+    /**
+     * From the run's start to the brain being ready, in ms: the model's load as the person waits
+     * for it. Null in reports written before 2026-12-07, and when the brain never became ready.
+     */
+    val loadMs: Long? = null,
 )
 
 @Serializable

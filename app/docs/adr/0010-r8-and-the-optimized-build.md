@@ -97,3 +97,19 @@ llama.cpp. The kept log stays behind it too: a Debug build keeps one by default 
 and it can hold parts of chats, so the build on a carried phone keeps none until asked. Opening LiteRT there is one run on the Pixel away, and is Kev's call.
 Confidence 0.65.
 
+Review: Kev + claude-fable-5.2, 2026-12-07 (Kev: "let's test it - LiteRT is a game changer for
+Android") — that call is made, and three lines above are no longer true. On the optimized build
+the second engine, the fox switch beside it and the eval harness are now reachable
+(`DevBuild.isDev`); a `release` build still has none of them. LiteRT-LM ran under R8 on the
+Pixel 9a: 48 answers, no missing class, so the keep rule
+(`-keep class com.google.ai.edge.litertlm.** { *; }`) is proven for the calls the app makes; the
+numbers are in ADR 0008's 2026-12-07 review. The eval harness answers a non-debuggable build only
+on Android 11 or later, and only when its fixtures file is already inside the app's own outside
+folder with its results beside it (`EvalAccess`). Other apps cannot write there from Android 11;
+before that any app with the storage permission could, and minSdk is 27, so older phones are
+refused. A debuggable build takes any path, as before. What a run can do once started is what
+the chat can do: the tools run unasked, as they do for the person, which is why the door is the
+folder and not the prompt. Unchanged: the
+kept log is off on this build until switched on, and a non-debuggable build still cannot be
+inspected with `run-as`. Confidence 0.7.
+

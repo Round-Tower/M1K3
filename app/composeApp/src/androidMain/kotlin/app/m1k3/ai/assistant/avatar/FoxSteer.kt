@@ -1,7 +1,6 @@
 package app.m1k3.ai.assistant.avatar
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,9 @@ import app.m1k3.ai.domain.avatar.FoxSpin
  * the fox held and the render loop drawing for good. Confidence 0.8.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — [FoxForce.forced] is the one rule for
  * the forced fox (on, and a debuggable build); chat had ANDed the debug engine menu and voice nothing.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — [FoxForce.forced] reads DevBuild.isDev: the engine menu
+ * that holds the switch is on the optimized build now, and a row that did nothing there would mislead.
  */
 class FoxSteer {
     var spin = FoxSpin()
@@ -128,8 +130,17 @@ fun Modifier.foxSteering(
 object FoxForce {
     var on by mutableStateOf(false)
 
-    /** Whether the fox is forced on this build: the switch is on and the build is debuggable. */
-    fun forced(context: Context): Boolean = applies(on, (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+    /**
+     * Whether the fox is forced on this build: the switch is on and this is a developer's build.
+     * The switch sits in the engine menu, which the optimized build has had since 2026-12-07, so
+     * it follows the same flag; a store release still never forces it.
+     */
+    fun forced(context: Context): Boolean =
+        applies(
+            on,
+            app.m1k3.ai.assistant.utils.DevBuild
+                .isDev(context),
+        )
 
     internal fun applies(
         on: Boolean,

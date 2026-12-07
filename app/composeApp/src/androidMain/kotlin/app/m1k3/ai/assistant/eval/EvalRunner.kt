@@ -39,10 +39,18 @@ class EvalRunner(
     suspend fun run(
         request: EvalRunRequest,
         onReport: (EvalRunReport) -> Unit = {},
+        /** Called once the fixtures file has been read (or could not be): the harness deletes it. */
+        onFixturesRead: () -> Unit = {},
     ): EvalRunReport {
-        val fixtures = parseFixtures(readFile(request.fixturesPath))
+        val fixtures =
+            try {
+                parseFixtures(readFile(request.fixturesPath))
+            } finally {
+                onFixturesRead()
+            }
         Log.i(TAG, "loaded ${fixtures.size} fixtures from ${request.fixturesPath}")
 
+        val loadStarted = Clock.System.now().toEpochMilliseconds()
         if (!waitForEngineReady()) {
             val engineState = viewModel.uiState.value.engineState
             Log.e(TAG, "engine never reached Ready — state=$engineState")
@@ -55,7 +63,7 @@ class EvalRunner(
             )
         }
 
-        val meta = buildMeta(request)
+        val meta = buildMeta(request).copy(loadMs = Clock.System.now().toEpochMilliseconds() - loadStarted)
         val toRun = fixtures.filter { it.id !in request.skip }
         val results = mutableListOf<EvalResult>()
         for ((index, fixture) in toRun.withIndex()) {

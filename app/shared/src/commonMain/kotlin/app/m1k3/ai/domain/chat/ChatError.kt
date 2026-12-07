@@ -31,6 +31,13 @@ sealed class ChatError {
     data class Unknown(override val message: String) : ChatError()
 
     /**
+     * Something the person should know that is not a failure to answer: the app did something
+     * they did not ask for (Big went back to llama.cpp) and says so. Shown as its own words.
+     * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown. Confidence 0.75.
+     */
+    data class Notice(override val message: String) : ChatError()
+
+    /**
      * Whether this error is recoverable (user can retry).
      */
     val isRecoverable: Boolean
@@ -40,6 +47,7 @@ sealed class ChatError {
             is ModelError -> false
             is EngineInitError -> false
             is Unknown -> false
+            is Notice -> false
         }
 
     /**
@@ -52,6 +60,7 @@ sealed class ChatError {
             is ModelError -> "model"
             is EngineInitError -> "init"
             is Unknown -> "unknown"
+            is Notice -> "notice"
         }
 
     companion object {

@@ -21,6 +21,15 @@ import app.m1k3.ai.assistant.R
  * build would silently change which engine answers. So on the optimized build the rows name the
  * model and the engine that really answers, and the engine menu (with the fox switch that sits
  * in it) stays away until LiteRT has been run there once.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — two of those three have moved (Kev: "let's test it -
+ * LiteRT is a game changer for Android, and we need to ensure it's well supported, testable").
+ * LiteRT has now run under R8 on the Pixel, so the engine menu and the fox switch show on any
+ * developer's build. The eval harness answers a non-debuggable developer's build too, but only
+ * on Android 11 or later and only for a fixtures file already inside the app's own outside eval
+ * folder (`EvalAccess`), which adb's shell can write and other apps cannot. That is a narrower
+ * door than "not left open", and still a door on a carried phone: Kev's to keep or close. The
+ * kept log is unchanged. Confidence 0.7.
  */
 object DevBuild {
     /** The build type's own debuggable flag. */

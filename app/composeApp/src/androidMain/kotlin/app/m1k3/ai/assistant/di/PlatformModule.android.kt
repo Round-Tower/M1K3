@@ -70,7 +70,7 @@ import org.koin.dsl.module
  * prefs-driven resolution done a second time, separately, for the engine).
  */
 private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel {
-    // An eval run may name an audition model (debug builds only; ADR 0008).
+    // An eval run names its model here (ADR 0008; EvalHarness), so it never saves a tier.
     app.m1k3.ai.assistant.eval.EvalAudition.model?.let { return it }
     val tierKey =
         prefs.getString(
@@ -506,7 +506,9 @@ actual val platformModule =
                 preferences = get<PreferencesStoreInterface>(),
                 projectId = projectId,
                 memoryManager = memoryManager,
-                passageRetriever = get<app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase>(),
+                // Nor the person's saved passages: the retriever is not scoped to a project, so an eval's
+                // questions drew on the owner's own library and its answers carried it off the phone.
+                passageRetriever = app.m1k3.ai.assistant.eval.EvalAudition.personal { get<app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase>() },
                 toolRegistry = get<ToolRegistry>(),
                 processLlmOutput = get<LlmOutputProcessor>(),
                 dateTimeProvider = get<DateTimeProviderInterface>(),
@@ -577,10 +579,13 @@ actual val platformModule =
                 // (Kev: "a way to stop the auto narration"). Confidence 0.8.
                 onStopSpeech = { get<Speaker>().stop() },
                 playEarcon = { earcon -> get<app.m1k3.ai.assistant.sound.EarconPlayer>().play(earcon) },
+                // An eval run has no name (EvalAudition.personal): the answers leave the phone.
                 userNameProvider = {
-                    app.m1k3.ai.assistant.context
-                        .UserNameProvider(context)
-                        .getUserFirstName()
+                    app.m1k3.ai.assistant.eval.EvalAudition.personal {
+                        app.m1k3.ai.assistant.context
+                            .UserNameProvider(context)
+                            .getUserFirstName()
+                    }
                 },
                 toolExecutionDataSource = get<app.m1k3.ai.assistant.tools.ToolExecutionDataSource>(),
                 // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
@@ -691,7 +696,7 @@ private fun engineForModel(
                 choice =
                     app.m1k3.ai.domain.ai.BigEngineChoice
                         .fromKey(prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null)),
-                debugBuild = isDebugBuild(context),
+                devBuild = isDevBuild(context),
                 liteRtFileOnDevice = liteRtFileOnDevice(context),
             )
         }
@@ -727,21 +732,28 @@ private fun engineForModel(
 }
 
 /**
- * The app's own debuggable flag (AGP's build type), not the same-named utils.BuildConfig. Big's second
- * engine stays behind this one, not DevBuild.isDev: LiteRT-LM has never run under R8, and a saved
- * pick from a Debug build would otherwise change which engine answers on the optimized build.
+ * Whether this is a developer's build (debug, or the R8 `optimized` one a carried phone runs):
+ * the builds where Big has a second engine to pick. A store release is not one.
+ *
  * Signed (this note and the DevBuild call): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown.
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — was `DevBuild.debuggable`, held back because
+ * LiteRT-LM had never run under R8 and a pick saved by a Debug build would change the engine on
+ * the optimized one unasked. Kev asked for it there ("let's test it"); the chip under Big names
+ * the engine that answers, so a saved pick is not silent. Confidence 0.6 until it has answered
+ * on the optimized build on the Pixel.
  */
-private fun isDebugBuild(context: Context): Boolean = app.m1k3.ai.assistant.utils.DevBuild.debuggable(context)
+private fun isDevBuild(context: Context): Boolean = app.m1k3.ai.assistant.utils.DevBuild.isDev(context)
 
-/** Whether Big's LiteRT model file is in the app's models folder (it is put there by hand, for now). */
+/** Whether Big's LiteRT model file is in the app's models folder, whole: a file cut short reads as not there, and the row fetches it. */
 private fun liteRtFileOnDevice(context: Context): Boolean =
-    java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let { it.exists() && it.length() > 0L }
+    java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let {
+        it.exists() && LlmModel.Gemma4_E2B_LiteRt.isWholeFile(it.length())
+    }
 
 /** The debug engine menu's rows for this device; empty in a release build. Settings reads it too (the brain rows' model names). */
 internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
     app.m1k3.ai.domain.ai.BigEngineChoice
-        .menu(debugBuild = isDebugBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
+        .menu(devBuild = isDevBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
 
 /** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */
 private fun deviceRamGb(context: android.content.Context): Int {

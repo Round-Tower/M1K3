@@ -38,6 +38,10 @@ import app.m1k3.ai.domain.home.TurnFacts
  * the day turns takes it off the disk, as does the place sense no longer reading (switched off
  * here or in the phone's settings); forgetting a place takes that place out. This is
  * new retention, so it is named in ADR 0009 for Kev to rule on. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — `visit` and the forgetting half of `namePlace` take
+ * one lock (a follow-up from the 12-06 review: a forget between a visit's read and its write was
+ * undone). Confidence 0.7: the rule each keeps is tested; the interleaving itself is not.
  */
 class HomePrefs(
     context: Context,
@@ -114,14 +118,15 @@ class HomePrefs(
     fun visit(
         id: String,
         epochDay: Long,
-    ): PlaceTrail {
-        val was = trail()
-        // A reading taken just before its place was forgotten must not write the place back.
-        if (places().none { it.id == id }) return was
-        val next = PlaceTrail.visit(was, id, epochDay)
-        if (next != was) prefs.edit().putString(TRAIL, PlaceTrail.encode(next)).apply()
-        return next
-    }
+    ): PlaceTrail =
+        synchronized(trailLock) {
+            val was = trail()
+            // A reading taken just before its place was forgotten must not write the place back.
+            if (places().none { it.id == id }) return@synchronized was
+            val next = PlaceTrail.visit(was, id, epochDay)
+            if (next != was) prefs.edit().putString(TRAIL, PlaceTrail.encode(next)).apply()
+            next
+        }
 
     fun backdrop(): HomeBackdrop = HomeBackdrop.fromKey(prefs.getString(HomeBackdrop.PREF_KEY, null))
 
@@ -144,25 +149,26 @@ class HomePrefs(
         name: String,
         lat: Double,
         lon: Double,
-    ): List<Place> {
-        val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
-        val all = places()
-        val kept = all.filter { it.id != id }
-        // A rename keeps where the place was first named: the phone may be at its edge now.
-        val was = all.firstOrNull { it.id == id }
-        // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
-        fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
-        val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
-        val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
-        // A forgotten place takes what was opened there with it, and leaves the day's trail.
-        if (clean.isEmpty()) {
-            prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
-            val was = trail()
-            if (id in was.ids) edit.putString(TRAIL, PlaceTrail.encode(was.copy(ids = was.ids.filter { it != id })))
+    ): List<Place> =
+        synchronized(trailLock) {
+            val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
+            val all = places()
+            val kept = all.filter { it.id != id }
+            // A rename keeps where the place was first named: the phone may be at its edge now.
+            val was = all.firstOrNull { it.id == id }
+            // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
+            fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
+            val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
+            val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
+            // A forgotten place takes what was opened there with it, and leaves the day's trail.
+            if (clean.isEmpty()) {
+                prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+                val was = trail()
+                if (id in was.ids) edit.putString(TRAIL, PlaceTrail.encode(was.copy(ids = was.ids.filter { it != id })))
+            }
+            edit.apply()
+            next
         }
-        edit.apply()
-        return next
-    }
 
     /** An app opened from home: its launch count and its habit count, in one write. */
     fun recordOpen(
@@ -214,6 +220,14 @@ class HomePrefs(
     ) = "$HABIT_PREFIX$placeId$BAR${band.name}$BAR$appKey"
 
     companion object {
+        /**
+         * One writer of the trail at a time. A visit reads the trail and the places, then writes;
+         * a forget landing between the two had its place written straight back into the day's
+         * trail. Both run in the `:home` process, and more than one HomePrefs can exist there, so
+         * the lock is the class's.
+         */
+        private val trailLock = Any()
+
         /** Where habits are kept while the place sense is off. */
         const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24

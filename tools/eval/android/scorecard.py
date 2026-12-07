@@ -23,6 +23,11 @@ thinking and still technically not fail any single substring check:
     chars. The Qwen3.5-0.8B-spent-2048-tokens-reasoning-and-answered-nothing
     bug.
 
+Review: Kev + claude-fable-5.2, 2026-12-07 — a "Speed and memory" table (load, first word,
+tokens a second, memory after the run, heat before and after) beside the pass table: Kev wants
+LiteRT "testable", and choosing an engine on a pass count and one latency was not that.
+Tested in test_scorecard.py. Confidence 0.8.
+
 Signed: Kev + claude-fable-5, 2026-08-22, Confidence 0.7 (the reshaping logic
 is straightforward and covered by the fixture JSON's own Kotlin-side tests
 for shape; the tripwire FLOORS themselves are judgement calls carried over
@@ -97,6 +102,61 @@ def summarise(cells):
     return kinds, table, latencies, tokens, thinking_chars
 
 
+def _median(values):
+    return statistics.median(values) if values else None
+
+
+def speed_rows(cells):
+    """One row per cell: how fast it started, how fast it wrote, and what it cost the phone.
+
+    Tokens a second is counted after the first word, on answers long enough to time (more than
+    eight tokens), so a two-word reply cannot set the pace. Memory is the app's total PSS when the
+    last question had been answered, the brain still loaded.
+    """
+    rows = []
+    for c in cells:
+        timed = [r for r in c["results"] if not (r.get("error") or "").startswith("native hang")]
+        first = [r["firstTokenMs"] for r in timed if r.get("firstTokenMs")]
+        pace = [
+            r["tokens"] * 1000 / (r["generateMs"] - r["firstTokenMs"])
+            for r in timed
+            if r.get("firstTokenMs") and r.get("tokens", 0) > 8 and r.get("generateMs", 0) > r["firstTokenMs"]
+        ]
+        rows.append(
+            {
+                "id": c["id"],
+                "loadMs": (c.get("run") or {}).get("loadMs"),
+                "firstWordMs": _median(first),
+                "tokensPerSecond": _median(pace),
+                "memoryMb": round(c["memoryKb"] / 1024) if c.get("memoryKb") else None,
+                "thermal": (c.get("thermalBefore"), c.get("thermalAfter")),
+            }
+        )
+    return rows
+
+
+def speed_table(rows):
+    def cell(value, text):
+        return text(value) if value is not None else "—"
+
+    out = [
+        "\n### Speed and memory\n",
+        "| cell | load | first word (median) | tokens a second (median) | memory after the run | heat (before → after) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        before, after = r["thermal"]
+        heat = f"{before} → {after}" if before is not None and after is not None else "—"
+        out.append(
+            f"| {r['id']} | {cell(r['loadMs'], lambda v: f'{v / 1000:.1f} s')} | "
+            f"{cell(r['firstWordMs'], lambda v: f'{v / 1000:.1f} s')} | "
+            f"{cell(r['tokensPerSecond'], lambda v: f'{v:.1f}')} | "
+            f"{cell(r['memoryMb'], lambda v: f'{v:,} MB')} | {heat} |"
+        )
+    out.append("\nHeat is Android's thermal status: 0 none, 1 light, 2 moderate, 3 severe.")
+    return out
+
+
 def tripwires(cells, tokens, thinking_chars):
     flags = {}
     for c in cells:
@@ -159,6 +219,8 @@ def markdown(header, cells, kinds, table, latencies, flags, source):
         meds.append(f"{int(statistics.median(latencies[cid]))}ms" if latencies.get(cid) else "—")
     out.append("| " + "**TOTAL**".ljust(width) + " | " + " | ".join(totals) + " |")
     out.append("| " + "median latency".ljust(width) + " | " + " | ".join(meds) + " |")
+
+    out.extend(speed_table(speed_rows(cells)))
 
     out.append("\n### Tripwires\n")
     if flags:

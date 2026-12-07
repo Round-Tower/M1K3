@@ -137,4 +137,64 @@ class LlmOutputSanitizerTest {
             LlmOutputSanitizer.strip(raw),
         )
     }
+
+    // Signed (these three): Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown. Gemma 4 writes its
+    // tool calls as <|tool_call>call:name{...}<tool_call|>. llama.cpp's own path strips them; on
+    // LiteRT the text came through whole (ADR 0008: "leaked <tool_call|> markup").
+    @Test
+    fun `Gemma's tool call block is taken out whole`() {
+        val raw = "Let me check.<|tool_call>call:get_current_time{timezone:<|\"|>Europe/Dublin<|\"|>}<tool_call|>"
+        assertEquals("Let me check.", LlmOutputSanitizer.strip(raw))
+    }
+
+    @Test
+    fun `a Gemma marker with no partner is taken out and the words around it stay`() {
+        assertEquals("It is half past nine.", LlmOutputSanitizer.strip("It is half past nine.<tool_call|>"))
+        assertEquals("Half past nine.", LlmOutputSanitizer.strip("<|tool_call>Half past nine."))
+        // No pipe, no marker: these are someone's own words.
+        assertEquals("Pick a <channel> first.", LlmOutputSanitizer.strip("Pick a <channel> first."))
+    }
+
+    // Pre-push review, 2026-12-07.
+    @Test
+    fun `a Gemma tool call cut off before its closer is taken out to the end`() {
+        val raw = "Let me check.<|tool_call>call:get_current_time{timezone:<|\"|>Eur"
+        assertEquals("Let me check.", LlmOutputSanitizer.strip(raw))
+    }
+
+    @Test
+    fun `words after a Gemma tool call whose closer has no pipe are kept`() {
+        val raw = "<|tool_call>call:get_battery_level{}<tool_call>Checking now."
+        assertEquals("Checking now.", LlmOutputSanitizer.strip(raw))
+    }
+
+    @Test
+    fun `two Gemma tool calls, the first with no closer, leave only the words`() {
+        // A closer that also matched an opener ended the first call at the second's opener, and
+        // the second call's body was shown ("On it. call:get_time{}").
+        val raw = "On it. <|tool_call>call:get_battery_level{}<|tool_call>call:get_time{}"
+        assertEquals("On it.", LlmOutputSanitizer.strip(raw))
+        // And when the second call is closed, the words after it stay.
+        assertEquals("On it. Done.", LlmOutputSanitizer.strip("$raw<tool_call|>Done."))
+    }
+
+    @Test
+    fun `the engine's own strip of Gemma tool calls takes both calls too`() {
+        // llama.cpp's engine strips the calls it has parsed before the sanitizer sees the text.
+        // Its own pattern ended the first call at the second's opener, and with no opener left
+        // the sanitizer could not find the second call's body either.
+        val raw = "On it. <|tool_call>call:get_battery_level{}<|tool_call>call:get_time{}"
+        assertEquals("On it. ", LlmOutputSanitizer.stripGemmaToolCalls(raw))
+        assertEquals("A B", LlmOutputSanitizer.stripGemmaToolCalls("A <|tool_call>call:x{}<tool_call|>B"))
+    }
+
+    @Test
+    fun `Gemma's quote marker left on its own is taken out`() {
+        assertEquals("Dublin it is.", LlmOutputSanitizer.strip("<|\"|>Dublin<|\"|> it is."))
+    }
+
+    @Test
+    fun `Gemma's channel block is taken out`() {
+        assertEquals("Done.", LlmOutputSanitizer.strip("<|channel>thought\nplanning the call<channel|>Done."))
+    }
 }
