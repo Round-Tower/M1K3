@@ -143,8 +143,21 @@ class ConversationRepository(private val database: MaDatabase) {
      *
      * Signed (this function): Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown (unsigned file).
      * Confidence 0.85 (ConversationRepositoryTest).
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — a chat's count here is what is really
+     * kept in it, both sides. The saved `message_count` is raised only when the person speaks, so
+     * a question and its answer read "1 message" on the list. Confidence unchanged.
      */
-    fun getChatsByProject(projectId: String): List<ConversationInfo> = getConversationsByProject(projectId).filter { it.messageCount > 0 }
+    fun getChatsByProject(projectId: String): List<ConversationInfo> {
+        val said =
+            database.messageQueries
+                .countMessagesByConversation(projectId)
+                .executeAsList()
+                .associate { it.conversation_id to it.said.toInt() }
+        return getConversationsByProject(projectId)
+            .map { it.copy(messageCount = said[it.id] ?: 0) }
+            .filter { it.messageCount > 0 }
+    }
 
     /**
      * Get a single conversation by ID.
