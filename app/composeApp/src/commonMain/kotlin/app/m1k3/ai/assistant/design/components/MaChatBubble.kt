@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -40,6 +43,7 @@ import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.chat.AnswerText
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
@@ -217,58 +221,21 @@ fun MaChatBubbleAI(
                             }
                         }
 
-                        // RAG status indicator with collapsible sources
-                        if (ragSources != null) {
-                            var isExpanded by remember { mutableStateOf(false) }
-                            val factCount = ragSources.lines().count { it.isNotBlank() }
-
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = MaSpacing.sm),
+                        // Which of the person's documents this answer read: their titles, never
+                        // their ids, and never a count of "facts" (TurnNotes, 2026-12-07).
+                        TurnNotes.shown(ragSources)?.let { line ->
+                            Row(
+                                modifier = Modifier.padding(top = MaSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
                             ) {
-                                // RAG badge - clickable to expand sources
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(MaRadius.sm))
-                                            .background(MaColors.accent().copy(alpha = 0.15f))
-                                            .clickable { isExpanded = !isExpanded }
-                                            .padding(horizontal = MaSpacing.sm, vertical = MaSpacing.xs),
-                                    horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "• $factCount ${if (factCount == 1) "fact" else "facts"}",
-                                        style = MaTypography.labelSmall,
-                                        color = MaColors.textSecondary(),
-                                    )
-                                    Text(
-                                        text = if (isExpanded) "▲" else "▼",
-                                        style = MaTypography.labelSmall,
-                                        color = MaColors.textDisabled(),
-                                    )
-                                }
-
-                                // Expandable sources list
-                                AnimatedVisibility(
-                                    visible = isExpanded,
-                                    enter = expandVertically(),
-                                    exit = shrinkVertically(),
-                                ) {
-                                    Text(
-                                        text = ragSources,
-                                        style = MaTypography.labelSmall,
-                                        color = MaColors.textSecondary(),
-                                        modifier =
-                                            Modifier.padding(
-                                                start = MaSpacing.sm,
-                                                top = MaSpacing.xs,
-                                                end = MaSpacing.sm,
-                                            ),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.Description,
+                                    contentDescription = null,
+                                    tint = MaColors.TextMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(text = line, style = MaTypography.labelMedium, color = MaColors.textSecondary())
                             }
                         }
                     }
@@ -298,29 +265,57 @@ val LocalOpenWebSource = staticCompositionLocalOf<((String) -> Unit)?> { null }
  * found (tools off, while streaming, two headings). The list is now cut at
  * every answer exit and the rows are read from the stored text of a finished
  * answer only. It still rests on that cut: the sources are text, not a field.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — drawn as chips that wrap (Kev, with a screenshot
+ * from his Pixel: "sources and tool turns need UI updates in line with our recent changes"):
+ * three sites had been three full-width rows of bare text. Where they come from, and that a tap
+ * is the only thing that opens one, are unchanged. Confidence 0.7 (read on the emulator).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WebSources(sources: List<String>) {
     val open = LocalOpenWebSource.current
-    Column {
-        Text(text = "Web sources", style = MaTypography.labelSmall, color = MaColors.TextMuted)
-        sources.forEach { url ->
-            val site = WebGrounding.host(url).ifEmpty { url }
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .then(
-                            if (open != null) {
-                                Modifier.clickableFelt(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = site, style = MaTypography.bodyLarge, color = MaColors.TextPrimary)
+    Column(verticalArrangement = Arrangement.spacedBy(MaSpacing.xs)) {
+        Text(text = "Sources", style = MaTypography.labelMedium, color = MaColors.TextMuted)
+        // Chips that wrap: three sites took three full rows of bare text. Each keeps a 48 dp
+        // target (Android's floor) around a smaller pill.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm)) {
+            sources.forEach { url ->
+                val site = WebGrounding.host(url).ifEmpty { url }
+                Box(
+                    modifier =
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .then(
+                                if (open != null) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickableFelt(role = Role.Button, onClickLabel = "Open $site in a private page") { open(url) }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .border(1.dp, MaColors.BorderSubtle, RoundedCornerShape(50))
+                                .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Language,
+                            contentDescription = null,
+                            tint = MaColors.TextSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(text = site, style = MaTypography.labelLarge, color = MaColors.TextPrimary)
+                    }
+                }
             }
         }
     }
