@@ -101,7 +101,15 @@ fun LookPanel(
     val landed by ProjectorDownloads.landed.collectAsState()
     val projector = Projectors.of(currentModel)
     val onPhone = remember(projector, landed, percent) { projector != null && ProjectorDownloads.onPhone(context, projector) }
-    val gate = LookGates.of(currentModel, projectorOnPhone = onPhone, downloadPercent = percent, bigEngine = bigEngine)
+    // SPIKE: on a developer's build LiteRT is loaded with its own eyes and ears (PlatformModule).
+    val gate =
+        LookGates.of(
+            currentModel,
+            projectorOnPhone = onPhone,
+            downloadPercent = percent,
+            bigEngine = bigEngine,
+            liteRtSees = app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled,
+        )
     // A download a previous run of the app started is still this panel's to show.
     LaunchedEffect(projector) { projector?.let { ProjectorDownloads.watch(context, it) } }
 

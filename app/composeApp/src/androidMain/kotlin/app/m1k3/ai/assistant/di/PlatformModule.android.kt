@@ -711,6 +711,10 @@ private fun engineForModel(
                 false -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
                 null -> app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred ?: app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
             }
+        // SPIKE: a developer's build loads LiteRT with its picture and sound encoders. Never during
+        // an eval run, so the eval's numbers stay comparable with the text-only ones before it.
+        app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled =
+            isDevBuild(context) && !app.m1k3.ai.assistant.eval.EvalAudition.running
         app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
             model = picked.model,
             modelsDir = java.io.File(context.filesDir, "models"),

@@ -112,6 +112,17 @@ class MediaUnderstandingTest {
     }
 
     @Test
+    fun `SPIKE - when LiteRT is loaded with its own eyes and ears, Look is ready with nothing to fetch`() {
+        val gate = LookGates.of(LlmModel.Gemma4_E2B, projectorOnPhone = false, downloadPercent = null, bigEngine = BigEngineChoice.LITERT_GPU, liteRtSees = true)
+        assertEquals(LookGate.Ready, gate)
+        // The switch is LiteRT's alone: llama.cpp still needs its projector.
+        assertEquals(
+            LookGate.NeedsDownload(986),
+            LookGates.of(LlmModel.Gemma4_E2B, projectorOnPhone = false, downloadPercent = null, bigEngine = BigEngineChoice.LLAMA_CPP, liteRtSees = true),
+        )
+    }
+
+    @Test
     fun `a big photo is shrunk to fit, a small one is left alone`() {
         // A 12 MP camera frame: decoded at a quarter size first, then scaled to the long side.
         assertEquals(2, PictureFit.sampleSize(width = 4080, height = 3072, longSide = 1280))

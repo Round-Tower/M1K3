@@ -197,9 +197,12 @@ object LookGates {
         projectorOnPhone: Boolean,
         downloadPercent: Int?,
         bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
+        /** SPIKE: LiteRT was loaded with its own picture and sound encoders (no projector to fetch). */
+        liteRtSees: Boolean = false,
     ): LookGate =
         when {
             Projectors.of(model) == null -> LookGate.NeedsBig
+            bigEngine != BigEngineChoice.LLAMA_CPP && liteRtSees -> LookGate.Ready
             // Before the download: a file fetched for an engine that cannot use it is 986 MB wasted.
             bigEngine != BigEngineChoice.LLAMA_CPP -> LookGate.TextOnlyEngine(bigEngine.label)
             projectorOnPhone -> LookGate.Ready
