@@ -82,6 +82,8 @@ import app.m1k3.ai.domain.sound.Touch
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the Here panel shows the place hint (Places.hint):
  * "Allow precise location" under an approximate reading, and for a place named from a rough
  * reading, "Pin it here" or "Somewhere else", which names this spot as a place of its own.
+ * From the pre-push review: "Keep approximate" ends the offer, the panel says how sure the
+ * reading is, and "Somewhere else" saves nothing on a reading too vague to place the spot.
  */
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -327,7 +329,15 @@ private fun AroundSheet(
             }
             sheet.here?.let { here ->
                 Spacer(Modifier.height(14.dp))
-                if (elsewhere) PlaceName("", on, saves = on::onNameNewPlace) else PlaceName(here.name.orEmpty(), on)
+                when {
+                    !elsewhere -> PlaceName(here.name.orEmpty(), on)
+
+                    sheet.canPlaceNewSpot -> PlaceName("", on, saves = on::onNameNewPlace)
+
+                    // The reading went vague since "Somewhere else" was touched: it can no longer
+                    // tell this spot from the place up the road, so nothing is saved on it.
+                    else -> Text("The reading is not sure enough to place this spot just now. Give it a moment.", style = body)
+                }
             }
             when (val hint = sheet.placeHint) {
                 null -> {}
@@ -335,7 +345,10 @@ private fun AroundSheet(
                 PlaceHint.AllowPrecise -> {
                     Text(hint.text, style = body, modifier = Modifier.padding(top = 14.dp))
                     Spacer(Modifier.height(12.dp))
-                    AroundAction(PlaceHint.AllowPrecise.LABEL, PlaceHint.AllowPrecise.LABEL) { on.onAllowPrecise() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AroundAction(PlaceHint.AllowPrecise.LABEL, PlaceHint.AllowPrecise.LABEL) { on.onAllowPrecise() }
+                        Link(PlaceHint.AllowPrecise.DECLINE, "Keep approximate location and do not ask again") { on.onKeepApproximate() }
+                    }
                 }
 
                 is PlaceHint.RoughPlace -> {

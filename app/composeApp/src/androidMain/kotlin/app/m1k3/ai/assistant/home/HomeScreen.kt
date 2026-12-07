@@ -135,7 +135,9 @@ import java.util.Date
  * brain the chat is set to, and whether it is in memory or wakes on the next ask (BrainPresence).
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 (night) — precise places: a new spot named under a
- * precise reading gets an id of its own, and the Here panel's three answers are handled here.
+ * precise reading gets an id of its own, and the Here panel's answers are handled here. A new
+ * spot is placed only on a precise reading (the pre-push review: a vague one renamed the place
+ * up the road).
  */
 @Composable
 fun HomeScreen(
@@ -249,7 +251,7 @@ fun HomeScreen(
         lifeAwake = false
     }
     LaunchedEffect(backdrop) { onShowWallpaper(backdrop == HomeBackdrop.WALLPAPER) }
-    // One approximate reading per return (a no-op while the place sense is off).
+    // One reading per return (a no-op while the place sense is off).
     DisposableEffect(resumed) {
         val request = senses.freshenPlace { senseTick++ }
         onDispose { request?.cancel() }
@@ -294,6 +296,7 @@ fun HomeScreen(
                     hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
                     brain = MainSettingsPeek.brainLine(context),
                     preciseAllowed = senses.preciseAllowed(),
+                    preciseDeclined = prefs.preciseDeclined(),
                 ).let { read ->
                     // The day's trail: a NAMED place the home is opened at is noted by its id, and the
                     // line is written from the names as they are now. Nothing is kept while the sense
@@ -557,7 +560,7 @@ fun HomeScreen(
                     val here = reading?.here ?: return
                     // A spot with no name yet gets an id of its own under a precise reading
                     // (Places.idForNew): by its square, a second place a street away replaced the first.
-                    val id = if (here.place == null) Places.idForNew(here.lat, here.lon, here.accuracyMetres) else here.id
+                    val id = if (here.place == null) Places.idForNew(here.lat, here.lon, here.accuracyMetres, prefs.places()) else here.id
                     prefs.namePlace(id, name, here.lat, here.lon, here.accuracyMetres)
                     focus.clearFocus()
                     feedback.play(Earcon.SAVE)
@@ -577,10 +580,18 @@ fun HomeScreen(
                     senseTick++
                 }
 
+                override fun onKeepApproximate() {
+                    prefs.setPreciseDeclined()
+                    senseTick++
+                }
+
                 override fun onNameNewPlace(name: String) {
                     val here = reading?.here ?: return
-                    if (name.isBlank()) return
-                    prefs.namePlace(Places.idForNew(here.lat, here.lon, here.accuracyMetres), name, here.lat, here.lon, here.accuracyMetres)
+                    // Only a precise reading can place a new spot beside a rough place. A vague one
+                    // would name it by its square, which is the rough place's own id: that place
+                    // would be renamed where it stood (pre-push review, 2026-12-07).
+                    if (name.isBlank() || !Places.canPlaceNewSpot(here.accuracyMetres)) return
+                    prefs.namePlace(Places.idForNew(here.lat, here.lon, here.accuracyMetres, prefs.places()), name, here.lat, here.lon, here.accuracyMetres)
                     focus.clearFocus()
                     feedback.play(Earcon.SAVE)
                     senseTick++
@@ -672,6 +683,8 @@ private data class HomeReading(
     val placeLine: String? = null,
     /** Whether the phone gives M1K3 precise readings (the person's answer to the Place sense's prompt). */
     val preciseAllowed: Boolean = false,
+    /** The person said to keep the sense approximate: precise is not offered again. */
+    val preciseDeclined: Boolean = false,
     /** "Big, awake": which brain the chat is set to and whether it is in memory (BrainPresence). */
     val brain: String? = null,
 ) {
@@ -879,7 +892,10 @@ private data class HomeReading(
                         },
                     here = here?.let { PlaceRow(it.name) },
                     // An approximate reading, or a place named from one met with a precise reading.
-                    placeHint = Places.hint(here?.place, here?.accuracyMetres, preciseAllowed),
+                    placeHint = Places.hint(here?.place, here?.accuracyMetres, preciseAllowed, preciseDeclined),
+                    canPlaceNewSpot = Places.canPlaceNewSpot(here?.accuracyMetres),
+                    // How sure the reading is, in round numbers: it is what "at a place" turns on.
+                    lines = listOfNotNull(Places.readingNote(here?.accuracyMetres)),
                 )
             }
         }

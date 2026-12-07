@@ -300,11 +300,16 @@ a named place had to count as that place. This changes the earlier ruling that t
 - The sense asks for precise location. Android's prompt still offers "Approximate", and the
   sense reads either way; a person who was already on approximate is offered the change from
   the Here panel, never asked unbidden.
-- A place named under a precise reading is kept to about a metre and reaches 150 m. One named
-  from an approximate reading keeps its 2.5 km reach, because its saved position is itself that
-  far out, until the person stands in it and pins it; the Here panel asks "Pin it here" or
-  "Somewhere else" when it meets one. The nearest place wins, so pinning where you are beats a
-  rough place up the road.
+- A place named under a precise reading is kept to about a metre. It reaches as far as the
+  reading in hand is unsure, never less than 150 m and never more than 2.5 km, so a network fix
+  good to 300 m a kilometre away is not the place. One named from an approximate reading keeps
+  its 2.5 km reach, because its saved position is itself that far out, until the person stands
+  in it and pins it; the Here panel asks "Pin it here" or "Somewhere else" when it meets one. A
+  pinned place beats a rough one, and among equals the nearest wins.
+- A pinned place's id is a bare number, not its coordinates, so the day's trail and the habit
+  counts still hold no position. A new spot is placed only on a precise reading.
+- Someone who answers "Keep approximate" is not offered precise again. The panel says how sure
+  the reading is ("good to about 20 m"), in round numbers and never where.
 - Unchanged: only places the person names are kept; a reading is used and dropped; coordinates
   never reach a prompt, the web or a log (an ask still gets only the name); the home's file is
   out of every backup; an unnamed spot is still only its 2 km square, and nothing is counted

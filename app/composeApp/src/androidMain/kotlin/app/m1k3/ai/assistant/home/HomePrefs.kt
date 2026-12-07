@@ -20,7 +20,7 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Context: M1K3 Home, the launcher jam. Confidence: 0.85.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass keeps three more things here: the
- * backdrop pick, the places Kev has named (approximate coordinates, this phone only, out of
+ * backdrop pick, the places Kev has named (their coordinates, as finely as they were read, this phone only, out of
  * backups with the rest of this file), and what was opened from home at each place and time of
  * day (Habits). Confidence 0.8.
  *
@@ -34,8 +34,9 @@ import app.m1k3.ai.domain.home.TurnFacts
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — one more thing kept: the day's trail, the ids of
  * the NAMED places the home was opened at today, in order, six at most (Kev: "location based
- * intelligence summarise appearing on the laucher"). No time, and no position finer than the
- * place's own coarse cell id (already kept above for each named place). The next reading after
+ * intelligence summarise appearing on the laucher"). No time, and no position: an id is the
+ * place's coarse cell for a place named from a rough reading, and a bare number for a pinned
+ * one (Places.idForNew); where a place is stays in the place, above. The next reading after
  * the day turns takes it off the disk, as does the place sense no longer reading (switched off
  * here or in the phone's settings); forgetting a place takes that place out. This is
  * new retention, so it is named in ADR 0009 for Kev to rule on. Confidence 0.7.
@@ -48,6 +49,10 @@ import app.m1k3.ai.domain.home.TurnFacts
  * `Places.encode` (a fifth field, how sure the reading was, when it was precise; places saved
  * before read as rough), kept to about a metre when read precisely, and `pinPlace` moves a rough
  * place onto a precise reading. Still out of every backup. Confidence 0.75 (HomePrefsTest).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review) — one more flag kept: that the
+ * person said to keep the Place sense approximate, so precise is not offered again. A pinned
+ * place's id is a bare number now, so the day's trail holds no position at all.
  */
 class HomePrefs(
     context: Context,
@@ -138,6 +143,13 @@ class HomePrefs(
 
     fun setBackdrop(choice: HomeBackdrop) {
         prefs.edit().putString(HomeBackdrop.PREF_KEY, choice.key).apply()
+    }
+
+    /** Whether the person said to keep the Place sense approximate: the offer of precise is not made again. */
+    fun preciseDeclined(): Boolean = prefs.getBoolean(PRECISE_DECLINED, false)
+
+    fun setPreciseDeclined() {
+        prefs.edit().putBoolean(PRECISE_DECLINED, true).apply()
     }
 
     /** The places Kev has named. */
@@ -260,6 +272,7 @@ class HomePrefs(
         const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24
         private const val PLACES = "places"
+        private const val PRECISE_DECLINED = "place_precise_declined"
         private const val TRAIL = "place_trail"
         private const val HABIT_PREFIX = "habit:"
         private const val BAR = "|"

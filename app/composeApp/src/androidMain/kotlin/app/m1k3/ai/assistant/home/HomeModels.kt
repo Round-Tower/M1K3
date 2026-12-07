@@ -36,7 +36,8 @@ import app.m1k3.ai.domain.home.SenseState
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the Here panel carries a `placeHint`, and three
  * callbacks answer it: allow precise readings, pin the place here, name this spot as a new place
- * (Kev: "Yes on using precise location"). Confidence 0.75.
+ * (Kev: "Yes on using precise location"), plus "Keep approximate" and whether the reading can
+ * place a new spot (the pre-push review). Confidence 0.75.
  */
 
 /** Everything [HomeContent] draws. */
@@ -113,6 +114,8 @@ sealed interface HomeSheet {
         val here: PlaceRow? = null,
         /** Here only: what to offer when the reading and the place differ in kind (Places.hint). */
         val placeHint: app.m1k3.ai.domain.home.PlaceHint? = null,
+        /** Here only: whether this reading is sure enough to place a new spot (Places.canPlaceNewSpot). */
+        val canPlaceNewSpot: Boolean = false,
     ) : HomeSheet
 
     data class Day(
@@ -245,6 +248,9 @@ interface HomeCallbacks {
 
     /** "This is somewhere else": name the spot the phone is at as a place of its own. */
     fun onNameNewPlace(name: String) {}
+
+    /** "Keep approximate": the offer of precise readings is not made again. */
+    fun onKeepApproximate() {}
 
     /** Look around again, from the Nearby or Network panel. */
     fun onLookAgain(kind: HomeSheetKind) {}

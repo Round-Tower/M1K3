@@ -35,9 +35,34 @@ class PrecisePlacesTest {
     }
 
     @Test
-    fun `an approximate reading still reaches as far as it always did`() {
-        assertEquals("pin:gym", Places.resolve(homeLat, homeLon, listOf(gymPinned), accuracyMetres = 1_800.0))
+    fun `a reading that says nothing of how sure it is reaches as far as it always did`() {
         assertEquals("pin:gym", Places.resolve(homeLat, homeLon, listOf(gymPinned)))
+    }
+
+    // From the pre-push review, 2026-12-07: a pinned place took its 2.5 km reach back on ANY
+    // reading over 100 m, so indoors on a network fix the gym stuck a kilometre away again.
+
+    @Test
+    fun `a pinned place reaches as far as the reading is unsure, and no further`() {
+        // A network fix good to 300 m, a kilometre from the gym: not the gym.
+        assertEquals(Places.cell(homeLat, homeLon), Places.resolve(homeLat, homeLon, listOf(gymPinned), accuracyMetres = 300.0))
+        // The same fix 250 m from the gym could be the gym.
+        assertEquals("pin:gym", Places.resolve(gymLat + 0.00225, gymLon, listOf(gymPinned), accuracyMetres = 300.0))
+        // An approximate reading (about 2 km) a kilometre away could be too: it knows no better.
+        assertEquals("pin:gym", Places.resolve(homeLat, homeLon, listOf(gymPinned), accuracyMetres = 1_800.0))
+    }
+
+    @Test
+    fun `no reading, however vague, makes a place reach further than the old rule did`() {
+        assertEquals(Places.NEAR_METRES, Places.reach(gymPinned, accuracyMetres = 9_000.0))
+    }
+
+    @Test
+    fun `a pinned place you are standing in beats a rough one whose saved point happens to be nearer`() {
+        // A rough place's point is rounded to about a kilometre, so it can land beside you.
+        val roughBeside = Place("cell:work", "Work", gymLat + 0.0002, gymLon)
+        val pinnedHere = Place("pin:1", "Gym", gymLat + 0.0008, gymLon, pinnedWithin = 15.0)
+        assertEquals("pin:1", Places.resolve(gymLat, gymLon, listOf(roughBeside, pinnedHere), accuracyMetres = 15.0))
     }
 
     @Test
@@ -56,9 +81,9 @@ class PrecisePlacesTest {
     fun `how far a place reaches follows how sure both readings were`() {
         assertEquals(Places.AT_METRES, Places.reach(gymPinned, accuracyMetres = 15.0))
         assertEquals(170.0, Places.reach(gymPinned.copy(pinnedWithin = 80.0), accuracyMetres = 90.0))
+        assertEquals(320.0, Places.reach(gymPinned, accuracyMetres = 300.0))
         assertEquals(Places.NEAR_METRES, Places.reach(gymRough, accuracyMetres = 15.0))
         assertEquals(Places.NEAR_METRES, Places.reach(gymPinned, accuracyMetres = null))
-        assertEquals(Places.NEAR_METRES, Places.reach(gymPinned, accuracyMetres = Places.PRECISE_WITHIN_METRES + 1))
     }
 
     @Test
@@ -71,12 +96,46 @@ class PrecisePlacesTest {
     @Test
     fun `a place named under a precise reading gets an id of its own, not its square's`() {
         // Two places a kilometre apart share a square: named by the square, the second replaced the first.
-        val gymId = Places.idForNew(gymLat, gymLon, accuracyMetres = 15.0)
-        val homeId = Places.idForNew(gymLat + 0.004, gymLon, accuracyMetres = 15.0)
-        assertTrue(gymId.startsWith("pin:"))
-        assertTrue(gymId != homeId)
+        val gymId = Places.idForNew(gymLat, gymLon, accuracyMetres = 15.0, named = emptyList())
+        val gym = Place(gymId, "Gym", gymLat, gymLon, pinnedWithin = 15.0)
+        val homeId = Places.idForNew(gymLat + 0.004, gymLon, accuracyMetres = 15.0, named = listOf(gym))
+        assertEquals("pin:1", gymId)
+        assertEquals("pin:2", homeId)
         assertEquals(Places.cell(gymLat, gymLon), Places.cell(gymLat + 0.004, gymLon))
-        assertEquals(Places.cell(gymLat, gymLon), Places.idForNew(gymLat, gymLon, accuracyMetres = 1_800.0))
+    }
+
+    @Test
+    fun `the id says nothing of where the place is`() {
+        // It goes into the day's trail and the habit counts; the position stays in the place itself.
+        val id = Places.idForNew(gymLat, gymLon, accuracyMetres = 15.0, named = listOf(gymRough, Place("pin:7", "Work", 1.0, 2.0, 10.0)))
+        assertEquals("pin:8", id)
+    }
+
+    @Test
+    fun `a spot named under a rough reading is still its square`() {
+        assertEquals(Places.cell(gymLat, gymLon), Places.idForNew(gymLat, gymLon, accuracyMetres = 1_800.0, named = emptyList()))
+        assertEquals(Places.cell(gymLat, gymLon), Places.idForNew(gymLat, gymLon, accuracyMetres = null, named = emptyList()))
+    }
+
+    @Test
+    fun `only a precise reading can place a new spot beside a rough one`() {
+        // "Somewhere else", tapped as the reading went vague, named the spot by its square,
+        // which was the rough place's own id: the gym was renamed where it stood.
+        assertTrue(Places.canPlaceNewSpot(accuracyMetres = 15.0))
+        assertTrue(!Places.canPlaceNewSpot(accuracyMetres = 300.0))
+        assertTrue(!Places.canPlaceNewSpot(accuracyMetres = null))
+    }
+
+    @Test
+    fun `of the phone's recent readings the surest is used, not merely the newest`() {
+        // Newest first. A network fix a few seconds newer than a satellite one is not better.
+        val readings = listOf(Places.Reading(ageMs = 5_000, accuracyMetres = 400.0), Places.Reading(ageMs = 40_000, accuracyMetres = 12.0))
+        assertEquals(1, Places.surest(readings, withinMs = 120_000))
+        // An old sure reading says nothing of now.
+        val stale = listOf(Places.Reading(ageMs = 5_000, accuracyMetres = 400.0), Places.Reading(ageMs = 600_000, accuracyMetres = 12.0))
+        assertEquals(0, Places.surest(stale, withinMs = 120_000))
+        assertEquals(0, Places.surest(listOf(Places.Reading(5_000, null), Places.Reading(9_000, null)), withinMs = 120_000))
+        assertNull(Places.surest(emptyList(), withinMs = 120_000))
     }
 
     @Test
@@ -98,6 +157,20 @@ class PrecisePlacesTest {
     fun `with only an approximate reading the sheet offers the precise one`() {
         assertEquals(PlaceHint.AllowPrecise, Places.hint(here = gymRough, accuracyMetres = 1_800.0, preciseAllowed = false))
         assertEquals(PlaceHint.AllowPrecise, Places.hint(here = null, accuracyMetres = null, preciseAllowed = false))
+    }
+
+    @Test
+    fun `someone who said keep it approximate is not asked again`() {
+        assertNull(Places.hint(here = gymRough, accuracyMetres = 1_800.0, preciseAllowed = false, preciseDeclined = true))
+        assertEquals("Keep approximate", PlaceHint.AllowPrecise.DECLINE)
+    }
+
+    @Test
+    fun `the panel says how sure the reading is, in round numbers and never where`() {
+        assertEquals("This reading is good to about 20 m.", Places.readingNote(18.0))
+        assertEquals("This reading is good to about 300 m.", Places.readingNote(312.0))
+        assertEquals("This reading is good to about 2 km.", Places.readingNote(1_800.0))
+        assertNull(Places.readingNote(null))
     }
 
     @Test

@@ -80,6 +80,10 @@ import java.util.Calendar
  * `Here` carries the reading's own accuracy and the place it resolved to, and a precise reading
  * goes off after three minutes where an approximate one lasts ten. Confidence 0.6: seen on the
  * emulator with set positions; no phone has walked it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review) — the surest of the phone's
+ * recent readings is used, not merely the newest, and with precise readings the blended provider
+ * is asked first: a network fix good to 300 m had been taken over a satellite one seconds older.
  */
 
 /** The phone's own state; no permission needed. */
@@ -350,19 +354,24 @@ class HomeSenses(
 
     /**
      * The place the phone was last seen at (null while the sense is off, or with no recent
-     * reading). Approximate location only; the reading is used here and not kept.
+     * reading). Precise when the person allowed it, approximate otherwise; the reading is used
+     * here and not kept. Of the phone's recent readings the surest is used (Places.surest): the
+     * newest alone is often a network fix that lands seconds after a far better one.
      */
     @android.annotation.SuppressLint("MissingPermission")
     fun here(): Here? {
         if (!SenseConsent.reads(state(Sense.PLACE))) return null
         return runCatching {
             val lm = context.getSystemService(LocationManager::class.java)
-            val fix =
-                lm
-                    .getProviders(true)
-                    .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-                    .maxByOrNull { it.time } ?: return@runCatching null
-            if (System.currentTimeMillis() - fix.time > PLACE_STALE_MS) return@runCatching null
+            val now = System.currentTimeMillis()
+            val fixes = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            val pick =
+                Places.surest(
+                    fixes.map { Places.Reading(ageMs = now - it.time, accuracyMetres = if (it.hasAccuracy()) it.accuracy.toDouble() else null) },
+                    withinMs = PLACE_SAME_MOMENT_MS,
+                ) ?: return@runCatching null
+            val fix = fixes[pick]
+            if (now - fix.time > PLACE_STALE_MS) return@runCatching null
             val named = prefs.places()
             val accuracy = if (fix.hasAccuracy()) fix.accuracy.toDouble() else null
             val id = Places.resolve(fix.latitude, fix.longitude, named, accuracy)
@@ -372,7 +381,7 @@ class HomeSenses(
     }
 
     /**
-     * Asks the phone for one approximate reading, then calls [onFix]. A no-op while the sense is
+     * Asks the phone for one reading (precise when the person allowed it), then calls [onFix]. A no-op while the sense is
      * off, and while the last reading is recent: a home screen is returned to all day, and each
      * request can wake a radio. Returns the request, to cancel when the screen leaves.
      */
@@ -386,9 +395,15 @@ class HomeSenses(
             // home would still say the place just left.
             val fresh = if (preciseAllowed()) PLACE_FRESH_PRECISE_MS else PLACE_FRESH_MS
             if (System.currentTimeMillis() - newest < fresh) return@runCatching null
-            val provider =
-                listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
-                    ?: return@runCatching null
+            // With precise readings the blended provider comes first: the network's own fix is often
+            // good only to a few hundred metres indoors, and a pinned place reaches no further than that.
+            val order =
+                if (preciseAllowed()) {
+                    listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+                } else {
+                    listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER)
+                }
+            val provider = order.firstOrNull { lm.isProviderEnabled(it) } ?: return@runCatching null
             val signal = android.os.CancellationSignal()
             lm.getCurrentLocation(provider, signal, context.mainExecutor) { onFix() }
             signal
@@ -530,3 +545,6 @@ private const val PLACE_FRESH_MS = 10 * 60_000L
  * battery is not measured.
  */
 private const val PLACE_FRESH_PRECISE_MS = 3 * 60_000L
+
+/** Readings this close in time are of the same moment: the surest of them is the one to use. */
+private const val PLACE_SAME_MOMENT_MS = 2 * 60_000L

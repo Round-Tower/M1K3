@@ -150,6 +150,13 @@ class HomePrefsTest {
     }
 
     @Test
+    fun keepingApproximateIsRememberedSoPreciseIsNotOfferedAgain() {
+        org.junit.Assert.assertFalse(prefs.preciseDeclined())
+        prefs.setPreciseDeclined()
+        org.junit.Assert.assertTrue(prefs.preciseDeclined())
+    }
+
+    @Test
     fun aRenameKeepsWhereAPinnedPlaceIsAndThatItIsPinned() {
         prefs.namePlace("pin:1:2", "Gym", 53.34981, -6.26035, accuracyMetres = 18.0)
         prefs.namePlace("pin:1:2", "The gym", 10.0, 20.0, accuracyMetres = 1_800.0)
