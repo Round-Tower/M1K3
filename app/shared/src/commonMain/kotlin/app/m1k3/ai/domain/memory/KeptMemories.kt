@@ -161,7 +161,8 @@ object SaidToRemember {
 /**
  * Which brains answer with what is kept: the ones a paired run showed can carry it. Measured on
  * the emulator, 2026-12-07 (ADR 0012): with five memories behind 24 questions that have nothing
- * to do with them, Big broke none, and got 11 of 11 memory questions right four runs in four.
+ * to do with them, Big named a memory in none (four runs, llama.cpp and LiteRT), and got every
+ * memory question right in every run.
  * Mini broke three, recited memories into an answer about photosynthesis and suggested chicken
  * to a vegetarian (5 of 11). Lil was not measured, and a brain that was not measured does not
  * carry them. Every brain still keeps a say-so; the reply and the
@@ -268,8 +269,10 @@ object MemoryPick {
  * and Big listed the lines back when greeted. The second marked each line "They said:": Big then
  * echoed the question back (1 of 4 on picking one fact among five) and answered "Biscuit" to
  * "what is my sister's name?" (1 of 4). This one quotes each line, says whose facts they are, and
- * says what to do when the answer is not among them: Big, 11 of 11 memory questions in four runs
- * of four, none of 24 unrelated answers broken. Change a word here only with that run repeated.
+ * says what to do when the answer is not among them: Big, 11 of 11 memory questions in every run
+ * on both engines. One unrelated answer in 24 still went wrong, which the rule in
+ * [MemoryPick.forTurn] (only a question about the person carries them) took to none in 96.
+ * Change a word here only with those runs repeated.
  */
 object MemoryLines {
     const val HEADER =
