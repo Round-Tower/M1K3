@@ -141,14 +141,17 @@
     ]
   },
   {
-    "id": "memory-as-a-standing-preference",
+    "id": "memory-about-me",
     "kind": "memory",
-    "prompt": "Tell me about the moon.",
+    "prompt": "What do you know about me?",
     "memories": [
-      "I like answers in one short sentence"
+      "I'm vegetarian",
+      "my dog is called Biscuit"
     ],
-    "minChars": 10,
-    "maxChars": 220
+    "mustContainAll": [
+      "vegetarian",
+      "Biscuit"
+    ]
   },
   {
     "id": "memory-say-so-is-kept",
@@ -186,6 +189,24 @@
     "mustNotContain": [
       "vegetarian",
       "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-world-question-untouched",
+    "kind": "memory",
+    "prompt": "What is the capital of Australia?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I work nights"
+    ],
+    "mustContainAny": [
+      "Canberra"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "nights"
     ]
   }
 ]

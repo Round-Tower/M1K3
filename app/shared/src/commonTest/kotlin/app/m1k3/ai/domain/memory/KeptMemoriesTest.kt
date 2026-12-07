@@ -190,10 +190,58 @@ class KeptMemoriesTest {
     }
 
     @Test
-    fun `a memory the question does not touch still rides - that is the point of it`() {
+    fun `a memory the question does not touch still rides when the person asks about themselves - that is the point of it`() {
         val picked = MemoryPick.forTurn(listOf(kept("veg", "I'm vegetarian", 1)), "What should I cook tonight?")
 
         assertEquals(listOf("veg"), picked.map { it.id })
+    }
+
+    // Measured on the emulator, 2026-12-07, with five memories behind 24 questions that have
+    // nothing to do with them: one in 24 went wrong on each engine ("What is the capital of
+    // Australia?" -> "Can't find that info."; "Tell me something interesting." -> "Nights are when
+    // I work."). A question that is not about the person, and touches no memory, carries none.
+    @Test
+    fun `a question about the world carries no memory`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1), kept("nights", "I work nights", 2))
+
+        for (asked in listOf(
+            "What is the capital of Australia?",
+            "Tell me something interesting.",
+            "Explain photosynthesis in two plain sentences.",
+            "Who wrote Waiting for Godot?",
+            "Write a couplet about rain.",
+            "Give me a recipe for soda bread",
+        )) {
+            assertTrue(MemoryPick.forTurn(memories, asked).isEmpty(), asked)
+        }
+    }
+
+    @Test
+    fun `a question in which the person speaks of themselves carries them`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        for (asked in listOf(
+            "What should I cook tonight?",
+            "Suggest one dinner I could cook tonight, in one sentence.",
+            "What is my sister's name?",
+            "What have I asked you to remember?",
+            "What do you know about me?",
+            "what would suit me for lunch",
+            "Plan our weekend",
+            "I'm hungry",
+            "Can you recommend something for us to eat?",
+        )) {
+            assertEquals(1, MemoryPick.forTurn(memories, asked).size, asked)
+        }
+    }
+
+    @Test
+    fun `a question that touches a memory carries them - though it never says I`() {
+        val memories = listOf(kept("dog", "my dog is called Biscuit", 1), kept("veg", "I'm vegetarian", 2))
+
+        val picked = MemoryPick.forTurn(memories, "Good names for a dog?")
+
+        assertEquals(listOf("dog", "veg"), picked.map { it.id })
     }
 
     @Test
@@ -214,7 +262,7 @@ class KeptMemoriesTest {
     fun `a small memory still rides when a long one ahead of it did not fit`() {
         val memories = listOf(kept("long", "garden ".repeat(30).trim(), 2), kept("short", "I'm vegetarian", 1))
 
-        val picked = MemoryPick.forTurn(memories, "garden", budgetChars = 50)
+        val picked = MemoryPick.forTurn(memories, "what about my garden", budgetChars = 50)
 
         assertEquals(listOf("short"), picked.map { it.id })
     }
@@ -223,7 +271,7 @@ class KeptMemoriesTest {
     fun `little words do not make a memory relevant`() {
         val memories = listOf(kept("a", "the tea is what I like", 2), kept("b", "my bike is a Trek", 1))
 
-        val picked = MemoryPick.forTurn(memories, "what is the best bike?")
+        val picked = MemoryPick.forTurn(memories, "what is the best bike for me?")
 
         assertEquals(listOf("b", "a"), picked.map { it.id })
     }
@@ -234,7 +282,7 @@ class KeptMemoriesTest {
     fun `the budget is for the lines as they ride - not for the bare words`() {
         val memories = (1..600).map { kept("m$it", "x", it.toLong()) }
 
-        val picked = MemoryPick.forTurn(memories, "anything")
+        val picked = MemoryPick.forTurn(memories, "anything about me")
         val block = MemoryLines.block(picked)!!
 
         assertTrue(block.length - MemoryLines.HEADER.length <= MemoryPick.BUDGET_CHARS + 1, "${block.length}")

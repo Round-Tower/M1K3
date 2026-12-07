@@ -209,12 +209,35 @@ object MemoryPick {
             "about", "from", "into", "they", "them", "their", "there", "here", "its", "like", "one", "any", "some", "best",
         )
 
+    // The person speaking of themselves. "me" and "us" count only where they are what the
+    // question is about ("about me", "for us"), never in "tell me" or "give me".
+    private val ofThemselves =
+        Regex(
+            """\b(?:i|i'm|i've|i'd|i'll|my|mine|myself|we|we're|our|ours)\b|\b(?:about|for|with|suit|suits|know|knows|remember)\s+(?:me|us)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * Whether [question] is one a memory could bear on: the person speaks of themselves in it, or
+     * it shares a word with something kept. A question about the world carries none. Measured
+     * (ADR 0012): with five memories behind 24 unrelated questions, one in 24 went wrong on each
+     * engine ("What is the capital of Australia?" answered "Can't find that info."; "Tell me
+     * something interesting." answered "Nights are when I work."). A miss here costs a personal
+     * touch; a memory riding where it does not belong can break an answer.
+     */
+    private fun concerns(
+        question: String,
+        asked: Set<String>,
+        memories: List<KeptMemory>,
+    ): Boolean = ofThemselves.containsMatchIn(question.replace('\u2019', '\'')) || memories.any { (words(it.text) intersect asked).isNotEmpty() }
+
     private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
 
     /**
-     * [memories] in the order they should ride: the ones sharing a word with [question] first,
-     * then the newest, taken until [budgetChars] is used. One that does not fit is passed over
-     * for a smaller one. A memory the question does not touch still rides when there is room:
+     * [memories] in the order they should ride, or none when [question] is not one a memory could
+     * bear on ([concerns]). The ones sharing a word with it go first, then the newest, taken
+     * until [budgetChars] is used; one that does not fit is passed over for a smaller one. When
+     * the person asks about themselves, a memory the question does not touch still rides:
      * "I'm vegetarian" shares no word with "what should I cook tonight?".
      */
     fun forTurn(
@@ -223,6 +246,7 @@ object MemoryPick {
         budgetChars: Int = BUDGET_CHARS,
     ): List<KeptMemory> {
         val asked = words(question)
+        if (!concerns(question, asked, memories)) return emptyList()
         val ranked = memories.sortedWith(compareByDescending<KeptMemory> { (words(it.text) intersect asked).size }.thenByDescending { it.savedAt })
         val picked = mutableListOf<KeptMemory>()
         var used = 0

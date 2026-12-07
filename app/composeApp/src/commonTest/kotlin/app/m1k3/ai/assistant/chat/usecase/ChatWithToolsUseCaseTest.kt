@@ -273,6 +273,19 @@ class ChatWithToolsUseCaseTest {
 
     // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered
     // "Hey. I remember: Tea black, Work nights, Work nights...".
+    // Measured: with memories behind it, "What is the capital of Australia?" came back "Can't find
+    // that info." one run in 24 on LiteRT.
+    @Test
+    fun `a question about the world carries no memory`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Canberra.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("What is the capital of Australia?").toList()
+
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
+        }
+
     @Test
     fun `a greeting carries no memory`() =
         runTest {
