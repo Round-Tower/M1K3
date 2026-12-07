@@ -331,6 +331,11 @@ Asked for and **not built**, each waiting on Kev:
 - *A map* ("would to bring back a map hahaha but not right now"). Not now, by his word.
   Cartogram draws with Google Maps, which is a network call and a key.
 
-Confidence 0.65: the rules are tested; on the emulator, with set positions, the panel offered
-the precise reading, asked about a rough place, and named a new place a few metres from it.
+Confidence 0.7: the rules are tested, and walked on the emulator with Android's test location
+provider (the emulator's own "geo fix" answers OK and moves nothing an app reads, which made a
+first walk meaningless). With set positions and accuracies: at the pin the home read the pinned
+place; 1.2 km away on a 12 m reading it read the rough place up the road and asked "Pin it
+here" or "Somewhere else"; "Somewhere else" named that spot as a place of its own; 4.5 km away
+it read no place; back at the pin it read the pinned place again; and a 300 m reading 600 m
+from the pin did not read as the pin. No phone has walked it.
 
