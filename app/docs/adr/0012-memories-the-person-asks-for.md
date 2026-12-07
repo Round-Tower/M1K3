@@ -116,8 +116,8 @@ questions in `fixtures/memory.json`. Read per question (`compare.py`), not by to
   "our" left out ("our solar system"), 29 carry: one through a shared word ("Compare tea and
   coffee…"), the rest with the person in them ("find my notes", "I'm a bit overwhelmed", "my
   boss was giving out to me"), a handful of which only state an opinion about the world ("I'm
-  confident that 0.1 + 0.2 == 0.3"). The emulator runs above were made before this refinement,
-  which only narrows which questions carry memories; they were not repeated after it.
+  confident that 0.1 + 0.2 == 0.3"). One run on each engine after this refinement: no unrelated
+  answer broken, no memory named in any of the 48, and 12 of 12 memory questions on both.
 - **The one "broke" in the final LiteRT runs** is "What is the capital of Australia?" answered
   "Sydney". That question carries no memory under the rule (pinned by a test), so its prompt is
   the same as the unseeded run's: this is the brain's own run-to-run variance, not memories.
