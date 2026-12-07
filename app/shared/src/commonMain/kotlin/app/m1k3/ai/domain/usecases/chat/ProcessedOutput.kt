@@ -76,21 +76,21 @@ sealed class ProcessedOutput {
          * Format all tool results as a single string for display
          */
         fun formatResultsForDisplay(): String = buildString {
-            if (plainText.isNotBlank()) {
-                appendLine(plainText)
-                appendLine()
-            }
-
+            // The results only. The words the brain said around its tool call are the answer's
+            // own text; written here as well they showed twice (found 2026-12-07).
             toolResults.forEachIndexed { index, result ->
                 when (result) {
+                    // The tool's own words, with no mark in front: the line over the answer
+                    // says what was done and whether it worked (TurnNotes, 2026-12-07).
                     is ToolResult.Success -> {
-                        appendLine("✓ ${result.output}")
+                        appendLine(result.output)
                     }
                     is ToolResult.Failure -> {
-                        appendLine("✗ ${result.error.displayMessage}")
+                        // A plain sentence, not the error's own text (which names exceptions and tool ids).
+                        appendLine(app.m1k3.ai.domain.chat.TurnNotes.failedAnswer(result.toolId))
                     }
                     is ToolResult.RequiresConfirmation -> {
-                        appendLine("? ${result.confirmationPrompt}")
+                        appendLine(result.confirmationPrompt)
                     }
                 }
                 if (index < toolResults.lastIndex) appendLine()

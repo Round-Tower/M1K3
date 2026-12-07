@@ -185,17 +185,10 @@ object PreviewFixtures {
     // RAG Source Fixtures
     // ============================================================
 
-    const val sampleRagSourceSingle =
-        "📄 Wikipedia: Machine Learning\n" +
-        "   Excerpt: ML is a subset of AI..."
+    // The line as the chat saves it since 2026-12-07 (TurnNotes.documents): titles, never ids.
+    const val sampleRagSourceSingle = "From your documents: Machine learning notes"
 
-    const val sampleRagSourceMultiple =
-        "📄 Wikipedia: Machine Learning\n" +
-        "   Excerpt: ML is a subset of AI...\n" +
-        "📚 Documentation: TensorFlow Guide\n" +
-        "   Excerpt: TensorFlow provides...\n" +
-        "🔗 Blog: Neural Networks Explained\n" +
-        "   Excerpt: Neural networks mimic..."
+    const val sampleRagSourceMultiple = "From your documents: Machine learning notes, TensorFlow guide, Neural networks and 1 more"
 
     // ============================================================
     // Status/State Fixtures

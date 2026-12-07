@@ -455,7 +455,52 @@ class ContextRetrievalUseCaseTest {
             assertTrue(result.context.contains("Photosynthesis"))
             assertTrue(result.context.contains("Chloroplasts"))
             assertNotNull(result.ragInfo)
-            assertEquals("src-a", result.ragSources)
+            // Never the document's id: with no title to hand, a count (Kev's Pixel, 2026-12-07,
+            // showed "1 fact" opening to two raw ids).
+            assertEquals("From 1 of your documents", result.ragSources)
+        }
+
+    @Test
+    fun `the documents an answer read are named by their titles`() =
+        runTest {
+            val repo =
+                StubPassageRepo(
+                    listOf(
+                        passage("p0", "src-a", "Photosynthesis converts light to chemical energy."),
+                        passage("p1", "src-b", "Chloroplasts are the organelles responsible."),
+                        passage("p2", "src-a", "Light reactions happen in the thylakoid.", sequence = 1, total = 2),
+                    ),
+                )
+            val titles = mapOf("src-a" to "Biology notes")
+            val useCase =
+                ContextRetrievalUseCase(
+                    deviceInfo = MockDeviceInfoProvider.midRange(),
+                    preferences = TestPreferencesStore(),
+                    passageRetriever = RetrievePassagesUseCase(repo),
+                    sourceTitle = { id -> titles[id] },
+                )
+
+            val result = useCase.retrieveContext("What is photosynthesis?")
+
+            assertEquals("From your documents: Biology notes and 1 more", result.ragSources)
+        }
+
+    @Test
+    fun `a title that cannot be looked up costs the turn nothing`() =
+        runTest {
+            val repo = StubPassageRepo(listOf(passage("p0", "src-a", "Photosynthesis converts light to chemical energy.")))
+            val useCase =
+                ContextRetrievalUseCase(
+                    deviceInfo = MockDeviceInfoProvider.midRange(),
+                    preferences = TestPreferencesStore(),
+                    passageRetriever = RetrievePassagesUseCase(repo),
+                    sourceTitle = { error("database closed") },
+                )
+
+            val result = useCase.retrieveContext("What is photosynthesis?")
+
+            assertTrue(result.hasRagContext)
+            assertEquals("From 1 of your documents", result.ragSources)
         }
 
     @Test

@@ -15,6 +15,7 @@ import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.TurnTrace
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
 import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryLines
@@ -425,13 +426,7 @@ class ChatWithToolsUseCase(
                                             context = context,
                                             toolResults = forceResults,
                                             toolResultsFormatted =
-                                                forceResults.joinToString("\n") { r ->
-                                                    when (r) {
-                                                        is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                                        is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                                        else -> ""
-                                                    }
-                                                },
+                                                said(forceResults),
                                         )
                                     send(ChatEvent.Complete(response))
                                 } else {
@@ -464,7 +459,7 @@ class ChatWithToolsUseCase(
                                         stats = stats,
                                         context = context,
                                         toolResults = processed.toolResults,
-                                        toolResultsFormatted = processed.formatResultsForDisplay(),
+                                        toolResultsFormatted = processed.formatResultsForDisplay().ifBlank { null },
                                     )
                                 send(ChatEvent.Complete(response))
                             }
@@ -488,7 +483,7 @@ class ChatWithToolsUseCase(
      * 3. The results go into the user message as untrusted text, and the model
      *    answers once with no tool schema and no grammar.
      * 4. "Web sources" under the answer are built from the tool's results. The
-     *    raw tool output is not pasted under the answer (the tool pill has it).
+     *    raw tool output is not pasted under the answer, nor shown anywhere else.
      *
      * Before this, a web turn was the model's own text (often "let me search")
      * followed by the raw result list, with no second generation, and it leaned
@@ -730,13 +725,7 @@ class ChatWithToolsUseCase(
                                 context = context,
                                 toolResults = results,
                                 toolResultsFormatted =
-                                    results?.joinToString("\n") { r ->
-                                        when (r) {
-                                            is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                            is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                            else -> ""
-                                        }
-                                    },
+                                    results?.let(::said),
                             ),
                         ),
                     )
@@ -754,13 +743,7 @@ class ChatWithToolsUseCase(
                                 context = context,
                                 toolResults = toolResults,
                                 toolResultsFormatted =
-                                    toolResults.joinToString("\n") { r ->
-                                        when (r) {
-                                            is ToolResult.Success -> "${r.toolId}: ${r.output}"
-                                            is ToolResult.Failure -> "${r.toolId}: ${r.error.displayMessage}"
-                                            else -> ""
-                                        }
-                                    },
+                                    said(toolResults),
                             ),
                         ),
                     )
@@ -940,6 +923,24 @@ class ChatWithToolsUseCase(
     private fun cleanAnswer(raw: String): String =
         // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
         WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(ArtifactParser.unwrapWords(LlmOutputSanitizer.strip(raw))))
+
+    /**
+     * What the tools of a turn said, a line each, in their own words. Until 2026-12-07 each line
+     * led with the id of the tool that ran ("get_battery_level: Battery is at 100%"): M1K3's
+     * wiring, shown as the answer (Kev: "sources and tool turns need UI updates").
+     */
+    private fun said(results: List<ToolResult>): String? =
+        TurnNotes
+            .answer(
+            results.mapNotNull { r ->
+                when (r) {
+                    is ToolResult.Success -> r.toolId to r.output
+                    // A plain sentence: the error's own text names exceptions and tool ids.
+                    is ToolResult.Failure -> r.toolId to TurnNotes.failedAnswer(r.toolId)
+                    else -> null
+                }
+            },
+        ).ifBlank { null }
 
     private fun buildStats(
         tokenCount: Int,

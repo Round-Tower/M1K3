@@ -621,6 +621,14 @@ actual val platformModule =
                 onBrainBuilt = live?.let { it::becomes },
                 // This project's own book: the person's for the chat, an eval run's own for a run.
                 memoryBook = get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf(projectId) },
+                // Titles of the person's own documents, for the line under an answer that read
+                // them. An eval run reads none of the person's library, so it is given no titles.
+                documentTitle =
+                    app.m1k3.ai.assistant.eval.EvalAudition.personal {
+                        val library = get<app.m1k3.ai.domain.passages.repositories.PassageRepository>()
+                        val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
+                        title
+                    },
             )
         }
 
