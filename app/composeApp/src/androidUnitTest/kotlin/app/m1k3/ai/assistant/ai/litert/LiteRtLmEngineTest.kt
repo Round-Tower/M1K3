@@ -49,6 +49,7 @@ class LiteRtLmEngineTest {
         io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
         /** The tests' stand-in file is seven bytes; the pinned size is checked in its own test. */
         wholeFile: ((Long) -> Boolean)? = { it > 0 },
+        media: Boolean = false,
     ): LiteRtLmEngine {
         if (withFile) File(dir, LlmModel.Gemma4_E2B_LiteRt.filename).writeText("weights")
         return if (wholeFile == null) {
@@ -63,6 +64,7 @@ class LiteRtLmEngineTest {
                 backend = backend,
                 io = io,
                 wholeFile = wholeFile,
+                media = media,
             )
         }
     }
@@ -258,8 +260,8 @@ class LiteRtLmEngineTest {
             assertEquals(2, runtime.loadCalls)
         }
 
-    // ---- SPIKE (2026-12-07): pictures and sound through LiteRT. The same 2.6 GB file takes
-    // them (its model card: "Text, image, and audio inputs"), with no projector to download.
+    // ---- Pictures and sound through LiteRT (2026-12-07). The same 2.6 GB file takes them (its
+    // model card: "Text, image, and audio inputs"), with no projector to download.
 
     @Test
     fun `with media off the engine does not offer to look`() =
@@ -274,55 +276,40 @@ class LiteRtLmEngineTest {
     @Test
     fun `with media on a picture and its question reach the model, and what it says comes back`() =
         runTest {
-            LiteRtMediaOverride.enabled = true
-            try {
-                val engine = engine()
-                engine.initialize()
-                assertTrue(runtime.loadedWithMedia)
-                assertTrue(engine.projectorReady())
-                runtime.model.pieces = listOf("A red ", "bicycle.")
+            val engine = engine(media = true)
+            engine.initialize()
+            assertTrue(runtime.loadedWithMedia)
+            assertTrue(engine.projectorReady())
+            runtime.model.pieces = listOf("A red ", "bicycle.")
 
-                val heard = StringBuilder()
-                val said = engine.describeMedia(jpeg, "What is this?") { heard.append(it) }.getOrThrow()
+            val heard = StringBuilder()
+            val said = engine.describeMedia(jpeg, "What is this?") { heard.append(it) }.getOrThrow()
 
-                assertEquals("A red bicycle.", said.text)
-                assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, said.kind)
-                assertEquals("A red bicycle.", heard.toString())
-                assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, runtime.model.lastMediaKind)
-                assertEquals("What is this?", runtime.model.lastMediaPrompt)
-            } finally {
-                LiteRtMediaOverride.enabled = false
-            }
+            assertEquals("A red bicycle.", said.text)
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, said.kind)
+            assertEquals("A red bicycle.", heard.toString())
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, runtime.model.lastMediaKind)
+            assertEquals("What is this?", runtime.model.lastMediaPrompt)
         }
 
     @Test
     fun `a sound is told from a picture by its first bytes, and anything else is refused`() =
         runTest {
-            LiteRtMediaOverride.enabled = true
-            try {
-                val engine = engine()
-                engine.initialize()
-                val wav = "RIFF".toByteArray() + ByteArray(4) + "WAVE".toByteArray() + ByteArray(32)
-                assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, engine.describeMedia(wav, "What is said?").getOrThrow().kind)
-                assertTrue(engine.describeMedia("plain words".toByteArray(), "What is this?").isFailure)
-            } finally {
-                LiteRtMediaOverride.enabled = false
-            }
+            val engine = engine(media = true)
+            engine.initialize()
+            val wav = "RIFF".toByteArray() + ByteArray(4) + "WAVE".toByteArray() + ByteArray(32)
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, engine.describeMedia(wav, "What is said?").getOrThrow().kind)
+            assertTrue(engine.describeMedia("plain words".toByteArray(), "What is this?").isFailure)
         }
 
     @Test
     fun `a look wakes a slept brain like any other turn`() =
         runTest {
-            LiteRtMediaOverride.enabled = true
-            try {
-                val engine = engine()
-                engine.initialize()
-                engine.sleep()
-                assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
-                assertEquals(2, runtime.loadCalls)
-            } finally {
-                LiteRtMediaOverride.enabled = false
-            }
+            val engine = engine(media = true)
+            engine.initialize()
+            engine.sleep()
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+            assertEquals(2, runtime.loadCalls)
         }
 
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(32)
@@ -501,13 +488,14 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
         backend: LiteRtBackend,
         cacheDir: String,
         maxContextTokens: Int,
+        media: Boolean,
     ): LiteRtLoadedModel {
         loadCalls += 1
         loadError?.let { throw it }
         duringLoad?.invoke()
         loadedPath = modelPath
         loadedBackend = backend
-        loadedWithMedia = LiteRtMediaOverride.enabled
+        loadedWithMedia = media
         lastContextTokens = maxContextTokens
         return models?.removeFirst() ?: model
     }

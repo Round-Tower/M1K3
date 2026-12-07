@@ -66,6 +66,12 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * name, closed: a file that is not the pinned size is refused before the runtime is asked to
  * load it ([wholeFile]), and a stop pressed while a slept brain wakes is kept ([stopAsked]) so
  * it wakes and says nothing. Confidence 0.75: both tested, seen red first; neither on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening; Kev: "let's do lookthrough on LiteRT") — it
+ * looks and listens ([describeMedia], MediaCapable) when it is built with `media`: the file is
+ * its own projector. A look takes the answer lock and the same claim on the loaded model as an
+ * answer, so sleep, release and a look cannot close one model twice. Confidence 0.6: tested
+ * against a fake (four cases); one picture described on an emulator's CPU.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
@@ -83,6 +89,12 @@ class LiteRtLmEngine(
      * pinned size exactly, so a file cut short is refused here and never handed to the runtime.
      */
     private val wholeFile: (Long) -> Boolean = model::isWholeFile,
+    /**
+     * Whether the model is loaded with its picture and sound encoders ([describeMedia]). The
+     * LiteRT file carries them itself, so there is no projector to fetch; they cost memory and
+     * load time, which is why it is a choice made where the engine is built.
+     */
+    private val media: Boolean = false,
 ) : BaseLlmEngine,
     app.m1k3.ai.assistant.ai.MediaCapable {
     private val loadMutex = Mutex()
@@ -141,7 +153,7 @@ class LiteRtLmEngine(
                 try {
                     val started = System.currentTimeMillis()
                     val releasesBefore = synchronized(state) { releases }
-                    val fresh = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx)
+                    val fresh = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx, media)
                     val kept =
                         synchronized(state) {
                             (releases == releasesBefore).also {
@@ -225,11 +237,8 @@ class LiteRtLmEngine(
         }
     }
 
-    // ---- SPIKE (Kev + claude-fable-5.2, 2026-12-07; Prior: none; Confidence 0.4: tested against
-    // a fake and tried on an emulator's CPU only). The LiteRT file takes pictures and sound itself,
-    // so there is no projector to fetch: "ready" is the switch, read when the model is loaded.
-
-    override fun projectorReady(): Boolean = LiteRtMediaOverride.enabled
+    /** Looks and listens when it was built to ([media]): the file is its own projector. */
+    override fun projectorReady(): Boolean = media
 
     override suspend fun describeMedia(
         media: ByteArray,
@@ -416,6 +425,8 @@ interface LiteRtRuntime {
         backend: LiteRtBackend,
         cacheDir: String,
         maxContextTokens: Int,
+        /** Also load the picture and sound encoders, for [LiteRtLoadedModel.describe]. */
+        media: Boolean = false,
     ): LiteRtLoadedModel
 }
 
@@ -426,7 +437,7 @@ interface LiteRtLoadedModel : AutoCloseable {
         onText: (String) -> Unit,
     ): LiteRtBenchmark?
 
-    /** SPIKE: answers [prompt] about one picture or sound. A runtime that cannot says so. */
+    /** Answers [prompt] about one picture or sound, as a turn that stands alone. A model loaded without its encoders cannot, and says so. */
     suspend fun describe(
         media: ByteArray,
         kind: app.m1k3.ai.domain.ai.MediaKind,
@@ -439,13 +450,7 @@ interface LiteRtLoadedModel : AutoCloseable {
     fun cancel()
 }
 
-/** SPIKE: whether LiteRT is loaded with its picture and sound encoders. Off, it is text only as before. */
-object LiteRtMediaOverride {
-    @Volatile
-    var enabled: Boolean = false
-}
-
-/** SPIKE: a picture or a sound, told by the file's first bytes; null for anything else. */
+/** A picture or a sound, told by the file's first bytes; null for anything else. */
 object LiteRtMediaKinds {
     fun of(media: ByteArray): app.m1k3.ai.domain.ai.MediaKind? {
         fun starts(vararg bytes: Int) = media.size >= bytes.size && bytes.indices.all { media[it] == bytes[it].toByte() }

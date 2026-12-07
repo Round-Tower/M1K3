@@ -193,6 +193,13 @@ class ChatScreenViewModel(
         }
     }
 
+    /**
+     * Whether the brain that is loaded can be shown a picture or played a sound right now: the
+     * engine's own word ([app.m1k3.ai.assistant.ai.MediaCapable.projectorReady]). Look's gate asks
+     * it for LiteRT, whose file is its own projector, so there is no download to watch instead.
+     */
+    fun brainSees(): Boolean = (aiEngine as? app.m1k3.ai.assistant.ai.MediaCapable)?.projectorReady() == true
+
     /** Whether tool calling is enabled */
     val isToolCallingEnabled: Boolean
         get() = chatWithTools != null

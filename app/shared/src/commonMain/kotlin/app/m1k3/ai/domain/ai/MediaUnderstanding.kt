@@ -27,6 +27,10 @@ import kotlinx.serialization.json.jsonPrimitive
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the LiteRT gap audit: the gate read the brain's
  * tier only, so with Big answering through LiteRT (text only there, ADR 0008) the panel offered a
  * look, or a 986 MB download, and the send then failed. `LookGate.TextOnlyEngine` says so first.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening) — `LookGates.of` takes `liteRtSees`: a
+ * LiteRT engine loaded with its own encoders is Ready, with no projector to fetch (Kev: "let's
+ * do lookthrough on LiteRT"). llama.cpp's gate is unchanged. Confidence 0.8 for the rule.
  */
 
 enum class MediaKind { IMAGE, AUDIO }
@@ -197,7 +201,7 @@ object LookGates {
         projectorOnPhone: Boolean,
         downloadPercent: Int?,
         bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
-        /** SPIKE: LiteRT was loaded with its own picture and sound encoders (no projector to fetch). */
+        /** LiteRT was loaded with its own picture and sound encoders: there is no projector to fetch. */
         liteRtSees: Boolean = false,
     ): LookGate =
         when {

@@ -720,10 +720,6 @@ private fun engineForModel(
                 false -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
                 null -> app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred ?: app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
             }
-        // SPIKE: a developer's build loads LiteRT with its picture and sound encoders. Never during
-        // an eval run, so the eval's numbers stay comparable with the text-only ones before it.
-        app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled =
-            isDevBuild(context) && !app.m1k3.ai.assistant.eval.EvalAudition.running
         app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
             model = picked.model,
             modelsDir = java.io.File(context.filesDir, "models"),
@@ -738,6 +734,10 @@ private fun engineForModel(
             // [overrideModelPath] belongs to the model that was asked for. When the
             // debug pick swapped Big's GGUF for the LiteRT file, it is the wrong file.
             overrideModelPath = overrideModelPath.takeIf { picked.model == model },
+            // LiteRT looks and listens through its own file (Kev, 2026-12-07: "let's do lookthrough
+            // on LiteRT"). Never during an eval run: its numbers stay comparable with the
+            // text-only runs before it.
+            media = !app.m1k3.ai.assistant.eval.EvalAudition.running,
         )
     } else {
         LlamaCppEngine(context, model, overrideModelPath = overrideModelPath)
@@ -769,7 +769,7 @@ internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngi
         .menu(devBuild = isDevBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
 
 /** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */
-private fun deviceRamGb(context: android.content.Context): Int {
+internal fun deviceRamGb(context: android.content.Context): Int {
     val info = android.app.ActivityManager.MemoryInfo()
     (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
     return (info.totalMem / (1024 * 1024 * 1024)).toInt()

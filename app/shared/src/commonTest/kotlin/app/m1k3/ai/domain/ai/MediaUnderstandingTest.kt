@@ -112,7 +112,7 @@ class MediaUnderstandingTest {
     }
 
     @Test
-    fun `SPIKE - when LiteRT is loaded with its own eyes and ears, Look is ready with nothing to fetch`() {
+    fun `when LiteRT is loaded with its own eyes and ears, Look is ready with nothing to fetch`() {
         val gate = LookGates.of(LlmModel.Gemma4_E2B, projectorOnPhone = false, downloadPercent = null, bigEngine = BigEngineChoice.LITERT_GPU, liteRtSees = true)
         assertEquals(LookGate.Ready, gate)
         // The switch is LiteRT's alone: llama.cpp still needs its projector.

@@ -91,6 +91,14 @@ import kotlin.time.Clock
  * answering). And "the tools still run unasked during a run" was worse than it read: the
  * flashlight question switched the torch on for real. A run now rehearses a tool that changes
  * the phone (EvalRehearsal, wrapped in ToolRegistryImpl). No code in this file changed.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening; Kev: "Keep the eval, let's do lookthrough
+ * on LiteRT") — the look probe ([LookProbeRequest]) passes the same door as a fixtures run: on a
+ * build that is not debuggable its picture and its result must both be in the eval folder, the
+ * picture must already be there, and it is deleted as soon as it is read. The door is one file
+ * wider than it was: a picture left there by adb starts a probe for any app that asks, which can
+ * neither supply the picture nor read what was said. The log line carries the numbers and never
+ * the words. Confidence 0.7 until the Pixel has run it.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
@@ -110,9 +118,10 @@ object EvalHarness {
     ): Boolean {
         if (isDebuggable(activity)) return true
         if (!app.m1k3.ai.assistant.utils.DevBuild.isDev(activity)) return false
-        val fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES)
+        // What the launch reads: a fixtures file, or the look probe's picture. The embed probe
+        // reads no file, so on this build it has no gate to pass.
+        val fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES) ?: intent.getStringExtra(LookProbeRequest.EXTRA_LOOK)
         val paths = listOfNotNull(fixtures, intent.getStringExtra(EvalRunRequest.EXTRA_OUT))
-        // A fixtures run only: the embed probe needs no file, so on this build it has no gate to pass.
         if (fixtures == null || paths.size != 2) return false
         val ok =
             runCatching {
@@ -228,78 +237,97 @@ object EvalHarness {
         return true
     }
 
+    /** The look probe this launch asks for ([LookProbeRequest]), or null. */
+    private fun lookProbeRequest(intent: Intent): LookProbeRequest? =
+        LookProbeRequest.fromExtras(
+            look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK),
+            out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT),
+            backend = intent.getStringExtra(LookProbeRequest.EXTRA_BACKEND),
+            ask = intent.getStringExtra(LookProbeRequest.EXTRA_ASK),
+            media = if (intent.hasExtra(LookProbeRequest.EXTRA_MEDIA)) intent.getBooleanExtra(LookProbeRequest.EXTRA_MEDIA, true) else null,
+        )
+
     /**
-     * SPIKE (Kev + claude-fable-5.2, 2026-12-07; Prior: none; Confidence 0.4): one picture or sound
-     * through Big's LiteRT file, on a debuggable build only.
-     *   --es m1k3.eval.look <file on the phone>  --es m1k3.eval.out <file>
-     *   [--es m1k3.eval.look.backend cpu|gpu]  [--es m1k3.eval.look.ask "<question>"]
-     *   [--ez m1k3.eval.look.media false]  loads without the encoders and answers the ask as
-     *   text, for the cost of the encoders by difference.
-     * Writes one line of JSON: load ms, first word ms, total ms, memory, and what was said.
+     * One picture or sound through Big's LiteRT file, timed and weighed ([LookProbeRequest]). It
+     * builds its own engine and touches neither the chat nor anything saved. On the build a
+     * person carries it has passed [allowed] like a fixtures run, and like one it deletes the
+     * picture as soon as it is read: a file left in the folder would let any app start a probe.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: none (the spike's inline probe, which
+     * ran on debuggable builds only and wrote its JSON by hand). Confidence 0.7: the request and
+     * the result are tested; the run itself is seen on the phone.
      */
     private fun maybeRunLookProbe(
         activity: MainActivity,
         intent: Intent,
     ): Boolean {
-        val lookPath = intent.getStringExtra("m1k3.eval.look") ?: return false
-        if (!isDebuggable(activity)) return false
-        val outPath = intent.getStringExtra(EvalRunRequest.EXTRA_OUT)
-        val gpu = intent.getStringExtra("m1k3.eval.look.backend") == "gpu"
-        val withMedia = intent.getBooleanExtra("m1k3.eval.look.media", true)
-        val ask = intent.getStringExtra("m1k3.eval.look.ask") ?: "What is in this picture? Two short sentences."
+        val request = lookProbeRequest(intent) ?: return false
+        val backend = if (request.gpu) LiteRtBackend.GPU else LiteRtBackend.CPU
+        val backendName = if (request.gpu) "gpu" else "cpu"
 
         activity.setContent { EvalRunningPlaceholder() }
         activity.lifecycleScope.launch {
             val model = LlmModel.Gemma4_E2B_LiteRt
-            app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled = withMedia
             val engine =
                 app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
                     model = model,
                     modelsDir = java.io.File(activity.filesDir, "models"),
                     cacheDir = java.io.File(activity.cacheDir, "litertlm").apply { mkdirs() },
-                    tuning = app.m1k3.ai.domain.ai.InferenceTuning.resolve(app.m1k3.ai.domain.platform.DeviceTier.HIGH_END, model),
-                    backend = if (gpu) LiteRtBackend.GPU else LiteRtBackend.CPU,
+                    tuning =
+                        app.m1k3.ai.domain.ai.InferenceTuning.resolve(
+                            app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(app.m1k3.ai.assistant.di.deviceRamGb(activity)),
+                            model,
+                        ),
+                    backend = backend,
+                    media = request.media,
                 )
             val result =
                 try {
+                    val look = java.io.File(request.lookPath)
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { look.readBytes() }
+                    if (inEvalFolder(activity, look)) look.delete()
                     engine.initialize().getOrThrow()
-                    val loadMs = engine.lastLoadMs
                     val pssLoaded = android.os.Debug.getPss()
                     val started = System.currentTimeMillis()
-                    var firstMs = -1L
+                    var firstMs: Long? = null
                     val said = StringBuilder()
                     val onPiece = { piece: String ->
-                        if (firstMs < 0) firstMs = System.currentTimeMillis() - started
+                        if (firstMs == null) firstMs = System.currentTimeMillis() - started
                         said.append(piece)
                         Unit
                     }
-                    if (withMedia) {
-                        engine.describeMedia(java.io.File(lookPath).readBytes(), ask, onToken = onPiece).getOrThrow()
+                    if (request.media) {
+                        engine.describeMedia(bytes, request.ask, onToken = onPiece).onFailure { throw it }
                     } else {
-                        val prompt = "<start_of_turn>user\n$ask<end_of_turn>\n<start_of_turn>model\n"
-                        engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece).getOrThrow()
+                        val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
+                        engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece).onFailure { throw it }
                     }
-                    val totalMs = System.currentTimeMillis() - started
-                    val text = said.toString().trim().replace("\\", "/").replace("\"", "'").replace("\n", " ")
-                    """{"probe":"look","media":$withMedia,"backend":"${if (gpu) "gpu" else "cpu"}","loadMs":$loadMs,""" +
-                        """"firstMs":$firstMs,"totalMs":$totalMs,"pssLoadedKb":$pssLoaded,"pssAfterKb":${android.os.Debug.getPss()},""" +
-                        """"bench":"${engine.lastBenchmark}","said":"$text"}"""
+                    LookProbeResult(
+                        media = request.media,
+                        backend = backendName,
+                        loadMs = engine.lastLoadMs,
+                        firstMs = firstMs,
+                        totalMs = System.currentTimeMillis() - started,
+                        pssLoadedKb = pssLoaded,
+                        pssAfterKb = android.os.Debug.getPss(),
+                        bench = engine.lastBenchmark?.toString(),
+                        said = said.toString().trim(),
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Throwable) {
-                    Log.e(TAG, "look-probe failed", e)
-                    """{"probe":"look","media":$withMedia,"error":"${e.javaClass.simpleName}: ${e.message?.replace("\"", "'")?.replace("\n", " ")?.take(400)}"}"""
+                    Log.e(TAG, "look probe failed", e)
+                    LookProbeResult.failed(request.media, backendName, e)
                 } finally {
                     engine.release()
-                    app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled = false
                 }
-            Log.i(TAG, "look-probe result: $result")
-            outPath?.let { path ->
-                runCatching {
-                    java.io.File(path).apply {
-                        writeText(result)
-                        if (inEvalFolder(activity, this)) setReadable(true, false)
-                    }
-                }.onFailure { Log.e(TAG, "look-probe: failed to write $path", it) }
-            }
+            Log.i(TAG, result.logLine())
+            runCatching {
+                java.io.File(request.outPath).apply {
+                    writeText(result.toJson())
+                    if (inEvalFolder(activity, this)) setReadable(true, false)
+                }
+            }.onFailure { Log.e(TAG, "look probe: failed to write its result", it) }
             activity.finish()
         }
         return true

@@ -84,6 +84,10 @@ import java.io.File
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — with Big answering through LiteRT (a developer
  * build's pick) the panel says it reads text only there, where it used to offer a look that failed.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening) — LiteRT looks through its own file now, so
+ * the gate asks the loaded brain whether it sees (`brainSees`) and is ready with nothing to fetch.
+ * The text-only line is still what an engine loaded without its encoders gets.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,14 +105,16 @@ fun LookPanel(
     val landed by ProjectorDownloads.landed.collectAsState()
     val projector = Projectors.of(currentModel)
     val onPhone = remember(projector, landed, percent) { projector != null && ProjectorDownloads.onPhone(context, projector) }
-    // SPIKE: on a developer's build LiteRT is loaded with its own eyes and ears (PlatformModule).
+    // LiteRT looks through its own file when it was loaded to (PlatformModule): nothing to fetch.
+    // Asked again when the brain or its state changes: a switch builds a new engine.
+    val engineState = viewModel.uiState.collectAsState().value.engineState
     val gate =
         LookGates.of(
             currentModel,
             projectorOnPhone = onPhone,
             downloadPercent = percent,
             bigEngine = bigEngine,
-            liteRtSees = app.m1k3.ai.assistant.ai.litert.LiteRtMediaOverride.enabled,
+            liteRtSees = remember(currentModel, bigEngine, engineState) { viewModel.brainSees() },
         )
     // A download a previous run of the app started is still this panel's to show.
     LaunchedEffect(projector) { projector?.let { ProjectorDownloads.watch(context, it) } }

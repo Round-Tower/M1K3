@@ -41,6 +41,12 @@ private val logger = Logger.withTag("GoogleLiteRtRuntime")
  * wins; a cancelled answer is given time to stop before close), and a stop
  * pressed while the conversation is being built is kept. Confidence 0.6: the
  * cancel path has not been exercised on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — pictures and sound (Kev: "let's do lookthrough on
+ * LiteRT"). `load` takes `media`: the picture encoder rides the text backend, the sound encoder
+ * stays on the CPU as the model card's example does, and one image a turn. `describe` is a turn
+ * that stands alone, through the same callback rules as an answer ([converse]). Confidence 0.5:
+ * it described a picture on an emulator's CPU; the GPU path has not run.
  */
 @OptIn(ExperimentalApi::class)
 object GoogleLiteRtRuntime : LiteRtRuntime {
@@ -49,6 +55,7 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
         backend: LiteRtBackend,
         cacheDir: String,
         maxContextTokens: Int,
+        media: Boolean,
     ): LiteRtLoadedModel {
         Engine.setNativeMinLogSeverity(LogSeverity.WARNING)
         // Off by default; without it getBenchmarkInfo has nothing to report.
@@ -62,10 +69,10 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
                             LiteRtBackend.CPU -> Backend.CPU()
                             LiteRtBackend.GPU -> Backend.GPU()
                         },
-                    // SPIKE: the encoders for pictures and sound, only when asked for. Vision rides
-                    // the text backend; sound stays on CPU (the model card's own example does).
+                    // The encoders for pictures and sound, only when asked for. Vision rides the
+                    // text backend; sound stays on CPU (the model card's own example does).
                     visionBackend =
-                        if (!LiteRtMediaOverride.enabled) {
+                        if (!media) {
                             null
                         } else {
                             when (backend) {
@@ -73,9 +80,9 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
                                 LiteRtBackend.GPU -> Backend.GPU()
                             }
                         },
-                    audioBackend = if (LiteRtMediaOverride.enabled) Backend.CPU() else null,
+                    audioBackend = if (media) Backend.CPU() else null,
                     maxNumTokens = maxContextTokens,
-                    maxNumImages = if (LiteRtMediaOverride.enabled) 1 else null,
+                    maxNumImages = if (media) 1 else null,
                     cacheDir = cacheDir,
                 ),
             )
@@ -124,7 +131,7 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
             )
         }
 
-        /** SPIKE: one picture or sound and a question, as a turn that stands alone (no persona, no history). */
+        /** One picture or sound and a question, as a turn that stands alone (no persona, no history). */
         override suspend fun describe(
             media: ByteArray,
             kind: app.m1k3.ai.domain.ai.MediaKind,
