@@ -49,5 +49,31 @@ class SpeedRowsTest(unittest.TestCase):
         self.assertIn("| big | 4.2 s | 0.6 s | 16.0 | 3,021 MB | 1 → 1 |", "\n".join(scorecard.speed_table([row])))
 
 
+class BehindAnotherAppTest(unittest.TestCase):
+    """Added 2026-12-07: a run on the Pixel sat behind another app and answered five times
+    slower (first word 6.1 s where it had been 1.1 s); the scorecard printed it as a result."""
+
+    def cell(self, **readings):
+        return {"id": "big", "status": "ok", "results": [result(40, 3000, 600)], **readings}
+
+    def test_a_cell_that_ran_behind_another_app_is_flagged(self):
+        flags = scorecard.tripwires([self.cell(placeChecks=40, behindChecks=31)], {}, {})
+        self.assertEqual(len(flags["big"]), 1)
+        self.assertIn("BEHIND ANOTHER APP", flags["big"][0])
+        self.assertIn("31 of 40", flags["big"][0])
+
+    def test_a_cell_that_stayed_in_front_or_has_no_reading_is_not(self):
+        self.assertEqual(scorecard.tripwires([self.cell(placeChecks=40, behindChecks=0)], {}, {}), {})
+        self.assertEqual(scorecard.tripwires([self.cell()], {}, {}), {})
+
+    def test_the_speed_row_carries_the_count_so_a_run_never_looked_at_does_not_read_as_in_front(self):
+        rows = scorecard.speed_rows([self.cell(placeChecks=40, behindChecks=31), self.cell(placeChecks=12, behindChecks=0), self.cell()])
+        self.assertEqual([r["inFront"] for r in rows], ["9 of 40", "12 of 12", None])
+        table = "\n".join(scorecard.speed_table(rows))
+        self.assertIn("| 9 of 40 |", table)
+        self.assertIn("| 12 of 12 |", table)
+        self.assertIn("| — |", table)
+
+
 if __name__ == "__main__":
     unittest.main()

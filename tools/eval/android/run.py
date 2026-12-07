@@ -39,6 +39,15 @@ it (it does not put the package in the stopped state, which matters when the app
 is the phone's home screen), the stay-awake setting is restored in a real
 `finally`, and the pushed files are removed when the run ends. Run on a Pixel 9a
 (Android 17) the same day; the run-as path was not re-run. Confidence 0.7.
+
+Review: Kev + claude-fable-5.2, 2026-12-07 (afternoon) — every poll, the cell loop reads where
+the app is (its cpuset) before it reads the report, and counts the look when the report names a
+question in flight (`parse_cpuset`, `tally_front`). A run on the Pixel 9a sat behind another app
+and answered five times slower; nothing recorded why. The first version counted every look and
+flagged a clean run on the emulator: the look after the last answer finds the app behind,
+because it has closed its own screen. Tested in test_run.py; on the emulator a clean run read
+10 looks with none behind and one with Home pressed read 7 of 10. Not seen on the Pixel in
+front: the reading there was only ever "background". Confidence 0.7.
 """
 
 import argparse
@@ -238,6 +247,43 @@ def parse_thermal_status(dump):
     return None
 
 
+def parse_cpuset(cgroup):
+    """The cpuset a process is in ("top-app" in front, "background" behind another app) from
+    its /proc/<pid>/cgroup, or None on a phone that does not list one there.
+
+    Signed: Kev + claude-fable-5.2, 2026-12-07, Prior: none. A run on the Pixel sat behind
+    another app (cpuset "background", the small cores) and answered five times slower; nothing
+    recorded that. Confidence 0.7: read on one Pixel 9a and one emulator.
+    """
+    for line in cgroup.splitlines():
+        parts = line.strip().split(":", 2)
+        if len(parts) == 3 and "cpuset" in parts[1].split(","):
+            return parts[2].strip("/").split("/")[0] or None
+    return None
+
+
+def new_front_tally():
+    """placeChecks: looks at where the app was while a question was being answered.
+    behindChecks: how many of those found it anywhere but in front."""
+    return {"placeChecks": 0, "behindChecks": 0}
+
+
+def tally_front(tally, cpuset, in_flight):
+    """Count one check of where the app is. No reading is not a check, and neither is a look
+    while no question is being answered: before the first one the screen may not be up yet,
+    and after the last one the app closes its own screen and drops behind (seen on the
+    emulator: a clean run read "background" once, at its end)."""
+    if cpuset is None or in_flight is None:
+        return
+    tally["placeChecks"] += 1
+    if cpuset != "top-app":
+        tally["behindChecks"] += 1
+
+
+def app_cpuset(serial, pid):
+    return parse_cpuset(adb(serial, "shell", "cat", f"/proc/{pid}/cgroup", check=False).stdout)
+
+
 def app_memory_kb(serial):
     return parse_total_pss_kb(adb(serial, "shell", "dumpsys", "meminfo", PACKAGE, check=False).stdout)
 
@@ -263,9 +309,14 @@ def cleanup_lines(transport, stay_awake_was):
     return lines
 
 
+def device_pid(serial):
+    """The app's main process id as a string of digits, or None."""
+    words = adb(serial, "shell", "pidof", PACKAGE, check=False).stdout.split()
+    return words[0] if words and words[0].isdigit() else None
+
+
 def device_process_alive(serial):
-    result = adb(serial, "shell", "pidof", PACKAGE, check=False)
-    return bool(result.stdout.strip())
+    return device_pid(serial) is not None
 
 
 def device_file_exists(serial, transport, path):
@@ -325,6 +376,7 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
     done = {}            # fixture id -> result dict (from the app)
     hung = {}            # fixture id -> synthetic hung result
     meta = None
+    front = new_front_tally()   # was the app in front each time we looked?
     cell_deadline = time.time() + cell_timeout
     launches = 0
 
@@ -341,6 +393,10 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
 
         while True:
             time.sleep(POLL_INTERVAL_S)
+            # Where the app is, read BEFORE the report: if the report then names a question in
+            # flight, the run was still going when we looked.
+            pid = device_pid(serial)
+            cpuset = app_cpuset(serial, pid) if pid else None
             report = _read_report(serial, transport)
             alive = device_process_alive(serial)
 
@@ -353,6 +409,7 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
                 # reports under an id of its own); the one id acted on, the fixture in flight,
                 # must be one this run sent. What reaches the phone's shell is checked at launch.
                 inflight = known_id(report.get("inProgress"), all_ids)
+                tally_front(front, cpuset, inflight)
                 if len(done) > last_count or inflight != last_inflight:
                     last_progress = time.time()
                     last_count = len(done)
@@ -368,10 +425,10 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
                     # Read while the brain is still loaded: what the engine holds after a full run.
                     memory_kb = app_memory_kb(serial)
                     stop_app(serial)
-                    return {"meta": meta, "done": done, "hung": hung, "launches": launches, "memoryKb": memory_kb}
+                    return {"meta": meta, "done": done, "hung": hung, "launches": launches, "memoryKb": memory_kb, **front}
                 # Fallback: process gone with the marker cleared (older harness).
                 if inflight is None and not alive:
-                    return {"meta": meta, "done": done, "hung": hung, "launches": launches}
+                    return {"meta": meta, "done": done, "hung": hung, "launches": launches, **front}
 
                 # Stalled on one fixture past the grace window → hang.
                 if inflight is not None and time.time() - last_progress > FIXTURE_STALL_S:
@@ -395,7 +452,7 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
             if time.time() >= cell_deadline:
                 break
 
-    return {"meta": meta, "done": done, "hung": hung, "launches": launches}
+    return {"meta": meta, "done": done, "hung": hung, "launches": launches, **front}
 
 def device_header(serial):
     model = adb(serial, "shell", "getprop", "ro.product.model", check=False).stdout.strip()
@@ -511,6 +568,8 @@ def main():
                             "variant": variant,
                             "status": status,
                             "memoryKb": outcome.get("memoryKb"),
+                            "placeChecks": outcome.get("placeChecks"),
+                            "behindChecks": outcome.get("behindChecks"),
                             "thermalBefore": thermal_before,
                             "thermalAfter": thermal_status(args.device),
                             "hung": sorted(outcome["hung"]),
