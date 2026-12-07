@@ -73,17 +73,18 @@ import kotlin.time.Clock
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the pre-push security read, folded. On a build that
  * is not debuggable: the fixtures file must already be in the folder and the phone on Android 11
  * or later ([EvalAccess]); the embed probe does not run; a launch naming half a run, or a model
- * key the app does not know, is refused, not a crash.
+ * key the app does not know, is refused, not a crash. On every build: all of a run's overrides
+ * are put back when it ends, however it ends (thinking and the CPU variant used to outlive it); a
+ * result is opened to other users only
+ * inside the eval folder; and a run reads nothing of the person's own ([EvalAudition.personal]:
+ * no saved name, no saved passages). Not done, and Kev's to weigh: the tools still run unasked
+ * during a run, as they do in the chat. Confidence 0.7.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 (from the bot review of #958) — the fixtures file is
  * deleted once it has been read. `MainActivity` is exported, so while a fixtures file sat in the
  * folder any app on the phone could start a run (a nuisance and a battery cost: it could neither
  * supply questions nor read answers). The door is now open only between the driver's push and
- * the app's read. Confidence 0.7: seen on the emulator's optimized build, not on a phone. On every build: all of a run's overrides are put back when it ends, however it
- * ends (thinking and the CPU variant used to outlive it); a result is opened to other users only
- * inside the eval folder; and a run reads nothing of the person's own ([EvalAudition.personal]:
- * no saved name, no saved passages). Not done, and Kev's to weigh: the tools still run unasked
- * during a run, as they do in the chat. Confidence 0.7.
+ * the app's read. Confidence 0.7: seen on the emulator's optimized build, not on a phone.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
