@@ -459,7 +459,7 @@ class ChatWithToolsUseCase(
                                         stats = stats,
                                         context = context,
                                         toolResults = processed.toolResults,
-                                        toolResultsFormatted = processed.formatResultsForDisplay(),
+                                        toolResultsFormatted = processed.formatResultsForDisplay().ifBlank { null },
                                     )
                                 send(ChatEvent.Complete(response))
                             }
@@ -483,7 +483,7 @@ class ChatWithToolsUseCase(
      * 3. The results go into the user message as untrusted text, and the model
      *    answers once with no tool schema and no grammar.
      * 4. "Web sources" under the answer are built from the tool's results. The
-     *    raw tool output is not pasted under the answer (the tool pill has it).
+     *    raw tool output is not pasted under the answer, nor shown anywhere else.
      *
      * Before this, a web turn was the model's own text (often "let me search")
      * followed by the raw result list, with no second generation, and it leaned
@@ -920,25 +920,27 @@ class ChatWithToolsUseCase(
      * first ([ArtifactParser.unwrapWords]): Big wrapped "Mercury" in one and the chat showed no
      * answer. Prior: Unknown (this function is unsigned). Confidence 0.8 (ChatWithToolsUseCaseTest).
      */
+    private fun cleanAnswer(raw: String): String =
+        // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
+        WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(ArtifactParser.unwrapWords(LlmOutputSanitizer.strip(raw))))
+
     /**
      * What the tools of a turn said, a line each, in their own words. Until 2026-12-07 each line
      * led with the id of the tool that ran ("get_battery_level: Battery is at 100%"): M1K3's
      * wiring, shown as the answer (Kev: "sources and tool turns need UI updates").
      */
-    private fun said(results: List<ToolResult>): String =
-        TurnNotes.answer(
+    private fun said(results: List<ToolResult>): String? =
+        TurnNotes
+            .answer(
             results.mapNotNull { r ->
                 when (r) {
                     is ToolResult.Success -> r.toolId to r.output
-                    is ToolResult.Failure -> r.toolId to r.error.displayMessage
+                    // A plain sentence: the error's own text names exceptions and tool ids.
+                    is ToolResult.Failure -> r.toolId to TurnNotes.failedAnswer(r.toolId)
                     else -> null
                 }
             },
-        )
-
-    private fun cleanAnswer(raw: String): String =
-        // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
-        WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(ArtifactParser.unwrapWords(LlmOutputSanitizer.strip(raw))))
+        ).ifBlank { null }
 
     private fun buildStats(
         tokenCount: Int,

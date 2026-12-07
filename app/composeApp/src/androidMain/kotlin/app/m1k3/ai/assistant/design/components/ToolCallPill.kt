@@ -78,20 +78,16 @@ fun ToolCallPill(
         }
     val tint = if (failed) MaterialTheme.colorScheme.error else MaColors.TextSecondary
 
-    // While a tool runs the line breathes; done, it is still.
-    val pulse = rememberInfiniteTransition(label = "tool-line")
-    val breathing by pulse.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = EaseInOut), RepeatMode.Reverse),
-        label = "tool-line-alpha",
-    )
+    // While a tool runs the line breathes; done, it is still, and no animation is made at all:
+    // a frame loop behind every finished tool line would run for as long as the chat is open
+    // (pre-push review).
+    val shownAlpha = if (isExecuting) breathing() else 1f
 
     Row(
         modifier =
             modifier
                 .heightIn(min = 28.dp)
-                .alpha(if (isExecuting) breathing else 1f)
+                .alpha(shownAlpha)
                 // One thing to hear, not an icon and then words.
                 .clearAndSetSemantics { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
@@ -100,6 +96,19 @@ fun ToolCallPill(
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         Text(text = words, style = MaterialTheme.typography.labelLarge, color = tint)
     }
+}
+
+/** The slow pulse of a line whose tool is still running. Composed only while one is. */
+@Composable
+private fun breathing(): Float {
+    val pulse = rememberInfiniteTransition(label = "tool-line")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = EaseInOut), RepeatMode.Reverse),
+        label = "tool-line-alpha",
+    )
+    return alpha
 }
 
 /** The picture for what a tool does. One the phone gains later gets the plain bolt until it is given its own. */

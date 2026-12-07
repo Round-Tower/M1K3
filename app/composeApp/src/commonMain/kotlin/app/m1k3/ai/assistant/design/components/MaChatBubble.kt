@@ -12,7 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.AnimatedVisibility
@@ -276,7 +278,7 @@ val LocalOpenWebSource = staticCompositionLocalOf<((String) -> Unit)?> { null }
 private fun WebSources(sources: List<String>) {
     val open = LocalOpenWebSource.current
     Column(verticalArrangement = Arrangement.spacedBy(MaSpacing.xs)) {
-        Text(text = "Sources", style = MaTypography.labelMedium, color = MaColors.TextMuted)
+        Text(text = "Sources", style = MaTypography.labelMedium, color = MaColors.TextMuted, modifier = Modifier.semantics { heading() })
         // Chips that wrap: three sites took three full rows of bare text. Each keeps a 48 dp
         // target (Android's floor) around a smaller pill.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm)) {
@@ -313,7 +315,8 @@ private fun WebSources(sources: List<String>) {
                             tint = MaColors.TextSecondary,
                             modifier = Modifier.size(16.dp),
                         )
-                        Text(text = site, style = MaTypography.labelLarge, color = MaColors.TextPrimary)
+                        // One line: a long site name is cut with an ellipsis, not wrapped inside its pill.
+                        Text(text = site, style = MaTypography.labelLarge, color = MaColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

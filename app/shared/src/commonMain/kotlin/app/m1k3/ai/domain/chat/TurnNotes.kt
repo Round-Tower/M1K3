@@ -60,8 +60,15 @@ object TurnNotes {
             }
         }
 
-    /** A tool turn's answer: what each tool said, a line each, without the id that ran. */
-    fun answer(results: List<Pair<String, String>>): String = results.joinToString("\n") { it.second.trim() }
+    /** A tool turn's answer: what each tool said, a line each, without the id that ran. One that said nothing adds no line. */
+    fun answer(results: List<Pair<String, String>>): String = results.map { it.second.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
+    /**
+     * What a failed tool adds to the answer: a plain sentence. The error's own text ("Execution
+     * failed: java.lang.SecurityException...", "Tool 'x' not found") is M1K3's wiring, and the
+     * answer is saved and read aloud.
+     */
+    fun failedAnswer(toolId: String): String = failed(toolId) + "."
 
     private const val NAMED = 3
     private const val TITLE_MAX = 32
@@ -80,8 +87,10 @@ object TurnNotes {
         titles: List<String>,
         untitled: Int = 0,
     ): String? {
-        val named = titles.map(::title).filter { it.isNotEmpty() }.distinct()
-        val unnamed = untitled.coerceAtLeast(0)
+        val shown = titles.map(::title)
+        val named = shown.filter { it.isNotEmpty() }.distinct()
+        // A title with nothing to show (blank, or only invisible characters) is a document all the same.
+        val unnamed = untitled.coerceAtLeast(0) + shown.count { it.isEmpty() }
         return when {
             named.isEmpty() && unnamed == 0 -> null
             named.isEmpty() -> "From $unnamed of your documents"

@@ -88,6 +88,21 @@ class TurnNotesTest {
         assertEquals("", TurnNotes.answer(emptyList()))
     }
 
+    // From the pre-push review: a tool that said nothing left a blank line in the answer.
+    @Test
+    fun `a tool that said nothing adds no line`() {
+        assertEquals("It is 21:33", TurnNotes.answer(listOf("get_battery_level" to "  ", "get_current_time" to "It is 21:33")))
+        assertEquals("", TurnNotes.answer(listOf("get_battery_level" to "")))
+    }
+
+    // From the pre-push review: a failed tool's answer was its error's own text ("Execution
+    // failed: java.lang.SecurityException...", "Tool 'x' not found"), saved and read aloud.
+    @Test
+    fun `a failed tool's answer is a plain sentence - not the error's wiring`() {
+        assertEquals("Couldn't check the battery.", TurnNotes.failedAnswer("get_battery_level"))
+        assertEquals("Couldn't search the web.", TurnNotes.failedAnswer("web_search"))
+    }
+
     // ===== The person's documents =====
     // Kev's Pixel, 2026-12-07: under a web answer, a chip read "1 fact" and opened to two raw ids
     // ("074dd680-f782-...; 53bc16c1-...").
@@ -95,14 +110,22 @@ class TurnNotesTest {
     @Test
     fun `the documents an answer read are named by their titles`() {
         assertEquals("From your documents: Gym notes, Tax 2026", TurnNotes.documents(listOf("Gym notes", "Tax 2026")))
-        assertEquals("From your documents: Gym notes", TurnNotes.documents(listOf("Gym notes", "Gym notes", " ")))
+        assertEquals("From your documents: Gym notes", TurnNotes.documents(listOf("Gym notes", "Gym notes")))
     }
 
     @Test
     fun `a document with no title is counted - never shown as an id`() {
-        assertEquals("From 2 of your documents", TurnNotes.documents(listOf("", "  "), untitled = 2))
+        assertEquals("From 2 of your documents", TurnNotes.documents(emptyList(), untitled = 2))
         assertEquals("From your documents: Gym notes and 1 more", TurnNotes.documents(listOf("Gym notes"), untitled = 1))
         assertNull(TurnNotes.documents(emptyList()))
+    }
+
+    // From the pre-push review: a title of nothing but invisible characters passed as a title,
+    // flattened to nothing, and was dropped without being counted.
+    @Test
+    fun `a title with nothing to show is counted as a document with no title`() {
+        assertEquals("From 1 of your documents", TurnNotes.documents(listOf("\u200B\u200B")))
+        assertEquals("From your documents: Gym notes and 1 more", TurnNotes.documents(listOf("Gym notes", "\u0000")))
     }
 
     @Test

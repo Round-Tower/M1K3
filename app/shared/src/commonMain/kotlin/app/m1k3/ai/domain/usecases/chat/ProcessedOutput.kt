@@ -86,7 +86,8 @@ sealed class ProcessedOutput {
                         appendLine(result.output)
                     }
                     is ToolResult.Failure -> {
-                        appendLine(result.error.displayMessage)
+                        // A plain sentence, not the error's own text (which names exceptions and tool ids).
+                        appendLine(app.m1k3.ai.domain.chat.TurnNotes.failedAnswer(result.toolId))
                     }
                     is ToolResult.RequiresConfirmation -> {
                         appendLine(result.confirmationPrompt)

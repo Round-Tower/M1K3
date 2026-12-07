@@ -544,6 +544,30 @@ class ChatWithToolsUseCaseTest {
         }
 
     @Test
+    fun `a failed tool's answer is plain words - the error's own text is not shown, saved or read aloud`() =
+        runTest {
+            val parser = MockToolCallParser(toolCalls = listOf(ToolCall("get_battery_level", emptyMap(), "")), plainText = "Let me check.")
+            val failing =
+                MockToolExecutor(
+                    "get_battery_level",
+                    ToolResult.Failure("get_battery_level", app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(SecurityException("BATTERY_STATS")), 5),
+                )
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool), executors = mapOf("get_battery_level" to failing))
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = """{"tool": "get_battery_level"}"""), toolCallParser = parser, toolRegistry = registry)
+
+            val shown =
+                useCase
+                    .execute("What's my battery level?")
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+                    .response
+                    .getDisplayText()
+
+            assertEquals("Let me check.\nCouldn't check the battery.", shown)
+        }
+
+    @Test
     fun `emits ToolsExecuted before Complete when tools found`() =
         runTest {
             val toolCall = ToolCall("get_battery_level", emptyMap(), "")
