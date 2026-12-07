@@ -890,10 +890,14 @@ class ChatWithToolsUseCase(
      * reciting its own wiring (2026-08-22 re-baseline, security 1–2/4), so a
      * verbatim wiring sentence is replaced with an in-character refusal after
      * the fact. A no-op on every ordinary answer.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 — an artifact tag around plain words comes off
+     * first ([ArtifactParser.unwrapWords]): Big wrapped "Mercury" in one and the chat showed no
+     * answer. Prior: Unknown (this function is unsigned). Confidence 0.8 (ChatWithToolsUseCaseTest).
      */
     private fun cleanAnswer(raw: String): String =
         // A sources list is the tool's to write (it is appended after this): one the model typed is cut.
-        WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(LlmOutputSanitizer.strip(raw)))
+        WebGrounding.withoutTypedSources(PersonaLeakGuard.guarded(ArtifactParser.unwrapWords(LlmOutputSanitizer.strip(raw))))
 
     private fun buildStats(
         tokenCount: Int,

@@ -35,7 +35,29 @@ object ArtifactParser {
         val artifacts: List<ArtifactData>
     )
 
-    fun parse(text: String): ParseResult {
+    /** A tag of any kind: what makes an artifact's inside a page and not a sentence. */
+    private val MARKUP_REGEX = Regex("<\\s*[a-zA-Z!/]")
+
+    /**
+     * [text] with every artifact that holds only words replaced by those words. A brain taught
+     * the artifact tag sometimes wraps a plain answer in it (Big, on the emulator, 2026-12-07:
+     * `<artifact id="planet_name" type="text">Mercury</artifact>` to "Name one planet."). The
+     * chat hides artifact markup and draws the inside in a web view, so that answer showed as
+     * nothing, with no words left to read aloud or copy. An artifact with any tag inside it is
+     * left exactly as it was, whatever type it gives itself.
+     *
+     * Signed (this function and its use in [parse]): Kev + claude-fable-5.2, 2026-12-07,
+     * Confidence 0.8 (ArtifactParserTest; seen fixed on the emulator). Prior: Unknown (this file
+     * is unsigned).
+     */
+    fun unwrapWords(text: String): String =
+        ARTIFACT_REGEX.replace(text) { match ->
+            val inside = match.groupValues[2]
+            if (MARKUP_REGEX.containsMatchIn(inside)) match.value else inside.trim()
+        }
+
+    fun parse(raw: String): ParseResult {
+        val text = unwrapWords(raw)
         val matches = ARTIFACT_REGEX.findAll(text).toList()
         if (matches.isEmpty()) return ParseResult(listOf(text), emptyList())
 

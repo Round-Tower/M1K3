@@ -276,6 +276,30 @@ class ChatWithToolsUseCaseTest {
             assertTrue(failed != null, "Should have Failed event")
         }
 
+    // Seen on the emulator, 2026-12-07: Big wrapped a one-word answer in an artifact tag and the
+    // chat showed nothing. The answer that is kept, read aloud and copied is its words.
+    @Test
+    fun `an answer wrapped whole in an artifact tag is kept as its words`() =
+        runTest {
+            val engine = MockLlmEngine(response = "<artifact id=\"planet_name\" type=\"text\">Mercury</artifact>")
+            val useCase = buildUseCase(llmEngine = engine)
+
+            val complete = useCase.execute("Name one planet.").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals("Mercury", complete.response.text)
+        }
+
+    @Test
+    fun `an answer with a real page in it keeps the page`() =
+        runTest {
+            val page = "Here: <artifact id=\"t\" type=\"html\"><div>00:00</div></artifact>"
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = page))
+
+            val complete = useCase.execute("Make a timer").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals(page, complete.response.text)
+        }
+
     // ===== Tests: Streaming Persona Leak Guard (#150) =====
 
     @Test

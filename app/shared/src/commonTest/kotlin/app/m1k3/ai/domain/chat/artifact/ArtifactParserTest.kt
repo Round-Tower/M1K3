@@ -133,6 +133,54 @@ class ArtifactParserTest {
         assertTrue(!ArtifactParser.hasArtifacts("just text"))
     }
 
+    // ===== An "artifact" with no page in it =====
+    // Seen on the emulator, 2026-12-07: Big answered "Name one planet." with
+    // `<artifact id="planet_name" type="text">Mercury</artifact>` and the chat showed no answer at
+    // all. The bubble hides artifact markup and hands the inside to a web view; a bare word in a
+    // web view is nothing to look at, and there was no text left for speak, copy or the voice.
+
+    @Test
+    fun `an artifact holding only words is the answer - not a page`() {
+        val result = ArtifactParser.parse("""<artifact id="planet_name" type="text">Mercury</artifact>""")
+
+        assertTrue(result.artifacts.isEmpty())
+        assertEquals("Mercury", result.textParts.joinToString(""))
+    }
+
+    @Test
+    fun `words wrapped in the middle of an answer stay where they were said`() {
+        val text = ArtifactParser.unwrapWords("The answer is <artifact type=\"text\">Mars</artifact>, the red one.")
+
+        assertEquals("The answer is Mars, the red one.", text)
+    }
+
+    @Test
+    fun `a page is still a page - whatever it calls itself`() {
+        val page = """<artifact id="t" type="text"><div>00:00</div></artifact>"""
+
+        assertEquals(page, ArtifactParser.unwrapWords(page))
+        assertEquals(1, ArtifactParser.parse(page).artifacts.size)
+    }
+
+    @Test
+    fun `words with a less-than sign in them are still words`() {
+        assertEquals("2 < 3 and 5 > 4", ArtifactParser.unwrapWords("<artifact type=\"html\">2 < 3 and 5 > 4</artifact>"))
+    }
+
+    @Test
+    fun `an answer with a page and wrapped words keeps the page and frees the words`() {
+        val input = """<artifact type="text">Here you go.</artifact> <artifact id="c" type="html"><p>hi</p></artifact>"""
+        val result = ArtifactParser.parse(input)
+
+        assertEquals(listOf("c"), result.artifacts.map { it.id })
+        assertEquals("Here you go. ", result.textParts.joinToString(""))
+    }
+
+    @Test
+    fun `an empty artifact is dropped`() {
+        assertEquals("Done.", ArtifactParser.unwrapWords("Done.<artifact type=\"text\">  </artifact>"))
+    }
+
     // ===== Whitespace trimming =====
 
     @Test

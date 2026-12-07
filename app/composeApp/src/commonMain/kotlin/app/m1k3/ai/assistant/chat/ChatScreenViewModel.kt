@@ -1693,7 +1693,13 @@ class ChatScreenViewModel(
         // footer tappable, and with tools off there is no search for it to have come from.
         val finalText =
             app.m1k3.ai.domain.tools.web.WebGrounding
-                .withoutTypedSources(PersonaLeakGuard.guarded(cleanFormatTokens(thinkParser.visibleText)))
+                .withoutTypedSources(
+                    PersonaLeakGuard.guarded(
+                        // An artifact tag around plain words comes off, as on the tools path (2026-12-07).
+                        app.m1k3.ai.domain.chat.artifact.ArtifactParser
+                            .unwrapWords(cleanFormatTokens(thinkParser.visibleText)),
+                    ),
+                )
 
         _uiState.update { state ->
             val updatedMessages = state.messages.toMutableList()
