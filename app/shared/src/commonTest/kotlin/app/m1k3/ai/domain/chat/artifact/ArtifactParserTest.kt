@@ -167,6 +167,22 @@ class ArtifactParserTest {
         assertEquals("2 < 3 and 5 > 4", ArtifactParser.unwrapWords("<artifact type=\"html\">2 < 3 and 5 > 4</artifact>"))
     }
 
+    // From the bot review of #964: "a < b" is prose, and with a space allowed after the sign it
+    // read as a tag, so that answer stayed wrapped and blank: the bug this was written to fix.
+    @Test
+    fun `a comparison with letters in it is still words`() {
+        assertEquals("true if a < b and b > c", ArtifactParser.unwrapWords("<artifact type=\"text\">true if a < b and b > c</artifact>"))
+        assertEquals("I <3 tea", ArtifactParser.unwrapWords("<artifact>I <3 tea</artifact>"))
+        assertEquals("use a<b here", ArtifactParser.unwrapWords("<artifact>use a<b here</artifact>"))
+    }
+
+    @Test
+    fun `a tag is a tag however it is cased or closed`() {
+        for (page in listOf("<artifact><BR/></artifact>", "<artifact><!-- note --><p>x</p></artifact>", "<artifact>text</p></artifact>", "<artifact><svg viewBox=\"0 0 1 1\"></svg></artifact>")) {
+            assertEquals(page, ArtifactParser.unwrapWords(page), page)
+        }
+    }
+
     @Test
     fun `an answer with a page and wrapped words keeps the page and frees the words`() {
         val input = """<artifact type="text">Here you go.</artifact> <artifact id="c" type="html"><p>hi</p></artifact>"""

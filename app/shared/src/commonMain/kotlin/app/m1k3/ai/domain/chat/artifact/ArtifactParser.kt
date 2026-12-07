@@ -35,8 +35,13 @@ object ArtifactParser {
         val artifacts: List<ArtifactData>
     )
 
-    /** A tag of any kind: what makes an artifact's inside a page and not a sentence. */
-    private val MARKUP_REGEX = Regex("<\\s*[a-zA-Z!/]")
+    /**
+     * A whole tag: what makes an artifact's inside a page and not a sentence. The name comes
+     * straight after the sign and the tag closes, so "a < b and b > c" and "I <3 tea" are words
+     * (from the bot review of #964: with a space allowed, a comparison read as a tag and that
+     * answer stayed blank).
+     */
+    private val MARKUP_REGEX = Regex("<[a-zA-Z!/][^<>]*>")
 
     /**
      * [text] with every artifact that holds only words replaced by those words. A brain taught

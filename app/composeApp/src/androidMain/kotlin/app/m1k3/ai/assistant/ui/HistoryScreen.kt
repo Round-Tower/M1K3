@@ -110,13 +110,18 @@ fun HistoryScreen(
         sharing = true
         scope.launch {
             val file =
-                runCatching {
+                try {
                     withContext(Dispatchers.IO) {
                         val format = if (shape == HistoryList.Shape.JSON) ExportFormat.JSON else ExportFormat.MARKDOWN
                         viewModel.exportConversation(chat.id, format)?.let { ChatShare.write(context, chat.title, shape, it) }
                     }
-                }.getOrNull()
-            sharing = false
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e // the screen was left mid-share: a stop, not a failed share
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    sharing = false
+                }
             if (file != null) {
                 try {
                     context.startActivity(ChatShare.intent(context, file, shape, chat.title.toDisplayTitle()))
