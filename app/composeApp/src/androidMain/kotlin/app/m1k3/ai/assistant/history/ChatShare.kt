@@ -15,8 +15,11 @@ import java.io.File
  * A file, not text in the intent: a chat that has been carried on for weeks is larger than an
  * intent may carry. The copy is written to `cache/shared-chats`, the one folder besides the log's
  * that the app's FileProvider can hand out, and the grant covers that one file. The chat database
- * is encrypted and this copy is not, so [clear] removes every copy whenever the list is opened and
- * whenever a chat is deleted, and [write] removes the last one before it writes the next.
+ * is encrypted and this copy is not, so there is only ever one, and it does not stay: [write]
+ * removes the last before it writes the next, and [clear] runs when a chat is deleted and each
+ * time M1K3 is opened afresh. Not sooner: the app that was picked may still be reading it
+ * (an upload that starts late), and not when this app's process merely starts, which is what
+ * that read does.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.7 (shared on the emulator; the copy's
  * lifetime is my design). Until today Export printed the chat's first hundred characters to the
@@ -50,13 +53,14 @@ object ChatShare {
         context: Context,
         file: File,
         shape: HistoryList.Shape,
+        subject: String,
     ): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
         val send =
             Intent(Intent.ACTION_SEND).apply {
                 type = shape.mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
                 clipData = ClipData.newRawUri(file.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

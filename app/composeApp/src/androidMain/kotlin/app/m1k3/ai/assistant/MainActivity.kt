@@ -148,6 +148,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A photo left by a run that died mid-capture goes; a restored run may still be owed its own.
         if (savedInstanceState == null) app.m1k3.ai.assistant.ui.LookMedia.clearLent(this)
+        // A chat shared earlier left one unencrypted copy for the app that was picked: it does
+        // not outlive the next fresh open of M1K3 (ChatShare, 2026-12-07).
+        if (savedInstanceState == null) app.m1k3.ai.assistant.history.ChatShare.clear(this)
 
         // Enable edge-to-edge with explicit dark system bar styles.
         //

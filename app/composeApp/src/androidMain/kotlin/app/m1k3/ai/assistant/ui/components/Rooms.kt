@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +74,8 @@ fun RoomSearchField(
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
+                // Once there are words in it the hint is gone: the field still says what it is.
+                modifier = Modifier.weight(1f).semantics { contentDescription = hint },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaColors.TextPrimary),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -95,7 +97,22 @@ fun RoomSearchField(
     }
 }
 
-/** A titled card of rows. */
+/** The title over a card of rows. */
+@Composable
+fun RoomSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaColors.TextSecondary,
+        modifier = modifier.padding(start = MaSpacing.xs, top = MaSpacing.lg, bottom = MaSpacing.sm).semantics { heading() },
+    )
+}
+
+/** A titled card of rows, drawn in one go: for a handful of rows. A long list uses [RoomRow]. */
 @Composable
 fun RoomGroup(
     title: String?,
@@ -103,21 +120,39 @@ fun RoomGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaColors.TextSecondary,
-                modifier = Modifier.padding(start = MaSpacing.xs, top = MaSpacing.lg, bottom = MaSpacing.sm).semantics { heading() },
-            )
-        }
+        if (title != null) RoomSectionTitle(title)
         Surface(
             shape = RoundedCornerShape(MaRadius.xl),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(content = content)
+        }
+    }
+}
+
+/**
+ * One row of a card that a lazy list draws row by row: the [first] row carries the card's top
+ * corners, the [last] its bottom ones, and every row but the first a divider above it. Together
+ * they read as [RoomGroup]'s card, and a list of hundreds composes only what is on screen.
+ */
+@Composable
+fun RoomRow(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val top = if (first) MaRadius.xl else 0.dp
+    val bottom = if (last) MaRadius.xl else 0.dp
+    Surface(
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column {
+            if (!first) RoomDivider()
+            content()
         }
     }
 }

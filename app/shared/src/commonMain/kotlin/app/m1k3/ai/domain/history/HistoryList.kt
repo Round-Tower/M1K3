@@ -10,6 +10,10 @@ package app.m1k3.ai.domain.history
  * results and an Export button that printed the chat to the system log and shared nothing. Day
  * sections and the file's name are my design; the look follows Settings (#955).
  * Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (pre-push review) — the days are parted by the
+ * phone's real midnights ([DayStarts]), a search result from yesterday says so, and a row's menu
+ * button names its chat. Confidence 0.85.
  */
 object HistoryList {
     const val TITLE = "Conversations"
@@ -41,17 +45,33 @@ object HistoryList {
     }
 
     /**
-     * The day [at] sits under, given the midnight that began today. A time after that midnight is
-     * today, a future one included: a clock that was set back must not hide a chat.
+     * The midnights that part the days, as the phone's own calendar gives them: the one that
+     * began today, the one that began yesterday, and the one six days before today. Not counted
+     * in hours: on the days the clocks change, a day is 23 or 25 hours long.
+     */
+    data class DayStarts(
+        val today: Long,
+        val yesterday: Long,
+        val week: Long,
+    ) {
+        companion object {
+            /** Days of exactly 24 hours: for tests, and for a zone whose clocks never change. */
+            fun plain(today: Long) = DayStarts(today, today - DAY_MS, today - 6 * DAY_MS)
+        }
+    }
+
+    /**
+     * The day [at] sits under. A time after today's midnight is today, a future one included: a
+     * clock that was set back must not hide a chat.
      */
     fun dayOf(
         at: Long,
-        startOfToday: Long,
+        starts: DayStarts,
     ): Day =
         when {
-            at >= startOfToday -> Day.TODAY
-            at >= startOfToday - DAY_MS -> Day.YESTERDAY
-            at >= startOfToday - 6 * DAY_MS -> Day.THIS_WEEK
+            at >= starts.today -> Day.TODAY
+            at >= starts.yesterday -> Day.YESTERDAY
+            at >= starts.week -> Day.THIS_WEEK
             else -> Day.EARLIER
         }
 
@@ -63,10 +83,10 @@ object HistoryList {
     /** [rows] under their days, newest first, in day order; a day with nothing in it is left out. */
     fun <T> sections(
         rows: List<T>,
-        startOfToday: Long,
+        starts: DayStarts,
         at: (T) -> Long,
     ): List<Section<T>> {
-        val byDay = rows.sortedByDescending(at).groupBy { dayOf(at(it), startOfToday) }
+        val byDay = rows.sortedByDescending(at).groupBy { dayOf(at(it), starts) }
         return Day.entries.mapNotNull { day -> byDay[day]?.let { Section(day, it) } }
     }
 
@@ -76,6 +96,18 @@ object HistoryList {
         whenText: String,
     ): String = "${pluralizeMessages(messages)} · $whenText"
 
+    /**
+     * When a line a search found was said. Under a day's heading the time is enough; a result
+     * has no heading, so yesterday's says so. [phoneText] is the phone's wording for that [day].
+     */
+    fun foundWhen(
+        day: Day,
+        phoneText: String,
+    ): String = if (day == Day.YESTERDAY) "${Day.YESTERDAY.title}, $phoneText" else phoneText
+
+    /** What a row's menu button is called for someone who cannot see which row it is on. */
+    fun more(title: String?): String = "$MORE for ${title.toDisplayTitle()}"
+
     /** Who said a line a search found, in the words the chat uses. */
     fun speaker(role: String): String = if (role == "user") "You" else "M1K3"
 
@@ -83,6 +115,8 @@ object HistoryList {
         title: String?,
         messages: Int,
     ): String = "\"${title.toDisplayTitle()}\" and its ${pluralizeMessages(messages)} will be deleted. This can't be undone."
+
+    private val notNameCharacters = Regex("[^a-z0-9]+")
 
     enum class Shape(
         val extension: String,
@@ -105,7 +139,7 @@ object HistoryList {
                 ?.takeUnless { it == UNTITLED_CONVERSATION_TITLE }
                 .orEmpty()
                 .lowercase()
-                .split(Regex("[^a-z0-9]+"))
+                .split(notNameCharacters)
                 .filter { it.isNotEmpty() }
         val kept = mutableListOf<String>()
         var length = 0

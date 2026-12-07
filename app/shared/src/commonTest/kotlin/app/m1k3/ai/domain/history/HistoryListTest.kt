@@ -14,27 +14,45 @@ import kotlin.test.assertTrue
 class HistoryListTest {
     private val day = HistoryList.DAY_MS
     private val today = 100 * day // midnight at the start of "today"
+    private val starts = HistoryList.DayStarts.plain(today)
 
     @Test
     fun `a chat is filed under the day of its last message`() {
-        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today, today))
-        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today + day - 1, today))
-        assertEquals(HistoryList.Day.YESTERDAY, HistoryList.dayOf(today - 1, today))
-        assertEquals(HistoryList.Day.YESTERDAY, HistoryList.dayOf(today - day, today))
-        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - day - 1, today))
-        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - 6 * day, today))
-        assertEquals(HistoryList.Day.EARLIER, HistoryList.dayOf(today - 6 * day - 1, today))
+        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today, starts))
+        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today + day - 1, starts))
+        assertEquals(HistoryList.Day.YESTERDAY, HistoryList.dayOf(today - 1, starts))
+        assertEquals(HistoryList.Day.YESTERDAY, HistoryList.dayOf(today - day, starts))
+        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - day - 1, starts))
+        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - 6 * day, starts))
+        assertEquals(HistoryList.Day.EARLIER, HistoryList.dayOf(today - 6 * day - 1, starts))
     }
 
     @Test
     fun `a clock set back does not hide a chat - one from the future is today's`() {
-        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today + 3 * day, today))
+        assertEquals(HistoryList.Day.TODAY, HistoryList.dayOf(today + 3 * day, starts))
+    }
+
+    // From the pre-push review, 2026-12-07: stepping back 24 hours at a time misfiles a chat on
+    // the days the clocks change. The phone gives the real midnights; nothing is counted in hours.
+    @Test
+    fun `the day after the clocks went back - yesterday was 25 hours long and is still yesterday`() {
+        val hour = day / 24
+        val longYesterday = HistoryList.DayStarts(today = today, yesterday = today - 25 * hour, week = today - 6 * day - hour)
+        assertEquals(HistoryList.Day.YESTERDAY, HistoryList.dayOf(today - 25 * hour + 30 * 60_000, longYesterday))
+        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - 25 * hour - 1, longYesterday))
+    }
+
+    @Test
+    fun `the day after the clocks went forward - yesterday was 23 hours long and the day before is not yesterday`() {
+        val hour = day / 24
+        val shortYesterday = HistoryList.DayStarts(today = today, yesterday = today - 23 * hour, week = today - 6 * day + hour)
+        assertEquals(HistoryList.Day.THIS_WEEK, HistoryList.dayOf(today - 23 * hour - 30 * 60_000, shortYesterday))
     }
 
     @Test
     fun `sections come in day order - newest chat first - and an empty day is left out`() {
         val chats = listOf(today - 3 * day, today + 10, today - 40 * day, today + 500, today - 2 * day)
-        val sections = HistoryList.sections(chats, today) { it }
+        val sections = HistoryList.sections(chats, starts) { it }
         assertEquals(listOf(HistoryList.Day.TODAY, HistoryList.Day.THIS_WEEK, HistoryList.Day.EARLIER), sections.map { it.day })
         assertEquals(listOf(today + 500, today + 10), sections[0].rows)
         assertEquals(listOf(today - 2 * day, today - 3 * day), sections[1].rows)
@@ -42,7 +60,23 @@ class HistoryListTest {
 
     @Test
     fun `no chats is no sections`() {
-        assertTrue(HistoryList.sections(emptyList<Long>(), today) { it }.isEmpty())
+        assertTrue(HistoryList.sections(emptyList<Long>(), starts) { it }.isEmpty())
+    }
+
+    // From the pre-push review: under a day's heading the time is enough; a search result has no
+    // heading, and a line from yesterday read the same as one from today.
+    @Test
+    fun `a line a search found says which day when the time alone would not`() {
+        assertEquals("14:05", HistoryList.foundWhen(HistoryList.Day.TODAY, "14:05"))
+        assertEquals("Yesterday, 14:05", HistoryList.foundWhen(HistoryList.Day.YESTERDAY, "14:05"))
+        assertEquals("Tue", HistoryList.foundWhen(HistoryList.Day.THIS_WEEK, "Tue"))
+        assertEquals("3 Dec", HistoryList.foundWhen(HistoryList.Day.EARLIER, "3 Dec"))
+    }
+
+    @Test
+    fun `a row's menu button names its chat for someone who cannot see the row`() {
+        assertEquals("More for Name one planet.", HistoryList.more("Name one planet."))
+        assertEquals("More for New chat", HistoryList.more(null))
     }
 
     @Test

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,10 +54,11 @@ import app.m1k3.ai.assistant.history.ExportFormat
 import app.m1k3.ai.assistant.history.HistoryViewModel
 import app.m1k3.ai.assistant.history.SearchResult
 import app.m1k3.ai.assistant.history.collectAsState
-import app.m1k3.ai.assistant.ui.components.RoomDivider
 import app.m1k3.ai.assistant.ui.components.RoomEmpty
 import app.m1k3.ai.assistant.ui.components.RoomGroup
+import app.m1k3.ai.assistant.ui.components.RoomRow
 import app.m1k3.ai.assistant.ui.components.RoomSearchField
+import app.m1k3.ai.assistant.ui.components.RoomSectionTitle
 import app.m1k3.ai.domain.history.HistoryList
 import app.m1k3.ai.domain.history.toDisplayTitle
 import app.m1k3.ai.domain.sound.Touch
@@ -93,14 +96,11 @@ fun HistoryScreen(
     val scope = rememberCoroutineScope()
     val viewModel = koinViewModel<HistoryViewModel>()
     val state by viewModel.collectAsState()
-    var deleting by remember { mutableStateOf<ConversationInfo?>(null) }
+    // Saved across a turn of the phone: the question stays up, and so does what it is about.
+    var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var sharing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(projectId) {
-        viewModel.loadConversations(projectId)
-        // A copy shared earlier is not kept once the list is opened again.
-        withContext(Dispatchers.IO) { ChatShare.clear(context) }
-    }
+    LaunchedEffect(projectId) { viewModel.loadConversations(projectId) }
 
     fun share(
         chat: ConversationInfo,
@@ -119,7 +119,7 @@ fun HistoryScreen(
             sharing = false
             if (file != null) {
                 try {
-                    context.startActivity(ChatShare.intent(context, file, shape))
+                    context.startActivity(ChatShare.intent(context, file, shape, chat.title.toDisplayTitle()))
                 } catch (_: Exception) {
                     // No app to share to: nothing to do.
                 }
@@ -152,6 +152,8 @@ fun HistoryScreen(
                 item(key = "error") { ErrorRow(message = message, onDismiss = viewModel::clearError) }
             }
             val results = state.searchResults
+            // Read once for the whole list: a row and its heading never disagree at midnight.
+            val starts = dayStarts()
             when {
                 state.isLoading -> {
                     item(key = "loading") {
@@ -166,16 +168,14 @@ fun HistoryScreen(
                 }
 
                 results != null -> {
-                    item(key = "results") {
-                        RoomGroup(title = HistoryList.RESULTS) {
-                            results.forEachIndexed { index, result ->
-                                if (index > 0) RoomDivider()
-                                FoundRow(
-                                    result = result,
-                                    whenText = whenText(context, result.timestamp),
-                                    onClick = { result.conversationId?.let(onConversationClick) },
-                                )
-                            }
+                    item(key = "results") { RoomSectionTitle(HistoryList.RESULTS) }
+                    itemsIndexed(results, key = { _, result -> "found-${result.id}" }) { index, result ->
+                        RoomRow(first = index == 0, last = index == results.lastIndex) {
+                            FoundRow(
+                                result = result,
+                                whenText = HistoryList.foundWhen(HistoryList.dayOf(result.timestamp, starts), whenText(context, result.timestamp, starts)),
+                                onClick = { result.conversationId?.let(onConversationClick) },
+                            )
                         }
                     }
                 }
@@ -185,21 +185,18 @@ fun HistoryScreen(
                 }
 
                 else -> {
-                    val sections = HistoryList.sections(state.conversations, startOfToday()) { it.lastMessageAt }
-                    sections.forEach { section ->
-                        item(key = section.day.name) {
-                            RoomGroup(title = section.day.title) {
-                                section.rows.forEachIndexed { index, chat ->
-                                    if (index > 0) RoomDivider()
-                                    ChatRow(
-                                        chat = chat,
-                                        whenText = whenText(context, chat.lastMessageAt),
-                                        busy = sharing,
-                                        onOpen = { onConversationClick(chat.id) },
-                                        onShare = { shape -> share(chat, shape) },
-                                        onDelete = { deleting = chat },
-                                    )
-                                }
+                    HistoryList.sections(state.conversations, starts) { it.lastMessageAt }.forEach { section ->
+                        item(key = "day-${section.day.name}") { RoomSectionTitle(section.day.title) }
+                        itemsIndexed(section.rows, key = { _, chat -> chat.id }) { index, chat ->
+                            RoomRow(first = index == 0, last = index == section.rows.lastIndex) {
+                                ChatRow(
+                                    chat = chat,
+                                    whenText = whenText(context, chat.lastMessageAt, starts),
+                                    busy = sharing,
+                                    onOpen = { onConversationClick(chat.id) },
+                                    onShare = { shape -> share(chat, shape) },
+                                    onDelete = { deletingId = chat.id },
+                                )
                             }
                         }
                     }
@@ -208,9 +205,9 @@ fun HistoryScreen(
         }
     }
 
-    deleting?.let { chat ->
+    state.conversations.firstOrNull { it.id == deletingId }?.let { chat ->
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { deletingId = null },
             title = { Text(HistoryList.DELETE_TITLE) },
             text = { Text(HistoryList.deleteBody(chat.title, chat.messageCount)) },
             confirmButton = {
@@ -219,13 +216,13 @@ fun HistoryScreen(
                     onClick =
                         feel(Touch.REMOVE) {
                             viewModel.deleteConversation(chat.id)
+                            deletingId = null
                             // A copy shared earlier may be this chat's: it goes with it.
-                            ChatShare.clear(context)
-                            deleting = null
+                            scope.launch(Dispatchers.IO) { ChatShare.clear(context) }
                         },
                 ) { Text(HistoryList.DELETE, color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = feel(onClick = { deleting = null })) { Text(HistoryList.CANCEL) } },
+            dismissButton = { TextButton(onClick = feel(onClick = { deletingId = null })) { Text(HistoryList.CANCEL) } },
         )
     }
 }
@@ -267,7 +264,7 @@ private fun ChatRow(
         }
         Box {
             IconButton(onClick = feel(onClick = { menu = true }), modifier = Modifier.testTag("history_more")) {
-                Icon(Icons.Default.MoreVert, contentDescription = HistoryList.MORE, tint = MaColors.TextSecondary)
+                Icon(Icons.Default.MoreVert, contentDescription = HistoryList.more(chat.title), tint = MaColors.TextSecondary)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -288,8 +285,11 @@ private fun ChatRow(
                             onShare(HistoryList.Shape.JSON)
                         },
                 )
+                // Not while a share is being written: the copy would land after the delete had
+                // cleared the folder, and outlive the chat it was made from (pre-push review).
                 DropdownMenuItem(
                     text = { Text(HistoryList.DELETE, color = MaterialTheme.colorScheme.error) },
+                    enabled = !busy,
                     onClick =
                         feel {
                             menu = false
@@ -355,20 +355,22 @@ private fun ErrorRow(
     }
 }
 
-/** The midnight that began today, by the phone's own clock and zone. */
-private fun startOfToday(): Long =
-    LocalDate
-        .now()
-        .atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli()
+/** The midnights that part the list's days, from the phone's own calendar and zone (never counted in hours). */
+private fun dayStarts(): HistoryList.DayStarts {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+
+    fun startOf(day: LocalDate) = day.atStartOfDay(zone).toInstant().toEpochMilli()
+    return HistoryList.DayStarts(today = startOf(today), yesterday = startOf(today.minusDays(1)), week = startOf(today.minusDays(6)))
+}
 
 /** When a chat was last spoken in, as the phone words it: the time for today and yesterday, the weekday this week, else the date. */
 private fun whenText(
     context: Context,
     at: Long,
+    starts: HistoryList.DayStarts,
 ): String =
-    when (HistoryList.dayOf(at, startOfToday())) {
+    when (HistoryList.dayOf(at, starts)) {
         HistoryList.Day.TODAY, HistoryList.Day.YESTERDAY -> {
             DateFormat.getTimeFormat(context).format(Date(at))
         }

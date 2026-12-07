@@ -417,6 +417,24 @@ class ConversationRepositoryTest {
         assertEquals(3, repository.getConversationsByProject("project_001").size)
     }
 
+    // From the pre-push review: reopening the app picks the first chat of this list, and no test
+    // held the order.
+    @Test
+    fun `the chat last spoken in comes first`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val repository = ConversationRepository(database)
+        val older = repository.createConversation("project_001", "Older")
+        say(database, older, "o1", "First")
+        val newer = repository.createConversation("project_001", "Newer")
+        say(database, newer, "n1", "Second")
+        database.conversationMetadataQueries.incrementMessageCount(1_000L, 0L, older)
+        database.conversationMetadataQueries.incrementMessageCount(2_000L, 0L, newer)
+        assertEquals(listOf("Newer", "Older"), repository.getChatsByProject("project_001").map { it.title })
+
+        database.conversationMetadataQueries.incrementMessageCount(3_000L, 0L, older)
+        assertEquals(listOf("Older", "Newer"), repository.getChatsByProject("project_001").map { it.title })
+    }
+
     // Added 2026-12-07 (later): the list said "1 message" under a question and its answer. The
     // saved count is raised only when the person speaks, so the list counts what is really there.
     @Test
