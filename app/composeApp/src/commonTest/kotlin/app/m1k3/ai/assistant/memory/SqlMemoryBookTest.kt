@@ -50,6 +50,16 @@ class SqlMemoryBookTest {
     }
 
     @Test
+    fun `a phone keyboard's curly apostrophe does not make a second memory`() {
+        val book = book()
+        book.keep("I\u2019m vegetarian")
+        val again = book.keep("I'm vegetarian")
+
+        assertEquals(true, again?.alreadyKept)
+        assertEquals(listOf("I'm vegetarian"), book.all().map { it.text })
+    }
+
+    @Test
     fun `nothing to keep is nothing kept`() {
         val book = book()
 

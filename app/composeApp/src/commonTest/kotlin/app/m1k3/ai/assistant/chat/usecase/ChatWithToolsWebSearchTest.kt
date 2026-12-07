@@ -264,13 +264,13 @@ class ChatWithToolsWebSearchTest {
         runTest {
             val engine = PlainEngine()
             val executor = Executor(twoResults)
-            val kept = listOf(app.m1k3.ai.domain.memory.KeptMemory("k1", "I live near Blackrock and I'm vegetarian", 1L))
+            val kept = listOf(app.m1k3.ai.domain.memory.KeptMemory("k1", "I live on Elm Street and I'm vegetarian", 1L))
 
             useCase(engine, executor, memories = { kept }).execute("Search the web for vegetarian restaurants").toList()
 
             assertEquals("vegetarian restaurants", executor.calls.single().arguments["query"])
-            assertFalse(executor.calls.any { call -> call.arguments.values.any { "Blackrock" in it } }, "the search saw a memory")
-            assertFalse(engine.prompts.any { "Blackrock" in it }, "a web turn carried a memory")
+            assertFalse(executor.calls.any { call -> call.arguments.values.any { "Elm Street" in it } }, "the search saw a memory")
+            assertFalse(engine.prompts.any { "Elm Street" in it }, "a web turn carried a memory")
         }
 
     @Test

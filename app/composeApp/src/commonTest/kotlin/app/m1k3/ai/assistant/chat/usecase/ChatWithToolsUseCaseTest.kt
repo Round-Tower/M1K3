@@ -272,7 +272,7 @@ class ChatWithToolsUseCaseTest {
         }
 
     // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered
-    // "Hey. I remember: Tea black, Support Bohemians, Work nights...".
+    // "Hey. I remember: Tea black, Work nights, Work nights...".
     @Test
     fun `a greeting carries no memory`() =
         runTest {
@@ -294,6 +294,41 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("What's my battery level?").toList()
 
             assertTrue("vegetarian" !in engine.lastPrompt!!)
+        }
+
+    /** An engine with native tool calling, as llama.cpp is: it records what it was asked and gives no answer, so the turn falls through. */
+    private class NativeRecorder(
+        val plain: MockLlmEngine,
+    ) : BaseLlmEngine by plain,
+        app.m1k3.ai.assistant.ai.NativeChatCapable {
+        val asked = mutableListOf<String>()
+
+        override suspend fun generateChatNative(
+            messagesJson: String,
+            toolsJson: String,
+            config: GenerationConfig,
+            onToken: (String) -> Unit,
+            enableThinking: Boolean,
+        ): Result<app.m1k3.ai.assistant.ai.NativeChatOutput> {
+            asked += messagesJson
+            return Result.failure(IllegalStateException("no native answer"))
+        }
+    }
+
+    // From the pre-push review: no test ran the native tool route, or its fall-through to the
+    // prompt route with the tool still offered. Both are tool turns, and neither carries a memory.
+    @Test
+    fun `a native tool turn carries no memory - nor does the turn it falls back to`() =
+        runTest {
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool))
+            val engine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry, memories = { listOf(vegetarian) })
+
+            useCase.execute("What's my battery level?").toList()
+
+            assertEquals(1, engine.asked.size, "the native route was not taken")
+            assertTrue(engine.asked.none { "vegetarian" in it })
+            assertTrue("vegetarian" !in engine.plain.lastPrompt.orEmpty())
         }
 
     @Test

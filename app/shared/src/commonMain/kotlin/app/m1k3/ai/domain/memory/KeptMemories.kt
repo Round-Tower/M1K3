@@ -46,6 +46,9 @@ data class KeptMemory(
          */
         fun clean(raw: String): String? =
             raw
+                // A phone's keyboard types a curly apostrophe: kept plain, so "I’m" and "I'm" are one memory.
+                .replace('\u2019', '\'')
+                .replace('\u2018', '\'')
                 .replace(notPrintable, " ")
                 .replace(spaces, " ")
                 .trim()
@@ -59,7 +62,14 @@ data class KeptMemory(
             b: String,
         ): Boolean = key(a) == key(b)
 
-        private fun key(text: String): String = text.lowercase().replace(spaces, " ").trim().trimEnd('.', '!', '?', ' ')
+        private fun key(text: String): String =
+            text
+                .replace('\u2019', '\'')
+                .replace('\u2018', '\'')
+                .lowercase()
+                .replace(spaces, " ")
+                .trim()
+                .trimEnd('.', '!', '?', ' ')
     }
 }
 
@@ -84,24 +94,42 @@ interface MemoryBook {
 
 /** The person telling M1K3 to remember something, in so many words. */
 object SaidToRemember {
-    // "remember", "don't forget", "keep in mind": at the start, after an optional name and an
-    // optional polite opening. Not "note that": a pasted paragraph often starts that way.
+    // "remember", "don't forget", "keep in mind": at the start, after an optional name (typed, or
+    // as voice mode hears it) and an optional polite opening. Not "note that": a pasted paragraph
+    // often starts that way. "that" is taken only as a joining word ("that I work nights"), never
+    // from "that's" or "that film".
     private val cue =
         Regex(
-            """^(?:(?:hey|ok|okay)[, ]+)?(?:m1k3[,:]?\s+)?(?:please\s+)?(?:(can|could|would|will)\s+you\s+(?:please\s+)?)?(?:remember|don'?t\s+forget|do\s+not\s+forget|keep\s+in\s+mind)(?:\s*[,:]\s*|\s+|$)(?:that\b\s*|this\s*:\s*)?(.*)$""",
+            """^(?:(?:hey|ok|okay)[, ]+)?(?:(?:m1k3|mike)[,:]?\s+)?(?:please\s+)?(?:(can|could|would|will)\s+you\s+(?:please\s+)?)?(?:remember|don'?t\s+forget|do\s+not\s+forget|keep\s+in\s+mind)(?:\s*[,:]\s*|\s+|$)(?:that\s+|this\s*:\s*)?(.*)$""",
             RegexOption.IGNORE_CASE,
         )
 
-    /** A say-so that opens one of these asks for something else: a reminder, a how-to, a question. */
-    private val notAFact = Regex("""^(?:to|how|what|when|why|who|whom|whose|where|which|whether|if|me|us|it|this|that|these|those)\b""", RegexOption.IGNORE_CASE)
+    /** A say-so that opens one of these asks for something else: a reminder, a how-to, a question, a memory of a time. */
+    private val notAFact =
+        Regex(
+            """^(?:to|how|what|when|why|who|whom|whose|where|which|whether|if|me|us|it|this|that|these|those|the\s+time)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * What makes the rest a statement and not the name of a thing: it speaks of the person ("I",
+     * "my", "we", "our") or says that something is so ("is", "are", "has", "'s"). "the milk", "that
+     * film with Tom Hanks" and "the name of the film" have none of these.
+     */
+    private val statement = Regex("""\b(?:i|my|mine|me|we|our|ours|is|are|am|was|were|has|have|had)\b|'(?:s|m|re|ve|d|ll)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * What the person asked to have kept, in their words, or null when [message] is not a say-so.
      * Strict on purpose: a miss sends the message to the brain as any other, and a false catch
      * would keep something nobody asked for.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 (pre-push review) — the first matcher kept "the
+     * milk" from "don't forget the milk", "the name of the film" from a polite question, and
+     * "'s where I parked". The rest must now read as a statement, "that" is taken only as a
+     * joining word, and voice mode's "Mike" and a keyboard's curly apostrophe are understood.
      */
     fun fact(message: String): String? {
-        val said = message.trim()
+        val said = message.trim().replace('\u2019', '\'').replace('\u2018', '\'')
         if (said.isEmpty() || said.contains('\n')) return null
         val match = cue.find(said) ?: return null
         val polite = match.groupValues[1].isNotEmpty()
@@ -109,7 +137,7 @@ object SaidToRemember {
         if (said.endsWith("?") && !polite) return null
         val rest = match.groupValues[2].trim().trimEnd('.', '!', '?').trim()
         if (rest.length > KeptMemory.MAX_CHARS || notAFact.containsMatchIn(rest)) return null
-        if (rest.split(' ').count { it.isNotBlank() } < 2) return null
+        if (!statement.containsMatchIn(rest)) return null
         return KeptMemory.clean(rest)
     }
 
@@ -156,15 +184,16 @@ object MemoryRide {
 /** Which memories ride a turn. */
 object MemoryPick {
     /**
-     * The most a turn's memories may take, in characters (about 150 tokens). A phone brain's
-     * window is 4,096 tokens and the block rides every plain turn.
+     * The most a turn's memory lines may take, in characters, each counted as it rides (its
+     * quotes and bullet included; the header's about 230 more are not). About 200 tokens in all.
+     * A phone brain's window is 4,096 tokens and the block rides every plain turn.
      */
     const val BUDGET_CHARS = 600
 
     /**
      * Whether a turn of this kind carries memories at all. Small talk does not: a greeting is not
      * about them, and a brain handed them with one recites them (Big, on the emulator: "Hey. I
-     * remember: Tea black, Support Bohemians..."). [intentCategory] is the turn's
+     * remember: Tea black, Work nights..."). [intentCategory] is the turn's
      * [app.m1k3.ai.domain.rag.Intent] category, the same reading that keeps the person's documents
      * out of small talk.
      */
@@ -198,9 +227,10 @@ object MemoryPick {
         val picked = mutableListOf<KeptMemory>()
         var used = 0
         for (memory in ranked) {
-            if (used + memory.text.length > budgetChars) continue
+            val cost = memory.text.length + MemoryLines.LINE_OVERHEAD
+            if (used + cost > budgetChars) continue
             picked += memory
-            used += memory.text.length
+            used += cost
         }
         return picked
     }
@@ -221,6 +251,9 @@ object MemoryLines {
     const val HEADER =
         "Facts the person told you about themselves earlier, in their own words. Use one only when the question is about it. " +
             "Never list them unasked. If the question is about the person and the answer is not here, say you do not know."
+
+    /** What a line adds to a memory's own words: the bullet, the space and the two quotes, and the line's end. */
+    const val LINE_OVERHEAD = 5
 
     fun block(memories: List<KeptMemory>): String? {
         // The line is quoted, so a quote mark inside it becomes a plain one: it cannot end the quote early.

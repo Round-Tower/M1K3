@@ -911,15 +911,16 @@ class ChatWithToolsUseCase(
         context: EnrichedContext,
         question: String,
     ): EnrichedContext {
+        // Small talk carries none, and the book is not read for it: a greeting is not about
+        // them (measured, ADR 0012).
+        if (memories == null || !MemoryPick.carries(context.intentCategory)) return context
         val kept =
             try {
-                memories?.invoke().orEmpty()
+                memories.invoke()
             } catch (e: Exception) {
                 logger.w { "Memories could not be read: ${e::class.simpleName}" }
                 emptyList()
             }
-        // Small talk carries none: a greeting is not about them (measured, ADR 0012).
-        if (!MemoryPick.carries(context.intentCategory)) return context
         val picked = MemoryPick.forTurn(kept, question)
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
         return context.withMemories(MemoryLines.block(picked))

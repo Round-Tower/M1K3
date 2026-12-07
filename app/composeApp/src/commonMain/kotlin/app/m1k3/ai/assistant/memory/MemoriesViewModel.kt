@@ -32,63 +32,65 @@ class MemoriesViewModel(
     private val _state = MutableStateFlow(MemoriesUiState())
     val state: StateFlow<MemoriesUiState> = _state.asStateFlow()
 
-    private suspend fun <T> onBook(work: MemoryBook.() -> T): T = if (io != null) withContext(io) { book.work() } else book.work()
-
-    /** Reads the book. Safe to call again: a memory kept in a chat shows on the next load. */
-    fun load() {
+    /**
+     * Does [work] on the book and shows the list it returns. A book that throws is said on the
+     * screen ([MemoriesUiState.failed]) and the list stays as it was: a database fault inside the
+     * screen's own scope must not take the app down (pre-push review, 2026-12-07).
+     */
+    private fun onBook(work: MemoryBook.() -> List<KeptMemory>) {
         scope.launch {
-            val kept = onBook { all() }
-            _state.update { it.copy(memories = kept, loaded = true) }
+            try {
+                val kept = if (io != null) withContext(io) { book.work() } else book.work()
+                _state.update { it.copy(memories = kept, loaded = true, failed = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(loaded = true, failed = true) }
+            }
         }
     }
+
+    /** Reads the book. Safe to call again: a memory kept in a chat shows on the next load. */
+    fun load() = onBook { all() }
 
     fun updateQuery(text: String) {
         _state.update { it.copy(query = text) }
     }
 
-    /** The text being typed to add. It can hold no more than a memory may. */
-    fun updateDraft(text: String) {
-        _state.update { it.copy(draft = text.take(KeptMemory.MAX_CHARS)) }
-    }
-
-    /** Keeps the draft. An empty one adds nothing; one already kept adds no twin. */
-    fun add() {
-        val draft = _state.value.draft
-        if (KeptMemory.clean(draft) == null) return
-        scope.launch {
-            val kept =
-                onBook {
-                    keep(draft)
-                    all()
-                }
-            _state.update { it.copy(memories = kept, draft = "", loaded = true) }
+    /** Keeps [text]. An empty one adds nothing; one already kept adds no twin. */
+    fun add(text: String) {
+        if (!canAdd(text)) return
+        onBook {
+            keep(text)
+            all()
         }
     }
 
-    fun forget(id: String) {
-        scope.launch {
-            val kept =
-                onBook {
-                    forget(id)
-                    all()
-                }
-            _state.update { it.copy(memories = kept, loaded = true) }
+    fun forget(id: String) =
+        onBook {
+            forget(id)
+            all()
         }
+
+    companion object {
+        /** The text being typed to add: it can hold no more than a memory may. The screen keeps it (it survives a turn of the phone). */
+        fun draft(text: String): String = text.take(KeptMemory.MAX_CHARS)
+
+        fun canAdd(text: String): Boolean = KeptMemory.clean(text) != null
     }
 }
 
 data class MemoriesUiState(
     val memories: List<KeptMemory> = emptyList(),
     val query: String = "",
-    val draft: String = "",
     /** False until the book has been read once: an unread book is not an empty one. */
     val loaded: Boolean = false,
+    /** The book could not be read or written just now. */
+    val failed: Boolean = false,
 ) {
     /** What the list shows: everything, or what the filter's words are in. */
     val shown: List<KeptMemory>
         get() = if (query.isBlank()) memories else memories.filter { it.text.contains(query.trim(), ignoreCase = true) }
-
-    val canAdd: Boolean get() = KeptMemory.clean(draft) != null
 
     /** A filter is offered once there is enough to look through. */
     val offersFilter: Boolean get() = memories.size >= FILTER_FROM

@@ -417,6 +417,21 @@ class ConversationRepositoryTest {
         assertEquals(3, repository.getConversationsByProject("project_001").size)
     }
 
+    // 2026-12-07 (memories): a say-so and its reply are written with no brain between them, so
+    // they can share a millisecond. A reopened chat must still show the question first.
+    @Test
+    fun `two messages said in the same millisecond come back in the order they were said`() {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val chat = ConversationRepository(database).createConversation("project_001", "Same instant")
+        // Ids that sort the other way, so only the order of saying can put them right.
+        say(database, chat, "z-question", "Remember that I work nights")
+        say(database, chat, "a-reply", "I'll remember that", role = "assistant")
+
+        val said = database.messageQueries.getMessagesByConversation(chat).executeAsList()
+
+        assertEquals(listOf("user", "assistant"), said.map { it.role })
+    }
+
     // From the pre-push review: reopening the app picks the first chat of this list, and no test
     // held the order.
     @Test

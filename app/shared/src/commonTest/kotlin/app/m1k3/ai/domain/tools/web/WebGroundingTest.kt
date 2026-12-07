@@ -479,7 +479,7 @@ class WebGroundingTest {
     // What the person asked M1K3 to keep is never what they meant to send to a search service.
     @Test
     fun `a bare ask never borrows something the person asked M1K3 to remember`() {
-        val earlier = asked("Remember that I'm vegetarian and I live near Blackrock" to 5_000L)
+        val earlier = asked("Remember that I'm vegetarian and I live on Elm Street" to 5_000L)
 
         assertNull(WebGrounding.borrowedQuestion("search it", earlier, now))
         assertEquals("search it", WebGrounding.query("search it", earlier, now))

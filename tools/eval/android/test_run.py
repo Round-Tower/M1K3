@@ -80,6 +80,16 @@ class SeededMemoriesTest(unittest.TestCase):
         fixtures = [{"id": "a", "prompt": "Hi"}]
         self.assertEqual(run.with_seeded_memories(fixtures, []), fixtures)
 
+    def test_a_fixture_that_says_it_has_none_is_left_with_none(self):
+        # The say-so fixture: seeded with the line it is about to say, it answers "I already have that".
+        fixtures = [{"id": "say-so", "prompt": "Remember that I take my tea black.", "memories": []}]
+        self.assertEqual(run.with_seeded_memories(fixtures, ["I take my tea black"])[0]["memories"], [])
+
+    def test_a_seeded_line_is_no_longer_than_a_memory_may_be(self):
+        with self.assertRaises(ValueError):
+            run.parse_seed_memories('["' + "x" * 241 + '"]')
+        self.assertEqual(len(run.parse_seed_memories('["' + "x" * 240 + '"]')[0]), 240)
+
     def test_a_seed_file_is_a_list_of_plain_lines(self):
         self.assertEqual(run.parse_seed_memories('["I am vegetarian", "my dog is called Biscuit"]'), ["I am vegetarian", "my dog is called Biscuit"])
         for bad in ('{"a": 1}', '["ok", 7]', '["two\nlines"]', '[""]', '"just a string"'):

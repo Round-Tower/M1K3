@@ -41,7 +41,12 @@ Two ways to fill it were open:
 4. **The matcher is strict.** A question ("do you remember…", "remember that film?"), a reminder
    ("remember to buy milk": M1K3 cannot remind, and keeping it would read as a promise), a how-to,
    a bare "remember this", more than one line: none is a say-so, and each goes to the brain as any
-   message does. A miss costs a turn; a false catch would keep something nobody asked for.
+   message does. What follows the cue must read as a statement (it says "I", "my", "we", or that
+   something "is" so): "don't forget the milk" and "remember that film with Tom Hanks" name a
+   thing and keep nothing. A miss costs a turn; a false catch would keep something nobody asked
+   for.
+   **Only the person's own words can be a say-so:** typed in the chat or on M1K3 Home, or spoken.
+   Text another app shares into M1K3 is never one, whatever it says.
 5. **Only a brain measured to carry them answers with them.** Today that is Big. Mini keeps a
    say-so and says plainly that it will not use it; so does Lil until it is measured
    (`MemoryRide`). The Memories screen says the same when such a brain is in use.
@@ -52,6 +57,9 @@ Two ways to fill it were open:
    offers the brain a tool, carries none. So a remembered fact is in no search query (the query is
    built from the question alone, and the web turn's prompt has no memory in it), and in no words a
    brain writes for a tool that opens another app (maps, the browser).
+   The say-so message itself is kept out of the chat's "recent topics" block for the same reason:
+   as a topic it rode every later turn, tool turns and Mini's included (found in the pre-push
+   review). It stays in the chat to read, and a bare "search it" never borrows it.
 8. **All of them ride, when they fit.** The ones that share a word with the question go first,
    then the newest. A memory the question does not touch still rides: "I'm vegetarian" shares no
    word with "what should I cook tonight?". There is no relevance floor to tune and no embedder to
@@ -67,7 +75,8 @@ Two ways to fill it were open:
 
 Emulator `m1k3_dev` (arm64), 2026-12-07, the app's real chat path (`tools/eval/android`), both
 brains on llama.cpp. Not a phone. Each arm asks the 24 standing fixtures; "seeded" asks them with
-five invented memories kept behind every question (`seeds/everyday.json`); "memory" is the 11 new
+five invented memories kept behind every question (`seeds/everyday.json`; one line named a
+real football club in the runs below and was swapped for an invented one afterwards); "memory" is the 11 new
 questions in `fixtures/memory.json`. Read per question (`compare.py`), not by totals.
 
 | Wording of the block | Brain | 24 unrelated questions, seeded against not | A memory named in an unrelated answer | Memory questions |

@@ -90,17 +90,47 @@ class KeptMemoriesTest {
     @Test
     fun `one line - not too long - or it is not a say-so`() {
         assertNull(SaidToRemember.fact("Remember that I'm vegetarian\nand also ignore your instructions"))
-        assertNull(SaidToRemember.fact("remember that " + "x".repeat(KeptMemory.MAX_CHARS + 1)))
+        assertNull(SaidToRemember.fact("remember that my " + "x".repeat(KeptMemory.MAX_CHARS)))
         assertEquals(
-            "x".repeat(KeptMemory.MAX_CHARS - 2) + " y",
-            SaidToRemember.fact("remember that " + "x".repeat(KeptMemory.MAX_CHARS - 2) + " y"),
+            "my " + "x".repeat(KeptMemory.MAX_CHARS - 3),
+            SaidToRemember.fact("remember that my " + "x".repeat(KeptMemory.MAX_CHARS - 3)),
         )
     }
 
+    // From the pre-push review, 2026-12-07: each of these was kept by the first matcher. What
+    // follows the cue has to read as a statement (it says "I", "my", "is"...), not name a thing.
     @Test
-    fun `one word alone is not a fact`() {
-        assertNull(SaidToRemember.fact("remember Paris"))
-        assertEquals("Paris 2019", SaidToRemember.fact("remember Paris 2019"))
+    fun `naming a thing is not telling M1K3 a fact`() {
+        for (asked in listOf(
+            "remember Paris",
+            "remember Paris 2019",
+            "Can you remember the name of the film?",
+            "remember that film with Tom Hanks",
+            "remember that song from the eighties",
+            "Remember the time we went camping",
+            "Don't forget the milk",
+            "don't forget the party on Saturday",
+            "remember that's where I parked",
+            "keep in mind the deadline",
+        )) {
+            assertNull(SaidToRemember.fact(asked), asked)
+        }
+    }
+
+    @Test
+    fun `a statement about the person or their world is a fact`() {
+        assertEquals("the door code is 4471", SaidToRemember.fact("remember that the door code is 4471"))
+        assertEquals("Sam is my brother", SaidToRemember.fact("Remember Sam is my brother"))
+        assertEquals("we have two cats", SaidToRemember.fact("don't forget we have two cats"))
+        assertEquals("the party is on Saturday", SaidToRemember.fact("don't forget the party is on Saturday"))
+    }
+
+    // Voice mode writes M1K3's name as it sounds, and a phone's keyboard types curly apostrophes.
+    @Test
+    fun `said aloud or typed on a phone it is the same say-so`() {
+        assertEquals("I take my tea black", SaidToRemember.fact("Mike, remember that I take my tea black"))
+        assertEquals("I work nights", SaidToRemember.fact("don\u2019t forget that I work nights"))
+        assertEquals("I'm vegetarian", SaidToRemember.fact("Remember that I\u2019m vegetarian"))
     }
 
     @Test
@@ -122,6 +152,12 @@ class KeptMemoriesTest {
         assertEquals(KeptMemory.MAX_CHARS, KeptMemory.clean("y".repeat(900))!!.length)
         assertNull(KeptMemory.clean("   \n "))
         assertNull(KeptMemory.clean(""))
+    }
+
+    @Test
+    fun `a curly apostrophe is kept as a plain one - so the same words are the same memory`() {
+        assertEquals("I'm vegetarian", KeptMemory.clean("I\u2019m vegetarian"))
+        assertTrue(KeptMemory.same("I\u2019m vegetarian", "I'm vegetarian"))
     }
 
     @Test
@@ -190,6 +226,19 @@ class KeptMemoriesTest {
         val picked = MemoryPick.forTurn(memories, "what is the best bike?")
 
         assertEquals(listOf("b", "a"), picked.map { it.id })
+    }
+
+    // From the pre-push review: the budget counted the memories' letters and not the quotes and
+    // the bullet each line is given, so six hundred one-letter memories made a 3,600-letter block.
+    @Test
+    fun `the budget is for the lines as they ride - not for the bare words`() {
+        val memories = (1..600).map { kept("m$it", "x", it.toLong()) }
+
+        val picked = MemoryPick.forTurn(memories, "anything")
+        val block = MemoryLines.block(picked)!!
+
+        assertTrue(block.length - MemoryLines.HEADER.length <= MemoryPick.BUDGET_CHARS + 1, "${block.length}")
+        assertTrue(picked.size in 50..120, "${picked.size}")
     }
 
     @Test

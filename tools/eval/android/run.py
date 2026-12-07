@@ -199,6 +199,10 @@ def load_fixtures(patterns):
     return fixtures
 
 
+# KeptMemory.MAX_CHARS (Kotlin): the app would cut a longer line, and the run would not say so.
+MAX_MEMORY_CHARS = 240
+
+
 def parse_seed_memories(text):
     """The seed file: a JSON list of one-line strings, each a memory in the person's words."""
     data = json.loads(text)
@@ -207,6 +211,8 @@ def parse_seed_memories(text):
     for line in data:
         if not isinstance(line, str) or not line.strip() or "\n" in line:
             raise ValueError(f"a seeded memory is one non-empty line, not {line!r}")
+        if len(line) > MAX_MEMORY_CHARS:
+            raise ValueError(f"a seeded memory is at most {MAX_MEMORY_CHARS} characters (KeptMemory.MAX_CHARS), not {len(line)}")
     return data
 
 
@@ -539,6 +545,8 @@ def main():
 
     header = device_header(args.device)
     header["fixtureCount"] = len(fixtures)
+    # So a seeded run can be told from a plain one by its manifest (the count, never the lines).
+    header["seededMemories"] = len(seed) if args.seed_memories else 0
     print(f"device={header['device']} battery={header['batteryLevel']}%")
 
     transport = detect_transport(args.device) if args.transport == "auto" else Transport(args.transport)

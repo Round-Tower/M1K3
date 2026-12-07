@@ -47,26 +47,22 @@ class MemoriesViewModelTest {
     }
 
     @Test
-    fun `a memory typed by hand is kept - and the field is cleared for the next`() {
+    fun `a memory typed by hand is kept`() {
         val vm = open()
-        vm.updateDraft("  I take my tea black ")
-        assertTrue(vm.state.value.canAdd)
 
-        vm.add()
+        vm.add("  I take my tea black ")
         scope.advanceUntilIdle()
 
         assertEquals(listOf("I take my tea black"), vm.state.value.shown.map { it.text })
         assertEquals(listOf("I take my tea black"), book.all().map { it.text })
-        assertEquals("", vm.state.value.draft)
     }
 
     @Test
     fun `an empty field adds nothing`() {
         val vm = open()
-        vm.updateDraft("   ")
-        assertFalse(vm.state.value.canAdd)
+        assertFalse(MemoriesViewModel.canAdd("   "))
 
-        vm.add()
+        vm.add("   ")
         scope.advanceUntilIdle()
 
         assertTrue(book.all().isEmpty())
@@ -74,23 +70,41 @@ class MemoriesViewModelTest {
 
     @Test
     fun `the field takes no more than a memory may hold`() {
-        val vm = open()
-
-        vm.updateDraft("y".repeat(KeptMemory.MAX_CHARS + 50))
-
-        assertEquals(KeptMemory.MAX_CHARS, vm.state.value.draft.length)
+        assertEquals(KeptMemory.MAX_CHARS, MemoriesViewModel.draft("y".repeat(KeptMemory.MAX_CHARS + 50)).length)
+        assertTrue(MemoriesViewModel.canAdd("I take my tea black"))
     }
 
     @Test
     fun `adding what is already kept adds no twin`() {
         book.keep("I'm vegetarian")
         val vm = open()
-        vm.updateDraft("i'm vegetarian.")
 
-        vm.add()
+        vm.add("i'm vegetarian.")
         scope.advanceUntilIdle()
 
         assertEquals(1, vm.state.value.shown.size)
+    }
+
+    // From the pre-push review: a database that throws inside the screen's own scope took the app down.
+    @Test
+    fun `a book that cannot be read or written says so - and the screen stays up`() {
+        val broken =
+            object : app.m1k3.ai.domain.memory.MemoryBook {
+                override fun all(): List<KeptMemory> = error("database closed")
+
+                override fun keep(text: String): app.m1k3.ai.domain.memory.MemoryBook.Kept? = error("disk full")
+
+                override fun forget(id: String): Unit = error("database closed")
+            }
+        val vm = MemoriesViewModel(broken, scope)
+
+        vm.load()
+        vm.add("I take my tea black")
+        vm.forget("x")
+        scope.advanceUntilIdle()
+
+        assertTrue(vm.state.value.failed)
+        assertTrue(vm.state.value.shown.isEmpty())
     }
 
     @Test

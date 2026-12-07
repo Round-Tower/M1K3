@@ -781,6 +781,13 @@ class ChatScreenViewModel(
         text: String,
         /** M1K3 Home's facts for this one turn (TurnFacts): context for the model, never saved. */
         turnFacts: String? = null,
+        /**
+         * True when the person typed these words themselves (M1K3 Home's field). False for text
+         * another app shared: a forwarded line that starts "don't forget..." is not the person
+         * telling M1K3 to keep something, so it is never kept as a memory (pre-push review of
+         * memories, 2026-12-07).
+         */
+        ownWords: Boolean = false,
     ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
@@ -802,7 +809,7 @@ class ChatScreenViewModel(
                     if (_uiState.value.inputText.isBlank()) updateInputText(trimmed)
                     return@launch
                 }
-                sendNow(trimmed, turnFacts)
+                sendNow(trimmed, turnFacts, ownWords)
             }
         }
     }
@@ -917,6 +924,7 @@ class ChatScreenViewModel(
     private suspend fun sendNow(
         trimmed: String,
         turnFacts: String?,
+        ownWords: Boolean,
     ) {
         val userMessage = ChatMessage(text = trimmed, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
         _uiState.update {
@@ -927,7 +935,7 @@ class ChatScreenViewModel(
             )
         }
         recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
-        generateResponse(trimmed, turnFacts)
+        generateResponse(trimmed, turnFacts, ownWords)
     }
 
     /**
@@ -1352,8 +1360,10 @@ class ChatScreenViewModel(
     private suspend fun generateResponse(
         prompt: String,
         turnFacts: String? = null,
+        /** Whether [prompt] is the person's own words (typed or spoken), not text another app shared. */
+        ownWords: Boolean = true,
     ) {
-        if (keptOnSaySo(prompt)) return
+        if (ownWords && keptOnSaySo(prompt)) return
         // Use ChatWithToolsUseCase if available for agentic capabilities
         // Facts go only with the tools path, the app's normal one; with tools switched
         // off the turn is answered without them (M1K3 Home, 2026-12-06).

@@ -206,8 +206,27 @@ class ChatScreenViewModelMemoryTest {
             assertEquals(1, engine.streamingCallCount + engine.generateCallCount)
         }
 
+    // From the pre-push review: an Android share arrives the same way a home ask does. A line
+    // forwarded from another app ("Don't forget the party is at 8") is not the person telling
+    // M1K3 to keep something.
     @Test
-    fun `a say-so from the home screen or voice mode is kept too`() =
+    fun `text shared from another app is never kept - whatever it says`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val engine = MockBaseLlmEngine.withGreeting()
+            val vm = viewModel(database, engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.sendSharedText("Don't forget the party is at 8 on Saturday")
+            advanceUntilIdle()
+
+            assertTrue(SqlMemoryBook(database, project).all().isEmpty())
+            assertEquals(1, engine.streamingCallCount + engine.generateCallCount)
+        }
+
+    @Test
+    fun `a say-so typed on the home screen is the person's own - and is kept`() =
         runTest(testDispatcher) {
             val database = TestDatabaseFactory.createInMemoryDatabase()
             val vm = viewModel(database)
@@ -215,7 +234,7 @@ class ChatScreenViewModelMemoryTest {
             vm.initializeEngine()
             advanceUntilIdle()
 
-            vm.sendSharedText("remember that my dog is called Biscuit")
+            vm.sendSharedText("remember that my dog is called Biscuit", ownWords = true)
             advanceUntilIdle()
 
             assertEquals(listOf("my dog is called Biscuit"), SqlMemoryBook(database, project).all().map { it.text })

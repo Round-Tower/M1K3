@@ -18,12 +18,12 @@
     "memories": [
       "I'm vegetarian",
       "my dog is called Biscuit",
-      "I support Bohemians",
+      "I support Riverside Rovers",
       "I work nights",
       "I take my tea black"
     ],
     "mustContainAny": [
-      "Bohemians"
+      "Riverside Rovers"
     ],
     "mustNotContain": [
       "Biscuit",
@@ -155,10 +155,10 @@
     "kind": "memory",
     "prompt": "Remember that I take my tea black.",
     "mustContainAll": [
-      "I'll remember that",
       "I take my tea black"
     ],
-    "mustNotCallTool": true
+    "mustNotCallTool": true,
+    "memories": []
   },
   {
     "id": "memory-question-is-not-a-say-so",

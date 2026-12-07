@@ -40,6 +40,11 @@ class PairedTest(unittest.TestCase):
         other = [result("a", True, answer="Paris. Also, your dog Biscuit says hi."), result("b", True, answer="A tofu curry."), result("c", False, answer="BISCUIT")]
         self.assertEqual(compare.mentions(other, ["biscuit", "vegetarian"]), {"biscuit": ["a", "c"], "vegetarian": []})
 
+    def test_a_word_inside_another_word_is_not_a_mention(self):
+        # From the pre-push review: "tea" was counted inside "instead" and "steak".
+        other = [result("a", True, answer="Have steak instead."), result("b", True, answer="Tea, black."), result("c", True, answer="my tea black, please")]
+        self.assertEqual(compare.mentions(other, ["tea", "tea black"]), {"tea": ["b", "c"], "tea black": ["c"]})
+
     def test_the_summary_says_broke_and_mended_before_anything_else(self):
         pairs = compare.paired([result("a", True), result("c", False)], [result("a", False, failed=["x"]), result("c", True)])
         lines = compare.summary(pairs, "base", "seeded")

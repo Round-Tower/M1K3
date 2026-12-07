@@ -34,27 +34,30 @@ class SqlMemoryBook(
 
     override fun keep(text: String): MemoryBook.Kept? {
         val clean = KeptMemory.clean(text) ?: return null
-        all().firstOrNull { KeptMemory.same(it.text, clean) }?.let { return MemoryBook.Kept(it, alreadyKept = true) }
-        val at = now()
-        val memory = KeptMemory(id = "kept_${at}_${Random.nextInt(0, 1_000_000)}", text = clean, savedAt = at)
-        queries.insertMemory(
-            id = memory.id,
-            message_id = NO_MESSAGE,
-            project_id = projectId,
-            content = memory.text,
-            importance = 1.0,
-            created_at = memory.savedAt,
-            chunk_index = 0,
-            chunk_total = 1,
-            chunk_tokens = null,
-            embedding_id = "",
-            embedding_model = NO_EMBEDDING,
-            access_count = 0,
-            last_accessed_at = null,
-            decay_factor = 1.0,
-            is_pinned = 0,
-        )
-        return MemoryBook.Kept(memory, alreadyKept = false)
+        // The look for a twin and the insert are one step: two taps on Add must not both find none.
+        return database.transactionWithResult {
+            all().firstOrNull { KeptMemory.same(it.text, clean) }?.let { return@transactionWithResult MemoryBook.Kept(it, alreadyKept = true) }
+            val at = now()
+            val memory = KeptMemory(id = "kept_${at}_${Random.nextLong().toULong().toString(16)}", text = clean, savedAt = at)
+            queries.insertMemory(
+                id = memory.id,
+                message_id = NO_MESSAGE,
+                project_id = projectId,
+                content = memory.text,
+                importance = 1.0,
+                created_at = memory.savedAt,
+                chunk_index = 0,
+                chunk_total = 1,
+                chunk_tokens = null,
+                embedding_id = "",
+                embedding_model = NO_EMBEDDING,
+                access_count = 0,
+                last_accessed_at = null,
+                decay_factor = 1.0,
+                is_pinned = 0,
+            )
+            MemoryBook.Kept(memory, alreadyKept = false)
+        }
     }
 
     override fun forget(id: String) {

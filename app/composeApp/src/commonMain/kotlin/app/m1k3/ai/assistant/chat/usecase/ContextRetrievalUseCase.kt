@@ -218,7 +218,13 @@ class ContextRetrievalUseCase(
                 userMessages
                     .mapNotNull { msg ->
                         val content = msg.content.trim()
-                        if (content.length > 10 && !content.lowercase().matches(Regex("^(hi|hey|hello|what's up|sup)\\b.*"))) {
+                        // Something the person asked M1K3 to keep is not a topic of the chat: as
+                        // one it rode every later turn, tool turns and the smallest brain's
+                        // included, past every rule that decides where a memory may go
+                        // (pre-push review of memories, 2026-12-07, Kev + claude-fable-5.2).
+                        if (app.m1k3.ai.domain.memory.SaidToRemember.fact(content) != null) {
+                            null
+                        } else if (content.length > 10 && !content.lowercase().matches(Regex("^(hi|hey|hello|what's up|sup)\\b.*"))) {
                             content.take(100)
                         } else {
                             null

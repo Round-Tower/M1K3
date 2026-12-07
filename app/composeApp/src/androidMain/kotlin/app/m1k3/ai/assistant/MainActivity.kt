@@ -95,6 +95,16 @@ class MainActivity : ComponentActivity() {
 
         fun consumeTurnFacts(): String? = pendingFacts.also { pendingFacts = null }
 
+        /**
+         * Whether the pending text is the person's own words (typed on M1K3 Home) and not text
+         * another app shared; taken once, with its text. Only their own words can be a say-so
+         * that keeps a memory (2026-12-07).
+         */
+        @Volatile
+        private var pendingOwnWords: Boolean = false
+
+        fun consumeOwnWords(): Boolean = pendingOwnWords.also { pendingOwnWords = false }
+
         // Launcher shortcuts and the phone's card. Kev + claude-opus-5.5, 2026-12-05, for these
         // lines and the ones marked "shortcut" or "card" below; Prior: Unknown (this file is unsigned).
         // Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support, Launcher
@@ -249,6 +259,7 @@ class MainActivity : ComponentActivity() {
                 component = intent?.component?.className,
                 facts = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS),
             )
+        pendingOwnWords = true
         _sharedText.value = text
         setIntent(
             Intent(intent).setAction(Intent.ACTION_MAIN).apply {
@@ -265,6 +276,7 @@ class MainActivity : ComponentActivity() {
                 logger.i { "Received shared text (${text.length} chars)" }
                 // A share from another app never carries a home ask's facts (pre-push review, 2026-12-06).
                 pendingFacts = null
+                pendingOwnWords = false
                 _sharedText.value = text
             }
         }

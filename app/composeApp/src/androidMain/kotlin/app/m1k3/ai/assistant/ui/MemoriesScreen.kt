@@ -90,6 +90,8 @@ fun MemoriesScreen(
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     var forgettingId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept by the screen, not the view model: what is being typed survives a turn of the phone.
+    var draft by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) { viewModel.load() }
 
@@ -126,14 +128,25 @@ fun MemoriesScreen(
             }
             item(key = "add") {
                 AddField(
-                    draft = state.draft,
-                    canAdd = state.canAdd,
-                    onDraftChange = viewModel::updateDraft,
+                    draft = draft,
+                    canAdd = MemoriesViewModel.canAdd(draft),
+                    onDraftChange = { draft = MemoriesViewModel.draft(it) },
                     onAdd = {
-                        viewModel.add()
+                        viewModel.add(draft)
+                        draft = ""
                         focus.clearFocus()
                     },
                 )
+            }
+            if (state.failed) {
+                item(key = "failed") {
+                    Text(
+                        text = MemoriesCopy.FAILED,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = MaSpacing.xs, end = MaSpacing.xs, top = MaSpacing.md),
+                    )
+                }
             }
             if (state.offersFilter) {
                 item(key = "filter") {

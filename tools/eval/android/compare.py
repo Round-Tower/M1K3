@@ -21,6 +21,7 @@ Confidence: 0.8 (pure functions, tested; first used on the emulator's runs of 20
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -54,8 +55,12 @@ def paired(base, other):
 
 
 def mentions(results, words):
-    """For each word, the ids of the answers that contain it, whatever the case."""
-    return {word: [r["fixtureId"] for r in results if word.lower() in (r.get("answer") or "").lower()] for word in words}
+    """For each word, the ids of the answers that contain it as a whole word, whatever the case."""
+    found = {}
+    for word in words:
+        whole = re.compile(r"\b" + re.escape(word.lower()) + r"\b")
+        found[word] = [r["fixtureId"] for r in results if whole.search((r.get("answer") or "").lower())]
+    return found
 
 
 def summary(pairs, base_name, other_name):

@@ -21,10 +21,11 @@ object MemoriesCopy {
     const val FORGET = "Forget"
     const val FORGET_TITLE = "Forget this?"
     const val CANCEL = "Cancel"
+    const val FAILED = "Memories could not be read or changed just now. Nothing was lost; try again."
 
     /** Every fixed line, for the vocabulary test. */
     val all: List<String> =
-        listOf(TITLE, INTRO, ADD_HINT, ADD, FILTER_HINT, KEPT, EMPTY, EMPTY_DETAIL, NO_MATCH, NO_MATCH_DETAIL, FORGET, FORGET_TITLE, CANCEL)
+        listOf(TITLE, INTRO, ADD_HINT, ADD, FILTER_HINT, KEPT, EMPTY, EMPTY_DETAIL, NO_MATCH, NO_MATCH_DETAIL, FORGET, FORGET_TITLE, CANCEL, FAILED)
 
     /** Under a memory: when it was kept, in the phone's wording of the date. */
     fun savedLine(dateText: String): String = "Kept $dateText"
