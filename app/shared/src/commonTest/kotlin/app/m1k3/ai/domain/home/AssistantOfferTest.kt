@@ -54,15 +54,21 @@ class AssistantOfferTest {
     @Test
     fun `the steps are the phone's own words, in the order they are met`() {
         // Read off the emulator's settings (Android 16), 2026-12-07.
-        assertEquals(3, AssistantOffer.STEPS.size)
-        assertTrue(AssistantOffer.STEPS[0].contains(AssistantOffer.OPEN))
-        assertTrue(AssistantOffer.STEPS[1].contains("Default digital assistant app"))
-        assertTrue(AssistantOffer.STEPS[2].contains("M1K3"))
-        assertTrue(AssistantOffer.STEPS[2].contains("OK"))
+        assertEquals(
+            listOf("Tap Open assistant settings, below.", "Tap Default digital assistant app.", "Choose M1K3, then OK."),
+            AssistantOffer.STEPS.map { it.text },
+        )
+    }
+
+    @Test
+    fun `each step names the one thing to look for, so the sheet can make it stand out`() {
+        // Kev, 2026-12-07, on the first cut: "the styling needs to be more onbrand".
+        assertEquals(listOf(AssistantOffer.OPEN, "Default digital assistant app", "M1K3"), AssistantOffer.STEPS.map { it.name })
+        for (step in AssistantOffer.STEPS) assertTrue(step.text.contains(step.name))
     }
 
     @Test
     fun `it says plainly what M1K3 does not take, since Android's own warning says an assistant can`() {
-        assertTrue(AssistantOffer.PRIVACY.contains("nothing from the screen"))
+        assertTrue(AssistantOffer.PRIVACY.contains("takes nothing from"))
     }
 }

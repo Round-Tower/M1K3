@@ -32,20 +32,31 @@ object AssistantOffer {
     /** The door's label: the sheet's button, named in the first step. */
     const val OPEN = "Open assistant settings"
 
-    val STEPS: List<String> =
+    /** One step: [name] is the thing to look for on the phone, which the sheet makes stand out. */
+    data class Step(
+        val lead: String,
+        val name: String,
+        val tail: String,
+    ) {
+        val text: String get() = lead + name + tail
+    }
+
+    val STEPS: List<Step> =
         listOf(
-            "Tap $OPEN, below.",
-            "Tap Default digital assistant app.",
-            "Choose M1K3, then OK.",
+            Step("Tap ", OPEN, ", below."),
+            Step("Tap ", "Default digital assistant app", "."),
+            Step("Choose ", "M1K3", ", then OK."),
         )
 
-    /** Under the steps: how it is then called, and what it is not. */
+    /** The sheet's two small headings, and what sits under each. */
+    const val THEN = "Then"
     const val AFTER =
-        "Then call the assistant the way your phone does. On a Pixel: hold the power button, or swipe up from a bottom corner. " +
+        "Call the assistant the way your phone does. On a Pixel: hold the power button, or swipe up from a bottom corner. " +
             "M1K3 opens listening and hears when you stop."
 
+    const val TAKES = "What M1K3 takes"
     const val PRIVACY =
-        "Android will warn that an assistant can read your screen. M1K3 takes nothing from the screen when it is called. " +
+        "Android will warn that an assistant can read your screen. M1K3 takes nothing from it. " +
             "You can switch off \"Use text from screen\" and \"Use screenshot\" on that page."
 
     /** Settings' row once it is the assistant. */

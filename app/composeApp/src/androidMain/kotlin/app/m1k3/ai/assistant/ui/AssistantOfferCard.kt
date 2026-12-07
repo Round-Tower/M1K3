@@ -5,41 +5,55 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.m1k3.ai.assistant.avatar.AvatarState
+import app.m1k3.ai.assistant.avatar.PixelFaceAvatar
+import app.m1k3.ai.assistant.design.components.MaButtonPrimary
+import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.feedback.feel
 import app.m1k3.ai.assistant.design.tokens.MaColors
+import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
+import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.domain.home.AssistantOffer
 import app.m1k3.ai.domain.home.HomeNudge
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
@@ -154,70 +168,126 @@ internal fun AssistantOfferCard(
     show: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
+    OfferCard(
         visible = show && offer.offered,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        title = AssistantOffer.TITLE,
+        detail = AssistantOffer.DETAIL,
+        no = AssistantOffer.NO,
+        yes = AssistantOffer.YES,
+        onNo = offer.decline,
+        onYes = offer.showSteps,
+        tag = "assistant_offer",
         modifier = modifier,
+    )
+}
+
+/**
+ * The steps, in the phone's own words, and the door to the page the picker is on. Draws nothing
+ * until asked for. In M1K3's dress (Kev, 2026-12-07: "the styling needs to be more onbrand"): the
+ * face that is asking, the title and the numerals in the pixel font, the thing to look for at
+ * each step picked out, and the house button for the door.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AssistantStepsSheet(offer: AssistantOfferState) {
+    if (!offer.stepsOpen) return
+    ModalBottomSheet(
+        onDismissRequest = offer.closeSteps,
+        // Whole at once: half open, the button that the first step names was under the fold.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OfferSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(MaColors.Ink.copy(alpha = 0.25f), CircleShape),
+            )
+        },
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(start = MaSpacing.lg, end = MaSpacing.sm, top = MaSpacing.md, bottom = 4.dp)
-                    .testTag("assistant_offer"),
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = MaSpacing.lg)
+                    .padding(top = MaSpacing.sm, bottom = MaSpacing.lg)
+                    .testTag("assistant_steps"),
         ) {
-            Text(AssistantOffer.TITLE, style = MaterialTheme.typography.titleSmall, color = MaColors.textPrimary())
-            Text(
-                AssistantOffer.DETAIL,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaColors.textSecondary(),
-                modifier = Modifier.padding(top = 2.dp, end = MaSpacing.sm),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = feel(Touch.TAP, offer.decline)) { Text(AssistantOffer.NO, color = MaColors.textSecondary()) }
-                TextButton(onClick = feel(Touch.PICK, offer.showSteps)) { Text(AssistantOffer.YES) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PixelFaceAvatar(
+                    state = AvatarState(),
+                    modifier = Modifier.size(width = 66.dp, height = 56.dp).clearAndSetSemantics { },
+                )
+                Text(
+                    AssistantOffer.TITLE,
+                    style = pixelStyle(19.sp, color = MaColors.Ink).copy(lineHeight = 26.sp),
+                    modifier = Modifier.padding(start = MaSpacing.base).semantics { heading() },
+                )
             }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(MaSpacing.md),
+                modifier = Modifier.padding(top = MaSpacing.lg),
+            ) {
+                AssistantOffer.STEPS.forEachIndexed { index, step -> StepRow(index + 1, step) }
+            }
+            SheetHeading(AssistantOffer.THEN)
+            Text(AssistantOffer.AFTER, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
+            SheetHeading(AssistantOffer.TAKES)
+            Text(AssistantOffer.PRIVACY, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
+            MaButtonPrimary(
+                onClick = feel(Touch.PICK, offer.openSettings),
+                text = AssistantOffer.OPEN,
+                modifier = Modifier.fillMaxWidth().padding(top = MaSpacing.lg).testTag("assistant_open_settings"),
+            )
         }
     }
 }
 
-/** The steps, in the phone's own words, and the door to the page the picker is on. Draws nothing until asked for. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** One step: its number on a small pixel tile, and the thing to look for picked out. */
 @Composable
-internal fun AssistantStepsSheet(offer: AssistantOfferState) {
-    if (!offer.stepsOpen) return
-    ModalBottomSheet(onDismissRequest = offer.closeSteps) {
-        Column(
+private fun StepRow(
+    number: Int,
+    step: AssistantOffer.Step,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // Read as one line: "1, Tap Open assistant settings, below."
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$number, ${step.text}" },
+    ) {
+        val tile = RoundedCornerShape(MaRadius.xs)
+        Box(
+            contentAlignment = Alignment.Center,
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = MaSpacing.lg)
-                    .padding(bottom = MaSpacing.lg)
-                    .testTag("assistant_steps"),
-            verticalArrangement = Arrangement.spacedBy(MaSpacing.md),
+                    .size(30.dp)
+                    .clip(tile)
+                    .background(MaColors.BgElevated)
+                    .border(1.dp, MaColors.BorderMedium, tile),
         ) {
-            Text(AssistantOffer.TITLE, style = MaterialTheme.typography.titleLarge, color = MaColors.textPrimary())
-            AssistantOffer.STEPS.forEachIndexed { index, step ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "${index + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(28.dp),
-                    )
-                    Text(step, style = MaterialTheme.typography.bodyLarge, color = MaColors.textPrimary())
-                }
-            }
-            Text(AssistantOffer.AFTER, style = MaterialTheme.typography.bodyMedium, color = MaColors.textSecondary())
-            Text(AssistantOffer.PRIVACY, style = MaterialTheme.typography.bodySmall, color = MaColors.textSecondary())
-            Button(
-                onClick = feel(Touch.PICK, offer.openSettings),
-                modifier = Modifier.fillMaxWidth().testTag("assistant_open_settings"),
-            ) { Text(AssistantOffer.OPEN) }
+            Text("$number", style = pixelStyle(14.sp, color = MaColors.Ink))
         }
+        Text(
+            buildAnnotatedString {
+                append(step.lead)
+                withStyle(SpanStyle(color = MaColors.Ink, fontWeight = FontWeight.SemiBold)) { append(step.name) }
+                append(step.tail)
+            },
+            style = MaTypography.bodyLarge,
+            color = MaColors.textSecondary(),
+            modifier = Modifier.padding(start = MaSpacing.base),
+        )
     }
+}
+
+/** A small heading inside the sheet, as the home's sheets write theirs. */
+@Composable
+private fun SheetHeading(text: String) {
+    Text(
+        text,
+        style = pixelStyle(13.sp, color = MaColors.textMuted()),
+        modifier = Modifier.padding(top = MaSpacing.lg, bottom = 6.dp).semantics { heading() },
+    )
 }
