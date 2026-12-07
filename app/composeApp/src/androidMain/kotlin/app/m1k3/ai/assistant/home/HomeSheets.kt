@@ -458,7 +458,7 @@ private fun SensesSheet(
 ) {
     Text(
         "Each is off until you switch it on. M1K3 shows a summary here and gives it to an answer only when " +
-            "you ask from home. Nothing is saved to memory or sent anywhere.",
+            "you ask from home. Nothing is saved to memory, and nothing is sent anywhere unless you ask for a pinned place's street.",
         style = TextStyle(color = HomeColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp),
     )
     Spacer(Modifier.height(10.dp))

@@ -93,7 +93,8 @@ sealed interface PlaceHint {
     data object AllowPrecise : PlaceHint {
         override val text =
             "With an approximate reading, anywhere within about 2 km of a place you named is that place. " +
-                "Allow precise location and M1K3 can tell places a street apart. The reading stays on the phone."
+                "Allow precise location and M1K3 can tell places a street apart. " +
+                "The reading stays on the phone, unless you later ask for a pinned place's street."
         const val LABEL = "Allow precise location"
         const val DECLINE = "Keep approximate"
     }
