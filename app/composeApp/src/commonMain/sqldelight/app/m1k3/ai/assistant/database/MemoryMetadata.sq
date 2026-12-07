@@ -164,6 +164,16 @@ WHERE id = ?;
 deleteMemory:
 DELETE FROM MemoryMetadata WHERE id = ?;
 
+-- Delete one memory, only if it is this project's (the Memories screen, a say-so's book)
+deleteMemoryInProject:
+DELETE FROM MemoryMetadata WHERE id = ? AND project_id = ?;
+
+-- Everything kept for a project, newest first (the memories the person asked for)
+getKeptForProject:
+SELECT id, content, created_at FROM MemoryMetadata
+WHERE project_id = ?
+ORDER BY created_at DESC, rowid DESC;
+
 -- Delete memories for a project
 deleteMemoriesForProject:
 DELETE FROM MemoryMetadata WHERE project_id = ?;
