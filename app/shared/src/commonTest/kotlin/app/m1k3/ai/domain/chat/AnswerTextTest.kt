@@ -23,7 +23,13 @@ class AnswerTextTest {
 
     @Test
     fun `both are removed from one answer`() {
-        assertEquals("A\n\nB", AnswerText.displayed("<think>t</think>A\n<artifact>x</artifact>\nB"))
+        assertEquals("A\n\nB", AnswerText.displayed("<think>t</think>A\n<artifact><p>x</p></artifact>\nB"))
+    }
+
+    // 2026-12-07: an answer that was all "artifact" and no page showed as nothing (ArtifactParserTest).
+    @Test
+    fun `an answer wrapped as an artifact with no page in it is shown as its words`() {
+        assertEquals("Mercury", AnswerText.displayed("<artifact id=\"planet_name\" type=\"text\">Mercury</artifact>"))
     }
 
     @Test
