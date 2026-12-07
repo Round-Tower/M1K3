@@ -1,9 +1,9 @@
 package app.m1k3.ai.domain.ai
 
 /**
- * Which runtime answers for Big in a DEBUG build: our llama.cpp bridge, or
- * Google's LiteRT-LM on the CPU or the GPU. A release build has no choice: Big
- * is llama.cpp there until ADR 0008's conditions are met.
+ * Which runtime answers for Big in a DEVELOPER'S build (debug, or the R8 `optimized` one):
+ * our llama.cpp bridge, or Google's LiteRT-LM on the CPU or the GPU. A store release has no
+ * choice: Big is llama.cpp there until ADR 0008's conditions are met.
  *
  * The choice is saved under [PREF_KEY], apart from the saved tier, so the
  * phone's brain is still "Big" whichever engine reads it. It only ever applies
@@ -13,6 +13,11 @@ package app.m1k3.ai.domain.ai
  * debug selector menu so I can easily switch" after the four-arm measurement
  * on his Pixel 9a. The rule is unit-tested; the engines behind it are tried on
  * the phone. Prior: none (new file).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the flag is `devBuild` (DevBuild.isDev): the menu
+ * is on the optimized build too, which is the one Kev carries (Kev: "LiteRT is a game changer
+ * for Android, and we need to ensure it's well supported, testable"). A row that is not
+ * [Option.available] is no longer dead: the chat fetches the file. Confidence 0.7.
  */
 enum class BigEngineChoice(
     val key: String,
@@ -30,7 +35,7 @@ enum class BigEngineChoice(
         val liteRtOnGpu: Boolean?,
     )
 
-    /** One row of the debug menu. [available] is false when the engine's model file is not on the device. */
+    /** One row of the menu. [available] is false when the engine's model file is not on the device yet. */
     data class Option(
         val choice: BigEngineChoice,
         val available: Boolean,
@@ -38,6 +43,9 @@ enum class BigEngineChoice(
 
     companion object {
         const val PREF_KEY = "debug_big_engine"
+
+        /** Under a LiteRT row whose file is not on the phone yet: what a touch will do, and what it costs. */
+        const val FETCH_HINT = "Touch to fetch its model file · about 2.6 GB"
 
         fun fromKey(key: String?): BigEngineChoice = entries.firstOrNull { it.key == key } ?: LLAMA_CPP
 
@@ -49,10 +57,10 @@ enum class BigEngineChoice(
         fun resolve(
             model: LlmModel,
             choice: BigEngineChoice,
-            debugBuild: Boolean,
+            devBuild: Boolean,
             liteRtFileOnDevice: Boolean,
         ): Resolved {
-            val liteRt = debugBuild && model == LlmModel.Gemma4_E2B && choice != LLAMA_CPP && liteRtFileOnDevice
+            val liteRt = devBuild && model == LlmModel.Gemma4_E2B && choice != LLAMA_CPP && liteRtFileOnDevice
             return if (liteRt) {
                 Resolved(LlmModel.Gemma4_E2B_LiteRt, liteRtOnGpu = choice == LITERT_GPU)
             } else {
@@ -75,10 +83,10 @@ enum class BigEngineChoice(
 
         /** The debug menu's rows; empty in a release build, which shows no menu. */
         fun menu(
-            debugBuild: Boolean,
+            devBuild: Boolean,
             liteRtFileOnDevice: Boolean,
         ): List<Option> =
-            if (!debugBuild) {
+            if (!devBuild) {
                 emptyList()
             } else {
                 entries.map { Option(it, available = it == LLAMA_CPP || liteRtFileOnDevice) }

@@ -97,19 +97,56 @@ adb shell am start -n app.m1k3/.ai.assistant.MainActivity \
   [--es m1k3.eval.cpu_variant libggml-cpu-android_<variant>.so]
 ```
 
-Paths are absolute device paths — `run.py` pushes the merged fixtures file to
-`/data/local/tmp` then `run-as`-copies it into the app's own files dir
-(sandboxed processes can't read `/data/local/tmp` directly), and points
-`m1k3.eval.out` at another path inside the same files dir.
+Paths are absolute device paths. `run.py` picks one of two transports
+(`--transport auto|run-as|outside`; `auto` asks the phone):
+
+- **`run-as`** (a debuggable build): the merged fixtures file is pushed to
+  `/data/local/tmp`, then `run-as`-copied into the app's own files dir
+  (sandboxed processes can't read `/data/local/tmp` directly), and
+  `m1k3.eval.out` points at another path inside the same files dir.
+- **`outside`** (the optimized build, which has no `run-as`): both files live in
+  the app's own outside folder, `/storage/emulated/0/Android/data/app.m1k3/files/eval`.
+  adb's shell can write there and other apps cannot. The driver opens the
+  folder and the fixtures to the app (`chmod`), the app marks its results
+  readable, and the driver removes what it pushed when the run ends.
 
 An ordinary launch (no `m1k3.eval.*` extras) is a strict no-op — the app
-boots exactly as it always has. **Debug builds only**: gated on
+boots exactly as it always has. **Who may start a run** (`EvalAccess`): a
+debuggable build takes any path; a developer's build that is not debuggable
+(the optimized one) takes a run only on Android 11 or later, only when both
+paths are inside that outside folder, and only when the fixtures file is
+already there; a `release` build never does. The debuggable check is
 `ApplicationInfo.FLAG_DEBUGGABLE`, not this repo's own
 `app.m1k3.ai.assistant.utils.BuildConfig.DEBUG` — that object is a same-named
 placeholder hardcoded `= true` (there's no real per-build-type AGP
 BuildConfig in this module; verified — no `generate*BuildConfig` Gradle task
 exists). Gating on the placeholder would have shipped the harness live in
 release builds too.
+
+**What a run leaves alone** (since 2026-12-07): the phone's saved brain (every
+model key is an audition for the run only), its screen-on setting (put back
+when the run ends, whatever ended it), the saved engine pick, and anything of
+the person's own. A run reads no saved name and no saved passages: on a
+personal phone what the phone knew about its owner reached the prompt and
+came back in answers. So a run measures the brain and the tools, never
+retrieval over the phone's library. The answers still come from that phone
+(the device model, the battery, the date), so read a run before committing it.
+Fixture ids are letters, digits, `.`, `_` and `-` only: they travel inside one
+shell command. Between cells the driver stops the app with
+`am stop-app` where the phone has it (it does not leave the app in the
+"stopped" state, which matters when M1K3 is the phone's home); a hung native
+call still gets `force-stop`.
+
+**What the scorecard prints**: beside the pass table, a "Speed and memory"
+table: load (from the run's start to the brain being ready), first word and
+tokens a second (medians), the app's memory when the last question had been
+answered (`dumpsys meminfo`, total PSS, the brain still loaded), and Android's
+thermal status before and after each cell. Cells run one after another on one
+charge, so a later cell starts on a warmer phone: order them with that in mind.
+If the phone drops off adb mid-run (a cable pulled), the eval carries on by
+itself on the phone and the driver's sweep cannot reach it: the driver prints
+the four lines to run when the phone is back. The driver's own tests:
+`python3 -m unittest test_run.py test_scorecard.py`.
 
 The harness skips the app's normal Compose content when it engages (shows a
 plain "M1K3 eval running…" placeholder instead) and drives its OWN

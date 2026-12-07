@@ -290,7 +290,8 @@ fun ChatScreen(
                 androidx.compose.material3.Button(
                     onClick = feel { viewModel.retryEngineInit() },
                 ) {
-                    androidx.compose.material3.Text("Download again")
+                    // A notice here is the fallback's: the file was never on the phone, so "again" is wrong.
+                    androidx.compose.material3.Text(if (engineState.error is app.m1k3.ai.domain.chat.ChatError.Notice) "Fetch Big's file" else "Download again")
                 }
             }
         }
@@ -317,6 +318,7 @@ fun ChatScreen(
             currentModel = uiState.currentModel,
             onClose = { lookOpen = false },
             onOpenSettings = onNavigateToSettings,
+            bigEngine = uiState.bigEngine,
         )
     }
 
@@ -398,6 +400,9 @@ fun ChatScreen(
     // is up it has the wordmark's place, so the two never sit on each other on a short screen.
     // Signed (the offer, and the model-with-engine lines in the brain menu): Kev + claude-fable-5.2,
     // 2026-12-06. Prior: Unknown. Confidence 0.7 (HomeNudgeCard.kt, M1K3Tier.answeredBy).
+    // Review: Kev + claude-fable-5.2, 2026-12-07 — the brain menu's engine rows show on a developer's
+    // build (they were a debuggable build's), a LiteRT row whose file is missing can be touched to
+    // fetch it, and the Look panel is told which engine answers. Confidence 0.65: not yet seen on a phone.
     val homeNudge = rememberHomeNudge()
     val nudging =
         homeNudge.offered && preConversation && !composing && arrival == null && !sttState.isListening &&
@@ -846,7 +851,7 @@ private fun BrainChip(
 ) {
     var open by remember { mutableStateOf(false) }
     // A Debug build names the model that answers for each tier in the menu (Kev, 2026-12-06).
-    val debugBuild = rememberDebugBuild()
+    val devBuild = rememberDevBuild()
     val miniBrain = org.koin.compose.koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
     // Changing brain starts a new chat (the view model clears the transcript), so
     // with a chat on screen the pick is confirmed first.
@@ -906,7 +911,7 @@ private fun BrainChip(
                                     style = MaTypography.bodySmall,
                                     color = MaColors.textMuted(),
                                 )
-                                if (debugBuild) {
+                                if (devBuild) {
                                     Text(tier.answeredBy(miniBrain, engine), style = MaTypography.labelSmall, color = MaColors.textMuted())
                                 }
                             }
@@ -928,7 +933,7 @@ private fun BrainChip(
                 if (engineMenu.isNotEmpty()) {
                     androidx.compose.material3.HorizontalDivider()
                     Text(
-                        text = "Debug · Big runs on",
+                        text = "Developer · Big runs on",
                         style = MaTypography.labelMedium,
                         color = MaColors.textMuted(),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -936,13 +941,13 @@ private fun BrainChip(
                     engineMenu.forEach { option ->
                         val selected = onBig && option.choice == engine
                         androidx.compose.material3.DropdownMenuItem(
-                            enabled = option.available,
+                            // A LiteRT row with no file is a row that fetches it (pickBigEngine).
                             modifier = Modifier.testTag("big_engine_${option.choice.key}"),
                             text = {
                                 Column {
                                     Text(option.choice.label, style = MaTypography.bodyLarge)
                                     if (!option.available) {
-                                        Text("Model file not on this device", style = MaTypography.bodySmall, color = MaColors.textMuted())
+                                        Text(BigEngineChoice.FETCH_HINT, style = MaTypography.bodySmall, color = MaColors.textMuted())
                                     }
                                 }
                             },
@@ -965,7 +970,7 @@ private fun BrainChip(
                         modifier = Modifier.testTag("debug_force_fox"),
                         text = {
                             Column {
-                                Text("Debug · Force the 3D fox", style = MaTypography.bodyLarge)
+                                Text("Developer · Force the 3D fox", style = MaTypography.bodyLarge)
                                 Text(
                                     "Skips the memory check until the app restarts. For measuring what the fox costs.",
                                     style = MaTypography.bodySmall,

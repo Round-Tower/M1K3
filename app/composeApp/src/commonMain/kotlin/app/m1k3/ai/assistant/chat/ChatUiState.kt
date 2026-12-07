@@ -146,6 +146,7 @@ fun ChatError.toUserMessage(): String =
         is ChatError.ModelError -> "AI model error: $message"
         is ChatError.EngineInitError -> "Failed to start AI: $message"
         is ChatError.Unknown -> "Something went wrong: $message"
+        is ChatError.Notice -> message
     }
 
 /**
@@ -158,6 +159,7 @@ fun ChatError.toEmoji(): String =
         is ChatError.ModelError -> "🤖"
         is ChatError.EngineInitError -> "⚙️"
         is ChatError.Unknown -> "❌"
+        is ChatError.Notice -> "ℹ️"
     }
 
 /**

@@ -12,6 +12,11 @@ package app.m1k3.ai.domain.chat
  *
  * `StreamingThinkTagParser` handles well-formed streams; this helper handles
  * the orphan-tag and leftover-xml cases on the already-accumulated string.
+ *
+ * Signed (the Gemma shapes): Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown. Gemma 4's own
+ * markers (`<|tool_call>call:…<tool_call|>`, `<|channel>…<channel|>`) were stripped only inside
+ * the llama.cpp engine, so on LiteRT they reached the chat. Confidence 0.8 (tested; the marker
+ * shapes are the ones Gemma4ToolCallExtractor already reads).
  */
 object LlmOutputSanitizer {
     // Tolerate tokenizer whitespace variants: `< think >`, `< / think >`, `< /think>`, etc.
@@ -60,6 +65,20 @@ object LlmOutputSanitizer {
         )
     private val chatMlEnd = Regex("""<\|im_end\|>""", RegexOption.IGNORE_CASE)
 
+    // Gemma 4: <|tool_call>call:name{args}<tool_call|> and <|channel>…<channel|>, then either
+    // marker left on its own. The pipe sits on the outside of an opener and the inside of a closer.
+    // The closer is taken with or without its pipe, as LlamaCppEngine's own strip takes it: a
+    // closer written `<tool_call>` must end the block, or the cut-off rule below eats what follows.
+    private val gemmaToolCallBlock = Regex("""<\|tool_call\|?>.*?<\|?tool_call\|?>""", RegexOption.DOT_MATCHES_ALL)
+    private val gemmaChannelBlock = Regex("""<\|channel\|?>.*?<\|?channel\|>""", RegexOption.DOT_MATCHES_ALL)
+    // A call the token cap cut off has no closer: from the opener to the end, but only when a
+    // call really follows it, so words after a stray opener stay.
+    private val gemmaCutOffToolCall = Regex("""<\|tool_call\|?>\s*call:.*""", RegexOption.DOT_MATCHES_ALL)
+    private val gemmaQuoteMarker = Regex("""<\|"\|>""")
+
+    // At least one pipe, so a plain "<channel>" someone wrote about is left alone.
+    private val gemmaStrayMarker = Regex("""<\|(?:tool_call|channel)\|?>|<(?:tool_call|channel)\|>""")
+
     private val blankRun = Regex("""\n{3,}""")
 
     fun strip(raw: String): String {
@@ -70,6 +89,10 @@ object LlmOutputSanitizer {
             .replace(chatMlStart, "")
             .replace(chatMlEnd, "")
             .replace(thinkBlock, "")
+            .replace(gemmaToolCallBlock, "")
+            .replace(gemmaCutOffToolCall, "")
+            .replace(gemmaChannelBlock, "")
+            .replace(gemmaQuoteMarker, "")
             .replace(toolCallBlock, "")
             // Qwen bare-function shape (no tool_call envelope): strip the
             // whole function block, then mop up any stray parameter blocks.
@@ -84,6 +107,7 @@ object LlmOutputSanitizer {
             .replace(strayOpenFunction, "")
             .replace(strayOpenParameter, "")
             .replace(strayOpenThink, "")
+            .replace(gemmaStrayMarker, "")
             .replace(blankRun, "\n\n")
             .trimEnd()
     }

@@ -17,8 +17,6 @@ import androidx.lifecycle.lifecycleScope
 import app.m1k3.ai.assistant.MainActivity
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.embedding.EmbeddingEngine
-import app.m1k3.ai.assistant.platform.PreferenceKeys
-import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.ai.CpuVariantOverride
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.NativeDiagnostics
@@ -61,6 +59,25 @@ import kotlin.time.Clock
  * Koin's own `viewModel { }` registration (`PlatformModule.android.kt`) —
  * same engine, tools, and prompt builder singletons production uses — rather
  * than a bare `engine.generate()` call.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (Kev: LiteRT must be "well supported, testable") —
+ * three changes. (1) A developer's build that is not debuggable (the R8 `optimized` one, which is
+ * what a carried phone runs) may run an eval, but only from the app's own outside eval folder
+ * ([EvalAccess]); a launch from anywhere else is an ordinary launch. A store release still never
+ * runs one. (2) Every model key is named through [EvalAudition], so a run no longer saves its
+ * tier as the phone's brain (a Mini run used to leave the phone on Mini). (3) The skip list was
+ * never read off the intent, so a resumed cell re-ran the fixture that hung it; it is read now.
+ * Confidence 0.7: the rule is unit-tested; the folder's permissions were read off a Pixel 9a on
+ * Android 17 and not on any other phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the pre-push security read, folded. On a build that
+ * is not debuggable: the fixtures file must already be in the folder and the phone on Android 11
+ * or later ([EvalAccess]); the embed probe does not run; a launch naming half a run, or a model
+ * key the app does not know, is refused, not a crash. On every build: all of a run's overrides are put back when it ends, however it
+ * ends (thinking and the CPU variant used to outlive it); a result is opened to other users only
+ * inside the eval folder; and a run reads nothing of the person's own ([EvalAudition.personal]:
+ * no saved name, no saved passages). Not done, and Kev's to weigh: the tools still run unasked
+ * during a run, as they do in the chat. Confidence 0.7.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
@@ -71,6 +88,54 @@ object EvalHarness {
     private fun isDebuggable(activity: MainActivity): Boolean = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /**
+     * Whether this launch may run an eval at all ([EvalAccess]). The outside folder is only asked
+     * for (which creates it) when the launch names eval files, so an ordinary launch touches nothing.
+     */
+    private fun allowed(
+        activity: MainActivity,
+        intent: Intent,
+    ): Boolean {
+        if (isDebuggable(activity)) return true
+        if (!app.m1k3.ai.assistant.utils.DevBuild.isDev(activity)) return false
+        val fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES)
+        val paths = listOfNotNull(fixtures, intent.getStringExtra(EvalRunRequest.EXTRA_OUT))
+        // A fixtures run only: the embed probe needs no file, so on this build it has no gate to pass.
+        if (fixtures == null || paths.size != 2) return false
+        val ok =
+            runCatching {
+                EvalAccess.allows(
+                    debuggable = false,
+                    devBuild = true,
+                    paths = paths.map { java.io.File(it).canonicalPath },
+                    evalDir = activity.getExternalFilesDir(EvalAccess.FOLDER)?.canonicalPath,
+                    fixturesOnPhone = java.io.File(fixtures).isFile,
+                    sdk = android.os.Build.VERSION.SDK_INT,
+                )
+            }.getOrDefault(false)
+        if (!ok) Log.w(TAG, "eval launch refused: its files are not in this app's eval folder")
+        return ok
+    }
+
+    /** Whether [file] is inside the app's own eval folder: the only place a result is opened to adb's shell. */
+    private fun inEvalFolder(
+        activity: MainActivity,
+        file: java.io.File,
+    ): Boolean =
+        runCatching {
+            val root = activity.getExternalFilesDir(EvalAccess.FOLDER)?.canonicalPath ?: return false
+            file.canonicalPath.startsWith(root.trimEnd('/') + "/")
+        }.getOrDefault(false)
+
+    /** Every override a run set, put back: the process lives on after a run, and the next chat is the person's. */
+    private fun clearOverrides() {
+        EvalAudition.model = null
+        EvalAudition.running = false
+        app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
+        ThinkingPolicy.override = null
+        CpuVariantOverride.preferred = null
+    }
+
+    /**
      * @return true when this launch is an eval run. The caller MUST skip its
      * normal content in that case — see the class KDoc.
      */
@@ -78,7 +143,7 @@ object EvalHarness {
         activity: MainActivity,
         intent: Intent,
     ): Boolean {
-        if (!isDebuggable(activity)) return false
+        if (!allowed(activity, intent)) return false
 
         // Embed self-probe — a parallel path to the fixture eval, deliberately
         // NOT routed through EvalRunRequest (no fixtures/model contract to
@@ -101,6 +166,7 @@ object EvalHarness {
                 EvalRunRequest.EXTRA_OUT,
                 EvalRunRequest.EXTRA_MODEL,
                 EvalRunRequest.EXTRA_CPU_VARIANT,
+                EvalRunRequest.EXTRA_SKIP,
             ).associateWith { intent.getStringExtra(it) } +
                 mapOf(
                     EvalRunRequest.EXTRA_THINKING to
@@ -111,17 +177,36 @@ object EvalHarness {
                         },
                 )
 
-        val request = EvalRunRequest.fromExtras(extras) ?: return false
+        // A launch that names half a run (a model and no files, say) is refused, not a crash.
+        val request =
+            try {
+                EvalRunRequest.fromExtras(extras) ?: return false
+            } catch (e: RuntimeException) {
+                // A developer at a debuggable build wants the loud failure; a carried phone must
+                // not be crashable by an intent.
+                if (isDebuggable(activity)) throw e
+                Log.w(TAG, "eval launch refused: ${e.message}")
+                return false
+            }
 
         Log.i(TAG, "eval launch: $request")
-        applyOverrides(activity, request)
-
-        activity.setContent { EvalRunningPlaceholder() }
-
-        val viewModel: ChatScreenViewModel = activity.getViewModel { parametersOf(EVAL_PROJECT_ID) }
-
-        activity.lifecycleScope.launch {
-            runAndWriteResults(activity, viewModel, request)
+        try {
+            applyOverrides(activity, request)
+            activity.setContent { EvalRunningPlaceholder() }
+            val viewModel: ChatScreenViewModel = activity.getViewModel { parametersOf(EVAL_PROJECT_ID) }
+            activity.lifecycleScope.launch {
+                try {
+                    runAndWriteResults(activity, viewModel, request)
+                } finally {
+                    clearOverrides()
+                }
+            }
+        } catch (e: Exception) {
+            // An unknown model key, most likely: nothing a run set may outlive it.
+            clearOverrides()
+            if (isDebuggable(activity)) throw e
+            Log.w(TAG, "eval launch refused: ${e.message}")
+            return false
         }
 
         return true
@@ -141,6 +226,8 @@ object EvalHarness {
         intent: Intent,
     ): Boolean {
         if (!intent.getBooleanExtra(EXTRA_EMBED_PROBE, false)) return false
+        // A debuggable build's only: the probe takes no fixtures, so the eval folder's rule does not cover it.
+        if (!isDebuggable(activity)) return false
         val outPath = intent.getStringExtra(EvalRunRequest.EXTRA_OUT)
 
         activity.setContent { EvalRunningPlaceholder() }
@@ -178,7 +265,10 @@ object EvalHarness {
             Log.i(TAG, "embed-probe result: $result")
             outPath?.let {
                 try {
-                    java.io.File(it).writeText(result)
+                    java.io.File(it).apply {
+                        writeText(result)
+                        if (inEvalFolder(activity, this)) setReadable(true, false)
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "embed-probe: failed to write $it", e)
                 }
@@ -207,18 +297,20 @@ object EvalHarness {
             LiteRtBackendOverride.preferred = litertBackend
         }
         request.model?.takeIf { litertBackend == null }?.let { modelKey ->
-            val tier =
+            // Named to the model picker, like an audition: the saved tier is the phone owner's
+            // and a run must leave it as it was.
+            EvalAudition.model =
                 when (modelKey) {
                     EvalModelKey.MINI -> {
-                        "mini"
+                        LlmModel.Qwen35_0B8
                     }
 
                     EvalModelKey.LIL -> {
-                        "lil"
+                        LlmModel.Qwen35_2B
                     }
 
                     EvalModelKey.BIG -> {
-                        "big"
+                        LlmModel.Gemma4_E2B
                     }
 
                     else -> {
@@ -228,10 +320,8 @@ object EvalHarness {
                         )
                     }
                 }
-            // Read fresh at ChatScreenViewModel construction time
-            // (PlatformModule.android.kt's resolveSelectedModel) — must be set
-            // BEFORE getViewModel below, which is why this runs first.
-            activity.getKoin().get<PreferencesStoreInterface>().setString(PreferenceKeys.SELECTED_M1K3_TIER, tier)
+            // Read at ChatScreenViewModel construction time (PlatformModule.android.kt's
+            // resolveSelectedModel), so it is set BEFORE getViewModel, which is why this runs first.
         }
         request.thinking?.let { ThinkingPolicy.override = it }
         request.cpuVariant?.let { CpuVariantOverride.preferred = it }
@@ -251,6 +341,9 @@ object EvalHarness {
         fun write(report: EvalRunReport) {
             try {
                 tmp.writeText(report.toJson())
+                // In the outside eval folder the driver reads this as another user (adb's shell);
+                // only it can reach that folder, so "readable by others" opens it to no one else.
+                if (inEvalFolder(activity, tmp)) tmp.setReadable(true, false)
                 tmp.renameTo(out)
             } catch (e: Exception) {
                 Log.e(TAG, "failed to write results to ${request.outPath}", e)
@@ -269,9 +362,7 @@ object EvalHarness {
         Log.i(TAG, "wrote ${report.results.size} result(s) to ${request.outPath}")
         // An audition is for this run only. finish() leaves the process alive, and
         // the next launch from the home screen must get the brain that was saved.
-        EvalAudition.model = null
-        EvalAudition.running = false
-        app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
+        clearOverrides()
         activity.finish()
     }
 

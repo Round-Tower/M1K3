@@ -280,8 +280,9 @@ android {
         // see docs/adr/0010).
         create("optimized") {
             initWith(getByName("release"))
-            // A developer's build keeps the rows that name the model and engine (DevBuild.kt); the
-            // second engine, the kept log and the eval harness stay a debuggable build's.
+            // A developer's build keeps the rows that name the model and engine (DevBuild.kt). Since
+            // 2026-12-07 it also offers Big's second engine and takes an eval run from its own
+            // outside folder (EvalAccess); the kept log stays a debuggable build's.
             // Review: Kev + claude-fable-5.2, 2026-12-06 — this flag; overrides release's "false" above.
             resValue("bool", "m1k3_dev_build", "true")
             signingConfig = signingConfigs.getByName("debug")

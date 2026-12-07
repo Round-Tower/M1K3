@@ -204,4 +204,41 @@ class AndroidSttEngineTest {
 
         assertEquals(2, made.size, "rebuilt, not dropped")
     }
+
+    // Review: Kev + claude-fable-5.2, 2026-12-07 — the level rests when a listen is over. It
+    // rested only at the end of speech, so voice mode's bars stood at the last reading after an
+    // error, a cancel or a result.
+    private fun AndroidSttEngine.heardLoud(): AndroidSttEngine {
+        startListening()
+        made.last().listener.onRmsChanged(10f)
+        assertTrue(level.value > 0f, "a loud reading should lift the level")
+        return this
+    }
+
+    @Test
+    fun `the level rests after an error`() {
+        val stt = engine().heardLoud()
+        made.last().listener.onReadyForSpeech(null)
+        made.last().listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        assertEquals(0f, stt.level.value)
+    }
+
+    @Test
+    fun `the level rests after a cancel`() {
+        val stt = engine().heardLoud()
+        stt.cancel()
+        assertEquals(0f, stt.level.value)
+    }
+
+    @Test
+    fun `the level rests after a result, and a new listen starts from rest`() {
+        val stt = engine().heardLoud()
+        made.last().listener.onResults(bundle("hello"))
+        assertEquals(0f, stt.level.value)
+
+        stt.heardLoud()
+        made.last().listener.onResults(bundle("again"))
+        stt.startListening()
+        assertEquals(0f, stt.level.value)
+    }
 }

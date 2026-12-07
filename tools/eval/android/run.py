@@ -29,11 +29,22 @@ device timing/behaviour — how long a cell really takes, whether force-stop
 is enough to reset ma_core's once-per-process backend load — is
 verify-by-run, not yet run against real hardware by this script itself).
 Prior: Unknown.
+
+Review: Kev + claude-fable-5.2, 2026-12-07 — a second way to reach the app's
+files (`Transport`), because the R8 `optimized` build is not debuggable and has
+no `run-as`: its fixtures and results live in the app's own outside eval folder,
+which adb's shell can write and other apps cannot (the app refuses an eval whose
+files are anywhere else: EvalAccess.kt). Also: `am stop-app` where the phone has
+it (it does not put the package in the stopped state, which matters when the app
+is the phone's home screen), the stay-awake setting is restored in a real
+`finally`, and the pushed files are removed when the run ends. Run on a Pixel 9a
+(Android 17) the same day; the run-as path was not re-run. Confidence 0.7.
 """
 
 import argparse
 import glob
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -44,8 +55,69 @@ from pathlib import Path
 PACKAGE = "app.m1k3"
 ACTIVITY = f"{PACKAGE}/.ai.assistant.MainActivity"
 DEVICE_TMP_FIXTURES_PATH = "/data/local/tmp/m1k3_eval_fixtures.json"
-APP_FIXTURES_PATH = f"/data/data/{PACKAGE}/files/m1k3_eval_fixtures.json"
-APP_RESULTS_PATH = f"/data/data/{PACKAGE}/files/m1k3_eval_results.json"
+FIXTURES_NAME = "m1k3_eval_fixtures.json"
+RESULTS_NAME = "m1k3_eval_results.json"
+# Mirrors EvalAccess.FOLDER (Kotlin): the only place a non-debuggable developer build reads an eval from.
+OUTSIDE_EVAL_DIR = f"/storage/emulated/0/Android/data/{PACKAGE}/files/eval"
+
+
+class Transport:
+    """How the driver reaches the app's files on the phone.
+
+    `run-as`: a debuggable build. Files sit in the app's private folder and
+    every command runs as the app.
+
+    `outside`: a developer build that is not debuggable (the R8 `optimized`
+    one). Files sit in the app's own outside eval folder. adb's shell creates
+    them, so they belong to the shell user: the folder and the fixtures file
+    are opened to "others" so the app can use them. No other app can reach
+    that folder, whatever its mode.
+    """
+
+    def __init__(self, kind):
+        if kind not in ("run-as", "outside"):
+            raise ValueError(f"unknown transport '{kind}'")
+        self.kind = kind
+        base = f"/data/data/{PACKAGE}/files" if kind == "run-as" else OUTSIDE_EVAL_DIR
+        self.fixtures_path = f"{base}/{FIXTURES_NAME}"
+        self.results_path = f"{base}/{RESULTS_NAME}"
+
+    def shell(self, *command):
+        """The adb arguments that run `command` where the files are."""
+        prefix = ["shell", "run-as", PACKAGE] if self.kind == "run-as" else ["shell"]
+        return prefix + list(command)
+
+    def cat(self, path):
+        prefix = ["exec-out", "run-as", PACKAGE] if self.kind == "run-as" else ["exec-out"]
+        return prefix + ["cat", path]
+
+    def push_steps(self, local_path):
+        """The adb argument lists, in order, that put the fixtures file in place."""
+        if self.kind == "run-as":
+            return [
+                ["push", local_path, DEVICE_TMP_FIXTURES_PATH],
+                ["shell", "run-as", PACKAGE, "cp", DEVICE_TMP_FIXTURES_PATH, self.fixtures_path],
+            ]
+        return [
+            ["shell", "mkdir", "-p", OUTSIDE_EVAL_DIR],
+            ["shell", "chmod", "777", OUTSIDE_EVAL_DIR],
+            ["push", local_path, self.fixtures_path],
+            ["shell", "chmod", "666", self.fixtures_path],
+        ]
+
+
+def detect_transport(serial):
+    """`run-as` when the installed build allows it, the outside folder when it does not."""
+    probe = adb(serial, "shell", "run-as", PACKAGE, "true", check=False)
+    return Transport("run-as" if probe.returncode == 0 else "outside")
+
+
+def stop_app(serial):
+    """Ends the app's processes. `stop-app` (Android 15+) leaves alarms, jobs and the
+    package's started state alone; `force-stop` is the fallback."""
+    gentle = adb(serial, "shell", "am", "stop-app", PACKAGE, check=False)
+    if gentle.returncode != 0 or "Unknown command" in (gentle.stdout + gentle.stderr):
+        adb(serial, "shell", "am", "force-stop", PACKAGE, check=False)
 
 # Mirrors ma_core.cpp's kAndroidCpuBackendVariants — see that file's own
 # comment for why armv8.6_1 is tried first in production (the Pixel 9a
@@ -81,6 +153,20 @@ def adb(serial, *args, check=True, capture=True):
     return result
 
 
+# A fixture id travels to the phone inside `adb shell am start ...`, which the phone's shell
+# parses: an id with a space, a quote or a `;` would break the command or run as one.
+FIXTURE_ID = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def is_safe_id(value):
+    return isinstance(value, str) and FIXTURE_ID.fullmatch(value) is not None
+
+
+def known_id(value, all_ids):
+    """An id read back from the phone's report, or None when it is not one of this run's own."""
+    return value if value in all_ids else None
+
+
 def load_fixtures(patterns):
     fixtures = []
     seen_ids = set()
@@ -91,6 +177,8 @@ def load_fixtures(patterns):
             data = json.loads(Path(path).read_text())
             for fixture in data:
                 fid = fixture["id"]
+                if not is_safe_id(fid):
+                    sys.exit(f"fixture id {fid!r} in {path}: use letters, digits, '.', '_' and '-' only")
                 if fid in seen_ids:
                     sys.exit(f"duplicate fixture id '{fid}' — first seen before {path}")
                 seen_ids.add(fid)
@@ -102,16 +190,77 @@ def load_fixtures(patterns):
     return fixtures
 
 
-def push_fixtures(serial, fixtures):
+def push_fixtures(serial, transport, fixtures):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
         json.dump(fixtures, handle)
         local_path = handle.name
     try:
-        adb(serial, "push", local_path, DEVICE_TMP_FIXTURES_PATH)
-        adb(serial, "shell", "run-as", PACKAGE, "cp", DEVICE_TMP_FIXTURES_PATH, APP_FIXTURES_PATH)
+        for step in transport.push_steps(local_path):
+            adb(serial, *step)
     finally:
         Path(local_path).unlink(missing_ok=True)
-    return APP_FIXTURES_PATH
+    return transport.fixtures_path
+
+
+def remove_pushed(serial, transport):
+    """Takes the fixtures and results off the phone: nothing is left for a later launch to run."""
+    adb(serial, *transport.shell("rm", "-f", transport.fixtures_path, transport.results_path, transport.results_path + ".tmp"), check=False)
+    adb(serial, "shell", "rm", "-f", DEVICE_TMP_FIXTURES_PATH, check=False)
+    if transport.kind == "outside":
+        # The folder was opened to every user for the run; empty now, it goes too (the app makes
+        # it again when asked). `rmdir` leaves it if anything else is in it.
+        adb(serial, "shell", "rmdir", OUTSIDE_EVAL_DIR, check=False)
+
+
+def parse_total_pss_kb(meminfo):
+    """The app's total PSS in kB from `dumpsys meminfo <package>`, or None.
+
+    Two shapes are in the wild: "TOTAL PSS:  1234567  TOTAL RSS: ..." (the summary) and a
+    "TOTAL  1234567  ..." table row on older releases.
+    """
+    for line in meminfo.splitlines():
+        words = line.split()
+        if words[:2] == ["TOTAL", "PSS:"] and len(words) > 2 and words[2].isdigit():
+            return int(words[2])
+    for line in meminfo.splitlines():
+        words = line.split()
+        if words[:1] == ["TOTAL"] and len(words) > 1 and words[1].isdigit():
+            return int(words[1])
+    return None
+
+
+def parse_thermal_status(dump):
+    """The phone's thermal status (0 = none ... 6 = shutdown) from `dumpsys thermalservice`, or None."""
+    for line in dump.splitlines():
+        if line.strip().startswith("Thermal Status:"):
+            value = line.split(":", 1)[1].strip()
+            return int(value) if value.isdigit() else None
+    return None
+
+
+def app_memory_kb(serial):
+    return parse_total_pss_kb(adb(serial, "shell", "dumpsys", "meminfo", PACKAGE, check=False).stdout)
+
+
+def thermal_status(serial):
+    return parse_thermal_status(adb(serial, "shell", "dumpsys", "thermalservice", check=False).stdout)
+
+
+def device_reachable(serial):
+    return adb(serial, "get-state", check=False).stdout.strip() == "device"
+
+
+def cleanup_lines(transport, stay_awake_was):
+    """What to run by hand when the phone dropped off adb mid-run and the sweep could not reach it."""
+    stay = stay_awake_was if stay_awake_was.isdigit() else "0"
+    lines = [
+        f"adb shell am stop-app {PACKAGE}",
+        f"adb shell settings put global stay_on_while_plugged_in {stay}",
+        "adb " + " ".join(transport.shell("rm", "-f", transport.fixtures_path, transport.results_path, transport.results_path + ".tmp")),
+    ]
+    if transport.kind == "outside":
+        lines.append(f"adb shell rmdir {OUTSIDE_EVAL_DIR}")
+    return lines
 
 
 def device_process_alive(serial):
@@ -119,23 +268,23 @@ def device_process_alive(serial):
     return bool(result.stdout.strip())
 
 
-def device_file_exists(serial, path):
-    result = adb(serial, "shell", "run-as", PACKAGE, "test", "-f", path, check=False)
+def device_file_exists(serial, transport, path):
+    result = adb(serial, *transport.shell("test", "-f", path), check=False)
     return result.returncode == 0
 
 
-def pull_text(serial, path):
-    result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", path, check=False)
+def pull_text(serial, transport, path):
+    result = adb(serial, *transport.cat(path), check=False)
     return result.stdout
 
 
-def _launch(serial, fixtures_path, model, thinking, variant, skip):
-    adb(serial, "shell", "am", "force-stop", PACKAGE, check=False)
-    adb(serial, "shell", "run-as", PACKAGE, "rm", "-f", APP_RESULTS_PATH, APP_RESULTS_PATH + ".tmp", check=False)
+def _launch(serial, transport, model, thinking, variant, skip):
+    stop_app(serial)
+    adb(serial, *transport.shell("rm", "-f", transport.results_path, transport.results_path + ".tmp"), check=False)
     args = [
         "shell", "am", "start", "-n", ACTIVITY,
-        "--es", "m1k3.eval.fixtures", fixtures_path,
-        "--es", "m1k3.eval.out", APP_RESULTS_PATH,
+        "--es", "m1k3.eval.fixtures", transport.fixtures_path,
+        "--es", "m1k3.eval.out", transport.results_path,
     ]
     if model:
         args += ["--es", "m1k3.eval.model", model]
@@ -143,22 +292,23 @@ def _launch(serial, fixtures_path, model, thinking, variant, skip):
         args += ["--ez", "m1k3.eval.thinking", "true" if thinking else "false"]
     if variant:
         args += ["--es", "m1k3.eval.cpu_variant", VARIANT_FILENAMES[variant]]
+    skip = sorted(fid for fid in (skip or ()) if is_safe_id(fid))
     if skip:
-        args += ["--es", "m1k3.eval.skip", ",".join(sorted(skip))]
+        args += ["--es", "m1k3.eval.skip", ",".join(skip)]
     adb(serial, *args)
 
 
-def _read_report(serial):
-    if not device_file_exists(serial, APP_RESULTS_PATH):
+def _read_report(serial, transport):
+    if not device_file_exists(serial, transport, transport.results_path):
         return None
-    raw = pull_text(serial, APP_RESULTS_PATH)
+    raw = pull_text(serial, transport, transport.results_path)
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
         return None
 
 
-def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_ids):
+def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids):
     """Run one matrix cell to completion, surviving native hangs.
 
     The app writes its results file after every fixture, naming the in-flight
@@ -178,7 +328,7 @@ def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_
         if time.time() >= cell_deadline:
             break
         skip = set(done) | set(hung)
-        _launch(serial, fixtures_path, model, thinking, variant, skip)
+        _launch(serial, transport, model, thinking, variant, skip)
         launches += 1
 
         last_progress = time.time()
@@ -187,7 +337,7 @@ def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_
 
         while True:
             time.sleep(POLL_INTERVAL_S)
-            report = _read_report(serial)
+            report = _read_report(serial, transport)
             alive = device_process_alive(serial)
 
             if report is not None:
@@ -195,7 +345,10 @@ def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_
                     meta = report["run"]
                 for r in report.get("results", []):
                     done[r["fixtureId"]] = r
-                inflight = report.get("inProgress")
+                # The report is the phone's word. Results are kept as written (a crashed run
+                # reports under an id of its own); the one id acted on, the fixture in flight,
+                # must be one this run sent. What reaches the phone's shell is checked at launch.
+                inflight = known_id(report.get("inProgress"), all_ids)
                 if len(done) > last_count or inflight != last_inflight:
                     last_progress = time.time()
                     last_count = len(done)
@@ -208,8 +361,10 @@ def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_
                 # process, so `pidof` keeps returning it and a "wait for exit"
                 # check burns the whole cell timeout on an already-finished run.
                 if inflight is None and len(done) >= len(all_ids):
-                    adb(serial, "shell", "am", "force-stop", PACKAGE, check=False)
-                    return {"meta": meta, "done": done, "hung": hung, "launches": launches}
+                    # Read while the brain is still loaded: what the engine holds after a full run.
+                    memory_kb = app_memory_kb(serial)
+                    stop_app(serial)
+                    return {"meta": meta, "done": done, "hung": hung, "launches": launches, "memoryKb": memory_kb}
                 # Fallback: process gone with the marker cleared (older harness).
                 if inflight is None and not alive:
                     return {"meta": meta, "done": done, "hung": hung, "launches": launches}
@@ -224,6 +379,7 @@ def run_cell(serial, fixtures_path, model, thinking, variant, cell_timeout, all_
                         "generateMs": int((time.time() - last_progress) * 1000),
                         "firstTokenMs": None, "error": "native hang (killed by watchdog)",
                     }
+                    # A hung native call ignores a polite stop.
                     adb(serial, "shell", "am", "force-stop", PACKAGE, check=False)
                     break
             elif not alive:
@@ -249,6 +405,7 @@ def device_header(serial):
     return {
         "device": model or "unknown",
         "batteryLevel": level,
+        "thermalStatus": thermal_status(serial),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -262,6 +419,8 @@ def main():
     ap.add_argument("--fixtures", nargs="+", required=True, help="glob(s) of fixture JSON files, e.g. fixtures/*.json")
     ap.add_argument("--out", required=True, help="local output directory for this run")
     ap.add_argument("--cell-timeout", type=int, default=DEFAULT_CELL_TIMEOUT_S, help=f"seconds per cell (default {DEFAULT_CELL_TIMEOUT_S})")
+    ap.add_argument("--transport", default="auto", choices=["auto", "run-as", "outside"],
+                    help="how to reach the app's files: run-as (a debuggable build), outside (the R8 optimized build), auto = ask the phone")
     args = ap.parse_args()
 
     fixtures = load_fixtures(args.fixtures)
@@ -291,8 +450,9 @@ def main():
     header["fixtureCount"] = len(fixtures)
     print(f"device={header['device']} battery={header['batteryLevel']}%")
 
-    device_fixtures_path = push_fixtures(args.device, fixtures)
-    print(f"fixtures pushed to {device_fixtures_path}")
+    transport = detect_transport(args.device) if args.transport == "auto" else Transport(args.transport)
+    header["transport"] = transport.kind
+    device_fixtures_path = transport.fixtures_path
 
     manifest = {"header": header, "cells": []}
 
@@ -300,55 +460,81 @@ def main():
     # timeout leaves the activity cached; Android's freezer then kills it
     # ("Async binder space running out while frozen", Pixel 9a 2026-08-22) and
     # the cell reads as crashed. Restored in the finally below.
-    adb(args.device, "shell", "svc", "power", "stayon", "true", check=False)
-    adb(args.device, "shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
-    adb(args.device, "shell", "wm", "dismiss-keyguard", check=False)
-
+    # The phone owner's own stay-awake setting, put back exactly as it was when the run ends.
+    stay_awake_was = adb(args.device, "shell", "settings", "get", "global", "stay_on_while_plugged_in", check=False).stdout.strip()
     total_cells = len(models) * len(thinking_labels) * len(variants)
     cell_num = 0
-    for model in models:
-        for thinking_label in thinking_labels:
-            thinking = None if thinking_label is None else thinking_label == "on"
-            for variant in variants:
-                cell_num += 1
-                cell_id = "-".join(filter(None, [model or "default", thinking_label, variant])) or "default"
-                print(f"\n=== [{cell_num}/{total_cells}] cell: {cell_id} ===")
+    # Everything from here on is undone in the finally, so an interrupt at any point is safe.
+    try:
+        push_fixtures(args.device, transport, fixtures)
+        print(f"fixtures pushed to {device_fixtures_path} ({transport.kind})")
+        adb(args.device, "shell", "svc", "power", "stayon", "true", check=False)
+        adb(args.device, "shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
+        adb(args.device, "shell", "wm", "dismiss-keyguard", check=False)
+        for model in models:
+            for thinking_label in thinking_labels:
+                thinking = None if thinking_label is None else thinking_label == "on"
+                for variant in variants:
+                    cell_num += 1
+                    cell_id = "-".join(filter(None, [model or "default", thinking_label, variant])) or "default"
+                    print(f"\n=== [{cell_num}/{total_cells}] cell: {cell_id} ===")
+                    thermal_before = thermal_status(args.device)
 
-                outcome = run_cell(
-                    args.device, device_fixtures_path, model, thinking, variant,
-                    args.cell_timeout, all_ids,
-                )
-                results = list(outcome["done"].values()) + list(outcome["hung"].values())
-                n_hung = len(outcome["hung"])
-                status = (
-                    "ok" if len(results) == len(all_ids) and n_hung == 0
-                    else "partial" if results
-                    else "crashed"
-                )
-                print(f"  status={status} ({len(outcome['done'])} ok, {n_hung} hung, "
-                      f"{len(all_ids) - len(results)} missing, {outcome['launches']} launch(es))")
+                    outcome = run_cell(
+                        args.device, transport, model, thinking, variant,
+                        args.cell_timeout, all_ids,
+                    )
+                    results = list(outcome["done"].values()) + list(outcome["hung"].values())
+                    n_hung = len(outcome["hung"])
+                    status = (
+                        "ok" if len(results) == len(all_ids) and n_hung == 0
+                        else "partial" if results
+                        else "crashed"
+                    )
+                    print(f"  status={status} ({len(outcome['done'])} ok, {n_hung} hung, "
+                          f"{len(all_ids) - len(results)} missing, {outcome['launches']} launch(es))")
 
-                raw_path = raw_dir / f"{cell_id}.json"
-                raw_path.write_text(json.dumps(
-                    {"run": outcome["meta"], "results": results}, indent=2,
-                ))
+                    raw_path = raw_dir / f"{cell_id}.json"
+                    raw_path.write_text(json.dumps(
+                        {"run": outcome["meta"], "results": results}, indent=2,
+                    ))
 
-                manifest["cells"].append(
-                    {
-                        "id": cell_id,
-                        "model": model,
-                        "thinking": thinking_label,
-                        "variant": variant,
-                        "status": status,
-                        "hung": sorted(outcome["hung"]),
-                        "launches": outcome["launches"],
-                        "raw": str(raw_path),
-                    }
-                )
+                    manifest["cells"].append(
+                        {
+                            "id": cell_id,
+                            "model": model,
+                            "thinking": thinking_label,
+                            "variant": variant,
+                            "status": status,
+                            "memoryKb": outcome.get("memoryKb"),
+                            "thermalBefore": thermal_before,
+                            "thermalAfter": thermal_status(args.device),
+                            "hung": sorted(outcome["hung"]),
+                            "launches": outcome["launches"],
+                            "raw": str(raw_path),
+                        }
+                    )
 
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    print(f"\nwrote {out_dir / 'manifest.json'}")
-    adb(args.device, "shell", "svc", "power", "stayon", "false", check=False)
+    finally:
+        # Whatever happened, the phone gets its screen timeout back and keeps none of our files.
+        # The app is stopped first: a run still going would write its next result after the sweep.
+        stop_app(args.device)
+        if device_process_alive(args.device):
+            # A hung native call ignores the polite stop.
+            adb(args.device, "shell", "am", "force-stop", PACKAGE, check=False)
+        if stay_awake_was.isdigit():
+            adb(args.device, "shell", "settings", "put", "global", "stay_on_while_plugged_in", stay_awake_was, check=False)
+        else:
+            adb(args.device, "shell", "svc", "power", "stayon", "false", check=False)
+        remove_pushed(args.device, transport)
+        if not device_reachable(args.device):
+            # Seen 2026-12-07: the cable came out mid-run. The eval carries on by itself on the
+            # phone, and nothing above reached it.
+            print("\n! the phone is not reachable, so it was NOT cleaned up. When it is back, run:")
+            for line in cleanup_lines(transport, stay_awake_was):
+                print(f"    {line}")
+        (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+        print(f"\nwrote {out_dir / 'manifest.json'}")
     print(f"next: ./scorecard.py {out_dir}")
 
 

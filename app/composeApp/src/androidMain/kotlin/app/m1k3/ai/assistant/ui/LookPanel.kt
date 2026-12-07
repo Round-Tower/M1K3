@@ -81,6 +81,9 @@ import java.io.File
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — `LevelBars` is internal now: voice mode draws the
  * same row when the face is None (VoiceScreen).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — with Big answering through LiteRT (a developer
+ * build's pick) the panel says it reads text only there, where it used to offer a look that failed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +92,7 @@ fun LookPanel(
     currentModel: LlmModel,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
+    bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -97,7 +101,7 @@ fun LookPanel(
     val landed by ProjectorDownloads.landed.collectAsState()
     val projector = Projectors.of(currentModel)
     val onPhone = remember(projector, landed, percent) { projector != null && ProjectorDownloads.onPhone(context, projector) }
-    val gate = LookGates.of(currentModel, projectorOnPhone = onPhone, downloadPercent = percent)
+    val gate = LookGates.of(currentModel, projectorOnPhone = onPhone, downloadPercent = percent, bigEngine = bigEngine)
     // A download a previous run of the app started is still this panel's to show.
     LaunchedEffect(projector) { projector?.let { ProjectorDownloads.watch(context, it) } }
 
@@ -193,6 +197,14 @@ fun LookPanel(
                         onClose()
                         onOpenSettings()
                     }) { Text("Choose a brain in Settings") }
+                }
+
+                is LookGate.TextOnlyEngine -> {
+                    Text(
+                        "Big is answering through ${gate.engine}, which reads text only for now. " +
+                            "Put Big back on llama.cpp in the brain menu to show it a picture or a sound.",
+                    )
+                    TextButton(onClick = onClose) { Text("Close") }
                 }
 
                 is LookGate.NeedsDownload -> {

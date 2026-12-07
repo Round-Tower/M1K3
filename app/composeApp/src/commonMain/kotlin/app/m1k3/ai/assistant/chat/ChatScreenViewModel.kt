@@ -260,6 +260,8 @@ class ChatScreenViewModel(
      * shown when EngineState.Failed. Resets state to Loading and re-runs init.
      */
     fun retryEngineInit() {
+        // Big on LiteRT that would not load: the fix is the other engine, never a fresh GGUF.
+        if (fallBackFromLiteRt(null)) return
         aiEngine.release()
         _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
         val model = _uiState.value.currentModel
@@ -269,7 +271,7 @@ class ChatScreenViewModel(
         // throw the file away and fetch it again when we have the means to.
         if (factory != null && downloadModel != null) {
             deleteModel?.invoke(model) // false = nothing on disk, which also wants a download
-            startModelDownload(model, factory)
+            startModelDownload(model, factory = factory)
             return
         }
         initializeEngine(force = true)
@@ -302,6 +304,7 @@ class ChatScreenViewModel(
                             primeSystemPrompt()
                         }
                     }.onFailure { e ->
+                        if (fallBackFromLiteRt(e)) return@onFailure
                         val error = ChatError.EngineInitError(e.message ?: "Initialization failed")
                         _uiState.update { it.copy(engineState = EngineState.Failed(error)) }
                         logger.e(e) { "Engine initialization failed" }
@@ -415,7 +418,7 @@ class ChatScreenViewModel(
         // it straight to an engine init with no file on disk.
         if (isModelDownloaded?.invoke(model) == false) {
             logger.i { "Model ${model.displayName} needs download" }
-            startModelDownload(model, factory)
+            startModelDownload(model, factory = factory)
             return
         }
 
@@ -449,11 +452,19 @@ class ChatScreenViewModel(
      * one case where that promise broke: llama.cpp picked while its file still
      * had to be downloaded was saved before the download. It is now saved when
      * the engine is built.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 — a LiteRT row whose file is not on the
+     * phone fetches it (Kev: "we need to ensure it's well supported"; the optimized build
+     * cannot be handed a file over adb). Same rule as above: saved when the file has
+     * arrived, and the brain that loads is Big, never the audition model. Confidence 0.75:
+     * unit-tested; the 2.6 GB fetch itself is tried on the Pixel.
      */
     fun pickBigEngine(choice: BigEngineChoice) {
         val factory = engineFactory ?: return
         val menu = bigEngineMenu()
-        if (menu.none { it.choice == choice && it.available }) return
+        val row = menu.firstOrNull { it.choice == choice } ?: return
+        // A row that cannot run yet is only worth a touch when its file can be fetched.
+        if (!row.available && (choice == BigEngineChoice.LLAMA_CPP || downloadModel == null)) return
         val state = _uiState.value
         if (state.generationState.isGenerating) return
         if (state.engineState is EngineState.Loading) return
@@ -464,8 +475,18 @@ class ChatScreenViewModel(
 
         val save = {
             preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
-            _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = menu) }
+            // Read again: a file that has just arrived changes what the rows can do.
+            _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = bigEngineMenu()) }
             logger.i { "Big's engine: ${choice.label}" }
+        }
+
+        if (!row.available) {
+            // LiteRT's own file, fetched like any brain's. What loads when it lands is Big.
+            startModelDownload(LlmModel.Gemma4_E2B_LiteRt, thenLoad = big) { model ->
+                save()
+                factory(model)
+            }
+            return
         }
 
         // LiteRT reads its own file (the menu row vouches for it); only llama.cpp needs Big's GGUF.
@@ -483,10 +504,51 @@ class ChatScreenViewModel(
     }
 
     /**
+     * Big's second engine would not load (a GPU with no OpenCL, a torn file): Big goes back to
+     * llama.cpp, the pick is unsaved so the next launch does not fail the same way, and the
+     * chat says which engine gave up. When Big's llama.cpp file is not on the phone it fetches
+     * nothing by itself: it stops, says so, and the retry button is the person's own fetch. An
+     * eval run is left alone. Returns true when it took over; false when LiteRT was not what
+     * was answering, and the failure is the caller's to show.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.75 (unit-tested; no load has
+     * failed on a phone yet). Found by the gap audit the same day: the pick stayed saved, every
+     * launch failed again, and the screen's one button deleted Big's llama.cpp file. Prior: Unknown.
+     */
+    private fun fallBackFromLiteRt(cause: Throwable?): Boolean {
+        // An eval run names its own engine and must leave the person's saved pick as it found it.
+        if (app.m1k3.ai.assistant.eval.EvalAudition.running) return false
+        val factory = engineFactory ?: return false
+        val big = LlmModel.Gemma4_E2B
+        if (_uiState.value.currentModel != big) return false
+        val picked = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), bigEngineMenu())
+        if (picked == BigEngineChoice.LLAMA_CPP) return false
+
+        logger.w(cause) { "${picked.label} would not load; Big goes back to llama.cpp" }
+        preferences.setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LLAMA_CPP.key)
+        _uiState.update { it.copy(bigEngine = BigEngineChoice.LLAMA_CPP, bigEngineMenu = bigEngineMenu()) }
+        if (isModelDownloaded?.invoke(big) == false) {
+            // Nothing is fetched unasked (3.1 GB, perhaps on mobile data): it stops here and says
+            // so, and the retry button, now that the pick is llama.cpp, is the person's own fetch.
+            val stopped =
+                ChatError.Notice(
+                    "${picked.label} would not load on this phone, and Big's llama.cpp file is not on it yet. Fetch it to carry on.",
+                )
+            _uiState.update { it.copy(engineState = EngineState.Failed(stopped), error = stopped) }
+        } else {
+            // Not a failure to start: Big is answering, on the other engine.
+            performModelSwitch(big, factory, ChatError.Notice("${picked.label} would not load on this phone. Big is back on llama.cpp."))
+        }
+        return true
+    }
+
+    /**
      * Start downloading a model, then switch to it on completion.
      */
     private fun startModelDownload(
         model: LlmModel,
+        /** The brain to load once the file is here: the model itself, or Big for Big's LiteRT file. */
+        thenLoad: LlmModel = model,
         factory: (LlmModel) -> BaseLlmEngine,
     ) {
         val download =
@@ -510,6 +572,9 @@ class ChatScreenViewModel(
         _uiState.update {
             it.copy(modelDownload = ModelDownloadState.Starting(model.displayName))
         }
+        // The brain the chat is on as the fetch begins. If the person has chosen another by the
+        // time the file lands, their choice stands: the file stays on the phone for a later pick.
+        val brainAtStart = _uiState.value.currentModel
 
         val handle =
             download(model) { state ->
@@ -520,7 +585,14 @@ class ChatScreenViewModel(
 
                 if (state is ModelDownloadState.Complete) {
                     activeDownload = null
-                    performModelSwitch(model, factory)
+                    val brainNow = _uiState.value.currentModel
+                    if (brainNow != brainAtStart && brainNow != thenLoad) {
+                        logger.i { "${model.displayName} is here; the chat moved to ${brainNow.displayName} meanwhile, so it stays there" }
+                    } else {
+                        // Loading the brain the chat is already on (a refetch) is not a change of
+                        // brain: what was written stays.
+                        performModelSwitch(thenLoad, factory, keepChat = thenLoad == brainNow)
+                    }
                     _uiState.update { it.copy(modelDownload = null) }
                 } else if (state is ModelDownloadState.Failed) {
                     activeDownload = null
@@ -543,6 +615,14 @@ class ChatScreenViewModel(
     private fun performModelSwitch(
         model: LlmModel,
         factory: (LlmModel) -> BaseLlmEngine,
+        /**
+         * Set when the switch is one the person did not ask for (a fallback): it is said once the
+         * new brain is up, and the chat is KEPT. A switch they picked starts a new chat, which
+         * they were asked about; one they did not pick must never delete what they wrote.
+         */
+        notice: ChatError? = null,
+        /** Also kept when the brain being loaded is the one the chat is already on (a refetch). */
+        keepChat: Boolean = notice != null,
     ) {
         viewModelScope.launch {
             try {
@@ -574,9 +654,13 @@ class ChatScreenViewModel(
                     .onSuccess {
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
-                        // Clear and regenerate welcome with new model
-                        clearConversation()
+                        if (!keepChat) {
+                            // Clear and regenerate welcome with new model
+                            clearConversation()
+                        }
+                        notice?.let { said -> _uiState.update { it.copy(error = said) } }
                     }.onFailure { e ->
+                        if (fallBackFromLiteRt(e)) return@onFailure
                         val error = ChatError.EngineInitError("Failed to load ${model.displayName}: ${e.message}")
                         _uiState.update { it.copy(engineState = EngineState.Failed(error), error = error) }
                         logger.e(e) { "Model switch failed" }

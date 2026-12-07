@@ -13,6 +13,9 @@ import kotlin.test.assertTrue
  * understanding". A brain sees and hears through a second file, its projector; only Big
  * (Gemma 4 E2B) has one. The native call answers in JSON; this pins how that is read.
  * Confidence: 0.7 (the reading is tested; what Gemma says about a picture is a device check).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — one more rule pinned: with Big answering through
+ * LiteRT, Look says it reads text only there, before any download is offered.
  */
 class MediaUnderstandingTest {
     @Test
@@ -97,6 +100,15 @@ class MediaUnderstandingTest {
         assertEquals(LookGate.Ready, LookGates.of(LlmModel.Gemma4_E2B, projectorOnPhone = true, downloadPercent = null))
         // A finished file wins over a stale progress reading.
         assertEquals(LookGate.Ready, LookGates.of(LlmModel.Gemma4_E2B, projectorOnPhone = true, downloadPercent = 100))
+    }
+
+    @Test
+    fun `with Big on LiteRT, Look says it reads text only there, before it offers any download`() {
+        val onLiteRt = { onPhone: Boolean -> LookGates.of(LlmModel.Gemma4_E2B, onPhone, downloadPercent = null, bigEngine = BigEngineChoice.LITERT_GPU) }
+        assertEquals(LookGate.TextOnlyEngine(BigEngineChoice.LITERT_GPU.label), onLiteRt(true))
+        assertEquals(LookGate.TextOnlyEngine(BigEngineChoice.LITERT_GPU.label), onLiteRt(false))
+        // The engine pick is Big's alone: a smaller brain still hears that it needs Big.
+        assertEquals(LookGate.NeedsBig, LookGates.of(LlmModel.Qwen35_2B, projectorOnPhone = true, downloadPercent = null, bigEngine = BigEngineChoice.LITERT_CPU))
     }
 
     @Test

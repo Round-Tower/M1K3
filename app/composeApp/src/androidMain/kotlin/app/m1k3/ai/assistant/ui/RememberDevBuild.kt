@@ -14,9 +14,13 @@ import androidx.compose.ui.platform.LocalContext
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — reads DevBuild.isDev: the R8 `optimized` build is a
  * developer's build too, and had lost these rows (Kev: "it's back to just basic namings").
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — renamed from `rememberDebugBuild` (and the file from
+ * DebugBuild.kt): it has answered "a developer's build" since the review above, and the old name
+ * read as the debuggable flag. The first paragraph's "debuggable" is the history, not the rule.
  */
 @Composable
-internal fun rememberDebugBuild(): Boolean {
+internal fun rememberDevBuild(): Boolean {
     val context = LocalContext.current
     return remember(context) { app.m1k3.ai.assistant.utils.DevBuild.isDev(context) }
 }

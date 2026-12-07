@@ -5,17 +5,23 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.platform.DeviceTier
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LiteRtLmEngineTest {
     private lateinit var dir: File
     private lateinit var runtime: FakeLiteRtRuntime
@@ -40,6 +46,7 @@ class LiteRtLmEngineTest {
     private fun engine(
         withFile: Boolean = true,
         backend: LiteRtBackend = LiteRtBackend.CPU,
+        io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
     ): LiteRtLmEngine {
         if (withFile) File(dir, LlmModel.Gemma4_E2B_LiteRt.filename).writeText("weights")
         return LiteRtLmEngine(
@@ -49,6 +56,7 @@ class LiteRtLmEngineTest {
             tuning = tuning,
             runtime = runtime,
             backend = backend,
+            io = io,
         )
     }
 
@@ -193,12 +201,188 @@ class LiteRtLmEngineTest {
             assertTrue(runtime.model.closed)
             assertTrue(engine.generateStreaming(rendered, GenerationConfig()) {}.isFailure)
         }
+
+    // Gap audit, 2026-12-07: this engine never slept, so Big on LiteRT held its 2.6 GB for as
+    // long as the app lived, whatever the idle window or the phone's memory said.
+    @Test
+    fun `sleep frees the model and the next answer loads it again by itself`() =
+        runTest {
+            val engine = engine()
+            engine.initialize()
+
+            assertTrue(engine.sleep())
+            assertEquals(1, runtime.model.closes)
+
+            val text = StringBuilder()
+            assertTrue(engine.generateStreaming(rendered, GenerationConfig()) { text.append(it) }.isSuccess)
+            assertEquals("ok", text.toString())
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    @Test
+    fun `an engine that never loaded neither sleeps nor wakes`() =
+        runTest {
+            val engine = engine()
+            assertFalse(engine.sleep())
+            assertTrue(engine.generateStreaming(rendered, GenerationConfig()) {}.isFailure)
+            assertEquals(0, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a brain that slept and cannot load again says so plainly`() =
+        runTest {
+            val engine = engine()
+            engine.initialize()
+            engine.sleep()
+            runtime.loadError = OutOfMemoryError("no room")
+
+            val failure = engine.generateStreaming(rendered, GenerationConfig()) {}.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("couldn't load again"), failure?.message)
+        }
+
+    @Test
+    fun `release after a sleep stays released`() =
+        runTest {
+            val engine = engine()
+            engine.initialize()
+            engine.sleep()
+            engine.release()
+
+            assertTrue(engine.generateStreaming(rendered, GenerationConfig()) {}.isFailure)
+            assertEquals(1, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a release that lands while the model is loading frees what the load brings back`() =
+        runTest {
+            // A brain switch drops this engine; a model that finished loading afterwards had no owner.
+            val engine = engine()
+            runtime.duringLoad = { engine.release() }
+
+            assertTrue(engine.initialize().isFailure)
+            assertEquals(1, runtime.model.closes)
+            assertTrue(engine.generateStreaming(rendered, GenerationConfig()) {}.isFailure)
+        }
+
+    // Pre-push review, 2026-12-07: the first version of this test passed with or without the
+    // lock in sleep(), because under runTest the answer could finish before sleep was dispatched.
+    // The engine runs on the test's own dispatcher here, so each step is taken in order.
+    @Test
+    fun `sleep waits for the answer in flight`() =
+        runTest {
+            val engine = engine(io = StandardTestDispatcher(testScheduler))
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val answering = async { engine.generateStreaming(rendered, GenerationConfig()) {} }
+            runCurrent()
+            assertTrue(runtime.model.started.isCompleted, "the answer should be in flight")
+
+            val sleeping = async { engine.sleep() }
+            runCurrent()
+            assertEquals(0, runtime.model.closes, "sleep must not close a model an answer is using")
+            assertFalse(sleeping.isCompleted)
+
+            runtime.model.hold?.complete(Unit)
+            assertTrue(answering.await().isSuccess)
+            assertTrue(sleeping.await())
+            assertEquals(listOf("answered", "closed"), runtime.model.events)
+        }
+
+    @Test
+    fun `a model is closed once, whichever of sleep and release takes it`() =
+        runTest {
+            val slept = engine()
+            slept.initialize()
+            slept.sleep()
+            slept.release()
+            assertEquals(1, runtime.model.closes)
+
+            runtime.model.closes = 0
+            val released = engine()
+            released.initialize()
+            released.release()
+            assertFalse(released.sleep())
+            assertEquals(1, runtime.model.closes)
+        }
+
+    @Test
+    fun `a released engine can be loaded again, and the first model is closed once`() =
+        runTest {
+            val engine = engine(io = StandardTestDispatcher(testScheduler))
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val answering = async { engine.generateStreaming(rendered, GenerationConfig()) {} }
+            runCurrent()
+
+            engine.release()
+            runtime.model.hold?.complete(Unit)
+            answering.await()
+            assertEquals(1, runtime.model.closes)
+
+            // Released is not the end of the engine: a retry loads it again.
+            assertTrue(engine.initialize().isSuccess)
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a second release while the first model's answer still runs closes the newer model at once`() =
+        runTest {
+            // Release, load again, release again, all while one answer is held: the handoff of the
+            // first model must not be written over by the second (it would never be closed).
+            val first = FakeLoadedModel()
+            val second = FakeLoadedModel()
+            runtime.models = ArrayDeque(listOf(first, second))
+            val engine = engine(io = StandardTestDispatcher(testScheduler))
+            engine.initialize()
+            runCurrent()
+            first.hold = CompletableDeferred()
+            val answering = async { engine.generateStreaming(rendered, GenerationConfig()) {} }
+            runCurrent()
+
+            engine.release()
+            val reloading = async { engine.initialize() }
+            runCurrent()
+            assertTrue(reloading.await().isSuccess)
+            engine.release()
+            assertEquals(1, second.closes)
+            assertEquals(0, first.closes)
+
+            first.hold?.complete(Unit)
+            answering.await()
+            assertEquals(1, first.closes)
+        }
+
+    @Test
+    fun `release during an answer stops it, and closes the model only once the answer has ended`() =
+        runTest {
+            // The runtime closes its conversation when an answer ends; an engine closed under it
+            // is a native use-after-close.
+            val engine = engine()
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val answering = async { engine.generateStreaming(rendered, GenerationConfig()) {} }
+            runtime.model.started.await()
+
+            engine.release()
+            assertEquals(1, runtime.model.cancels)
+            assertEquals(0, runtime.model.closes)
+
+            runtime.model.hold?.complete(Unit)
+            answering.await()
+            assertEquals(listOf("answered", "closed"), runtime.model.events)
+        }
 }
 
 private class FakeLiteRtRuntime : LiteRtRuntime {
     val model = FakeLoadedModel()
+
+    /** When set, each load hands out the next of these, so a test can tell two loads apart. */
+    var models: ArrayDeque<FakeLoadedModel>? = null
     var loadError: Throwable? = null
     var loadCalls = 0
+
+    /** Runs in the middle of a load, so a test can act while one is in flight. */
+    var duringLoad: (() -> Unit)? = null
     var lastContextTokens: Int? = null
     var loadedPath: String? = null
     var loadedBackend: LiteRtBackend? = null
@@ -211,10 +395,11 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
     ): LiteRtLoadedModel {
         loadCalls += 1
         loadError?.let { throw it }
+        duringLoad?.invoke()
         loadedPath = modelPath
         loadedBackend = backend
         lastContextTokens = maxContextTokens
-        return model
+        return models?.removeFirst() ?: model
     }
 }
 
@@ -225,6 +410,12 @@ private class FakeLoadedModel : LiteRtLoadedModel {
     var lastRequest: LiteRtRequest? = null
     var cancels = 0
     var closed = false
+    var closes = 0
+
+    /** When set, an answer waits here after it has started, so a test can act while it is in flight. */
+    var hold: CompletableDeferred<Unit>? = null
+    val started = CompletableDeferred<Unit>()
+    val events = mutableListOf<String>()
 
     override suspend fun answer(
         request: LiteRtRequest,
@@ -232,7 +423,10 @@ private class FakeLoadedModel : LiteRtLoadedModel {
     ): LiteRtBenchmark? {
         lastRequest = request
         answerError?.let { throw it }
+        started.complete(Unit)
+        hold?.await()
         pieces.forEach(onText)
+        events += "answered"
         return benchmark
     }
 
@@ -242,5 +436,7 @@ private class FakeLoadedModel : LiteRtLoadedModel {
 
     override fun close() {
         closed = true
+        closes += 1
+        events += "closed"
     }
 }

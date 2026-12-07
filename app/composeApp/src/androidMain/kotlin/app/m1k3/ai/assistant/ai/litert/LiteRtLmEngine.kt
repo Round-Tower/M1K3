@@ -45,6 +45,22 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * the chat's "engine decides" token cap is 0 and LiteRT-LM refuses 0. The cap
  * and the context size now come from [InferenceTuning], the same numbers
  * llama.cpp runs under. Confidence 0.6.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — from the gap audit (Kev: LiteRT must be "well
+ * supported"). It sleeps now ([sleep]: the idle window and a short-of-memory phone get its 2.6 GB
+ * back, and the next turn loads it again), answers run one at a time ([generationMutex]), and a
+ * [release] during an answer stops the answer but closes the model only when the answer has
+ * ended: the runtime closes a conversation at the end of an answer, and an engine closed under
+ * it is a native use-after-close. Confidence 0.65: the rules are tested against a fake; a sleep
+ * and a wake have not been watched on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — the pre-push review found the handoff had
+ * holes: a release landing just as an answer ended, or while a sleep held the answer lock, left
+ * the model unclosed (2.6 GB until the process died); a sleep and a release could both close one
+ * model; a load could be overtaken between its check and its assignment. Who owns the loaded
+ * model now changes only under [state], so exactly one of sleep, release and an ending answer
+ * closes it. Confidence 0.7: each rule has a test; the interleavings themselves are argued, not
+ * reproduced.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
@@ -55,11 +71,44 @@ class LiteRtLmEngine(
     private val runtime: LiteRtRuntime = GoogleLiteRtRuntime,
     private val backend: LiteRtBackend = LiteRtBackendOverride.preferred ?: LiteRtBackend.CPU,
     private val overrideModelPath: String? = null,
+    /** Where loads and answers run. A test passes its own, to step through an interleaving. */
+    private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
 ) : BaseLlmEngine {
     private val loadMutex = Mutex()
 
+    /** One answer at a time. [sleep] takes it first, then [loadMutex]: the order a waking turn takes them. */
+    private val generationMutex = Mutex()
+
+    /**
+     * Guards who owns the loaded model: [loaded], [asleep], [inUse], [closeWhenAnswered] and
+     * [releases] change only inside it. None of those steps suspends, so a plain lock does.
+     */
+    private val state = Any()
+
     @Volatile
     private var loaded: LiteRtLoadedModel? = null
+
+    /** Set by [sleep], cleared by [release] and by a wake: only a brain that slept loads itself again. */
+    @Volatile
+    private var asleep = false
+
+    /**
+     * The model an answer is using right now. A [release] of THAT model leaves the closing to the
+     * answer; a release of any other (one loaded after an earlier release, the answer still
+     * running) closes it at once, so a handoff can never be written over.
+     */
+    private var inUse: LiteRtLoadedModel? = null
+
+    /** The model a [release] handed to the answer in flight, to close as it ends: only ever [inUse]. */
+    private var closeWhenAnswered: LiteRtLoadedModel? = null
+
+    /** Counts [release] calls, so a load that was overtaken by one can tell. */
+    private var releases = 0
+
+    /** How long the last load took, for the turn log and the eval's report. */
+    @Volatile
+    var lastLoadMs: Long? = null
+        private set
 
     /** What the runtime measured on the last answer, if it measures. */
     @Volatile
@@ -67,7 +116,7 @@ class LiteRtLmEngine(
         private set
 
     override suspend fun initialize(): Result<Unit> =
-        withContext(Dispatchers.IO) {
+        withContext(io) {
             loadMutex.withLock {
                 if (loaded != null) return@withLock Result.success(Unit)
                 val file = overrideModelPath?.let(::File)?.takeIf { it.exists() } ?: File(modelsDir, model.filename)
@@ -76,8 +125,25 @@ class LiteRtLmEngine(
                 }
                 try {
                     val started = System.currentTimeMillis()
-                    loaded = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx)
-                    logger.i { "loaded ${model.id} on $backend in ${System.currentTimeMillis() - started} ms" }
+                    val releasesBefore = synchronized(state) { releases }
+                    val fresh = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx)
+                    val kept =
+                        synchronized(state) {
+                            (releases == releasesBefore).also {
+                                if (it) {
+                                    loaded = fresh
+                                    asleep = false
+                                }
+                            }
+                        }
+                    if (!kept) {
+                        // Released while it was loading (a brain switch, most likely): nobody holds
+                        // this engine any more, so a model left in it would never be freed.
+                        close(fresh)
+                        return@withLock Result.failure(IllegalStateException("released while loading"))
+                    }
+                    lastLoadMs = System.currentTimeMillis() - started
+                    logger.i { "loaded ${model.id} on $backend in $lastLoadMs ms" }
                     Result.success(Unit)
                 } catch (e: CancellationException) {
                     throw e
@@ -111,25 +177,79 @@ class LiteRtLmEngine(
         config: GenerationConfig,
         onToken: (String) -> Unit,
     ): Result<Unit> {
-        val model = loaded ?: return Result.failure(IllegalStateException("LiteRT-LM engine is not loaded"))
         val request = LiteRtRequest.from(prompt, config, defaultMaxTokens = getOptimalMaxTokens(), thinking = ThinkingPolicy.enabled(this.model))
         if (request.split.message.isBlank()) {
             return Result.failure(IllegalArgumentException("the prompt has no user turn to answer"))
         }
-        return withContext(Dispatchers.IO) {
-            try {
-                lastBenchmark = model.answer(request, onToken)
-                lastBenchmark?.let { logger.i { "$backend $it" } }
-                Result.success(Unit)
-            } catch (e: CancellationException) {
-                model.cancel()
-                throw e
-            } catch (e: Throwable) {
-                logger.e(e) { "answer failed" }
-                Result.failure(e)
+        return withContext(io) {
+            generationMutex.withLock {
+                val model = awake()?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
+                try {
+                    lastBenchmark = model.answer(request, onToken)
+                    lastBenchmark?.let { logger.i { "$backend $it" } }
+                    Result.success(Unit)
+                } catch (e: CancellationException) {
+                    model.cancel()
+                    throw e
+                } catch (e: Throwable) {
+                    logger.e(e) { "answer failed" }
+                    Result.failure(e)
+                } finally {
+                    // A release that arrived mid-answer left the closing to us.
+                    synchronized(state) {
+                        inUse = null
+                        closeWhenAnswered.also { closeWhenAnswered = null }
+                    }?.let(::close)
+                }
             }
         }
     }
+
+    /** Marks [model] as in use by an answer, unless a [release] took it since [awake] read it. */
+    private fun claim(model: LiteRtLoadedModel): Boolean =
+        synchronized(state) {
+            (loaded === model).also { if (it) inUse = model }
+        }
+
+    /** Inside [generationMutex]: the loaded model, or one woken from [sleep] now; null when there is none. */
+    private suspend fun awake(): LiteRtLoadedModel? {
+        loaded?.let { return it }
+        if (!asleep) return null
+        logger.i { "waking from sleep" }
+        initialize()
+        return loaded
+    }
+
+    /** Why a turn could not run. A brain that slept and could not come back says so in plain words. */
+    private fun notAwake(): Throwable =
+        if (asleep) {
+            RuntimeException("M1K3's brain couldn't load again. The phone may be short of memory: try again in a moment.")
+        } else {
+            IllegalStateException("LiteRT-LM engine is not loaded")
+        }
+
+    /**
+     * Frees the model once no answer is in flight; the next answer loads it again. The same
+     * contract as llama.cpp's, so M1K3 Home's idle window treats both engines alike.
+     */
+    override suspend fun sleep(): Boolean =
+        withContext(io) {
+            generationMutex.withLock {
+                loadMutex.withLock {
+                    // Taking it and marking the sleep are one step: a release cannot take the same model.
+                    val model =
+                        synchronized(state) {
+                            loaded?.also {
+                                loaded = null
+                                asleep = true
+                            }
+                        } ?: return@withLock false
+                    close(model)
+                    logger.i { "asleep: model freed until the next turn" }
+                    true
+                }
+            }
+        }
 
     override fun stopGeneration() {
         loaded?.cancel()
@@ -138,8 +258,27 @@ class LiteRtLmEngine(
     override fun getOptimalMaxTokens(): Int = tuning.maxTokens
 
     override fun release() {
-        val model = loaded ?: return
-        loaded = null
+        var stop: LiteRtLoadedModel? = null
+        val closeNow =
+            synchronized(state) {
+                asleep = false
+                releases += 1
+                val model = loaded ?: return@synchronized null
+                loaded = null
+                if (model === inUse) {
+                    // Stop what is being said; the answer closes the model as it ends.
+                    closeWhenAnswered = model
+                    stop = model
+                    null
+                } else {
+                    model
+                }
+            }
+        stop?.cancel()
+        closeNow?.let(::close)
+    }
+
+    private fun close(model: LiteRtLoadedModel) {
         runCatching { model.close() }.onFailure { logger.w(it) { "close threw" } }
     }
 

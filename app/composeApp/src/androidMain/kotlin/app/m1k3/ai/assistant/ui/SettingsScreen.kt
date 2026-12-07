@@ -125,6 +125,9 @@ import org.koin.compose.koinInject
  * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — Workspace gains the home row (the
  * door HomeNudge's card also opens); a brain's row says whether it can look and listen, and on a
  * developer's build names the model with the engine that runs it. Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — `rememberDebugBuild` is `rememberDevBuild` (a rename; the
+ * brain rows read as before).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -431,12 +434,12 @@ private fun BrainGroup(
     val recommended = M1K3Tier.forDevice(DeviceTier.fromRamGB(deviceInfo.getDeviceRamGB()))
     // A Debug build names the model that answers for each tier (Kev, 2026-12-06): what Mini resolved to,
     // and Big's effective engine, read as the chat reads it.
-    val debugBuild = rememberDebugBuild()
+    val devBuild = rememberDevBuild()
     val context = LocalContext.current
     val prefs: PreferencesStoreInterface = koinInject()
     val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
     val bigEngine =
-        remember(debugBuild) {
+        remember(devBuild) {
             app.m1k3.ai.domain.ai.BigEngineChoice.effective(
                 prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
                 app.m1k3.ai.assistant.di
@@ -454,7 +457,7 @@ private fun BrainGroup(
                     isSelected = tier.model == currentModel,
                     isRecommended = tier == recommended,
                     isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
-                    debugLine = if (debugBuild) tier.answeredBy(miniBrain, bigEngine) else null,
+                    debugLine = if (devBuild) tier.answeredBy(miniBrain, bigEngine) else null,
                     onClick = { onSelectBrain(tier.model) },
                 )
             }

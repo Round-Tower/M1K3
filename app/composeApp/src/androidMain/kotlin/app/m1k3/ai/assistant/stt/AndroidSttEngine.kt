@@ -105,6 +105,9 @@ class AndroidSttEngine internal constructor(
     // level: no sound is kept or read here.
     // Signed (level): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown. Confidence 0.65: a
     // recogniser need not report one, and the Pixel's has not been watched.
+    // Review: Kev + claude-fable-5.2, 2026-12-07 — it rested only at the end of speech, so an
+    // error, a cancel or a final result left the bars standing at the last reading until the
+    // next listen's first one. It rests now whenever a listen is over and when one begins.
     private val _level = MutableStateFlow(0f)
     override val level: StateFlow<Float> = _level.asStateFlow()
 
@@ -171,6 +174,7 @@ class AndroidSttEngine internal constructor(
         override fun onResults(results: Bundle?) {
             if (!current("results")) return
             running = false
+            _level.value = 0f
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             logger.d { "stt: result, ${text.length} chars (session $id)" }
             _state.value =
@@ -194,6 +198,7 @@ class AndroidSttEngine internal constructor(
 
     private fun handleError(code: Int) {
         running = false
+        _level.value = 0f
         val kind = SttErrorPolicy.kind(code)
         logger.w { "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects" }
         when {
@@ -235,6 +240,7 @@ class AndroidSttEngine internal constructor(
             cancelledAt = null
             session++
             lastPartial = ""
+            _level.value = 0f
             r.setListener(SessionListener(session, lastCancel))
             _state.value = SttState.Listening()
             r.start(listenIntent())
@@ -276,6 +282,7 @@ class AndroidSttEngine internal constructor(
         }
         running = false
         session++ // whatever the cancelled listen still says is ignored
+        _level.value = 0f
         _state.value = SttState.Idle
     }
 

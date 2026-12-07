@@ -23,6 +23,10 @@ import kotlinx.serialization.json.jsonPrimitive
  * the repository's moving `main` and was checked by size alone. It is now one fixed commit and a
  * SHA-256 the download must meet. Confidence 0.85: both values read live today, and the hash
  * matches the file the Mac harness has been running.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the LiteRT gap audit: the gate read the brain's
+ * tier only, so with Big answering through LiteRT (text only there, ADR 0008) the panel offered a
+ * look, or a 986 MB download, and the send then failed. `LookGate.TextOnlyEngine` says so first.
  */
 
 enum class MediaKind { IMAGE, AUDIO }
@@ -177,6 +181,11 @@ sealed interface LookGate {
     ) : LookGate
 
     data object Ready : LookGate
+
+    /** Big is here, but the engine answering for it ([engine], a label) reads text only for now. */
+    data class TextOnlyEngine(
+        val engine: String,
+    ) : LookGate
 }
 
 object LookGates {
@@ -187,9 +196,12 @@ object LookGates {
         model: LlmModel,
         projectorOnPhone: Boolean,
         downloadPercent: Int?,
+        bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
     ): LookGate =
         when {
             Projectors.of(model) == null -> LookGate.NeedsBig
+            // Before the download: a file fetched for an engine that cannot use it is 986 MB wasted.
+            bigEngine != BigEngineChoice.LLAMA_CPP -> LookGate.TextOnlyEngine(bigEngine.label)
             projectorOnPhone -> LookGate.Ready
             downloadPercent != null -> LookGate.Downloading(downloadPercent)
             else -> LookGate.NeedsDownload(BIG_PROJECTOR_MB)
