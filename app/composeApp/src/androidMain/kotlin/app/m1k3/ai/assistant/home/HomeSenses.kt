@@ -31,6 +31,7 @@ import app.m1k3.ai.domain.home.DayHeartbeat
 import app.m1k3.ai.domain.home.Heartbeat
 import app.m1k3.ai.domain.home.NoteSignal
 import app.m1k3.ai.domain.home.NotificationTriage
+import app.m1k3.ai.domain.home.Place
 import app.m1k3.ai.domain.home.Places
 import app.m1k3.ai.domain.home.ScreenTime
 import app.m1k3.ai.domain.home.Triage
@@ -73,6 +74,16 @@ import java.util.Calendar
  * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — two senses that look around when
  * asked, Nearby (Bluetooth) and Network, live in HomeAround; here they only join the switches
  * and grants. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the Place sense asks for precise location (Kev:
+ * "Yes on using precise location"; the person may still answer "Approximate", and either reads).
+ * `Here` carries the reading's own accuracy and the place it resolved to, and a precise reading
+ * goes off after three minutes where an approximate one lasts ten. Confidence 0.6: seen on the
+ * emulator with set positions; no phone has walked it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review) — the surest of the phone's
+ * recent readings is used, not merely the newest, and with precise readings the blended provider
+ * is asked first: a network fix good to 300 m had been taken over a satellite one seconds older.
  */
 
 /** The phone's own state; no permission needed. */
@@ -145,8 +156,10 @@ class HomeSenses(
                 NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
             }
 
+            // Either will do: the person may answer the prompt "Approximate", and the sense still reads.
             Sense.PLACE -> {
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    preciseAllowed()
             }
 
             Sense.NEARBY -> {
@@ -159,11 +172,16 @@ class HomeSenses(
             }
         }
 
+    /** Whether the phone gives M1K3 precise readings (the person chose "Precise" for the Place sense). */
+    fun preciseAllowed(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     /** The runtime permissions [sense] is granted by, for the senses that have any. */
     fun permissionsFor(sense: Sense): List<String> =
         when (sense) {
             Sense.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR)
-            Sense.PLACE -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+            // Both, as Android requires of a request for the precise one; its prompt offers "Approximate" too.
+            Sense.PLACE -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             Sense.NEARBY -> AroundReader.BLUETOOTH_PERMISSIONS
             Sense.USAGE, Sense.NOTIFICATIONS, Sense.NETWORK -> emptyList()
         }
@@ -321,37 +339,49 @@ class HomeSenses(
                 .eachCount()
         }
 
-    /** Where the phone is: a place Kev named, or an unnamed cell. */
+    /**
+     * Where the phone is: a place Kev named ([place]), or an unnamed cell. [accuracyMetres] is the
+     * reading's own word on how sure it is (about 2,000 for an approximate one); null when it gave none.
+     */
     data class Here(
         val id: String,
         val name: String?,
         val lat: Double,
         val lon: Double,
+        val accuracyMetres: Double? = null,
+        val place: Place? = null,
     )
 
     /**
      * The place the phone was last seen at (null while the sense is off, or with no recent
-     * reading). Approximate location only; the reading is used here and not kept.
+     * reading). Precise when the person allowed it, approximate otherwise; the reading is used
+     * here and not kept. Of the phone's recent readings the surest is used (Places.surest): the
+     * newest alone is often a network fix that lands seconds after a far better one.
      */
     @android.annotation.SuppressLint("MissingPermission")
     fun here(): Here? {
         if (!SenseConsent.reads(state(Sense.PLACE))) return null
         return runCatching {
             val lm = context.getSystemService(LocationManager::class.java)
-            val fix =
-                lm
-                    .getProviders(true)
-                    .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-                    .maxByOrNull { it.time } ?: return@runCatching null
-            if (System.currentTimeMillis() - fix.time > PLACE_STALE_MS) return@runCatching null
+            val now = System.currentTimeMillis()
+            val fixes = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            val pick =
+                Places.surest(
+                    fixes.map { Places.Reading(ageMs = now - it.time, accuracyMetres = if (it.hasAccuracy()) it.accuracy.toDouble() else null) },
+                    withinMs = PLACE_SAME_MOMENT_MS,
+                ) ?: return@runCatching null
+            val fix = fixes[pick]
+            if (now - fix.time > PLACE_STALE_MS) return@runCatching null
             val named = prefs.places()
-            val id = Places.resolve(fix.latitude, fix.longitude, named)
-            Here(id, named.firstOrNull { it.id == id }?.name, fix.latitude, fix.longitude)
+            val accuracy = if (fix.hasAccuracy()) fix.accuracy.toDouble() else null
+            val id = Places.resolve(fix.latitude, fix.longitude, named, accuracy)
+            val place = named.firstOrNull { it.id == id }
+            Here(id, place?.name, fix.latitude, fix.longitude, accuracy, place)
         }.getOrNull()
     }
 
     /**
-     * Asks the phone for one approximate reading, then calls [onFix]. A no-op while the sense is
+     * Asks the phone for one reading (precise when the person allowed it), then calls [onFix]. A no-op while the sense is
      * off, and while the last reading is recent: a home screen is returned to all day, and each
      * request can wake a radio. Returns the request, to cancel when the screen leaves.
      */
@@ -361,10 +391,19 @@ class HomeSenses(
         return runCatching {
             val lm = context.getSystemService(LocationManager::class.java)
             val newest = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxOfOrNull { it.time } ?: 0L
-            if (System.currentTimeMillis() - newest < PLACE_FRESH_MS) return@runCatching null
-            val provider =
-                listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER).firstOrNull { lm.isProviderEnabled(it) }
-                    ?: return@runCatching null
+            // Precise places are a street apart, so a reading goes off sooner: ten minutes old, the
+            // home would still say the place just left.
+            val fresh = if (preciseAllowed()) PLACE_FRESH_PRECISE_MS else PLACE_FRESH_MS
+            if (System.currentTimeMillis() - newest < fresh) return@runCatching null
+            // With precise readings the blended provider comes first: the network's own fix is often
+            // good only to a few hundred metres indoors, and a pinned place reaches no further than that.
+            val order =
+                if (preciseAllowed()) {
+                    listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+                } else {
+                    listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER)
+                }
+            val provider = order.firstOrNull { lm.isProviderEnabled(it) } ?: return@runCatching null
             val signal = android.os.CancellationSignal()
             lm.getCurrentLocation(provider, signal, context.mainExecutor) { onFix() }
             signal
@@ -499,3 +538,13 @@ private const val PLACE_STALE_MS = 45 * 60_000L
 
 /** A reading newer than this is not asked for again. */
 private const val PLACE_FRESH_MS = 10 * 60_000L
+
+/**
+ * The same, when readings are precise. A first guess (2026-12-07): the home asks only when it is
+ * opened, so this is at most one request every three minutes of use; what that costs the
+ * battery is not measured.
+ */
+private const val PLACE_FRESH_PRECISE_MS = 3 * 60_000L
+
+/** Readings this close in time are of the same moment: the surest of them is the one to use. */
+private const val PLACE_SAME_MOMENT_MS = 2 * 60_000L

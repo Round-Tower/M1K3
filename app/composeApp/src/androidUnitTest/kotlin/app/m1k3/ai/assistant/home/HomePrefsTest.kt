@@ -115,4 +115,51 @@ class HomePrefsTest {
         assertEquals(1L, prefs.launches("pkg/.Maps"))
         assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", app.m1k3.ai.domain.home.DayBand.EVENING).first)
     }
+
+    // Added 2026-12-07: precise places (Kev: "Yes on using precise location").
+
+    @Test
+    fun aPlaceNamedUnderAPreciseReadingIsKeptToAboutAMetreAndMarkedPinned() {
+        prefs.namePlace("pin:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
+    }
+
+    @Test
+    fun aPlaceNamedUnderAnApproximateReadingIsKeptAsItAlwaysWas() {
+        prefs.namePlace("cell:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 1_800.0)
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.35, -6.26)), prefs.places())
+    }
+
+    @Test
+    fun pinningMovesARoughPlaceOntoThePreciseReadingAndKeepsItsNameAndItsHabits() {
+        prefs.namePlace("cell:1:2", "Gym", 53.35, -6.26)
+        prefs.recordOpen("pkg/.Music", "cell:1:2", app.m1k3.ai.domain.home.DayBand.EVENING)
+
+        prefs.pinPlace("cell:1:2", 53.360612345, -6.2603, accuracyMetres = 12.0)
+
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.36061, -6.2603, pinnedWithin = 12.0)), prefs.places())
+        assertEquals(mapOf("pkg/.Music" to 1L), prefs.habits("cell:1:2", app.m1k3.ai.domain.home.DayBand.EVENING).first)
+    }
+
+    @Test
+    fun aReadingThatIsNotPrecisePinsNothing() {
+        prefs.namePlace("cell:1:2", "Gym", 53.35, -6.26)
+        prefs.pinPlace("cell:1:2", 53.36, -6.27, accuracyMetres = 1_800.0)
+        prefs.pinPlace("cell:1:2", 53.36, -6.27, accuracyMetres = null)
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.35, -6.26)), prefs.places())
+    }
+
+    @Test
+    fun keepingApproximateIsRememberedSoPreciseIsNotOfferedAgain() {
+        org.junit.Assert.assertFalse(prefs.preciseDeclined())
+        prefs.setPreciseDeclined()
+        org.junit.Assert.assertTrue(prefs.preciseDeclined())
+    }
+
+    @Test
+    fun aRenameKeepsWhereAPinnedPlaceIsAndThatItIsPinned() {
+        prefs.namePlace("pin:1:2", "Gym", 53.34981, -6.26035, accuracyMetres = 18.0)
+        prefs.namePlace("pin:1:2", "The gym", 10.0, 20.0, accuracyMetres = 1_800.0)
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "The gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
+    }
 }

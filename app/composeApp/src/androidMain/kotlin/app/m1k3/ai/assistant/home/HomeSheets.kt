@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,7 @@ import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.home.Durations
 import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.PlaceHint
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.sound.Touch
 
@@ -76,6 +78,12 @@ import app.m1k3.ai.domain.sound.Touch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the Look panel offers M1K3 Life as the phone's
  * wallpaper (LifeWallpaperService), for the lock screen.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the Here panel shows the place hint (Places.hint):
+ * "Allow precise location" under an approximate reading, and for a place named from a rough
+ * reading, "Pin it here" or "Somewhere else", which names this spot as a place of its own.
+ * From the pre-push review: "Keep approximate" ends the offer, the panel says how sure the
+ * reading is, and "Somewhere else" saves nothing on a reading too vague to place the spot.
  */
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -306,8 +314,14 @@ private fun AroundSheet(
         }
 
         SenseState.ON -> {
+            // "Somewhere else" swaps the field for one that names this spot as a place of its own.
+            var elsewhere by remember(sheet.here?.name) { mutableStateOf(false) }
             Text(
-                if (sheet.looking) "Looking…" else sheet.headline.orEmpty(),
+                when {
+                    sheet.looking -> "Looking…"
+                    elsewhere -> PlaceHint.NEW_PLACE_HEADLINE
+                    else -> sheet.headline.orEmpty()
+                },
                 style = TextStyle(color = HomeColors.Ink, fontSize = 20.sp, lineHeight = 27.sp),
             )
             if (!sheet.looking) {
@@ -315,7 +329,38 @@ private fun AroundSheet(
             }
             sheet.here?.let { here ->
                 Spacer(Modifier.height(14.dp))
-                PlaceName(here.name.orEmpty(), on)
+                when {
+                    !elsewhere -> PlaceName(here.name.orEmpty(), on)
+
+                    sheet.canPlaceNewSpot -> PlaceName("", on, saves = on::onNameNewPlace)
+
+                    // The reading went vague since "Somewhere else" was touched: it can no longer
+                    // tell this spot from the place up the road, so nothing is saved on it.
+                    else -> Text("The reading is not sure enough to place this spot just now. Give it a moment.", style = body)
+                }
+            }
+            when (val hint = sheet.placeHint) {
+                null -> {}
+
+                PlaceHint.AllowPrecise -> {
+                    Text(hint.text, style = body, modifier = Modifier.padding(top = 14.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AroundAction(PlaceHint.AllowPrecise.LABEL, PlaceHint.AllowPrecise.LABEL) { on.onAllowPrecise() }
+                        Link(PlaceHint.AllowPrecise.DECLINE, "Keep approximate location and do not ask again") { on.onKeepApproximate() }
+                    }
+                }
+
+                is PlaceHint.RoughPlace -> {
+                    if (!elsewhere) {
+                        Text(hint.text, style = body, modifier = Modifier.padding(top = 14.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AroundAction(hint.pinLabel, hint.pinLabel) { on.onPinHere() }
+                            AroundAction(hint.elsewhereLabel, "This is not ${hint.name}: name this place") { elsewhere = true }
+                        }
+                    }
+                }
             }
             if (sheet.canLook && !sheet.looking) {
                 Spacer(Modifier.height(16.dp))
@@ -352,6 +397,8 @@ private fun AroundAction(
 private fun PlaceName(
     current: String,
     on: HomeCallbacks,
+    /** What Done and Save do with the name: rename where the phone is, unless told otherwise. */
+    saves: (String) -> Unit = on::onNamePlace,
 ) {
     var name by remember(current) { mutableStateOf(current) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -369,14 +416,14 @@ private fun PlaceName(
                 textStyle = TextStyle(color = HomeColors.Ink, fontSize = 16.sp),
                 cursorBrush = SolidColor(HomeColors.Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { on.onNamePlace(name) }),
+                keyboardActions = KeyboardActions(onDone = { saves(name) }),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "A name for this place" },
             )
         }
         Text(
             if (name.isBlank() && current.isNotEmpty()) "Forget" else "Save",
             style = TextStyle(color = HomeColors.Ink, fontSize = 15.sp),
-            modifier = Modifier.clickableFelt(onClickLabel = "Save the place's name") { on.onNamePlace(name) }.padding(12.dp),
+            modifier = Modifier.clickableFelt(onClickLabel = "Save the place's name") { saves(name) }.padding(12.dp),
         )
     }
 }

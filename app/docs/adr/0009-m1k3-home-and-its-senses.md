@@ -289,3 +289,53 @@ place, or a sender or a subject, is still Kev's ruling and still not built. Conf
 rules are tested and both rows were seen on the emulator (awake with the chat's brain loaded,
 asleep after its process was killed).
 
+Review: Kev + claude-fable-5.2, 2026-12-07 (night). **The Place sense may read precisely.** Kev
+named his gym and the home kept saying he was there: "noticed that the place / location name
+sticks - entered my gym in today, and still says I'm there.. I wonder can w use actual latlng
+for this", and then "Yes on using precise location". The cause was the rule, not a stale
+reading: with an approximate reading (Android blurs it to about 2 km) anything within 2.5 km of
+a named place had to count as that place. This changes the earlier ruling that the sense is
+"approximate location only", on Kev's word. What it changes and what it does not:
+
+- The sense asks for precise location. Android's prompt still offers "Approximate", and the
+  sense reads either way; a person who was already on approximate is offered the change from
+  the Here panel, never asked unbidden.
+- A place named under a precise reading is kept to about a metre. It reaches as far as the
+  reading in hand is unsure, never less than 150 m and never more than 2.5 km, so a network fix
+  good to 300 m a kilometre away is not the place. One named from an approximate reading keeps
+  its 2.5 km reach, because its saved position is itself that far out, until the person stands
+  in it and pins it; the Here panel asks "Pin it here" or "Somewhere else" when it meets one. A
+  pinned place beats a rough one, and among equals the nearest wins.
+- A pinned place's id is a bare number, not its coordinates, so the day's trail and the habit
+  counts still hold no position. A new spot is placed only on a precise reading.
+- Someone who answers "Keep approximate" is not offered precise again. The panel says how sure
+  the reading is ("good to about 20 m"), in round numbers and never where.
+- Unchanged: only places the person names are kept; a reading is used and dropped; coordinates
+  never reach a prompt, the web or a log (an ask still gets only the name); the home's file is
+  out of every backup; an unnamed spot is still only its 2 km square, and nothing is counted
+  under it.
+- First guesses, not measurements: "precise" is a reading that says it is within 100 m; a
+  pinned place reaches 150 m; a precise reading goes off after three minutes where an
+  approximate one lasts ten (the home asks only when it is opened). They want a walk between two
+  real places on the Pixel, and the three-minute figure wants a battery reading.
+
+Asked for and **not built**, each waiting on Kev:
+
+- *A street address for a place, as context for M1K3* ("we could geo-location and resolve the
+  address at street level to give contest to M1K3 also"). As far as is known here, Android's
+  geocoder answers by sending the coordinates to Google's servers; that is a reading leaving the
+  phone, which this ADR and ADR 0006 both rule out unless the person starts it. The shape that
+  would fit: a "Look up this address" button when a place is named, one request, the answer
+  kept with the place and handed to an ask beside its name. It needs Kev's yes with that cost
+  said plainly, and a check of what the geocoder really does on his phone.
+- *A map* ("would to bring back a map hahaha but not right now"). Not now, by his word.
+  Cartogram draws with Google Maps, which is a network call and a key.
+
+Confidence 0.7: the rules are tested, and walked on the emulator with Android's test location
+provider (the emulator's own "geo fix" answers OK and moves nothing an app reads, which made a
+first walk meaningless). With set positions and accuracies: at the pin the home read the pinned
+place; 1.2 km away on a 12 m reading it read the rough place up the road and asked "Pin it
+here" or "Somewhere else"; "Somewhere else" named that spot as a place of its own; 4.5 km away
+it read no place; back at the pin it read the pinned place again; and a 300 m reading 600 m
+from the pin did not read as the pin. No phone has walked it.
+

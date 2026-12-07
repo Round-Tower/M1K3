@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.home.DayBand
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.Place
 import app.m1k3.ai.domain.home.PlaceTrail
+import app.m1k3.ai.domain.home.Places
 import app.m1k3.ai.domain.home.TurnFacts
 
 /**
@@ -19,7 +20,7 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Context: M1K3 Home, the launcher jam. Confidence: 0.85.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the second pass keeps three more things here: the
- * backdrop pick, the places Kev has named (approximate coordinates, this phone only, out of
+ * backdrop pick, the places Kev has named (their coordinates, as finely as they were read, this phone only, out of
  * backups with the rest of this file), and what was opened from home at each place and time of
  * day (Habits). Confidence 0.8.
  *
@@ -33,8 +34,9 @@ import app.m1k3.ai.domain.home.TurnFacts
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — one more thing kept: the day's trail, the ids of
  * the NAMED places the home was opened at today, in order, six at most (Kev: "location based
- * intelligence summarise appearing on the laucher"). No time, and no position finer than the
- * place's own coarse cell id (already kept above for each named place). The next reading after
+ * intelligence summarise appearing on the laucher"). No time, and no position: an id is the
+ * place's coarse cell for a place named from a rough reading, and a bare number for a pinned
+ * one (Places.idForNew); where a place is stays in the place, above. The next reading after
  * the day turns takes it off the disk, as does the place sense no longer reading (switched off
  * here or in the phone's settings); forgetting a place takes that place out. This is
  * new retention, so it is named in ADR 0009 for Kev to rule on. Confidence 0.7.
@@ -42,6 +44,15 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Review: Kev + claude-fable-5.2, 2026-12-07 — `visit` and the forgetting half of `namePlace` take
  * one lock (a follow-up from the 12-06 review: a forget between a visit's read and its write was
  * undone). Confidence 0.7: the rule each keeps is tested; the interleaving itself is not.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — precise places. A place is saved through
+ * `Places.encode` (a fifth field, how sure the reading was, when it was precise; places saved
+ * before read as rough), kept to about a metre when read precisely, and `pinPlace` moves a rough
+ * place onto a precise reading. Still out of every backup. Confidence 0.75 (HomePrefsTest).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review) — one more flag kept: that the
+ * person said to keep the Place sense approximate, so precise is not offered again. A pinned
+ * place's id is a bare number now, so the day's trail holds no position at all.
  */
 class HomePrefs(
     context: Context,
@@ -134,21 +145,48 @@ class HomePrefs(
         prefs.edit().putString(HomeBackdrop.PREF_KEY, choice.key).apply()
     }
 
+    /** Whether the person said to keep the Place sense approximate: the offer of precise is not made again. */
+    fun preciseDeclined(): Boolean = prefs.getBoolean(PRECISE_DECLINED, false)
+
+    fun setPreciseDeclined() {
+        prefs.edit().putBoolean(PRECISE_DECLINED, true).apply()
+    }
+
     /** The places Kev has named. */
-    fun places(): List<Place> =
-        prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull { line ->
-            val parts = line.split(TAB)
-            val lat = parts.getOrNull(2)?.toDoubleOrNull()
-            val lon = parts.getOrNull(3)?.toDoubleOrNull()
-            if (parts.size == 4 && lat != null && lon != null) Place(parts[0], parts[1], lat, lon) else null
+    fun places(): List<Place> = prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull(Places::decode)
+
+    /**
+     * Moves the place [id] to this reading and marks it pinned ([accuracyMetres] is the reading's
+     * own word): for a place named from a rough reading, once Kev stands in it with a precise one.
+     * Its name, and what was opened there, stay. A reading that is not precise pins nothing.
+     */
+    fun pinPlace(
+        id: String,
+        lat: Double,
+        lon: Double,
+        accuracyMetres: Double?,
+    ): List<Place> =
+        synchronized(trailLock) {
+            val all = places()
+            if (!Places.isPrecise(accuracyMetres)) return@synchronized all
+            val next =
+                all.map {
+                    if (it.id == id) it.copy(lat = Places.kept(lat, precise = true), lon = Places.kept(lon, precise = true), pinnedWithin = accuracyMetres) else it
+                }
+            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).apply()
+            next
         }
 
-    /** Names the place [id] (first seen at [lat], [lon]); a blank name forgets it. Returns the places. */
+    /**
+     * Names the place [id] (first seen at [lat], [lon], by a reading within [accuracyMetres]); a
+     * blank name forgets it. Returns the places.
+     */
     fun namePlace(
         id: String,
         name: String,
         lat: Double,
         lon: Double,
+        accuracyMetres: Double? = null,
     ): List<Place> =
         synchronized(trailLock) {
             val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
@@ -156,10 +194,12 @@ class HomePrefs(
             val kept = all.filter { it.id != id }
             // A rename keeps where the place was first named: the phone may be at its edge now.
             val was = all.firstOrNull { it.id == id }
-            // Two decimal places (about a kilometre): the reading is approximate, and so is what is kept.
-            fun coarse(degrees: Double) = Math.round(degrees * 100) / 100.0
-            val next = if (clean.isEmpty()) kept else kept + Place(id, clean, was?.lat ?: coarse(lat), was?.lon ?: coarse(lon))
-            val edit = prefs.edit().putString(PLACES, next.joinToString(SEP) { listOf(it.id, it.name, it.lat, it.lon).joinToString(TAB) })
+            // Kept as finely as it was read and no finer: about a metre for a precise reading,
+            // about a kilometre for an approximate one (Places.kept).
+            val precise = Places.isPrecise(accuracyMetres)
+            val fresh = Place(id, clean, Places.kept(lat, precise), Places.kept(lon, precise), pinnedWithin = accuracyMetres.takeIf { precise })
+            val next = if (clean.isEmpty()) kept else kept + (was?.copy(name = clean) ?: fresh)
+            val edit = prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode))
             // A forgotten place takes what was opened there with it, and leaves the day's trail.
             if (clean.isEmpty()) {
                 prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
@@ -232,6 +272,7 @@ class HomePrefs(
         const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24
         private const val PLACES = "places"
+        private const val PRECISE_DECLINED = "place_precise_declined"
         private const val TRAIL = "place_trail"
         private const val HABIT_PREFIX = "habit:"
         private const val BAR = "|"

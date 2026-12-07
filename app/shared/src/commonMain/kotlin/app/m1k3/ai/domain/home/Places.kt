@@ -5,18 +5,54 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-/** A place Kev has named. [lat] and [lon] are approximate (the first reading it was named at). */
+/**
+ * A place Kev has named, where it was named ([lat], [lon]). [pinnedWithin] is how sure that
+ * reading was, in metres, when it was a precise one; null for a place named from an approximate
+ * reading, whose saved position is itself a kilometre or two out.
+ */
 data class Place(
     val id: String,
     val name: String,
     val lat: Double,
     val lon: Double,
+    val pinnedWithin: Double? = null,
 )
 
+/** What the place sheet offers when the reading and the place do not match in kind. */
+sealed interface PlaceHint {
+    val text: String
+
+    companion object {
+        /** The sheet's headline once "Somewhere else" is chosen: the field below now names a new place. */
+        const val NEW_PLACE_HEADLINE = "Somewhere else, then. Name this place."
+    }
+
+    /** The phone only gives an approximate reading: offer the precise one. */
+    data object AllowPrecise : PlaceHint {
+        override val text =
+            "With an approximate reading, anywhere within about 2 km of a place you named is that place. " +
+                "Allow precise location and M1K3 can tell places a street apart. The reading stays on the phone."
+        const val LABEL = "Allow precise location"
+        const val DECLINE = "Keep approximate"
+    }
+
+    /** A place named from a rough reading, met with a precise one: is this really it? */
+    data class RoughPlace(
+        val name: String,
+    ) : PlaceHint {
+        override val text =
+            "$name was named from a rough reading, so it still reaches about 2 km. " +
+                "If you are there now, pin it here. If you are somewhere else, say so and name this place."
+        val pinLabel = "Pin $name here"
+        val elsewhereLabel = "Somewhere else"
+    }
+}
+
 /**
- * Where the phone is, coarsely. A reading within [NEAR_METRES] of a named place is that
- * place; any other reading is a cell about two kilometres across, which is what Android's
- * approximate location resolves to anyway.
+ * Where the phone is. With an approximate reading, anything within [NEAR_METRES] of a named
+ * place is that place; any other reading is a cell about two kilometres across, which is what
+ * Android's approximate location resolves to anyway. With a precise reading, a precisely pinned
+ * place reaches only [AT_METRES] ([reach]), so two places a street apart are two places.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-06
  * Prior: none (new file).
@@ -27,13 +63,154 @@ data class Place(
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: launches are counted under a
  * place only once Kev has named it (Habits.placeFor); an unnamed square's id gives its position
  * away, and the screens say only names are kept. Confidence 0.75 for that rule.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — precise places. Kev named his gym and the home
+ * kept saying he was there: a kilometre away is inside [NEAR_METRES]. He asked for "actual
+ * latlng" and said yes to precise location. A place pinned under a precise reading reaches
+ * [AT_METRES]; one named from a rough reading keeps its long reach until it is pinned
+ * ([PlaceHint.RoughPlace]), because its saved position is itself that far out. Still true: only
+ * places Kev names are kept, coordinates never reach a prompt, and the home's file is out of
+ * every backup. Confidence 0.65: the rules are tested; [AT_METRES] and [PRECISE_WITHIN_METRES]
+ * are first guesses and nothing has been walked.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review of the above) — a pinned
+ * place's reach now follows the reading's own accuracy (it took 2.5 km back on any reading over
+ * 100 m); a pinned place beats a rough one; a new precise place's id is a bare number, not its
+ * coordinates; only a precise reading may place a new spot; and someone who keeps approximate
+ * is not asked again. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (the bot review of #963) — a pinned place beats a
+ * rough one only under a precise reading. Under an approximate one a pinned place reaches 2 km
+ * and would have won over the rough place you stand in: the same sticking, the other way round.
  */
 object Places {
     /** Degrees of latitude per cell: about 2.2 km. */
     const val CELL_DEGREES = 0.02
 
-    /** A reading this close to a named place is that place. */
+    /** A reading this close to a named place is that place, when either is only approximately known. */
     const val NEAR_METRES = 2_500.0
+
+    /** A reading that says it is within this is a precise one (a Wi-Fi or satellite fix; an approximate one says about 2 km). */
+    const val PRECISE_WITHIN_METRES = 100.0
+
+    /** A precise reading this close to a precisely pinned place is that place: about a large building and its car park. */
+    const val AT_METRES = 150.0
+
+    fun isPrecise(accuracyMetres: Double?): Boolean = accuracyMetres != null && accuracyMetres <= PRECISE_WITHIN_METRES
+
+    /**
+     * How far [place] reaches for a reading of this accuracy. A pinned place reaches as far as
+     * the two uncertainties together, never less than [AT_METRES] and never more than
+     * [NEAR_METRES]: a reading good to 300 m a kilometre away is not the place, whoever the
+     * reading came from. A place named from a rough reading, or a reading that says nothing of
+     * how sure it is, reaches [NEAR_METRES] as before.
+     */
+    fun reach(
+        place: Place,
+        accuracyMetres: Double?,
+    ): Double {
+        val pinned = place.pinnedWithin
+        if (accuracyMetres == null || !isPrecise(pinned)) return NEAR_METRES
+        return (accuracyMetres + pinned!!).coerceIn(AT_METRES, NEAR_METRES)
+    }
+
+    /** Whether this reading can place a NEW spot beside a rough place: only a precise one tells them apart. */
+    fun canPlaceNewSpot(accuracyMetres: Double?): Boolean = isPrecise(accuracyMetres)
+
+    /** One of the phone's recent readings: how old, and how sure it says it is. */
+    data class Reading(
+        val ageMs: Long,
+        val accuracyMetres: Double?,
+    )
+
+    /**
+     * Which of [readings] to use (its index): the surest of those no more than [withinMs] older
+     * than the newest. The newest alone is often a network fix that lands seconds after a far
+     * better one. Null when there are none.
+     */
+    fun surest(
+        readings: List<Reading>,
+        withinMs: Long,
+    ): Int? {
+        val newest = readings.minOfOrNull { it.ageMs } ?: return null
+        return readings.indices
+            .filter { readings[it].ageMs - newest <= withinMs }
+            .minWithOrNull(compareBy({ readings[it].accuracyMetres ?: Double.MAX_VALUE }, { readings[it].ageMs }))
+    }
+
+    /** How sure the reading is, for the place panel: a round number, and never where. Null when it did not say. */
+    fun readingNote(accuracyMetres: Double?): String? {
+        val metres = accuracyMetres ?: return null
+        val about =
+            when {
+                metres >= 950 -> "${kotlin.math.round(metres / 1000).toInt().coerceAtLeast(1)} km"
+                metres >= 100 -> "${(kotlin.math.round(metres / 100) * 100).toInt()} m"
+                else -> "${(kotlin.math.round(metres / 10) * 10).toInt().coerceAtLeast(10)} m"
+            }
+        return "This reading is good to about $about."
+    }
+
+    /** A coordinate as it is kept: about a metre for a precise reading, about a kilometre for an approximate one. */
+    fun kept(
+        degrees: Double,
+        precise: Boolean,
+    ): Double {
+        val scale = if (precise) 100_000.0 else 100.0
+        return kotlin.math.round(degrees * scale) / scale
+    }
+
+    private const val PIN = "pin:"
+
+    /**
+     * The id for a place being named here for the first time. Under a precise reading it is a
+     * number of its own ("pin:3"): two places a kilometre apart share a square, and by the
+     * square the second replaced the first. It says nothing of where the place is, because it
+     * goes into the day's trail and the habit counts; the position stays in the place. Under an
+     * approximate reading it is the square's, as before. A number is used again once the place
+     * that held it is forgotten; forgetting a place takes its habits and its trail entries with
+     * it (HomePrefs.namePlace), so nothing of the old place is left under the number.
+     */
+    fun idForNew(
+        lat: Double,
+        lon: Double,
+        accuracyMetres: Double?,
+        named: List<Place>,
+    ): String {
+        if (!isPrecise(accuracyMetres)) return cell(lat, lon)
+        val last = named.mapNotNull { it.id.removePrefix(PIN).takeIf { n -> it.id.startsWith(PIN) }?.toLongOrNull() }.maxOrNull() ?: 0L
+        return "$PIN${last + 1}"
+    }
+
+    /**
+     * What the place sheet should offer, if anything. [here] is the named place the reading
+     * resolved to. [preciseDeclined]: the person said to keep it approximate, and is not asked again.
+     */
+    fun hint(
+        here: Place?,
+        accuracyMetres: Double?,
+        preciseAllowed: Boolean,
+        preciseDeclined: Boolean = false,
+    ): PlaceHint? =
+        when {
+            !preciseAllowed -> PlaceHint.AllowPrecise.takeUnless { preciseDeclined }
+            here != null && isPrecise(accuracyMetres) && !isPrecise(here.pinnedWithin) -> PlaceHint.RoughPlace(here.name)
+            else -> null
+        }
+
+    private const val TAB = "\t"
+
+    /** A place as one saved line. A place with no [Place.pinnedWithin] is written as it always was. */
+    fun encode(place: Place): String =
+        listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin).joinToString(TAB)
+
+    /** A saved line as a place; null for anything else. Four fields is a place saved before readings were precise. */
+    fun decode(line: String): Place? {
+        val parts = line.split(TAB)
+        if (parts.size !in 4..5) return null
+        val lat = parts[2].toDoubleOrNull() ?: return null
+        val lon = parts[3].toDoubleOrNull() ?: return null
+        return Place(parts[0], parts[1], lat, lon, pinnedWithin = parts.getOrNull(4)?.toDoubleOrNull())
+    }
 
     private const val METRES_PER_DEGREE = 111_320.0
 
@@ -42,16 +219,23 @@ object Places {
         lon: Double,
     ): String = "cell:${floor(lat / CELL_DEGREES).toLong()}:${floor(lon / CELL_DEGREES).toLong()}"
 
-    /** The id of the named place this reading is at, or its own cell. */
+    /**
+     * The id of the named place this reading is at, or its own cell. Of the places that reach
+     * it the nearest wins, except that under a PRECISE reading a pinned place beats any rough
+     * one: a rough place's saved point is rounded to about a kilometre and can land beside you.
+     * Under an approximate reading that preference would be wrong (a pinned place then reaches
+     * 2 km, and would win over the rough place you are standing in), so nearest decides alone.
+     */
     fun resolve(
         lat: Double,
         lon: Double,
         named: List<Place>,
+        accuracyMetres: Double? = null,
     ): String =
         named
             .map { it to metres(lat, lon, it.lat, it.lon) }
-            .filter { it.second <= NEAR_METRES }
-            .minByOrNull { it.second }
+            .filter { (place, away) -> away <= reach(place, accuracyMetres) }
+            .minWithOrNull(compareBy({ (place, _) -> if (isPrecise(accuracyMetres) && isPrecise(place.pinnedWithin)) 0 else 1 }, { it.second }))
             ?.first
             ?.id ?: cell(lat, lon)
 
