@@ -129,6 +129,9 @@ import java.util.Date
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (fifth pass) — the app list's suggestions are worked
  * out here (AppSuggestions over launch counts, the usage sense when on, and last-opened times).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the Day sheet's device rows gain "Brain": which
+ * brain the chat is set to, and whether it is in memory or wakes on the next ask (BrainPresence).
  */
 @Composable
 fun HomeScreen(
@@ -285,6 +288,7 @@ fun HomeScreen(
                     here = senses.here(),
                     states = Sense.entries.filter(senses::available).associateWith { senses.state(it) },
                     hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+                    brain = MainSettingsPeek.brainLine(context),
                 ).let { read ->
                     // The day's trail: a NAMED place the home is opened at is noted by its id, and the
                     // line is written from the names as they are now. Nothing is kept while the sense
@@ -636,6 +640,8 @@ private data class HomeReading(
     val hourOfDay: Int,
     /** "Today: Work, then Home.", once the day has been to two named places (PlaceTrail). */
     val placeLine: String? = null,
+    /** "Big, awake": which brain the chat is set to and whether it is in memory (BrainPresence). */
+    val brain: String? = null,
 ) {
     val minutesByPackage get() = usage?.minutesByPackage.orEmpty()
 
@@ -731,6 +737,7 @@ private data class HomeReading(
                         },
                 )
                 add("Temperature" to if (v.hot) "Running hot" else "Normal")
+                brain?.let { add("Brain" to it) }
             }
         val on = states.filterValues { it == SenseState.ON }.keys.map { senseTitle(it) }
         val knows =

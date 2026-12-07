@@ -108,4 +108,57 @@ class BrainIdleClockTest {
             runCurrent()
             assertEquals(1, engine.sleepCallCount)
         }
+
+    // Added 2026-12-07: the clock says when the brain is in memory, for the home's "awake" row.
+
+    @Test
+    fun `it says awake when the chat goes quiet on a loaded brain, and asleep when the window passes`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            clock.quiet(MockBaseLlmEngine())
+            assertEquals(listOf(true), said)
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+        }
+
+    @Test
+    fun `a turn on a slept brain wakes it, and it is said once however often the chat goes quiet`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            clock.quiet(engine)
+            advanceTimeBy(1_001)
+            runCurrent()
+            clock.busy()
+            clock.quiet(engine)
+            assertEquals(listOf(true, false, true), said)
+        }
+
+    @Test
+    fun `a brain that would not sleep is still awake`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            clock.quiet(MockBaseLlmEngine().apply { sleeps = false })
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true), said)
+        }
+
+    @Test
+    fun `memory pressure that sleeps the brain says asleep`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val signals = MutableSharedFlow<MemorySignal>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, signals, onAwake = { said += it })
+            runCurrent()
+            clock.quiet(MockBaseLlmEngine())
+            signals.emit(MemorySignal.RUNNING_LOW)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+        }
 }

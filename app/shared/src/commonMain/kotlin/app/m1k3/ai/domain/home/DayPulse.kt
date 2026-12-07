@@ -68,6 +68,10 @@ data class PulseInput(
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (third pass) — PulseInput carries the last look
  * around for an ask's facts; the pulse's own lines do not use it. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — a low battery and an event within the hour are one
+ * line ("Standup in 25 min, battery 12%."), which frees the second (Kev: "Go for the Context
+ * Intelligence"). Both bars are the ones already here; nothing new is read. Confidence unchanged.
  */
 object DayPulse {
     const val MAX_LINES = 2
@@ -81,9 +85,16 @@ object DayPulse {
         val battery = v.batteryPct
         val low = battery != null && battery <= LOW_BATTERY_PCT && !v.charging
 
-        if (low) lines += "$battery% battery, worth a charge."
+        val soonEvent = input.nextEvent?.takeIf { it.startsInMinutes <= SOON_MINUTES }
+        // A flat phone before something to be at is one piece of news: said as one line, it
+        // leaves the other for what is waiting.
+        if (low && soonEvent != null) {
+            lines += soon(soonEvent).removeSuffix(".") + ", battery $battery%."
+        } else {
+            if (low) lines += "$battery% battery, worth a charge."
+        }
         if (v.hot) lines += "The phone is running hot."
-        input.nextEvent?.takeIf { it.startsInMinutes <= SOON_MINUTES }?.let { lines += soon(it) }
+        if (soonEvent != null && !low) lines += soon(soonEvent)
         val sorted = input.triage?.let(NotificationTriage::line)
         if (sorted != null) lines += sorted else input.waiting?.takeIf { it.count > 0 }?.let { lines += waiting(it) }
         input.nextEvent?.takeIf { it.startsInMinutes > SOON_MINUTES }?.let { lines += "Next: ${it.title} at ${it.startLabel}." }

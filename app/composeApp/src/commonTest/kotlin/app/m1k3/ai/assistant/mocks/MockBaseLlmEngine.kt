@@ -164,9 +164,12 @@ class MockBaseLlmEngine : BaseLlmEngine {
     /** Times [sleep] was asked (the brain's idle window, M1K3 Home). */
     var sleepCallCount = 0
 
+    /** What [sleep] answers: false is a brain that would not sleep (a turn was running). */
+    var sleeps = true
+
     override suspend fun sleep(): Boolean {
         sleepCallCount++
-        return true
+        return sleeps
     }
 
     override fun release() {

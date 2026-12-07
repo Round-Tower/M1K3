@@ -35,6 +35,23 @@ class MainSettingsPeekTest {
     }
 
     @Test
+    fun readsTheBrainTheChatSavedAndTheMarkerItsProcessLeft() {
+        // Added 2026-12-07: the home's "Brain" row (BrainPresence).
+        val settings =
+            parse(
+                """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+                <map>
+                    <string name="selected_m1k3_tier">big</string>
+                    <string name="brain_awake_pid">4242</string>
+                </map>""",
+            )
+        assertEquals("big", settings.brainTierKey)
+        assertEquals(4242, settings.brainAwakePid)
+        assertEquals(null, MainSettings().brainTierKey)
+        assertEquals(null, MainSettings().brainAwakePid)
+    }
+
+    @Test
     fun anEmptyFileIsTheDefaults() {
         assertEquals(MainSettings(), parse("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map />"))
         assertEquals(FaceChoice.default, MainSettings().face)

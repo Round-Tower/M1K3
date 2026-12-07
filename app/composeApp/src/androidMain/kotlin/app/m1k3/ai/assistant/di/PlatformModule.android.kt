@@ -481,6 +481,13 @@ actual val platformModule =
                 idleMs = app.m1k3.ai.domain.home.BrainIdlePolicy.IDLE_MS,
                 wallClockMs = { System.currentTimeMillis() },
                 memorySignals = app.m1k3.ai.assistant.home.MemorySignals.flow,
+                // M1K3 Home's "Brain" row: this process's id while the brain is in memory.
+                onAwake = { awake ->
+                    get<PreferencesStoreInterface>().let { prefs ->
+                        val key = app.m1k3.ai.domain.home.BrainPresence.AWAKE_PID_KEY
+                        if (awake) prefs.setString(key, android.os.Process.myPid().toString()) else prefs.remove(key)
+                    }
+                },
             )
         }
 

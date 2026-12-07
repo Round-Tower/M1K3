@@ -21,23 +21,41 @@ import kotlinx.coroutines.launch
  * Signed: Kev + claude-opus-5.5, 2026-12-06
  * Prior: none (new file; moved out of ChatScreenViewModel after the pre-push review).
  * Context: M1K3 Home, Kev's "load on ask, sleep idle". Confidence: 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the clock says when the brain comes into memory
+ * and when it has put it to sleep ([onAwake]), for the home's "Brain" row. It does not hear a
+ * release or a load that failed: the row's other half (is that process alive) covers a process
+ * that died, and a brain switched away from is followed by the next one's quiet. Confidence 0.8.
  */
 class BrainIdleClock(
     private val scope: CoroutineScope,
     private val idleMs: Long = BrainIdlePolicy.IDLE_MS,
     private val wallClockMs: () -> Long,
     memorySignals: Flow<MemorySignal>,
+    /**
+     * Told when the brain comes into memory (true) and when this clock puts it to sleep (false),
+     * once per change: M1K3 Home's "Brain" row reads what this leaves behind (BrainPresence).
+     */
+    private val onAwake: (Boolean) -> Unit = {},
 ) {
     private val logger = Logger.withTag("BrainIdleClock")
     private var timer: Job? = null
     private var engine: BaseLlmEngine? = null
     private var busy = false
+    private var awake = false
+
+    private fun say(nowAwake: Boolean) {
+        if (awake == nowAwake) return
+        awake = nowAwake
+        onAwake(nowAwake)
+    }
 
     init {
         scope.launch {
             memorySignals.collect { signal ->
                 val quietEngine = engine.takeIf { !busy }
                 if (BrainIdlePolicy.sleepsOn(signal) && quietEngine?.sleep() == true) {
+                    say(false)
                     logger.i { "Brain asleep on memory pressure ($signal)" }
                 }
             }
@@ -47,6 +65,8 @@ class BrainIdleClock(
     /** A turn started: no sleeping under it. */
     fun busy() {
         busy = true
+        // A turn loads a slept brain before it answers.
+        if (engine != null) say(true)
         timer?.cancel()
     }
 
@@ -54,6 +74,7 @@ class BrainIdleClock(
     fun quiet(engine: BaseLlmEngine) {
         busy = false
         this.engine = engine
+        say(true)
         timer?.cancel()
         val armedAt = wallClockMs()
         timer =
@@ -62,6 +83,7 @@ class BrainIdleClock(
                 if (!BrainIdlePolicy.sleepsAfterWait(armedAt, wallClockMs(), idleMs)) {
                     logger.i { "Idle timer woke late (the process was frozen): the brain stays warm" }
                 } else if (engine.sleep()) {
+                    say(false)
                     logger.i { "Brain asleep after ${idleMs / 1000}s idle" }
                 }
             }

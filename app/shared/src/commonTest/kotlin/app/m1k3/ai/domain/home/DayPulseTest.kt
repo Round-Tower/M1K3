@@ -107,4 +107,43 @@ class DayPulseTest {
         val lines = DayPulse.lines(PulseInput(vitals = calm, screenTime = ScreenTime(30, emptyList()), wellbeing = "12 pickups today."))
         assertEquals(listOf("30m on the phone today.", "12 pickups today."), lines)
     }
+
+    // Added 2026-12-07 (Kev: "Go for the Context Intelligence"): the two facts that matter together
+    // are said together. A flat phone before something you have to be at is one piece of news, and
+    // said as one it leaves the second line for what is waiting.
+
+    @Test
+    fun `a low battery before an event within the hour is one line, and what is waiting keeps the other`() {
+        val lines =
+            DayPulse.lines(
+                PulseInput(
+                    vitals = calm.copy(batteryPct = 12),
+                    nextEvent = NextEvent("Standup", startsInMinutes = 25, startLabel = "10:00"),
+                    waiting = Waiting(count = 3, apps = listOf("Messages")),
+                ),
+            )
+        assertEquals(listOf("Standup in 25 min, battery 12%.", "3 waiting: Messages."), lines)
+    }
+
+    @Test
+    fun `an event starting now on a low battery says both`() {
+        val lines = DayPulse.lines(PulseInput(vitals = calm.copy(batteryPct = 9), nextEvent = NextEvent("Standup", 0, "10:00")))
+        assertEquals(listOf("Standup now, battery 9%."), lines)
+    }
+
+    @Test
+    fun `on the charger, or with the event hours off, the two stay apart`() {
+        val event = NextEvent("Standup", startsInMinutes = 25, startLabel = "10:00")
+        assertEquals(listOf("Standup in 25 min."), DayPulse.lines(PulseInput(vitals = calm.copy(batteryPct = 12, charging = true), nextEvent = event)))
+        assertEquals(
+            listOf("12% battery, worth a charge.", "Next: Standup at 14:00."),
+            DayPulse.lines(PulseInput(vitals = calm.copy(batteryPct = 12), nextEvent = NextEvent("Standup", 240, "14:00"))),
+        )
+    }
+
+    @Test
+    fun `a hot phone still gets its own line beside the joined one`() {
+        val lines = DayPulse.lines(PulseInput(vitals = calm.copy(batteryPct = 12, hot = true), nextEvent = NextEvent("Standup", 25, "10:00")))
+        assertEquals(listOf("Standup in 25 min, battery 12%.", "The phone is running hot."), lines)
+    }
 }
