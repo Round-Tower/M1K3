@@ -47,18 +47,34 @@ class LiteRtLmEngineTest {
         withFile: Boolean = true,
         backend: LiteRtBackend = LiteRtBackend.CPU,
         io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
+        /** The tests' stand-in file is seven bytes; the pinned size is checked in its own test. */
+        wholeFile: ((Long) -> Boolean)? = { it > 0 },
     ): LiteRtLmEngine {
         if (withFile) File(dir, LlmModel.Gemma4_E2B_LiteRt.filename).writeText("weights")
-        return LiteRtLmEngine(
-            model = LlmModel.Gemma4_E2B_LiteRt,
-            modelsDir = dir,
-            cacheDir = dir,
-            tuning = tuning,
-            runtime = runtime,
-            backend = backend,
-            io = io,
-        )
+        return if (wholeFile == null) {
+            LiteRtLmEngine(LlmModel.Gemma4_E2B_LiteRt, dir, dir, tuning, runtime, backend = backend, io = io)
+        } else {
+            LiteRtLmEngine(
+                model = LlmModel.Gemma4_E2B_LiteRt,
+                modelsDir = dir,
+                cacheDir = dir,
+                tuning = tuning,
+                runtime = runtime,
+                backend = backend,
+                io = io,
+                wholeFile = wholeFile,
+            )
+        }
     }
+
+    @Test
+    fun `a model file cut short is refused before the runtime is asked to load it`() =
+        runTest {
+            // Seven bytes under the model's own name: not the pinned 2.6 GB file.
+            val failure = engine(wholeFile = null).initialize().exceptionOrNull()
+            assertIs<NoModelAvailableException>(failure)
+            assertEquals(0, runtime.loadCalls)
+        }
 
     @Test
     fun `a missing model file fails to load and names the model`() =
@@ -214,6 +230,29 @@ class LiteRtLmEngineTest {
             assertEquals(1, runtime.model.closes)
 
             val text = StringBuilder()
+            assertTrue(engine.generateStreaming(rendered, GenerationConfig()) { text.append(it) }.isSuccess)
+            assertEquals("ok", text.toString())
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a stop pressed while a slept brain is waking means it wakes and says nothing`() =
+        runTest {
+            // There is no model to cancel during the wake, so the stop used to be lost: the brain
+            // loaded for seconds and then answered what the person had just stopped.
+            val engine = engine()
+            engine.initialize()
+            engine.sleep()
+            runtime.duringLoad = { engine.stopGeneration() }
+
+            val text = StringBuilder()
+            val result = engine.generateStreaming(rendered, GenerationConfig()) { text.append(it) }
+
+            assertTrue(result.isSuccess)
+            assertEquals("", text.toString())
+            assertEquals(null, runtime.model.lastRequest)
+            // The brain is awake, and the next ask is answered: a stop does not outlive its turn.
+            runtime.duringLoad = null
             assertTrue(engine.generateStreaming(rendered, GenerationConfig()) { text.append(it) }.isSuccess)
             assertEquals("ok", text.toString())
             assertEquals(2, runtime.loadCalls)

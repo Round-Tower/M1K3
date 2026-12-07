@@ -3,6 +3,20 @@ package app.m1k3.ai.domain.ai
 import app.m1k3.ai.domain.chat.format.ChatFormat
 
 /**
+ * One exact file: the repository commit it is fetched at, its size in bytes and its SHA-256. A
+ * file fetched from a moving `main` with only a size floor can be swapped under the app; a pinned
+ * one that does not match is thrown away, never loaded.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: none. Confidence 0.8 (the security review
+ * of #958 named the unpinned LiteRT fetch; the GGUF tiers are still unpinned, carried).
+ */
+data class ModelPin(
+    val revision: String,
+    val bytes: Long,
+    val sha256: String,
+)
+
+/**
  * LlmModel - Available on-device LLM models
  *
  * Domain entity - Pure Kotlin, no platform dependencies.
@@ -39,7 +53,18 @@ sealed class LlmModel(
     val maxContextTokens: Int = 4096,
     /** Which inference runtime reads this model's file. */
     val runtime: LlmRuntime = LlmRuntime.LLAMA_CPP,
+    /** The one exact file this model is, when it is pinned; null fetches whatever `main` holds. */
+    val pin: ModelPin? = null,
 ) {
+    /** The repository revision the file is fetched at. */
+    val downloadRevision: String get() = pin?.revision ?: "main"
+
+    /**
+     * Whether a file of [bytes] on the phone can be this model's whole file. Pinned: exactly the
+     * pinned size, so a download cut short is refused before a load is tried. Unpinned: the floor.
+     */
+    fun isWholeFile(bytes: Long): Boolean = pin?.let { bytes == it.bytes } ?: (bytes >= minFileSizeMb.toLong() * 1024 * 1024)
+
     /**
      * Qwen3.5 2B — Lil M1K3 (public, no HF gating)
      *
@@ -196,6 +221,13 @@ sealed class LlmModel(
         minRamGB = 6,
         minFileSizeMb = 2300,
         runtime = LlmRuntime.LITERT_LM,
+        // Read from Hugging Face's API and a HEAD on the pinned address, 2026-12-07.
+        pin =
+            ModelPin(
+                revision = "2e12bfd869b2962984f97a1f2a26807316d534cc",
+                bytes = 2_588_147_712L,
+                sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+            ),
     )
 
     companion object {

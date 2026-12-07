@@ -67,9 +67,13 @@ object LlmOutputSanitizer {
 
     // Gemma 4: <|tool_call>call:name{args}<tool_call|> and <|channel>…<channel|>, then either
     // marker left on its own. The pipe sits on the outside of an opener and the inside of a closer.
-    // The closer is taken with or without its pipe, as LlamaCppEngine's own strip takes it: a
-    // closer written `<tool_call>` must end the block, or the cut-off rule below eats what follows.
-    private val gemmaToolCallBlock = Regex("""<\|tool_call\|?>.*?<\|?tool_call\|?>""", RegexOption.DOT_MATCHES_ALL)
+    // The closer is `<tool_call|>`, taken with or without its pipe (a closer written
+    // `<tool_call>` must end the block, or the cut-off rule below eats what follows). It is never
+    // the opener's own shape `<|tool_call>`: a first call with no closer would end at a second
+    // call's opener and leave that call's body in the answer (the bot review of #958 asked for
+    // the two-call test that showed it).
+    private val gemmaToolCallBlock =
+        Regex("""<\|tool_call\|?>.*?(?:<tool_call\|?>|<\|tool_call\|>)""", RegexOption.DOT_MATCHES_ALL)
     private val gemmaChannelBlock = Regex("""<\|channel\|?>.*?<\|?channel\|>""", RegexOption.DOT_MATCHES_ALL)
     // A call the token cap cut off has no closer: from the opener to the end, but only when a
     // call really follows it, so words after a stray opener stay.
@@ -80,6 +84,13 @@ object LlmOutputSanitizer {
     private val gemmaStrayMarker = Regex("""<\|(?:tool_call|channel)\|?>|<(?:tool_call|channel)\|>""")
 
     private val blankRun = Regex("""\n{3,}""")
+
+    /**
+     * Takes Gemma's tool calls out of [text], whole or cut off, and nothing else. For an engine
+     * that has parsed the calls itself and strips them before the text reaches [strip]: one
+     * pattern in one place, so the two cannot disagree about where a call ends.
+     */
+    fun stripGemmaToolCalls(text: String): String = text.replace(gemmaToolCallBlock, "").replace(gemmaCutOffToolCall, "")
 
     fun strip(raw: String): String {
         if (raw.isEmpty()) return raw

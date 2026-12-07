@@ -566,7 +566,10 @@ class LlamaCppEngine(
                     displayContent =
                         displayContent
                             .replace(Regex("<tool_call>.*?</tool_call>", RegexOption.DOT_MATCHES_ALL), "")
-                            .replace(Regex("<\\|tool_call\\|?>.*?<\\|?tool_call\\|?>", RegexOption.DOT_MATCHES_ALL), "")
+                            // The sanitizer's own pattern (Kev + claude-fable-5.2, 2026-12-07; Prior:
+                            // Unknown): the one that was here took an opener for a closer, so of two
+                            // calls where the first had no closer, the second's body was shown.
+                            .let(app.m1k3.ai.domain.chat.LlmOutputSanitizer::stripGemmaToolCalls)
                             .replace(Regex("<\\|channel\\|?>.*?<channel\\|>", RegexOption.DOT_MATCHES_ALL), "")
                 }
                 displayContent = stripNativeTemplatePrefix(displayContent)

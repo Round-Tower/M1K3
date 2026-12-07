@@ -23,6 +23,16 @@ class DownloadIntegrityTest {
     }
 
     @Test
+    fun `a pinned file one byte short is truncated, so it resumes and is not hashed and thrown away`() {
+        // 2026-12-07: a pinned file inside the 1% slack went on to the hash check, failed it,
+        // and 2.6 GB of good bytes were deleted where the next try could have resumed.
+        val whole = 2_588_147_712L
+        assertEquals(DownloadIntegrity.Verdict.TRUNCATED, DownloadIntegrity.check(whole - 1, whole, exact = true))
+        assertEquals(DownloadIntegrity.Verdict.COMPLETE, DownloadIntegrity.check(whole, whole, exact = true))
+        assertEquals(DownloadIntegrity.Verdict.OVERSIZE, DownloadIntegrity.check(whole + 1, whole, exact = true))
+    }
+
+    @Test
     fun `unknown expected size cannot be judged`() {
         assertEquals(DownloadIntegrity.Verdict.COMPLETE, DownloadIntegrity.check(actualBytes = 123, expectedBytes = 0))
     }

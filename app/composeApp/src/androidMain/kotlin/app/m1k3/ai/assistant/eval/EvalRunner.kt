@@ -39,8 +39,15 @@ class EvalRunner(
     suspend fun run(
         request: EvalRunRequest,
         onReport: (EvalRunReport) -> Unit = {},
+        /** Called once the fixtures file has been read (or could not be): the harness deletes it. */
+        onFixturesRead: () -> Unit = {},
     ): EvalRunReport {
-        val fixtures = parseFixtures(readFile(request.fixturesPath))
+        val fixtures =
+            try {
+                parseFixtures(readFile(request.fixturesPath))
+            } finally {
+                onFixturesRead()
+            }
         Log.i(TAG, "loaded ${fixtures.size} fixtures from ${request.fixturesPath}")
 
         val loadStarted = Clock.System.now().toEpochMilliseconds()

@@ -278,9 +278,13 @@ def pull_text(serial, transport, path):
     return result.stdout
 
 
-def _launch(serial, transport, model, thinking, variant, skip):
+def _launch(serial, transport, model, thinking, variant, skip, push=None):
     stop_app(serial)
     adb(serial, *transport.shell("rm", "-f", transport.results_path, transport.results_path + ".tmp"), check=False)
+    if push:
+        # The app deletes the fixtures file once it has read it, so a file left in the folder
+        # cannot start a run later. Every launch, a relaunch past a hang included, puts it back.
+        push()
     args = [
         "shell", "am", "start", "-n", ACTIVITY,
         "--es", "m1k3.eval.fixtures", transport.fixtures_path,
@@ -308,7 +312,7 @@ def _read_report(serial, transport):
         return None
 
 
-def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids):
+def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids, push=None):
     """Run one matrix cell to completion, surviving native hangs.
 
     The app writes its results file after every fixture, naming the in-flight
@@ -328,7 +332,7 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids)
         if time.time() >= cell_deadline:
             break
         skip = set(done) | set(hung)
-        _launch(serial, transport, model, thinking, variant, skip)
+        _launch(serial, transport, model, thinking, variant, skip, push=push)
         launches += 1
 
         last_progress = time.time()
@@ -466,8 +470,7 @@ def main():
     cell_num = 0
     # Everything from here on is undone in the finally, so an interrupt at any point is safe.
     try:
-        push_fixtures(args.device, transport, fixtures)
-        print(f"fixtures pushed to {device_fixtures_path} ({transport.kind})")
+        print(f"fixtures go to {device_fixtures_path} before each launch ({transport.kind})")
         adb(args.device, "shell", "svc", "power", "stayon", "true", check=False)
         adb(args.device, "shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
         adb(args.device, "shell", "wm", "dismiss-keyguard", check=False)
@@ -483,6 +486,7 @@ def main():
                     outcome = run_cell(
                         args.device, transport, model, thinking, variant,
                         args.cell_timeout, all_ids,
+                        push=lambda: push_fixtures(args.device, transport, fixtures),
                     )
                     results = list(outcome["done"].values()) + list(outcome["hung"].values())
                     n_hung = len(outcome["hung"])
@@ -516,6 +520,9 @@ def main():
                     )
 
     finally:
+        # What was measured is kept first: nothing in the sweep below may cost the partial results.
+        (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+        print(f"\nwrote {out_dir / 'manifest.json'}")
         # Whatever happened, the phone gets its screen timeout back and keeps none of our files.
         # The app is stopped first: a run still going would write its next result after the sweep.
         stop_app(args.device)
@@ -533,8 +540,6 @@ def main():
             print("\n! the phone is not reachable, so it was NOT cleaned up. When it is back, run:")
             for line in cleanup_lines(transport, stay_awake_was):
                 print(f"    {line}")
-        (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-        print(f"\nwrote {out_dir / 'manifest.json'}")
     print(f"next: ./scorecard.py {out_dir}")
 
 

@@ -484,6 +484,110 @@ class ChatScreenViewModelBigEngineTest {
         }
 
     @Test
+    fun `the last LiteRT row touched during the fetch is the one that is saved`() =
+        runTest {
+            // One file serves both rows. CPU starts the fetch, then GPU is touched: the second
+            // touch used to be dropped ("already downloading") and CPU was saved when it landed.
+            val prefs = TestPreferencesStore()
+            var report: ((ModelDownloadState) -> Unit)? = null
+            var downloads = 0
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = noLiteRtFile,
+                    initialModel = LlmModel.Gemma4_E2B,
+                    downloadModel = { _, onState ->
+                        downloads += 1
+                        report = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.pickBigEngine(BigEngineChoice.LITERT_CPU)
+            advanceUntilIdle()
+            viewModel.pickBigEngine(BigEngineChoice.LITERT_GPU)
+            advanceUntilIdle()
+            assertEquals(1, downloads)
+            assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
+
+            report?.invoke(ModelDownloadState.Complete(LlmModel.Gemma4_E2B_LiteRt.displayName))
+            advanceUntilIdle()
+
+            assertEquals(BigEngineChoice.LITERT_GPU.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
+            assertEquals(BigEngineChoice.LITERT_GPU, viewModel.uiState.value.bigEngine)
+        }
+
+    @Test
+    fun `a brain tap while an engine row's file is fetching does not drop the pick that started it`() =
+        runTest {
+            // On Lil with LiteRT saved and Big's llama.cpp file missing: the llama.cpp row starts
+            // the fetch, then Big is tapped in the brain list. The tap asks for the same file, and
+            // must not swap the pending pick for one that saves nothing (Big would load on LiteRT).
+            val prefs = TestPreferencesStore().apply { setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LITERT_GPU.key) }
+            var report: ((ModelDownloadState) -> Unit)? = null
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = allRows,
+                    initialModel = LlmModel.Qwen35_2B,
+                    isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                    downloadModel = { _, onState ->
+                        report = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.pickBigEngine(BigEngineChoice.LLAMA_CPP)
+            advanceUntilIdle()
+            viewModel.switchModel(LlmModel.Gemma4_E2B)
+            advanceUntilIdle()
+
+            report?.invoke(ModelDownloadState.Complete(LlmModel.Gemma4_E2B.displayName))
+            advanceUntilIdle()
+
+            assertEquals(BigEngineChoice.LLAMA_CPP.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
+            assertEquals(BigEngineChoice.LLAMA_CPP, viewModel.uiState.value.bigEngine)
+        }
+
+    @Test
+    fun `llama cpp chosen while LiteRT's file is still coming is what stays when it lands`() =
+        runTest {
+            // Big on llama.cpp; a LiteRT row starts the fetch; then the llama.cpp row is touched:
+            // "never mind". The file may land, but it must not pull Big over to LiteRT.
+            val prefs = TestPreferencesStore()
+            var report: ((ModelDownloadState) -> Unit)? = null
+            var built = 0
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = noLiteRtFile,
+                    initialModel = LlmModel.Gemma4_E2B,
+                    engineFactory = { built += 1; MockBaseLlmEngine() },
+                    downloadModel = { _, onState ->
+                        report = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.pickBigEngine(BigEngineChoice.LITERT_CPU)
+            advanceUntilIdle()
+            viewModel.pickBigEngine(BigEngineChoice.LLAMA_CPP)
+            advanceUntilIdle()
+            val builtBefore = built
+
+            report?.invoke(ModelDownloadState.Complete(LlmModel.Gemma4_E2B_LiteRt.displayName))
+            advanceUntilIdle()
+
+            assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
+            assertEquals(BigEngineChoice.LLAMA_CPP, viewModel.uiState.value.bigEngine)
+            assertEquals(builtBefore, built)
+            assertEquals(null, viewModel.uiState.value.modelDownload)
+        }
+
+    @Test
     fun `an eval run never touches the saved engine pick`() =
         runTest {
             val prefs = TestPreferencesStore().apply { setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LITERT_GPU.key) }

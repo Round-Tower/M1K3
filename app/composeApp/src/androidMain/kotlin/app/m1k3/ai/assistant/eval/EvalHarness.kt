@@ -73,7 +73,13 @@ import kotlin.time.Clock
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the pre-push security read, folded. On a build that
  * is not debuggable: the fixtures file must already be in the folder and the phone on Android 11
  * or later ([EvalAccess]); the embed probe does not run; a launch naming half a run, or a model
- * key the app does not know, is refused, not a crash. On every build: all of a run's overrides are put back when it ends, however it
+ * key the app does not know, is refused, not a crash.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (from the bot review of #958) — the fixtures file is
+ * deleted once it has been read. `MainActivity` is exported, so while a fixtures file sat in the
+ * folder any app on the phone could start a run (a nuisance and a battery cost: it could neither
+ * supply questions nor read answers). The door is now open only between the driver's push and
+ * the app's read. Confidence 0.7: seen on the emulator's optimized build, not on a phone. On every build: all of a run's overrides are put back when it ends, however it
  * ends (thinking and the CPU variant used to outlive it); a result is opened to other users only
  * inside the eval folder; and a run reads nothing of the person's own ([EvalAudition.personal]:
  * no saved name, no saved passages). Not done, and Kev's to weigh: the tools still run unasked
@@ -198,6 +204,8 @@ object EvalHarness {
                 try {
                     runAndWriteResults(activity, viewModel, request)
                 } finally {
+                    // An audition is for this run only. finish() leaves the process alive, and
+                    // the next launch from the home screen must get the brain that was saved.
                     clearOverrides()
                 }
             }
@@ -350,9 +358,17 @@ object EvalHarness {
             }
         }
 
+        // The fixtures file is what opens the door on a non-debuggable build ([EvalAccess]): once
+        // read it is deleted, so a file left behind (a cable pulled mid-run, 2026-12-07) cannot
+        // let another app start a run later. The driver puts it back before every launch.
+        val fixtures = java.io.File(request.fixturesPath)
         val report =
             try {
-                EvalRunner(viewModel).run(request, onReport = ::write)
+                EvalRunner(viewModel).run(
+                    request,
+                    onReport = ::write,
+                    onFixturesRead = { if (inEvalFolder(activity, fixtures)) fixtures.delete() },
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "eval run crashed", e)
                 crashReport(request, e)
@@ -360,9 +376,6 @@ object EvalHarness {
 
         write(report)
         Log.i(TAG, "wrote ${report.results.size} result(s) to ${request.outPath}")
-        // An audition is for this run only. finish() leaves the process alive, and
-        // the next launch from the home screen must get the brain that was saved.
-        clearOverrides()
         activity.finish()
     }
 

@@ -61,6 +61,67 @@ class FixtureIdTest(unittest.TestCase):
         self.assertIsNone(run.known_id(None, mine))
 
 
+class LaunchTest(unittest.TestCase):
+    """The app deletes the fixtures file once it has read it (2026-12-07, from the bot review of
+    #958: a file left in the folder let any app on the phone start a run), so every launch,
+    a relaunch past a hang included, must put the file there first."""
+
+    def setUp(self):
+        self.calls = []
+        self.real_adb = run.adb
+
+        def fake_adb(serial, *args, check=True, capture=True):
+            self.calls.append(args)
+
+            class Done:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+
+            return Done()
+
+        run.adb = fake_adb
+
+    def tearDown(self):
+        run.adb = self.real_adb
+
+    def test_the_fixtures_are_pushed_before_every_launch(self):
+        run._launch("serial", run.Transport("outside"), "gemma4_e2b", None, None, set(), push=lambda: self.calls.append(("PUSH",)))
+        names = ["PUSH" if c == ("PUSH",) else "START" if c[:3] == ("shell", "am", "start") else None for c in self.calls]
+        order = [n for n in names if n]
+        self.assertEqual(order, ["PUSH", "START"])
+
+    def test_the_app_is_stopped_before_the_file_is_put_back(self):
+        run._launch("serial", run.Transport("outside"), None, None, None, set(), push=lambda: self.calls.append(("PUSH",)))
+        stop = next(i for i, c in enumerate(self.calls) if c[:3] == ("shell", "am", "stop-app"))
+        push = self.calls.index(("PUSH",))
+        self.assertLess(stop, push)
+
+
+class RelaunchTest(unittest.TestCase):
+    """A cell hands its push to every launch it makes, the relaunch past a hang included."""
+
+    def test_a_cell_passes_the_push_on_to_its_launch(self):
+        seen = []
+
+        class Stop(Exception):
+            pass
+
+        def fake_launch(serial, transport, model, thinking, variant, skip, push=None):
+            seen.append(push)
+            raise Stop()
+
+        real = run._launch
+        run._launch = fake_launch
+        try:
+            marker = lambda: None
+            with self.assertRaises(Stop):
+                run.run_cell("serial", run.Transport("outside"), None, None, None, 60, ["a"], push=marker)
+        finally:
+            run._launch = real
+        self.assertEqual(seen, [marker])
+
+
 class CleanupLinesTest(unittest.TestCase):
     """2026-12-07: the cable came out mid-run, and the sweep in the finally reached nothing."""
 

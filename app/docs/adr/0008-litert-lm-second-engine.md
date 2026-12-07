@@ -200,13 +200,38 @@ and it is carried, not fixed here.
 **Still open, by name.** The three conditions in "Decision" are untouched: native tool calling
 (`ConversationConfig.tools`), a conversation kept alive across turns, and parity with the answers
 read on more than one run. Also: pictures and sound through LiteRT (the 0.20.1 library has
-`Content.ImageBytes` and `AudioBytes`); a truncated model file passes the exists-and-not-empty
-check; no prompt budget for this engine, so what an over-long turn does is unknown; a second chat
-view model in one process could leave two brains loaded; a sleep and a wake have not been watched
-on a phone; the model file is fetched from a branch (`resolve/main`) with a size check and no
-hash; a second LiteRT row touched during the fetch is dropped, and switching brain during the
-fetch is overridden when it lands; Stop pressed while a sleeping brain loads does nothing (true
-of llama.cpp as well).
+`Content.ImageBytes` and `AudioBytes`); no prompt budget for this engine, so what an over-long
+turn does is unknown; a second chat view model in one process could leave two brains loaded; a
+sleep and a wake have not been watched on a phone; Stop pressed while a sleeping llama.cpp brain
+loads does nothing; the llama.cpp tiers' files are still fetched from `main` with a size floor
+and no hash.
+
+**Closed the same day, after the first push** (the bot review of #958 called the unpinned fetch
+the most important carried item):
+- The LiteRT file is pinned (`ModelPin`): fetched at one repository commit, held to its exact
+  size and its SHA-256 before it gets the name the engine loads, and a file on the phone that is
+  not exactly that size is refused before a load is tried (the menu row then offers the fetch).
+  The three values were read from Hugging Face's API and a HEAD on the pinned address; the size
+  matches the file already on the Pixel.
+- A pinned download that ends a byte short is kept and resumed; inside the old 1% slack it would
+  have gone on to the hash check and been thrown away whole.
+- What a fetch is for can change while it runs, and only on purpose: the last LiteRT row
+  touched is the one saved when the file lands; an engine that is already here, chosen
+  meanwhile, withdraws the switch (the file still lands, for a later pick); a brain chosen
+  during the fetch stays chosen; and a plain brain tap for the same file never replaces the pick
+  that started it.
+- The Gemma tool-call closer no longer matches an opener, in the sanitizer and in llama.cpp's
+  own strip, which now uses the sanitizer's pattern: of two calls where the first had no closer,
+  the second's body was shown in the answer.
+- Stop pressed while a sleeping LiteRT brain wakes is kept: it wakes and says nothing.
+
+Seen on the emulator's optimized build (arm64, R8 on) the same day, the first time any of it ran
+off a debuggable build's UI: the Developer rows and their fetch hint in the brain menu; a touch
+on "LiteRT · CPU" fetched 2,588,147,712 bytes from the pinned address in about five minutes,
+passed the hash check, saved the pick as the file landed, and loaded in 4.1 s; the chip read
+"Big · LiteRT · CPU"; and one ask was answered through `LiteRtLmEngine`. An emulator's CPU says
+nothing about a phone's pace, and GPU, sleep and wake, the fallback and Look's line are still
+unseen on any device.
 
 Confidence 0.7: two runs an arm on one phone; the code rules are tested against a fake runtime.
 

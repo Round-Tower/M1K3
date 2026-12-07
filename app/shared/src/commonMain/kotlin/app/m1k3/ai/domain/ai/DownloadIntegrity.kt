@@ -12,9 +12,15 @@ package app.m1k3.ai.domain.ai
 object DownloadIntegrity {
     enum class Verdict { COMPLETE, TRUNCATED, OVERSIZE }
 
-    fun check(actualBytes: Long, expectedBytes: Long): Verdict {
+    /**
+     * [exact] is for a file held to a hash: any byte short is TRUNCATED, so the part on disk is
+     * kept and resumed. Inside the 1% slack it would go on to the hash check, fail it, and be
+     * thrown away whole (Review: Kev + claude-fable-5.2, 2026-12-07, with the LiteRT pin).
+     */
+    fun check(actualBytes: Long, expectedBytes: Long, exact: Boolean = false): Verdict {
         if (expectedBytes <= 0) return Verdict.COMPLETE
         if (actualBytes > expectedBytes) return Verdict.OVERSIZE
+        if (exact && actualBytes < expectedBytes) return Verdict.TRUNCATED
         if (actualBytes < expectedBytes * 99 / 100) return Verdict.TRUNCATED
         return Verdict.COMPLETE
     }

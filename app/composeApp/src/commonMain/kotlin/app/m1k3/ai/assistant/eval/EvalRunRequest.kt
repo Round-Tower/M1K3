@@ -66,7 +66,9 @@ object EvalAudition {
  * as loading a brain) and the phone must be on Android 11 or later (minSdk is 27, and before 11
  * the folder is writable by any app with the storage permission). One gap is left on Android 11
  * and 12: a file manager the person has themselves granted the `Android/data` tree to can write
- * there. It takes their explicit consent, and Android 13 closed it.
+ * there. It takes their explicit consent, and Android 13 closed it. What any app CAN do, since the
+ * activity is exported: start a run while a fixtures file is in the folder. It can neither supply
+ * the questions nor read the answers, and the harness deletes the file as soon as it is read.
  */
 object EvalAccess {
     /** The folder's name under the app's outside files folder. */

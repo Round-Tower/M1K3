@@ -465,6 +465,9 @@ class ChatScreenViewModel(
         val row = menu.firstOrNull { it.choice == choice } ?: return
         // A row that cannot run yet is only worth a touch when its file can be fetched.
         if (!row.available && (choice == BigEngineChoice.LLAMA_CPP || downloadModel == null)) return
+        // An engine that is already here, touched while LiteRT's file is still coming, is the
+        // person changing their mind: the file may land, but it no longer switches anything.
+        if (row.available && activeDownload?.first == LlmModel.Gemma4_E2B_LiteRt) whenFileLands = null
         val state = _uiState.value
         if (state.generationState.isGenerating) return
         if (state.engineState is EngineState.Loading) return
@@ -482,7 +485,7 @@ class ChatScreenViewModel(
 
         if (!row.available) {
             // LiteRT's own file, fetched like any brain's. What loads when it lands is Big.
-            startModelDownload(LlmModel.Gemma4_E2B_LiteRt, thenLoad = big) { model ->
+            startModelDownload(LlmModel.Gemma4_E2B_LiteRt, thenLoad = big, replacesPending = true) { model ->
                 save()
                 factory(model)
             }
@@ -493,7 +496,7 @@ class ChatScreenViewModel(
         if (choice == BigEngineChoice.LLAMA_CPP && isModelDownloaded?.invoke(big) == false) {
             // Saved when the file has arrived and the engine is being built, not before:
             // a download that fails leaves the old engine answering and the menu saying so.
-            startModelDownload(big) { model ->
+            startModelDownload(big, replacesPending = true) { model ->
                 save()
                 factory(model)
             }
@@ -543,12 +546,25 @@ class ChatScreenViewModel(
     }
 
     /**
+     * What the file being fetched is for: the brain to load and how to build it. Null while a
+     * fetch runs means the person has chosen otherwise since: the file lands and nothing switches.
+     */
+    private var whenFileLands: Pair<LlmModel, (LlmModel) -> BaseLlmEngine>? = null
+
+    /**
      * Start downloading a model, then switch to it on completion.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 — what a fetch is for can change while it runs,
+     * and only on purpose: a second engine row for the same file replaces it ([replacesPending]);
+     * a plain brain tap for the same file does not (it would swap a pick that saves the engine
+     * for one that saves nothing); an engine that is already here, picked meanwhile, withdraws it.
      */
     private fun startModelDownload(
         model: LlmModel,
         /** The brain to load once the file is here: the model itself, or Big for Big's LiteRT file. */
         thenLoad: LlmModel = model,
+        /** An engine row's touch: when this file is already coming, this is what it is now for. */
+        replacesPending: Boolean = false,
         factory: (LlmModel) -> BaseLlmEngine,
     ) {
         val download =
@@ -562,7 +578,10 @@ class ChatScreenViewModel(
         // & Gemma" Kev saw, 2026-08-22) and whichever finished LAST won the brain.
         activeDownload?.let { (active, handle) ->
             if (active == model) {
+                // One file can serve two picks (Big's LiteRT rows): the last row touched is
+                // what the file is for when it lands.
                 logger.d { "${model.displayName} is already downloading" }
+                if (replacesPending) whenFileLands = thenLoad to factory
                 return
             }
             logger.i { "Cancelling download of ${active.displayName} — ${model.displayName} picked instead" }
@@ -575,6 +594,7 @@ class ChatScreenViewModel(
         // The brain the chat is on as the fetch begins. If the person has chosen another by the
         // time the file lands, their choice stands: the file stays on the phone for a later pick.
         val brainAtStart = _uiState.value.currentModel
+        whenFileLands = thenLoad to factory
 
         val handle =
             download(model) { state ->
@@ -585,17 +605,23 @@ class ChatScreenViewModel(
 
                 if (state is ModelDownloadState.Complete) {
                     activeDownload = null
+                    val pending = whenFileLands
+                    whenFileLands = null
                     val brainNow = _uiState.value.currentModel
-                    if (brainNow != brainAtStart && brainNow != thenLoad) {
+                    if (pending == null) {
+                        logger.i { "${model.displayName} is here; another engine was chosen meanwhile, so nothing switches" }
+                    } else if (brainNow != brainAtStart && brainNow != pending.first) {
                         logger.i { "${model.displayName} is here; the chat moved to ${brainNow.displayName} meanwhile, so it stays there" }
                     } else {
                         // Loading the brain the chat is already on (a refetch) is not a change of
                         // brain: what was written stays.
-                        performModelSwitch(thenLoad, factory, keepChat = thenLoad == brainNow)
+                        performModelSwitch(pending.first, pending.second, keepChat = pending.first == brainNow)
                     }
-                    _uiState.update { it.copy(modelDownload = null) }
+                    // Read again: a file that has just arrived changes what the rows can do.
+                    _uiState.update { it.copy(modelDownload = null, bigEngineMenu = bigEngineMenu()) }
                 } else if (state is ModelDownloadState.Failed) {
                     activeDownload = null
+                    whenFileLands = null
                     // Clear download state after a delay
                     viewModelScope.launch {
                         kotlinx.coroutines.delay(3000)

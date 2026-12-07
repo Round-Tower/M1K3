@@ -744,9 +744,11 @@ private fun engineForModel(
  */
 private fun isDevBuild(context: Context): Boolean = app.m1k3.ai.assistant.utils.DevBuild.isDev(context)
 
-/** Whether Big's LiteRT model file is in the app's models folder (it is put there by hand, for now). */
+/** Whether Big's LiteRT model file is in the app's models folder, whole: a file cut short reads as not there, and the row fetches it. */
 private fun liteRtFileOnDevice(context: Context): Boolean =
-    java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let { it.exists() && it.length() > 0L }
+    java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let {
+        it.exists() && LlmModel.Gemma4_E2B_LiteRt.isWholeFile(it.length())
+    }
 
 /** The debug engine menu's rows for this device; empty in a release build. Settings reads it too (the brain rows' model names). */
 internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =

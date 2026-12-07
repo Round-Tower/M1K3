@@ -30,8 +30,7 @@ class HttpModelDownloadManager(
     override fun isModelAvailable(modelId: String): Boolean {
         val model = LlmModel.findById(modelId) ?: return false
         val file = File(modelsDir, model.filename)
-        val minBytes = model.minFileSizeMb.toLong() * 1024 * 1024
-        return file.exists() && file.length() >= minBytes
+        return file.exists() && model.isWholeFile(file.length())
     }
 
     override fun getModelPath(modelId: String): String? {
@@ -57,7 +56,8 @@ class HttpModelDownloadManager(
      * @param model The LlmModel to download
      * @return Flow emitting DownloadProgress updates
      */
-    fun download(model: LlmModel): Flow<DownloadProgress> = download(model.id, model.displayName, getDownloadUrl(model), model.filename)
+    fun download(model: LlmModel): Flow<DownloadProgress> =
+        download(model.id, model.displayName, getDownloadUrl(model), model.filename, sha256 = model.pin?.sha256)
 
     /**
      * Generic file download — same single-flight / resume / integrity path as the
@@ -160,7 +160,7 @@ class HttpModelDownloadManager(
             // HTTP streams can end early without an IOException — the loop exits
             // normally but the file is truncated. Check we got ≥99% of expected bytes.
             val actualBytes = tempFile.length()
-            when (DownloadIntegrity.check(actualBytes, totalBytes)) {
+            when (DownloadIntegrity.check(actualBytes, totalBytes, exact = sha256 != null)) {
                 DownloadIntegrity.Verdict.TRUNCATED -> {
                     logger.e { "Truncated download: got ${actualBytes / 1_000_000}MB of ${totalBytes / 1_000_000}MB" }
                     // Keep as .tmp so next attempt resumes from this point
@@ -293,7 +293,7 @@ class HttpModelDownloadManager(
             }
 
             is LlmModel.Gemma4_E2B_LiteRt -> {
-                "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/${model.filename}"
+                "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/${model.downloadRevision}/${model.filename}"
             }
 
             is LlmModel.Gemma4_E2B -> {

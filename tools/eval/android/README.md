@@ -115,7 +115,11 @@ boots exactly as it always has. **Who may start a run** (`EvalAccess`): a
 debuggable build takes any path; a developer's build that is not debuggable
 (the optimized one) takes a run only on Android 11 or later, only when both
 paths are inside that outside folder, and only when the fixtures file is
-already there; a `release` build never does. The debuggable check is
+already there; a `release` build never does. The app deletes the fixtures
+file as soon as it has read it, and the driver puts it back before every
+launch: `MainActivity` is exported, so a fixtures file left in the folder
+would let any app on the phone start a run (it could neither supply the
+questions nor read the answers). The debuggable check is
 `ApplicationInfo.FLAG_DEBUGGABLE`, not this repo's own
 `app.m1k3.ai.assistant.utils.BuildConfig.DEBUG` — that object is a same-named
 placeholder hardcoded `= true` (there's no real per-build-type AGP

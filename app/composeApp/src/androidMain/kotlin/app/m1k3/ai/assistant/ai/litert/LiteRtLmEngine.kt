@@ -61,6 +61,11 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * model now changes only under [state], so exactly one of sleep, release and an ending answer
  * closes it. Confidence 0.7: each rule has a test; the interleavings themselves are argued, not
  * reproduced.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (after the first push) — two gaps the PR carried by
+ * name, closed: a file that is not the pinned size is refused before the runtime is asked to
+ * load it ([wholeFile]), and a stop pressed while a slept brain wakes is kept ([stopAsked]) so
+ * it wakes and says nothing. Confidence 0.75: both tested, seen red first; neither on a phone.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
@@ -73,6 +78,11 @@ class LiteRtLmEngine(
     private val overrideModelPath: String? = null,
     /** Where loads and answers run. A test passes its own, to step through an interleaving. */
     private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Whether a file of this many bytes can be the model's whole file. The model's own rule: the
+     * pinned size exactly, so a file cut short is refused here and never handed to the runtime.
+     */
+    private val wholeFile: (Long) -> Boolean = model::isWholeFile,
 ) : BaseLlmEngine {
     private val loadMutex = Mutex()
 
@@ -110,6 +120,10 @@ class LiteRtLmEngine(
     var lastLoadMs: Long? = null
         private set
 
+    /** Set by a stop, cleared as each answer begins: how a stop pressed during a wake is kept. */
+    @Volatile
+    private var stopAsked = false
+
     /** What the runtime measured on the last answer, if it measures. */
     @Volatile
     var lastBenchmark: LiteRtBenchmark? = null
@@ -120,7 +134,7 @@ class LiteRtLmEngine(
             loadMutex.withLock {
                 if (loaded != null) return@withLock Result.success(Unit)
                 val file = overrideModelPath?.let(::File)?.takeIf { it.exists() } ?: File(modelsDir, model.filename)
-                if (!file.exists() || file.length() == 0L) {
+                if (!file.exists() || !wholeFile(file.length())) {
                     return@withLock Result.failure(NoModelAvailableException(model = model, cause = null))
                 }
                 try {
@@ -183,8 +197,13 @@ class LiteRtLmEngine(
         }
         return withContext(io) {
             generationMutex.withLock {
+                stopAsked = false
+                // Nothing measured yet this turn: a turn that says nothing must not report the last one's pace.
+                lastBenchmark = null
                 val model = awake()?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
                 try {
+                    // A stop that arrived during the wake had no model to cancel: honour it here.
+                    if (stopAsked) return@withLock Result.success(Unit)
                     lastBenchmark = model.answer(request, onToken)
                     lastBenchmark?.let { logger.i { "$backend $it" } }
                     Result.success(Unit)
@@ -216,6 +235,7 @@ class LiteRtLmEngine(
         loaded?.let { return it }
         if (!asleep) return null
         logger.i { "waking from sleep" }
+        // A wake that fails leaves [asleep] set: the turn fails in plain words and the next one tries again.
         initialize()
         return loaded
     }
@@ -252,6 +272,7 @@ class LiteRtLmEngine(
         }
 
     override fun stopGeneration() {
+        stopAsked = true
         loaded?.cancel()
     }
 
