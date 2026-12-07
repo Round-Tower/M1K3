@@ -208,13 +208,28 @@ object MemoryPick {
             "the", "and", "for", "are", "was", "were", "what", "who", "how", "why", "when", "where", "which", "this", "that",
             "with", "you", "your", "have", "has", "had", "not", "can", "could", "should", "would", "will", "does", "did",
             "about", "from", "into", "they", "them", "their", "there", "here", "its", "like", "one", "any", "some", "best",
+            // Verbs that are in every other sentence: sharing one ties a question to nothing
+            // ("a function called fizzbuzz" and "my dog is called Biscuit").
+            "take", "takes", "took", "taken", "call", "calls", "called", "make", "makes", "made", "get", "gets", "got", "give", "gives",
+            "use", "uses", "used", "work", "works", "worked", "want", "wants", "need", "needs", "know", "knows", "live", "lives",
+            "name", "named", "support", "supports",
         )
 
     // The person speaking of themselves. "me" and "us" count only where they are what the
     // question is about ("about me", "for us"), never in "tell me" or "give me".
     private val ofThemselves =
         Regex(
-            """\b(?:i|i'm|i've|i'd|i'll|my|mine|myself|we|we're|our|ours)\b|\b(?:about|for|with|suit|suits|know|knows|remember)\s+(?:me|us)\b""",
+            """\b(?:i|i'm|i've|i'd|i'll|my|mine|myself|we|we're)\b|\b(?:about|for|with|suit|suits|know|knows|remember)\s+(?:me|us)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    // "How do I...", "where can I...", "so I can...": a how-to, where "I" is anybody. Taken out
+    // before the person is looked for. Not "should I" or "can I" on their own: "what should I
+    // cook tonight?" is the person asking about themselves. ("our" is left out above for the
+    // same reason as the how-to: our planet.)
+    private val anybody =
+        Regex(
+            """\b(?:how|where)\s+(?:do|can|could|would|should|did)\s+(?:i|we)\b|\bso\s+(?:i|we)\s+can\b""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -225,12 +240,21 @@ object MemoryPick {
      * engine ("What is the capital of Australia?" answered "Can't find that info."; "Tell me
      * something interesting." answered "Nights are when I work."). A miss here costs a personal
      * touch; a memory riding where it does not belong can break an answer.
+     *
+     * Scored afterwards on a set it was not tuned on (170 questions from the Mac's eval fixtures,
+     * the same five memories): the first cut carried memories on 44, eight of them through a
+     * word like "called" or "take" and several through "how do I". With little verbs ignored, a
+     * how-to's "I" read as anybody and "our" left out, 29 carry, one through a shared word ("tea")
+     * and the rest with the person in them ("my notes", "I'm overwhelmed", "my boss"), a handful
+     * of those an "I" that only states an opinion about the world.
      */
     private fun concerns(
         question: String,
         asked: Set<String>,
         memories: List<KeptMemory>,
-    ): Boolean = ofThemselves.containsMatchIn(question.replace('\u2019', '\'')) || memories.any { (words(it.text) intersect asked).isNotEmpty() }
+    ): Boolean =
+        ofThemselves.containsMatchIn(anybody.replace(question.replace('\u2019', '\''), " ")) ||
+            memories.any { (words(it.text) intersect asked).isNotEmpty() }
 
     private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
 
