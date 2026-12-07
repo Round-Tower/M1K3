@@ -14,6 +14,11 @@ package app.m1k3.ai.domain.launch
  * neither is in the launcher's shortcut file. Any app can send them to MainActivity (it is
  * exported): Settings only opens a screen, and Look only opens the picker, where the person
  * still chooses the picture. Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — Kev: "we need the open to make M1K3 the default
+ * assistant on device ... push to talk would be awesome". The phone's assist trigger is Talk,
+ * through an entry of its own ([ASSIST_ENTRY]) that listens at once like the launcher's. The rule
+ * that an exported way in never opens the microphone is unchanged. Confidence 0.8 for the rule.
  */
 enum class LaunchShortcut(
     val action: String,
@@ -49,6 +54,22 @@ enum class LaunchShortcut(
          * mode paused (security and review passes, 2026-12-05: MainActivity is
          * exported, and a referrer can be faked).
          */
-        fun listensAtOnce(component: String?): Boolean = component == TALK_ENTRY
+        fun listensAtOnce(component: String?): Boolean = component == TALK_ENTRY || component == ASSIST_ENTRY
+
+        /**
+         * The phone's assist trigger's way in, once M1K3 is the phone's assistant app (hold the
+         * power button, the corner swipe): an alias of MainActivity that is exported, as Android
+         * requires of an assistant, and held behind a permission only the system has
+         * (AndroidManifest.xml), so another app cannot start it. It arrives with Android's own
+         * action, so it is told by the entry, never by the action: the same action sent to
+         * MainActivity by another app is nothing.
+         */
+        const val ASSIST_ENTRY = "app.m1k3.ai.assistant.AssistEntry"
+
+        /** The shortcut a launch asks for: Talk through [ASSIST_ENTRY] whatever its action, else by [action]. */
+        fun from(
+            action: String?,
+            component: String?,
+        ): LaunchShortcut? = if (component == ASSIST_ENTRY) TALK else fromAction(action)
     }
 }

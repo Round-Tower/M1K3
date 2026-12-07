@@ -203,6 +203,32 @@
             android:targetActivity=".MainActivity" />
 
         <!--
+          M1K3 as the phone's assistant app (Kev, 2026-12-07: "make M1K3 the default
+          assistant on device ... push to talk"). Having an activity for Android's
+          assist action is what lets a person pick M1K3 under Default digital
+          assistant app; the phone's assist trigger (hold power, the corner swipe)
+          then starts this entry, which opens voice mode listening
+          (LaunchShortcut.ASSIST_ENTRY).
+
+          EXPORTED, because Android lists an app as an assistant only when this is
+          (a private one "does not qualify for the role": emulator, Android 16), and
+          HELD BEHIND A PERMISSION only the system and its own preinstalled apps
+          have. That permission is the whole guard: without it any app could start
+          this entry and open the microphone. MicrophoneEntriesTest fails if it goes.
+          M1K3 reads nothing the trigger hands over (no screen text, no screenshot).
+        -->
+        <activity-alias
+            android:name=".AssistEntry"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
           M1K3 Home, the launcher (Kev, 2026-12-06). Its own process: no Koin, no
           database, no brain, so it draws at once after any kill and survives the
           brain being reclaimed. Its own task (taskAffinity=""), so opening M1K3 or

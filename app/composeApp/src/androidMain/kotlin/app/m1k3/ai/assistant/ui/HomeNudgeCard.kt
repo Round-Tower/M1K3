@@ -8,21 +8,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,16 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import app.m1k3.ai.domain.sound.Touch
-import app.m1k3.ai.assistant.design.feedback.feel
-import app.m1k3.ai.assistant.design.tokens.MaColors
-import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.domain.home.HomeNudge
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import org.koin.compose.koinInject
@@ -58,6 +36,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * them towards using it". The choice itself is always the system's sheet: M1K3 only opens it.
  * Confidence: 0.7 (the role request is tried on the emulator; a phone maker's own home picker
  * is unproven, so the fallback is the phone's Home app setting).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the card is drawn by OfferCard now, shared with the
+ * offer to be the phone's assistant (Kev, of that one: "the styling needs to be more onbrand"):
+ * the title in the pixel font, a hairline border on near-black. Its words and its rule are unchanged.
  */
 internal object HomeRole {
     /** Whether M1K3 is the phone's home screen now. */
@@ -182,39 +164,22 @@ private fun Context.openQuietly(action: String) {
 /** A no that comes back sooner than this was the system's, not the person's (no sheet was shown). */
 private const val NO_SHEET_MS = 350L
 
-/** The offer as a small card. Draws nothing unless [show] and the offer is due. */
+/** The offer as a small card, in M1K3's own dress (OfferCard). Draws nothing unless [show] and the offer is due. */
 @Composable
 internal fun HomeNudgeCard(
     nudge: HomeNudgeState,
     show: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
+    OfferCard(
         visible = show && nudge.offered,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        title = HomeNudge.TITLE,
+        detail = HomeNudge.DETAIL,
+        no = HomeNudge.NO,
+        yes = HomeNudge.YES,
+        onNo = nudge.decline,
+        onYes = nudge.accept,
+        tag = "home_nudge",
         modifier = modifier,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(start = MaSpacing.lg, end = MaSpacing.sm, top = MaSpacing.md, bottom = 4.dp)
-                    .testTag("home_nudge"),
-        ) {
-            Text(HomeNudge.TITLE, style = MaterialTheme.typography.titleSmall, color = MaColors.textPrimary())
-            Text(
-                HomeNudge.DETAIL,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaColors.textSecondary(),
-                modifier = Modifier.padding(top = 2.dp, end = MaSpacing.sm),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = feel(Touch.TAP, nudge.decline)) { Text(HomeNudge.NO, color = MaColors.textSecondary()) }
-                TextButton(onClick = feel(Touch.PICK, nudge.accept)) { Text(HomeNudge.YES) }
-            }
-        }
-    }
+    )
 }

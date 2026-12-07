@@ -222,14 +222,20 @@ class MainActivity : ComponentActivity() {
 
     /** shortcut: Talk or Ask from the launcher. */
     private fun handleShortcut(intent: Intent?) {
-        val shortcut = app.m1k3.ai.domain.launch.LaunchShortcut.fromAction(intent?.action) ?: return
+        val shortcut = app.m1k3.ai.domain.launch.LaunchShortcut.from(intent?.action, intent?.component?.className) ?: return
         // MainActivity is exported, so any app in front can send Talk: only the private alias opens the mic at once.
         val fromLauncher = app.m1k3.ai.domain.launch.LaunchShortcut.listensAtOnce(intent?.component?.className)
         logger.i { "Opened from the $shortcut shortcut (through M1K3's own entry: $fromLauncher)" }
         if (shortcut == app.m1k3.ai.domain.launch.LaunchShortcut.TALK) voicePaused = !fromLauncher
         _shortcut.value = shortcut
-        // Acted on once: a rotation or a return from Recents must not open it again.
-        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+        // Acted on once: a rotation or a return from Recents must not open it again. The assist
+        // entry is told by its component, not its action, so the component goes too, and with it
+        // everything the system attached to the launch: M1K3 keeps nothing the trigger handed over.
+        // Review: Kev + claude-fable-5.2, 2026-12-07 — the phone's assist trigger is Talk
+        // (LaunchShortcut.ASSIST_ENTRY; ADR 0011). Confidence 0.75: seen on the emulator's Android 16.
+        val viaAssist = intent?.component?.className == app.m1k3.ai.domain.launch.LaunchShortcut.ASSIST_ENTRY
+        val acted = if (viaAssist) Intent(Intent.ACTION_MAIN) else Intent(intent).setAction(Intent.ACTION_MAIN)
+        setIntent(acted.setClass(this, MainActivity::class.java))
     }
 
     /**
