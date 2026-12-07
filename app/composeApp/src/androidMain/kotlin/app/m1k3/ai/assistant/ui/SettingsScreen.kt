@@ -431,6 +431,10 @@ private fun HomeRow() {
 /**
  * M1K3 as the phone's assistant: the door that is always here, whatever the chat's offer was told
  * (AssistantOffer). Android has no request sheet for this role, so the row opens the steps.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (night) — the row opens the steps once M1K3 is the
+ * assistant too: that is where the phone's two triggers, and what to do when they are off, are
+ * said. Confidence 0.7.
  */
 @Composable
 private fun AssistantRow() {
@@ -440,6 +444,9 @@ private fun AssistantRow() {
             icon = Icons.Default.Mic,
             title = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT,
             detail = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT_DETAIL,
+            // Still a door once M1K3 is the assistant: the sheet says how to call it, and what to
+            // switch on when the phone's own triggers are off (Kev's Pixel came that way).
+            modifier = Modifier.clickableFelt(role = Role.Button, onClick = offer.showSteps),
             trailing = { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         )
     } else {

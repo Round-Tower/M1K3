@@ -255,6 +255,8 @@ internal fun AssistantStepsSheet(offer: AssistantOfferState) {
             }
             SheetHeading(AssistantOffer.THEN)
             Text(AssistantOffer.AFTER, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
+            SheetHeading(AssistantOffer.IF_NOT)
+            Text(AssistantOffer.GESTURES, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
             SheetHeading(AssistantOffer.TAKES)
             Text(AssistantOffer.PRIVACY, style = MaTypography.bodyMedium, color = MaColors.textSecondary())
             MaButtonPrimary(
