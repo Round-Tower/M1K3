@@ -128,6 +128,9 @@ import org.koin.compose.koinInject
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — `rememberDebugBuild` is `rememberDevBuild` (a rename; the
  * brain rows read as before).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — Big's engine is read through `BrainConfig` (the brain's one saved
+ * setting; Kev: "we likely need a Domain config here"). The rows read as before.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -440,11 +443,13 @@ private fun BrainGroup(
     val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
     val bigEngine =
         remember(devBuild) {
-            app.m1k3.ai.domain.ai.BigEngineChoice.effective(
-                prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
-                app.m1k3.ai.assistant.di
-                    .bigEngineMenu(context),
-            )
+            app.m1k3.ai.domain.ai
+                .PrefsBrainConfigStore(prefs)
+                .read()
+                .effectiveBigEngine(
+                    app.m1k3.ai.assistant.di
+                        .bigEngineMenu(context),
+                )
         }
     val tiers = M1K3Tier.all()
 

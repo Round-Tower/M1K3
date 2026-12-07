@@ -58,10 +58,10 @@ import org.koin.core.module.dsl.*
 import org.koin.dsl.module
 
 /**
- * Resolves the brain the user actually installed during onboarding.
- *
- * `SELECTED_M1K3_TIER` is saved as "mini" | "lil" | "big" when onboarding's
- * download completes. This is the ONE place that mapping lives — both the
+ * Resolves the brain this phone is set to ([app.m1k3.ai.domain.ai.BrainConfig]): onboarding's
+ * pick, and since 2026-12-07 whichever brain last came up in the chat (Kev: "let's persist the
+ * model choice across opens"). The saved keys and their mapping live in BrainConfig; this is the
+ * ONE place the launch path reads it — both the
  * real [BaseLlmEngine] and [ChatScreenViewModel]'s initial UI state (what
  * Settings' Brain section shows as selected) read it from here, so they
  * can never drift apart the way they used to (Settings showing "Lil" while
@@ -72,16 +72,10 @@ import org.koin.dsl.module
 private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel {
     // An eval run names its model here (ADR 0008; EvalHarness), so it never saves a tier.
     app.m1k3.ai.assistant.eval.EvalAudition.model?.let { return it }
-    val tierKey =
-        prefs.getString(
-            app.m1k3.ai.assistant.platform.PreferenceKeys.SELECTED_M1K3_TIER,
-            "lil",
-        ) ?: "lil"
-    return when (tierKey) {
-        "mini" -> LlmModel.Qwen35_0B8
-        "big" -> LlmModel.Gemma4_E2B
-        else -> LlmModel.Qwen35_2B // "lil" + fallback
-    }
+    return app.m1k3.ai.domain.ai
+        .PrefsBrainConfigStore(prefs)
+        .read()
+        .tier.model
 }
 
 /**
@@ -302,11 +296,19 @@ actual val platformModule =
          * Used as fallback when ML Kit GenAI is not available.
          * Also used directly for fine-grained LLM control.
          */
-        single<BaseLlmEngine> {
+        single<app.m1k3.ai.assistant.ai.LiveBrain> {
+            // The brain this phone is set to, built once; a switch in the chat replaces it here
+            // (LiveBrain), so a chat opened later in this process gets the brain that is loaded.
             val model = resolveSelectedModel(get<PreferencesStoreInterface>())
             val overridePath = get<ModelDownloadManager>().getModelPath(model.id)
-            engineForModel(get<Context>(), model, overridePath, get<SystemBrainResolver>().current, get<PreferencesStoreInterface>())
+            app.m1k3.ai.assistant.ai.LiveBrain(
+                model,
+                engineForModel(get<Context>(), model, overridePath, get<SystemBrainResolver>().current, get<PreferencesStoreInterface>()),
+            )
         }
+
+        /** The engine that is loaded now: never a singleton of its own, which a switch would leave behind. */
+        factory<BaseLlmEngine> { get<app.m1k3.ai.assistant.ai.LiveBrain>().engine }
 
         // ===== Model Download Manager =====
 
@@ -499,7 +501,7 @@ actual val platformModule =
                 )
 
             ChatScreenViewModel(
-                aiEngine = get<BaseLlmEngine>(),
+                aiEngine = get<app.m1k3.ai.assistant.ai.LiveBrain>().engine,
                 conversationRepo = get<ConversationRepository>(),
                 database = get<MaDatabase>(),
                 deviceInfo = get<DeviceInfoProviderInterface>(),
@@ -591,7 +593,9 @@ actual val platformModule =
                 // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
                 // memory pressure, and wakes on the next turn. App-scoped: it outlives the chat.
                 brainIdle = get<app.m1k3.ai.assistant.ai.BrainIdleClock>(),
-                initialModel = resolveSelectedModel(get<PreferencesStoreInterface>()),
+                // The brain that is loaded, which after a switch is not the one the app launched on.
+                initialModel = get<app.m1k3.ai.assistant.ai.LiveBrain>().model,
+                onBrainBuilt = get<app.m1k3.ai.assistant.ai.LiveBrain>()::becomes,
             )
         }
 
@@ -678,6 +682,9 @@ private fun wipeLegacyPlaintextDbIfNeeded(context: Context) {
  * resolved here (Kev: "add a debug selector menu so I can easily switch").
  * Confidence 0.7 until both LiteRT rows have answered on the Pixel from the
  * menu. Prior: Unknown (this function was unsigned).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the saved pick is read through `BrainConfig`,
+ * and the engine built here at launch lives in `LiveBrain`, not in a singleton of its own.
  */
 private fun engineForModel(
     context: Context,
@@ -694,8 +701,10 @@ private fun engineForModel(
             app.m1k3.ai.domain.ai.BigEngineChoice.resolve(
                 model = model,
                 choice =
-                    app.m1k3.ai.domain.ai.BigEngineChoice
-                        .fromKey(prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null)),
+                    app.m1k3.ai.domain.ai
+                        .PrefsBrainConfigStore(prefs)
+                        .read()
+                        .bigEngine,
                 devBuild = isDevBuild(context),
                 liteRtFileOnDevice = liteRtFileOnDevice(context),
             )

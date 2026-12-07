@@ -1,0 +1,43 @@
+package app.m1k3.ai.assistant.ai
+
+import app.m1k3.ai.domain.ai.LlmModel
+
+/**
+ * The brain this process has loaded (or is loading): app-scoped, so a chat that is closed and
+ * opened again gets the engine that is in memory, not the one the app launched with.
+ *
+ * Before this the app held the launch engine as a singleton and each chat kept its own after a
+ * switch. Back at the chat's root and in again handed the new chat the launch engine, already
+ * released, while the brain that had been switched to stayed loaded with nobody holding it.
+ *
+ * Read and written on the main thread (the chat's view model); the fields are volatile because
+ * the app's graph may build the next view model from another one.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-07
+ * Prior: none (new file).
+ * Context: Kev, 2026-12-07: "let's persist the model choice across opens and the inference engine".
+ * Found while saving the tier: with the tier saved and the engine not carried, a reopened chat
+ * would have named one brain and held another.
+ * Confidence: 0.75 (the hand-over is unit-tested; back-and-in is seen on the emulator).
+ */
+class LiveBrain(
+    model: LlmModel,
+    engine: BaseLlmEngine,
+) {
+    @Volatile
+    var model: LlmModel = model
+        private set
+
+    @Volatile
+    var engine: BaseLlmEngine = engine
+        private set
+
+    /** A switch built [engine] for [model]: from here on it is the app's brain. */
+    fun becomes(
+        model: LlmModel,
+        engine: BaseLlmEngine,
+    ) {
+        this.model = model
+        this.engine = engine
+    }
+}

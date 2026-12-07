@@ -34,6 +34,9 @@ import kotlinx.coroutines.launch
  * when the download ends. Kev: "we need a proper onboarding polish pass too - especially to allow
  * downloads so M1K3 is setup nicely". The face step is the iPhone app's; offering the voice here
  * is my reading of "allow downloads". Prior: Unknown (unsigned file). Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — the tier is saved through `BrainConfig`, under the key and values it
+ * always had (OnboardingViewModelTest still reads "lil" from the old key). Confidence 0.85.
  */
 class OnboardingViewModel(
     private val getDeviceTier: () -> DeviceTier,
@@ -122,10 +125,8 @@ class OnboardingViewModel(
                 _uiState.update { it.copy(downloadState = progress) }
 
                 if (progress is OnboardingDownloadState.Complete) {
-                    prefs.setString(
-                        PreferenceKeys.SELECTED_M1K3_TIER,
-                        tierToKey(_uiState.value.selectedTier)
-                    )
+                    app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs)
+                        .saveTier(_uiState.value.selectedTier ?: app.m1k3.ai.domain.ai.BrainConfig.FALLBACK_TIER)
                     // Saved now, not at "Say hello": a phone that is put down here
                     // opens on the chat next time, with the brain it already has.
                     prefs.setBoolean(PreferenceKeys.ONBOARDING_COMPLETE, true)
@@ -154,12 +155,4 @@ class OnboardingViewModel(
         _uiState.update { it.copy(step = OnboardingStep.YourEngine, downloadState = OnboardingDownloadState.Idle) }
     }
 
-    // ===== Helpers =====
-
-    private fun tierToKey(tier: M1K3Tier?): String = when (tier) {
-        is M1K3Tier.Mini -> "mini"
-        is M1K3Tier.Lil  -> "lil"
-        is M1K3Tier.Big  -> "big"
-        null             -> "lil"
-    }
 }

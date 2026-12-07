@@ -17,6 +17,7 @@ import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.BigEngineChoice
+import app.m1k3.ai.domain.ai.BrainConfig
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ChatError
@@ -123,6 +124,11 @@ class ChatScreenViewModel(
      * this chat; M1K3 Home, Kev 2026-12-06). Null keeps the brain loaded.
      */
     private val brainIdle: app.m1k3.ai.assistant.ai.BrainIdleClock? = null,
+    /**
+     * Told when a switch has built a new engine (app-scoped: [app.m1k3.ai.assistant.ai.LiveBrain]),
+     * so a chat opened later in this process is handed the brain that is loaded.
+     */
+    private val onBrainBuilt: ((LlmModel, BaseLlmEngine) -> Unit)? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -203,6 +209,9 @@ class ChatScreenViewModel(
     // Track confirmed tools for re-execution
     private val confirmedToolIds = mutableSetOf<String>()
 
+    /** The brain's saved setting (tier and Big's engine): read at launch, written when a brain is up. */
+    private val brainConfig: app.m1k3.ai.domain.ai.BrainConfigStore = app.m1k3.ai.domain.ai.PrefsBrainConfigStore(preferences)
+
     // ===== State =====
 
     private val _uiState =
@@ -211,7 +220,7 @@ class ChatScreenViewModel(
                 ChatUiState(
                     currentModel = initialModel,
                     bigEngineMenu = menu,
-                    bigEngine = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu),
+                    bigEngine = brainConfig.read().effectiveBigEngine(menu),
                 )
             },
         )
@@ -458,6 +467,10 @@ class ChatScreenViewModel(
      * cannot be handed a file over adb). Same rule as above: saved when the file has
      * arrived, and the brain that loads is Big, never the audition model. Confidence 0.75:
      * unit-tested; the 2.6 GB fetch itself is tried on the Pixel.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — the pick is saved through `BrainConfig`,
+     * and Big becomes the saved TIER when it comes up ([rememberBrain]): on a phone set up as Lil
+     * the pick used to be saved and then never read, because the next open was Lil.
      */
     fun pickBigEngine(choice: BigEngineChoice) {
         val factory = engineFactory ?: return
@@ -473,11 +486,11 @@ class ChatScreenViewModel(
         if (state.engineState is EngineState.Loading) return
 
         val big = LlmModel.Gemma4_E2B
-        val answering = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), menu)
+        val answering = brainConfig.read().effectiveBigEngine(menu)
         if (state.currentModel == big && choice == answering) return
 
         val save = {
-            preferences.setString(BigEngineChoice.PREF_KEY, choice.key)
+            brainConfig.saveBigEngine(choice)
             // Read again: a file that has just arrived changes what the rows can do.
             _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = bigEngineMenu()) }
             logger.i { "Big's engine: ${choice.label}" }
@@ -524,11 +537,11 @@ class ChatScreenViewModel(
         val factory = engineFactory ?: return false
         val big = LlmModel.Gemma4_E2B
         if (_uiState.value.currentModel != big) return false
-        val picked = BigEngineChoice.effective(preferences.getString(BigEngineChoice.PREF_KEY, null), bigEngineMenu())
+        val picked = brainConfig.read().effectiveBigEngine(bigEngineMenu())
         if (picked == BigEngineChoice.LLAMA_CPP) return false
 
         logger.w(cause) { "${picked.label} would not load; Big goes back to llama.cpp" }
-        preferences.setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LLAMA_CPP.key)
+        brainConfig.saveBigEngine(BigEngineChoice.LLAMA_CPP)
         _uiState.update { it.copy(bigEngine = BigEngineChoice.LLAMA_CPP, bigEngineMenu = bigEngineMenu()) }
         if (isModelDownloaded?.invoke(big) == false) {
             // Nothing is fetched unasked (3.1 GB, perhaps on mobile data): it stops here and says
@@ -638,6 +651,20 @@ class ChatScreenViewModel(
     /**
      * Perform the actual model switch (release old, create new, init).
      */
+    /**
+     * The brain that has just come up is the brain at the next open (Kev, 2026-12-07: "let's
+     * persist the model choice across opens"). Saved here, when it is answering, never when it
+     * was picked: a brain that will not load must not be what the next open tries. An eval run
+     * names its own brain and saves none, and a model that is no tier's is not saved either.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.8 (ChatScreenViewModelBrainConfigTest;
+     * a restart is seen on the emulator). Prior: Unknown (the rest of this file is unsigned).
+     */
+    private fun rememberBrain(model: LlmModel) {
+        if (app.m1k3.ai.assistant.eval.EvalAudition.running) return
+        BrainConfig.tierFor(model)?.let(brainConfig::saveTier)
+    }
+
     private fun performModelSwitch(
         model: LlmModel,
         factory: (LlmModel) -> BaseLlmEngine,
@@ -669,6 +696,7 @@ class ChatScreenViewModel(
 
                 // Create and initialize new engine
                 aiEngine = factory(model)
+                onBrainBuilt?.invoke(model, aiEngine)
 
                 // Rebuild prompt builder and tools for new model's chat format
                 promptBuilder = createPromptBuilder(model)
@@ -680,6 +708,7 @@ class ChatScreenViewModel(
                     .onSuccess {
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
+                        rememberBrain(model)
                         if (!keepChat) {
                             // Clear and regenerate welcome with new model
                             clearConversation()
