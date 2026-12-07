@@ -150,6 +150,23 @@ class BrainIdleClockTest {
         }
 
     @Test
+    fun `a brain that would not load is not awake, and nothing is left to put to sleep`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            clock.lost()
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+            assertEquals(0, engine.sleepCallCount)
+            // A turn on the screen's retry does not call it awake again by itself.
+            clock.busy()
+            assertEquals(listOf(true, false), said)
+        }
+
+    @Test
     fun `memory pressure that sleeps the brain says asleep`() =
         runTest {
             val said = mutableListOf<Boolean>()

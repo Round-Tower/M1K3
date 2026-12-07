@@ -258,9 +258,16 @@ class ChatScreenViewModel(
             // Keyed on the message count too: a turn quick enough that this never sees it
             // busy (StateFlow conflates) still restarts the window when it lands.
             _uiState
-                .map { (it.engineState is EngineState.Ready && !it.decoding()) to it.messages.size }
+                .map { Triple(it.engineState is EngineState.Ready && !it.decoding(), it.engineState is EngineState.Failed, it.messages.size) }
                 .distinctUntilChanged()
-                .collect { (quiet, _) -> if (quiet) clock.quiet(aiEngine) else clock.busy() }
+                .collect { (quiet, failed, _) ->
+                    when {
+                        quiet -> clock.quiet(aiEngine)
+                        // No brain came up: the home must not be told one is awake (BrainPresence).
+                        failed -> clock.lost()
+                        else -> clock.busy()
+                    }
+                }
         }
     }
 

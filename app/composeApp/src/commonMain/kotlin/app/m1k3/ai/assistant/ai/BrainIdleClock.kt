@@ -23,9 +23,10 @@ import kotlinx.coroutines.launch
  * Context: M1K3 Home, Kev's "load on ask, sleep idle". Confidence: 0.85.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — the clock says when the brain comes into memory
- * and when it has put it to sleep ([onAwake]), for the home's "Brain" row. It does not hear a
- * release or a load that failed: the row's other half (is that process alive) covers a process
- * that died, and a brain switched away from is followed by the next one's quiet. Confidence 0.8.
+ * and when it has put it to sleep ([onAwake]), for the home's "Brain" row, and it is told when a
+ * load failed ([lost]). It does not hear a release: a brain switched away from is followed by
+ * the next one's quiet or its failure, and the row's other half (is that process alive) covers
+ * a process that died. Confidence 0.8.
  */
 class BrainIdleClock(
     private val scope: CoroutineScope,
@@ -68,6 +69,14 @@ class BrainIdleClock(
         // A turn loads a slept brain before it answers.
         if (engine != null) say(true)
         timer?.cancel()
+    }
+
+    /** The brain would not load: there is none in memory, and nothing for the window to sleep. */
+    fun lost() {
+        busy = false
+        engine = null
+        timer?.cancel()
+        say(false)
     }
 
     /** The chat is quiet with [engine] loaded: the window starts now. */
