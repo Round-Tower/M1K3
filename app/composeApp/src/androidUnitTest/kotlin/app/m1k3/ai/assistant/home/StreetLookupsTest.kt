@@ -104,10 +104,14 @@ class StreetLookupsTest {
         assertNull(StreetLookups.looking.value)
     }
 
+    // Found by the first full run: this case threw inside a scope with no parent, and the test
+    // library reported it in the next test that ran (an unrelated one). On a phone it would have
+    // taken the home's process down.
     @Test
-    fun aLookupThatThrowsLeavesNothingRunning() {
-        runCatching { StreetLookups.lookUp(context, prefs, gym()) { _, _, _ -> error("service died") } }
+    fun aLookupThatThrowsIsAFailedLookupAndNothingEscapes() {
+        StreetLookups.lookUp(context, prefs, gym()) { _, _, _ -> error("service died") }
 
+        assertEquals("pin:1", StreetLookups.failed.value)
         assertNull(StreetLookups.looking.value)
         assertNull(gym().address)
     }

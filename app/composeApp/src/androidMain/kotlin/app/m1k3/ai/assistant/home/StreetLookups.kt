@@ -64,6 +64,12 @@ object StreetLookups {
                 } else {
                     _failed.value = place.id
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A lookup or a save that throws is a failed lookup. Nothing escapes this scope:
+                // it has no parent to catch it, and the home's process would die of it.
+                _failed.value = place.id
             } finally {
                 _looking.value = null
             }
