@@ -38,4 +38,12 @@ class MemoriesCopyTest {
         assertEquals("\"I'm vegetarian\" will be deleted. M1K3 will no longer know it.", MemoriesCopy.forgetBody("I'm vegetarian"))
         assertEquals("Forget: I'm vegetarian", MemoriesCopy.forgetLabel("I'm vegetarian"))
     }
+
+    @Test
+    fun `the screen says so when the brain in use does not answer with what is kept`() {
+        assertEquals(
+            "Mini is too small to use these when it answers. Big does. They are kept either way.",
+            MemoriesCopy.unusedBy("Mini"),
+        )
+    }
 }

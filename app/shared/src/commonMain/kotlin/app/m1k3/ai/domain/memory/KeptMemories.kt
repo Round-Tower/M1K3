@@ -113,16 +113,44 @@ object SaidToRemember {
         return KeptMemory.clean(rest)
     }
 
-    /** What M1K3 says back: the words that were kept, and where they can be taken away. */
+    /**
+     * What M1K3 says back: the words that were kept, and where they can be taken away.
+     * [unusedBy] names the brain in use when it does not carry memories ([MemoryRide]): "I'll
+     * remember" from a brain that will never use it would be a promise M1K3 does not keep.
+     */
     fun reply(
         fact: String,
         alreadyKept: Boolean,
+        unusedBy: String? = null,
     ): String =
-        if (alreadyKept) {
-            "I already have that: \"$fact\"."
-        } else {
-            "I'll remember that: \"$fact\". It's kept in Memories, where you can delete it."
+        when {
+            alreadyKept -> "I already have that: \"$fact\"."
+            unusedBy != null -> "Kept: \"$fact\". $unusedBy is too small to use what's kept when it answers; Big does. It's in Memories, where you can delete it."
+            else -> "I'll remember that: \"$fact\". It's kept in Memories, where you can delete it."
         }
+}
+
+/**
+ * Which brains answer with what is kept: the ones a paired run showed can carry it. Measured on
+ * the emulator, 2026-12-07 (ADR 0012): with five memories behind 24 questions that have nothing
+ * to do with them, Big broke none, and got 11 of 11 memory questions right four runs in four.
+ * Mini broke three, recited memories into an answer about photosynthesis and suggested chicken
+ * to a vegetarian (5 of 11). Lil was not measured, and a brain that was not measured does not
+ * carry them. Every brain still keeps a say-so; the reply and the
+ * Memories screen say when the one in use will not answer with it.
+ */
+object MemoryRide {
+    fun carries(tier: app.m1k3.ai.domain.ai.M1K3Tier?): Boolean = tier == app.m1k3.ai.domain.ai.M1K3Tier.Big
+
+    /** What [tier] answers with: [all] of the book, or nothing, without the book being read. */
+    fun forBrain(
+        tier: app.m1k3.ai.domain.ai.M1K3Tier?,
+        all: () -> List<KeptMemory>,
+    ): List<KeptMemory> = if (carries(tier)) all() else emptyList()
+
+    /** The name to say for a brain that keeps but does not use ("Mini"), or null for one that uses. */
+    fun unusedBy(tier: app.m1k3.ai.domain.ai.M1K3Tier?): String? =
+        if (carries(tier)) null else tier?.displayName?.removeSuffix(" M1K3") ?: "This brain"
 }
 
 /** Which memories ride a turn. */
@@ -132,6 +160,15 @@ object MemoryPick {
      * window is 4,096 tokens and the block rides every plain turn.
      */
     const val BUDGET_CHARS = 600
+
+    /**
+     * Whether a turn of this kind carries memories at all. Small talk does not: a greeting is not
+     * about them, and a brain handed them with one recites them (Big, on the emulator: "Hey. I
+     * remember: Tea black, Support Bohemians..."). [intentCategory] is the turn's
+     * [app.m1k3.ai.domain.rag.Intent] category, the same reading that keeps the person's documents
+     * out of small talk.
+     */
+    fun carries(intentCategory: String): Boolean = intentCategory != app.m1k3.ai.domain.rag.Intent.CONVERSATIONAL.category
 
     private val notWord = Regex("[^a-z0-9]+")
 
@@ -169,12 +206,25 @@ object MemoryPick {
     }
 }
 
-/** The block a turn's memories ride in. */
+/**
+ * The block a turn's memories ride in.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (after three measured wordings, ADR 0012) — the
+ * first was a header and the person's bare lines ("- I'm vegetarian"): Mini read "I" as itself
+ * and Big listed the lines back when greeted. The second marked each line "They said:": Big then
+ * echoed the question back (1 of 4 on picking one fact among five) and answered "Biscuit" to
+ * "what is my sister's name?" (1 of 4). This one quotes each line, says whose facts they are, and
+ * says what to do when the answer is not among them: Big, 11 of 11 memory questions in four runs
+ * of four, none of 24 unrelated answers broken. Change a word here only with that run repeated.
+ */
 object MemoryLines {
-    const val HEADER = "What the person asked you to remember (their own words; use it only if it helps the answer):"
+    const val HEADER =
+        "Facts the person told you about themselves earlier, in their own words. Use one only when the question is about it. " +
+            "Never list them unasked. If the question is about the person and the answer is not here, say you do not know."
 
     fun block(memories: List<KeptMemory>): String? {
-        val lines = memories.mapNotNull { KeptMemory.clean(it.text) }.map { "- $it" }
+        // The line is quoted, so a quote mark inside it becomes a plain one: it cannot end the quote early.
+        val lines = memories.mapNotNull { KeptMemory.clean(it.text) }.map { "- \"${it.replace('"', '\'')}\"" }
         if (lines.isEmpty()) return null
         return (listOf(HEADER) + lines).joinToString("\n")
     }

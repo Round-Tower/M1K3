@@ -918,6 +918,8 @@ class ChatWithToolsUseCase(
                 logger.w { "Memories could not be read: ${e::class.simpleName}" }
                 emptyList()
             }
+        // Small talk carries none: a greeting is not about them (measured, ADR 0012).
+        if (!MemoryPick.carries(context.intentCategory)) return context
         val picked = MemoryPick.forTurn(kept, question)
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
         return context.withMemories(MemoryLines.block(picked))

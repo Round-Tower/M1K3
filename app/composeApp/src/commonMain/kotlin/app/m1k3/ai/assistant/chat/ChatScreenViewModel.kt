@@ -194,7 +194,14 @@ class ChatScreenViewModel(
                 // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
                 // Here, not in init: a model switch rebuilds this use case (pre-push review).
                 spokenTurns = { voiceModeActive },
-                memories = memoryBook?.let { book -> { book.all() } },
+                // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
+                memories =
+                    memoryBook?.let { book ->
+                        {
+                            app.m1k3.ai.domain.memory.MemoryRide
+                                .forBrain(BrainConfig.tierFor(_uiState.value.currentModel), book::all)
+                        }
+                    },
             )
         } else {
             null
@@ -1299,11 +1306,14 @@ class ChatScreenViewModel(
      * here). Kev: "no memories either..", then "Let's do all 3 pal".
      * Confidence 0.8 (ChatScreenViewModelMemoryTest).
      */
-    private fun keptOnSaySo(said: String): Boolean {
+    private suspend fun keptOnSaySo(said: String): Boolean {
         val book = memoryBook ?: return false
         val fact =
             app.m1k3.ai.domain.memory.SaidToRemember
                 .fact(said) ?: return false
+        // Let what is watching the chat see the turn begin before it ends. Answered in the step
+        // it was sent in, the turn was never seen to start: the eval's waiter timed out on it.
+        kotlinx.coroutines.yield()
         val kept =
             try {
                 book.keep(fact)
@@ -1313,8 +1323,14 @@ class ChatScreenViewModel(
                 null
             } ?: return false
         val reply =
-            app.m1k3.ai.domain.memory.SaidToRemember
-                .reply(kept.memory.text, kept.alreadyKept)
+            app.m1k3.ai.domain.memory.SaidToRemember.reply(
+                fact = kept.memory.text,
+                alreadyKept = kept.alreadyKept,
+                // Said plainly when the brain in use keeps a memory but will not answer with it.
+                unusedBy =
+                    app.m1k3.ai.domain.memory.MemoryRide
+                        .unusedBy(BrainConfig.tierFor(_uiState.value.currentModel)),
+            )
         _uiState.update { state ->
             state.copy(
                 messages = state.messages + ChatMessage(text = reply, isUser = false, timestamp = Clock.System.now().toEpochMilliseconds()),

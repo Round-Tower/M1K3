@@ -7,11 +7,16 @@ import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryBook
 import app.m1k3.ai.domain.memory.SaidToRemember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -51,7 +56,9 @@ class ChatScreenViewModelMemoryTest {
         database: MaDatabase,
         engine: MockBaseLlmEngine = MockBaseLlmEngine.withGreeting(),
         book: MemoryBook? = SqlMemoryBook(database, project),
+        brain: LlmModel = M1K3Tier.Big.model,
     ) = ChatScreenViewModel(
+        initialModel = brain,
         aiEngine = engine,
         conversationRepo = ConversationRepository(database),
         database = database,
@@ -86,6 +93,25 @@ class ChatScreenViewModelMemoryTest {
             assertEquals(0, engine.streamingCallCount + engine.generateCallCount)
         }
 
+    // Found by the eval's first memory run, 2026-12-07: the say-so was answered in the same step
+    // it was sent in, so nothing watching the chat ever saw a turn begin. The eval's waiter (which
+    // waits for a turn to start before it waits for it to end) timed out on a kept memory.
+    @Test
+    fun `a say-so is seen to start before it is seen to end - like any turn`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val vm = viewModel(database)
+            val seen = mutableListOf<String>()
+            val watcher = launch { vm.uiState.map { it.generationState::class.simpleName.orEmpty() }.distinctUntilChanged().collect { seen += it } }
+            advanceUntilIdle()
+
+            vm.say("Remember that I'm vegetarian.")
+            advanceUntilIdle()
+            watcher.cancel()
+
+            assertEquals(listOf("Idle", "Thinking", "Complete"), seen)
+        }
+
     @Test
     fun `the say-so and its reply are part of the chat - kept like any other turn`() =
         runTest(testDispatcher) {
@@ -114,6 +140,21 @@ class ChatScreenViewModelMemoryTest {
 
             assertEquals(1, SqlMemoryBook(database, project).all().size)
             assertEquals(SaidToRemember.reply("I'm vegetarian", alreadyKept = true), vm.uiState.value.messages.last().text)
+        }
+
+    // Measured 2026-12-07 (ADR 0012): Mini cannot carry memories without mixing them into
+    // everything. It still keeps what it is told, and says plainly that it will not use it.
+    @Test
+    fun `Mini keeps a say-so and says it will not use it`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val vm = viewModel(database, brain = M1K3Tier.Mini.model)
+
+            vm.say("Remember that I'm vegetarian.")
+            advanceUntilIdle()
+
+            assertEquals(listOf("I'm vegetarian"), SqlMemoryBook(database, project).all().map { it.text })
+            assertEquals(SaidToRemember.reply("I'm vegetarian", alreadyKept = false, unusedBy = "Mini"), vm.uiState.value.messages.last().text)
         }
 
     @Test

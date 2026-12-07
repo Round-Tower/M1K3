@@ -539,7 +539,21 @@ private fun MaAppContent() {
                 }
 
                 composable(Screen.Memories.route) {
-                    MemoriesScreen(onBack = { navController.navigateUp() })
+                    // The chat's own view model, for the brain in use: one that keeps memories but
+                    // does not answer with them is named on the screen (MemoryRide, ADR 0012).
+                    val chatViewModel =
+                        koinViewModel<ChatScreenViewModel>(
+                            viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
+                        ) { parametersOf("default") }
+                    val chatUiState by chatViewModel.collectAsState()
+                    MemoriesScreen(
+                        onBack = { navController.navigateUp() },
+                        unusedBy =
+                            app.m1k3.ai.domain.memory.MemoryRide.unusedBy(
+                                app.m1k3.ai.domain.ai.BrainConfig
+                                    .tierFor(chatUiState.currentModel),
+                            ),
+                    )
                 }
 
                 composable(Screen.Documents.route) {

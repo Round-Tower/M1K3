@@ -31,6 +31,12 @@ object MemoriesCopy {
 
     fun forgetBody(text: String): String = "\"$text\" will be deleted. M1K3 will no longer know it."
 
+    /**
+     * Shown when the brain in use does not carry memories ([MemoryRide]): the list is still true,
+     * but nothing in it reaches an answer until a brain that can use it is picked.
+     */
+    fun unusedBy(brain: String): String = "$brain is too small to use these when it answers. Big does. They are kept either way."
+
     /** What the delete button is called for someone who cannot see which row it is on. */
     fun forgetLabel(text: String): String = "$FORGET: $text"
 }

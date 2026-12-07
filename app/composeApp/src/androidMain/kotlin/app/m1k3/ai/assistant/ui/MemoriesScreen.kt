@@ -80,6 +80,8 @@ import org.koin.core.parameter.parametersOf
 fun MemoriesScreen(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** The short name of the brain in use when it keeps memories but does not answer with them ([MemoryRide]); null when it does. */
+    unusedBy: String? = null,
 ) {
     val book: MemoryBook = koinInject { parametersOf("default") }
     val scope = rememberCoroutineScope()
@@ -111,6 +113,16 @@ fun MemoriesScreen(
                     color = MaColors.TextSecondary,
                     modifier = Modifier.padding(start = MaSpacing.xs, end = MaSpacing.xs, top = MaSpacing.xs, bottom = MaSpacing.md),
                 )
+            }
+            if (unusedBy != null) {
+                item(key = "unused") {
+                    Text(
+                        text = MemoriesCopy.unusedBy(unusedBy),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaColors.TextPrimary,
+                        modifier = Modifier.padding(start = MaSpacing.xs, end = MaSpacing.xs, bottom = MaSpacing.md).testTag("memories_unused"),
+                    )
+                }
             }
             item(key = "add") {
                 AddField(

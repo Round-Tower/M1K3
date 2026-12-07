@@ -256,7 +256,7 @@ class ChatWithToolsUseCaseTest {
 
             val prompt = engine.lastPrompt!!
             assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER in prompt)
-            assertTrue("- I'm vegetarian" in prompt)
+            assertTrue("- \"I'm vegetarian\"" in prompt)
             assertTrue(prompt.indexOf("I'm vegetarian") < prompt.indexOf("What should I cook tonight?"))
         }
 
@@ -268,7 +268,20 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("What should I cook tonight?").toList()
 
-            assertTrue("asked you to remember" !in engine.lastPrompt!!)
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER !in engine.lastPrompt!!)
+        }
+
+    // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered
+    // "Hey. I remember: Tea black, Support Bohemians, Work nights...".
+    @Test
+    fun `a greeting carries no memory`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Hey.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("Hey, how are you?").toList()
+
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
         }
 
     @Test
