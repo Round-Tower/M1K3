@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.launch
 import app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback
 import app.m1k3.ai.assistant.design.haptics.rememberHapticFeedback
 import app.m1k3.ai.assistant.design.theme.MaTheme
@@ -46,6 +48,7 @@ import app.m1k3.ai.domain.home.AppEntry
 import app.m1k3.ai.domain.home.BriefKind
 import app.m1k3.ai.domain.home.BriefLine
 import app.m1k3.ai.domain.home.HomeBrief
+import app.m1k3.ai.domain.home.PlaceAddress
 import app.m1k3.ai.domain.home.PlaceTrail
 import app.m1k3.ai.domain.home.DayBand
 import app.m1k3.ai.domain.home.DayHeartbeat
@@ -215,6 +218,10 @@ fun HomeScreen(
     var network by remember { mutableStateOf<Looked<NetworkSummary>?>(null) }
     var looking by remember { mutableStateOf<HomeSheetKind?>(null) }
     var lookTick by remember { mutableIntStateOf(0) }
+    // The street lookup for the place the phone is at: which place it is running or last failed for.
+    var streetLooking by remember { mutableStateOf<String?>(null) }
+    var streetFailed by remember { mutableStateOf<String?>(null) }
+    val streetScope = rememberCoroutineScope()
     LaunchedEffect(sheetKind, senseTick, lookTick) {
         val kind = sheetKind
         try {
@@ -589,6 +596,27 @@ fun HomeScreen(
                     senseTick++
                 }
 
+                override fun onLookUpStreet() {
+                    // The place's own saved pin is what is sent, once, on this tap (PlaceAddress).
+                    val place = reading?.here?.place?.takeIf { PlaceAddress.offered(it) } ?: return
+                    if (streetLooking != null) return
+                    streetLooking = place.id
+                    streetFailed = null
+                    streetScope.launch {
+                        val street = AddressLookup.street(context.applicationContext, place.lat, place.lon)
+                        if (street != null) prefs.setPlaceAddress(place.id, street) else streetFailed = place.id
+                        streetLooking = null
+                        if (street != null) feedback.play(Earcon.SAVE)
+                        senseTick++
+                    }
+                }
+
+                override fun onForgetStreet() {
+                    val place = reading?.here?.place ?: return
+                    prefs.setPlaceAddress(place.id, null)
+                    senseTick++
+                }
+
                 override fun onNameNewPlace(name: String) {
                     val here = reading?.here ?: return
                     // Only a precise reading can place a new spot beside a rough place. A vague one
@@ -663,7 +691,7 @@ fun HomeScreen(
                                 HomeSheetKind.SENSES -> reading?.sensesSheet()
                                 HomeSheetKind.LOOK -> HomeSheet.Look(backdrop, settings?.face ?: FaceChoice.default, settings?.sounds ?: true)
                                 HomeSheetKind.HERE, HomeSheetKind.NEARBY, HomeSheetKind.NETWORK ->
-                                    sheetKind?.let { reading?.aroundSheet(it, nearby, network, looking == it) }
+                                    sheetKind?.let { reading?.aroundSheet(it, nearby, network, looking == it, streetLooking, streetFailed) }
                                 null -> null
                             },
                     ),
@@ -714,6 +742,7 @@ private data class HomeReading(
                 triage = triage,
                 heartbeat = usage?.heartbeat,
                 place = here?.name,
+                placeAddress = here?.place?.address,
             ),
         )
 
@@ -822,9 +851,12 @@ private data class HomeReading(
             Sense.CALENDAR -> "Your next event in the coming day: its title and time."
             Sense.NOTIFICATIONS -> "What is waiting, sorted into people, events, updates and quiet ones. Never their words."
             Sense.PLACE ->
-                "Where the phone is, to learn what you open where. Read on the phone and never sent anywhere; only a " +
-                    "place you name is kept. Precise location tells places a street apart; approximate treats anywhere " +
-                    "within about 2 km of a named place as that place."
+                // "never sent anywhere" was true until a place could have its street looked up
+                // (PlaceAddress, 2026-12-07): that one tap sends that one place's position.
+                "Where the phone is, to learn what you open where. Read on the phone and sent nowhere, unless you ask " +
+                    "for a pinned place's street: that one lookup sends that place's position. Only a place you name is " +
+                    "kept. Precise location tells places a street apart; approximate treats anywhere within about 2 km " +
+                    "of a named place as that place."
             Sense.NEARBY ->
                 "Counts the Bluetooth devices in range when you press Nearby: how many, how close, which are yours. " +
                     "Other people's are counted and never named. It listens for a few seconds and connects to nothing."
@@ -853,6 +885,9 @@ private data class HomeReading(
         nearby: Looked<NearbySummary?>?,
         network: Looked<NetworkSummary>?,
         looking: Boolean,
+        /** The id of the place a street lookup is running for, and of the one it last failed for. */
+        streetLooking: String? = null,
+        streetFailed: String? = null,
     ): HomeSheet.Around =
         when (kind) {
             HomeSheetKind.NEARBY -> {
@@ -899,6 +934,15 @@ private data class HomeReading(
                     // An approximate reading, or a place named from one met with a precise reading.
                     placeHint = Places.hint(here?.place, here?.accuracyMetres, preciseAllowed, preciseDeclined),
                     canPlaceNewSpot = Places.canPlaceNewSpot(here?.accuracyMetres),
+                    // A pinned place shows its street, or offers to look it up (the one thing here that leaves the phone).
+                    street =
+                        here?.place?.let { place ->
+                            when {
+                                place.address != null -> StreetRow(address = place.address)
+                                PlaceAddress.offered(place) -> StreetRow(looking = streetLooking == place.id, failed = streetFailed == place.id)
+                                else -> null
+                            }
+                        },
                     // How sure the reading is, in round numbers: it is what "at a place" turns on.
                     lines = listOfNotNull(Places.readingNote(here?.accuracyMetres)),
                 )

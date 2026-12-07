@@ -59,6 +59,7 @@ import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.home.Durations
 import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.PlaceAddress
 import app.m1k3.ai.domain.home.PlaceHint
 import app.m1k3.ai.domain.home.SenseState
 import app.m1k3.ai.domain.sound.Touch
@@ -359,6 +360,28 @@ private fun AroundSheet(
                             AroundAction(hint.pinLabel, hint.pinLabel) { on.onPinHere() }
                             AroundAction(hint.elsewhereLabel, "This is not ${hint.name}: name this place") { elsewhere = true }
                         }
+                    }
+                }
+            }
+            sheet.street?.let { street ->
+                val small = TextStyle(color = HomeColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(14.dp))
+                when {
+                    street.address != null -> {
+                        Text(PlaceAddress.shown(street.address), style = body)
+                        Link(PlaceAddress.FORGET, "Forget this place's street") { on.onForgetStreet() }
+                    }
+
+                    street.looking -> {
+                        Text(PlaceAddress.LOOKING, style = body)
+                    }
+
+                    else -> {
+                        // What leaves the phone, and to whom, is said before the button that does it.
+                        Text(PlaceAddress.COST, style = small)
+                        Spacer(Modifier.height(10.dp))
+                        AroundAction(PlaceAddress.ASK, "Look up the street this place is on") { on.onLookUpStreet() }
+                        if (street.failed) Text(PlaceAddress.FAILED, style = small, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }

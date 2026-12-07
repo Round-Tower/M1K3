@@ -97,6 +97,13 @@ data class AroundChip(
     val label: String,
 )
 
+/** A pinned place's street on its sheet: the street it has, or the offer to look one up and how that is going. */
+data class StreetRow(
+    val address: String? = null,
+    val looking: Boolean = false,
+    val failed: Boolean = false,
+)
+
 /** A panel over the home. */
 sealed interface HomeSheet {
     /** Here, Nearby or Network: one sense, what it last found, and a way to look again. */
@@ -116,6 +123,8 @@ sealed interface HomeSheet {
         val placeHint: app.m1k3.ai.domain.home.PlaceHint? = null,
         /** Here only: whether this reading is sure enough to place a new spot (Places.canPlaceNewSpot). */
         val canPlaceNewSpot: Boolean = false,
+        /** Here only: the place's street, or the offer to look it up (PlaceAddress); null when neither applies. */
+        val street: StreetRow? = null,
     ) : HomeSheet
 
     data class Day(
@@ -251,6 +260,12 @@ interface HomeCallbacks {
 
     /** "Keep approximate": the offer of precise readings is not made again. */
     fun onKeepApproximate() {}
+
+    /** "Look up the street": the one action that sends this place's position off the phone (PlaceAddress.COST). */
+    fun onLookUpStreet() {}
+
+    /** "Forget the street": the place keeps its name and its pin. */
+    fun onForgetStreet() {}
 
     /** Look around again, from the Nearby or Network panel. */
     fun onLookAgain(kind: HomeSheetKind) {}

@@ -124,6 +124,51 @@ class HomePrefsTest {
         assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
     }
 
+    // Added 2026-12-07 (later): a street for a pinned place (Kev: "resolve the address at street
+    // level"). Written after the code, which was first read on the emulator.
+
+    @Test
+    fun aPinnedPlaceKeepsItsStreetAndARenameDoesNotLoseIt() {
+        prefs.namePlace("pin:1", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
+
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride")
+        prefs.namePlace("pin:1", "The gym", 0.0, 0.0)
+
+        val place = prefs.places().single()
+        assertEquals("The gym", place.name)
+        assertEquals("Main Street, Kilbride", place.address)
+    }
+
+    @Test
+    fun aRoughPlaceIsNeverGivenAStreet() {
+        // Its saved spot is a kilometre or two out: a street for it would be somebody else's.
+        prefs.namePlace("cell:1:2", "Work", 53.35, -6.26)
+
+        prefs.setPlaceAddress("cell:1:2", "Main Street, Kilbride")
+
+        assertEquals(null, prefs.places().single().address)
+    }
+
+    @Test
+    fun aStreetCanBeForgottenAndThePlaceStays() {
+        prefs.namePlace("pin:1", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride")
+
+        prefs.setPlaceAddress("pin:1", null)
+
+        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
+    }
+
+    @Test
+    fun aPlaceThatIsMovedLeavesItsStreetBehind() {
+        prefs.namePlace("pin:1", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
+        prefs.setPlaceAddress("pin:1", "Main Street, Kilbride")
+
+        prefs.pinPlace("pin:1", 53.360612345, -6.2603, accuracyMetres = 12.0)
+
+        assertEquals(null, prefs.places().single().address)
+    }
+
     @Test
     fun aPlaceNamedUnderAnApproximateReadingIsKeptAsItAlwaysWas() {
         prefs.namePlace("cell:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 1_800.0)

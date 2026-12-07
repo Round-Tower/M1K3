@@ -16,7 +16,69 @@ data class Place(
     val lat: Double,
     val lon: Double,
     val pinnedWithin: Double? = null,
+    /** The street this place is on, when Kev asked for it to be looked up ([PlaceAddress]). Only a pinned place has one. */
+    val address: String? = null,
 )
+
+/**
+ * A street address for a pinned place, looked up once, when Kev taps for it.
+ *
+ * Everything else the home senses stays on the phone. This does not: the phone's address service
+ * (Google's, on a phone with Google Play) is sent the place's position and answers with a
+ * street. So it is never done unasked. It is offered on the place's own sheet, the offer says
+ * what leaves and to whom ([COST]), and it happens on a tap, once per place: the answer is kept
+ * with the place and not asked for again. What is kept is the street and the town, not the
+ * house number, and it can be forgotten from the same sheet.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-07
+ * Prior: none (new in this file).
+ * Context: Kev, 2026-12-07: "Yes on using precise location, we could geo-location and resolve
+ * the address at street level to give contest to M1K3 also" (context). I had said it would send
+ * coordinates to Google and waited for his yes; he gave it ("Let's do all 3 pal").
+ * Confidence: 0.7. The rules are tested; the lookup was run on the emulator, not on his phone.
+ * The tap, the once, and leaving the house number out are my design.
+ */
+object PlaceAddress {
+    const val ASK = "Look up the street"
+    const val COST =
+        "This sends this spot's position to your phone's address service (Google's, on most phones) once, " +
+            "to get the street it is on. The street is kept with the place and told to M1K3 when you ask it something here."
+    const val LOOKING = "Looking up the street…"
+    const val FAILED = "No street came back. That needs a connection; try again later."
+    const val FORGET = "Forget the street"
+
+    /** Longest an address may run: a street and a town. */
+    const val MAX_CHARS = 80
+
+    /** Whether to offer the lookup: a pinned place with no street yet. A rough place's saved spot is a kilometre or two out. */
+    fun offered(place: Place?): Boolean = place != null && Places.isPrecise(place.pinnedWithin) && place.address == null
+
+    /**
+     * The address to keep, from what the service sent back: the street (or, with none, the area)
+     * and the town. No house number: the street says where a place is, a number says which door.
+     * One clean line, since it is saved in a line of its own fields and told to the brain.
+     */
+    fun line(
+        street: String?,
+        area: String?,
+        town: String?,
+    ): String? {
+        val parts = listOfNotNull(clean(street) ?: clean(area), clean(town)).distinct()
+        if (parts.isEmpty()) return null
+        return parts.joinToString(", ").take(MAX_CHARS).trimEnd(',', ' ')
+    }
+
+    private fun clean(part: String?): String? = part?.let { TurnFacts.clean(it).replace("\t", " ").trim() }?.ifEmpty { null }
+
+    /** How M1K3 is told where the phone is: the name Kev gave the place, and its street when it has one. Never a position. */
+    fun forTheBrain(
+        name: String,
+        address: String?,
+    ): String = if (address.isNullOrBlank()) name else "$name ($address)"
+
+    /** The sheet's line for a place that has one. */
+    fun shown(address: String): String = "On $address."
+}
 
 /** What the place sheet offers when the reading and the place do not match in kind. */
 sealed interface PlaceHint {
@@ -201,15 +263,24 @@ object Places {
 
     /** A place as one saved line. A place with no [Place.pinnedWithin] is written as it always was. */
     fun encode(place: Place): String =
-        listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin).joinToString(TAB)
+        // The street is a sixth field, and only a pinned place (a fifth field) can have one.
+        listOfNotNull(place.id, place.name, place.lat, place.lon, place.pinnedWithin, place.address.takeIf { place.pinnedWithin != null })
+            .joinToString(TAB)
 
     /** A saved line as a place; null for anything else. Four fields is a place saved before readings were precise. */
     fun decode(line: String): Place? {
         val parts = line.split(TAB)
-        if (parts.size !in 4..5) return null
+        if (parts.size !in 4..6) return null
         val lat = parts[2].toDoubleOrNull() ?: return null
         val lon = parts[3].toDoubleOrNull() ?: return null
-        return Place(parts[0], parts[1], lat, lon, pinnedWithin = parts.getOrNull(4)?.toDoubleOrNull())
+        return Place(
+            parts[0],
+            parts[1],
+            lat,
+            lon,
+            pinnedWithin = parts.getOrNull(4)?.toDoubleOrNull(),
+            address = parts.getOrNull(5)?.takeIf { it.isNotBlank() },
+        )
     }
 
     private const val METRES_PER_DEGREE = 111_320.0

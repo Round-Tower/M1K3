@@ -171,8 +171,23 @@ class HomePrefs(
             if (!Places.isPrecise(accuracyMetres)) return@synchronized all
             val next =
                 all.map {
-                    if (it.id == id) it.copy(lat = Places.kept(lat, precise = true), lon = Places.kept(lon, precise = true), pinnedWithin = accuracyMetres) else it
+                    // A place that moves leaves its street behind: the one it had was the old spot's.
+                    if (it.id == id) it.copy(lat = Places.kept(lat, precise = true), lon = Places.kept(lon, precise = true), pinnedWithin = accuracyMetres, address = null) else it
                 }
+            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).apply()
+            next
+        }
+
+    /**
+     * Keeps the street the place [id] is on ([app.m1k3.ai.domain.home.PlaceAddress]), or forgets
+     * it when [address] is null. Only a pinned place can have one. Returns the places.
+     */
+    fun setPlaceAddress(
+        id: String,
+        address: String?,
+    ): List<Place> =
+        synchronized(trailLock) {
+            val next = places().map { if (it.id == id && Places.isPrecise(it.pinnedWithin)) it.copy(address = address?.takeIf(String::isNotBlank)) else it }
             prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).apply()
             next
         }
