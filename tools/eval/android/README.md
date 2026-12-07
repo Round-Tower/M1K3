@@ -147,6 +147,24 @@ tokens a second (medians), the app's memory when the last question had been
 answered (`dumpsys meminfo`, total PSS, the brain still loaded), and Android's
 thermal status before and after each cell. Cells run one after another on one
 charge, so a later cell starts on a warmer phone: order them with that in mind.
+A run's tools change nothing on the phone. A tool that would (the
+flashlight, the volume, an alarm, opening another app) is rehearsed: it
+checks its arguments, answers one fixed line and does nothing, because a run
+scores which tool the brain called, not what the tool did. Reading the phone
+(battery, time) and searching the web are real. The run still writes its own
+chat and tool history, under the eval's own project. Before 2026-12-07 the
+flashlight question switched the torch on for real.
+
+Leave the phone alone while a run is on. Every few seconds, while a question
+is being answered, the driver looks at whether the app is in front (its
+cpuset: `top-app` in front, anything else behind). The scorecard's speed
+table prints how many looks found it in front, and flags a cell with any
+that did not. One run on the Pixel 9a (2026-12-07) sat in the `background`
+cpuset, which Android holds to the small cores, and answered five times
+slower. Such a cell's pass count stands; its speed numbers do not. A phone
+that reports no cpuset gives no reading: the column shows a dash and nothing
+is flagged.
+
 If the phone drops off adb mid-run (a cable pulled), the eval carries on by
 itself on the phone and the driver's sweep cannot reach it: the driver prints
 the four lines to run when the phone is back. The driver's own tests:

@@ -85,6 +85,12 @@ import kotlin.time.Clock
  * folder any app on the phone could start a run (a nuisance and a battery cost: it could neither
  * supply questions nor read answers). The door is now open only between the driver's push and
  * the app's read. Confidence 0.7: seen on the emulator's optimized build, not on a phone.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (afternoon) — two notes above are out of date. The
+ * deletion has now been seen on the Pixel 9a (the file was gone while the first arm was still
+ * answering). And "the tools still run unasked during a run" was worse than it read: the
+ * flashlight question switched the torch on for real. A run now rehearses a tool that changes
+ * the phone (EvalRehearsal, wrapped in ToolRegistryImpl). No code in this file changed.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"

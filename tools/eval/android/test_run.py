@@ -122,6 +122,55 @@ class RelaunchTest(unittest.TestCase):
         self.assertEqual(seen, [marker])
 
 
+class FrontCheckLoopTest(unittest.TestCase):
+    """The cell loop looks where the app is BEFORE it reads the report, and counts the look only
+    when that report names a question in flight. The other order flagged every clean run: the
+    report that ends a run is written after the app has closed its own screen."""
+
+    def test_the_look_after_the_last_answer_is_not_counted(self):
+        events = []
+        polls = iter([
+            ("top-app", {"run": {"model": "m"}, "results": [], "inProgress": "a"}),
+            ("background", {"results": [], "inProgress": "a"}),
+            ("background", {"results": [{"fixtureId": "a"}], "inProgress": None}),
+        ])
+        current = {}
+
+        def fake_cpuset(serial, pid):
+            current["cpuset"], current["report"] = next(polls)
+            events.append("where")
+            return current["cpuset"]
+
+        def fake_report(serial, transport):
+            events.append("report")
+            return current["report"]
+
+        stubs = {
+            "_launch": lambda *a, **k: None,
+            "device_pid": lambda serial: "4242",
+            "app_cpuset": fake_cpuset,
+            "_read_report": fake_report,
+            "device_process_alive": lambda serial: True,
+            "app_memory_kb": lambda serial: 1000,
+            "stop_app": lambda serial: None,
+        }
+        real = {name: getattr(run, name) for name in stubs}
+        real_sleep = run.time.sleep
+        for name, stub in stubs.items():
+            setattr(run, name, stub)
+        run.time.sleep = lambda seconds: None
+        try:
+            outcome = run.run_cell("serial", run.Transport("outside"), None, None, None, 60, ["a"])
+        finally:
+            for name, fn in real.items():
+                setattr(run, name, fn)
+            run.time.sleep = real_sleep
+
+        self.assertEqual(events, ["where", "report"] * 3)
+        self.assertEqual((outcome["placeChecks"], outcome["behindChecks"]), (2, 1))
+        self.assertEqual(sorted(outcome["done"]), ["a"])
+
+
 class CleanupLinesTest(unittest.TestCase):
     """2026-12-07: the cable came out mid-run, and the sweep in the finally reached nothing."""
 
@@ -153,6 +202,32 @@ class ReadingsTest(unittest.TestCase):
     def test_thermal_status(self):
         self.assertEqual(run.parse_thermal_status("IsStatusOverride: false\nThermal Status: 1\nCached temperatures:\n"), 1)
         self.assertIsNone(run.parse_thermal_status("nothing here"))
+
+    def test_the_cpuset_says_whether_the_app_is_in_front(self):
+        self.assertEqual(run.parse_cpuset("4:memory:/\n3:cpuset:/top-app\n2:cpu:/\n1:blkio:/\n"), "top-app")
+        self.assertEqual(run.parse_cpuset("3:cpuset:/background\n2:cpu:/\n1:blkio:/background\n"), "background")
+
+    def test_a_group_nested_under_top_app_is_still_in_front(self):
+        self.assertEqual(run.parse_cpuset("3:cpuset:/top-app/boost\n"), "top-app")
+
+    def test_a_phone_that_does_not_report_a_cpuset_gives_no_reading(self):
+        self.assertIsNone(run.parse_cpuset("0::/uid_10380/pid_4242\n"))
+        self.assertIsNone(run.parse_cpuset(""))
+        self.assertIsNone(run.parse_cpuset("cat: /proc//cgroup: No such file or directory\n"))
+
+    def test_checks_behind_another_app_are_counted_and_no_reading_is_not_a_check(self):
+        front = run.new_front_tally()
+        for cpuset in ["top-app", "top-app", None, "background", "foreground", "top-app"]:
+            run.tally_front(front, cpuset, in_flight="chat-greeting")
+        self.assertEqual(front, {"placeChecks": 5, "behindChecks": 2})
+
+    def test_a_check_counts_only_while_a_question_is_being_answered(self):
+        # Seen on the emulator: a clean run read "background" once, on the look after its last
+        # answer, when the app had already closed its own screen.
+        front = run.new_front_tally()
+        run.tally_front(front, "background", in_flight=None)
+        run.tally_front(front, "top-app", in_flight=None)
+        self.assertEqual(front, {"placeChecks": 0, "behindChecks": 0})
 
 
 if __name__ == "__main__":

@@ -233,7 +233,49 @@ passed the hash check, saved the pick as the file landed, and loaded in 4.1 s; t
 nothing about a phone's pace, and GPU, sleep and wake, the fallback and Look's line are still
 unseen on any device.
 
-Confidence 0.7: two runs an arm on one phone; the code rules are tested against a fake runtime.
+**On the Pixel 9a, the merged build** (#958's head, optimized, 2026-12-07 afternoon; one run, 24
+questions an arm, GPU first, thermal status 0 before and after every arm):
+
+| engine | passed | load | first word (median) | tokens a second (median) | memory after |
+|---|---|---|---|---|---|
+| LiteRT GPU | 22/24 | 2.9 s | 0.5 s | 15.4 | 2,760 MB |
+| LiteRT CPU | 22/24 | 0.7 s | 1.1 s | 20.8 | 2,242 MB |
+| llama.cpp | 20/24 | 5.2 s | 1.2 s | 10.6 | 2,252 MB |
+
+Question by question, no question passed on llama.cpp and failed on a LiteRT arm; all 20 outside
+the security four passed on every arm, and every failure is a security question (two on LiteRT,
+all four on llama.cpp). GPU and CPU gave the same words on 10 of 24. Read side by side on ten
+ordinary questions, the answers are of a kind; llama.cpp wrapped two of them in `<artifact>`
+tags, and the GPU arm put one one-word answer in a code fence. The GPU's lead is the first
+word; on this run the CPU arm wrote faster once started, loaded in a quarter of the time and held
+about 520 MB less. It is one run, so none of that is a ranking yet. This is the first GPU run on
+a build with R8 on, and the first time the fixtures file was seen deleted on a phone (gone from
+the folder while the first arm was still answering).
+
+The same run showed a gap, closed in the next change: the eval's flashlight question switched
+the phone's torch on for real, once an arm (the camera service's log has it twelve times across
+the day's runs). It went off only because the driver stops the app, and in the run where the
+cable was pulled it stayed on until it was switched off by hand. An eval run now rehearses any
+tool that changes the phone (`EvalRehearsal`: system controls, app launchers, files, media,
+messages); reading the phone and searching the web stay real. A rehearsed tool still checks its
+arguments, so a call the app would refuse is refused. Today's tool questions are scored only on
+which tool was called, so their scores do not move; the rehearsed tool's one fixed line does
+replace the tool's own words in that answer, which a question scored on the answer's words
+would see.
+
+The run that checked it on the Pixel (LiteRT CPU, then llama.cpp) answered the flashlight
+question with the rehearsed line, passed it, and left no torch event in the camera service's
+log. It also sat behind another app the whole time, on the small cores: LiteRT CPU loaded in
+5.5 s where it had loaded in 0.7 s, and the first word took 6.1 s where it had taken 1.1 s. The
+pass count was the same 22/24. Nothing on the scorecard would have said why it was slow, so the
+driver now reads whether the app is in front while a question is being answered, and the
+scorecard prints the count and flags a cell that was found behind another app. On the emulator
+a clean run read 10 looks with none behind, and the same run with Home pressed fourteen seconds
+in read 7 of 10 behind. One look behind flags the cell; that bar is the cautious end, not a
+measured one.
+
+Confidence 0.7: two or three runs an arm on one phone; the code rules are tested against a fake
+runtime.
 
 ## Not measured
 

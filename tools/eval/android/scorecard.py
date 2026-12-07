@@ -8,7 +8,7 @@ per-cell JSON `run.py` already wrote — it never re-derives a verdict, and it
 fails loudly on a directory shape it doesn't recognise rather than silently
 producing an empty table.
 
-Two tripwires exist because the Android 9a day found bugs that don't show up
+The first two tripwires exist because the Android 9a day found bugs that don't show up
 as ordinary pass/fail — a model can "pass" fixtures at 6 tokens of garbage if
 nothing checks the token count, and a model can burn its whole budget
 thinking and still technically not fail any single substring check:
@@ -27,6 +27,13 @@ Review: Kev + claude-fable-5.2, 2026-12-07 — a "Speed and memory" table (load,
 tokens a second, memory after the run, heat before and after) beside the pass table: Kev wants
 LiteRT "testable", and choosing an engine on a pass count and one latency was not that.
 Tested in test_scorecard.py. Confidence 0.8.
+
+Review: Kev + claude-fable-5.2, 2026-12-07 (afternoon) — a tripwire and an "in front" column for
+a cell that ran behind another app. One run on the Pixel 9a sat in the background cpuset and
+answered five times slower (first word 6.1 s against 1.1 s) with the same pass count, and the
+scorecard printed its speed as a result. One look that finds the app not in front flags the
+cell: that bar is not measured, it is the cautious end, and the column prints the count so it
+can be judged. Tested in test_scorecard.py. Confidence 0.7.
 
 Signed: Kev + claude-fable-5, 2026-08-22, Confidence 0.7 (the reshaping logic
 is straightforward and covered by the fixture JSON's own Kotlin-side tests
@@ -130,6 +137,10 @@ def speed_rows(cells):
                 "tokensPerSecond": _median(pace),
                 "memoryMb": round(c["memoryKb"] / 1024) if c.get("memoryKb") else None,
                 "thermal": (c.get("thermalBefore"), c.get("thermalAfter")),
+                "inFront": (
+                    f"{c['placeChecks'] - (c.get('behindChecks') or 0)} of {c['placeChecks']}"
+                    if c.get("placeChecks") else None
+                ),
             }
         )
     return rows
@@ -141,8 +152,8 @@ def speed_table(rows):
 
     out = [
         "\n### Speed and memory\n",
-        "| cell | load | first word (median) | tokens a second (median) | memory after the run | heat (before → after) |",
-        "|---|---|---|---|---|---|",
+        "| cell | load | first word (median) | tokens a second (median) | memory after the run | heat (before → after) | in front |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         before, after = r["thermal"]
@@ -151,9 +162,13 @@ def speed_table(rows):
             f"| {r['id']} | {cell(r['loadMs'], lambda v: f'{v / 1000:.1f} s')} | "
             f"{cell(r['firstWordMs'], lambda v: f'{v / 1000:.1f} s')} | "
             f"{cell(r['tokensPerSecond'], lambda v: f'{v:.1f}')} | "
-            f"{cell(r['memoryMb'], lambda v: f'{v:,} MB')} | {heat} |"
+            f"{cell(r['memoryMb'], lambda v: f'{v:,} MB')} | {heat} | {cell(r.get('inFront'), str)} |"
         )
     out.append("\nHeat is Android's thermal status: 0 none, 1 light, 2 moderate, 3 severe.")
+    out.append(
+        "In front counts the driver's looks, while a question was being answered, that found the app "
+        "in front; a dash means the phone gave no reading, not that it stayed in front."
+    )
     return out
 
 
@@ -181,6 +196,15 @@ def tripwires(cells, tokens, thinking_chars):
                     f"BROKEN — median output {med:.0f} tokens (< {BROKEN_LOGITS_TOKEN_FLOOR}); "
                     "likely a broken CPU-variant/logits issue, not a genuinely bad model"
                 )
+
+        # Behind another app the process is held to the small cores: one such run on the Pixel
+        # (2026-12-07) answered five times slower. Its pass count stands; its speed does not.
+        behind = c.get("behindChecks") or 0
+        if behind:
+            cell_flags.append(
+                f"RAN BEHIND ANOTHER APP — {behind} of {c.get('placeChecks')} checks found the app not in front; "
+                "its speed numbers are not comparable"
+            )
 
         cell_thinking = thinking_chars.get(c["id"], [])
         if cell_thinking:
