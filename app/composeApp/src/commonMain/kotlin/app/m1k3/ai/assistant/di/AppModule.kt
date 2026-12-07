@@ -70,6 +70,15 @@ val appModule =
         singleOf(::MemoryDataSource)
 
         /**
+         * The book of what the person asked M1K3 to remember, one per project (the parameter;
+         * "default" is the person's, an eval run names its own). Kev + claude-fable-5.2, 2026-12-07.
+         */
+        factory<app.m1k3.ai.domain.memory.MemoryBook> { params ->
+            app.m1k3.ai.assistant.memory
+                .SqlMemoryBook(get(), params.getOrNull<String>() ?: "default")
+        }
+
+        /**
          * Tool execution data source
          *
          * Persistent log of every tool call for analytics and debug history.

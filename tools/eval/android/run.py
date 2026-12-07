@@ -199,6 +199,34 @@ def load_fixtures(patterns):
     return fixtures
 
 
+# KeptMemory.MAX_CHARS (Kotlin): the app would cut a longer line, and the run would not say so.
+MAX_MEMORY_CHARS = 240
+
+
+def parse_seed_memories(text):
+    """The seed file: a JSON list of one-line strings, each a memory in the person's words."""
+    data = json.loads(text)
+    if not isinstance(data, list):
+        raise ValueError("a seed file is a JSON list of strings")
+    for line in data:
+        if not isinstance(line, str) or not line.strip() or "\n" in line:
+            raise ValueError(f"a seeded memory is one non-empty line, not {line!r}")
+        if len(line) > MAX_MEMORY_CHARS:
+            raise ValueError(f"a seeded memory is at most {MAX_MEMORY_CHARS} characters (KeptMemory.MAX_CHARS), not {len(line)}")
+    return data
+
+
+def with_seeded_memories(fixtures, memories):
+    """Copies of the fixtures, each asked with [memories] kept behind it unless it names its own.
+
+    The with-memories arm of an A/B: the same questions, a book that is not empty. The app seeds
+    them into the run's own project, never the person's (EvalRunner).
+    """
+    if not memories:
+        return fixtures
+    return [fixture if "memories" in fixture else {**fixture, "memories": list(memories)} for fixture in fixtures]
+
+
 def push_fixtures(serial, transport, fixtures):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
         json.dump(fixtures, handle)
@@ -479,12 +507,20 @@ def main():
     ap.add_argument("--variants", default="", help="comma list, e.g. armv8.6_1,armv9.0_1 (empty = native default order)")
     ap.add_argument("--fixtures", nargs="+", required=True, help="glob(s) of fixture JSON files, e.g. fixtures/*.json")
     ap.add_argument("--out", required=True, help="local output directory for this run")
+    ap.add_argument("--seed-memories", default="", help="a JSON list of one-line memories asked behind every fixture that names none (the with-memories arm)")
     ap.add_argument("--cell-timeout", type=int, default=DEFAULT_CELL_TIMEOUT_S, help=f"seconds per cell (default {DEFAULT_CELL_TIMEOUT_S})")
     ap.add_argument("--transport", default="auto", choices=["auto", "run-as", "outside"],
                     help="how to reach the app's files: run-as (a debuggable build), outside (the R8 optimized build), auto = ask the phone")
     args = ap.parse_args()
 
     fixtures = load_fixtures(args.fixtures)
+    if args.seed_memories:
+        try:
+            seed = parse_seed_memories(Path(args.seed_memories).read_text())
+        except (OSError, ValueError) as error:
+            sys.exit(f"--seed-memories {args.seed_memories}: {error}")
+        fixtures = with_seeded_memories(fixtures, seed)
+        print(f"{len(seed)} memories seeded behind every fixture that names none of its own")
     print(f"{len(fixtures)} fixtures loaded from {args.fixtures}")
     all_ids = [f["id"] for f in fixtures]
 
@@ -509,6 +545,8 @@ def main():
 
     header = device_header(args.device)
     header["fixtureCount"] = len(fixtures)
+    # So a seeded run can be told from a plain one by its manifest (the count, never the lines).
+    header["seededMemories"] = len(seed) if args.seed_memories else 0
     print(f"device={header['device']} battery={header['batteryLevel']}%")
 
     transport = detect_transport(args.device) if args.transport == "auto" else Transport(args.transport)

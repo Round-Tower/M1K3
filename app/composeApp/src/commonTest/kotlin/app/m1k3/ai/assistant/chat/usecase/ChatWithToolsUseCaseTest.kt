@@ -227,6 +227,7 @@ class ChatWithToolsUseCaseTest {
         toolCallParser: ToolCallParser = MockToolCallParser(),
         toolRegistry: ToolRegistry = MockToolRegistry(),
         contextRetrieval: ContextRetrievalUseCase = createMockContextRetrieval(),
+        memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
     ): ChatWithToolsUseCase {
         val parseUseCase = ParseToolCallUseCase(toolCallParser)
         val executeUseCase = ExecuteToolUseCase(toolRegistry)
@@ -237,8 +238,122 @@ class ChatWithToolsUseCaseTest {
             contextRetrieval = contextRetrieval,
             processLlmOutput = processLlmOutput,
             toolRegistry = toolRegistry,
+            memories = memories,
         )
     }
+
+    // ===== Tests: what the person asked to have remembered (2026-12-07) =====
+
+    private val vegetarian = app.m1k3.ai.domain.memory.KeptMemory("k1", "I'm vegetarian", 1L)
+
+    @Test
+    fun `a plain turn carries what the person asked to have remembered - ahead of the question`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A dal.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("What should I cook tonight?").toList()
+
+            val prompt = engine.lastPrompt!!
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER in prompt)
+            assertTrue("- \"I'm vegetarian\"" in prompt)
+            assertTrue(prompt.indexOf("I'm vegetarian") < prompt.indexOf("What should I cook tonight?"))
+        }
+
+    @Test
+    fun `with nothing kept the prompt says nothing about memories`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A dal.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { emptyList() })
+
+            useCase.execute("What should I cook tonight?").toList()
+
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER !in engine.lastPrompt!!)
+        }
+
+    // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered
+    // "Hey. I remember: Tea black, Work nights, Work nights...".
+    // Measured: with memories behind it, "What is the capital of Australia?" came back "Can't find
+    // that info." one run in 24 on LiteRT.
+    @Test
+    fun `a question about the world carries no memory`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Canberra.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("What is the capital of Australia?").toList()
+
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a greeting carries no memory`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Hey.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("Hey, how are you?").toList()
+
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a turn that offers a tool carries no memory - a brain writes a tool's words itself`() =
+        runTest {
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool))
+            val engine = MockLlmEngine(response = "75%.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry, memories = { listOf(vegetarian) })
+
+            useCase.execute("What's my battery level?").toList()
+
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
+        }
+
+    /** An engine with native tool calling, as llama.cpp is: it records what it was asked and gives no answer, so the turn falls through. */
+    private class NativeRecorder(
+        val plain: MockLlmEngine,
+    ) : BaseLlmEngine by plain,
+        app.m1k3.ai.assistant.ai.NativeChatCapable {
+        val asked = mutableListOf<String>()
+
+        override suspend fun generateChatNative(
+            messagesJson: String,
+            toolsJson: String,
+            config: GenerationConfig,
+            onToken: (String) -> Unit,
+            enableThinking: Boolean,
+        ): Result<app.m1k3.ai.assistant.ai.NativeChatOutput> {
+            asked += messagesJson
+            return Result.failure(IllegalStateException("no native answer"))
+        }
+    }
+
+    // From the pre-push review: no test ran the native tool route, or its fall-through to the
+    // prompt route with the tool still offered. Both are tool turns, and neither carries a memory.
+    @Test
+    fun `a native tool turn carries no memory - nor does the turn it falls back to`() =
+        runTest {
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool))
+            val engine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry, memories = { listOf(vegetarian) })
+
+            useCase.execute("What's my battery level?").toList()
+
+            assertEquals(1, engine.asked.size, "the native route was not taken")
+            assertTrue(engine.asked.none { "vegetarian" in it })
+            assertTrue("vegetarian" !in engine.plain.lastPrompt.orEmpty())
+        }
+
+    @Test
+    fun `a book that cannot be read costs the turn nothing`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A dal.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { error("database closed") })
+
+            val complete = useCase.execute("What should I cook tonight?").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals("A dal.", complete.response.text)
+        }
 
     // ===== Tests: Basic Text Generation (No Tools) =====
 

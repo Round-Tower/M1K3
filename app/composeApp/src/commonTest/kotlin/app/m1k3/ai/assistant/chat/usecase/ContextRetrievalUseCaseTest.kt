@@ -140,6 +140,25 @@ class ContextRetrievalUseCaseTest {
             assertEquals(listOf("when do I prune the roses"), asked)
         }
 
+    // From the pre-push review of memories, 2026-12-07: "Remember that I live at 12 Oak Road" is a
+    // saved message like any other, and the last three ride every later turn as "recent topics",
+    // tool turns and Mini's included. What was said to be kept is not a topic of the chat.
+    @Test
+    fun `something the person asked to have remembered is not one of the chat's recent topics`() =
+        runTest {
+            val (database, garden, _) = databaseWithTwoChats()
+            database.messageQueries.insertMessage(
+                id = "say-so", project_id = "p", conversation_id = garden, role = "user", content = "Remember that I live at 12 Oak Road", tokens = 5,
+                timestamp = 2_000L, image_uri = null, sentiment_valence = null, sentiment_arousal = null, sentiment_dominance = null,
+                sentiment_emotion = null, sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+            )
+
+            val context = retrieverFor(database) { garden }.retrieveContext("show pharmacies near me on the map")
+
+            assertTrue("Oak Road" !in context.context, context.context)
+            assertTrue("prune the roses" in context.context, context.context)
+        }
+
     @Test
     fun `a chat nothing has been said in remembers nothing`() =
         runTest {

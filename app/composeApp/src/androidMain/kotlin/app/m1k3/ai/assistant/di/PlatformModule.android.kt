@@ -619,6 +619,8 @@ actual val platformModule =
                 // The brain that is loaded, which after a switch is not the one the app launched on.
                 initialModel = startModel,
                 onBrainBuilt = live?.let { it::becomes },
+                // This project's own book: the person's for the chat, an eval run's own for a run.
+                memoryBook = get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf(projectId) },
             )
         }
 

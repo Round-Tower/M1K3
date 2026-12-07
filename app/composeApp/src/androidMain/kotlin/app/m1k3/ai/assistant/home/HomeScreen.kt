@@ -743,8 +743,9 @@ private data class HomeReading(
         val knows =
             listOf(
                 if (on.isEmpty()) "No senses are on." else "Sensing now: ${on.joinToString(", ")}.",
-                // Android writes no memories yet: say so rather than show an empty list as if it were one.
-                "M1K3 keeps no memories on this phone yet. Your chats stay in M1K3, on this phone.",
+                // Since 2026-12-07 M1K3 keeps what the person asks it to (Settings > Memories). The
+                // home has no database to count them with, so it says the rule, not a number.
+                "M1K3 remembers only what you ask it to. Memories and chats stay in M1K3, on this phone.",
                 "The home keeps what you pin, what you open from it and when, and the names you give places. " +
                     "That stays on this phone, out of backups.",
             )
@@ -1007,7 +1008,7 @@ fun HomeDayPreview() {
                         waiting = listOf(Triple("from people", 2, "Messages, WhatsApp"), Triple("updates", 5, "Gmail, Bank"), Triple("quiet", 12, "Shop")),
                         here = PlaceRow("Home"),
                         vitals = listOf("Battery" to "72%", "Storage" to "61% used", "Network" to "Wi-Fi"),
-                        knows = listOf("Sensing now: Screen time, Notifications, Place.", "M1K3 keeps no memories on this phone yet."),
+                        knows = listOf("Sensing now: Screen time, Notifications, Place.", "M1K3 remembers only what you ask it to."),
                     ),
             ),
             NoCallbacks,

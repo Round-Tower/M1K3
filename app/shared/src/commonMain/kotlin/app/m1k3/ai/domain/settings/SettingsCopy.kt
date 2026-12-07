@@ -35,7 +35,7 @@ object SettingsCopy {
     const val TAGLINE = "An AI with a face that lives on your devices."
 
     const val MEMORIES = "Memories"
-    const val MEMORIES_DETAIL = "What M1K3 has learned about you"
+    const val MEMORIES_DETAIL = "What you've asked M1K3 to remember"
     const val DOCUMENTS = "Documents"
     const val DOCUMENTS_DETAIL = "Notes and files you've added"
     const val CONVERSATIONS = "Conversations"

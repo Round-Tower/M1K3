@@ -111,6 +111,9 @@ object WebGrounding {
         val text = before.text.trim()
         // A picture's or a sound's line is about something the web was never shown (pre-push review, 2026-12-06).
         if (app.m1k3.ai.domain.ai.MediaPrompts.isShown(text)) return null
+        // Nor something the person asked M1K3 to keep: it was said to be remembered, not searched
+        // (memories on the phone, 2026-12-07, Kev + claude-fable-5.2).
+        if (app.m1k3.ai.domain.memory.SaidToRemember.fact(text) != null) return null
         if (text.isEmpty() || isBareAsk(text) || nowMs - before.atMs !in 0..FOLLOW_UP_WINDOW_MS) return null
         return before.text
     }

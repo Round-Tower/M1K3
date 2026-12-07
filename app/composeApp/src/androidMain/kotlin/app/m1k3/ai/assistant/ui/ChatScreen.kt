@@ -328,7 +328,7 @@ fun ChatScreen(
     // often already open when one does (it used to be read once, at first composition).
     val pendingText by MainActivity.sharedText.collectAsStateWithLifecycle()
     LaunchedEffect(pendingText) {
-        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts()) }
+        if (pendingText != null) MainActivity.consumeSharedText()?.let { viewModel.sendSharedText(it, MainActivity.consumeTurnFacts(), ownWords = MainActivity.consumeOwnWords()) }
     }
 
     // Stick-to-bottom: true when the last visible item is one of the last

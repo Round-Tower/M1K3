@@ -170,9 +170,11 @@ class ChatWithToolsWebSearchTest {
         webSearchOn: Boolean = true,
         spoken: Boolean = false,
         configBuilder: app.m1k3.ai.assistant.chat.GenerationConfigBuilder? = null,
+        memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
     ): ChatWithToolsUseCase {
         val registry = Registry(webSearch, executor)
         return ChatWithToolsUseCase(
+            memories = memories,
             aiEngine = engine,
             contextRetrieval = ContextRetrievalUseCase(deviceInfo = MockDeviceInfoProvider.midRange(), preferences = TestPreferencesStore()),
             processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
@@ -252,6 +254,23 @@ class ChatWithToolsWebSearchTest {
             assertEquals("weather in Cork", executor.calls.single().arguments["query"])
             assertFalse(executor.calls.any { call -> call.arguments.values.any { "Patel" in it } }, "the search saw the facts")
             assertTrue("Dr Patel" in engine.prompts.single(), "the model never saw the facts")
+        }
+
+    // 2026-12-07 (memories on the phone): what the person asked to have remembered is for a plain
+    // turn. A turn that searches leaves it out altogether, so it can be in neither the search nor
+    // an answer built from strangers' pages.
+    @Test
+    fun `a remembered fact rides no part of a web turn`() =
+        runTest {
+            val engine = PlainEngine()
+            val executor = Executor(twoResults)
+            val kept = listOf(app.m1k3.ai.domain.memory.KeptMemory("k1", "I live on Elm Street and I'm vegetarian", 1L))
+
+            useCase(engine, executor, memories = { kept }).execute("Search the web for vegetarian restaurants").toList()
+
+            assertEquals("vegetarian restaurants", executor.calls.single().arguments["query"])
+            assertFalse(executor.calls.any { call -> call.arguments.values.any { "Elm Street" in it } }, "the search saw a memory")
+            assertFalse(engine.prompts.any { "Elm Street" in it }, "a web turn carried a memory")
         }
 
     @Test

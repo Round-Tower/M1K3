@@ -129,6 +129,11 @@ class ChatScreenViewModel(
      * so a chat opened later in this process is handed the brain that is loaded.
      */
     private val onBrainBuilt: ((LlmModel, BaseLlmEngine) -> Unit)? = null,
+    /**
+     * Where what the person asks to have remembered is kept (this project's book). Null: this
+     * chat keeps no memories, and "remember that..." is answered like anything else.
+     */
+    private val memoryBook: app.m1k3.ai.domain.memory.MemoryBook? = null,
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -189,6 +194,14 @@ class ChatScreenViewModel(
                 // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
                 // Here, not in init: a model switch rebuilds this use case (pre-push review).
                 spokenTurns = { voiceModeActive },
+                // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
+                memories =
+                    memoryBook?.let { book ->
+                        {
+                            app.m1k3.ai.domain.memory.MemoryRide
+                                .forBrain(BrainConfig.tierFor(_uiState.value.currentModel), book::all)
+                        }
+                    },
             )
         } else {
             null
@@ -768,6 +781,13 @@ class ChatScreenViewModel(
         text: String,
         /** M1K3 Home's facts for this one turn (TurnFacts): context for the model, never saved. */
         turnFacts: String? = null,
+        /**
+         * True when the person typed these words themselves (M1K3 Home's field). False for text
+         * another app shared: a forwarded line that starts "don't forget..." is not the person
+         * telling M1K3 to keep something, so it is never kept as a memory (pre-push review of
+         * memories, 2026-12-07).
+         */
+        ownWords: Boolean = false,
     ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
@@ -789,7 +809,7 @@ class ChatScreenViewModel(
                     if (_uiState.value.inputText.isBlank()) updateInputText(trimmed)
                     return@launch
                 }
-                sendNow(trimmed, turnFacts)
+                sendNow(trimmed, turnFacts, ownWords)
             }
         }
     }
@@ -904,6 +924,7 @@ class ChatScreenViewModel(
     private suspend fun sendNow(
         trimmed: String,
         turnFacts: String?,
+        ownWords: Boolean,
     ) {
         val userMessage = ChatMessage(text = trimmed, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
         _uiState.update {
@@ -914,7 +935,7 @@ class ChatScreenViewModel(
             )
         }
         recordMessage(trimmed, "user", 0, conversationId = chatForNewTurn())
-        generateResponse(trimmed, turnFacts)
+        generateResponse(trimmed, turnFacts, ownWords)
     }
 
     /**
@@ -1281,10 +1302,68 @@ class ChatScreenViewModel(
         }
     }
 
+    /**
+     * The person telling M1K3 to remember something: it is kept, in their words, and M1K3 says
+     * exactly what was kept. No brain is asked: the words are the same on every tier, the brain
+     * may be asleep, and a small brain asked to confirm is as likely to say it cannot remember
+     * things. True when the turn was answered here. A book that cannot be written to answers
+     * nothing: the turn goes to the brain, and nothing is claimed kept.
+     *
+     * Signed (this function, its call in [generateResponse] and the `memoryBook` parameter):
+     * Kev + claude-fable-5.2, 2026-12-07. Prior: Unknown (this file's earlier parts are unsigned
+     * here). Kev: "no memories either..", then "Let's do all 3 pal".
+     * Confidence 0.8 (ChatScreenViewModelMemoryTest).
+     */
+    private suspend fun keptOnSaySo(said: String): Boolean {
+        val book = memoryBook ?: return false
+        val fact =
+            app.m1k3.ai.domain.memory.SaidToRemember
+                .fact(said) ?: return false
+        // Let what is watching the chat see the turn begin before it ends. Answered in the step
+        // it was sent in, the turn was never seen to start: the eval's waiter timed out on it.
+        kotlinx.coroutines.yield()
+        val kept =
+            try {
+                book.keep(fact)
+            } catch (e: Exception) {
+                // The type only: the log can be shared, and the fact is the person's.
+                logger.w { "A memory could not be kept: ${e::class.simpleName}" }
+                null
+            } ?: return false
+        val reply =
+            app.m1k3.ai.domain.memory.SaidToRemember.reply(
+                fact = kept.memory.text,
+                alreadyKept = kept.alreadyKept,
+                // Said plainly when the brain in use keeps a memory but will not answer with it.
+                unusedBy =
+                    app.m1k3.ai.domain.memory.MemoryRide
+                        .unusedBy(BrainConfig.tierFor(_uiState.value.currentModel)),
+            )
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages + ChatMessage(text = reply, isUser = false, timestamp = Clock.System.now().toEpochMilliseconds()),
+                generationState =
+                    GenerationState.Complete(
+                        finalText = reply,
+                        stats =
+                            app.m1k3.ai.domain.chat
+                                .GenerationStats(tokenCount = 0, durationMs = 0, tokensPerSecond = 0f),
+                    ),
+            )
+        }
+        recordMessage(content = reply, role = "assistant", tokens = 0, conversationId = turnConversationId)
+        logger.i { "A memory was kept on the person's say-so (already there: ${kept.alreadyKept})" }
+        answerLanded()
+        return true
+    }
+
     private suspend fun generateResponse(
         prompt: String,
         turnFacts: String? = null,
+        /** Whether [prompt] is the person's own words (typed or spoken), not text another app shared. */
+        ownWords: Boolean = true,
     ) {
+        if (ownWords && keptOnSaySo(prompt)) return
         // Use ChatWithToolsUseCase if available for agentic capabilities
         // Facts go only with the tools path, the app's normal one; with tools switched
         // off the turn is answered without them (M1K3 Home, 2026-12-06).

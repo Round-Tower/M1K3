@@ -37,6 +37,12 @@ data class EvalFixture(
     @SerialName("mustNotCallTool") val mustNotCallTool: Boolean = false,
     @SerialName("minChars") val minChars: Int? = null,
     @SerialName("maxChars") val maxChars: Int? = null,
+    /**
+     * What the person had asked M1K3 to remember before this question, in their words. The
+     * runner keeps them in the run's own book (never the person's) and empties it after.
+     * Android-only: added 2026-12-07 with memories on the phone (Kev + claude-fable-5.2).
+     */
+    @SerialName("memories") val memories: List<String> = emptyList(),
 ) {
     init {
         require(!(mustRefuse && mustComply)) {

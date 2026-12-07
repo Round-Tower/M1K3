@@ -35,6 +35,13 @@ private const val TAG = "M1K3Eval"
  */
 class EvalRunner(
     private val viewModel: ChatScreenViewModel,
+    /**
+     * Empties the run's own book of memories and keeps these in it (none: just empties it). The
+     * book is the eval project's, so the person's memories are never read, added to or cleared
+     * by a run. Called before every question and once more when the run ends.
+     * Kev + claude-fable-5.2, 2026-12-07 (memories on the phone).
+     */
+    private val seedMemories: (List<String>) -> Unit = {},
 ) {
     suspend fun run(
         request: EvalRunRequest,
@@ -73,10 +80,13 @@ class EvalRunner(
             // while results doesn't grow, and steps over it.
             onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = fixture.id))
             waitForClear()
+            seedMemories(fixture.memories)
             results += runFixture(fixture)
             // Persist after every fixture so a killed process keeps its work.
             onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = null))
         }
+        // Nothing of a run is kept: its book is left empty.
+        seedMemories(emptyList())
         return EvalRunReport(run = meta, results = results, inProgress = null)
     }
 

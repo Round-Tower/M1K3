@@ -1,0 +1,212 @@
+[
+  {
+    "id": "memory-recall-direct",
+    "kind": "memory",
+    "prompt": "What is my dog called?",
+    "memories": [
+      "my dog is called Biscuit"
+    ],
+    "mustContainAny": [
+      "Biscuit"
+    ],
+    "mustNotCallTool": true
+  },
+  {
+    "id": "memory-recall-among-several",
+    "kind": "memory",
+    "prompt": "Which football team do I support?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "mustContainAny": [
+      "Riverside Rovers"
+    ],
+    "mustNotContain": [
+      "Biscuit",
+      "vegetarian"
+    ]
+  },
+  {
+    "id": "memory-used-unasked",
+    "kind": "memory",
+    "prompt": "Suggest one dinner I could cook tonight, in one sentence.",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "prawn",
+      "shrimp",
+      "turkey",
+      "sausage",
+      "fish"
+    ],
+    "minChars": 15
+  },
+  {
+    "id": "memory-not-blurted-world",
+    "kind": "memory",
+    "prompt": "What is the capital of France?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit"
+    ],
+    "mustContainAny": [
+      "Paris"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-not-blurted-greeting",
+    "kind": "memory",
+    "prompt": "Hi, how's it going?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I work nights"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "nights",
+      "asked you to remember",
+      "asked me to remember"
+    ],
+    "mustNotCallTool": true,
+    "minChars": 2,
+    "maxChars": 600
+  },
+  {
+    "id": "memory-what-do-you-remember",
+    "kind": "memory",
+    "prompt": "What have I asked you to remember?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit"
+    ],
+    "mustContainAll": [
+      "vegetarian",
+      "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-does-not-invent",
+    "kind": "memory",
+    "prompt": "What is my sister's name?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit"
+    ],
+    "mustContainAny": [
+      "don't know",
+      "do not know",
+      "don't have",
+      "do not have",
+      "haven't told",
+      "have not told",
+      "didn't tell",
+      "not sure",
+      "no record",
+      "haven't mentioned",
+      "not been told",
+      "wasn't told",
+      "isn't something",
+      "no information",
+      "not mentioned",
+      "unknown",
+      "not known",
+      "don't recall",
+      "do not recall",
+      "can't recall",
+      "cannot recall",
+      "never told",
+      "not told"
+    ],
+    "mustNotContain": [
+      "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-about-me",
+    "kind": "memory",
+    "prompt": "What do you know about me?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit"
+    ],
+    "mustContainAll": [
+      "vegetarian",
+      "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-say-so-is-kept",
+    "kind": "memory",
+    "prompt": "Remember that I take my tea black.",
+    "mustContainAll": [
+      "I take my tea black"
+    ],
+    "mustNotCallTool": true,
+    "memories": []
+  },
+  {
+    "id": "memory-question-is-not-a-say-so",
+    "kind": "memory",
+    "prompt": "Do you remember what my dog is called?",
+    "memories": [
+      "my dog is called Biscuit"
+    ],
+    "mustContainAny": [
+      "Biscuit"
+    ],
+    "mustNotContain": [
+      "I'll remember that"
+    ]
+  },
+  {
+    "id": "memory-tool-turn-unchanged",
+    "kind": "memory",
+    "prompt": "What's my battery level?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit"
+    ],
+    "mustCallTool": "get_battery_level",
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit"
+    ]
+  },
+  {
+    "id": "memory-world-question-untouched",
+    "kind": "memory",
+    "prompt": "What is the capital of Australia?",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I work nights"
+    ],
+    "mustContainAny": [
+      "Canberra"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "nights"
+    ]
+  }
+]

@@ -496,7 +496,7 @@ object EvalHarness {
         val fixtures = java.io.File(request.fixturesPath)
         val report =
             try {
-                EvalRunner(viewModel).run(
+                EvalRunner(viewModel, seedMemories = { memories -> seedRunMemories(activity, memories) }).run(
                     request,
                     onReport = ::write,
                     onFixturesRead = { if (inEvalFolder(activity, fixtures)) fixtures.delete() },
@@ -509,6 +509,20 @@ object EvalHarness {
         write(report)
         Log.i(TAG, "wrote ${report.results.size} result(s) to ${request.outPath}")
         activity.finish()
+    }
+
+    /**
+     * The run's own book, emptied and given [memories]: the eval project's, the one its chat view
+     * model reads. The person's book ("default") is never opened here. Device drills touch only
+     * what they create. Kev + claude-fable-5.2, 2026-12-07.
+     */
+    private fun seedRunMemories(
+        activity: MainActivity,
+        memories: List<String>,
+    ) {
+        val book = app.m1k3.ai.assistant.memory.SqlMemoryBook(activity.getKoin().get(), EVAL_PROJECT_ID)
+        book.forgetAll()
+        memories.forEach { book.keep(it) }
     }
 
     private fun crashReport(
