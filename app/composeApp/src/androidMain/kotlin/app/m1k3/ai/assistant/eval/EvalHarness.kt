@@ -118,19 +118,22 @@ object EvalHarness {
     ): Boolean {
         if (isDebuggable(activity)) return true
         if (!app.m1k3.ai.assistant.utils.DevBuild.isDev(activity)) return false
-        // What the launch reads: a fixtures file, or the look probe's picture. The embed probe
-        // reads no file, so on this build it has no gate to pass.
-        val fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES) ?: intent.getStringExtra(LookProbeRequest.EXTRA_LOOK)
-        val paths = listOfNotNull(fixtures, intent.getStringExtra(EvalRunRequest.EXTRA_OUT))
-        if (fixtures == null || paths.size != 2) return false
+        // What the launch reads: a fixtures file, or the look probe's picture, never both. The
+        // embed probe reads no file, so on this build it has no gate to pass.
+        val files =
+            EvalAccess.launchFiles(
+                fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES),
+                look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK),
+                out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT),
+            ) ?: return false
         val ok =
             runCatching {
                 EvalAccess.allows(
                     debuggable = false,
                     devBuild = true,
-                    paths = paths.map { java.io.File(it).canonicalPath },
+                    paths = files.paths.map { java.io.File(it).canonicalPath },
                     evalDir = activity.getExternalFilesDir(EvalAccess.FOLDER)?.canonicalPath,
-                    fixturesOnPhone = java.io.File(fixtures).isFile,
+                    fixturesOnPhone = java.io.File(files.input).isFile,
                     sdk = android.os.Build.VERSION.SDK_INT,
                 )
             }.getOrDefault(false)
@@ -284,8 +287,11 @@ object EvalHarness {
             val result =
                 try {
                     val look = java.io.File(request.lookPath)
-                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { look.readBytes() }
+                    val fits = LookProbeRequest.fitsInMemory(look.length())
+                    val bytes = if (fits) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { look.readBytes() } else ByteArray(0)
+                    // Read or refused, it goes: a file left in the folder is a probe any app can start.
                     if (inEvalFolder(activity, look)) look.delete()
+                    check(fits) { "not a picture or a clip: ${look.length()} bytes" }
                     engine.initialize().getOrThrow()
                     val pssLoaded = android.os.Debug.getPss()
                     val started = System.currentTimeMillis()

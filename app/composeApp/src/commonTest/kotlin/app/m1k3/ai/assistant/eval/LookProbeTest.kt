@@ -52,6 +52,15 @@ class LookProbeTest {
     }
 
     @Test
+    fun `a file too large to be a picture or a clip is not read`() {
+        // From the pre-push security read: the launch names the file, and it is read whole.
+        assertTrue(LookProbeRequest.fitsInMemory(3_017))
+        assertTrue(LookProbeRequest.fitsInMemory(LookProbeRequest.MAX_MEDIA_BYTES))
+        assertFalse(LookProbeRequest.fitsInMemory(LookProbeRequest.MAX_MEDIA_BYTES + 1))
+        assertFalse(LookProbeRequest.fitsInMemory(0))
+    }
+
+    @Test
     fun `what was said survives quotes, slashes and new lines`() {
         val result =
             LookProbeResult(

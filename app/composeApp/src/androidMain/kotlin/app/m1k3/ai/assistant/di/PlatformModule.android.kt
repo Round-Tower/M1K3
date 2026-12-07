@@ -69,14 +69,11 @@ import org.koin.dsl.module
  * Mini — a hardcoded [LlmModel.default] in `ChatUiState` vs. this same
  * prefs-driven resolution done a second time, separately, for the engine).
  */
-private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel {
-    // An eval run names its model here (ADR 0008; EvalHarness), so it never saves a tier.
-    app.m1k3.ai.assistant.eval.EvalAudition.model?.let { return it }
-    return app.m1k3.ai.domain.ai
+private fun resolveSelectedModel(prefs: PreferencesStoreInterface): LlmModel =
+    app.m1k3.ai.domain.ai
         .PrefsBrainConfigStore(prefs)
         .read()
         .tier.model
-}
 
 /**
  * Android platform module
@@ -507,8 +504,25 @@ actual val platformModule =
                     // basic ops (stats, recent, pin) work; create/retrieve need embeddings (Priority 6)
                 )
 
+            // An eval run names its own model (ADR 0008; EvalHarness sets it before asking for this
+            // view model) and gets an engine of its own: it never borrows the person's loaded brain,
+            // and the brain it builds is never left behind as theirs. Everything else is handed the
+            // brain that is loaded (LiveBrain).
+            val evalModel = app.m1k3.ai.assistant.eval.EvalAudition.model
+            val live = if (evalModel == null) get<app.m1k3.ai.assistant.ai.LiveBrain>() else null
+            val startModel = evalModel ?: live!!.model
+            val startEngine =
+                live?.engine
+                    ?: engineForModel(
+                        get<Context>(),
+                        startModel,
+                        get<ModelDownloadManager>().getModelPath(startModel.id),
+                        get<SystemBrainResolver>().current,
+                        get<PreferencesStoreInterface>(),
+                    )
+
             ChatScreenViewModel(
-                aiEngine = get<app.m1k3.ai.assistant.ai.LiveBrain>().engine,
+                aiEngine = startEngine,
                 conversationRepo = get<ConversationRepository>(),
                 database = get<MaDatabase>(),
                 deviceInfo = get<DeviceInfoProviderInterface>(),
@@ -601,8 +615,8 @@ actual val platformModule =
                 // memory pressure, and wakes on the next turn. App-scoped: it outlives the chat.
                 brainIdle = get<app.m1k3.ai.assistant.ai.BrainIdleClock>(),
                 // The brain that is loaded, which after a switch is not the one the app launched on.
-                initialModel = get<app.m1k3.ai.assistant.ai.LiveBrain>().model,
-                onBrainBuilt = get<app.m1k3.ai.assistant.ai.LiveBrain>()::becomes,
+                initialModel = startModel,
+                onBrainBuilt = live?.let { it::becomes },
             )
         }
 

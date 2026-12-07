@@ -45,6 +45,11 @@ data class LookProbeRequest(
         /** A question from the launch is cut to this: it goes into a prompt. */
         const val MAX_ASK_CHARS = 400
 
+        /** A picture or a clip is read whole into memory; anything larger than this is not one. */
+        const val MAX_MEDIA_BYTES = 25L * 1024 * 1024
+
+        fun fitsInMemory(bytes: Long): Boolean = bytes in 1..MAX_MEDIA_BYTES
+
         /** Null when the launch names no picture or nowhere to write: it is not a probe. */
         fun fromExtras(
             look: String?,
