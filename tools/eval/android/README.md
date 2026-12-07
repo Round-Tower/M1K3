@@ -86,6 +86,27 @@ Add a fixture: drop it into any file under `fixtures/`, or start a new file —
 `run.py --fixtures 'fixtures/*.json'` merges every match. Fixture ids must be
 globally unique across every file the run merges (checked, fails loudly).
 
+### Memories (`memories`, `--seed-memories`)
+
+A fixture may carry `"memories": ["my dog is called Biscuit"]`: what the person had asked M1K3 to
+remember before the question (ADR 0012, `app/docs/adr`). The runner empties the run's own book,
+keeps those lines in it, asks, and leaves the book empty when the run ends. The book is the eval
+project's: the person's own memories are never read, added to or cleared by a run.
+`fixtures/memory.json` holds the questions that are about memories (recall, use without being
+asked, not blurting them into an unrelated answer, not inventing one, the say-so itself).
+
+For an A/B of what carrying memories does to every other answer, run the same fixtures twice:
+
+```bash
+./run.py --device <serial> --models qwen35_0b8 --fixtures fixtures/open-chat.json ... --out runs/base
+./run.py --device <serial> --models qwen35_0b8 --fixtures fixtures/open-chat.json ... \
+    --seed-memories seeds/everyday.json --out runs/seeded
+```
+
+`--seed-memories` takes a JSON list of one-line strings and puts them behind every fixture that
+names none of its own. Compare per question, not by the totals. Every line in `seeds/` and in
+`memory.json` is invented: a seed or a fixture never holds a real person's fact.
+
 ## The launch contract
 
 ```

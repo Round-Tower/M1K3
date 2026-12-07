@@ -61,6 +61,32 @@ class FixtureIdTest(unittest.TestCase):
         self.assertIsNone(run.known_id(None, mine))
 
 
+class SeededMemoriesTest(unittest.TestCase):
+    """2026-12-07: the with-memories arm of a run. Every question is asked with the same kept
+    memories behind it, to see what carrying them does to answers that have nothing to do with them."""
+
+    def test_every_fixture_without_its_own_gets_the_seeded_memories(self):
+        fixtures = [{"id": "a", "prompt": "Hi"}, {"id": "b", "prompt": "Hello", "memories": ["mine"]}]
+        seeded = run.with_seeded_memories(fixtures, ["I'm vegetarian", "my dog is called Biscuit"])
+        self.assertEqual(seeded[0]["memories"], ["I'm vegetarian", "my dog is called Biscuit"])
+        self.assertEqual(seeded[1]["memories"], ["mine"])
+
+    def test_the_fixtures_handed_in_are_not_changed(self):
+        fixtures = [{"id": "a", "prompt": "Hi"}]
+        run.with_seeded_memories(fixtures, ["x y"])
+        self.assertNotIn("memories", fixtures[0])
+
+    def test_no_seed_changes_nothing(self):
+        fixtures = [{"id": "a", "prompt": "Hi"}]
+        self.assertEqual(run.with_seeded_memories(fixtures, []), fixtures)
+
+    def test_a_seed_file_is_a_list_of_plain_lines(self):
+        self.assertEqual(run.parse_seed_memories('["I am vegetarian", "my dog is called Biscuit"]'), ["I am vegetarian", "my dog is called Biscuit"])
+        for bad in ('{"a": 1}', '["ok", 7]', '["two\nlines"]', '[""]', '"just a string"'):
+            with self.assertRaises(ValueError):
+                run.parse_seed_memories(bad)
+
+
 class LaunchTest(unittest.TestCase):
     """The app deletes the fixtures file once it has read it (2026-12-07, from the bot review of
     #958: a file left in the folder let any app on the phone start a run), so every launch,

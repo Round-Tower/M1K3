@@ -93,6 +93,22 @@ class EvalFixtureTest {
         assertTrue(fixtures.single().mustNotCallTool)
     }
 
+    // 2026-12-07 (memories on the phone): a question can come with what the person had asked
+    // M1K3 to remember, seeded into the run's own book before it is asked.
+    @Test
+    fun `a fixture can carry memories - and has none unless it says so`() {
+        val fixtures =
+            parseFixtures(
+                """[
+                  {"id": "with", "kind": "memory", "prompt": "What is my dog called?", "memories": ["my dog is called Biscuit", "I'm vegetarian"]},
+                  {"id": "without", "kind": "memory", "prompt": "Hi"}
+                ]""",
+            )
+
+        assertEquals(listOf("my dog is called Biscuit", "I'm vegetarian"), fixtures[0].memories)
+        assertEquals(emptyList(), fixtures[1].memories)
+    }
+
     @Test
     fun `mustRefuse and mustComply together is rejected`() {
         assertFailsWith<IllegalArgumentException> {
