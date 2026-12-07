@@ -91,6 +91,14 @@ import kotlin.time.Clock
  * answering). And "the tools still run unasked during a run" was worse than it read: the
  * flashlight question switched the torch on for real. A run now rehearses a tool that changes
  * the phone (EvalRehearsal, wrapped in ToolRegistryImpl). No code in this file changed.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening; Kev: "Keep the eval, let's do lookthrough
+ * on LiteRT") — the look probe ([LookProbeRequest]) passes the same door as a fixtures run: on a
+ * build that is not debuggable its picture and its result must both be in the eval folder, the
+ * picture must already be there, and it is deleted as soon as it is read. The door is one file
+ * wider than it was: a picture left there by adb starts a probe for any app that asks, which can
+ * neither supply the picture nor read what was said. The log line carries the numbers and never
+ * the words. Confidence 0.7 until the Pixel has run it.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
@@ -110,24 +118,31 @@ object EvalHarness {
     ): Boolean {
         if (isDebuggable(activity)) return true
         if (!app.m1k3.ai.assistant.utils.DevBuild.isDev(activity)) return false
-        val fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES)
-        val paths = listOfNotNull(fixtures, intent.getStringExtra(EvalRunRequest.EXTRA_OUT))
-        // A fixtures run only: the embed probe needs no file, so on this build it has no gate to pass.
-        if (fixtures == null || paths.size != 2) return false
+        // What the launch reads: a fixtures file, or the look probe's picture, never both. The
+        // embed probe reads no file, so on this build it has no gate to pass.
+        val files =
+            EvalAccess.launchFiles(
+                fixtures = intent.getStringExtra(EvalRunRequest.EXTRA_FIXTURES),
+                look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK),
+                out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT),
+            ) ?: return false
         val ok =
             runCatching {
                 EvalAccess.allows(
                     debuggable = false,
                     devBuild = true,
-                    paths = paths.map { java.io.File(it).canonicalPath },
+                    paths = files.paths.map { java.io.File(it).canonicalPath },
                     evalDir = activity.getExternalFilesDir(EvalAccess.FOLDER)?.canonicalPath,
-                    fixturesOnPhone = java.io.File(fixtures).isFile,
+                    fixturesOnPhone = java.io.File(files.input).isFile,
                     sdk = android.os.Build.VERSION.SDK_INT,
                 )
             }.getOrDefault(false)
         if (!ok) Log.w(TAG, "eval launch refused: its files are not in this app's eval folder")
         return ok
     }
+
+    /** [path] with its links and dots resolved; as given when it cannot be resolved (it then fails where it is used). */
+    private fun canonical(path: String): String = runCatching { java.io.File(path).canonicalPath }.getOrDefault(path)
 
     /** Whether [file] is inside the app's own eval folder: the only place a result is opened to adb's shell. */
     private fun inEvalFolder(
@@ -164,6 +179,7 @@ object EvalHarness {
         // matching document than an unrelated one. Verifies the whole native
         // embedding chain (JNI → pooling → decode → cosine) on device.
         if (maybeRunEmbedProbe(activity, intent)) return true
+        if (maybeRunLookProbe(activity, intent)) return true
 
         // EXTRA_THINKING is sent as a boolean (`--ez`, not `--es` — run.py's
         // choice, matching Android's own am-start convention for flags), so
@@ -224,6 +240,115 @@ object EvalHarness {
             return false
         }
 
+        return true
+    }
+
+    /**
+     * The look probe this launch asks for ([LookProbeRequest]), or null. Its two paths are made
+     * canonical here, so the files it reads, deletes and writes are the very ones [allowed]
+     * judged, whatever links the given paths ran through (from the bot review of #960).
+     */
+    private fun lookProbeRequest(intent: Intent): LookProbeRequest? =
+        LookProbeRequest.fromExtras(
+            look = intent.getStringExtra(LookProbeRequest.EXTRA_LOOK)?.let(::canonical),
+            out = intent.getStringExtra(EvalRunRequest.EXTRA_OUT)?.let(::canonical),
+            backend = intent.getStringExtra(LookProbeRequest.EXTRA_BACKEND),
+            ask = intent.getStringExtra(LookProbeRequest.EXTRA_ASK),
+            media = if (intent.hasExtra(LookProbeRequest.EXTRA_MEDIA)) intent.getBooleanExtra(LookProbeRequest.EXTRA_MEDIA, true) else null,
+            show = if (intent.hasExtra(LookProbeRequest.EXTRA_SHOW)) intent.getBooleanExtra(LookProbeRequest.EXTRA_SHOW, true) else null,
+        )
+
+    /**
+     * One picture or sound through Big's LiteRT file, timed and weighed ([LookProbeRequest]). It
+     * builds its own engine and touches neither the chat nor anything saved. On the build a
+     * person carries it has passed [allowed] like a fixtures run, and like one it deletes the
+     * picture as soon as it is read: a file left in the folder would let any app start a probe.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: none (the spike's inline probe, which
+     * ran on debuggable builds only and wrote its JSON by hand). Confidence 0.7: the request and
+     * the result are tested; the run has been seen on an emulator's optimized build, on no phone.
+     */
+    private fun maybeRunLookProbe(
+        activity: MainActivity,
+        intent: Intent,
+    ): Boolean {
+        val request = lookProbeRequest(intent) ?: return false
+        val backend = if (request.gpu) LiteRtBackend.GPU else LiteRtBackend.CPU
+        val backendName = if (request.gpu) "gpu" else "cpu"
+
+        activity.setContent { EvalRunningPlaceholder() }
+        activity.lifecycleScope.launch {
+            val model = LlmModel.Gemma4_E2B_LiteRt
+            val engine =
+                app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+                    model = model,
+                    modelsDir = java.io.File(activity.filesDir, "models"),
+                    cacheDir = java.io.File(activity.cacheDir, "litertlm").apply { mkdirs() },
+                    tuning =
+                        app.m1k3.ai.domain.ai.InferenceTuning.resolve(
+                            app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(app.m1k3.ai.assistant.di.deviceRamGb(activity)),
+                            model,
+                        ),
+                    backend = backend,
+                    media = request.media,
+                )
+            val result =
+                try {
+                    val look = java.io.File(request.lookPath)
+                    val fits = LookProbeRequest.fitsInMemory(look.length())
+                    val bytes = if (fits) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { look.readBytes() } else ByteArray(0)
+                    // Read or refused, it goes: a file left in the folder is a probe any app can start.
+                    if (inEvalFolder(activity, look)) look.delete()
+                    check(fits) { "not a picture or a clip: ${look.length()} bytes" }
+                    engine.initialize().getOrThrow()
+                    val pssLoaded = android.os.Debug.getPss()
+                    val started = System.currentTimeMillis()
+                    var firstMs: Long? = null
+                    val said = StringBuilder()
+                    val onPiece = { piece: String ->
+                        if (firstMs == null) firstMs = System.currentTimeMillis() - started
+                        said.append(piece)
+                        Unit
+                    }
+                    val answered =
+                        if (request.show) {
+                            engine.describeMedia(bytes, request.ask, onToken = onPiece)
+                        } else {
+                            val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
+                            engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece)
+                        }
+                    // Wrapped: a failure that is itself a cancellation would end this coroutine
+                    // without a word, and the driver would wait out its whole timeout.
+                    answered.exceptionOrNull()?.let { throw IllegalStateException(it.message ?: it::class.simpleName, it) }
+                    LookProbeResult(
+                        media = request.media,
+                        show = request.show,
+                        backend = backendName,
+                        loadMs = engine.lastLoadMs,
+                        firstMs = firstMs,
+                        totalMs = System.currentTimeMillis() - started,
+                        pssLoadedKb = pssLoaded,
+                        pssAfterKb = android.os.Debug.getPss(),
+                        bench = engine.lastBenchmark?.toString(),
+                        said = said.toString().trim(),
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "look probe failed", e)
+                    LookProbeResult.failed(request.media, backendName, e, show = request.show)
+                } finally {
+                    engine.release()
+                }
+            Log.i(TAG, result.logLine())
+            runCatching {
+                java.io.File(request.outPath).apply {
+                    writeText(result.toJson())
+                    if (inEvalFolder(activity, this)) setReadable(true, false)
+                }
+            }.onFailure { Log.e(TAG, "look probe: failed to write its result", it) }
+            activity.finish()
+        }
         return true
     }
 

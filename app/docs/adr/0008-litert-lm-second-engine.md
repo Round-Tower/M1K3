@@ -277,9 +277,69 @@ measured one.
 Confidence 0.7: two or three runs an arm on one phone; the code rules are tested against a fake
 runtime.
 
+## Review: 2026-12-07 (evening), Look through LiteRT and the brain that is saved
+
+Review: Kev + claude-fable-5.2, 2026-12-07. Kev: "Keep the eval, let's do lookthrough on LiteRT,
+let's persist the model choice across opens and the inference engine (we likely need a Doman
+config here), let's leave prompting for now."
+
+**Look.** Big's LiteRT file takes pictures and sound itself, so there is no 986 MB projector to
+fetch. The engine is built with its encoders outside an eval run (`LiteRtLmEngine(media = true)`),
+it is `MediaCapable` like llama.cpp, and the Look panel asks the loaded brain whether it sees.
+The picture encoder rides the text backend; the sound encoder stays on the CPU, as the model
+card's own example does. A look is a turn that stands alone (no persona, no history), at
+temperature 0.2, top-k 40 and top-p 0.95. Those are the spike's first guess (llama.cpp's look
+runs at 0.3) and are not measured.
+
+Whether to load the encoders always, or only for a look, turned on what they cost, so the look
+probe (`tools/eval/android/look.py`) measures three cells a backend. On the `m1k3_dev` emulator
+(arm64, CPU, the optimized build, one run):
+
+| Cell | Load | First word | Whole answer | App after |
+|---|---|---|---|---|
+| a look (the stock three shapes) | 0.5 s | 3.6 s | 4.3 s | 2,881 MB |
+| encoders loaded, no picture | 0.5 s | 0.5 s | 1.0 s | 2,007 MB |
+| no encoders | 0.5 s | 0.4 s | 0.9 s | 1,906 MB |
+
+So on that emulator the encoders cost about 100 MB and no load time when unused, and a look
+adds about 870 MB on top. That is why they are loaded always: a text chat pays almost nothing
+for them. The look named all three shapes. GPU does not load on the emulator at all (no
+OpenCL), which the probe reported as a failure with the runtime's words. Through the chat's own
+Look panel on the same emulator a camera photo was described in about 9 s, with the app at about
+3.1 GB afterwards.
+
+**None of this has run on a phone.** The Pixel was not attached for this stretch. One command
+gives its numbers (`./look.py --device <serial>`, the LiteRT file is already on it), and the
+GPU row is the one that matters: a look is where LiteRT is heaviest, and the GPU arm already
+weighed 2,760 MB after text alone. A memory warning before a look was considered and not built:
+it needs that number and one failed look on record first, and Android's own low-memory flag
+trips only near 216 MB free, far too late to mean anything for a load this size.
+
+**The eval door** is one file wider: the look probe passes it under the same rule as a fixtures
+run (the picture and the result both in the app's own eval folder, the picture already there,
+deleted once read), and a launch that names both a fixtures file and a picture is refused.
+
+**The saved brain.** `BrainConfig` (domain) is the one saved setting: the tier and Big's engine,
+under the two keys phones already hold. The chat saves the tier when a brain has come up, so a
+brain picked in the chat or in Settings is the brain at the next open, and an engine picked for
+Big on a phone set up as Lil is no longer saved and then never read. `LiveBrain` carries the
+loaded engine across chats in one process. Seen on the emulator: set up as Mini, LiteRT · CPU
+picked from the engine row, the file fetched, the app killed, and it opened on Big · LiteRT ·
+CPU; Back out of the chat and in again reused the loaded engine (ready in 0.3 s).
+
+Engine by phone state was considered and not built: swapping GPU for CPU unasked would make the
+engine chip name one engine while another answered. The measurements above the fold already say
+what a swap would: on this Pixel LiteRT · CPU loads faster, writes faster and is about 520 MB
+lighter than GPU, which wins only the first word. Making CPU the recommended row is Kev's call.
+
+Confidence 0.6: the rules are tested (engine, door, config, chat), and each was seen once on an
+emulator; no phone.
+
 ## Not measured
 
-- Tools through LiteRT's native calling; vision and audio (the model file has both encoders).
+- Tools through LiteRT's native calling. Vision and sound work (see the evening review above) but
+  are unmeasured on a phone, sound is untried even on the emulator, and the look's sampler
+  settings are a first guess.
 - A conversation kept alive across turns (every turn here re-read its history).
 - The GPU model's own file (`gemma-4-E2B-it-gpu.litertlm`); the GPU arm used the general one.
 - NPU: the published NPU builds are for Tensor G5 and G6, not this phone's G4.

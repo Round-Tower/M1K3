@@ -179,6 +179,9 @@ object PreferenceKeys {
     /** Selected Kokoro voice ID — matches Voice.id (e.g. "bm_daniel", "af_bella") */
     const val SELECTED_VOICE = "selected_voice"
 
-    /** The M1K3 tier the user selected during onboarding ("mini" / "lil" / "big") */
-    const val SELECTED_M1K3_TIER = "selected_m1k3_tier"
+    /**
+     * The brain's tier ("mini" / "lil" / "big"): onboarding's pick, and since 2026-12-07 whichever
+     * brain last came up in the chat. Read and written through [app.m1k3.ai.domain.ai.BrainConfigStore].
+     */
+    const val SELECTED_M1K3_TIER = app.m1k3.ai.domain.ai.BrainConfig.TIER_KEY
 }

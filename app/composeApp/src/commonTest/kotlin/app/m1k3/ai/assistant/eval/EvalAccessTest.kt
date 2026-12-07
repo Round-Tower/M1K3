@@ -59,6 +59,28 @@ class EvalAccessTest {
         assertTrue(EvalAccess.allows(debuggable = false, devBuild = true, fixturesOnPhone = true, sdk = 30, paths = listOf("$dir/f.json", "$dir/out.json"), evalDir = dir))
     }
 
+    // Added 2026-12-07 with the look probe: a second kind of launch reads a second kind of file.
+
+    @Test
+    fun `a launch reads one file and writes one, and both are what the door checks`() {
+        assertEquals(EvalAccess.LaunchFiles("/e/f.json", "/e/out.json"), EvalAccess.launchFiles(fixtures = "/e/f.json", look = null, out = "/e/out.json"))
+        assertEquals(EvalAccess.LaunchFiles("/e/cat.png", "/e/out.json"), EvalAccess.launchFiles(fixtures = null, look = "/e/cat.png", out = "/e/out.json"))
+        assertEquals(listOf("/e/cat.png", "/e/out.json"), EvalAccess.launchFiles(null, "/e/cat.png", "/e/out.json")!!.paths)
+    }
+
+    @Test
+    fun `a launch that names both a fixtures file and a picture is refused`() {
+        // Checked for one and read for the other, the picture's path would pass the door unseen.
+        assertNull(EvalAccess.launchFiles(fixtures = "/e/f.json", look = "/data/data/app.m1k3/files/private.png", out = "/e/out.json"))
+    }
+
+    @Test
+    fun `a launch with nothing to read or nowhere to write is not one the door lets through`() {
+        assertNull(EvalAccess.launchFiles(fixtures = null, look = null, out = "/e/out.json"))
+        assertNull(EvalAccess.launchFiles(fixtures = "/e/f.json", look = null, out = null))
+        assertNull(EvalAccess.launchFiles(fixtures = "", look = null, out = "/e/out.json"))
+    }
+
     @Test
     fun `an eval run reads nothing of the person's own`() {
         var reads = 0

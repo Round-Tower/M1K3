@@ -108,4 +108,93 @@ class BrainIdleClockTest {
             runCurrent()
             assertEquals(1, engine.sleepCallCount)
         }
+
+    // Added 2026-12-07: the clock says when the brain is in memory, for the home's "awake" row.
+
+    @Test
+    fun `it says awake when the chat goes quiet on a loaded brain, and asleep when the window passes`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            clock.quiet(MockBaseLlmEngine())
+            assertEquals(listOf(true), said)
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+        }
+
+    @Test
+    fun `a turn on a slept brain wakes it, and it is said once however often the chat goes quiet`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            clock.quiet(engine)
+            advanceTimeBy(1_001)
+            runCurrent()
+            clock.busy()
+            clock.quiet(engine)
+            assertEquals(listOf(true, false, true), said)
+        }
+
+    @Test
+    fun `a brain that would not sleep is still awake`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            // A turn was running when the window passed: the model is still in memory.
+            clock.quiet(MockBaseLlmEngine().apply { sleeps = false })
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true), said)
+        }
+
+    @Test
+    fun `a brain that would not load is not awake, and nothing is left to put to sleep`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            clock.lost()
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+            assertEquals(0, engine.sleepCallCount)
+            // A turn on the screen's retry does not call it awake again by itself.
+            clock.busy()
+            assertEquals(listOf(true, false), said)
+        }
+
+    @Test
+    fun `a slept brain whose wake failed is not called awake when its turn ends`() =
+        runTest {
+            // From the pre-push review: the turn calls it awake as it starts, the wake fails, the
+            // chat goes quiet again, and nothing ever said asleep (there was nothing to put to sleep).
+            val said = mutableListOf<Boolean>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, MutableSharedFlow(), onAwake = { said += it })
+            val engine = MockBaseLlmEngine()
+            clock.quiet(engine)
+            advanceTimeBy(1_001)
+            runCurrent()
+            clock.busy()
+            engine.loadedNow = false
+            engine.sleeps = false
+            clock.quiet(engine)
+            assertEquals(listOf(true, false, true, false), said)
+        }
+
+    @Test
+    fun `memory pressure that sleeps the brain says asleep`() =
+        runTest {
+            val said = mutableListOf<Boolean>()
+            val signals = MutableSharedFlow<MemorySignal>()
+            val clock = BrainIdleClock(backgroundScope, 1_000L, { testScheduler.currentTime }, signals, onAwake = { said += it })
+            runCurrent()
+            clock.quiet(MockBaseLlmEngine())
+            signals.emit(MemorySignal.RUNNING_LOW)
+            runCurrent()
+            assertEquals(listOf(true, false), said)
+        }
 }

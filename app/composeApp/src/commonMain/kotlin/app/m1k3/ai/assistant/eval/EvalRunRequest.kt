@@ -69,6 +69,11 @@ object EvalAudition {
  * there. It takes their explicit consent, and Android 13 closed it. What any app CAN do, since the
  * activity is exported: start a run while a fixtures file is in the folder. It can neither supply
  * the questions nor read the answers, and the harness deletes the file as soon as it is read.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 (evening) — the look probe is a second kind of launch
+ * ([launchFiles]): one input, a fixtures file or a picture, never both. Found reading my own
+ * change before the push: with both named the door checked the fixtures path and the probe read
+ * the picture's, so a picture anywhere the app can read would have passed. Confidence 0.8.
  */
 object EvalAccess {
     /** The folder's name under the app's outside files folder. */
@@ -76,6 +81,30 @@ object EvalAccess {
 
     /** Android 11: the first release where one app cannot write into another's outside folder. */
     const val ISOLATED_STORAGE_SDK = 30
+
+    /** The one file a launch reads and the one it writes. */
+    data class LaunchFiles(
+        val input: String,
+        val out: String,
+    ) {
+        val paths: List<String> get() = listOf(input, out)
+    }
+
+    /**
+     * What a launch reads and writes, when it is a launch the door can judge: exactly one input
+     * (a fixtures file, or the look probe's picture) and somewhere to write. A launch that names
+     * BOTH inputs is refused outright: the door would check one and the harness would read the
+     * other. Null is a refusal.
+     */
+    fun launchFiles(
+        fixtures: String?,
+        look: String?,
+        out: String?,
+    ): LaunchFiles? {
+        val inputs = listOfNotNull(fixtures?.takeIf { it.isNotBlank() }, look?.takeIf { it.isNotBlank() })
+        if (inputs.size != 1 || out.isNullOrBlank()) return null
+        return LaunchFiles(inputs.single(), out)
+    }
 
     /**
      * [paths] are the CANONICAL paths the launch names. [fixturesOnPhone] is whether the fixtures

@@ -117,6 +117,8 @@ class LlamaCppEngine(
      * the order a waking turn takes them). Release on its own takes neither lock, so
      * calling it mid-turn would free the context under the decoder.
      */
+    override val isLoaded: Boolean get() = isInitialized
+
     override suspend fun sleep(): Boolean =
         withContext(Dispatchers.IO) {
             generationMutex.withLock {

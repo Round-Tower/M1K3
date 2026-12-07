@@ -53,6 +53,7 @@ class ChatScreenViewModelMediaTest {
         val inner: MockBaseLlmEngine,
         var ready: Boolean = true,
         var fails: Boolean = false,
+        var stopped: Boolean = false,
     ) : BaseLlmEngine by inner,
         MediaCapable {
         var calls = 0
@@ -70,6 +71,7 @@ class ChatScreenViewModelMediaTest {
             calls++
             lastPrompt = prompt
             lastBytes = media.size
+            if (stopped) return Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
             if (fails) return Result.failure(RuntimeException("Could not take that in: media not understood"))
             onToken("A fox")
             onToken(" on a hill.")
@@ -157,6 +159,24 @@ class ChatScreenViewModelMediaTest {
 
             assertEquals(0, engine.calls)
             assertNotNull(vm.uiState.value.error)
+        }
+
+    @Test
+    fun `a look stopped before a word takes its empty answer away and is no error`() =
+        runTest(testDispatcher) {
+            // From the pre-push review, 2026-12-07: a stop came back as a failure, so the person
+            // who pressed Stop got the error sound and a banner.
+            val engine = Seeing(MockBaseLlmEngine.withGreeting(), stopped = true)
+            val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.sendMedia(ByteArray(10), question = "", kind = MediaKind.IMAGE)
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.messages.last().isUser, "the empty answer is gone")
+            assertEquals(null, vm.uiState.value.error)
+            assertFalse(vm.uiState.value.generationState.isGenerating)
         }
 
     @Test

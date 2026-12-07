@@ -5,7 +5,9 @@ import android.util.Xml
 import app.m1k3.ai.assistant.design.haptics.HapticFeedbackController
 import app.m1k3.ai.assistant.design.haptics.HapticFeedbackType
 import app.m1k3.ai.assistant.sound.EarconPlayer
+import app.m1k3.ai.domain.ai.BrainConfig
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.home.BrainPresence
 import app.m1k3.ai.domain.sound.Earcon
 import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.sound.Haptic
@@ -32,6 +34,11 @@ import java.io.InputStream
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: a failed read is now "no
  * answer" (null), not the defaults, because the default face is the 3D fox; and the `.bak` file
  * is read first, as SharedPreferences itself does. Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-07 — the same peek reads the brain the chat last saved
+ * and the marker its process leaves while the brain is in memory ([MainSettingsPeek.brainLine],
+ * BrainPresence), for the Day sheet's "Brain" row. Kev: "Go for the Context Intelligence".
+ * Confidence 0.7: the parse and the rule are tested; the row is seen on the emulator.
  */
 
 /** M1K3's settings as the home sees them. */
@@ -39,6 +46,10 @@ data class MainSettings(
     val face: FaceChoice = FaceChoice.default,
     val sounds: Boolean = true,
     val haptics: Boolean = TouchFeedback.HAPTICS_DEFAULT,
+    /** The brain the chat last saved (BrainConfig's tier key); null before one is chosen. */
+    val brainTierKey: String? = null,
+    /** The process that said the brain is in memory (BrainPresence); null when it is not. */
+    val brainAwakePid: Int? = null,
 )
 
 object MainSettingsPeek {
@@ -62,7 +73,26 @@ object MainSettingsPeek {
             }
         }.getOrNull()
 
-    /** Reads the three settings out of a SharedPreferences XML file. Anything else is skipped. */
+    /**
+     * The home's "Brain" row: which brain the chat last saved and whether it is in memory now
+     * (BrainPresence). The marker counts only while the app's main process, the one that wrote
+     * it, is alive. Null when no brain has been chosen or the settings could not be read.
+     */
+    fun brainLine(context: Context): String? {
+        val settings = read(context) ?: return null
+        val mainPids =
+            runCatching {
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+                    .runningAppProcesses
+                    .orEmpty()
+                    .filter { it.processName == context.packageName }
+                    .map { it.pid }
+                    .toSet()
+            }.getOrDefault(emptySet())
+        return BrainPresence.line(settings.brainTierKey, BrainPresence.state(settings.brainAwakePid, mainPids))
+    }
+
+    /** Reads the home's settings out of a SharedPreferences XML file. Anything else is skipped. */
     fun parse(xml: InputStream): MainSettings {
         var settings = MainSettings()
         val parser = Xml.newPullParser().apply { setInput(xml, null) }
@@ -72,6 +102,8 @@ object MainSettingsPeek {
                 val name = parser.getAttributeValue(null, "name")
                 when (parser.name to name) {
                     "string" to FaceChoice.PREF_KEY -> settings = settings.copy(face = FaceChoice.fromKey(parser.nextText()))
+                    "string" to BrainConfig.TIER_KEY -> settings = settings.copy(brainTierKey = parser.nextText())
+                    "string" to BrainPresence.AWAKE_PID_KEY -> settings = settings.copy(brainAwakePid = BrainPresence.pidFrom(parser.nextText()))
                     "boolean" to EarconCues.PREF_KEY -> settings = settings.copy(sounds = parser.getAttributeValue(null, "value") != "false")
                     "boolean" to TouchFeedback.HAPTICS_PREF_KEY ->
                         settings = settings.copy(haptics = parser.getAttributeValue(null, "value") != "false")

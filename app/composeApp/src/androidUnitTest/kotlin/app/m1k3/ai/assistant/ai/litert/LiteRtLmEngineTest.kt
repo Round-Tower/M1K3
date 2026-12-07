@@ -49,6 +49,7 @@ class LiteRtLmEngineTest {
         io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
         /** The tests' stand-in file is seven bytes; the pinned size is checked in its own test. */
         wholeFile: ((Long) -> Boolean)? = { it > 0 },
+        media: Boolean = false,
     ): LiteRtLmEngine {
         if (withFile) File(dir, LlmModel.Gemma4_E2B_LiteRt.filename).writeText("weights")
         return if (wholeFile == null) {
@@ -63,6 +64,7 @@ class LiteRtLmEngineTest {
                 backend = backend,
                 io = io,
                 wholeFile = wholeFile,
+                media = media,
             )
         }
     }
@@ -258,6 +260,154 @@ class LiteRtLmEngineTest {
             assertEquals(2, runtime.loadCalls)
         }
 
+    // ---- Pictures and sound through LiteRT (2026-12-07). The same 2.6 GB file takes them (its
+    // model card: "Text, image, and audio inputs"), with no projector to download.
+
+    @Test
+    fun `with media off the engine does not offer to look`() =
+        runTest {
+            val engine = engine()
+            engine.initialize()
+            assertFalse(engine.projectorReady())
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isFailure)
+            assertEquals(null, runtime.model.lastMedia)
+        }
+
+    @Test
+    fun `with media on a picture and its question reach the model, and what it says comes back`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            assertTrue(runtime.loadedWithMedia)
+            assertTrue(engine.projectorReady())
+            runtime.model.pieces = listOf("A red ", "bicycle.")
+
+            val heard = StringBuilder()
+            val said = engine.describeMedia(jpeg, "What is this?") { heard.append(it) }.getOrThrow()
+
+            assertEquals("A red bicycle.", said.text)
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, said.kind)
+            assertEquals("A red bicycle.", heard.toString())
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, runtime.model.lastMediaKind)
+            assertEquals("What is this?", runtime.model.lastMediaPrompt)
+        }
+
+    @Test
+    fun `a sound is told from a picture by its first bytes, and anything else is refused`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            val wav = "RIFF".toByteArray() + ByteArray(4) + "WAVE".toByteArray() + ByteArray(32)
+            assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, engine.describeMedia(wav, "What is said?").getOrThrow().kind)
+            assertTrue(engine.describeMedia("plain words".toByteArray(), "What is this?").isFailure)
+        }
+
+    @Test
+    fun `a look wakes a slept brain like any other turn`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            engine.sleep()
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(32)
+
+    // From the pre-push review, 2026-12-07: the look's comment claimed an answer's ownership
+    // rules and no test tried one; a stop came back as an error; and a WebP was read as sound.
+
+    @Test
+    fun `a stop pressed while a slept brain wakes for a look is a stopped look, not an error`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            engine.sleep()
+            runtime.duringLoad = { engine.stopGeneration() }
+
+            val result = engine.describeMedia(jpeg, "What is this?")
+
+            assertTrue(result.exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertEquals(null, runtime.model.lastMedia)
+        }
+
+    @Test
+    fun `a look stopped before it has said anything is a stopped look`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.pieces = emptyList()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runtime.model.started.await()
+
+            engine.stopGeneration()
+            runtime.model.hold?.complete(Unit)
+
+            assertTrue(looking.await().exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertEquals(1, runtime.model.cancels)
+        }
+
+    @Test
+    fun `a look that says nothing with no stop is still a failure`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.pieces = emptyList()
+
+            val failure = engine.describeMedia(jpeg, "What is this?").exceptionOrNull()
+
+            assertTrue(failure != null && failure !is app.m1k3.ai.assistant.ai.LookStopped)
+        }
+
+    @Test
+    fun `release during a look stops it, and closes the model only once the look has ended`() =
+        runTest {
+            val engine = engine(media = true)
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runtime.model.started.await()
+
+            engine.release()
+            assertEquals(1, runtime.model.cancels)
+            assertEquals(0, runtime.model.closes)
+
+            runtime.model.hold?.complete(Unit)
+            looking.await()
+            assertEquals(listOf("answered", "closed"), runtime.model.events)
+        }
+
+    @Test
+    fun `sleep waits for the look in flight`() =
+        runTest {
+            val engine = engine(io = StandardTestDispatcher(testScheduler), media = true)
+            engine.initialize()
+            runtime.model.hold = CompletableDeferred()
+            val looking = async { engine.describeMedia(jpeg, "What is this?") }
+            runCurrent()
+            assertTrue(runtime.model.started.isCompleted, "the look should be in flight")
+
+            val sleeping = async { engine.sleep() }
+            runCurrent()
+            assertEquals(0, runtime.model.closes, "sleep must not close a model a look is using")
+            assertFalse(sleeping.isCompleted)
+
+            runtime.model.hold?.complete(Unit)
+            assertTrue(looking.await().isSuccess)
+            assertTrue(sleeping.await())
+            assertEquals(1, runtime.model.closes)
+        }
+
+    @Test
+    fun `a WebP or an AVI is not a sound, though it starts as a WAV does`() {
+        fun riff(form: String) = "RIFF".toByteArray() + ByteArray(4) + form.toByteArray() + ByteArray(32)
+        assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, LiteRtMediaKinds.of(riff("WAVE")))
+        assertEquals(null, LiteRtMediaKinds.of(riff("WEBP")))
+        assertEquals(null, LiteRtMediaKinds.of(riff("AVI ")))
+        assertEquals(null, LiteRtMediaKinds.of("RIFF".toByteArray()))
+    }
+
     @Test
     fun `an engine that never loaded neither sleeps nor wakes`() =
         runTest {
@@ -425,18 +575,21 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
     var lastContextTokens: Int? = null
     var loadedPath: String? = null
     var loadedBackend: LiteRtBackend? = null
+    var loadedWithMedia = false
 
     override fun load(
         modelPath: String,
         backend: LiteRtBackend,
         cacheDir: String,
         maxContextTokens: Int,
+        media: Boolean,
     ): LiteRtLoadedModel {
         loadCalls += 1
         loadError?.let { throw it }
         duringLoad?.invoke()
         loadedPath = modelPath
         loadedBackend = backend
+        loadedWithMedia = media
         lastContextTokens = maxContextTokens
         return models?.removeFirst() ?: model
     }
@@ -462,6 +615,27 @@ private class FakeLoadedModel : LiteRtLoadedModel {
     ): LiteRtBenchmark? {
         lastRequest = request
         answerError?.let { throw it }
+        started.complete(Unit)
+        hold?.await()
+        pieces.forEach(onText)
+        events += "answered"
+        return benchmark
+    }
+
+    var lastMedia: ByteArray? = null
+    var lastMediaKind: app.m1k3.ai.domain.ai.MediaKind? = null
+    var lastMediaPrompt: String? = null
+
+    override suspend fun describe(
+        media: ByteArray,
+        kind: app.m1k3.ai.domain.ai.MediaKind,
+        prompt: String,
+        maxTokens: Int,
+        onText: (String) -> Unit,
+    ): LiteRtBenchmark? {
+        lastMedia = media
+        lastMediaKind = kind
+        lastMediaPrompt = prompt
         started.complete(Unit)
         hold?.await()
         pieces.forEach(onText)

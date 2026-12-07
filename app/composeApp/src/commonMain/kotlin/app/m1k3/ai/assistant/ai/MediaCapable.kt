@@ -12,6 +12,13 @@ import app.m1k3.ai.domain.ai.MediaPrompts
  * Context: Kev, 2026-12-06: "I think we do need Vision on device".
  * Confidence: 0.75.
  */
+/**
+ * A look or a listen the person stopped before it said anything. It travels as a failure because
+ * there is no answer to return, but it is their own doing: the chat shows no error for it. (Not a
+ * CancellationException: inside a Result, that reads as the coroutine being cancelled.)
+ */
+class LookStopped : RuntimeException("stopped")
+
 interface MediaCapable {
     /** Whether it can look and listen right now: it has a projector, and the file is on the phone and whole. */
     fun projectorReady(): Boolean

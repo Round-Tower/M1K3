@@ -269,3 +269,23 @@ and a developer's build is now a debuggable one or the R8 `optimized` one (ADR 0
 asks in the facts header's own words because, on the emulator's Mini, the plainer wording called
 the clock tool once in three asks; three asks is a look, not an eval. Confidence 0.6.
 
+Review: Kev + claude-fable-5.2, 2026-12-07. Kev: "Go for the Context Intelligence." Two things
+built, both from what the phone already reads. The Day sheet's device rows gain "Brain": which
+brain the chat is set to, and whether it is in memory or wakes on the next ask. It is the
+phone's own state, not a sense: nothing is switched on for it and nothing new is read. The
+brain's process leaves its own process id beside its settings while the brain is loaded
+(`BrainPresence`), and the home, which already peeks at that settings file, believes it only
+while that process is alive. No seconds are promised: the last load's time is a warm read, and
+after a reboot the same load reads 2.6 GB cold. And a low battery before an event within the
+hour is one pulse line ("Standup in 25 min, battery 12%."), which frees the second.
+
+Three were considered and not built, after a challenger read checked against the code. A swap
+of Big's engine when memory is short, and a memory warning before a look, both leaned on
+Android's low-memory flag, which trips near 216 MB free: no signal at all for a 2 GB load, and
+a load that does not fit ends with the process killed, not with a check that runs. An offline
+line on the home was already there (the device rows say "Offline"), and a search with no
+network already fails at once into an answer that says the search failed. Reading an event's
+place, or a sender or a subject, is still Kev's ruling and still not built. Confidence 0.7: the
+rules are tested and both rows were seen on the emulator (awake with the chat's brain loaded,
+asleep after its process was killed).
+
