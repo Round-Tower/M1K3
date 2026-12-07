@@ -1,0 +1,188 @@
+package app.m1k3.ai.domain.memory
+
+import app.m1k3.ai.domain.chat.EnrichedContext
+
+/**
+ * Memories the person asked for, on the phone.
+ *
+ * M1K3 keeps a memory only when the person says so ("remember that I'm vegetarian") or types
+ * one on the Memories screen, and keeps it in their words. Nothing is distilled from a chat: on
+ * the Mac a small brain left to do that kept "The user wants a story of length 500 words" as a
+ * fact about the person, and credited its own notes to them (#284 to #286, the fence of #288).
+ * Words the person chose to have kept need no fence.
+ *
+ * What is kept rides a later turn as a short block ahead of the question ([MemoryLines]), and
+ * only on a plain turn: never one that searches the web or offers a tool, so a remembered fact
+ * cannot be written into a search or handed to another app (ChatWithToolsUseCase decides that).
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-07
+ * Prior: none (new file). The older memory types beside this one (Memory, MemoryChunk,
+ * MemoryManagerInterface, the embedding path) were never wired on the phone and are untouched.
+ * Context: Kev, 2026-12-07: "no memories either..", then "Let's do all 3 pal" to memories on
+ * Android, a street address for places and the History screen's look.
+ * Confidence: 0.7. The matcher and the pick are tested; what the block does to a small brain's
+ * answers is measured by the eval arm in tools/eval/android (fixtures/memory.json), and the
+ * numbers are in the PR. The cues are English only.
+ * Open: a say-so with a second ask in it ("remember that I'm vegetarian and suggest a dinner")
+ * is kept whole; the reply shows exactly what was kept so the person can delete it.
+ * Open: a name M1K3 misheard in voice mode is kept as it was heard.
+ */
+data class KeptMemory(
+    val id: String,
+    val text: String,
+    val savedAt: Long,
+) {
+    companion object {
+        /** The longest a memory may be: a sentence or two. Longer belongs in Documents. */
+        const val MAX_CHARS = 240
+
+        private val notPrintable = Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+")
+        private val spaces = Regex("\\s+")
+
+        /**
+         * [raw] as one clean line of at most [MAX_CHARS], or null when nothing is left. A memory
+         * goes into later prompts, so a newline or a control character in one could forge lines
+         * of the block it rides in.
+         */
+        fun clean(raw: String): String? =
+            raw
+                .replace(notPrintable, " ")
+                .replace(spaces, " ")
+                .trim()
+                .take(MAX_CHARS)
+                .trimEnd()
+                .ifEmpty { null }
+
+        /** Whether two texts are the same memory: case, spacing and a closing full stop apart. */
+        fun same(
+            a: String,
+            b: String,
+        ): Boolean = key(a) == key(b)
+
+        private fun key(text: String): String = text.lowercase().replace(spaces, " ").trim().trimEnd('.', '!', '?', ' ')
+    }
+}
+
+/** Where memories are kept. One book per project: an eval run's own never touches the person's. */
+interface MemoryBook {
+    /** Everything kept, newest first. */
+    fun all(): List<KeptMemory>
+
+    /**
+     * Keeps [text] (cleaned). Returns the memory and whether it was already there; null when
+     * there was nothing to keep.
+     */
+    fun keep(text: String): Kept?
+
+    fun forget(id: String)
+
+    data class Kept(
+        val memory: KeptMemory,
+        val alreadyKept: Boolean,
+    )
+}
+
+/** The person telling M1K3 to remember something, in so many words. */
+object SaidToRemember {
+    // "remember", "don't forget", "keep in mind": at the start, after an optional name and an
+    // optional polite opening. Not "note that": a pasted paragraph often starts that way.
+    private val cue =
+        Regex(
+            """^(?:(?:hey|ok|okay)[, ]+)?(?:m1k3[,:]?\s+)?(?:please\s+)?(?:(can|could|would|will)\s+you\s+(?:please\s+)?)?(?:remember|don'?t\s+forget|do\s+not\s+forget|keep\s+in\s+mind)(?:\s*[,:]\s*|\s+|$)(?:that\b\s*|this\s*:\s*)?(.*)$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** A say-so that opens one of these asks for something else: a reminder, a how-to, a question. */
+    private val notAFact = Regex("""^(?:to|how|what|when|why|who|whom|whose|where|which|whether|if|me|us|it|this|that|these|those)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * What the person asked to have kept, in their words, or null when [message] is not a say-so.
+     * Strict on purpose: a miss sends the message to the brain as any other, and a false catch
+     * would keep something nobody asked for.
+     */
+    fun fact(message: String): String? {
+        val said = message.trim()
+        if (said.isEmpty() || said.contains('\n')) return null
+        val match = cue.find(said) ?: return null
+        val polite = match.groupValues[1].isNotEmpty()
+        // "remember that film?" asks; "can you remember that my bike is a Trek?" tells.
+        if (said.endsWith("?") && !polite) return null
+        val rest = match.groupValues[2].trim().trimEnd('.', '!', '?').trim()
+        if (rest.length > KeptMemory.MAX_CHARS || notAFact.containsMatchIn(rest)) return null
+        if (rest.split(' ').count { it.isNotBlank() } < 2) return null
+        return KeptMemory.clean(rest)
+    }
+
+    /** What M1K3 says back: the words that were kept, and where they can be taken away. */
+    fun reply(
+        fact: String,
+        alreadyKept: Boolean,
+    ): String =
+        if (alreadyKept) {
+            "I already have that: \"$fact\"."
+        } else {
+            "I'll remember that: \"$fact\". It's kept in Memories, where you can delete it."
+        }
+}
+
+/** Which memories ride a turn. */
+object MemoryPick {
+    /**
+     * The most a turn's memories may take, in characters (about 150 tokens). A phone brain's
+     * window is 4,096 tokens and the block rides every plain turn.
+     */
+    const val BUDGET_CHARS = 600
+
+    private val notWord = Regex("[^a-z0-9]+")
+
+    // Words too common to say what a sentence is about.
+    private val little =
+        setOf(
+            "the", "and", "for", "are", "was", "were", "what", "who", "how", "why", "when", "where", "which", "this", "that",
+            "with", "you", "your", "have", "has", "had", "not", "can", "could", "should", "would", "will", "does", "did",
+            "about", "from", "into", "they", "them", "their", "there", "here", "its", "like", "one", "any", "some", "best",
+        )
+
+    private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
+
+    /**
+     * [memories] in the order they should ride: the ones sharing a word with [question] first,
+     * then the newest, taken until [budgetChars] is used. One that does not fit is passed over
+     * for a smaller one. A memory the question does not touch still rides when there is room:
+     * "I'm vegetarian" shares no word with "what should I cook tonight?".
+     */
+    fun forTurn(
+        memories: List<KeptMemory>,
+        question: String,
+        budgetChars: Int = BUDGET_CHARS,
+    ): List<KeptMemory> {
+        val asked = words(question)
+        val ranked = memories.sortedWith(compareByDescending<KeptMemory> { (words(it.text) intersect asked).size }.thenByDescending { it.savedAt })
+        val picked = mutableListOf<KeptMemory>()
+        var used = 0
+        for (memory in ranked) {
+            if (used + memory.text.length > budgetChars) continue
+            picked += memory
+            used += memory.text.length
+        }
+        return picked
+    }
+}
+
+/** The block a turn's memories ride in. */
+object MemoryLines {
+    const val HEADER = "What the person asked you to remember (their own words; use it only if it helps the answer):"
+
+    fun block(memories: List<KeptMemory>): String? {
+        val lines = memories.mapNotNull { KeptMemory.clean(it.text) }.map { "- $it" }
+        if (lines.isEmpty()) return null
+        return (listOf(HEADER) + lines).joinToString("\n")
+    }
+}
+
+/** [block] ahead of whatever context the turn already has; null changes nothing. */
+fun EnrichedContext.withMemories(block: String?): EnrichedContext {
+    if (block.isNullOrBlank()) return this
+    val joined = if (context.isBlank()) block else "$block\n\n$context"
+    return copy(context = joined, hasMemoryContext = true)
+}
