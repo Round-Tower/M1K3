@@ -62,7 +62,7 @@ class Tag(NamedTuple):
 
 
 def parse_tag(ref: str) -> Tag:
-    """`android-<version>-<build>[-dryrun]`, with or without `refs/tags/`. Anything else is refused."""
+    """`android-<version>-<build>[-dryrun]`, as a bare name or a full tag ref. Anything else is refused."""
     name = ref.removeprefix("refs/tags/")
     found = TAG.fullmatch(name)
     if not found:
