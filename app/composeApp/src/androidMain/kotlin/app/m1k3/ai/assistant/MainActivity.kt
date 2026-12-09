@@ -551,6 +551,7 @@ private fun MaAppContent() {
                         onSelectBrain = { model -> chatViewModel.switchModel(model) },
                         onNavigateToMemories = { navController.navigate(Screen.Memories.route) },
                         onNavigateToDocuments = { navController.navigate(Screen.Documents.route) },
+                        onNavigateToRecorder = { navController.navigate(Screen.Recorder.route) },
                         onNavigateToConversations = { navController.navigate(Screen.History.route) },
                         onNavigateToLicenses = { navController.navigate(Screen.Licenses.route) },
                     )
@@ -576,6 +577,14 @@ private fun MaAppContent() {
 
                 composable(Screen.Documents.route) {
                     DocumentsScreen(onBack = { navController.navigateUp() })
+                }
+
+                // The recorder (Kev, 2026-12-09: "would love a recorder with a beautiful visualizer,
+                // transcription, and everything pushed into memory"). It opens waiting: nothing is
+                // recorded until Record is pressed there.
+                composable(Screen.Recorder.route) {
+                    app.m1k3.ai.assistant.ui.recorder
+                        .RecorderScreen(onBack = { navController.navigateUp() })
                 }
 
                 composable(Screen.History.route) {

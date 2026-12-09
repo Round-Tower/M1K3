@@ -212,7 +212,14 @@ class Recorder(
                     Take.TooShort -> say(RecorderCopy.TOO_SHORT)
                     is Take.Kept -> {
                         val columns = Waveform.whole(_state.value.levels)
-                        onShelf { shelf.keepColumns(take.startedAt, columns) }
+                        // The picture is a nicety: a recording without one is still a recording.
+                        try {
+                            onShelf { shelf.keepColumns(take.startedAt, columns) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Drawn flat in the list; the sound is what matters.
+                        }
                         refresh()
                         if (take.full) say(RecorderCopy.FULL)
                         transcribe(take.startedAt)
@@ -236,6 +243,12 @@ class Recorder(
             scope.launch {
                 try {
                     write(startedAt)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A fault in the files or the database while writing down: said, never the app's end
+                    // (this scope outlives the screen, and nothing above it would catch).
+                    say(RecorderCopy.FAILED)
                 } finally {
                     _state.update { it.copy(transcribing = null, done = 0, of = 0) }
                 }

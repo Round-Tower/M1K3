@@ -20,6 +20,8 @@ object RecorderCopy {
     const val PLAY = "Play"
     const val PAUSE = "Pause"
     const val DELETE = "Delete"
+    const val KEEP = "Keep"
+    const val LIST = "Recordings"
     const val EMPTY = "Nothing recorded yet"
     const val EMPTY_DETAIL = "Press Record and say it. M1K3 keeps the sound and writes down what was said."
 

@@ -81,6 +81,17 @@ class FileRecordingShelfTest {
     }
 
     @Test
+    fun `a recording with no picture saved has one drawn from its sound, once`() {
+        shelf.file(1_000).apply { parentFile?.mkdirs() }.writeBytes(Wav.pcm16(ShortArray(2 * rate) { 12_000 }, rate))
+
+        val drawn = shelf.recordings().single().columns
+        assertEquals(app.m1k3.ai.domain.recorder.Waveform.COLUMNS, drawn.size)
+        assertTrue(drawn.all { it > 0.5f })
+        // Kept beside the recording: the sound is not read again for it.
+        assertTrue(File(dir, "1000.cols").isFile)
+    }
+
+    @Test
     fun `a recording cut off by a crash is mended and listed`() {
         // Written as the microphone writes: a header that says nothing follows, then the sound.
         val sound = Wav.pcm16(ShortArray(3 * rate) { 100 }, rate)

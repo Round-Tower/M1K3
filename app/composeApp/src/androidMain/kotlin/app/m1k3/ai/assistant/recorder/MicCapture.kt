@@ -87,7 +87,11 @@ class MicCapture(
                             onLevel(Loudness.level(samples, 0, read), heard * 1000 / rate)
                         }
                     } finally {
-                        runCatching { microphone.stop() }
+                        try {
+                            microphone.stop()
+                        } catch (_: IllegalStateException) {
+                            // It never started: there is nothing to stop.
+                        }
                         microphone.release()
                         // The header last: until here it says no sound follows.
                         out.seek(0)

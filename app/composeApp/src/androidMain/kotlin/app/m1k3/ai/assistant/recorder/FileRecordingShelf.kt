@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.recorder
 
 import app.m1k3.ai.domain.ai.Wav
 import app.m1k3.ai.domain.recorder.RecordingFiles
+import app.m1k3.ai.domain.recorder.Waveform
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -57,20 +58,32 @@ class FileRecordingShelf(
             part.delete()
             return
         }
-        runCatching {
+        try {
             RandomAccessFile(part, "rw").use {
                 it.setLength(Wav.HEADER_BYTES + soundBytes.toLong())
                 it.seek(0)
                 it.write(Wav.header(soundBytes, RecordingFiles.SAMPLE_RATE))
             }
             part.renameTo(file(startedAt))
+        } catch (_: java.io.IOException) {
+            // It stays under its unfinished name, and the next reading of the shelf tries again.
         }
     }
 
     override fun samples(startedAt: Long): ShortArray? = file(startedAt).takeIf { it.isFile }?.let { runCatching { Wav.samples(it.readBytes()) }.getOrNull() }
 
-    private fun columns(startedAt: Long): List<Float> =
-        columnsFile(startedAt).takeIf { it.isFile }?.let { kept -> runCatching { kept.readBytes().map { (it.toInt() and 0xFF) / 255f } }.getOrNull() }.orEmpty()
+    /** The recording's picture: the one saved beside it, or one drawn from its sound now and saved for next time. */
+    private fun columns(startedAt: Long): List<Float> {
+        val saved = columnsFile(startedAt).takeIf { it.isFile }?.let { kept -> runCatching { kept.readBytes().map { (it.toInt() and 0xFF) / 255f } }.getOrNull() }
+        if (saved != null) return saved
+        val drawn = samples(startedAt)?.let { Waveform.of(it, RecordingFiles.SAMPLE_RATE) } ?: return emptyList()
+        try {
+            keepColumns(startedAt, drawn)
+        } catch (_: java.io.IOException) {
+            // Drawn again next time.
+        }
+        return drawn
+    }
 
     override fun keepColumns(
         startedAt: Long,

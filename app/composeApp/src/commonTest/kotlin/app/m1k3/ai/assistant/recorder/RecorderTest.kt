@@ -55,6 +55,7 @@ class RecorderTest {
         val columns = mutableMapOf<Long, List<Float>>()
         val pieces = mutableMapOf<Long, MutableList<String>>()
         val events = mutableListOf<String>()
+        var keepPieceFails = false
 
         override fun recordings() =
             sound.keys.sortedDescending().map {
@@ -76,6 +77,7 @@ class RecorderTest {
             startedAt: Long,
             piece: String,
         ) {
+            if (keepPieceFails) throw java.io.IOException("disk full")
             pieces.getOrPut(startedAt) { mutableListOf() } += piece
         }
 
@@ -392,6 +394,19 @@ class RecorderTest {
 
         assertEquals(RecorderCopy.NOT_FILED, recorder.state.value.notice)
         assertEquals(listOf("words 1."), shelf.pieces(1_000))
+    }
+
+    @Test
+    fun `a fault in the files while writing down is said, and goes no further`() {
+        kept()
+        shelf.keepPieceFails = true
+        val recorder = recorder()
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+
+        assertEquals(RecorderCopy.FAILED, recorder.state.value.notice)
+        assertNull(recorder.state.value.transcribing)
+        assertTrue(library.filed.isEmpty())
     }
 
     @Test
