@@ -39,4 +39,7 @@ data class Source(
 enum class SourceKind {
     TEXT,
     MARKDOWN,
+
+    /** What M1K3 wrote down from a recording (the recorder, 2026-12-09). Never offered when a note is pasted in by hand. */
+    TRANSCRIPT,
 }

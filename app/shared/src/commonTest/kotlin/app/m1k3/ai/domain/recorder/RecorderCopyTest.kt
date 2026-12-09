@@ -32,6 +32,14 @@ class RecorderCopyTest {
     }
 
     @Test
+    fun `the recorder shows what was said without the title line the library carries`() {
+        val title = "Voice note, 9 Dec, 21:05"
+        assertEquals("Move the raised bed.", RecorderCopy.spoken(RecorderCopy.filed(title, "Move the raised bed."), title))
+        // Something filed some other way is shown as it is.
+        assertEquals("Just words.", RecorderCopy.spoken("Just words.", title))
+    }
+
+    @Test
     fun `the words never claim the transcript is exact, nor that anything is backed up`() {
         assertTrue(RecorderCopy.ABOUT.contains("may get words wrong"))
         assertFalse(RecorderCopy.ABOUT.contains("backed up to"))

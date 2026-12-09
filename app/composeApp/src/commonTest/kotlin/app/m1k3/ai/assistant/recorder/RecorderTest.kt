@@ -166,7 +166,9 @@ class RecorderTest {
         assertNull(state.transcribing)
         assertEquals(1, state.rows.size)
         assertEquals("Voice note, 9 Dec, 21:05", state.rows.single().title)
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nwords 1.", state.rows.single().transcript)
+        // The library carries the title line; the screen shows what was said.
+        assertEquals("words 1.", state.rows.single().transcript)
+        assertEquals("Voice note, 9 Dec, 21:05.\n\nwords 1.", library.filed.getValue(1_000).second)
         assertEquals("Voice note, 9 Dec, 21:05", library.filed.getValue(1_000).first)
         assertTrue(shelf.columns.getValue(1_000).any { it > 0f })
         assertNull(state.notice)

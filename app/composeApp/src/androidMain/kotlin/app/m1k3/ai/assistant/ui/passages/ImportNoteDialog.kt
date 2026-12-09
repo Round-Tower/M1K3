@@ -83,7 +83,8 @@ fun ImportNoteDialog(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SourceKind.values().forEach { k ->
+                    // A transcript is the recorder's to file, never a kind to pick for a pasted note.
+                    SourceKind.values().filter { it != SourceKind.TRANSCRIPT }.forEach { k ->
                         FilterChip(
                             selected = kind == k,
                             onClick = feel { if (!submitting) kind = k },

@@ -59,4 +59,10 @@ object RecorderCopy {
         title: String,
         transcript: String,
     ): String = "$title.\n\n$transcript"
+
+    /** What was said, as the recorder shows it: what was [filed], without the title line the library carries. */
+    fun spoken(
+        filed: String,
+        title: String,
+    ): String = filed.trim().removePrefix("$title.").trim()
 }

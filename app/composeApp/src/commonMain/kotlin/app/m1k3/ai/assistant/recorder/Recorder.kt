@@ -176,11 +176,12 @@ class Recorder(
         try {
             val rows =
                 onShelf { shelf.recordings() }.map { kept ->
+                    val title = RecordingFiles.title(whenText(kept.startedAt))
                     RecordingRow(
                         startedAt = kept.startedAt,
-                        title = RecordingFiles.title(whenText(kept.startedAt)),
+                        title = title,
                         durationMs = kept.durationMs,
-                        transcript = library.transcript(kept.startedAt),
+                        transcript = library.transcript(kept.startedAt)?.let { RecorderCopy.spoken(it, title) },
                         columns = kept.columns,
                     )
                 }
