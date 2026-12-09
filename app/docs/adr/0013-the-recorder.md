@@ -29,9 +29,18 @@ So what M1K3 writes down is a useful draft and not a record.
    M1K3's, shown as such, with the sound beside it to check against. This departs from ADR 0009's
    decision 23, where a sound given to Look and listen "goes to the brain and is dropped": that
    is a look, this is a recorder, opened and started by the person for the purpose of keeping.
-2. **It records only while its screen is open and Record has been pressed.** No service, nothing
-   in the background, nothing with the screen off. Leaving the screen stops the recording and
-   keeps it. Ten minutes at most.
+2. **A recording begins only at its screen, with Record pressed there. It carries on out of
+   sight only under a card.** *(Revised 2026-12-09; see "Revised" below.)* When M1K3 goes out of
+   sight (Home, another app, the screen off) the recording carries on, and the phone shows a card
+   that says M1K3 is recording, counts the time, and has Stop. The card is a foreground service
+   of the microphone kind: Android gives the microphone to an app that is not in front only
+   while one is up, so no card means no recording out of sight. With M1K3's notifications
+   switched off the card could not be seen, so it is not started and the recording stops on
+   leaving, as it first did; the stage says so. Swiping the card away is Stop, and so is swiping
+   M1K3 out of the recent apps. Closing the recorder inside M1K3 (Leave, Back) stops the recording
+   and keeps it: it never runs behind another of M1K3's screens. Nothing but the recorder's own
+   screen starts a recording; the ways in from M1K3 Home and the chat open it waiting. Ten
+   minutes at most.
 3. **Recordings stay on the phone.** They live in the app's files that the phone's backup never
    takes. The transcripts are in the documents database, which is left out of backup too. The
    sound is not encrypted by M1K3 (the database is); it has the protection the phone gives every
@@ -74,7 +83,10 @@ So what M1K3 writes down is a useful draft and not a record.
 - **Retrieval may quote a mistake as your document.** About one content word in ten was wrong in
   the clips tried. The line under an answer says "From your documents", not "M1K3 misheard".
 - **It does not tell speakers apart**, and it has not been tried on two people talking.
-- **It does not record with the screen off**, or while another app is in front.
+- **It does not write down out of sight.** A recording that ended while the person was away
+  is written down when they are back at the recorder (decision 6 is unchanged).
+- **It does not stop for voice mode.** A recording carrying on under its card while voice mode
+  is opened has not been tried; the two would share the microphone.
 - **It does not tell the idle clock it is working.** A brain put to sleep between two windows
   wakes for the next one; that costs a load, not a wrong answer.
 
@@ -104,6 +116,39 @@ library's chunker; both are fixed and tested. A quick Back after Record could le
 microphone running, because the stop was reset as the recording began: the stop is now the
 recorder's to hold. The security read found no way for another app to start a recording, no
 transcript text in any log, and no file of the recorder's inside the phone's backup.
+
+## Revised: recording carries on out of sight (2026-12-09)
+
+Kev, with the first build on his Pixel: "It does cancel when recording and M1K3 moved to the
+background"; asked whether carrying on was what he meant, "Yes pal, background recording is what
+I meant". Decision 2 above is rewritten for it. What changed: a foreground service with a card (`RecorderService`), three ways of leaving
+where there was one (`Recorder.left`, `closed`, `letGo`), and a recording that ended with nobody
+at the screen is written down on their return instead of waiting in the list (so is writing that
+leaving cut short). What did not: a recording still starts only from the recorder's screen,
+nothing is written down out of sight, and no other app can start the service (it is not exported;
+`MicrophoneEntriesTest` pins that). Other things can STOP a recording, and that is accepted: an
+app with notification access or a paired watch can press the card's Stop, and any app that
+brings M1K3 forward on another of its screens closes the recorder. Stopping keeps the recording
+and takes nothing.
+
+A pre-push read of the first cut found the rule "no card, no recording out of sight" broken
+three ways, all fixed: Android 14 lets a person swipe any card away, and the microphone ran on
+(swiping it is now Stop); the card's own kind could be switched off with the service still
+starting (now checked); and nothing ever asked for the notifications permission, so on a fresh
+install there would be no card and the recording would stop on leaving with no word why (Record
+now asks for it with the microphone, and the stage says "Notifications are off, so this stops if
+you leave" when it has none). It also found that Record then Home at once stopped the recording
+(the card counts from when it is asked for: `CardHold`), that swiping M1K3 out of the recent
+apps left a recording running behind whatever opened next (now Stop), and that a refused card
+could end the app (the service is started plainly and then put in the foreground). The same day the stage gained voice mode's Life backdrop, and M1K3 Home's dash and
+the chat's bar gained a button that opens the recorder waiting (`LaunchShortcut.RECORD`, which
+opens no microphone).
+
+Walked on the emulator (Android 16, a silent microphone): Record, Home, the file still growing
+under the card eight seconds on; Stop on the card kept it and took the card down; the return
+wrote it down; Leave inside M1K3 ended a recording. Not tried: a real phone, the screen off for
+minutes, a call or voice mode arriving mid-recording, notifications switched off, the card swiped
+away, M1K3 swiped out of the recent apps.
 
 ## Not verified
 

@@ -1,0 +1,215 @@
+package app.m1k3.ai.assistant.recorder
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import app.m1k3.ai.assistant.MainActivity
+import app.m1k3.ai.assistant.R
+import app.m1k3.ai.domain.launch.LaunchShortcut
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+
+private val logger = Logger.withTag("RecorderCard")
+
+/**
+ * The recorder's card: the foreground service that keeps a recording going when the recorder
+ * goes out of sight (Home, another app, the screen off). Android gives a microphone to an app
+ * that is not in front only while a service like this shows its card, so the card is the rule
+ * as well as the notice: no card, no recording out of sight.
+ *
+ * - It is started by the recorder's screen once a recording has begun there, and by nothing
+ *   else. It never starts a recording.
+ * - It is up only while a recording is under way: it takes itself down when the recording ends.
+ * - The card says that M1K3 is recording and for how long, never what was said. A touch goes
+ *   back to the recorder; Stop ends the recording and keeps it.
+ * - If M1K3's notifications are switched off, or this card's own kind is, the card could not be
+ *   seen: it is not started, and a recording stops when the recorder goes out of sight, as it
+ *   did before there was a card ([allowed]). The recorder's screen asks for notifications when
+ *   Record is first pressed, and says so under the time when it has none.
+ * - Swiping the card away is Stop: the microphone never runs on with its card gone.
+ * - Swiping M1K3 out of the recent apps is Stop too: a recording is not left running behind
+ *   whatever M1K3 opens on next.
+ * - If the card goes for any reason with nobody at the recorder's screen, the recording stops
+ *   and is kept ([Recorder.letGo]).
+ * - It is started as an ordinary service and then put in the foreground, never with
+ *   startForegroundService: Android ends an app that asks for a foreground service and then
+ *   stops it before its card is up, which is exactly what a refused card would do here.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-09
+ * Prior: none (new file).
+ * Context: Kev, 2026-12-09, with the recorder on his Pixel: "It does cancel when recording and
+ * M1K3 moved to the background"; asked whether carrying on was what he meant: "Yes pal, background recording is what I meant".
+ * The last four rules above came from the pre-push read of the first cut.
+ * Confidence: 0.5. The rules it leans on are the recorder's and are tested; the service itself
+ * has run on the emulator's Android 16 only, with a silent microphone.
+ */
+class RecorderService : Service() {
+    private val recorder: Recorder by inject()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watching: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (intent?.action == ACTION_STOP) {
+            recorder.stop()
+            // A Stop that somehow arrives with no card up has nothing to wait for.
+            if (!hold.holds) stopSelf()
+            return START_NOT_STICKY
+        }
+        ensureChannel(this)
+        try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, card(), type)
+            hold.up(this)
+        } catch (e: Exception) {
+            // Refused (not in front, or the microphone is not allowed): no card, so no recording out of sight.
+            logger.w(e) { "The recorder's card was refused" }
+            hold.refused()
+            recorder.letGo()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (watching == null) {
+            watching =
+                scope.launch {
+                    recorder.state.first { !it.recording }
+                    stopSelf()
+                }
+        }
+        // Not restarted after the process dies: there is no recording to keep going then.
+        return START_NOT_STICKY
+    }
+
+    /** M1K3 swiped out of the recent apps: the recording stops and is kept. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        recorder.stop()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        if (hold.gone(this)) recorder.letGo()
+        super.onDestroy()
+    }
+
+    private fun card(): Notification {
+        val open =
+            PendingIntent.getActivity(
+                this,
+                REQUEST_OPEN,
+                Intent(this, MainActivity::class.java).setAction(LaunchShortcut.RECORD.action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val stop =
+            PendingIntent.getService(
+                this,
+                REQUEST_STOP,
+                Intent(this, RecorderService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val builder =
+            Notification
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_m1k3)
+                .setContentTitle(getString(R.string.recorder_card_title))
+                .setContentText(getString(R.string.recorder_card_text))
+                .setContentIntent(open)
+                // Swiped away (Android 14 lets a person do that to any card): that is Stop.
+                .setDeleteIntent(stop)
+                .setOngoing(true)
+                // The card counts up from when the recording began.
+                .setWhen(System.currentTimeMillis() - recorder.state.value.elapsedMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .addAction(
+                    Notification.Action
+                        .Builder(
+                            Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                            getString(R.string.recorder_card_stop),
+                            stop,
+                        ).build(),
+                )
+        // Shown at once (Android 12 would otherwise hold a service's card back for ten seconds).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        return builder.build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "m1k3_recorder"
+        private const val NOTIFICATION_ID = 4243
+        private const val REQUEST_OPEN = 300
+        private const val REQUEST_STOP = 301
+        private const val ACTION_STOP = "app.m1k3.recorder.STOP"
+
+        /** Whether the card is up or on its way, and so whether a recording may carry on out of sight. */
+        val hold = CardHold()
+
+        /**
+         * Whether the card could be shown and seen: the microphone is allowed, M1K3's
+         * notifications are on, and this card's own kind has not been switched off. A card
+         * nobody can see is no notice, so without it nothing records out of sight.
+         */
+        fun allowed(context: Context): Boolean {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            ensureChannel(context)
+            val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+            return channel?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        /**
+         * Puts the card up for the recording under way. Called by the recorder's screen, which is
+         * in front: Android refuses a microphone service started from anywhere else.
+         */
+        fun start(context: Context) {
+            if (!allowed(context)) return
+            hold.asked()
+            try {
+                // An ordinary start, on purpose (see the class's last rule).
+                context.startService(Intent(context, RecorderService::class.java))
+            } catch (e: Exception) {
+                hold.refused()
+                logger.w(e) { "The recorder's card could not start" }
+            }
+        }
+
+        private fun ensureChannel(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.recorder_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = context.getString(R.string.recorder_channel_description)
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                },
+            )
+        }
+    }
+}

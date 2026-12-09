@@ -26,6 +26,9 @@ object RecorderCopy {
     const val STOP_PLAYING_SAYS = "Stop playing"
     const val WRITING = "Writing"
     const val LEAVE_SAYS = "Leave the recorder"
+
+    /** The button on M1K3 Home's dash and in the chat's bar. It opens the recorder; it does not record. */
+    const val OPEN_SAYS = "Open the recorder"
     const val WRITTEN = "Written down"
     const val TRANSCRIBE = "Write it down"
     const val PLAY = "Play"
@@ -43,9 +46,12 @@ object RecorderCopy {
 
     const val RECORDING = "Recording"
     const val KEEP_OPEN = "Keep this open while M1K3 writes."
+
+    /** Under the time while recording, when the phone could not show the recording's card. */
+    const val NO_CARD = "Notifications are off, so this stops if you leave."
     const val TOO_SHORT = "That was too short to keep."
     const val NEEDS_LISTENER = "Kept. This brain cannot listen: switch to Big to write it down."
-    const val STOPPED = "Kept. Paused part of the way: Write it down carries on."
+    const val STOPPED = "Kept. Paused part of the way: it carries on when you are back."
     const val FAILED = "Kept, but not written down. Try Write it down again."
     const val NO_SPEECH = "Kept. Nothing was said in it."
     const val NOT_FILED = "Written, but not filed in your documents. Try Write it down again."

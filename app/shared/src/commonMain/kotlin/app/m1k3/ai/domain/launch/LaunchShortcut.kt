@@ -19,6 +19,10 @@ package app.m1k3.ai.domain.launch
  * assistant on device ... push to talk would be awesome". The phone's assist trigger is Talk,
  * through an entry of its own ([ASSIST_ENTRY]) that listens at once like the launcher's. The rule
  * that an exported way in never opens the microphone is unchanged. Confidence 0.8 for the rule.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — [RECORD], for M1K3 Home's dash and the recorder's
+ * own card (Kev, 2026-12-09: "a button to start it from the launcher, or main chat ui"). It opens the recorder
+ * waiting and never recording, so it is not a way in that opens a microphone. Confidence 0.8.
  */
 enum class LaunchShortcut(
     val action: String,
@@ -36,6 +40,9 @@ enum class LaunchShortcut(
 
     /** The chat, about to look at a picture the person picks or takes. */
     LOOK("app.m1k3.action.LOOK"),
+
+    /** The recorder, waiting: Record is still the person's to press, so this opens no microphone. */
+    RECORD("app.m1k3.action.RECORD"),
     ;
 
     companion object {

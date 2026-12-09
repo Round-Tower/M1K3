@@ -151,8 +151,10 @@ data class RecorderUiState(
  *   loaded or cannot listen leaves the recording kept and unwritten.
  * - It writes down only while its screen is in front ([arrived], [left]). Leaving stops the
  *   window under way and throws that window away; the windows already finished are on the shelf,
- *   and "Write it down" carries on from them. A recording that ends BECAUSE the person left is
- *   kept and not written down until they are back. This matters because the chat's Stop and a
+ *   and "Write it down" carries on from them. A recording that ends with nobody at the screen is
+ *   kept, and written down when they are back.
+ * - A recording carries on out of sight only while the phone shows its card ([keptGoing]), and
+ *   never behind another of M1K3's own screens ([closed]). This matters because the chat's Stop and a
  *   brain switch cut an answer short and still call it a success: they live on other screens, so
  *   a window is only believed while this one is open. A window the brain was changed under is
  *   thrown away as well ([Listener.transcribe]).
@@ -174,6 +176,18 @@ data class RecorderUiState(
  * down" is said before the sound is read, so the screen cannot offer Delete or Record in the
  * gap; a transcript that will not go leaves its sound in place; the ten-minute notice is no
  * longer wiped by the writing that follows it. Confidence 0.65.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (late) — Kev, with the recorder on his Pixel: "It
+ * does cancel when recording and M1K3 moved to the background". Leaving used to stop every
+ * recording. Now a recording carries on out of sight while the phone keeps its card up
+ * ([keptGoing], [letGo]); closing the recorder inside M1K3 still stops it ([closed]); and a
+ * recording that ended with nobody there is written down when they are back ([owed]), not left
+ * for them to find in the list. Writing down is unchanged: only with the screen in front. Kev,
+ * asked whether carrying on was what he meant: "Yes pal, background recording is what I meant".
+ * From the pre-push read of this change: writing cut short by leaving is owed too, so a second
+ * leaving does not lose it, and a write asked for with nobody there reads nothing.
+ * Confidence 0.6: tested against fakes; the card and the microphone behind it are Android's,
+ * and are tried on the emulator only.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -184,6 +198,11 @@ class Recorder(
     private val whenText: (Long) -> String,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher? = null,
+    /**
+     * Whether the phone is keeping the microphone open with the recorder out of sight (on Android,
+     * the recorder's foreground service with its card up). Asked at the moment the person leaves.
+     */
+    private val keptGoing: () -> Boolean = { false },
 ) {
     private val _state = MutableStateFlow(RecorderUiState())
     val state: StateFlow<RecorderUiState> = _state.asStateFlow()
@@ -199,6 +218,12 @@ class Recorder(
     @Volatile
     private var present = false
 
+    /**
+     * A recording still to be written down when the person is back, and the notice it ended
+     * with: one that ended with nobody at the screen, or one whose writing their leaving cut short. Only ever touched on the recorder's own scope's thread.
+     */
+    private var owed: Pair<Long, String?>? = null
+
     /** One reading of the shelf and the library at a time: a stale list never lands on a fresh one. */
     private val reading = Mutex()
 
@@ -212,6 +237,8 @@ class Recorder(
     fun arrived() {
         present = true
         load()
+        // What ended while they were away is written down now, as Stop would have done had they stayed.
+        owed?.let { (startedAt, saying) -> startWriting(startedAt, saying) }
     }
 
     /** Reads the shelf and the library. Safe to call again. */
@@ -280,7 +307,12 @@ class Recorder(
                         val stoppedItself = if (take.full) RecorderCopy.FULL else null
                         // Written down only with the person there (ADR 0013, decision 6): a recording that
                         // ended because they left waits for them.
-                        if (present) startWriting(take.startedAt, saying = stoppedItself) else say(stoppedItself)
+                        if (present) {
+                            startWriting(take.startedAt, saying = stoppedItself)
+                        } else {
+                            owed = take.startedAt to stoppedItself
+                            say(stoppedItself)
+                        }
                     }
                 }
             }
@@ -300,6 +332,9 @@ class Recorder(
         saying: String?,
     ) {
         if (writingJob?.isActive == true || _state.value.recording) return
+        // Asked for with nobody at the screen: nothing is read and nothing is heard.
+        if (!present) return say(RecorderCopy.STOPPED)
+        if (owed?.first == startedAt) owed = null
         if (!listener.canListen()) return say(listOfNotNull(saying, RecorderCopy.NEEDS_LISTENER).joinToString(" "))
         // Said before the sound is read: the screen must not offer Delete or Record in the gap.
         _state.update { it.copy(transcribing = startedAt, done = 0, of = 0, notice = saying) }
@@ -357,14 +392,37 @@ class Recorder(
     }
 
     /**
-     * The person has left the recorder's screen: a recording under way stops and is kept (and
-     * waits to be written down), and a window being written down is abandoned (the finished ones
-     * are on the shelf).
+     * The recorder has gone out of sight (Home, another app, the screen off). A recording under
+     * way carries on if the phone is keeping the microphone open for it ([keptGoing]: the card is
+     * up, with its Stop); otherwise it stops and is kept. Either way a window being written down
+     * is abandoned (the finished ones are on the shelf), and nothing is written down until the
+     * person is back.
      */
     fun left() {
         present = false
+        if (!keptGoing()) stopWanted = true
+        pauseWriting()
+    }
+
+    /**
+     * The person closed the recorder themselves (Leave, Back) with M1K3 still in front: a recording
+     * under way stops and is kept. It does not carry on behind another of M1K3's screens.
+     */
+    fun closed() {
+        present = false
         stopWanted = true
+        pauseWriting()
+    }
+
+    /** What kept the recording going out of sight has gone: with nobody at the screen, it stops and is kept. */
+    fun letGo() {
+        if (!present) stopWanted = true
+    }
+
+    /** Writing cut short by leaving is owed: it carries on, from the windows already done, when they are back. */
+    private fun pauseWriting() {
         if (writingJob?.isActive == true) {
+            _state.value.transcribing?.let { owed = it to null }
             writingJob?.cancel()
             say(RecorderCopy.STOPPED)
         }
@@ -376,6 +434,7 @@ class Recorder(
      */
     fun delete(startedAt: Long) {
         if (_state.value.transcribing == startedAt) return say(RecorderCopy.WRITING_FIRST)
+        if (owed?.first == startedAt) owed = null
         scope.launch {
             try {
                 library.remove(startedAt)

@@ -23,9 +23,9 @@ import java.io.RandomAccessFile
  * the app. The file has an unfinished name until it stops ([RecordingFiles.unfinished]); the
  * shelf mends one that never got that far.
  *
- * It records only while [record] is running and its caller has not asked it to stop, which the
- * recorder does when its screen is left: nothing here outlives the screen, and there is no
- * service.
+ * It records only while [record] is running and its caller has not asked it to stop. Whether a
+ * recording outlives the recorder's screen is the recorder's to say, not this file's: out of
+ * sight it carries on only under the phone's card ([RecorderService]).
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-09
  * Prior: none (new file). `LookMedia.listen` is the nearest relative: the same microphone
@@ -41,6 +41,9 @@ import java.io.RandomAccessFile
  * and a failure to write is reported as that, not as "too short"; the shelf is told the file is
  * no longer being written only once it has its finished name; and a phone short of room is
  * refused before the microphone opens. Confidence 0.5: none of those paths has been run.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (night) — the comment above said "there is no
+ * service"; there is one now ([RecorderService]). No code here changed. Confidence unchanged.
  */
 class MicCapture(
     private val context: Context,

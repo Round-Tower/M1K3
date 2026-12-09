@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,7 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -64,7 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.m1k3.ai.assistant.avatar.LifeBackdrop
+import app.m1k3.ai.assistant.avatar.animationsOff
+import app.m1k3.ai.assistant.avatar.powerSaving
 import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.feedback.feel
@@ -72,11 +80,14 @@ import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.recorder.FileRecordingShelf
 import app.m1k3.ai.assistant.recorder.Recorder
+import app.m1k3.ai.assistant.recorder.RecorderService
 import app.m1k3.ai.assistant.recorder.RecordingRow
 import app.m1k3.ai.assistant.ui.CONTROL_GAP
 import app.m1k3.ai.assistant.ui.VoiceControlButton
 import app.m1k3.ai.assistant.ui.components.RoomEmpty
 import app.m1k3.ai.assistant.ui.components.RoomRow
+import app.m1k3.ai.domain.avatar.LifeMood
+import app.m1k3.ai.domain.recorder.Leaving
 import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.recorder.RecordingFiles
 import app.m1k3.ai.domain.recorder.Waveform
@@ -95,9 +106,10 @@ import org.koin.compose.koinInject
  * was written and plays it (the stage then shows that recording, and a bright column crosses the
  * picture), writes it down if that is still owed, or deletes it.
  *
- * It records and writes down only while this screen is in front. Leaving it (Back, Home, another
- * app; not a turn of the phone) stops a recording and keeps it, and pauses the writing where it
- * had got to.
+ * It writes down only while this screen is in front. A recording carries on when M1K3 goes out
+ * of sight (Home, another app, the screen off), under a card on the phone that has Stop
+ * ([RecorderService]); closing the recorder inside M1K3 (Leave, Back) stops it and keeps it.
+ * Either way the writing pauses where it had got to. A turn of the phone is not leaving.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-09
  * Prior: none (new file).
@@ -113,6 +125,14 @@ import org.koin.compose.koinInject
  * its round buttons, the picture taller and in the middle, one caption, and the list and the
  * explanation moved into a sheet. Confidence 0.5: walked on the emulator; Kev has not seen this
  * one yet.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (night) — Kev, having seen the stage: "Looks good.
+ * It does cancel when recording and M1K3 moved to the background.. we need the Conways Game of
+ * life background also". The stage has voice mode's Life backdrop, kept clear of the picture.
+ * A recording carries on out of sight under its card (Kev, asked: "Yes pal, background recording
+ * is what I meant"). From the pre-push read: which kind of leaving it is comes from [Leaving],
+ * Record asks for notifications along with the microphone, and the stage says so when the card
+ * cannot be shown. Confidence 0.5: walked on the emulator.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,30 +161,51 @@ fun RecorderScreen(
         playedMs = 0
     }
 
-    // Leaving the screen ends a recording (kept) and pauses the writing. A turn of the phone is
-    // not leaving: the recorder outlives it.
+    // Two ways of leaving, told apart by whether M1K3 itself is still in sight:
+    // - M1K3 goes out of sight (Home, another app, the screen off): a recording carries on under
+    //   its card, and the writing pauses.
+    // - The person closes the recorder (Leave, Back) with M1K3 still in front: a recording stops
+    //   and is kept.
+    // A turn of the phone is neither: the recorder outlives it. So the watch is on the app's
+    // window, not on this screen's place in the navigation (which stops in both cases).
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        fun leave() {
-            if (activity?.isChangingConfigurations == true) return
-            stopPlaying()
-            recorder.left()
-        }
-        // Adding the observer to a started screen delivers ON_START at once: that is the arrival.
+    val inSight = (activity as? LifecycleOwner) ?: lifecycleOwner
+    DisposableEffect(inSight) {
+        // Adding the observer to a started window delivers ON_START at once: that is the arrival.
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> recorder.arrived()
-                    Lifecycle.Event.ON_STOP -> leave()
+                    Lifecycle.Event.ON_STOP ->
+                        if (Leaving.whenTheAppStops(turning = activity?.isChangingConfigurations == true) == Leaving.OUT_OF_SIGHT) {
+                            stopPlaying()
+                            recorder.left()
+                        }
                     else -> Unit
                 }
             }
-        lifecycleOwner.lifecycle.addObserver(observer)
+        inSight.lifecycle.addObserver(observer)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            leave()
+            inSight.lifecycle.removeObserver(observer)
+            val leaving =
+                Leaving.whenTheScreenGoes(
+                    turning = activity?.isChangingConfigurations == true,
+                    appInSight = inSight.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                )
+            if (leaving != Leaving.STAYING) stopPlaying()
+            when (leaving) {
+                Leaving.CLOSED -> recorder.closed()
+                Leaving.OUT_OF_SIGHT -> recorder.left()
+                Leaving.STAYING -> Unit
+            }
             player.release()
         }
+    }
+
+    // The card goes up as a recording begins, while this screen is in front (Android refuses it
+    // from anywhere else). It is what lets the recording carry on when M1K3 goes out of sight.
+    LaunchedEffect(state.recording) {
+        if (state.recording) RecorderService.start(context.applicationContext)
     }
 
     // The screen stays awake while there is work on it: a sleeping screen would be "leaving".
@@ -187,29 +228,56 @@ fun RecorderScreen(
         }
     }
 
+    fun has(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     val permission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            // The microphone decides whether it records. Notifications only decide whether it can
+            // carry on out of sight: without them it records, and says it will stop on leaving.
+            val granted = has(Manifest.permission.RECORD_AUDIO)
             refused = !granted
             // Only if the person is still here: an answer that arrives after they have left records nothing.
-            if (granted && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recorder.record()
+            if (granted && inSight.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recorder.record()
         }
 
     fun pressRecord() {
         stopPlaying()
         picked = null
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        // Asked for together, at the moment they are needed. Android 13 and later show the
+        // recording's card only with the notifications permission, and stop asking after two refusals.
+        val wanted =
+            buildList {
+                if (!has(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !has(Manifest.permission.POST_NOTIFICATIONS)) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        if (wanted.isEmpty()) {
             refused = false
             recorder.record()
         } else {
-            permission.launch(Manifest.permission.RECORD_AUDIO)
+            permission.launch(wanted.toTypedArray())
         }
     }
+
+    // Read as a recording begins: whether its card can be shown, and so whether it survives leaving.
+    val cardAllowed = remember(state.recording) { RecorderService.allowed(context) }
 
     val shown = state.rows.firstOrNull { it.startedAt == (state.transcribing ?: picked) } ?: state.rows.firstOrNull()
     val notice = if (refused) RecorderCopy.NO_MICROPHONE else state.notice
 
+    val motion = remember(context, state.recording, playing) { !animationsOff(context) && !powerSaving(context) }
+
     Stage(
         modifier = modifier,
+        // The field behind the picture: quick while M1K3 hears or writes, quicker while it plays, slow at rest.
+        mood =
+            when {
+                playing != null -> LifeMood.SPEAKING
+                busy -> LifeMood.THINKING
+                else -> LifeMood.REST
+            },
+        motion = motion,
         columns =
             when {
                 state.recording -> Waveform.live(state.levels)
@@ -241,7 +309,12 @@ fun RecorderScreen(
                 else -> shown?.transcript
             },
         captionIsWords = notice == null && !busy && shown?.transcript != null,
-        hint = if (state.transcribing != null) RecorderCopy.KEEP_OPEN else shown?.takeIf { !busy }?.title,
+        hint =
+            when {
+                state.recording -> RecorderCopy.NO_CARD.takeIf { !cardAllowed }
+                state.transcribing != null -> RecorderCopy.KEEP_OPEN
+                else -> shown?.title
+            },
         main =
             when {
                 state.recording -> MainButton.STOP
@@ -326,6 +399,8 @@ private enum class MainButton { RECORD, STOP, STOP_PLAYING, WRITING }
 /** The stage: the picture in the middle, the time and one caption under it, the round buttons at the foot. */
 @Composable
 private fun Stage(
+    mood: LifeMood,
+    motion: Boolean,
     columns: List<Float>,
     live: Boolean,
     washed: Int,
@@ -348,6 +423,9 @@ private fun Stage(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(listOf(MaColors.BgPrimary, MaColors.Black))),
     ) {
+        // Voice mode's backdrop: the field of Life, kept clear of the picture as it is of the face.
+        var pictureBounds by remember { mutableStateOf<Rect?>(null) }
+        LifeBackdrop(mood = mood, animate = motion, keepClearOf = pictureBounds)
         Column(
             modifier =
                 Modifier
@@ -368,7 +446,8 @@ private fun Stage(
                         Modifier
                             .widthIn(max = STAGE_MAX_WIDTH)
                             .fillMaxWidth()
-                            .aspectRatio(Waveform.COLUMNS.toFloat() / (Waveform.STAGE_ROWS * 2 + 1)),
+                            .aspectRatio(Waveform.COLUMNS.toFloat() / (Waveform.STAGE_ROWS * 2 + 1))
+                            .onGloballyPositioned { pictureBounds = it.boundsInRoot().clearedForTheField() },
                 )
             }
 
@@ -619,6 +698,24 @@ private tailrec fun Context.activity(): Activity? =
         is ContextWrapper -> baseContext.activity()
         else -> null
     }
+
+/**
+ * The box the field of Life keeps clear of, for a picture in this box. The field clears an
+ * ellipse inside the box it is given and fades back in over the ellipse's outer part, which
+ * suits a face; a wide picture has corners the ellipse misses. So the box is grown until the
+ * ellipse's clear middle covers the picture's width and most of its height. Judged by eye on
+ * the emulator, not measured.
+ */
+private fun Rect.clearedForTheField(): Rect =
+    Rect(
+        left = center.x - width * CLEAR_WIDER / 2,
+        top = center.y - height * CLEAR_TALLER / 2,
+        right = center.x + width * CLEAR_WIDER / 2,
+        bottom = center.y + height * CLEAR_TALLER / 2,
+    )
+
+private const val CLEAR_WIDER = 1.7f
+private const val CLEAR_TALLER = 1.5f
 
 /** How often the playhead is read while a recording plays. */
 private const val PLAYHEAD_MS = 80L

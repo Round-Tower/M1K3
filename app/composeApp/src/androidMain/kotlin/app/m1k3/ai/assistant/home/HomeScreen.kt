@@ -141,6 +141,10 @@ import java.util.Date
  * spot is placed only on a precise reading (the pre-push review: a vague one renamed the place
  * up the road). From the bot review of #963: an answer of "Approximate" to the Place prompt is a
  * yes, not a refusal.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — the dash's record button opens M1K3's recorder,
+ * waiting (Kev, 2026-12-09: "a button to start it from the launcher, or main chat ui"). Home itself
+ * still opens no microphone. Confidence 0.7: seen on the emulator.
  */
 @Composable
 fun HomeScreen(
@@ -455,6 +459,8 @@ fun HomeScreen(
                 override fun onOpenSettings() = openM1K3At(LaunchShortcut.SETTINGS)
 
                 override fun onLook() = openM1K3At(LaunchShortcut.LOOK)
+
+                override fun onRecord() = openM1K3At(LaunchShortcut.RECORD)
 
                 /** M1K3's own app, at one of its screens (the app reads the action: MainActivity.handleShortcut). */
                 private fun openM1K3At(shortcut: LaunchShortcut) {

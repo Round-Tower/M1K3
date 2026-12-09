@@ -348,6 +348,8 @@ actual val platformModule =
                 },
                 scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
                 io = kotlinx.coroutines.Dispatchers.IO,
+                // The card is up: Android lets the microphone run with the recorder out of sight.
+                keptGoing = { app.m1k3.ai.assistant.recorder.RecorderService.hold.holds },
             )
         }
 

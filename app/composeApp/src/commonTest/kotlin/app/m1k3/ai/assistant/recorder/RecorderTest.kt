@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -156,9 +157,12 @@ class RecorderTest {
 
     private val title = "Voice note, 9 Dec, 21:05"
 
+    /** Whether the phone is keeping the microphone open out of sight (its card is up). */
+    private var held = false
+
     /** A recorder whose screen is open, as it is whenever anything is pressed. */
     private fun recorder(io: kotlinx.coroutines.CoroutineDispatcher? = null) =
-        Recorder(microphone, shelf, library, listener, whenText = { "9 Dec, 21:05" }, scope = scope, io = io).also {
+        Recorder(microphone, shelf, library, listener, whenText = { "9 Dec, 21:05" }, scope = scope, io = io, keptGoing = { held }).also {
             it.arrived()
             scope.advanceUntilIdle()
         }
@@ -388,6 +392,71 @@ class RecorderTest {
     }
 
     @Test
+    fun `writing that leaving cut short carries on when the person is back`() {
+        kept(seconds = 70)
+        val recorder = recorder()
+        listener.answers = ArrayDeque(listOf(Result.success("One.")))
+        listener.hold = CompletableDeferred()
+        listener.holdFrom = 2
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+        recorder.left()
+        scope.advanceUntilIdle()
+        assertTrue(library.filed.isEmpty())
+
+        listener.hold = null
+        recorder.arrived()
+        scope.advanceUntilIdle()
+
+        assertEquals(1, library.filed.size)
+        assertTrue(library.filed.getValue(1_000).content.contains("One."), "the finished window was kept, not heard again")
+        assertNull(recorder.state.value.notice)
+    }
+
+    @Test
+    fun `what is owed is not lost by a second leaving before it is written`() {
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        scope.advanceUntilIdle()
+
+        // Back for a moment, and gone again while the first window is being heard.
+        listener.hold = CompletableDeferred()
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        recorder.left()
+        scope.advanceUntilIdle()
+        assertTrue(library.filed.isEmpty())
+
+        listener.hold = null
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+    }
+
+    @Test
+    fun `what is owed to a brain that cannot listen is kept, and says so`() {
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        scope.advanceUntilIdle()
+
+        listener.canListen = false
+        recorder.arrived()
+        scope.advanceUntilIdle()
+
+        assertEquals(0, listener.heard.size)
+        assertEquals(RecorderCopy.NEEDS_LISTENER, recorder.state.value.notice)
+        assertEquals(1, recorder.state.value.rows.size)
+    }
+
+    @Test
     fun `a recording that ends because the person left is kept, and waits for them to be written down`() {
         // The pre-push read's must-fix: this one was written down in the background, where the
         // chat's Stop could cut a window short and have it filed as whole.
@@ -406,11 +475,148 @@ class RecorderTest {
         assertNull(recorder.state.value.transcribing)
         assertTrue(library.filed.isEmpty())
 
-        // Back on the screen, it is theirs to start.
+        // Back on the screen, it is written down: that is what Stop would have done had they stayed.
         recorder.arrived()
-        recorder.transcribe(1_000)
         scope.advanceUntilIdle()
         assertEquals(1, library.filed.size)
+    }
+
+    // Kev, 2026-12-09, with the recorder on his Pixel: "It does cancel when recording and M1K3
+    // moved to the background".
+    @Test
+    fun `a recording carries on out of sight while the phone keeps its card up`() {
+        microphone.untilStopped = true
+        held = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+
+        recorder.left()
+        scope.advanceTimeBy(5_000)
+
+        assertTrue(recorder.state.value.recording)
+        assertFalse(microphone.sawStop)
+
+        // Stop on the card ends it, with nobody at the screen: kept, and not written down yet.
+        recorder.stop()
+        scope.advanceUntilIdle()
+        assertFalse(recorder.state.value.recording)
+        assertEquals(0, listener.heard.size)
+
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+    }
+
+    @Test
+    fun `back at the screen with the recording still going, it is still going`() {
+        microphone.untilStopped = true
+        held = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        scope.advanceTimeBy(1_000)
+
+        recorder.arrived()
+        scope.advanceTimeBy(1_000)
+        assertTrue(recorder.state.value.recording)
+
+        recorder.stop()
+        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+    }
+
+    @Test
+    fun `when the card goes with nobody at the screen, the recording stops and is kept`() {
+        microphone.untilStopped = true
+        held = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        scope.advanceTimeBy(1_000)
+
+        held = false
+        recorder.letGo()
+        scope.advanceUntilIdle()
+
+        assertFalse(recorder.state.value.recording)
+        assertEquals(1, recorder.state.value.rows.size)
+    }
+
+    @Test
+    fun `the card going while the person is at the screen stops nothing`() {
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+
+        recorder.letGo()
+        scope.advanceTimeBy(1_000)
+        assertTrue(recorder.state.value.recording)
+        recorder.stop()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `closing the recorder ends a recording and keeps it, card or no card`() {
+        microphone.untilStopped = true
+        held = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+
+        recorder.closed()
+        scope.advanceUntilIdle()
+
+        assertFalse(recorder.state.value.recording)
+        assertTrue(microphone.sawStop)
+        assertEquals(0, listener.heard.size)
+    }
+
+    @Test
+    fun `a full recording that ended out of sight still says so when it is written down on return`() {
+        microphone.take = Take.Kept(1_000, full = true)
+        microphone.untilStopped = true
+        held = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        recorder.stop()
+        scope.advanceUntilIdle()
+        assertEquals(RecorderCopy.FULL, recorder.state.value.notice)
+
+        recorder.arrived()
+        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+        assertEquals(RecorderCopy.FULL, recorder.state.value.notice)
+    }
+
+    @Test
+    fun `a recording deleted before the person is back is not written down on their return`() {
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+        recorder.left()
+        scope.advanceUntilIdle()
+
+        recorder.delete(1_000)
+        scope.advanceUntilIdle()
+        recorder.arrived()
+        scope.advanceUntilIdle()
+
+        assertEquals(0, listener.heard.size)
+        assertTrue(library.filed.isEmpty())
     }
 
     @Test

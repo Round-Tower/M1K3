@@ -60,7 +60,7 @@ class RecorderCopyTest {
             listOf(
                 RecorderCopy.TOO_SHORT, RecorderCopy.NEEDS_LISTENER, RecorderCopy.STOPPED, RecorderCopy.FAILED, RecorderCopy.NO_SPEECH,
                 RecorderCopy.NOT_FILED, RecorderCopy.NO_MICROPHONE, RecorderCopy.MIC_BUSY, RecorderCopy.FULL, RecorderCopy.NO_ROOM,
-                RecorderCopy.WRITING_FIRST, RecorderCopy.NOT_DELETED, RecorderCopy.KEEP_OPEN,
+                RecorderCopy.WRITING_FIRST, RecorderCopy.NOT_DELETED, RecorderCopy.KEEP_OPEN, RecorderCopy.NO_CARD,
             )
         notices.forEach { assertTrue(it.length <= 72, "${it.length} chars: $it") }
     }
