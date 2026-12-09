@@ -771,8 +771,10 @@ private fun engineForModel(
             // debug pick swapped Big's GGUF for the LiteRT file, it is the wrong file.
             overrideModelPath = overrideModelPath.takeIf { picked.model == model },
             // LiteRT looks and listens through its own file (Kev, 2026-12-07: "let's do lookthrough
-            // on LiteRT"). Never during an eval run: its numbers stay comparable with the
-            // text-only runs before it.
+            // on LiteRT"). It may, here; the encoders themselves load at the first look, so a
+            // chat that never shows it anything runs as the text-only eval runs do (2026-12-09:
+            // on the Pixel's GPU they cost a text answer about 1.5 s to a first word and
+            // 500–635 MB). Never during an eval run: a run shows it nothing.
             media = !app.m1k3.ai.assistant.eval.EvalAudition.running,
         )
     } else {

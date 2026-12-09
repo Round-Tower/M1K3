@@ -29,6 +29,14 @@ import kotlinx.serialization.json.Json
  * the optimized build the Pixel carries.
  * Confidence: 0.8 for the parsing and the result's shape (tested). Run so far on an emulator's
  * optimized build only (CPU): it named the stock picture's three shapes.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — run on Kev's Pixel 9a that day, it answered its
+ * own question: on the GPU the encoders cost a text answer 500–635 MB and about 1.5 s to a first
+ * word, so the app now loads them at the first look. The probe follows: a look is wired like the
+ * app (it pays that second load, reported as `reloadMs`), only the weighing cell loads them with
+ * the model ([LookProbeRequest.encodersAtLoad]), and every cell asks twice, because one answer
+ * could not say whether the slow first word was a warm-up or every turn's. Confidence 0.75: the
+ * shapes are tested; the new numbers have not come back from a phone yet.
  */
 data class LookProbeRequest(
     val lookPath: String,
@@ -42,6 +50,12 @@ data class LookProbeRequest(
 ) {
     /** The files this launch names: what [EvalAccess] checks. */
     val paths: List<String> get() = listOf(lookPath, outPath)
+
+    /**
+     * Whether the encoders load with the model. Only in the cell that weighs them unused; a look
+     * waits for them as the app does, so its first word carries the second load.
+     */
+    val encodersAtLoad: Boolean get() = media && !show
 
     companion object {
         const val EXTRA_LOOK = "m1k3.eval.look"
@@ -91,9 +105,17 @@ data class LookProbeResult(
     /** Whether the picture was shown (false: the question was answered as text). */
     val show: Boolean = media,
     val loadMs: Long? = null,
+    /** The second load a first look pays, for the encoders; null when there was only one load. */
+    val reloadMs: Long? = null,
     val firstMs: Long? = null,
     val totalMs: Long? = null,
-    /** The app's memory once the model is loaded, and again after the answer. */
+    /** The same question asked a second time, of the model as the first answer left it. */
+    val againFirstMs: Long? = null,
+    val againTotalMs: Long? = null,
+    /**
+     * The app's memory once the model is first loaded (for a look, that is the text-only load,
+     * before the encoders), and again after the answers.
+     */
     val pssLoadedKb: Long? = null,
     val pssAfterKb: Long? = null,
     /** What the runtime measured, in its own words. */
@@ -107,8 +129,8 @@ data class LookProbeResult(
 
     /** For the log: the numbers, and never what was said about the picture. */
     fun logLine(): String =
-        "look probe: media=$media show=$show backend=$backend loadMs=$loadMs firstMs=$firstMs totalMs=$totalMs " +
-            "pssLoadedKb=$pssLoadedKb pssAfterKb=$pssAfterKb error=${error != null}"
+        "look probe: media=$media show=$show backend=$backend loadMs=$loadMs reloadMs=$reloadMs firstMs=$firstMs totalMs=$totalMs " +
+            "againFirstMs=$againFirstMs againTotalMs=$againTotalMs pssLoadedKb=$pssLoadedKb pssAfterKb=$pssAfterKb error=${error != null}"
 
     companion object {
         fun failed(

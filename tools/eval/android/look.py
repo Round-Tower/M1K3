@@ -6,11 +6,13 @@
     ./look.py --device <serial> --backends gpu --picture my.jpg --ask "What colour is it?"
 
 Each cell is one launch of the app's look probe (`LookProbeRequest` in the app): it loads Big's
-LiteRT file on one backend, answers, and writes how long the load, the first word and the whole
-answer took, and what the app weighed once it had answered. Three cells a backend tell the costs
-apart: a look; the encoders loaded but no picture shown; and no encoders at all. The app's weight
-is read AFTER the answer: the weights are paged in as they are used, so the weight straight after
-a load says little (the emulator read less for a load with the encoders than for one without).
+LiteRT file on one backend, asks its question twice, and writes how long the load, each first
+word and each whole answer took, and what the app weighed once it had answered. Three cells a
+backend tell the costs apart: a look, wired like the app (the model loads for text alone, and the
+first look loads it again with the encoders); the encoders loaded with the model but no picture
+shown; and no encoders at all. The app's weight is read AFTER the answers: the weights are paged
+in as they are used, so the weight straight after a load says little (the emulator read less for
+a load with the encoders than for one without).
 
 It passes the same door as an eval run (`EvalAccess`): on the build a person carries, the picture
 goes into the app's own outside eval folder and the app deletes it as soon as it has read it.
@@ -23,6 +25,13 @@ Context: Kev, 2026-12-07: "let's do lookthrough on LiteRT". Whether LiteRT loads
 always or only for a look turns on what they cost on the Pixel.
 Confidence: 0.7 (the command shapes and the table are tested; run on an emulator's CPU, on no
 phone yet).
+
+Review: Kev + claude-fable-5.2, 2026-12-09 — run on Kev's Pixel 9a (GPU twice, CPU once): on the
+GPU the encoders cost a text answer 500-635 MB and about 1.5 s to its first word, so the app now
+loads them at the first look. The table follows the probe: every cell asks twice ("asked again":
+first word, whole answer), and a first look says what its second load took (`first_looks`).
+The weight is now read after both answers. Confidence 0.7: tested; the new columns have not been
+read off a phone yet.
 """
 
 import argparse
@@ -145,17 +154,38 @@ def _mb(kb):
     return "—" if not kb else f"{round(kb / 1024):,} MB"
 
 
+def _again(r):
+    """The second ask of a cell: its first word, then its whole answer."""
+    if r.get("againFirstMs") is None or r.get("againTotalMs") is None:
+        return "—"
+    return f"{_seconds(r['againFirstMs'])}, {_seconds(r['againTotalMs'])}"
+
+
+def first_looks(results):
+    """One line for each first look that loaded the model again for its encoders, as the app does."""
+    lines = []
+    for r in results:
+        if cell_name(r) != "a look" or r.get("reloadMs") is None or r.get("firstMs") is None:
+            continue
+        line = (f"{r.get('backend')}: the first look loaded the model again with its encoders "
+                f"({_seconds(r['reloadMs'])} of its {_seconds(r['firstMs'])} to a first word)")
+        if r.get("againFirstMs") is not None:
+            line += f"; the look after it began at {_seconds(r['againFirstMs'])}"
+        lines.append(line + ".")
+    return lines
+
+
 def table(results):
     lines = [
-        "| backend | cell | load | first word | whole answer | app after | in front |",
-        "|---|---|---|---|---|---|---|",
+        "| backend | cell | load | first word | whole answer | asked again | app after | in front |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     notes = []
     for r in results:
         cell = cell_name(r)
         lines.append(
             f"| {r.get('backend')} | {cell} | {_seconds(r.get('loadMs'))} | {_seconds(r.get('firstMs'))} | {_seconds(r.get('totalMs'))} "
-            f"| {_mb(r.get('pssAfterKb'))} | {r.get('inFront') or '—'} |"
+            f"| {_again(r)} | {_mb(r.get('pssAfterKb'))} | {r.get('inFront') or '—'} |"
         )
         if r.get("missing"):
             notes.append(f"{r.get('backend')} {cell}: no result came back")
@@ -244,6 +274,8 @@ def main():
         Path(args.out).mkdir(parents=True, exist_ok=True)
         (Path(args.out) / "results.json").write_text(json.dumps(results, indent=2))
     print("\n".join(table(results)))
+    for line in first_looks(results):
+        print(f"\n{line}")
     for backend, cost in costs(results).items():
         said = []
         if "encodersKb" in cost:
