@@ -11,11 +11,22 @@ package app.m1k3.ai.domain.recorder
  * left out of the phone's backup (backup_rules.xml). It would not be true of anything in the
  * app's ordinary files or preferences (Kev's ruling, 2026-12-06: backup stays on).
  * Confidence: 0.7. Unread by Kev.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — Kev, with the first build on his Pixel: "less verbose
+ * text explanations". Every notice is one short line now, the round buttons have one-word labels
+ * (with a fuller line for a screen reader), and [ABOUT] is shorter and lives at the foot of the
+ * list of recordings, off the stage. Confidence 0.7.
  */
 object RecorderCopy {
     const val TITLE = "Recorder"
     const val RECORD = "Record"
-    const val STOP = "Stop and keep"
+    const val STOP = "Stop"
+    const val RECORD_SAYS = "Start recording"
+    const val STOP_SAYS = "Stop and keep the recording"
+    const val STOP_PLAYING_SAYS = "Stop playing"
+    const val WRITING = "Writing"
+    const val LEAVE_SAYS = "Leave the recorder"
+    const val WRITTEN = "Written down"
     const val TRANSCRIBE = "Write it down"
     const val PLAY = "Play"
     const val STOP_PLAYING = "Stop"
@@ -23,22 +34,21 @@ object RecorderCopy {
     const val KEEP = "Keep"
     const val LIST = "Recordings"
     const val EMPTY = "Nothing recorded yet"
-    const val EMPTY_DETAIL = "Press Record and say it. M1K3 keeps the sound and writes down what was said."
+    const val EMPTY_DETAIL = "Press Record and say it."
 
     const val ABOUT =
-        "Recordings and what M1K3 writes down from them stay on this phone. Big does the writing, and it " +
-            "may get words wrong, so the sound is kept for you to check. What was said is filed in " +
-            "your documents, where M1K3 can find it when you ask. Record other people only when they " +
-            "know and agree."
+        "Recordings and what M1K3 writes down stay on this phone. Big does the writing and may get words " +
+            "wrong, so the sound is kept. The words are filed in your documents. Record other people only " +
+            "when they know and agree."
 
     const val RECORDING = "Recording"
-    const val KEEP_OPEN = "Keep this screen open while M1K3 writes it down."
+    const val KEEP_OPEN = "Keep this open while M1K3 writes."
     const val TOO_SHORT = "That was too short to keep."
-    const val NEEDS_LISTENER = "Kept. This brain cannot listen, so it is not written down yet. Switch to Big, then press Write it down."
-    const val STOPPED = "Kept. M1K3 stopped part of the way through; press Write it down to carry on."
-    const val FAILED = "Kept. M1K3 could not write that down; press Write it down to try again."
-    const val NO_SPEECH = "Kept. M1K3 heard nothing said in it."
-    const val NOT_FILED = "Written down, but it could not be filed in your documents. Press Write it down to try again."
+    const val NEEDS_LISTENER = "Kept. This brain cannot listen: switch to Big to write it down."
+    const val STOPPED = "Kept. Paused part of the way: Write it down carries on."
+    const val FAILED = "Kept, but not written down. Try Write it down again."
+    const val NO_SPEECH = "Kept. Nothing was said in it."
+    const val NOT_FILED = "Written, but not filed in your documents. Try Write it down again."
     const val NO_MICROPHONE = "M1K3 needs the microphone to record."
     const val MIC_BUSY = "The microphone would not open. Something else may be using it."
     const val FULL = "Stopped at ten minutes, the longest one recording runs."
@@ -53,6 +63,14 @@ object RecorderCopy {
         done: Int,
         of: Int,
     ): String = if (of <= 1) "Writing it down" else "Writing it down, ${(done + 1).coerceAtMost(of)} of $of"
+
+    /** The list button's line for a screen reader. */
+    fun listSays(count: Int): String =
+        when (count) {
+            0 -> "Recordings: none yet"
+            1 -> "Recordings: 1"
+            else -> "Recordings: $count"
+        }
 
     fun detail(
         durationMs: Long,

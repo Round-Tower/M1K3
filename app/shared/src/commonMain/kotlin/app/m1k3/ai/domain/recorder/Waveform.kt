@@ -20,6 +20,9 @@ object Waveform {
     /** Cells a column can light on each side of the middle line. */
     const val ROWS = 9
 
+    /** The same on the recorder's stage, where the picture is the whole middle of the screen. */
+    const val STAGE_ROWS = 14
+
     /** The last [columns] levels, newest on the right; a recording younger than the row begins in silence. */
     fun live(
         levels: List<Float>,

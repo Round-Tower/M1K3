@@ -32,6 +32,9 @@ import app.m1k3.ai.domain.recorder.Waveform
  * because M1K3's face and its titles are made of pixels.
  * Confidence: 0.5. The cell arithmetic is the domain's ([Waveform], tested); this drawing has
  * been judged by nobody's eye yet, Kev's least of all.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — Kev, having seen it on his Pixel: "The visualizer
+ * does look amazing tho". It takes its height in [rows] now, for the stage. Confidence 0.7.
  */
 @Composable
 internal fun RecorderWave(
@@ -40,6 +43,8 @@ internal fun RecorderWave(
     live: Boolean = false,
     washed: Int = columns.size,
     playhead: Int? = null,
+    /** Cells a column can light on each side of the middle line: more for the stage, where it is the picture. */
+    rows: Int = Waveform.ROWS,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val waiting = MaColors.TextMuted
@@ -47,7 +52,6 @@ internal fun RecorderWave(
     val head = MaColors.Ink
     Canvas(modifier.clearAndSetSemantics { }) {
         if (columns.isEmpty()) return@Canvas
-        val rows = Waveform.ROWS
         // Square cells: as large as both the width and the height allow.
         val slot = minOf(size.width / columns.size, size.height / (rows * 2 + 1))
         val cell = slot * CELL_FILL

@@ -107,5 +107,6 @@ class WaveformTest {
     fun `the row has a width a phone can draw as square cells`() {
         assertTrue(Waveform.COLUMNS in 24..96)
         assertTrue(Waveform.ROWS in 4..16)
+        assertTrue(Waveform.STAGE_ROWS > Waveform.ROWS, "the stage's picture is the taller one")
     }
 }

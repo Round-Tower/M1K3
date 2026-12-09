@@ -54,6 +54,26 @@ class RecorderCopyTest {
     }
 
     @Test
+    fun `a notice is one short line, as a caption under the picture has room for`() {
+        // Kev, 2026-12-09, with the first build on his Pixel: "less verbose text explanations".
+        val notices =
+            listOf(
+                RecorderCopy.TOO_SHORT, RecorderCopy.NEEDS_LISTENER, RecorderCopy.STOPPED, RecorderCopy.FAILED, RecorderCopy.NO_SPEECH,
+                RecorderCopy.NOT_FILED, RecorderCopy.NO_MICROPHONE, RecorderCopy.MIC_BUSY, RecorderCopy.FULL, RecorderCopy.NO_ROOM,
+                RecorderCopy.WRITING_FIRST, RecorderCopy.NOT_DELETED, RecorderCopy.KEEP_OPEN,
+            )
+        notices.forEach { assertTrue(it.length <= 72, "${it.length} chars: $it") }
+    }
+
+    @Test
+    fun `the round buttons carry one word, and a fuller line for a screen reader`() {
+        listOf(RecorderCopy.RECORD, RecorderCopy.STOP, RecorderCopy.WRITING, RecorderCopy.LIST).forEach { assertFalse(it.contains(' '), it) }
+        assertEquals("Recordings: none yet", RecorderCopy.listSays(0))
+        assertEquals("Recordings: 1", RecorderCopy.listSays(1))
+        assertEquals("Recordings: 3", RecorderCopy.listSays(3))
+    }
+
+    @Test
     fun `deleting says what goes`() {
         assertTrue(RecorderCopy.DELETE_BODY.contains("recording"))
         assertTrue(RecorderCopy.DELETE_BODY.contains("documents"))

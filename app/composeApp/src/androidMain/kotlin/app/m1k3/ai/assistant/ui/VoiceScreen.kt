@@ -467,9 +467,15 @@ internal fun VoiceScreenContent(
     }
 }
 
-/** One of the two round buttons, with the word for what a press does under it. */
+/**
+ * One of the round buttons, with the word for what a press does under it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — internal, with its size and gap: the recorder's
+ * stage is drawn like voice mode's and uses the same buttons (Kev: "I was hoping for the recording
+ * UI to look more like our voice mode"). Nothing about it changed. Confidence 0.9.
+ */
 @Composable
-private fun VoiceControlButton(
+internal fun VoiceControlButton(
     icon: ImageVector,
     label: String,
     accessibilityLabel: String,
@@ -514,8 +520,8 @@ private fun VoiceControlButton(
 }
 
 /** The two buttons: big enough for a thumb, far enough apart not to be confused. */
-private val CONTROL_SIZE = 64.dp
-private val CONTROL_GAP = 40.dp
+internal val CONTROL_SIZE = 64.dp
+internal val CONTROL_GAP = 40.dp
 
 /** The caption's block: room for five lines and the hint under them. */
 private val CAPTION_BLOCK_HEIGHT = 156.dp
