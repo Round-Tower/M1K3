@@ -4,9 +4,11 @@
 #   git tag -a android-1.2.1-7 -m … && git push origin android-1.2.1-7          build 7 to the internal track
 #   git tag -a android-1.2.1-8-dryrun -m … && git push origin android-1.2.1-8-dryrun   build and judge; no key, no upload
 #
-#   build    no secret exists in this job. The tool's tests, the tag against the tree's version, the
-#            Android unit gate, then the store bundle (R8 `release`, arm64 only), UNSIGNED, held to the
-#            16KB and no-telemetry guards, kept as a workflow artifact.
+#   guard    the tool's own tests, then the tag against the tree's version. PyPI code (pytest) runs
+#            here and nowhere near the bundle: this job hands on four validated numbers, no files.
+#   build    no secret exists in this job. The Android unit gate, then the store bundle (R8 `release`,
+#            arm64 only), UNSIGNED, held to the 16KB and no-telemetry guards, kept as a workflow
+#            artifact. No cache is restored: what a cache holds would end up in the signed bundle.
 #   deploy   a real tag only, in the `play-internal` environment (it accepts android-* tags and nothing
 #            else). Signs the artifact with the upload key, judges it, becomes the one identity Play
 #            knows (Workload Identity; testing tracks on this one app, never production), sends it as a
@@ -21,6 +23,8 @@
 # identity can write testing tracks only.
 #
 # Every action is pinned to a commit: a moved tag upstream must not change what runs beside the key.
+# One tag at a time: runs share one concurrency group, and GitHub keeps a single pending run in a
+# group, so a third tag pushed while two runs are in flight cancels the one that was waiting.
 #
 # Signed: Kev + claude-fable-5.2, 2026-12-09, Confidence 0.5, Prior: none (new file).
 #   The shape is mariachi-rumble's release.yml (live on Play since 2026-10) without its required
@@ -41,10 +45,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build the store bundle (no secrets)
+  guard:
+    name: The tool's tests and the tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.guard.outputs.version }}
       build: ${{ steps.guard.outputs.build }}
@@ -53,19 +57,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true # llama.cpp, pinned and shallow (.gitmodules)
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: The Play tool's own tests
-        run: |
-          python3 -m pip install --quiet 'pytest>=8,<9'
-          python3 -m pytest -q tools/play
       - name: The tag names this tree's version (and gives the build number and the version code)
         id: guard
         env:
           TAG: ${{ github.ref }}
         run: python3 tools/play/play.py guard --tag "$TAG"
+      - name: The Play tool's own tests
+        run: |
+          python3 -m pip install --quiet 'pytest>=8,<9'
+          python3 -m pytest -q tools/play
+
+  build:
+    name: Build the store bundle (no secrets)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true # llama.cpp, pinned and shallow (.gitmodules)
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -78,20 +93,13 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "cmake;$cmake" | grep -v '^\[' || true
           test -d "$ANDROID_HOME/ndk/$ndk" && test -d "$ANDROID_HOME/cmake/$cmake"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-android-${{ hashFiles('app/gradle/libs.versions.toml', 'app/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-android-
       - name: The Android unit gate
         working-directory: app
         run: ./gradlew :shared:jvmTest :composeApp:testDebugUnitTest --console=plain
       - name: The store bundle — R8 release, arm64 only, unsigned, held to the 16KB and no-telemetry guards
         working-directory: app
         env:
-          BUILD: ${{ steps.guard.outputs.build }}
+          BUILD: ${{ needs.guard.outputs.build }}
         run: |
           ./gradlew :composeApp:bundleRelease -Pm1k3.abis=arm64-v8a "-Pm1k3.build=$BUILD" --console=plain
           ls -l composeApp/build/outputs/bundle/release/
@@ -102,13 +110,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: A dry run stops here
-        if: steps.guard.outputs.dry_run == 'true'
+        if: needs.guard.outputs.dry_run == 'true'
         run: echo "Dry run — built and judged, nothing signed, nothing sent." >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Sign and send to the internal track
-    needs: build
-    if: needs.build.outputs.dry_run == 'false'
+    needs: [guard, build]
+    if: needs.guard.outputs.dry_run == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: play-internal
@@ -116,11 +124,13 @@ jobs:
       contents: read
       id-token: write # Workload Identity: a short-lived token, for this run only
     env:
-      VERSION: ${{ needs.build.outputs.version }}
-      BUILD: ${{ needs.build.outputs.build }}
-      CODE: ${{ needs.build.outputs.code }}
+      VERSION: ${{ needs.guard.outputs.version }}
+      BUILD: ${{ needs.guard.outputs.build }}
+      CODE: ${{ needs.guard.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -128,8 +138,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Play client — installed BEFORE any credential exists in this job (PyPI code runs here)
-        run: python3 -m pip install --quiet google-auth==2.58.1 requests==2.34.2
+      - name: Play client — every package hash-locked, installed BEFORE any credential exists in this job
+        run: python3 -m pip install --quiet --require-hashes -r tools/play/requirements.txt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: m1k3-android-unsigned
@@ -159,7 +169,7 @@ jobs:
           set -o pipefail # tee must not hide a refused upload
           notes="$(git log -1 --format='%s')"
           python3 tools/play/play.py upload --aab "bundle/m1k3-$CODE.aab" --code "$CODE" \
-            --name "$VERSION ($BUILD)" --notes-text "$notes" --track internal | tee upload.log
+            --name="$VERSION ($BUILD)" --notes-text="$notes" --track internal | tee upload.log
           grep '^LANDED' upload.log >> "$GITHUB_STEP_SUMMARY"
       - name: A draft reaches nobody until it is rolled out
         if: steps.send.outputs.landed == 'draft'

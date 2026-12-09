@@ -56,6 +56,18 @@ def test_the_next_build_follows_the_highest_tag_of_that_version_dry_runs_include
     assert play.next_build("2.0.0", tags) == 1
 
 
+def test_the_next_tag_is_one_the_guard_will_take():
+    assert play.next_tag("1.2.1", ["android-1.2.1-3"], dry_run=False) == "android-1.2.1-4"
+    assert play.next_tag("1.2.1", [], dry_run=True) == "android-1.2.1-1-dryrun"
+    with pytest.raises(ValueError, match="bump the version"):
+        play.next_tag("1.2.1", ["android-1.2.1-999"], dry_run=False)
+
+
+def test_only_plain_digits_make_a_tag():
+    with pytest.raises(ValueError):
+        play.parse_tag("android-1.2.1-\u0667")  # an Arabic-Indic seven
+
+
 def test_the_gradle_file_says_which_version_this_tree_is():
     text = 'defaultConfig {\n    val m1k3Version = "1.2.1"\n    versionName = m1k3Version\n}\n'
     assert play.gradle_version(text) == "1.2.1"
@@ -139,11 +151,14 @@ class Response:
 class FakePlay:
     """Answers like Android Publisher v3. `refuse` maps a (method, url-part) to a canned refusal, once."""
 
-    def __init__(self, track_releases=(), bundle_code=10201007, draft_app=False, needs_no_review_flag=False):
+    def __init__(self, track_releases=(), bundle_code=10201007, draft_app=False, needs_no_review_flag=False,
+                 draft_app_at_commit=False, put_refusal=""):
         self.calls = []
         self.track = {"track": "internal", "releases": list(track_releases)}
         self.bundle_code = bundle_code
         self.draft_app = draft_app
+        self.draft_app_at_commit = draft_app_at_commit
+        self.put_refusal = put_refusal
         self.needs_no_review_flag = needs_no_review_flag
         self.committed = False
         self.pending = None
@@ -164,11 +179,15 @@ class FakePlay:
             return Response(200, {"tracks": [self.track]})
         if method == "PUT" and "/tracks/" in tail:
             body = json.loads(kwargs["data"])
+            if self.put_refusal:
+                return Response(400, {"error": {"message": self.put_refusal}})
             if self.draft_app and any(r["status"] != "draft" for r in body["releases"]):
                 return Response(400, {"error": {"message": "Only releases with status draft may be created on draft app."}})
             self.pending = body
             return Response(200, body)
         if method == "POST" and tail.endswith(":commit"):
+            if self.draft_app_at_commit and any(r["status"] != "draft" for r in self.pending["releases"]):
+                return Response(400, {"error": {"message": "Only releases with status draft may be created on draft app."}})
             if self.needs_no_review_flag and not (kwargs.get("params") or {}).get("changesNotSentForReview"):
                 return Response(400, {"error": {"message": "Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true."}})
             self.track, self.committed = self.pending, True
@@ -203,6 +222,34 @@ def test_a_draft_app_gets_a_draft_and_says_a_tap_is_owed(tmp_path):
     assert landed == "draft" and fake.committed
     assert fake.track["releases"][-1]["status"] == "draft"
     assert "LANDED draft" in said and "roll" in said.lower()
+
+
+def test_a_draft_app_that_refuses_only_at_the_commit_still_gets_its_draft(tmp_path):
+    fake = FakePlay(draft_app_at_commit=True)
+    landed, said = upload(fake, tmp_path)
+    assert landed == "draft" and fake.committed
+    assert fake.track["releases"][-1]["status"] == "draft" and "LANDED draft" in said
+
+
+def test_a_refusal_that_only_mentions_a_draft_is_an_error_not_a_fallback(tmp_path):
+    fake = FakePlay(put_refusal="Version code 10201007 is already used by a draft release.")
+    with pytest.raises(SystemExit, match="already used"):
+        upload(fake, tmp_path)
+    assert not fake.committed and fake.calls[-1][0] == "DELETE"
+
+
+def test_a_refused_commit_leaves_no_edit_open(tmp_path):
+    class NoCommit(FakePlay):
+        def request(self, method, url, **kwargs):
+            if method == "POST" and url.endswith(":commit"):
+                self.calls.append((method, "commit", None))
+                return Response(403, {"error": {"message": "The caller does not have permission"}})
+            return super().request(method, url, **kwargs)
+
+    fake = NoCommit()
+    with pytest.raises(SystemExit, match="permission"):
+        upload(fake, tmp_path)
+    assert fake.calls[-1][0] == "DELETE"
 
 
 def test_a_draft_goes_beside_what_is_live_and_replaces_an_older_draft(tmp_path):

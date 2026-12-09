@@ -17,6 +17,9 @@ user-facing and is not being renamed (see `.claude/project-memory.md`).
 # The R8 build for a phone (release, debug-signed, arm64 only; docs/adr/0010)
 ./gradlew :composeApp:assembleOptimized -Pm1k3.abis=arm64-v8a
 
+# A build on Play's internal testing track is a TAG, not a merge (docs/PLAY.md):
+# ../tools/play/play.py next prints it; pushing it builds, signs and sends.
+
 # Test
 ./gradlew :composeApp:testDebugUnitTest           # Unit tests
 ./gradlew :composeApp:connectedDebugAndroidTest   # Instrumented

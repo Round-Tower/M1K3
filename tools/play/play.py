@@ -51,7 +51,7 @@ MAX_BUILD = 999
 MAX_CODE = 2_100_000_000  # Play's ceiling for a version code
 ## The tracks this tool may write. Production is not here on purpose: a store release is Kev's, by hand.
 TESTING_TRACKS = ("internal", "alpha", "beta")
-TAG = re.compile(r"^android-(\d+\.\d+\.\d+)-([1-9]\d{0,2})(-dryrun)?$")
+TAG = re.compile(r"android-([0-9]+\.[0-9]+\.[0-9]+)-([1-9][0-9]{0,2})(-dryrun)?")
 GRADLE = "app/composeApp/build.gradle.kts"
 
 
@@ -64,7 +64,7 @@ class Tag(NamedTuple):
 def parse_tag(ref: str) -> Tag:
     """`android-<version>-<build>[-dryrun]`, with or without `refs/tags/`. Anything else is refused."""
     name = ref.removeprefix("refs/tags/")
-    found = TAG.match(name)
+    found = TAG.fullmatch(name)
     if not found:
         raise ValueError("%r is not android-<major.minor.patch>-<build 1 to %d>[-dryrun]" % (name, MAX_BUILD))
     return Tag(found.group(1), int(found.group(2)), bool(found.group(3)))
@@ -96,9 +96,16 @@ def next_build(version: str, tags: list[str]) -> int:
     return max(used) + 1
 
 
+def next_tag(version: str, tags: list[str], dry_run: bool) -> str:
+    """The tag to cut next for `version`: one the guard will take, or the reason there is none."""
+    build = next_build(version, tags)
+    version_code(version, build)  # past 999, this says to bump the version
+    return "android-%s-%d%s" % (version, build, "-dryrun" if dry_run else "")
+
+
 def gradle_version(text: str) -> str:
     """The version this tree builds: the one `val m1k3Version = "X.Y.Z"` line in the app's gradle file."""
-    found = re.findall(r'^\s*val m1k3Version = "(\d+\.\d+\.\d+)"', text, re.MULTILINE)
+    found = re.findall(r'^\s*val m1k3Version = "([0-9]+\.[0-9]+\.[0-9]+)"', text, re.MULTILINE)
     if len(found) != 1:
         raise ValueError('expected one `val m1k3Version = "X.Y.Z"` line in %s, found %d' % (GRADLE, len(found)))
     return found[0]
@@ -170,15 +177,30 @@ def call(s, method: str, url: str, **kwargs) -> dict:
     return response.json() if response.content else {}
 
 
+def discard(s, edit: str) -> None:
+    """Throw an uncommitted edit away. Best effort: it is called on the way out of a failure."""
+    try:
+        s.request("DELETE", "%s/edits/%s" % (API, edit), timeout=60)
+    except Exception:  # noqa: BLE001 - the failure being reported is the one that matters
+        pass
+
+
 def on_track(s, track: str, code: int) -> str:
     """The status of the release holding `code` on `track`, read in a fresh edit; "" if none holds it."""
     edit = call(s, "POST", API + "/edits")["id"]
-    held = call(s, "GET", "%s/edits/%s/tracks/%s" % (API, edit, track))
-    call(s, "DELETE", "%s/edits/%s" % (API, edit))
+    try:
+        held = call(s, "GET", "%s/edits/%s/tracks/%s" % (API, edit, track))
+    finally:
+        discard(s, edit)
     for release in held.get("releases", []):
         if str(code) in [str(c) for c in release.get("versionCodes", [])]:
             return release.get("status", "")
     return ""
+
+
+def is_draft_app(response) -> bool:
+    """Play's refusal of a non-draft release on an app that is itself still a draft, and no other 400."""
+    return response.status_code == 400 and bool(re.search(r"draft app|only releases with status draft", response.text, re.I))
 
 
 def upload(s, aab: str, track: str, name: str, notes: str, code: int, status: str = "completed", out=sys.stdout) -> str:
@@ -190,51 +212,69 @@ def upload(s, aab: str, track: str, name: str, notes: str, code: int, status: st
         sys.exit("error: " + problem)
 
     edit = call(s, "POST", API + "/edits")["id"]
-    with open(aab, "rb") as bundle:
-        uploaded = call(
-            s,
-            "POST",
-            "%s/edits/%s/bundles" % (UPLOAD, edit),
-            params={"uploadType": "media"},
-            data=bundle,
-            headers={"Content-Type": "application/octet-stream"},
-        )
-    if int(uploaded["versionCode"]) != code:
-        call(s, "DELETE", "%s/edits/%s" % (API, edit))
-        sys.exit(
-            "error: the bundle is versionCode %s, the tag says %d; nothing was committed" % (uploaded["versionCode"], code)
-        )
-    print("uploaded %s: versionCode %d (sha256 %s)" % (aab, code, uploaded.get("sha256")), file=out)
+    committed = False
+    try:
+        with open(aab, "rb") as bundle:
+            uploaded = call(
+                s,
+                "POST",
+                "%s/edits/%s/bundles" % (UPLOAD, edit),
+                params={"uploadType": "media"},
+                data=bundle,
+                headers={"Content-Type": "application/octet-stream"},
+            )
+        if int(uploaded.get("versionCode", -1)) != code:
+            sys.exit(
+                "error: the bundle is versionCode %s, the tag says %d; nothing was committed"
+                % (uploaded.get("versionCode"), code)
+            )
+        print("uploaded %s: versionCode %d (sha256 %s)" % (aab, code, uploaded.get("sha256")), file=out)
 
-    track_url = "%s/edits/%s/tracks/%s" % (API, edit, track)
-    headers = {"Content-Type": "application/json"}
-    release = {
-        "name": name,
-        "versionCodes": [str(code)],
-        "status": status,
-        "releaseNotes": [{"language": "en-US", "text": whats_new(notes)}],
-    }
+        track_url = "%s/edits/%s/tracks/%s" % (API, edit, track)
+        release = {
+            "name": name,
+            "versionCodes": [str(code)],
+            "releaseNotes": [{"language": "en-US", "text": whats_new(notes)}],
+        }
 
-    def put(releases: list) -> object:
-        return s.request("PUT", track_url, timeout=900, data=json.dumps({"track": track, "releases": releases}), headers=headers)
+        def put(wanted: str):
+            # A completed release takes the track whole. A draft sits beside what is live and replaces an older draft.
+            kept = []
+            if wanted == "draft":
+                kept = [r for r in call(s, "GET", track_url).get("releases", []) if r.get("status") != "draft"]
+            body = {"track": track, "releases": kept + [dict(release, status=wanted)]}
+            return s.request("PUT", track_url, timeout=900, data=json.dumps(body), headers={"Content-Type": "application/json"})
 
-    # A completed release takes the track whole. A draft sits beside what is live and replaces an older draft.
-    response = put([release]) if status == "completed" else None
-    if response is None or (response.status_code == 400 and "draft" in response.text.lower()):
-        if response is not None:
-            print("::warning::Play takes only drafts on this app for now (%s)" % response.text[:300].replace("\n", " "), file=out)
-        live = [r for r in call(s, "GET", track_url).get("releases", []) if r.get("status") != "draft"]
-        response = put(live + [dict(release, status="draft")])
-    if response.status_code >= 400:
-        call(s, "DELETE", "%s/edits/%s" % (API, edit))
-        sys.exit("error: PUT tracks/%s: %s" % (track, refused(response)))
+        def commit():
+            url = "%s/edits/%s:commit" % (API, edit)
+            response = s.request("POST", url, timeout=900)
+            if response.status_code == 400 and "changesNotSentForReview" in response.text:
+                response = s.request("POST", url, timeout=900, params={"changesNotSentForReview": "true"})
+            return response
 
-    commit_url = "%s/edits/%s:commit" % (API, edit)
-    response = s.request("POST", commit_url, timeout=900)
-    if response.status_code == 400 and "changesNotSentForReview" in response.text:
-        response = s.request("POST", commit_url, timeout=900, params={"changesNotSentForReview": "true"})
-    if response.status_code >= 400:
-        sys.exit("error: commit: %s" % refused(response))
+        def as_draft(refusal):
+            print("::warning::Play takes only drafts on this app for now (%s)" % refusal.text[:300].replace("\n", " "), file=out)
+            return put("draft")
+
+        # Play may refuse a completed release on a draft app at the PUT or only at the commit: either
+        # way the same edit then carries a draft. Any other refusal is an error, never a fallback.
+        response = put(status)
+        if status == "completed" and is_draft_app(response):
+            status, response = "draft", as_draft(response)
+        if response.status_code >= 400:
+            sys.exit("error: PUT tracks/%s: %s" % (track, refused(response)))
+        response = commit()
+        if status == "completed" and is_draft_app(response):
+            status, response = "draft", as_draft(response)
+            if response.status_code >= 400:
+                sys.exit("error: PUT tracks/%s: %s" % (track, refused(response)))
+            response = commit()
+        if response.status_code >= 400:
+            sys.exit("error: commit: %s" % refused(response))
+        committed = True
+    finally:
+        if not committed:
+            discard(s, edit)
 
     landed = on_track(s, track, code)
     if not landed:
@@ -293,7 +333,7 @@ def main() -> None:
     try:
         if args.command == "next":
             version = gradle_version(tree_gradle_text())
-            tag = "android-%s-%d%s" % (version, next_build(version, origin_tags()), "-dryrun" if args.dry_run else "")
+            tag = next_tag(version, origin_tags(), args.dry_run)
             print(tag)
             print("# to build it at HEAD (a real tag sends that build to the internal track):", file=sys.stderr)
             print("#   git tag -a %s -m %s && git push origin %s" % (tag, tag, tag), file=sys.stderr)

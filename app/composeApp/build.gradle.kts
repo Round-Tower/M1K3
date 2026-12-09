@@ -191,8 +191,8 @@ android {
             libs.versions.android.targetSdk
                 .get()
                 .toInt()
-        // Versioning scheme: see /VERSIONING.md — versionCode = major×10000 +
-        // minor×100 + patch, so it stays derivable from versionName forever.
+        // Versioning scheme: see /VERSIONING.md — versionCode = (major×10000 +
+        // minor×100 + patch) × 1000 + build, so it stays derivable from versionName forever.
         // Signed: Kev + claude-fable-5.1, 2026-10-09, Confidence 0.9 (v1.1.0 rides the same
         // commit as the Mac bump, per VERSIONING.md; 10100 is the derived code). Prior: Unknown.
         // Review: Kev + claude-opus-5-5, 2026-10-19 — v1.1.1 (10101), same commit as the Mac bump.

@@ -29,13 +29,18 @@ SELF="$0" # inside a function, zsh's $0 is the function's name
 say() { print -r -- "$@"; }
 die() { print -r -u2 -- "error: $*"; exit 1; }
 
-# The upload key's password: from the environment when given (a scratch key), else the Keychain.
+# The upload key's password, from the Keychain. Never from the environment: only `bundle` takes a
+# password that way (a scratch key), so a variable left exported can never reach GitHub as the secret.
 storepass() {
-  if [[ -n "${M1K3_PLAY_STOREPASS:-}" ]]; then
-    print -rn -- "$M1K3_PLAY_STOREPASS"
-  else
-    security find-generic-password -s claude-env -a "$KEYCHAIN_ACCOUNT" -w | tr -d '\n'
-  fi
+  local found
+  found="$(security find-generic-password -s claude-env -a "$KEYCHAIN_ACCOUNT" -w)" \
+    || die "no password in the Keychain (claude-env / $KEYCHAIN_ACCOUNT): run '$SELF key' first"
+  print -rn -- "$found"
+}
+
+# Does this password open the keystore? Asked before a password goes anywhere it would be trusted.
+opens_keystore() {
+  M1K3_PLAY_CHECK="$1" keytool -list -keystore "$KEYSTORE" -alias "$ALIAS" -storepass:env M1K3_PLAY_CHECK > /dev/null 2>&1
 }
 
 step_key() {
@@ -56,7 +61,9 @@ step_key() {
     say "Now put a second copy of BOTH somewhere that is not this Mac (1Password)."
   fi
   say "The upload certificate (public; Play shows the same under App integrity once the first bundle is in):"
-  M1K3_PLAY_STOREPASS="$(storepass)" keytool -list -v -keystore "$KEYSTORE" -alias "$ALIAS" \
+  local pass
+  pass="$(storepass)"
+  M1K3_PLAY_STOREPASS="$pass" keytool -list -v -keystore "$KEYSTORE" -alias "$ALIAS" \
     -storepass:env M1K3_PLAY_STOREPASS | grep -E 'SHA256:|Owner:'
 }
 
@@ -72,19 +79,25 @@ step_cloud() {
     || gcloud iam service-accounts create "$SERVICE_ACCOUNT" --project "$project" --display-name "M1K3: Play testing tracks"
   gcloud iam workload-identity-pools describe "$POOL" --location global --project "$project" > /dev/null 2>&1 \
     || gcloud iam workload-identity-pools create "$POOL" --location global --project "$project" --display-name "GitHub: Play"
-  # Only a job of THIS repo, on an android-* tag, in the play-internal environment, gets a token.
+  # Only a job of THIS repo (by id: a renamed or re-registered name is another repo), on an
+  # android-* tag, in the play-internal environment, gets a token.
+  local repo_id
+  repo_id="$(gh api "repos/$REPO" --jq .id)"
   gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global --workload-identity-pool "$POOL" \
     --project "$project" > /dev/null 2>&1 \
     || gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" --location global \
          --workload-identity-pool "$POOL" --project "$project" \
          --issuer-uri "https://token.actions.githubusercontent.com" \
          --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-         --attribute-condition "assertion.repository == '$REPO' && assertion.ref.startsWith('refs/tags/android-') && assertion.environment == '$ENVIRONMENT'"
+         --attribute-condition "assertion.repository == '$REPO' && assertion.repository_id == '$repo_id' && assertion.ref.startsWith('refs/tags/android-') && assertion.environment == '$ENVIRONMENT'"
   local number
   number="$(project_number "$project")"
   gcloud iam service-accounts add-iam-policy-binding "$account" --project "$project" \
     --role roles/iam.workloadIdentityUser \
-    --member "principalSet://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$POOL/attribute.repository/$REPO" > /dev/null
+    --member "principal://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$POOL/subject/repo:$REPO:environment:$ENVIRONMENT" > /dev/null
+  say "the provider as it stands (an existing one is kept, never updated: read its condition):"
+  gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global --workload-identity-pool "$POOL" \
+    --project "$project" --format 'value(attributeCondition)'
   say "done. Invite this address in the Play Console (Users and permissions), M1K3 ONLY,"
   say "with 'Release apps to testing tracks' and never production:"
   say "  $account"
@@ -95,6 +108,9 @@ step_github() {
   local number
   number="$(project_number "$project")"
   [[ -e "$KEYSTORE" ]] || die "no upload key yet: run '$SELF key' first"
+  local pass
+  pass="$(storepass)"
+  opens_keystore "$pass" || die "the Keychain's password does not open $KEYSTORE: nothing was sent to GitHub"
 
   # The environment takes android-* tags and nothing else; no reviewer, so a tag is the whole go-ahead.
   print -r -- '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
@@ -106,7 +122,7 @@ step_github() {
 
   # Both over stdin: neither value is ever an argument or on screen.
   base64 < "$KEYSTORE" | tr -d '\n' | gh secret set PLAY_UPLOAD_KEYSTORE_B64 --env "$ENVIRONMENT" -R "$REPO"
-  storepass | gh secret set PLAY_UPLOAD_KEYSTORE_PASSWORD --env "$ENVIRONMENT" -R "$REPO"
+  print -rn -- "$pass" | gh secret set PLAY_UPLOAD_KEYSTORE_PASSWORD --env "$ENVIRONMENT" -R "$REPO"
   gh variable set PLAY_WIF_PROVIDER --env "$ENVIRONMENT" -R "$REPO" \
     --body "projects/$number/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
   gh variable set PLAY_SERVICE_ACCOUNT --env "$ENVIRONMENT" -R "$REPO" \
@@ -122,6 +138,9 @@ step_github() {
       "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]}' \
       | gh api -X POST "repos/$REPO/rulesets" --input - > /dev/null
   fi
+  say "the ruleset as GitHub has it (expect: active, and one bypass actor, the admin role):"
+  gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "android tags") | .id' \
+    | while read -r id; do gh api "repos/$REPO/rulesets/$id" --jq '{enforcement, bypass_actors, include: .conditions.ref_name.include}'; done
   say "done: environment $ENVIRONMENT (android-* tags), its two secrets and two variables, the tag ruleset."
 }
 
@@ -138,7 +157,11 @@ step_bundle() {
     > "$log" 2>&1 || { tail -30 "$log"; die "the bundle did not build"; }
   grep -q "BUILD SUCCESSFUL" "$log" || die "no BUILD SUCCESSFUL in $log"
   local signed="$out/m1k3-build-$build.aab"
-  M1K3_PLAY_STOREPASS="$(storepass)" jarsigner -keystore "$KEYSTORE" -storepass:env M1K3_PLAY_STOREPASS \
+  # A scratch key's password may come from the environment, here and nowhere else.
+  local pass="${M1K3_PLAY_STOREPASS:-}"
+  [[ -n "$pass" ]] || pass="$(storepass)"
+  opens_keystore "$pass" || die "that password does not open $KEYSTORE"
+  M1K3_PLAY_STOREPASS="$pass" jarsigner -keystore "$KEYSTORE" -storepass:env M1K3_PLAY_STOREPASS \
     -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$signed" "$out/composeApp-release.aab" "$ALIAS" > /dev/null
   jarsigner -verify "$signed" | grep -q "jar verified" || die "$signed does not verify"
   python3 "$ROOT/tools/play/play.py" check --aab "$signed"

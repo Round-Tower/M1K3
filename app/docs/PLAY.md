@@ -25,6 +25,9 @@ The run's summary ends with one of two lines, read back from Play after the comm
 - `LANDED draft`: Play still calls the app a draft and takes only drafts. A draft reaches nobody.
   Owed: Play Console ▸ Testing ▸ Internal testing ▸ the draft ▸ Review and roll out.
 
+One tag at a time: wait for a run's `LANDED` line before pushing the next tag (runs share one
+queue, and GitHub drops a run that is still waiting when a third arrives).
+
 `<version>` must be the tree's (`val m1k3Version` in `app/composeApp/build.gradle.kts`). The version
 code is derived (`/VERSIONING.md`): version × 1000 + build, so `android-1.2.1-7` is `10201007`.
 A dry run uses up its build number too.
@@ -69,6 +72,10 @@ Nothing below has been run yet (2026-12-09). Tick as it goes.
 | Upload keystore | `~/.android/m1k3-upload.jks`; a copy in the `play-internal` environment's secrets | Play support resets the upload key |
 | Its password | Keychain `claude-env` / `M1K3_PLAY_UPLOAD_KEY_PASSWORD`; the same environment | as above |
 | Play's identity | service account `m1k3-play`, reachable only by Workload Identity from this repo, an `android-*` tag, the `play-internal` environment | make another and invite it |
+
+The Play client the `deploy` job installs is hash-locked in `tools/play/requirements.txt`. To move
+it: `uv pip compile --generate-hashes --python-version 3.12` over the two top-level pins
+(`google-auth`, `requests`), and commit the result.
 
 Branch code runs beside the upload key in the `deploy` job (the tool, and the workflow file as the
 tag has it). What bounds that: only an admin can push an `android-*` tag; Gradle and every
