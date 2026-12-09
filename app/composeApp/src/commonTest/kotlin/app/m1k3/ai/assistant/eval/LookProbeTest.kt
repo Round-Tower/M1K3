@@ -56,6 +56,17 @@ class LookProbeTest {
     }
 
     @Test
+    fun `a look waits for its encoders as the app does, and only the weighing cell loads them with the model`() {
+        fun probe(
+            media: Boolean?,
+            show: Boolean?,
+        ) = LookProbeRequest.fromExtras("/e/cat.jpg", "/e/out.json", null, null, media = media, show = show)!!
+        assertFalse(probe(media = null, show = null).encodersAtLoad)
+        assertTrue(probe(media = true, show = false).encodersAtLoad)
+        assertFalse(probe(media = false, show = false).encodersAtLoad)
+    }
+
+    @Test
     fun `a question is cut to a length a person would type`() {
         val request = LookProbeRequest.fromExtras(look = "/e/cat.jpg", out = "/e/out.json", backend = null, ask = "x".repeat(5_000), media = null)!!
         assertEquals(LookProbeRequest.MAX_ASK_CHARS, request.ask.length)
@@ -104,5 +115,26 @@ class LookProbeTest {
         val result = LookProbeResult(media = true, backend = "gpu", loadMs = 1, firstMs = 2, totalMs = 3, pssLoadedKb = 4, pssAfterKb = 5, said = "a letter addressed to someone")
         assertFalse(result.logLine().contains("letter"))
         assertTrue(result.logLine().contains("loadMs=1"))
+    }
+
+    @Test
+    fun `the load a first look pays and the second ask are reported beside the first`() {
+        val result =
+            LookProbeResult(
+                media = true,
+                backend = "gpu",
+                loadMs = 3100,
+                reloadMs = 3300,
+                firstMs = 7400,
+                totalMs = 9700,
+                againFirstMs = 4100,
+                againTotalMs = 6400,
+            )
+        val parsed = Json.parseToJsonElement(result.toJson()).jsonObject
+        assertEquals(3300L, parsed["reloadMs"]!!.jsonPrimitive.content.toLong())
+        assertEquals(4100L, parsed["againFirstMs"]!!.jsonPrimitive.content.toLong())
+        assertEquals(6400L, parsed["againTotalMs"]!!.jsonPrimitive.content.toLong())
+        assertTrue(result.logLine().contains("reloadMs=3300"))
+        assertTrue(result.logLine().contains("againFirstMs=4100"))
     }
 }

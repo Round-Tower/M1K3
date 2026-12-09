@@ -32,7 +32,11 @@ class LiteRtLmEngineTest {
 
     @Before
     fun setUp() {
-        dir = File.createTempFile("litert", "").apply { delete(); mkdirs() }
+        dir =
+            File.createTempFile("litert", "").apply {
+                delete()
+                mkdirs()
+            }
         runtime = FakeLiteRtRuntime()
     }
 
@@ -50,8 +54,15 @@ class LiteRtLmEngineTest {
         /** The tests' stand-in file is seven bytes; the pinned size is checked in its own test. */
         wholeFile: ((Long) -> Boolean)? = { it > 0 },
         media: Boolean = false,
+        /** As the app builds it: the encoders wait for the first look. */
+        encodersAtLoad: Boolean = false,
     ): LiteRtLmEngine {
         if (withFile) File(dir, LlmModel.Gemma4_E2B_LiteRt.filename).writeText("weights")
+        // A brain that can look loads for text first and again for its first look. So the tests
+        // written around the one `runtime.model` still mean what they say (who may stop it, who
+        // closes it, when), that one is the model a look gets; the text-only load before it hands
+        // out another.
+        if (media && !encodersAtLoad && runtime.models == null) runtime.textOnly = FakeLoadedModel()
         return if (wholeFile == null) {
             LiteRtLmEngine(LlmModel.Gemma4_E2B_LiteRt, dir, dir, tuning, runtime, backend = backend, io = io)
         } else {
@@ -65,6 +76,7 @@ class LiteRtLmEngineTest {
                 io = io,
                 wholeFile = wholeFile,
                 media = media,
+                encodersAtLoad = encodersAtLoad,
             )
         }
     }
@@ -278,12 +290,12 @@ class LiteRtLmEngineTest {
         runTest {
             val engine = engine(media = true)
             engine.initialize()
-            assertTrue(runtime.loadedWithMedia)
             assertTrue(engine.projectorReady())
             runtime.model.pieces = listOf("A red ", "bicycle.")
 
             val heard = StringBuilder()
             val said = engine.describeMedia(jpeg, "What is this?") { heard.append(it) }.getOrThrow()
+            assertTrue(runtime.loadedWithMedia)
 
             assertEquals("A red bicycle.", said.text)
             assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, said.kind)
@@ -310,6 +322,177 @@ class LiteRtLmEngineTest {
             engine.sleep()
             assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
             assertEquals(2, runtime.loadCalls)
+        }
+
+    // ---- The encoders wait for the first look (2026-12-09). On Kev's Pixel 9a, on the GPU, the
+    // first text answer after a load began at 2.1–2.3 s with the encoders loaded and 0.7 s
+    // without, and the app held 500–635 MB more (look.py, two runs). The app loaded them every
+    // time, for every chat, whether or not anything was ever shown to it.
+
+    @Test
+    fun `a brain that can look still loads for text alone, and a text answer never loads the encoders`() =
+        runTest {
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            assertTrue(engine.projectorReady())
+            assertFalse(runtime.loadedWithMedia)
+
+            assertTrue(engine.generate(rendered, GenerationConfig()).isSuccess)
+            assertFalse(runtime.loadedWithMedia)
+            assertEquals(1, runtime.loadCalls)
+        }
+
+    @Test
+    fun `the first look frees the text-only model and loads it again with the encoders`() =
+        runTest {
+            val lean = FakeLoadedModel()
+            val seeing = FakeLoadedModel().apply { pieces = listOf("A red bicycle.") }
+            runtime.models = ArrayDeque(listOf(lean, seeing))
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            // Never two models in memory at once: the first is closed before the second loads.
+            var leanClosedBeforeTheSecondLoad: Boolean? = null
+            runtime.duringLoad = { leanClosedBeforeTheSecondLoad = lean.closed }
+
+            val said = engine.describeMedia(jpeg, "What is this?").getOrThrow()
+
+            assertEquals("A red bicycle.", said.text)
+            assertEquals(2, runtime.loadCalls)
+            assertEquals(2, engine.loads)
+            assertTrue(runtime.loadedWithMedia)
+            assertEquals(true, leanClosedBeforeTheSecondLoad)
+            assertEquals(1, lean.closes)
+            assertNull(lean.lastMedia)
+            assertNotNull(seeing.lastMedia)
+            assertFalse(seeing.closed)
+        }
+
+    @Test
+    fun `once the encoders are in, another look and the next text answer use the same model`() =
+        runTest {
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+
+            assertTrue(engine.describeMedia(jpeg, "And this?").isSuccess)
+            assertTrue(engine.generate(rendered, GenerationConfig()).isSuccess)
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    @Test
+    fun `after a sleep the brain wakes for text without the encoders it had`() =
+        runTest {
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+            assertTrue(runtime.loadedWithMedia)
+
+            engine.sleep()
+            assertTrue(engine.generate(rendered, GenerationConfig()).isSuccess)
+
+            assertEquals(3, runtime.loadCalls)
+            assertFalse(runtime.loadedWithMedia)
+        }
+
+    @Test
+    fun `a look that cannot load the encoders says so plainly, and the next answer loads for text`() =
+        runTest {
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            runtime.loadError = OutOfMemoryError("no room for the encoders")
+
+            val failure = engine.describeMedia(jpeg, "What is this?").exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue(failure.message.orEmpty().contains("couldn't load again"), failure.message)
+            assertFalse(engine.isLoaded)
+
+            runtime.loadError = null
+            assertTrue(engine.generate(rendered, GenerationConfig()).isSuccess)
+            assertFalse(runtime.loadedWithMedia)
+        }
+
+    @Test
+    fun `a release while the encoders are loading leaves nothing loaded`() =
+        runTest {
+            val lean = FakeLoadedModel()
+            val seeing = FakeLoadedModel()
+            runtime.models = ArrayDeque(listOf(lean, seeing))
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            runtime.duringLoad = { engine.release() }
+
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isFailure)
+
+            assertEquals(1, lean.closes)
+            assertEquals(1, seeing.closes)
+            assertNull(seeing.lastMedia)
+            assertFalse(engine.isLoaded)
+        }
+
+    @Test
+    fun `a release just before the encoders load is not written over by the load`() =
+        runTest {
+            val lean = FakeLoadedModel()
+            val seeing = FakeLoadedModel()
+            runtime.models = ArrayDeque(listOf(lean, seeing))
+            // The release lands as the text-only model is being closed: after the look decided to
+            // load again, before the load itself begins.
+            lateinit var engine: LiteRtLmEngine
+            lean.onClose = { engine.release() }
+            engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isFailure)
+
+            assertFalse(engine.isLoaded)
+            // The release is seen before the runtime is asked: no second load only to throw it away.
+            assertEquals(1, runtime.loadCalls)
+            assertEquals(1, lean.closes)
+            assertEquals(0, seeing.closes)
+
+            // And a released engine stays released: the next ask does not load it by itself.
+            assertTrue(engine.generate(rendered, GenerationConfig()).isFailure)
+            assertEquals(1, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a stop pressed while the encoders load is a stopped look, and the brain is left able to look`() =
+        runTest {
+            val lean = FakeLoadedModel()
+            val seeing = FakeLoadedModel()
+            runtime.models = ArrayDeque(listOf(lean, seeing))
+            val engine = engine(media = true, encodersAtLoad = false)
+            engine.initialize()
+            runtime.duringLoad = { engine.stopGeneration() }
+
+            val result = engine.describeMedia(jpeg, "What is this?")
+
+            assertIs<app.m1k3.ai.assistant.ai.LookStopped>(result.exceptionOrNull())
+            assertNull(seeing.lastMedia)
+            assertFalse(seeing.closed)
+            // The stop does not outlive its look: the next one is answered, with no third load.
+            runtime.duringLoad = null
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+            assertEquals(2, runtime.loadCalls)
+        }
+
+    @Test
+    fun `built to load the encoders with the model, it does, and a look loads nothing more`() =
+        runTest {
+            val engine = engine(media = true, encodersAtLoad = true)
+            engine.initialize()
+            assertTrue(runtime.loadedWithMedia)
+
+            assertTrue(engine.describeMedia(jpeg, "What is this?").isSuccess)
+            assertEquals(1, runtime.loadCalls)
+        }
+
+    @Test
+    fun `a brain that cannot look never loads the encoders, whatever it was told about when`() =
+        runTest {
+            val engine = engine(media = false, encodersAtLoad = true)
+            engine.initialize()
+            assertFalse(runtime.loadedWithMedia)
         }
 
     private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(32)
@@ -567,6 +750,9 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
 
     /** When set, each load hands out the next of these, so a test can tell two loads apart. */
     var models: ArrayDeque<FakeLoadedModel>? = null
+
+    /** When set, a load without the encoders hands out this one, and [model] is kept for a load with them. */
+    var textOnly: FakeLoadedModel? = null
     var loadError: Throwable? = null
     var loadCalls = 0
 
@@ -591,7 +777,7 @@ private class FakeLiteRtRuntime : LiteRtRuntime {
         loadedBackend = backend
         loadedWithMedia = media
         lastContextTokens = maxContextTokens
-        return models?.removeFirst() ?: model
+        return (models?.removeFirst() ?: textOnly?.takeIf { !media } ?: model).also { it.encoders = media }
     }
 }
 
@@ -626,6 +812,9 @@ private class FakeLoadedModel : LiteRtLoadedModel {
     var lastMediaKind: app.m1k3.ai.domain.ai.MediaKind? = null
     var lastMediaPrompt: String? = null
 
+    /** Whether the load that handed this model out asked for the encoders. Without them it cannot look, as the real one cannot. */
+    var encoders = false
+
     override suspend fun describe(
         media: ByteArray,
         kind: app.m1k3.ai.domain.ai.MediaKind,
@@ -633,6 +822,7 @@ private class FakeLoadedModel : LiteRtLoadedModel {
         maxTokens: Int,
         onText: (String) -> Unit,
     ): LiteRtBenchmark? {
+        if (!encoders) throw UnsupportedOperationException("this model was loaded without its encoders")
         lastMedia = media
         lastMediaKind = kind
         lastMediaPrompt = prompt
@@ -647,9 +837,13 @@ private class FakeLoadedModel : LiteRtLoadedModel {
         cancels += 1
     }
 
+    /** Runs as the model is closed, so a test can act between a close and what follows it. */
+    var onClose: (() -> Unit)? = null
+
     override fun close() {
         closed = true
         closes += 1
         events += "closed"
+        onClose?.invoke()
     }
 }

@@ -28,8 +28,47 @@ enum class SttErrorKind {
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — [isCancelEcho]: a cancel's ERROR_CLIENT
  * reaching the next listen is dropped once, before ready. Confidence 0.7: the echo's timing is from the
  * platform's docs and the pre-push review, not seen in the Pixel's log.
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — [onDeviceLacksLanguage]: the two codes that send a
+ * listen from the phone's own recogniser to its default one. Confidence 0.7: the codes are
+ * Android's; that a Pixel answers a missing pack with one of them, and does not just hear nothing,
+ * has not been seen. From the pre-push review, [leavesOnDevice]: a recogniser that never once
+ * worked on this phone also gives way, so a phone whose own one is broken keeps the voice input
+ * its default gave it. Which failures count is my call, untried on a phone.
  */
 object SttErrorPolicy {
+    /**
+     * Whether error [code] from the recogniser that works on the phone alone means it cannot take
+     * the phone's language: not supported (12) or its pack not installed (13). The phone's default
+     * recogniser may still manage, so the listen goes to that one.
+     */
+    fun onDeviceLacksLanguage(code: Int): Boolean = code == 12 || code == 13
+
+    /**
+     * Whether error [code] from the recogniser that works on the phone alone sends listens to the
+     * phone's default one from here on. A missing language always does. Otherwise only a
+     * recogniser that has never once been ready on this phone ([everReady]), failing outright:
+     * not hearing nothing, not a missing permission (the default would say the same, and the phone
+     * would be left on it for good), not with words already [heard] (they are kept instead), and
+     * not while its one retry is still to come ([retriesLeft]). One that has worked keeps its
+     * place: a later drop is a drop, shown as it always was.
+     */
+    fun leavesOnDevice(
+        code: Int,
+        everReady: Boolean,
+        heard: Boolean,
+        retriesLeft: Boolean,
+    ): Boolean {
+        if (onDeviceLacksLanguage(code)) return true
+        if (everReady || heard || code == PERMISSIONS) return false
+        return when (kind(code)) {
+            SttErrorKind.SILENCE -> false
+            SttErrorKind.RECONNECT -> !retriesLeft
+            SttErrorKind.NETWORK, SttErrorKind.FATAL -> true
+        }
+    }
+
+    private const val PERMISSIONS = 9
+
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),
      * before the new listen is ready, within [ECHO_WINDOW_MS] of the cancel ([msSinceCancel], null

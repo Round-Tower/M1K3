@@ -109,14 +109,27 @@ class TableTest(unittest.TestCase):
 
     def test_a_row_reads_in_seconds_and_megabytes_and_names_its_cell(self):
         rows = look.table([{**self.LOOK, "inFront": "5 of 5"}, self.UNUSED, self.BARE])
-        self.assertEqual(rows[2], "| gpu | a look | 2.9 s | 0.6 s | 4.1 s | 2,979 MB | 5 of 5 |")
-        self.assertEqual(rows[3], "| gpu | encoders, no picture | 2.8 s | 0.5 s | 2.0 s | 2,686 MB | — |")
-        self.assertEqual(rows[4], "| gpu | no encoders | 2.5 s | 0.5 s | 2.0 s | 2,588 MB | — |")
+        self.assertEqual(rows[2], "| gpu | a look | 2.9 s | 0.6 s | 4.1 s | — | 2,979 MB | 5 of 5 |")
+        self.assertEqual(rows[3], "| gpu | encoders, no picture | 2.8 s | 0.5 s | 2.0 s | — | 2,686 MB | — |")
+        self.assertEqual(rows[4], "| gpu | no encoders | 2.5 s | 0.5 s | 2.0 s | — | 2,588 MB | — |")
+
+    def test_the_second_ask_sits_beside_the_first_as_first_word_then_whole_answer(self):
+        rows = look.table([{**self.BARE, "againFirstMs": 450, "againTotalMs": 1900}])
+        self.assertEqual(rows[2], "| gpu | no encoders | 2.5 s | 0.5 s | 2.0 s | 0.5 s, 1.9 s | 2,588 MB | — |")
+
+    def test_a_first_look_that_loaded_the_encoders_says_what_that_load_took(self):
+        # The app loads for text alone; the first look frees the model and loads it again with
+        # the encoders, and that load is inside the look's first word.
+        first = {**self.LOOK, "firstMs": 7400, "totalMs": 9700, "reloadMs": 3300, "againFirstMs": 4100, "againTotalMs": 6400}
+        self.assertEqual(look.first_looks([first, self.UNUSED, self.BARE]),
+                         ["gpu: the first look loaded the model again with its encoders (3.3 s of its 7.4 s to a first word); "
+                          "the look after it began at 4.1 s."])
+        self.assertEqual(look.first_looks([self.LOOK]), [])
 
     def test_a_cell_that_failed_or_never_reported_leaves_gaps_and_its_reason(self):
         rows = look.table([{"probe": "look", "media": True, "show": True, "backend": "cpu", "error": "IllegalStateException: no file"},
                            {"backend": "gpu", "media": False, "show": False, "missing": True}])
-        self.assertEqual(rows[2], "| cpu | a look | — | — | — | — | — |")
+        self.assertEqual(rows[2], "| cpu | a look | — | — | — | — | — | — |")
         self.assertIn("cpu a look: IllegalStateException: no file", "\n".join(rows))
         self.assertIn("gpu no encoders: no result came back", "\n".join(rows))
 

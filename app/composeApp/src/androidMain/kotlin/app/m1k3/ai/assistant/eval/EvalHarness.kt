@@ -267,6 +267,11 @@ object EvalHarness {
      * Signed: Kev + claude-fable-5.2, 2026-12-07. Prior: none (the spike's inline probe, which
      * ran on debuggable builds only and wrote its JSON by hand). Confidence 0.7: the request and
      * the result are tested; the run has been seen on an emulator's optimized build, on no phone.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-09 — run on Kev's Pixel 9a that day (CPU once, GPU
+     * twice). The engine is now built as the app builds it (the encoders wait for the first look;
+     * only the weighing cell loads them with the model), and the question is asked twice: the
+     * second answer tells a warm-up from a standing cost. Confidence 0.65: not yet run since.
      */
     private fun maybeRunLookProbe(
         activity: MainActivity,
@@ -291,6 +296,7 @@ object EvalHarness {
                         ),
                     backend = backend,
                     media = request.media,
+                    encodersAtLoad = request.encodersAtLoad,
                 )
             val result =
                 try {
@@ -301,36 +307,61 @@ object EvalHarness {
                     if (inEvalFolder(activity, look)) look.delete()
                     check(fits) { "not a picture or a clip: ${look.length()} bytes" }
                     engine.initialize().getOrThrow()
+                    val loadMs = engine.lastLoadMs
                     val pssLoaded = android.os.Debug.getPss()
-                    val started = System.currentTimeMillis()
-                    var firstMs: Long? = null
-                    val said = StringBuilder()
-                    val onPiece = { piece: String ->
-                        if (firstMs == null) firstMs = System.currentTimeMillis() - started
-                        said.append(piece)
-                        Unit
-                    }
-                    val answered =
-                        if (request.show) {
-                            engine.describeMedia(bytes, request.ask, onToken = onPiece)
-                        } else {
-                            val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
-                            engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece)
+
+                    // One ask: when its first word came, how long the whole answer took, what was said.
+                    suspend fun ask(): Triple<Long?, Long, String> {
+                        val started = System.currentTimeMillis()
+                        var firstMs: Long? = null
+                        val said = StringBuilder()
+                        val onPiece = { piece: String ->
+                            if (firstMs == null) firstMs = System.currentTimeMillis() - started
+                            said.append(piece)
+                            Unit
                         }
-                    // Wrapped: a failure that is itself a cancellation would end this coroutine
-                    // without a word, and the driver would wait out its whole timeout.
-                    answered.exceptionOrNull()?.let { throw IllegalStateException(it.message ?: it::class.simpleName, it) }
+                        val answered =
+                            if (request.show) {
+                                engine.describeMedia(bytes, request.ask, onToken = onPiece)
+                            } else {
+                                val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
+                                engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece)
+                            }
+                        // Wrapped: a failure that is itself a cancellation would end this coroutine
+                        // without a word, and the driver would wait out its whole timeout.
+                        answered.exceptionOrNull()?.let { throw IllegalStateException(it.message ?: it::class.simpleName, it) }
+                        return Triple(firstMs, System.currentTimeMillis() - started, said.toString().trim())
+                    }
+                    val (firstMs, totalMs, said) = ask()
+                    // A first look loads the model again, with its encoders: that load is inside its first word.
+                    val reloadMs = engine.lastLoadMs.takeIf { engine.loads > 1 }
+                    val bench = engine.lastBenchmark?.toString()
+                    // Asked again of the model as the first answer left it: a warm-up shows as a
+                    // faster second answer, a standing cost does not. If this one fails, the first
+                    // answer's numbers still stand and the second's are left out.
+                    val again =
+                        try {
+                            ask()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "look probe: the second ask failed", e)
+                            null
+                        }
                     LookProbeResult(
                         media = request.media,
                         show = request.show,
                         backend = backendName,
-                        loadMs = engine.lastLoadMs,
+                        loadMs = loadMs,
+                        reloadMs = reloadMs,
                         firstMs = firstMs,
-                        totalMs = System.currentTimeMillis() - started,
+                        totalMs = totalMs,
+                        againFirstMs = again?.first,
+                        againTotalMs = again?.second,
                         pssLoadedKb = pssLoaded,
                         pssAfterKb = android.os.Debug.getPss(),
-                        bench = engine.lastBenchmark?.toString(),
-                        said = said.toString().trim(),
+                        bench = bench,
+                        said = said,
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e

@@ -255,13 +255,21 @@ look on a phone and weighs what the picture and sound encoders cost:
 ```
 
 Each cell is one launch of the app's look probe (`LookProbeRequest`). It loads the LiteRT file
-on one backend, answers, and writes the load time, the first word, the whole answer and what
-the app weighed once it had answered. Three cells a backend tell the costs apart: a look; the
-encoders loaded but no picture shown; and no encoders at all. The weight is read after the
-answer, never straight after the load: the weights are paged in as they are used (the emulator
-read less for a load with the encoders than for one without). The table also says how many of
-the driver's looks found the app in front while the probe was still answering, as the scorecard
-does: a cell behind another app ran on the small cores.
+on one backend, asks its question twice, and writes the load time, each first word, each whole
+answer and what the app weighed once it had answered. Three cells a backend tell the costs
+apart: a look; the encoders loaded but no picture shown; and no encoders at all. The weight is
+read after the answers, never straight after the load: the weights are paged in as they are
+used (the emulator read less for a load with the encoders than for one without). The table also
+says how many of the driver's looks found the app in front while the probe was still answering,
+as the scorecard does: a cell behind another app ran on the small cores.
+
+The look cell is wired like the app (since 2026-12-09): the model loads for text alone, and the
+first look frees it and loads it again with the encoders. So a look's "first word" carries that
+second load, and a line under the table says how much of it that was; "asked again" is the look
+after it, with the encoders already in. The app waits because of what this tool read on a Pixel
+9a's GPU that day: with the encoders loaded, the first text answer after a load began at
+2.1–2.3 s against 0.7 s, and the app held 500–635 MB more (two runs). On its CPU they cost a
+text answer next to nothing (0.8 s against 0.7 s, 105 MB).
 
 The stock picture is three shapes drawn by `look_shapes.py` at run time, so no image sits in
 the repo and nothing of anyone's is in it. With it, the driver checks that the answer names at

@@ -72,6 +72,23 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * its own projector. A look takes the answer lock and the same claim on the loaded model as an
  * answer, so sleep, release and a look cannot close one model twice. Confidence 0.6: tested
  * against a fake (four cases); one picture described on an emulator's CPU.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — the encoders wait for the first look. Measured on
+ * Kev's Pixel 9a that day (look.py, GPU, two runs): with them loaded the first text answer after
+ * a load began at 2.1–2.3 s against 0.7 s, and the app held 500–635 MB more; the app loaded them
+ * for every chat. Now the model loads for text alone; a look frees it and loads it again with
+ * the encoders ([awake]), which then stay until the brain sleeps or is released. Never two
+ * models in memory at once. The cost moves to the first look, which pays one more load (about
+ * 3 s on that GPU). Confidence 0.65: the rules are tested against a fake; the first look's real
+ * cost on the phone is not measured yet, nor whether text answers stay slower once the encoders
+ * are in.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (pre-push review) — the swap happens inside [load],
+ * under the load lock, so nothing else can load while the text-only model is being freed (the
+ * first draft freed it outside the lock: an `initialize` from elsewhere could load a text-only
+ * model in the gap and the look would then run on it). A release that has already landed is
+ * seen before the runtime is asked to load, not after: no 2.6 GB load only to throw it away. A
+ * look is handed a model only if it has its encoders. Confidence 0.7.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
@@ -90,11 +107,16 @@ class LiteRtLmEngine(
      */
     private val wholeFile: (Long) -> Boolean = model::isWholeFile,
     /**
-     * Whether the model is loaded with its picture and sound encoders ([describeMedia]). The
-     * LiteRT file carries them itself, so there is no projector to fetch; they cost memory and
-     * load time, which is why it is a choice made where the engine is built.
+     * Whether it may look and listen ([describeMedia]). The LiteRT file carries the picture and
+     * sound encoders itself, so there is no projector to fetch.
      */
     private val media: Boolean = false,
+    /**
+     * Load the encoders with the model, not at the first look. They cost memory and, on a GPU, a
+     * slower first answer, so the app leaves this off; the look probe sets it to weigh them.
+     * Means nothing without [media].
+     */
+    private val encodersAtLoad: Boolean = false,
 ) : BaseLlmEngine,
     app.m1k3.ai.assistant.ai.MediaCapable {
     private val loadMutex = Mutex()
@@ -103,13 +125,17 @@ class LiteRtLmEngine(
     private val generationMutex = Mutex()
 
     /**
-     * Guards who owns the loaded model: [loaded], [asleep], [inUse], [closeWhenAnswered] and
-     * [releases] change only inside it. None of those steps suspends, so a plain lock does.
+     * Guards who owns the loaded model: [loaded], [encodersIn], [asleep], [inUse],
+     * [closeWhenAnswered] and [releases] change only inside it. None of those steps suspends, so a
+     * plain lock does.
      */
     private val state = Any()
 
     @Volatile
     private var loaded: LiteRtLoadedModel? = null
+
+    /** Whether [loaded] has its encoders. Written with [loaded], inside [state]. */
+    private var encodersIn = false
 
     /** Set by [sleep], cleared by [release] and by a wake: only a brain that slept loads itself again. */
     @Volatile
@@ -133,6 +159,11 @@ class LiteRtLmEngine(
     var lastLoadMs: Long? = null
         private set
 
+    /** How many loads have ended with a model kept: the look probe tells a first look's second load by it. */
+    @Volatile
+    var loads = 0
+        private set
+
     /** Set by a stop, cleared as each answer begins: how a stop pressed during a wake is kept. */
     @Volatile
     private var stopAsked = false
@@ -142,23 +173,59 @@ class LiteRtLmEngine(
     var lastBenchmark: LiteRtBenchmark? = null
         private set
 
-    override suspend fun initialize(): Result<Unit> =
+    override suspend fun initialize(): Result<Unit> = load(encoders = media && encodersAtLoad)
+
+    /**
+     * Loads the model, with its encoders or for text alone. A model already loaded stands, unless
+     * [encoders] are wanted and it has none: then it is freed here, under the load lock, and
+     * loaded again with them, so the two are never in memory together and nothing else can load
+     * in between. [since] is the [releases] count the caller read when it decided to load: a
+     * release after that wins, whenever it landed.
+     */
+    private suspend fun load(
+        encoders: Boolean,
+        since: Int? = null,
+    ): Result<Unit> =
         withContext(io) {
             loadMutex.withLock {
-                if (loaded != null) return@withLock Result.success(Unit)
+                val standing = synchronized(state) { loaded?.let { it to encodersIn } }
+                if (standing != null && (!encoders || standing.second)) return@withLock Result.success(Unit)
                 val file = overrideModelPath?.let(::File)?.takeIf { it.exists() } ?: File(modelsDir, model.filename)
                 if (!file.exists() || !wholeFile(file.length())) {
                     return@withLock Result.failure(NoModelAvailableException(model = model, cause = null))
                 }
                 try {
                     val started = System.currentTimeMillis()
-                    val releasesBefore = synchronized(state) { releases }
-                    val fresh = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx, media)
+                    val releasesBefore = since ?: synchronized(state) { releases }
+                    // A text-only model in the way of a look: taken as a sleep takes it (a release
+                    // cannot take the same one; a failed load below leaves the next turn to wake it
+                    // for text). Never one an answer is using: only a look asks for this, and a look
+                    // holds the answer lock.
+                    val textOnly =
+                        synchronized(state) {
+                            loaded?.takeIf { encoders && !encodersIn && it !== inUse }?.also {
+                                loaded = null
+                                asleep = true
+                            }
+                        }
+                    if (textOnly != null) {
+                        logger.i { "loading again with the encoders, for a look" }
+                        close(textOnly)
+                    } else if (synchronized(state) { loaded } != null) {
+                        return@withLock Result.success(Unit)
+                    }
+                    // Released since the caller decided to load: nobody holds this engine, so do
+                    // not ask the runtime for 2.6 GB only to hand it straight back.
+                    if (synchronized(state) { releases } != releasesBefore) {
+                        return@withLock Result.failure(IllegalStateException("released while loading"))
+                    }
+                    val fresh = runtime.load(file.absolutePath, backend, cacheDir.absolutePath, tuning.nCtx, encoders)
                     val kept =
                         synchronized(state) {
                             (releases == releasesBefore).also {
                                 if (it) {
                                     loaded = fresh
+                                    encodersIn = encoders
                                     asleep = false
                                 }
                             }
@@ -170,7 +237,8 @@ class LiteRtLmEngine(
                         return@withLock Result.failure(IllegalStateException("released while loading"))
                     }
                     lastLoadMs = System.currentTimeMillis() - started
-                    logger.i { "loaded ${model.id} on $backend in $lastLoadMs ms" }
+                    loads += 1
+                    logger.i { "loaded ${model.id} on $backend in $lastLoadMs ms" + if (encoders) ", with the encoders" else "" }
                     Result.success(Unit)
                 } catch (e: CancellationException) {
                     throw e
@@ -252,7 +320,7 @@ class LiteRtLmEngine(
             generationMutex.withLock {
                 stopAsked = false
                 lastBenchmark = null
-                val model = awake()?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
+                val model = awake(looking = true)?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
                 try {
                     // A stop that arrived during the wake had no model to cancel: honour it here.
                     if (stopAsked) return@withLock Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
@@ -292,14 +360,27 @@ class LiteRtLmEngine(
             (loaded === model).also { if (it) inUse = model }
         }
 
-    /** Inside [generationMutex]: the loaded model, or one woken from [sleep] now; null when there is none. */
-    private suspend fun awake(): LiteRtLoadedModel? {
-        loaded?.let { return it }
-        if (!asleep) return null
-        logger.i { "waking from sleep" }
+    /**
+     * Inside [generationMutex]: the loaded model, or one woken from [sleep] now; null when there
+     * is none. A look ([looking]) needs the encoders: a model loaded for text alone is freed
+     * first and loaded again with them, as a sleep and a wake would, so the two are never in
+     * memory together. Once in, the encoders stay until the brain sleeps or is released.
+     */
+    private suspend fun awake(looking: Boolean = false): LiteRtLoadedModel? {
+        var since = 0
+        synchronized(state) {
+            val model = loaded
+            if (model != null && (!looking || encodersIn)) return model
+            if (model == null) {
+                if (!asleep) return null
+                logger.i { "waking from sleep" }
+            }
+            since = releases
+        }
         // A wake that fails leaves [asleep] set: the turn fails in plain words and the next one tries again.
-        initialize()
-        return loaded
+        load(encoders = looking || (media && encodersAtLoad), since = since)
+        // A look is handed a model only if it has its encoders: the runtime cannot look without them.
+        return synchronized(state) { loaded?.takeIf { !looking || encodersIn } }
     }
 
     /** Why a turn could not run. A brain that slept and could not come back says so in plain words. */
