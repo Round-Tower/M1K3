@@ -26,6 +26,9 @@ object RecordingFiles {
     /** Shorter than this holds no word worth keeping. */
     const val MIN_MS = 1_000L
 
+    /** The room the phone must have before a recording begins: three full recordings' worth. */
+    const val ROOM_NEEDED_BYTES = 3L * MAX_SECONDS * SAMPLE_RATE * 2
+
     private const val EXTENSION = ".wav"
     private const val UNFINISHED = ".wav.part"
     private const val SCHEME = "recording:"

@@ -323,7 +323,25 @@ actual val platformModule =
             app.m1k3.ai.assistant.recorder.Recorder(
                 microphone = app.m1k3.ai.assistant.recorder.MicCapture(get<Context>(), shelf),
                 shelf = shelf,
-                library = app.m1k3.ai.assistant.recorder.LibraryTranscripts(get(), get()),
+                library =
+                    app.m1k3.ai.assistant.recorder.LibraryTranscripts(
+                        passages = get(),
+                        // Its own importer: the library's usual one drops a passage under twenty tokens
+                        // when a longer one exists, which lost the last words of a long transcript.
+                        import =
+                            app.m1k3.ai.domain.passages.usecases.ImportTextUseCase(
+                                chunker =
+                                    app.m1k3.ai.domain.passages.services
+                                        .PassageChunker(minChunkTokens = 1),
+                                repository = get(),
+                                idProvider = {
+                                    java.util.UUID
+                                        .randomUUID()
+                                        .toString()
+                                },
+                                clock = { System.currentTimeMillis() },
+                            ),
+                    ),
                 listener = app.m1k3.ai.assistant.recorder.BrainListener(get<app.m1k3.ai.assistant.ai.LiveBrain>()),
                 whenText = { moment ->
                     whenFormat.format(java.time.Instant.ofEpochMilli(moment).atZone(java.time.ZoneId.systemDefault()))

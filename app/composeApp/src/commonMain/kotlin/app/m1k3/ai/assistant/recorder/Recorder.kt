@@ -10,12 +10,15 @@ import app.m1k3.ai.domain.recorder.Waveform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** How one go at recording ended. */
@@ -30,14 +33,24 @@ sealed interface Take {
 
     /** The microphone would not open. */
     data object Refused : Take
+
+    /** The recording could not be written to the phone: no room, or the disk gave out. */
+    data object Unsaved : Take
 }
 
 /** The microphone. One recording at a time. */
 interface Microphone {
-    /** Records until [stop] or the cap, telling [onLevel] how loud it is (0..1) and how long it has run. */
-    suspend fun record(onLevel: (level: Float, elapsedMs: Long) -> Unit): Take
-
-    fun stop()
+    /**
+     * Records until [stopped] answers true or the cap, telling [onLevel] how loud it is (0..1)
+     * and how long it has run. The stop is the caller's to hold and is asked for, not sent: a
+     * stop that lands before the microphone has even opened is still there when it looks
+     * (pre-push reviews, 2026-12-09: a flag inside the microphone was reset as it started, and
+     * a quick Back after Record left it running with the screen gone).
+     */
+    suspend fun record(
+        stopped: () -> Boolean,
+        onLevel: (level: Float, elapsedMs: Long) -> Unit,
+    ): Take
 }
 
 /** A recording as the shelf holds it. */
@@ -72,25 +85,32 @@ interface RecordingShelf {
     fun delete(startedAt: Long)
 }
 
+/** A transcript as the library holds it. */
+data class Filed(
+    val title: String,
+    val content: String,
+)
+
 /** The documents library, as much of it as transcripts need. */
 interface TranscriptLibrary {
-    /** What was written down from the recording begun at [startedAt]; null when nothing has been filed. */
-    suspend fun transcript(startedAt: Long): String?
+    /** Every transcript filed, by the moment its recording began. */
+    suspend fun all(): Map<Long, Filed>
 
+    /** Files [content] whole, or fails: never a transcript with words missing. */
     suspend fun file(
         startedAt: Long,
         title: String,
         content: String,
     ): Result<Unit>
 
+    /** Removes what was filed for that recording. Throws when it could not: the caller must not then delete the sound. */
     suspend fun remove(startedAt: Long)
 }
 
 /** The brain's ear. */
 interface Listener {
-    enum class Ready { YES, CANNOT_LISTEN, NOT_LOADED }
-
-    fun ready(): Ready
+    /** Whether the app's brain, as it is now, can listen at all. */
+    fun canListen(): Boolean
 
     /**
      * What is said in [wav]. A null success means the brain was changed while it listened, so
@@ -129,11 +149,13 @@ data class RecorderUiState(
  * What it will not do, each from the design's challenge on 2026-12-09:
  * - It never loads or switches a brain. It asks the app's brain as it is, and a brain that is not
  *   loaded or cannot listen leaves the recording kept and unwritten.
- * - It writes down only while its screen is in front. Leaving stops the window under way and
- *   throws that window away; the windows already finished are on the shelf, and "Write it down"
- *   carries on from them. So the chat's Stop and a brain switch, which live on other screens,
- *   never land on a window that will be believed. A window the brain was changed under is thrown
- *   away as well ([Listener.transcribe]).
+ * - It writes down only while its screen is in front ([arrived], [left]). Leaving stops the
+ *   window under way and throws that window away; the windows already finished are on the shelf,
+ *   and "Write it down" carries on from them. A recording that ends BECAUSE the person left is
+ *   kept and not written down until they are back. This matters because the chat's Stop and a
+ *   brain switch cut an answer short and still call it a success: they live on other screens, so
+ *   a window is only believed while this one is open. A window the brain was changed under is
+ *   thrown away as well ([Listener.transcribe]).
  * - A silent window is never sent: asked about silence, the brain makes something up.
  * - What was said goes into the documents library once, whole, when the last window is done.
  *   Never into Memories (ADR 0012: only what the person asks to be remembered, in their words).
@@ -144,6 +166,14 @@ data class RecorderUiState(
  * everything pushed into memory".
  * Confidence: 0.6. Tested against fakes for every rule above. Not run on a phone, and not with a
  * real voice.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (the pre-push quality and security reads) — the
+ * first cut broke its own rule: a recording stopped by leaving was written down with nobody
+ * there, because only a writing already under way was cancelled. Presence is now a thing the
+ * recorder knows. Also: the stop is held here and asked for by the microphone; "being written
+ * down" is said before the sound is read, so the screen cannot offer Delete or Record in the
+ * gap; a transcript that will not go leaves its sound in place; the ten-minute notice is no
+ * longer wiped by the writing that follows it. Confidence 0.65.
  */
 class Recorder(
     private val microphone: Microphone,
@@ -161,11 +191,28 @@ class Recorder(
     private var recordingJob: Job? = null
     private var writingJob: Job? = null
 
+    /** Asked for by the microphone as it records. */
+    @Volatile
+    private var stopWanted = false
+
+    /** Whether the recorder's screen is in front: the only time anything is written down. */
+    @Volatile
+    private var present = false
+
+    /** One reading of the shelf and the library at a time: a stale list never lands on a fresh one. */
+    private val reading = Mutex()
+
     private suspend fun <T> onShelf(work: () -> T): T = if (io != null) withContext(io) { work() } else work()
 
     private fun say(notice: String?) = _state.update { it.copy(notice = notice) }
 
     fun dismissNotice() = say(null)
+
+    /** The recorder's screen is in front. */
+    fun arrived() {
+        present = true
+        load()
+    }
 
     /** Reads the shelf and the library. Safe to call again. */
     fun load() {
@@ -174,18 +221,20 @@ class Recorder(
 
     private suspend fun refresh() {
         try {
-            val rows =
-                onShelf { shelf.recordings() }.map { kept ->
-                    val title = RecordingFiles.title(whenText(kept.startedAt))
-                    RecordingRow(
-                        startedAt = kept.startedAt,
-                        title = title,
-                        durationMs = kept.durationMs,
-                        transcript = library.transcript(kept.startedAt)?.let { RecorderCopy.spoken(it, title) },
-                        columns = kept.columns,
-                    )
-                }
-            _state.update { it.copy(rows = rows, loaded = true) }
+            reading.withLock {
+                val filed = library.all()
+                val rows =
+                    onShelf { shelf.recordings() }.map { kept ->
+                        RecordingRow(
+                            startedAt = kept.startedAt,
+                            title = RecordingFiles.title(whenText(kept.startedAt)),
+                            durationMs = kept.durationMs,
+                            transcript = filed[kept.startedAt]?.let { RecorderCopy.spoken(it.content, it.title) },
+                            columns = kept.columns,
+                        )
+                    }
+                _state.update { it.copy(rows = rows, loaded = true) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -195,52 +244,68 @@ class Recorder(
     }
 
     fun record() {
-        if (recordingJob?.isActive == true) return
+        if (recordingJob?.isActive == true || writingJob?.isActive == true) return
+        stopWanted = false
         _state.update { it.copy(recording = true, elapsedMs = 0, levels = emptyList(), notice = null) }
         recordingJob =
             scope.launch {
                 val take =
                     try {
-                        microphone.record { level, elapsedMs ->
+                        microphone.record({ stopWanted }) { level, elapsedMs ->
                             _state.update { it.copy(levels = it.levels + level.coerceIn(0f, 1f), elapsedMs = elapsedMs) }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        Take.Unsaved
                     } finally {
                         _state.update { it.copy(recording = false) }
                     }
                 when (take) {
                     Take.Refused -> say(RecorderCopy.MIC_BUSY)
                     Take.TooShort -> say(RecorderCopy.TOO_SHORT)
+                    Take.Unsaved -> say(RecorderCopy.NO_ROOM)
                     is Take.Kept -> {
                         val columns = Waveform.whole(_state.value.levels)
+                        _state.update { it.copy(levels = emptyList()) }
                         // The picture is a nicety: a recording without one is still a recording.
                         try {
                             onShelf { shelf.keepColumns(take.startedAt, columns) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            // Drawn flat in the list; the sound is what matters.
+                            // Drawn from the sound when the shelf is next read.
                         }
                         refresh()
-                        if (take.full) say(RecorderCopy.FULL)
-                        transcribe(take.startedAt)
+                        val stoppedItself = if (take.full) RecorderCopy.FULL else null
+                        // Written down only with the person there (ADR 0013, decision 6): a recording that
+                        // ended because they left waits for them.
+                        if (present) startWriting(take.startedAt, saying = stoppedItself) else say(stoppedItself)
                     }
                 }
             }
     }
 
     /** Stops the recording under way, and keeps it. */
-    fun stop() = microphone.stop()
+    fun stop() {
+        stopWanted = true
+    }
 
     /** Has the brain write down the recording begun at [startedAt], carrying on from any windows already done. */
-    fun transcribe(startedAt: Long) {
-        if (writingJob?.isActive == true) return
-        when (listener.ready()) {
-            Listener.Ready.CANNOT_LISTEN -> return say(RecorderCopy.NEEDS_LISTENER)
-            Listener.Ready.NOT_LOADED -> return say(RecorderCopy.NOT_READY)
-            Listener.Ready.YES -> Unit
-        }
-        writingJob =
-            scope.launch {
+    fun transcribe(startedAt: Long) = startWriting(startedAt, saying = null)
+
+    /** [saying] is a notice that must outlast the start of the writing (the ten-minute stop). */
+    private fun startWriting(
+        startedAt: Long,
+        saying: String?,
+    ) {
+        if (writingJob?.isActive == true || _state.value.recording) return
+        if (!listener.canListen()) return say(listOfNotNull(saying, RecorderCopy.NEEDS_LISTENER).joinToString(" "))
+        // Said before the sound is read: the screen must not offer Delete or Record in the gap.
+        _state.update { it.copy(transcribing = startedAt, done = 0, of = 0, notice = saying) }
+        lateinit var job: Job
+        job =
+            scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     write(startedAt)
                 } catch (e: CancellationException) {
@@ -250,9 +315,12 @@ class Recorder(
                     // (this scope outlives the screen, and nothing above it would catch).
                     say(RecorderCopy.FAILED)
                 } finally {
-                    _state.update { it.copy(transcribing = null, done = 0, of = 0) }
+                    // Only its own progress: a go that was cancelled may still be finishing when the next begins.
+                    if (writingJob === job) _state.update { it.copy(transcribing = null, done = 0, of = 0) }
                 }
             }
+        writingJob = job
+        job.start()
     }
 
     private suspend fun write(startedAt: Long) {
@@ -260,8 +328,9 @@ class Recorder(
         val spans = RecordingSegments.cut(samples, RecordingFiles.SAMPLE_RATE)
         // Only as many as there are windows: a shelf that somehow holds more is not believed past them.
         val pieces = onShelf { shelf.pieces(startedAt) }.take(spans.size).toMutableList()
-        _state.update { it.copy(transcribing = startedAt, done = pieces.size, of = spans.size, notice = null) }
+        _state.update { it.copy(done = pieces.size, of = spans.size) }
         for (index in pieces.size until spans.size) {
+            if (!present) return say(RecorderCopy.STOPPED)
             val window = samples.copyOfRange(spans[index].from, spans[index].until)
             val piece =
                 if (Loudness.tooQuiet(window)) {
@@ -288,20 +357,25 @@ class Recorder(
     }
 
     /**
-     * The person has left the recorder's screen: a recording under way stops and is kept, and a
-     * window being written down is abandoned (the finished ones are on the shelf).
+     * The person has left the recorder's screen: a recording under way stops and is kept (and
+     * waits to be written down), and a window being written down is abandoned (the finished ones
+     * are on the shelf).
      */
     fun left() {
-        microphone.stop()
+        present = false
+        stopWanted = true
         if (writingJob?.isActive == true) {
             writingJob?.cancel()
             say(RecorderCopy.STOPPED)
         }
     }
 
-    /** What was written down goes first, then the sound: never a transcript left with no recording to check it against. */
+    /**
+     * What was written down goes first, then the sound: never a transcript left with no recording
+     * to check it against. If the transcript will not go, the sound stays too.
+     */
     fun delete(startedAt: Long) {
-        if (_state.value.transcribing == startedAt) return
+        if (_state.value.transcribing == startedAt) return say(RecorderCopy.WRITING_FIRST)
         scope.launch {
             try {
                 library.remove(startedAt)
@@ -309,7 +383,7 @@ class Recorder(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Whatever went: the list below shows what is left.
+                say(RecorderCopy.NOT_DELETED)
             }
             refresh()
         }

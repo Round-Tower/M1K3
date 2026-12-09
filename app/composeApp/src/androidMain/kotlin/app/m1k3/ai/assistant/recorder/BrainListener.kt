@@ -3,6 +3,7 @@ package app.m1k3.ai.assistant.recorder
 import app.m1k3.ai.assistant.ai.LiveBrain
 import app.m1k3.ai.assistant.ai.LookStopped
 import app.m1k3.ai.assistant.ai.MediaCapable
+import app.m1k3.ai.assistant.ai.NothingSaid
 import app.m1k3.ai.domain.recorder.Transcripts
 
 /**
@@ -11,8 +12,13 @@ import app.m1k3.ai.domain.recorder.Transcripts
  * a brain that sleeps wakes itself for the ask, and one that was never loaded fails the ask.
  *
  * A window is thrown away (a null success) when the app's brain is a different one by the time
- * the answer is back, or when the ask was stopped: either way what came back may be cut short,
- * and it must not be filed as what was said.
+ * the answer is back, or when the ask was stopped before a word came. A stop AFTER the first
+ * word is not seen here: the brain hands back the cut-short words as a success. The recorder
+ * keeps that from mattering by writing down only while its own screen is open, where nothing
+ * else can press Stop (ADR 0013, decision 6).
+ *
+ * A window the brain answered with nothing at all (loud, but no speech in it) is an empty piece,
+ * not a failure: failing it would stop every later try at the same window, for good.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-09
  * Prior: none (new file).
@@ -24,15 +30,18 @@ import app.m1k3.ai.domain.recorder.Transcripts
 class BrainListener(
     private val brain: LiveBrain,
 ) : Listener {
-    override fun ready(): Listener.Ready =
-        if ((brain.engine as? MediaCapable)?.projectorReady() == true) Listener.Ready.YES else Listener.Ready.CANNOT_LISTEN
+    override fun canListen(): Boolean = (brain.engine as? MediaCapable)?.projectorReady() == true
 
     override suspend fun transcribe(wav: ByteArray): Result<String?> {
         val engine = brain.engine
         val ear = engine as? MediaCapable ?: return Result.failure(IllegalStateException("this brain cannot listen"))
         val said = ear.describeMedia(wav, Transcripts.PROMPT, Transcripts.MAX_TOKENS)
         if (brain.engine !== engine) return Result.success(null)
-        if (said.exceptionOrNull() is LookStopped) return Result.success(null)
-        return said.map { it.text }
+        return when (said.exceptionOrNull()) {
+            null -> said.map { it.text }
+            is LookStopped -> Result.success(null)
+            is NothingSaid -> Result.success("")
+            else -> said.map { it.text }
+        }
     }
 }

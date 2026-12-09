@@ -133,6 +133,16 @@ class FileRecordingShelfTest {
     }
 
     @Test
+    fun `a line cut off as it was being written is not a piece, and the next piece is not glued onto it`() {
+        shelf.keepPiece(1_000, "One.")
+        File(dir, "1000.txt").appendText("Tw")
+
+        assertEquals(listOf("One."), shelf.pieces(1_000))
+        shelf.keepPiece(1_000, "Two, in full.")
+        assertEquals(listOf("One.", "Two, in full."), shelf.pieces(1_000))
+    }
+
+    @Test
     fun `a piece cannot break the file it is kept in`() {
         shelf.keepPiece(1_000, "two\nlines")
         assertEquals(listOf("two lines"), shelf.pieces(1_000))

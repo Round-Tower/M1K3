@@ -540,7 +540,8 @@ class LiteRtLmEngineTest {
 
             val failure = engine.describeMedia(jpeg, "What is this?").exceptionOrNull()
 
-            assertTrue(failure != null && failure !is app.m1k3.ai.assistant.ai.LookStopped)
+            // A failure of its own kind: the recorder reads it as a window with no speech in it.
+            assertIs<app.m1k3.ai.assistant.ai.NothingSaid>(failure)
         }
 
     @Test

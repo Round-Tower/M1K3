@@ -70,7 +70,8 @@ internal fun RecorderWave(
             val base =
                 when {
                     newest || column == playhead -> head
-                    playhead != null && column > playhead -> waiting
+                    // Playing: what has played is lit and what is to come waits, written down or not.
+                    playhead != null -> if (column < playhead) accent else waiting
                     column < washed -> accent
                     else -> waiting
                 }

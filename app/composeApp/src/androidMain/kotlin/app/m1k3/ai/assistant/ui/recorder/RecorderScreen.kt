@@ -110,8 +110,6 @@ fun RecorderScreen(
     var playing by remember { mutableStateOf<Long?>(null) }
     var playedMs by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(Unit) { recorder.load() }
-
     fun stopPlaying() {
         player.stop()
         playing = null
@@ -127,7 +125,15 @@ fun RecorderScreen(
             stopPlaying()
             recorder.left()
         }
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) leave() }
+        // Adding the observer to a started screen delivers ON_START at once: that is the arrival.
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> recorder.arrived()
+                    Lifecycle.Event.ON_STOP -> leave()
+                    else -> Unit
+                }
+            }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -159,7 +165,8 @@ fun RecorderScreen(
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             refused = !granted
-            if (granted) recorder.record()
+            // Only if the person is still here: an answer that arrives after they have left records nothing.
+            if (granted && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recorder.record()
         }
 
     fun pressRecord() {
@@ -410,7 +417,7 @@ private fun Recorded(
                 TextButton(
                     onClick = feel(onClick = onPlay),
                     enabled = !busy,
-                ) { Text(if (playing) RecorderCopy.PAUSE else RecorderCopy.PLAY) }
+                ) { Text(if (playing) RecorderCopy.STOP_PLAYING else RecorderCopy.PLAY) }
                 if (row.transcript == null) {
                     TextButton(onClick = feel(onClick = onWrite), enabled = !busy) { Text(RecorderCopy.TRANSCRIBE) }
                 }
@@ -428,13 +435,18 @@ private class ClipPlayer {
 
     fun play(file: java.io.File): Boolean {
         stop()
-        return runCatching {
-            MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                prepare()
-                start()
-            }
-        }.onSuccess { player = it }.isSuccess
+        val fresh = MediaPlayer()
+        return try {
+            fresh.setDataSource(file.absolutePath)
+            fresh.prepare()
+            fresh.start()
+            player = fresh
+            true
+        } catch (_: Exception) {
+            // A file that has gone, or one the player will not take: nothing plays and nothing is held.
+            fresh.release()
+            false
+        }
     }
 
     fun positionMs(): Long = runCatching { player?.currentPosition?.toLong() }.getOrNull() ?: 0

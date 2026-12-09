@@ -12,6 +12,7 @@ import app.m1k3.ai.domain.recorder.Transcripts
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -62,7 +63,7 @@ class BrainListenerTest {
             val ear = Hearing()
             val listener = BrainListener(LiveBrain(model, ear))
 
-            assertEquals(Listener.Ready.YES, listener.ready())
+            assertTrue(listener.canListen())
             assertEquals("Move the raised bed.", listener.transcribe(ByteArray(64)).getOrThrow())
             assertEquals(Transcripts.PROMPT, ear.prompt)
             assertEquals(Transcripts.MAX_TOKENS, ear.maxTokens)
@@ -79,8 +80,8 @@ class BrainListenerTest {
     @Test
     fun `a brain that reads text only cannot listen, and says so before anything is asked`() =
         runTest {
-            assertEquals(Listener.Ready.CANNOT_LISTEN, BrainListener(LiveBrain(model, MockBaseLlmEngine.withGreeting())).ready())
-            assertEquals(Listener.Ready.CANNOT_LISTEN, BrainListener(LiveBrain(model, Hearing(ready = false))).ready())
+            assertFalse(BrainListener(LiveBrain(model, MockBaseLlmEngine.withGreeting())).canListen())
+            assertFalse(BrainListener(LiveBrain(model, Hearing(ready = false))).canListen())
             assertTrue(BrainListener(LiveBrain(model, MockBaseLlmEngine.withGreeting())).transcribe(ByteArray(64)).isFailure)
         }
 
@@ -120,5 +121,14 @@ class BrainListenerTest {
 
             val failed = BrainListener(LiveBrain(model, Hearing(answer = Result.failure(RuntimeException("no memory"))))).transcribe(ByteArray(64))
             assertTrue(failed.isFailure)
+        }
+
+    @Test
+    fun `a window the brain answers with nothing is a window with no speech, not a failure`() =
+        runTest {
+            // Loud, but nothing said in it (music, a kettle). Failed, every retry would stop at this
+            // same window and the recording could never be written down.
+            val heard = BrainListener(LiveBrain(model, Hearing(answer = Result.failure(app.m1k3.ai.assistant.ai.NothingSaid())))).transcribe(ByteArray(64))
+            assertEquals("", heard.getOrThrow())
         }
 }

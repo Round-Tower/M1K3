@@ -23,6 +23,12 @@ import kotlin.test.assertTrue
  * that day: never a silent window sent, never a window believed after the brain changed, the
  * finished windows kept when the person leaves, one transcript filed and never two.
  * Confidence: 0.75. The fakes are simpler than a microphone and a brain.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 (pre-push reads) — the first set missed that a
+ * recording stopped by leaving was then written down with nobody there, that the ten-minute
+ * notice was wiped at once, and that "being written down" was said too late for the screen to
+ * hold Delete back. Each has a test now, and the shelf's reads run on their own dispatcher in
+ * the test that needs the gap to exist.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecorderTest {
@@ -34,19 +40,23 @@ class RecorderTest {
     private class FakeMicrophone : Microphone {
         var take: Take = Take.Kept(1_000)
         var levels = listOf(0.2f, 0.9f)
-        val stopped = CompletableDeferred<Unit>()
-        var holdUntilStopped = false
-        var stops = 0
 
-        override suspend fun record(onLevel: (level: Float, elapsedMs: Long) -> Unit): Take {
+        /** Keeps recording until it is asked to stop, as a real one does. */
+        var untilStopped = false
+        var sawStop = false
+        var throws = false
+
+        override suspend fun record(
+            stopped: () -> Boolean,
+            onLevel: (level: Float, elapsedMs: Long) -> Unit,
+        ): Take {
+            if (throws) throw java.io.IOException("disk")
             levels.forEachIndexed { i, level -> onLevel(level, (i + 1) * 60L) }
-            if (holdUntilStopped) stopped.await()
+            if (untilStopped) {
+                while (!stopped()) kotlinx.coroutines.delay(50)
+                sawStop = true
+            }
             return take
-        }
-
-        override fun stop() {
-            stops += 1
-            stopped.complete(Unit)
         }
     }
 
@@ -94,11 +104,12 @@ class RecorderTest {
     private class FakeLibrary(
         private val events: MutableList<String>,
     ) : TranscriptLibrary {
-        val filed = mutableMapOf<Long, Pair<String, String>>()
+        val filed = mutableMapOf<Long, Filed>()
         var fileFails = false
+        var removeFails = false
         var files = 0
 
-        override suspend fun transcript(startedAt: Long) = filed[startedAt]?.second
+        override suspend fun all() = filed.toMap()
 
         override suspend fun file(
             startedAt: Long,
@@ -107,18 +118,19 @@ class RecorderTest {
         ): Result<Unit> {
             if (fileFails) return Result.failure(IllegalStateException("database"))
             files += 1
-            filed[startedAt] = title to content
+            filed[startedAt] = Filed(title, content)
             return Result.success(Unit)
         }
 
         override suspend fun remove(startedAt: Long) {
+            if (removeFails) error("database")
             events += "transcript gone"
             filed.remove(startedAt)
         }
     }
 
     private class FakeListener : Listener {
-        var ready = Listener.Ready.YES
+        var canListen = true
         val heard = mutableListOf<Int>()
 
         /** What each call answers, in order; past the end, "words N". */
@@ -128,7 +140,7 @@ class RecorderTest {
         /** The call (counted from one) from which [hold] applies; every call by default. */
         var holdFrom = 1
 
-        override fun ready() = ready
+        override fun canListen() = canListen
 
         override suspend fun transcribe(wav: ByteArray): Result<String?> {
             heard += (wav.size - Wav.HEADER_BYTES) / 2
@@ -142,7 +154,14 @@ class RecorderTest {
     private val library = FakeLibrary(shelf.events)
     private val listener = FakeListener()
 
-    private fun recorder() = Recorder(microphone, shelf, library, listener, whenText = { "9 Dec, 21:05" }, scope = scope)
+    private val title = "Voice note, 9 Dec, 21:05"
+
+    /** A recorder whose screen is open, as it is whenever anything is pressed. */
+    private fun recorder(io: kotlinx.coroutines.CoroutineDispatcher? = null) =
+        Recorder(microphone, shelf, library, listener, whenText = { "9 Dec, 21:05" }, scope = scope, io = io).also {
+            it.arrived()
+            scope.advanceUntilIdle()
+        }
 
     /** A recording already on the shelf, as the microphone would have left it. */
     private fun kept(
@@ -167,18 +186,18 @@ class RecorderTest {
         assertFalse(state.recording)
         assertNull(state.transcribing)
         assertEquals(1, state.rows.size)
-        assertEquals("Voice note, 9 Dec, 21:05", state.rows.single().title)
-        // The library carries the title line; the screen shows what was said.
+        assertEquals(title, state.rows.single().title)
+        // The library carries the title with the words; the screen shows what was said.
         assertEquals("words 1.", state.rows.single().transcript)
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nwords 1.", library.filed.getValue(1_000).second)
-        assertEquals("Voice note, 9 Dec, 21:05", library.filed.getValue(1_000).first)
+        assertEquals(Filed(title, "$title. words 1."), library.filed.getValue(1_000))
         assertTrue(shelf.columns.getValue(1_000).any { it > 0f })
         assertNull(state.notice)
+        assertTrue(state.levels.isEmpty(), "the levels are the picture's once it is drawn, not the screen's to keep")
     }
 
     @Test
-    fun `while it records the screen has every level heard and the time`() {
-        microphone.holdUntilStopped = true
+    fun `while it records the screen has every level heard and the time, and Stop ends it`() {
+        microphone.untilStopped = true
         val recorder = recorder()
         kept()
         recorder.record()
@@ -190,7 +209,36 @@ class RecorderTest {
 
         recorder.stop()
         scope.advanceUntilIdle()
+        assertTrue(microphone.sawStop)
         assertFalse(recorder.state.value.recording)
+    }
+
+    @Test
+    fun `a stop that comes before the microphone has opened is still there when it looks`() {
+        // The security read's case: Record, then Back at once. The stop is the recorder's to hold.
+        microphone.untilStopped = true
+        val recorder = recorder()
+        kept()
+        recorder.record()
+        recorder.left()
+        scope.advanceUntilIdle()
+
+        assertTrue(microphone.sawStop)
+        assertFalse(recorder.state.value.recording)
+    }
+
+    @Test
+    fun `a stop left over from last time does not end the next recording`() {
+        microphone.untilStopped = true
+        val recorder = recorder()
+        recorder.stop()
+        kept()
+        recorder.record()
+        scope.runCurrent()
+
+        assertTrue(recorder.state.value.recording)
+        recorder.stop()
+        scope.advanceUntilIdle()
     }
 
     @Test
@@ -215,6 +263,22 @@ class RecorderTest {
     }
 
     @Test
+    fun `a recording that could not be saved says that, not that it was too short`() {
+        microphone.take = Take.Unsaved
+        val recorder = recorder()
+        recorder.record()
+        scope.advanceUntilIdle()
+        assertEquals(RecorderCopy.NO_ROOM, recorder.state.value.notice)
+
+        // A microphone that throws is the same story, and goes no further than the screen.
+        microphone.throws = true
+        recorder.record()
+        scope.advanceUntilIdle()
+        assertEquals(RecorderCopy.NO_ROOM, recorder.state.value.notice)
+        assertFalse(recorder.state.value.recording)
+    }
+
+    @Test
     fun `a long recording is written down a window at a time, in order, and filed once`() {
         kept(seconds = 70)
         val recorder = recorder()
@@ -223,7 +287,7 @@ class RecorderTest {
 
         assertEquals(RecordingSegments.cut(speech(70), rate).map { it.size }, listener.heard)
         assertEquals(3, listener.heard.size)
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nwords 1. words 2. words 3.", library.filed.getValue(1_000).second)
+        assertEquals("$title. words 1. words 2. words 3.", library.filed.getValue(1_000).content)
         assertEquals(1, library.files)
         assertTrue(shelf.pieces(1_000).isEmpty(), "once filed, the finished pieces are cleared")
     }
@@ -240,7 +304,7 @@ class RecorderTest {
         scope.advanceUntilIdle()
 
         assertEquals(2, listener.heard.size)
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nwords 1. words 2.", library.filed.getValue(1_000).second)
+        assertEquals("$title. words 1. words 2.", library.filed.getValue(1_000).content)
     }
 
     @Test
@@ -257,28 +321,13 @@ class RecorderTest {
 
     @Test
     fun `a brain that cannot listen leaves the recording kept and unwritten, and is never asked`() {
-        listener.ready = Listener.Ready.CANNOT_LISTEN
+        listener.canListen = false
         val recorder = recorder()
         recordAndWait(recorder)
 
         assertEquals(RecorderCopy.NEEDS_LISTENER, recorder.state.value.notice)
-        assertNull(
-            recorder.state.value.rows
-                .single()
-                .transcript,
-        )
-        assertEquals(0, listener.heard.size)
-    }
-
-    @Test
-    fun `a brain that is not loaded yet is not loaded by the recorder`() {
-        listener.ready = Listener.Ready.NOT_LOADED
-        kept()
-        val recorder = recorder()
-        recorder.transcribe(1_000)
-        scope.advanceUntilIdle()
-
-        assertEquals(RecorderCopy.NOT_READY, recorder.state.value.notice)
+        assertNull(recorder.state.value.rows.single().transcript)
+        assertNull(recorder.state.value.transcribing)
         assertEquals(0, listener.heard.size)
     }
 
@@ -299,7 +348,7 @@ class RecorderTest {
 
         // Two more asks, not three: the first window is not heard again.
         assertEquals(4, listener.heard.size)
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nOne. words 3. words 4.", library.filed.getValue(1_000).second)
+        assertEquals("$title. One. words 3. words 4.", library.filed.getValue(1_000).content)
     }
 
     @Test
@@ -335,22 +384,64 @@ class RecorderTest {
         assertEquals(listOf("One."), shelf.pieces(1_000))
         assertTrue(library.filed.isEmpty())
         assertEquals(RecorderCopy.STOPPED, recorder.state.value.notice)
+        assertEquals(2, listener.heard.size, "nothing more is asked of the brain once the person has gone")
     }
 
     @Test
-    fun `leaving the screen stops a recording under way, and it is kept`() {
-        microphone.holdUntilStopped = true
+    fun `a recording that ends because the person left is kept, and waits for them to be written down`() {
+        // The pre-push read's must-fix: this one was written down in the background, where the
+        // chat's Stop could cut a window short and have it filed as whole.
+        microphone.untilStopped = true
         val recorder = recorder()
         kept()
         recorder.record()
         scope.runCurrent()
 
         recorder.left()
-        scope.runCurrent()
+        scope.advanceUntilIdle()
 
-        assertTrue(microphone.stops >= 1)
         assertFalse(recorder.state.value.recording)
         assertEquals(1, recorder.state.value.rows.size)
+        assertEquals(0, listener.heard.size)
+        assertNull(recorder.state.value.transcribing)
+        assertTrue(library.filed.isEmpty())
+
+        // Back on the screen, it is theirs to start.
+        recorder.arrived()
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+    }
+
+    @Test
+    fun `nothing is written down while the screen is away, even when asked`() {
+        kept(seconds = 70)
+        val recorder = recorder()
+        recorder.left()
+        recorder.transcribe(1_000)
+        scope.advanceUntilIdle()
+
+        assertEquals(0, listener.heard.size)
+        assertEquals(RecorderCopy.STOPPED, recorder.state.value.notice)
+    }
+
+    @Test
+    fun `being written down is said at once, before the sound has even been read`() {
+        // With the shelf on its own dispatcher there is a real gap while 19 MB is read: the screen
+        // must already be holding Delete and Record back in it.
+        kept()
+        val recorder = recorder(io = StandardTestDispatcher(scope.testScheduler))
+        recorder.transcribe(1_000)
+
+        assertEquals(1_000L, recorder.state.value.transcribing)
+
+        recorder.delete(1_000)
+        recorder.record()
+        scope.advanceUntilIdle()
+
+        assertTrue(shelf.sound.containsKey(1_000), "not deleted from under the brain")
+        assertEquals(1, library.filed.size)
+        assertEquals(RecorderCopy.WRITING_FIRST, recorder.state.value.notice)
     }
 
     @Test
@@ -419,34 +510,50 @@ class RecorderTest {
         scope.advanceUntilIdle()
 
         assertEquals(listOf("transcript gone", "sound gone"), shelf.events)
-        assertTrue(
-            recorder.state.value.rows
-                .isEmpty(),
-        )
+        assertTrue(recorder.state.value.rows.isEmpty())
     }
 
     @Test
-    fun `a recording being written down is not deleted from under the brain`() {
-        kept()
-        listener.hold = CompletableDeferred()
+    fun `when the transcript will not go, the sound stays too, and it says so`() {
         val recorder = recorder()
-        recorder.transcribe(1_000)
-        scope.runCurrent()
+        recordAndWait(recorder)
+        library.removeFails = true
 
         recorder.delete(1_000)
-        scope.runCurrent()
+        scope.advanceUntilIdle()
 
         assertTrue(shelf.sound.containsKey(1_000))
-        listener.hold?.complete(Unit)
-        scope.advanceUntilIdle()
+        assertEquals(1, library.filed.size)
+        assertEquals(RecorderCopy.NOT_DELETED, recorder.state.value.notice)
     }
 
     @Test
-    fun `a full recording says it stopped itself, and is still written down`() {
+    fun `a full recording says it stopped itself, and still says so once it is written down`() {
         microphone.take = Take.Kept(1_000, full = true)
         val recorder = recorder()
         recordAndWait(recorder)
 
+        assertEquals(1, library.filed.size)
+        assertEquals(RecorderCopy.FULL, recorder.state.value.notice)
+    }
+
+    @Test
+    fun `a go that was abandoned does not wipe the progress of the one after it`() {
+        kept(seconds = 70)
+        val recorder = recorder()
+        listener.hold = CompletableDeferred()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+        recorder.left()
+        // Back at once, before the abandoned go has finished unwinding.
+        recorder.arrived()
+        listener.hold = CompletableDeferred()
+        recorder.transcribe(1_000)
+        scope.runCurrent()
+
+        assertEquals(1_000L, recorder.state.value.transcribing)
+        listener.hold?.complete(Unit)
+        scope.advanceUntilIdle()
         assertEquals(1, library.filed.size)
     }
 }

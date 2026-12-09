@@ -95,8 +95,17 @@ class FileRecordingShelf(
 
     override fun pieces(startedAt: Long): List<String> {
         val kept = piecesFile(startedAt).takeIf { it.isFile } ?: return emptyList()
-        // A line each, every one ended: the last split is what follows the final line end, nothing.
-        return runCatching { kept.readText().split("\n").dropLast(1) }.getOrDefault(emptyList())
+        return try {
+            val text = kept.readText()
+            // A line each, every one ended: the last split is what follows the final line end, nothing.
+            val whole = text.split("\n").dropLast(1)
+            // A line cut off as it was being written is not a piece, and must not stay in the file
+            // for the next piece to be glued onto.
+            if (text.isNotEmpty() && !text.endsWith("\n")) kept.writeText(whole.joinToString("") { it + "\n" })
+            whole
+        } catch (_: java.io.IOException) {
+            emptyList()
+        }
     }
 
     override fun keepPiece(

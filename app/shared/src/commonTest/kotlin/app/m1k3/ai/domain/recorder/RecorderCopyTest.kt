@@ -26,9 +26,16 @@ class RecorderCopyTest {
     }
 
     @Test
-    fun `the transcript is filed with the day it was recorded as its first line`() {
+    fun `the transcript is filed with the day it was recorded at its head, as one paragraph`() {
+        // One paragraph: the library cuts by paragraph, and a title alone was too short a passage to keep.
         val filed = RecorderCopy.filed("Voice note, 9 Dec, 21:05", "Move the raised bed.")
-        assertEquals("Voice note, 9 Dec, 21:05.\n\nMove the raised bed.", filed)
+        assertEquals("Voice note, 9 Dec, 21:05. Move the raised bed.", filed)
+        assertFalse(filed.contains("\n"))
+    }
+
+    @Test
+    fun `the words say to record other people only with their say-so`() {
+        assertTrue(RecorderCopy.ABOUT.contains("only when they know and agree"))
     }
 
     @Test
