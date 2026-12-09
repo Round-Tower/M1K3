@@ -63,4 +63,57 @@ class SttErrorPolicyTest {
         assertFalse(SttErrorPolicy.isCancelEcho(8, readyYet = false, msSinceCancel = 200, echoesDropped = 0), "busy is real")
         assertFalse(SttErrorPolicy.isCancelEcho(5, readyYet = false, msSinceCancel = 5_000, echoesDropped = 0), "a cancel long ago")
     }
+
+    @Test
+    fun `only a missing language sends a listen from the phone's own recogniser to the default`() {
+        assertTrue(SttErrorPolicy.onDeviceLacksLanguage(12)) // language not supported
+        assertTrue(SttErrorPolicy.onDeviceLacksLanguage(13)) // language pack not installed
+        for (code in listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15)) {
+            assertFalse(SttErrorPolicy.onDeviceLacksLanguage(code), "code $code")
+        }
+    }
+
+    // From the pre-push review, 2026-12-09: with only the two language codes, a phone whose own
+    // recogniser is broken some other way lost voice input altogether, where its default had worked.
+
+    private fun leaves(
+        code: Int,
+        everReady: Boolean = false,
+        heard: Boolean = false,
+        retriesLeft: Boolean = false,
+    ) = SttErrorPolicy.leavesOnDevice(code, everReady = everReady, heard = heard, retriesLeft = retriesLeft)
+
+    @Test
+    fun `a missing language leaves the phone's own recogniser whenever it is said`() {
+        assertTrue(leaves(12, everReady = true, heard = true, retriesLeft = true))
+        assertTrue(leaves(13))
+    }
+
+    @Test
+    fun `a recogniser that has never once been ready gives way when it fails outright`() {
+        assertTrue(leaves(3)) // audio
+        assertTrue(leaves(11)) // dropped, and its one retry is spent
+        assertTrue(leaves(2)) // "network", from a recogniser that should have none
+    }
+
+    @Test
+    fun `it is given its one retry first`() {
+        assertFalse(leaves(11, retriesLeft = true))
+        assertFalse(leaves(8, retriesLeft = true))
+    }
+
+    @Test
+    fun `one that has worked on this phone keeps its place through a later failure`() {
+        assertFalse(leaves(11, everReady = true))
+        assertFalse(leaves(3, everReady = true))
+    }
+
+    @Test
+    fun `hearing nothing, a missing permission and words already heard move nothing`() {
+        assertFalse(leaves(6))
+        assertFalse(leaves(7))
+        // The default recogniser would say the same, and the phone would be left on it for good.
+        assertFalse(leaves(9))
+        assertFalse(leaves(11, heard = true))
+    }
 }

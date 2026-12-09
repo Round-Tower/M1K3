@@ -53,14 +53,26 @@ class AndroidSttEngineTest {
 
     private val made = mutableListOf<FakeRecognizer>()
 
+    /** For each recogniser built, whether the one asked for works on the phone alone. */
+    private val askedOnDevice = mutableListOf<Boolean>()
+
     private var clock = 1_000_000L
 
-    private fun engine() =
-        AndroidSttEngine(
-            context = ApplicationProvider.getApplicationContext(),
-            newRecognizer = { FakeRecognizer().also { made += it } },
-            now = { clock },
-        )
+    private fun engine(
+        /** Whether the phone says it has a recogniser that works on the phone alone. */
+        onDevice: Boolean = false,
+        /** Whether building that recogniser throws, as it does on a phone that has none after all. */
+        onDeviceThrows: Boolean = false,
+    ) = AndroidSttEngine(
+        context = ApplicationProvider.getApplicationContext(),
+        newRecognizer = { here ->
+            askedOnDevice += here
+            if (here && onDeviceThrows) throw UnsupportedOperationException("no on-device recognition service")
+            FakeRecognizer().also { made += it }
+        },
+        now = { clock },
+        onDeviceAvailable = { onDevice },
+    )
 
     private fun bundle(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
 
@@ -240,5 +252,128 @@ class AndroidSttEngineTest {
         made.last().listener.onResults(bundle("again"))
         stt.startListening()
         assertEquals(0f, stt.level.value)
+    }
+
+    // ---- Speech stays on the phone where the phone can do that (2026-12-09). Until now the
+    // engine took whichever recogniser the phone had as its default, which may use the network.
+
+    @Test
+    fun `a phone with a recogniser of its own is asked for that one`() {
+        engine(onDevice = true).startListening()
+        assertEquals(listOf(true), askedOnDevice)
+    }
+
+    @Test
+    fun `a phone without one gets its default recogniser, as before`() {
+        engine(onDevice = false).startListening()
+        assertEquals(listOf(false), askedOnDevice)
+    }
+
+    @Test
+    fun `when the phone's own recogniser lacks the language, the listen goes on with the default`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+        assertEquals(listOf(true, false), askedOnDevice)
+        assertTrue(made.first().destroyed)
+        assertEquals(1, made.last().starts)
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `having fallen back, later listens do not try the phone's own recogniser again`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+        made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        made.last().listener.onResults(bundle("hello"))
+
+        stt.startListening()
+
+        assertEquals(listOf(true, false), askedOnDevice)
+        assertEquals(2, made.last().starts)
+    }
+
+    @Test
+    fun `a language the default recogniser lacks too is said, not retried for ever`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+        made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+        assertEquals(2, made.size)
+        assertIs<SttState.Error>(stt.state.value)
+    }
+
+    @Test
+    fun `a phone that says it has one and then cannot build it gets the default`() {
+        val stt = engine(onDevice = true, onDeviceThrows = true)
+        stt.startListening()
+
+        assertEquals(listOf(true, false), askedOnDevice)
+        assertIs<SttState.Listening>(stt.state.value)
+
+        // And it is not asked again on the next listen.
+        made.last().listener.onResults(bundle("hello"))
+        stt.startListening()
+        assertEquals(listOf(true, false), askedOnDevice)
+    }
+
+    // From the pre-push review: a phone whose own recogniser is broken in some way other than a
+    // missing language must not lose voice input, when its default recogniser worked before.
+
+    @Test
+    fun `a recogniser of the phone's own that never once worked gives way after its one retry`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        assertEquals(listOf(true, true), askedOnDevice)
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
+        assertEquals(listOf(true, true, false), askedOnDevice)
+        assertIs<SttState.Listening>(stt.state.value)
+        assertEquals(1, made.last().starts)
+    }
+
+    @Test
+    fun `one that has worked keeps its place when it later drops, and the drop is shown as before`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+        made.last().listener.onReadyForSpeech(null)
+        made.last().listener.onResults(bundle("hello"))
+
+        stt.startListening()
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
+        assertEquals(listOf(true, true), askedOnDevice)
+        assertIs<SttState.Error>(stt.state.value)
+    }
+
+    @Test
+    fun `a missing microphone permission does not move the phone off its own recogniser`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+
+        assertIs<SttState.Error>(stt.state.value)
+        stt.startListening()
+        assertEquals(listOf(true), askedOnDevice)
+    }
+
+    @Test
+    fun `words heard before a drop are kept, not thrown away by a move to the default`() {
+        val stt = engine(onDevice = true)
+        stt.startListening()
+        made.last().listener.onPartialResults(bundle("turn the lights"))
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
+        assertEquals(SttState.Result("turn the lights"), stt.state.value)
+        assertEquals(listOf(true), askedOnDevice)
     }
 }

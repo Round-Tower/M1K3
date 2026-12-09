@@ -30,10 +30,22 @@ package app.m1k3.ai.assistant.stt
  * not run it yet.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's follow-ups) — a cancel's ERROR_CLIENT reaching the
  * next listen's listener is dropped once, before ready (SttErrorPolicy.isCancelEcho). Confidence 0.7.
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — the 04-06 note above says "on-device on Android 13+",
+ * but nothing here asked for that: `createSpeechRecognizer` is whichever recogniser the phone has
+ * as its default, and that one may use the network. Now a phone that has a recogniser working on
+ * the phone alone (Android 12+, `createOnDeviceSpeechRecognizer`) is asked for it. Where it lacks
+ * the language, or will not build, the listen goes on with the default as before, and stays
+ * there; so does a phone whose own recogniser has never once been ready and fails outright
+ * (pre-push review: with the language codes alone, such a phone lost voice input). A phone
+ * without one is unchanged. Confidence 0.6: the choice is tested behind the seam;
+ * the on-device recogniser has not been heard on Kev's Pixel (partial results, the level and
+ * where a listen ends may differ from the default's), and whether the default sends audio off
+ * the phone was not traced.
  */
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -78,19 +90,32 @@ private class PlatformRecognizer(
 /**
  * Android Speech-to-Text engine using SpeechRecognizer.
  *
- * Uses the built-in Android speech recognition service.
- * On-device when available (Android 13+), cloud fallback otherwise.
+ * Uses the built-in Android speech recognition service: the recogniser that works on the
+ * phone alone where the phone has one (Android 12+), and the phone's default recogniser, which
+ * may use the network, where it has none or that one cannot serve ([SttErrorPolicy.leavesOnDevice]).
  *
  * Must be created on the main thread.
  */
 class AndroidSttEngine internal constructor(
     private val context: Context,
-    private val newRecognizer: () -> Recognizer,
+    /** Builds a recogniser: the one that works on the phone alone when asked for (true), else the phone's default. */
+    private val newRecognizer: (onDevice: Boolean) -> Recognizer,
     private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    /** Whether this phone has a recogniser that works on the phone alone. Asked once. */
+    private val onDeviceAvailable: () -> Boolean = { false },
 ) : SttEngine {
     constructor(context: Context) : this(
         context,
-        { PlatformRecognizer(SpeechRecognizer.createSpeechRecognizer(context)) },
+        { onDevice ->
+            PlatformRecognizer(
+                if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                } else {
+                    SpeechRecognizer.createSpeechRecognizer(context)
+                },
+            )
+        },
+        onDeviceAvailable = { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) },
     )
 
     companion object {
@@ -112,6 +137,16 @@ class AndroidSttEngine internal constructor(
     override val level: StateFlow<Float> = _level.asStateFlow()
 
     private var recognizer: Recognizer? = null
+
+    /**
+     * Whether listens use the recogniser that works on the phone alone. Null until the first
+     * listen asks the phone; false for good once that recogniser would not build or lacked the
+     * language.
+     */
+    private var onDevice: Boolean? = null
+
+    /** Whether the recogniser that works on the phone alone has been ready for speech at least once. */
+    private var onDeviceReadyOnce = false
 
     /** The live session; callbacks carrying any other number are from a listen that is over. */
     private var session = 0
@@ -140,6 +175,7 @@ class AndroidSttEngine internal constructor(
         override fun onReadyForSpeech(params: Bundle?) {
             if (!current("ready")) return
             ready = true
+            if (onDevice == true) onDeviceReadyOnce = true
             logger.d { "stt: ready (session $id)" }
             if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
@@ -200,8 +236,23 @@ class AndroidSttEngine internal constructor(
         running = false
         _level.value = 0f
         val kind = SttErrorPolicy.kind(code)
-        logger.w { "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects" }
+        logger.w { "stt: error ${SttErrorPolicy.name(code)} ($code) kind=$kind session=$session reconnects=$reconnects onDevice=$onDevice" }
         when {
+            onDevice == true &&
+                SttErrorPolicy.leavesOnDevice(
+                    code,
+                    everReady = onDeviceReadyOnce,
+                    heard = lastPartial.isNotBlank(),
+                    retriesLeft = reconnects < MAX_RECONNECTS,
+                ) -> {
+                // The phone's own recogniser lacks the language, or has never worked here: the default one may.
+                logger.w { "stt: leaving the on-device recogniser (${SttErrorPolicy.name(code)}); using the phone's default from here on" }
+                onDevice = false
+                recognizer?.destroy()
+                recognizer = null
+                begin()
+            }
+
             kind == SttErrorKind.RECONNECT && lastPartial.isNotBlank() -> {
                 // Keep what was heard; the caller decides whether to listen on.
                 _state.value = SttState.Result(lastPartial)
@@ -231,7 +282,7 @@ class AndroidSttEngine internal constructor(
 
     private fun begin() {
         try {
-            val r = recognizer ?: newRecognizer().also { recognizer = it }
+            val r = recognizer ?: build().also { recognizer = it }
             if (running) {
                 r.cancel()
                 cancelledAt = now()
@@ -251,6 +302,20 @@ class AndroidSttEngine internal constructor(
             running = false
             _state.value = SttState.Error("Failed to start: ${e.message}")
         }
+    }
+
+    /** A recogniser that works on the phone alone where the phone has one; its default otherwise. */
+    private fun build(): Recognizer {
+        val here = onDevice ?: runCatching(onDeviceAvailable).getOrDefault(false).also { onDevice = it }
+        if (here) {
+            try {
+                return newRecognizer(true).also { logger.i { "stt: using the on-device recogniser" } }
+            } catch (e: Exception) {
+                logger.w(e) { "stt: the on-device recogniser would not build; using the phone's default" }
+                onDevice = false
+            }
+        }
+        return newRecognizer(false)
     }
 
     private fun listenIntent() =
