@@ -198,8 +198,19 @@ android {
         // Review: Kev + claude-opus-5-5, 2026-10-19 — v1.1.1 (10101), same commit as the Mac bump.
         // Review: Kev + claude-opus-5-5, 2026-10-21 — v1.2.0 (10200), same commit as the Mac bump.
         // Review: Kev + claude-opus-5-5, 2026-10-22 — v1.2.1 (10201), same commit as the Mac bump.
-        versionCode = 10201
-        versionName = "1.2.1"
+        // Review: Kev + claude-fable-5.2, 2026-12-09 — the code gains a build: version × 1000 + build
+        // (1.2.1 build 7 is 10201007), because Play takes a code once and the internal track gets many
+        // builds of one version. The build is -Pm1k3.build=N (0 when not given: a local build); the
+        // android-<version>-<build> tag names it for the Play workflow (tools/play/play.py reads the
+        // m1k3Version line below, so keep its shape). Permanent from the first upload: Play never takes
+        // a lower code again. Confidence 0.8: the arithmetic is pinned in tools/play/test_play.py; no
+        // bundle has been uploaded yet.
+        val m1k3Version = "1.2.1"
+        val m1k3Build = (findProperty("m1k3.build") as String?)?.toInt() ?: 0
+        require(m1k3Build in 0..999) { "m1k3.build is 0 to 999: bump the version for more" }
+        val (major, minor, patch) = m1k3Version.split(".").map { it.toInt() }
+        versionCode = (major * 10000 + minor * 100 + patch) * 1000 + m1k3Build
+        versionName = m1k3Version
 
         // Instrumented test runner
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -550,6 +561,13 @@ androidComponents {
         // AGP registers assemble<Variant> after onVariants fires — wire lazily.
         afterEvaluate {
             tasks.named("assemble$capName") {
+                dependsOn(verifyTask)
+                dependsOn(verifyNoTelemetry)
+            }
+            // A bundle is what Play gets, so it is held to the same two guards (until 2026-12-09
+            // only an APK was: the store's artifact would have skipped both). The 16KB guard reads
+            // the variant's APK, whose native libraries are the bundle's.
+            tasks.named("bundle$capName") {
                 dependsOn(verifyTask)
                 dependsOn(verifyNoTelemetry)
             }

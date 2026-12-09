@@ -885,11 +885,17 @@ private fun LogsGroup(prefs: PreferencesStoreInterface) {
 @Composable
 private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
     val context = LocalContext.current
+    // The build number too ("1.2.1 (7)"): a build that came from the Play Store is told from the last.
     val version =
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            app.m1k3.ai.domain.settings.VersionLabel.of(
+                info.versionName,
+                androidx.core.content.pm.PackageInfoCompat
+                    .getLongVersionCode(info),
+            )
         } catch (_: Exception) {
-            "1.0"
+            "?"
         }
 
     SettingsGroup(Section.About) {

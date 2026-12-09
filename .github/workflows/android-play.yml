@@ -1,0 +1,168 @@
+# M1K3 for Android → Google Play's internal testing track, from a tag (runbook: app/docs/PLAY.md).
+#
+#   tools/play/play.py next             prints the next tag for this tree's version
+#   git tag -a android-1.2.1-7 -m … && git push origin android-1.2.1-7          build 7 to the internal track
+#   git tag -a android-1.2.1-8-dryrun -m … && git push origin android-1.2.1-8-dryrun   build and judge; no key, no upload
+#
+#   build    no secret exists in this job. The tool's tests, the tag against the tree's version, the
+#            Android unit gate, then the store bundle (R8 `release`, arm64 only), UNSIGNED, held to the
+#            16KB and no-telemetry guards, kept as a workflow artifact.
+#   deploy   a real tag only, in the `play-internal` environment (it accepts android-* tags and nothing
+#            else). Signs the artifact with the upload key, judges it, becomes the one identity Play
+#            knows (Workload Identity; testing tracks on this one app, never production), sends it as a
+#            completed release on `internal` and reads the track back. Play takes only a DRAFT while
+#            the app itself is a draft: the run then says a roll-out tap is owed, and stays green.
+#
+# The tag may sit on a branch commit: a master merge ships the Mac's public nightly, and Android
+# builds must reach a tester's phone without one. So branch code runs in `deploy` beside the upload
+# key (tools/play/play.py, and this file as the tag has it). What bounds that: only someone who can
+# push a tag here can start it; Gradle and every third-party build step run in `build`, never beside
+# the key; the key is Play's UPLOAD key (Google holds the signing key and can reset this one); and the
+# identity can write testing tracks only.
+#
+# Every action is pinned to a commit: a moved tag upstream must not change what runs beside the key.
+#
+# Signed: Kev + claude-fable-5.2, 2026-12-09, Confidence 0.5, Prior: none (new file).
+#   The shape is mariachi-rumble's release.yml (live on Play since 2026-10) without its required
+#   reviewer, because the point is builds that land while Kev is away. Nothing here has run when this
+#   was written: the first -dryrun tag is the first Linux build of the app's native code, and the
+#   first real tag is the first upload. Open: after the first real run, raise the confidence or fix it.
+name: Android · Play internal
+
+on:
+  push:
+    tags: ["android-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the store bundle (no secrets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.guard.outputs.version }}
+      build: ${{ steps.guard.outputs.build }}
+      code: ${{ steps.guard.outputs.code }}
+      dry_run: ${{ steps.guard.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true # llama.cpp, pinned and shallow (.gitmodules)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: The Play tool's own tests
+        run: |
+          python3 -m pip install --quiet 'pytest>=8,<9'
+          python3 -m pytest -q tools/play
+      - name: The tag names this tree's version (and gives the build number and the version code)
+        id: guard
+        env:
+          TAG: ${{ github.ref }}
+        run: python3 tools/play/play.py guard --tag "$TAG"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: The NDK and CMake the app pins (read from the tree, so the two never drift)
+        run: |
+          ndk="$(sed -n 's/^ndk = "\(.*\)"/\1/p' app/gradle/libs.versions.toml)"
+          cmake="$(sed -n 's/^ *version = "\([0-9.]*\)"$/\1/p' app/composeApp/build.gradle.kts | head -1)"
+          [ -n "$ndk" ] && [ -n "$cmake" ] || { echo "error: could not read the NDK ($ndk) or CMake ($cmake) pin"; exit 1; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "cmake;$cmake" | grep -v '^\[' || true
+          test -d "$ANDROID_HOME/ndk/$ndk" && test -d "$ANDROID_HOME/cmake/$cmake"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('app/gradle/libs.versions.toml', 'app/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-android-
+      - name: The Android unit gate
+        working-directory: app
+        run: ./gradlew :shared:jvmTest :composeApp:testDebugUnitTest --console=plain
+      - name: The store bundle — R8 release, arm64 only, unsigned, held to the 16KB and no-telemetry guards
+        working-directory: app
+        env:
+          BUILD: ${{ steps.guard.outputs.build }}
+        run: |
+          ./gradlew :composeApp:bundleRelease -Pm1k3.abis=arm64-v8a "-Pm1k3.build=$BUILD" --console=plain
+          ls -l composeApp/build/outputs/bundle/release/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m1k3-android-unsigned
+          path: app/composeApp/build/outputs/bundle/release/composeApp-release.aab
+          if-no-files-found: error
+          retention-days: 14
+      - name: A dry run stops here
+        if: steps.guard.outputs.dry_run == 'true'
+        run: echo "Dry run — built and judged, nothing signed, nothing sent." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Sign and send to the internal track
+    needs: build
+    if: needs.build.outputs.dry_run == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: play-internal
+    permissions:
+      contents: read
+      id-token: write # Workload Identity: a short-lived token, for this run only
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      BUILD: ${{ needs.build.outputs.build }}
+      CODE: ${{ needs.build.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Play client — installed BEFORE any credential exists in this job (PyPI code runs here)
+        run: python3 -m pip install --quiet google-auth==2.58.1 requests==2.34.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: m1k3-android-unsigned
+          path: bundle
+      - name: Sign with the upload key (in a private folder, deleted on every exit)
+        env:
+          KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          STOREPASS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] && [ -n "$STOREPASS" ] || { echo "error: the play-internal environment has no upload key (app/docs/PLAY.md, one-time setup)"; exit 1; }
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$keys/upload.jks"
+          jarsigner -keystore "$keys/upload.jks" -storepass:env STOREPASS -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar "bundle/m1k3-$CODE.aab" bundle/composeApp-release.aab upload > /dev/null
+          jarsigner -verify "bundle/m1k3-$CODE.aab" | grep -q "jar verified" || { echo "error: the signed bundle does not verify"; exit 1; }
+      - name: The bundle, judged before Play is asked anything
+        run: python3 tools/play/play.py check --aab "bundle/m1k3-$CODE.aab"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+      - name: Send it to the internal track, then read the track back
+        id: send
+        run: |
+          set -o pipefail # tee must not hide a refused upload
+          notes="$(git log -1 --format='%s')"
+          python3 tools/play/play.py upload --aab "bundle/m1k3-$CODE.aab" --code "$CODE" \
+            --name "$VERSION ($BUILD)" --notes-text "$notes" --track internal | tee upload.log
+          grep '^LANDED' upload.log >> "$GITHUB_STEP_SUMMARY"
+      - name: A draft reaches nobody until it is rolled out
+        if: steps.send.outputs.landed == 'draft'
+        run: |
+          echo "::warning::Build $BUILD is a DRAFT on the internal track: Play Console > Testing > Internal testing > Review and roll out."
+          echo "Owed: a roll-out tap in the Play Console (the app is still a draft on Play)." >> "$GITHUB_STEP_SUMMARY"
