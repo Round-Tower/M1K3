@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -111,6 +112,7 @@ import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.chat.BrainArrival
 import app.m1k3.ai.domain.chat.ChatError
+import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.stt.isListening
@@ -140,6 +142,7 @@ import androidx.compose.runtime.collectAsState as collectFlowAsState
 fun ChatScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToVoiceMode: () -> Unit = {},
+    onNavigateToRecorder: () -> Unit = {},
     onClearConversationClick: (() -> Unit)? = null,
     projectId: String = "default",
 ) {
@@ -485,6 +488,11 @@ fun ChatScreen(
                             enabled = uiState.isInputEnabled,
                         ) {
                             Icon(Icons.Default.GraphicEq, contentDescription = "Voice mode")
+                        }
+                        // The recorder, waiting. Signed: Kev + claude-fable-5.2, 2026-12-09. Prior: Unknown.
+                        // Kev, 2026-12-09: "a button to start it from the launcher, or main chat ui".
+                        IconButton(onClick = feel(Touch.QUIET, onNavigateToRecorder)) {
+                            Icon(Icons.Default.RadioButtonChecked, contentDescription = RecorderCopy.OPEN_SAYS)
                         }
                         IconButton(onClick = feel(Touch.QUIET) { lookOpen = true }) {
                             Icon(Icons.Default.Visibility, contentDescription = "Look and listen")

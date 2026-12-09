@@ -44,11 +44,10 @@ class SourceTest {
     }
 
     @Test
-    fun `day one source kinds are text and markdown only`() {
-        // Contract: only kinds we have an ingestion path for on day one.
-        // New kinds (WEB, PDF, NOTE, MEMORY, SYSTEM, TRANSCRIPT…) land with their own TDD cycle.
-        assertEquals(2, SourceKind.values().size)
-        assertTrue(SourceKind.values().contains(SourceKind.TEXT))
-        assertTrue(SourceKind.values().contains(SourceKind.MARKDOWN))
+    fun `the source kinds are the ones with an ingestion path, and no others`() {
+        // Contract: only kinds something really ingests. Day one had text and markdown; TRANSCRIPT
+        // came with the recorder on 2026-12-09 (LibraryTranscripts files it, LibraryTranscriptsTest
+        // covers it). The rest (WEB, PDF, NOTE, MEMORY, SYSTEM…) land with their own TDD cycle.
+        assertEquals(listOf(SourceKind.TEXT, SourceKind.MARKDOWN, SourceKind.TRANSCRIPT), SourceKind.values().toList())
     }
 }

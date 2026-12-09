@@ -143,6 +143,7 @@ fun SettingsScreen(
     onSelectBrain: (LlmModel) -> Unit,
     onNavigateToMemories: () -> Unit = {},
     onNavigateToDocuments: () -> Unit = {},
+    onNavigateToRecorder: () -> Unit = {},
     onNavigateToConversations: () -> Unit = {},
     onNavigateToLicenses: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -165,6 +166,7 @@ fun SettingsScreen(
                 WorkspaceGroup(
                     onNavigateToMemories = onNavigateToMemories,
                     onNavigateToDocuments = onNavigateToDocuments,
+                    onNavigateToRecorder = onNavigateToRecorder,
                     onNavigateToConversations = onNavigateToConversations,
                 )
             }
@@ -390,12 +392,16 @@ private fun IdentityHeader(currentModel: LlmModel) {
 private fun WorkspaceGroup(
     onNavigateToMemories: () -> Unit,
     onNavigateToDocuments: () -> Unit,
+    onNavigateToRecorder: () -> Unit,
     onNavigateToConversations: () -> Unit,
 ) {
+    // Review: Kev + claude-fable-5.2, 2026-12-09 — a Recorder row (Kev: "would love a recorder"). Confidence 0.8.
     SettingsGroup(Section.Workspace) {
         NavigationRow(Icons.Default.Lightbulb, SettingsCopy.MEMORIES, SettingsCopy.MEMORIES_DETAIL, onClick = onNavigateToMemories)
         RowDivider()
         NavigationRow(Icons.Default.Book, SettingsCopy.DOCUMENTS, SettingsCopy.DOCUMENTS_DETAIL, onClick = onNavigateToDocuments)
+        RowDivider()
+        NavigationRow(Icons.Default.Mic, SettingsCopy.RECORDER, SettingsCopy.RECORDER_DETAIL, onClick = onNavigateToRecorder)
         RowDivider()
         NavigationRow(
             Icons.Default.History,

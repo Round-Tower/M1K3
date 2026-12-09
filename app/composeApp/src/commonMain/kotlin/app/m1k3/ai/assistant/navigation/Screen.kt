@@ -40,6 +40,11 @@ sealed class Screen(
     data object Documents : Screen("documents")
 
     /**
+     * Recorder screen: record, keep, and have the brain write down what was said (2026-12-09).
+     */
+    data object Recorder : Screen("recorder")
+
+    /**
      * Voice mode — full-screen, spoken conversation. M1K3 owns the turn
      * boundary (see `VoiceLoopController`), not the recogniser.
      */

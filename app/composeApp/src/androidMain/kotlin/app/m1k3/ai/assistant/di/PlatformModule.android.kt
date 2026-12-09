@@ -307,6 +307,52 @@ actual val platformModule =
         /** The engine that is loaded now: never a singleton of its own, which a switch would leave behind. */
         factory<BaseLlmEngine> { get<app.m1k3.ai.assistant.ai.LiveBrain>().engine }
 
+        // ===== The recorder (Kev, 2026-12-09) =====
+        // Its files live where the phone's backup never reaches: a recording stays on this phone.
+        single {
+            app.m1k3.ai.assistant.recorder.FileRecordingShelf(
+                java.io.File(get<Context>().noBackupFilesDir, app.m1k3.ai.domain.recorder.RecordingFiles.FOLDER),
+            )
+        }
+        // One for the app: it outlives a turn of the phone. It holds the LiveBrain, never an engine.
+        single {
+            val shelf = get<app.m1k3.ai.assistant.recorder.FileRecordingShelf>()
+            val whenFormat =
+                java.time.format.DateTimeFormatter
+                    .ofPattern("d MMM, HH:mm")
+            app.m1k3.ai.assistant.recorder.Recorder(
+                microphone = app.m1k3.ai.assistant.recorder.MicCapture(get<Context>(), shelf),
+                shelf = shelf,
+                library =
+                    app.m1k3.ai.assistant.recorder.LibraryTranscripts(
+                        passages = get(),
+                        // Its own importer: the library's usual one drops a passage under twenty tokens
+                        // when a longer one exists, which lost the last words of a long transcript.
+                        import =
+                            app.m1k3.ai.domain.passages.usecases.ImportTextUseCase(
+                                chunker =
+                                    app.m1k3.ai.domain.passages.services
+                                        .PassageChunker(minChunkTokens = 1),
+                                repository = get(),
+                                idProvider = {
+                                    java.util.UUID
+                                        .randomUUID()
+                                        .toString()
+                                },
+                                clock = { System.currentTimeMillis() },
+                            ),
+                    ),
+                listener = app.m1k3.ai.assistant.recorder.BrainListener(get<app.m1k3.ai.assistant.ai.LiveBrain>()),
+                whenText = { moment ->
+                    whenFormat.format(java.time.Instant.ofEpochMilli(moment).atZone(java.time.ZoneId.systemDefault()))
+                },
+                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+                io = kotlinx.coroutines.Dispatchers.IO,
+                // The card is up: Android lets the microphone run with the recorder out of sight.
+                keptGoing = { app.m1k3.ai.assistant.recorder.RecorderService.hold.holds },
+            )
+        }
+
         // ===== Model Download Manager =====
 
         /**

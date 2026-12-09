@@ -1,6 +1,14 @@
 <resources>
     <string name="app_name">M1K3</string>
 
+    <!-- The phone's card while a recording carries on with the recorder out of sight
+         (RecorderService). It says that M1K3 is recording, and nothing of what was said. -->
+    <string name="recorder_channel_name">Recording</string>
+    <string name="recorder_channel_description">Shows while M1K3 is recording with the recorder out of sight, with a button to stop.</string>
+    <string name="recorder_card_title">M1K3 is recording</string>
+    <string name="recorder_card_text">Touch to go back to the recorder.</string>
+    <string name="recorder_card_stop">Stop and keep</string>
+
     <!-- The phone's card while M1K3 talks or listens (VoiceHudService). It says what M1K3 is
          doing, never what was said: a lock screen is read by whoever holds the phone. -->
     <string name="hud_channel_name">Talking and listening</string>

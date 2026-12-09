@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Wifi
@@ -119,6 +120,7 @@ import app.m1k3.ai.domain.home.HomeBrief
 import app.m1k3.ai.domain.home.DayHeartbeat
 import app.m1k3.ai.domain.home.DrawerSettle
 import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.sound.Touch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -164,6 +166,9 @@ import kotlinx.coroutines.launch
  * under the finger, drawn inside its touch area; an icon that loads late fades in over its letter;
  * the Today card and the brief arrive and leave as themselves. Confidence 0.65: seen on the
  * emulator, 0 frames at rest; the Pixel has not judged the feel.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — the dash gains a record button, which opens M1K3's recorder waiting
+ * (Kev: "a button to start it from the launcher, or main chat ui"). Confidence 0.7.
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -681,6 +686,7 @@ private fun AroundRow(
                 }
             }
         }
+        DashButton(Icons.Outlined.RadioButtonChecked, RecorderCopy.OPEN_SAYS) { on.onRecord() }
         DashButton(Icons.Outlined.Visibility, "Show M1K3 something") { on.onLook() }
         DashButton(Icons.Outlined.Settings, "M1K3's settings") { on.onOpenSettings() }
     }

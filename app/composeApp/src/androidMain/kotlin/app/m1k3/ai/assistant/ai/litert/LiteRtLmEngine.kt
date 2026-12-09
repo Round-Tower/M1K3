@@ -336,7 +336,8 @@ class LiteRtLmEngine(
                         text.isNotEmpty() -> Result.success(app.m1k3.ai.domain.ai.MediaAnswer.Said(text, kind))
                         // Stopped before a word: the person's own doing, not something that went wrong.
                         stopAsked -> Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
-                        else -> Result.failure(RuntimeException("Could not take that in: nothing was said"))
+                        // Review 2026-12-09: a type of its own, so the recorder can read it as "no speech here".
+                        else -> Result.failure(app.m1k3.ai.assistant.ai.NothingSaid())
                     }
                 } catch (e: CancellationException) {
                     model.cancel()

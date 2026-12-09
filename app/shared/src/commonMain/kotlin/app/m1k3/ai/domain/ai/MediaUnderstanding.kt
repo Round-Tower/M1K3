@@ -31,6 +31,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * Review: Kev + claude-fable-5.2, 2026-12-07 (evening) — `LookGates.of` takes `liteRtSees`: a
  * LiteRT engine loaded with its own encoders is Ready, with no projector to fetch (Kev: "let's
  * do lookthrough on LiteRT"). llama.cpp's gate is unchanged. Confidence 0.8 for the rule.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — `Wav` gains [Wav.header] (the header alone, which
+ * a file being recorded starts with) and [Wav.samples] (a file back to its samples, read to the
+ * end whatever length the header claims), for the recorder. `pcm16` writes the same bytes as
+ * before, through `header`. Confidence 0.85: tested both ways round.
  */
 
 enum class MediaKind { IMAGE, AUDIO }
@@ -290,16 +295,32 @@ object Loudness {
     }
 }
 
-/** Wraps recorded samples as a WAV file: mono, 16-bit, the form the projector's audio reader takes. */
+/**
+ * Recorded samples as a WAV file: mono, 16-bit, the form the brain's audio reader takes. Also the
+ * header alone ([header], what a file being written starts with) and the way back ([samples]).
+ */
 object Wav {
-    private const val HEADER = 44
+    /** The bytes before the sound begins. */
+    const val HEADER_BYTES = 44
 
     fun pcm16(
         samples: ShortArray,
         sampleRate: Int,
     ): ByteArray {
-        val dataBytes = samples.size * 2
-        val out = ByteArray(HEADER + dataBytes)
+        val out = header(samples.size * 2, sampleRate).copyOf(HEADER_BYTES + samples.size * 2)
+        samples.forEachIndexed { i, sample ->
+            out[HEADER_BYTES + i * 2] = sample.toInt().toByte()
+            out[HEADER_BYTES + i * 2 + 1] = (sample.toInt() shr 8).toByte()
+        }
+        return out
+    }
+
+    /** The header of a file holding [dataBytes] of sound. */
+    fun header(
+        dataBytes: Int,
+        sampleRate: Int,
+    ): ByteArray {
+        val out = ByteArray(HEADER_BYTES)
 
         fun text(
             at: Int,
@@ -333,7 +354,22 @@ object Wav {
         le16(34, 16) // bits a sample
         text(36, "data")
         le32(40, dataBytes)
-        samples.forEachIndexed { i, sample -> le16(HEADER + i * 2, sample.toInt()) }
         return out
+    }
+
+    /**
+     * The samples in a file [pcm16] or the recorder wrote; null for anything else. The sound is
+     * read to the end of the file whatever length its header claims: a recording cut off before
+     * its header was finished is still whole up to its last sample.
+     */
+    fun samples(wav: ByteArray): ShortArray? {
+        if (wav.size < HEADER_BYTES) return null
+        if (wav.decodeToString(0, 4) != "RIFF" || wav.decodeToString(8, 16) != "WAVEfmt " || wav.decodeToString(36, 40) != "data") return null
+        val mono16 = wav[20].toInt() == 1 && wav[22].toInt() == 1 && wav[34].toInt() == 16
+        if (!mono16) return null
+        return ShortArray((wav.size - HEADER_BYTES) / 2) { i ->
+            val at = HEADER_BYTES + i * 2
+            ((wav[at].toInt() and 0xFF) or (wav[at + 1].toInt() shl 8)).toShort()
+        }
     }
 }

@@ -13,6 +13,8 @@ package app.m1k3.ai.domain.settings
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (polish pass) — LOOKS_AND_LISTENS, for the one brain
  * that can. Confidence 0.8.
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — RECORDER and its line, for the Workspace row that opens the
+ * recorder (Kev: "would love a recorder"). Confidence 0.8.
  */
 object SettingsCopy {
     /** The page's sections, top to bottom: what you use most first, what you rarely touch last. */
@@ -40,6 +42,8 @@ object SettingsCopy {
     const val DOCUMENTS_DETAIL = "Notes and files you've added"
     const val CONVERSATIONS = "Conversations"
     const val CONVERSATIONS_DETAIL = "Every chat, newest first"
+    const val RECORDER = "Recorder"
+    const val RECORDER_DETAIL = "Say it, and M1K3 writes it down"
 
     const val BRAIN_FOOTER = "Mini is the quickest and Big thinks hardest. Every brain runs on this phone."
     const val RECOMMENDED = "Best for this phone"
@@ -79,6 +83,8 @@ object SettingsCopy {
                 DOCUMENTS_DETAIL,
                 CONVERSATIONS,
                 CONVERSATIONS_DETAIL,
+                RECORDER,
+                RECORDER_DETAIL,
                 BRAIN_FOOTER,
                 RECOMMENDED,
                 DOWNLOADED,

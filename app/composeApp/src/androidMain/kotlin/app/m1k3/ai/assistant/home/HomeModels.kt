@@ -38,6 +38,9 @@ import app.m1k3.ai.domain.home.SenseState
  * callbacks answer it: allow precise readings, pin the place here, name this spot as a new place
  * (Kev: "Yes on using precise location"), plus "Keep approximate" and whether the reading can
  * place a new spot (the pre-push review). Confidence 0.75.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — `onRecord`, the dash's record button: it opens M1K3's recorder waiting
+ * (Kev: "a button to start it from the launcher, or main chat ui"). Confidence 0.7.
  */
 
 /** Everything [HomeContent] draws. */
@@ -211,6 +214,9 @@ interface HomeCallbacks {
 
     /** M1K3's Look panel (a photo, a picture or a listen), from the dash's eye. */
     fun onLook() {}
+
+    /** M1K3's recorder, waiting, from the dash's record button. */
+    fun onRecord() {}
 
     fun onTogglePin(entry: AppEntry) {}
 

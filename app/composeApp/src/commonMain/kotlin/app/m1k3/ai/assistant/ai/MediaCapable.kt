@@ -19,6 +19,16 @@ import app.m1k3.ai.domain.ai.MediaPrompts
  */
 class LookStopped : RuntimeException("stopped")
 
+/**
+ * A look or a listen the brain answered with nothing at all, with no stop asked. A failure for a
+ * look (there is nothing to show); the recorder reads it as a window with no speech in it.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-09 — given a type of its own (it was a bare
+ * RuntimeException) so the recorder can tell "said nothing" from "could not listen": failing a
+ * loud window with no speech in it would stop every retry at that same window. Confidence 0.8.
+ */
+class NothingSaid : RuntimeException("Could not take that in: nothing was said")
+
 interface MediaCapable {
     /** Whether it can look and listen right now: it has a projector, and the file is on the phone and whole. */
     fun projectorReady(): Boolean

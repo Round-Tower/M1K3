@@ -71,6 +71,20 @@ class MicrophoneEntriesTest {
         }
     }
 
+    // The recorder's card (ADR 0013, decision 2 as revised 2026-12-09): the service that keeps a
+    // recording going out of sight. Another app must not be able to start it or press its Stop.
+    @Test
+    fun `the recorder's service is private, and is declared as a microphone service`() {
+        val found = application.getElementsByTagName("service")
+        val service =
+            (0 until found.length)
+                .map { found.item(it) as Element }
+                .single { it.className() == "app.m1k3.ai.assistant.recorder.RecorderService" }
+        assertEquals("false", service.attr("exported"))
+        assertEquals("microphone", service.attr("foregroundServiceType"))
+        assertEquals(0, service.getElementsByTagName("intent-filter").length)
+    }
+
     @Test
     fun `nothing else answers the phone's assist action`() {
         val answering = entries().filter { "android.intent.action.ASSIST" in it.actions() }.map { it.className() }

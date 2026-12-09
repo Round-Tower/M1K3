@@ -424,6 +424,17 @@ private fun MaAppContent() {
                         }
                     }
 
+                    // M1K3 Home's dash and the recorder's card: the recorder over the chat, waiting. Record is
+                    // still the person's to press. Signed: Kev + claude-fable-5.2, 2026-12-09. Prior: Unknown.
+                    app.m1k3.ai.domain.launch.LaunchShortcut.RECORD -> {
+                        if (navController.currentDestination?.route != Screen.Recorder.route) {
+                            navController.navigate(Screen.Recorder.route) {
+                                popUpTo(Screen.Chat.route)
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
                     // M1K3 Home's Look: the chat, with its Look panel open. The person still picks the picture.
                     app.m1k3.ai.domain.launch.LaunchShortcut.LOOK -> {
                         navController.popBackStack(Screen.Chat.route, inclusive = false)
@@ -459,6 +470,7 @@ private fun MaAppContent() {
                         ChatScreen(
                             onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                             onNavigateToVoiceMode = { navController.navigate(Screen.VoiceMode.route) },
+                            onNavigateToRecorder = { navController.navigate(Screen.Recorder.route) },
                             projectId = "default",
                         )
                     }
@@ -551,6 +563,7 @@ private fun MaAppContent() {
                         onSelectBrain = { model -> chatViewModel.switchModel(model) },
                         onNavigateToMemories = { navController.navigate(Screen.Memories.route) },
                         onNavigateToDocuments = { navController.navigate(Screen.Documents.route) },
+                        onNavigateToRecorder = { navController.navigate(Screen.Recorder.route) },
                         onNavigateToConversations = { navController.navigate(Screen.History.route) },
                         onNavigateToLicenses = { navController.navigate(Screen.Licenses.route) },
                     )
@@ -576,6 +589,14 @@ private fun MaAppContent() {
 
                 composable(Screen.Documents.route) {
                     DocumentsScreen(onBack = { navController.navigateUp() })
+                }
+
+                // The recorder (Kev, 2026-12-09: "would love a recorder with a beautiful visualizer,
+                // transcription, and everything pushed into memory"). It opens waiting: nothing is
+                // recorded until Record is pressed there.
+                composable(Screen.Recorder.route) {
+                    app.m1k3.ai.assistant.ui.recorder
+                        .RecorderScreen(onBack = { navController.navigateUp() })
                 }
 
                 composable(Screen.History.route) {

@@ -43,6 +43,14 @@ class LaunchShortcutTest {
         assertEquals(LaunchShortcut.LOOK, LaunchShortcut.fromAction("app.m1k3.action.LOOK"))
     }
 
+    // Kev, 2026-12-09: "a button to start it from the launcher, or main chat ui". It opens the
+    // recorder waiting: Record is still the person's to press, so no way in here opens a microphone.
+    @Test
+    fun `the recorder can be opened from M1K3 Home, and opening it records nothing`() {
+        assertEquals(LaunchShortcut.RECORD, LaunchShortcut.fromAction("app.m1k3.action.RECORD"))
+        assertEquals(false, LaunchShortcut.RECORD.opensAMicrophone)
+    }
+
     @Test
     fun `only Talk through its own entry listens at once, whatever else is added`() {
         assertEquals(listOf(LaunchShortcut.TALK), LaunchShortcut.entries.filter { it.opensAMicrophone })
