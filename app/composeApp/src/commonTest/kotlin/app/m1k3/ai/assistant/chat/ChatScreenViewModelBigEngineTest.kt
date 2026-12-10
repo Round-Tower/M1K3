@@ -299,6 +299,120 @@ class ChatScreenViewModelBigEngineTest {
             assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
         }
 
+    // The bot's pass on 108bd87c, 2026-12-10: the wait was only ever ended by the fetch, so a
+    // brain switched to meanwhile was treated as "nothing is loading" for as long as the fetch ran.
+    @Test
+    fun `a brain switched to while Big waited is loading, so a second switch waits for it`() =
+        runTest {
+            val built = mutableListOf<LlmModel>()
+            val viewModel =
+                createViewModel(
+                    TestPreferencesStore(),
+                    menu = noLiteRtFile,
+                    aiEngine = MockBaseLlmEngine().apply { setInitializeError(IllegalStateException("no model file")) },
+                    initialModel = LlmModel.Gemma4_E2B,
+                    engineFactory = {
+                        built += it
+                        MockBaseLlmEngine()
+                    },
+                    isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                    downloadModel = { _, _ -> DownloadHandle { } },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.retryEngineInit()
+            advanceUntilIdle()
+
+            // Lil is picked and has not come up yet; a tap on Mini now would load it beside Lil.
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            viewModel.switchModel(LlmModel.Qwen35_0B8)
+            advanceUntilIdle()
+
+            assertEquals(listOf<LlmModel>(LlmModel.Qwen35_2B), built)
+            assertEquals(LlmModel.Qwen35_2B, viewModel.uiState.value.currentModel)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready, "${viewModel.uiState.value.engineState}")
+        }
+
+    @Test
+    fun `a brain switched to while Big waited keeps answering when Big's fetch then fails`() =
+        runTest {
+            var report: ((ModelDownloadState) -> Unit)? = null
+            val viewModel =
+                createViewModel(
+                    TestPreferencesStore(),
+                    menu = noLiteRtFile,
+                    aiEngine = MockBaseLlmEngine().apply { setInitializeError(IllegalStateException("no model file")) },
+                    initialModel = LlmModel.Gemma4_E2B,
+                    isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                    downloadModel = { _, onState ->
+                        report = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.retryEngineInit()
+            advanceUntilIdle()
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready)
+
+            report?.invoke(ModelDownloadState.Failed(LlmModel.Gemma4_E2B_LiteRt.displayName, "no network"))
+            advanceUntilIdle()
+
+            // The fetch was for a brain the chat has left: Lil is up and must not be called failed.
+            assertEquals(LlmModel.Qwen35_2B, viewModel.uiState.value.currentModel)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready, "${viewModel.uiState.value.engineState}")
+        }
+
+    // Picking a brain that has to be FETCHED while Big waits is not the same case: the chat is
+    // still on a brain with nothing to read, now waiting on the other file. The wait must go on
+    // (and end on the failed screen if that fetch stops), so the flag is kept there on purpose.
+    @Test
+    fun `while Big waits, a brain that must be fetched takes over the wait, and its failure says so`() =
+        runTest {
+            val asked = mutableListOf<LlmModel>()
+            val cancelled = mutableListOf<LlmModel>()
+            val reports = mutableMapOf<LlmModel, (ModelDownloadState) -> Unit>()
+            val engine = MockBaseLlmEngine().apply { setInitializeError(IllegalStateException("no model file")) }
+            val viewModel =
+                createViewModel(
+                    TestPreferencesStore(),
+                    menu = noLiteRtFile,
+                    aiEngine = engine,
+                    initialModel = LlmModel.Gemma4_E2B,
+                    isModelDownloaded = { false },
+                    downloadModel = { model, onState ->
+                        asked += model
+                        reports[model] = onState
+                        DownloadHandle { cancelled += model }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.retryEngineInit()
+            advanceUntilIdle()
+
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            advanceUntilIdle()
+            assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B_LiteRt, LlmModel.Qwen35_2B), asked)
+            assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B_LiteRt), cancelled)
+
+            // Still nothing to load: the screen's own start of the engine holds off.
+            val loads = engine.initializeCallCount
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            assertEquals(loads, engine.initializeCallCount)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Loading, "${viewModel.uiState.value.engineState}")
+
+            reports.getValue(LlmModel.Qwen35_2B)(ModelDownloadState.Failed(LlmModel.Qwen35_2B.displayName, "no network"))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value.engineState
+            assertTrue(state is EngineState.Failed, "a wait with no end otherwise, was $state")
+            assertTrue("no network" in state.error.message, state.error.message)
+        }
+
     @Test
     fun `a tap on Big while another brain is still loading starts LiteRT's fetch all the same`() =
         runTest {
@@ -683,7 +797,10 @@ class ChatScreenViewModelBigEngineTest {
             // Still Big: the audition model is a file, never the phone's brain.
             assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B), built)
             assertEquals(LlmModel.Gemma4_E2B, viewModel.uiState.value.currentModel)
-            assertTrue(viewModel.uiState.value.bigEngineMenu.all { it.available })
+            assertTrue(
+                viewModel.uiState.value.bigEngineMenu
+                    .all { it.available },
+            )
         }
 
     @Test
@@ -737,7 +854,13 @@ class ChatScreenViewModelBigEngineTest {
                         // The factory reads the saved pick, as the app's does.
                         val pick = prefs.getString(BigEngineChoice.PREF_KEY, null)
                         built += pick
-                        MockBaseLlmEngine().apply { if (pick == BigEngineChoice.LITERT_GPU.key) setInitializeError(IllegalStateException("no OpenCL")) }
+                        MockBaseLlmEngine().apply {
+                            if (pick ==
+                                BigEngineChoice.LITERT_GPU.key
+                            ) {
+                                setInitializeError(IllegalStateException("no OpenCL"))
+                            }
+                        }
                     },
                     deleteModel = {
                         deleted += 1
@@ -756,7 +879,10 @@ class ChatScreenViewModelBigEngineTest {
             assertTrue(viewModel.uiState.value.engineState is EngineState.Ready)
             assertEquals(LlmModel.Gemma4_E2B, viewModel.uiState.value.currentModel)
             assertEquals(0, deleted)
-            val said = viewModel.uiState.value.error?.message.orEmpty()
+            val said =
+                viewModel.uiState.value.error
+                    ?.message
+                    .orEmpty()
             assertTrue("LiteRT · GPU" in said && "llama.cpp" in said, said)
         }
 
@@ -813,7 +939,11 @@ class ChatScreenViewModelBigEngineTest {
             advanceUntilIdle()
 
             assertEquals(BigEngineChoice.LLAMA_CPP.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
-            assertEquals(written.map { it.text }, viewModel.uiState.value.messages.map { it.text })
+            assertEquals(
+                written.map { it.text },
+                viewModel.uiState.value.messages
+                    .map { it.text },
+            )
         }
 
     // Until 2026-12-10 a LiteRT load that failed on a phone with no llama.cpp file saved llama.cpp
@@ -928,7 +1058,9 @@ class ChatScreenViewModelBigEngineTest {
             viewModel.updateInputText("remember the milk")
             viewModel.sendMessage()
             advanceUntilIdle()
-            val written = viewModel.uiState.value.messages.map { it.text }
+            val written =
+                viewModel.uiState.value.messages
+                    .map { it.text }
             assertTrue("remember the milk" in written)
 
             viewModel.retryEngineInit()
@@ -937,7 +1069,11 @@ class ChatScreenViewModelBigEngineTest {
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.engineState is EngineState.Ready)
-            assertEquals(written, viewModel.uiState.value.messages.map { it.text })
+            assertEquals(
+                written,
+                viewModel.uiState.value.messages
+                    .map { it.text },
+            )
         }
 
     @Test
@@ -1054,7 +1190,10 @@ class ChatScreenViewModelBigEngineTest {
                     prefs,
                     menu = noLiteRtFile,
                     initialModel = LlmModel.Gemma4_E2B,
-                    engineFactory = { built += 1; MockBaseLlmEngine() },
+                    engineFactory = {
+                        built += 1
+                        MockBaseLlmEngine()
+                    },
                     downloadModel = { _, onState ->
                         report = onState
                         DownloadHandle { }

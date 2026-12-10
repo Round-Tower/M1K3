@@ -414,6 +414,13 @@ class ChatScreenViewModel(
      * The chat's brain has no file to read and a fetch is bringing it ([retryEngineInit] on a Big
      * with nothing on the phone). While it is set the state is Loading with nothing loading, so
      * [initializeEngine] holds off and another brain may be switched to.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-10 (the bot's pass on 108bd87c) — it ends when a
+     * brain starts loading ([performModelSwitch]), not only when the fetch ends. It used to
+     * outlive a switch to a brain that was already here: while the fetch ran, a second tap loaded
+     * a brain beside the one coming up, and a fetch that then failed called the working brain
+     * failed. It is KEPT when another brain's fetch replaces this one: the chat is still on a
+     * brain with nothing to read, and that fetch's end (either way) is what ends the wait.
      */
     private var brainAwaitsFile = false
 
@@ -885,6 +892,9 @@ class ChatScreenViewModel(
         /** Also kept when the brain being loaded is the one the chat is already on (a refetch). */
         keepChat: Boolean = notice != null,
     ) {
+        // From here a brain IS loading, so a wait for a file is over whatever fetch started it.
+        // Cleared before the launch: the next tap must already find a load it has to wait for.
+        brainAwaitsFile = false
         viewModelScope.launch {
             try {
                 // A download can finish while a turn is decoding, and release() takes no engine
