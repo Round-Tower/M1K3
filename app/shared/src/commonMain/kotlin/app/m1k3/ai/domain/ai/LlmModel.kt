@@ -208,9 +208,12 @@ sealed class LlmModel(
 
     /**
      * Big's weights in Google's LiteRT-LM format: the same Gemma 4 E2B, read by
-     * a different runtime. An AUDITION, not a tier: it is in [auditions], not
-     * [all], so no picker, download list or RAM rule can reach it. It runs only
-     * when the eval harness names it. See docs/adr/0008-litert-lm-second-engine.md.
+     * a different runtime. Not a tier: it is in [auditions], not [all], so no
+     * brain picker, download list or RAM rule can reach it. It runs when the eval
+     * harness names it, and when Big's engine menu picks LiteRT ([BigEngineChoice],
+     * every build since 2026-12-10), which fetches this file. Because it is not in
+     * [all], [findById] does not find it, so nothing lists or deletes the file yet
+     * (carried: ADR 0008's 2026-12-10 review). See docs/adr/0008-litert-lm-second-engine.md.
      */
     data object Gemma4_E2B_LiteRt : LlmModel(
         id = "gemma-4-e2b-litert",
@@ -253,7 +256,7 @@ sealed class LlmModel(
          *
          * @return Model if found, null otherwise
          */
-        /** Models under trial against a shipped one. Never offered to a user. */
+        /** Models that are not a tier. Never in a brain picker; Big's engine menu reaches the LiteRT one ([BigEngineChoice]). */
         fun auditions(): List<LlmModel> = listOf(Gemma4_E2B_LiteRt)
 
         fun findById(id: String): LlmModel? = all().find { it.id == id }

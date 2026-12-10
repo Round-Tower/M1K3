@@ -753,9 +753,9 @@ private fun wipeLegacyPlaintextDbIfNeeded(context: Context) {
  * [ChatScreenViewModel]'s `engineFactory` (tier-switch mid-session) so the
  * two paths can't disagree about which engine a given model resolves to.
  *
- * DEBUG builds: Big can be answered by LiteRT-LM instead (the chat's debug
- * engine menu, [app.m1k3.ai.domain.ai.BigEngineChoice]). The saved pick is read
- * here, so the brain stays "Big" everywhere else. An eval run ignores it.
+ * Big can be answered by LiteRT-LM instead (the chat's engine menu,
+ * [app.m1k3.ai.domain.ai.BigEngineChoice]; every build since 2026-12-10). The saved pick is
+ * read here, so the brain stays "Big" everywhere else. An eval run ignores it.
  *
  * Review: Kev + claude-fable-5.2, 2026-12-04 — the debug engine pick is
  * resolved here (Kev: "add a debug selector menu so I can easily switch").
@@ -787,14 +787,13 @@ private fun engineForModel(
                         .PrefsBrainConfigStore(prefs)
                         .read()
                         .bigEngine,
-                devBuild = isDevBuild(context),
                 liteRtFileOnDevice = liteRtFileOnDevice(context),
             )
         }
     return if (model == LlmModel.Qwen35_0B8 && miniBrain is MiniBrain.SystemModel) {
         GeminiNanoEngine(context)
     } else if (picked.model.runtime == app.m1k3.ai.domain.ai.LlmRuntime.LITERT_LM) {
-        // A pick made in the debug menu names its backend; an eval audition
+        // A pick made in the engine menu names its backend; an eval audition
         // names it through LiteRtBackendOverride, and CPU is the default.
         val backend =
             when (picked.liteRtOnGpu) {
@@ -814,7 +813,7 @@ private fun engineForModel(
                 ),
             backend = backend,
             // [overrideModelPath] belongs to the model that was asked for. When the
-            // debug pick swapped Big's GGUF for the LiteRT file, it is the wrong file.
+            // engine pick swapped Big's GGUF for the LiteRT file, it is the wrong file.
             overrideModelPath = overrideModelPath.takeIf { picked.model == model },
             // LiteRT looks and listens through its own file (Kev, 2026-12-07: "let's do lookthrough
             // on LiteRT"). It may, here; the encoders themselves load at the first look, so a
@@ -828,29 +827,23 @@ private fun engineForModel(
     }
 }
 
-/**
- * Whether this is a developer's build (debug, or the R8 `optimized` one a carried phone runs):
- * the builds where Big has a second engine to pick. A store release is not one.
- *
- * Signed (this note and the DevBuild call): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown.
- * Review: Kev + claude-fable-5.2, 2026-12-07 — was `DevBuild.debuggable`, held back because
- * LiteRT-LM had never run under R8 and a pick saved by a Debug build would change the engine on
- * the optimized one unasked. Kev asked for it there ("let's test it"); the chip under Big names
- * the engine that answers, so a saved pick is not silent. Confidence 0.6 until it has answered
- * on the optimized build on the Pixel.
- */
-private fun isDevBuild(context: Context): Boolean = app.m1k3.ai.assistant.utils.DevBuild.isDev(context)
-
 /** Whether Big's LiteRT model file is in the app's models folder, whole: a file cut short reads as not there, and the row fetches it. */
 private fun liteRtFileOnDevice(context: Context): Boolean =
     java.io.File(java.io.File(context.filesDir, "models"), LlmModel.Gemma4_E2B_LiteRt.filename).let {
         it.exists() && LlmModel.Gemma4_E2B_LiteRt.isWholeFile(it.length())
     }
 
-/** The debug engine menu's rows for this device; empty in a release build. Settings reads it too (the brain rows' model names). */
+/**
+ * The engine menu's rows for this device. Settings reads it too (the brain rows' model names).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — every build has the rows now (Kev: "I think we need
+ * LiteRT as standard"), so the `isDevBuild` helper that sat above this, and its note (signed
+ * 2026-12-06, reviewed 12-07: the rows were a developer's build's until LiteRT had answered under
+ * R8), are gone. The chip under Big still names the engine that answers.
+ */
 internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
     app.m1k3.ai.domain.ai.BigEngineChoice
-        .menu(devBuild = isDevBuild(context), liteRtFileOnDevice = liteRtFileOnDevice(context))
+        .menu(liteRtFileOnDevice = liteRtFileOnDevice(context))
 
 /** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */
 internal fun deviceRamGb(context: android.content.Context): Int {

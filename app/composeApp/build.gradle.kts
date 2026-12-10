@@ -94,9 +94,9 @@ kotlin {
             implementation(libs.filament.gltfio)
             implementation(libs.filament.utils)
 
-            // LiteRT-LM — the second inference runtime, under audition against
-            // llama.cpp (docs/adr/0008-litert-lm-second-engine.md). Reached
-            // only for LlmModel.Gemma4_E2B_LiteRt, which no picker offers.
+            // LiteRT-LM — the second inference runtime, beside llama.cpp
+            // (docs/adr/0008-litert-lm-second-engine.md). Reached only for
+            // LlmModel.Gemma4_E2B_LiteRt, through Big's engine menu (every build, 12-10).
             implementation(libs.litertlm.android)
         }
         commonMain.dependencies {
@@ -271,7 +271,8 @@ android {
             resValue("bool", "m1k3_dev_build", "true")
         }
         getByName("release") {
-            // The store's build: no developer rows, menus or switches (DevBuild.kt).
+            // The store's build: no developer rows or switches (DevBuild.kt). Big's engine rows
+            // are not among them since 2026-12-10: every build offers LiteRT (BigEngineChoice.kt).
             resValue("bool", "m1k3_dev_build", "false")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -292,8 +293,8 @@ android {
         create("optimized") {
             initWith(getByName("release"))
             // A developer's build keeps the rows that name the model and engine (DevBuild.kt). Since
-            // 2026-12-07 it also offers Big's second engine and takes an eval run from its own
-            // outside folder (EvalAccess); the kept log stays a debuggable build's.
+            // 2026-12-07 it also takes an eval run from its own outside folder (EvalAccess); the
+            // kept log stays a debuggable build's. Big's second engine is in every build (12-10).
             // Review: Kev + claude-fable-5.2, 2026-12-06 — this flag; overrides release's "false" above.
             resValue("bool", "m1k3_dev_build", "true")
             signingConfig = signingConfigs.getByName("debug")

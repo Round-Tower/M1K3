@@ -48,7 +48,7 @@ class ChatScreenViewModelBrainConfigTest {
         Dispatchers.resetMain()
     }
 
-    private val allRows = { BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = true) }
+    private val allRows = { BigEngineChoice.menu(liteRtFileOnDevice = true) }
 
     private fun savedTier(prefs: TestPreferencesStore) = prefs.getString(BrainConfig.TIER_KEY, null)
 

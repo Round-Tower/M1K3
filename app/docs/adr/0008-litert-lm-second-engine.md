@@ -335,6 +335,57 @@ lighter than GPU, which wins only the first word. Making CPU the recommended row
 Confidence 0.6: the rules are tested (engine, door, config, chat), and each was seen once on an
 emulator; no phone.
 
+## Review: 2026-12-10, the rows are in every build
+
+Review: Kev + claude-fable-5.2, 2026-12-10. M1K3 went onto Google Play's internal testing track
+that day, and the store's `release` build had no engine rows, so the phone Kev carries would have
+lost LiteRT by moving to it. Asked whether that track should get the store build or one with the
+developer rows, Kev: "I think we need LiteRT as standard".
+
+**What changed.** `BigEngineChoice.resolve` and `menu` no longer ask which build they are in:
+a `release` build offers llama.cpp, LiteRT · CPU and LiteRT · GPU under "Big runs on", fetches
+LiteRT's file on the first touch and falls back to llama.cpp when LiteRT will not load, exactly
+as the optimized build has since 12-07. The fox switch that sat in the same section, the model
+names under the brains and the eval door stay a developer's build's (`DevBuild.isDev`).
+
+**What did not.** llama.cpp is still what Big runs on until a LiteRT row is touched, and a new
+Big still fetches the GGUF. So this changes decision 2 (LiteRT is no longer an audition kept out
+of a release) and leaves decision 3 where it was: LiteRT is not Big's default, and its three
+conditions (native tool calling, a conversation kept alive, parity with the answers read) are as
+open as they were. "As standard" may well mean the default too. That is a larger change (what
+onboarding fetches, which of CPU and GPU is first, what a phone that cannot load it does), so it
+is put to Kev as its own question, not assumed here.
+
+**Seen** on the `m1k3_dev` emulator (arm64), the `release` bundle built from this change and
+installed through bundletool with the debug key, over a debug build whose saved pick was LiteRT
+· CPU and whose LiteRT file was already there: the chip read "Big · LiteRT · CPU" at launch, a
+question was answered in under five seconds, and the process logged LiteRT's own XNNPack
+delegate line for that turn (the one line that survives this build's quiet logs). The brain
+menu showed "Big runs on" and the three rows, with no fox switch and no model names. It is the
+first time LiteRT has answered in a `release` build. **Not seen:** a store-signed build on a
+phone, the GPU row on a `release` build (the emulator has no OpenCL), and the 2.6 GB fetch from
+a `release` build (the file was already on the emulator).
+
+**Found by the pre-push review and fixed here:** Big set up through a LiteRT row has no GGUF,
+and a later tap on Big (from Lil, or from Settings) fetched 3.1 GB that LiteRT never reads. A
+tap on Big now fetches nothing while LiteRT answers for it and its file is on the phone.
+
+**For a public release, not for the internal track** (all true of a developer's build before;
+they are a store build's now):
+- LiteRT's 2.6 GB file cannot be seen or deleted. `LlmModel.findById` reads `all()`, the file's
+  model is only in `auditions()`, and no screen lists model files. With Big's GGUF beside it
+  that is about 5.7 GB for one brain, and only clearing the app's data gives it back.
+- The three row names are engine names, not words for a person choosing, and so are the chip
+  ("Big · llama.cpp", on every phone on Big, read out by TalkBack), the confirm title ("Run Big
+  on LiteRT · GPU?") and the Look panel's line about a text-only engine.
+- Settings' Big row says "download on first use" while Big answers through LiteRT, because it
+  reads the GGUF.
+- The fetch hint gives the size and says nothing of Wi-Fi, and a fetch started from the chat
+  dies with the process (it resumes at the next touch). Both are true of every brain's file.
+- The bundle carries about 20 MB of LiteRT native code, which a store build now uses.
+
+Confidence 0.7: the rule is unit-tested and was seen once on an emulator.
+
 ## Not measured
 
 - Tools through LiteRT's native calling. Vision and sound work (see the evening review above) but

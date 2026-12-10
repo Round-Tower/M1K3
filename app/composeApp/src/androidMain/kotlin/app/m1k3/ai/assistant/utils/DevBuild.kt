@@ -30,6 +30,11 @@ import app.m1k3.ai.assistant.R
  * folder (`EvalAccess`), which adb's shell can write and other apps cannot. That is a narrower
  * door than "not left open", and still a door on a carried phone: Kev's to keep or close. The
  * kept log is unchanged. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — Big's engine rows have left this flag (Kev: "I think
+ * we need LiteRT as standard"): every build offers them, the store's included (BigEngineChoice).
+ * What [isDev] still decides: the rows that name the model behind each brain, the fox switch,
+ * and the eval harness's door. The kept log is unchanged. Confidence 0.7.
  */
 object DevBuild {
     /** The build type's own debuggable flag. */

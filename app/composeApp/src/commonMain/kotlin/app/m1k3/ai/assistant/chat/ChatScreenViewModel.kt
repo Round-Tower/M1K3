@@ -112,9 +112,9 @@ class ChatScreenViewModel(
     // actually installed and this engine actually loaded.
     private val initialModel: LlmModel = LlmModel.default,
     /**
-     * DEBUG builds only: the engines Big can run on (platform-injected; the rows
-     * say whether each one's model file is on the device). Empty in a release
-     * build, where [pickBigEngine] does nothing. See [BigEngineChoice].
+     * The engines Big can run on (platform-injected; the rows say whether each one's
+     * model file is on the device). Every Android build hands them over since
+     * 2026-12-10; with none, [pickBigEngine] does nothing. See [BigEngineChoice].
      */
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
@@ -459,7 +459,15 @@ class ChatScreenViewModel(
         // (or, for Mini on a Nano device, reported present by the system-model
         // probe). The old `minRamGB > 0` gate skipped Mini (minRamGB = 0) and sent
         // it straight to an engine init with no file on disk.
-        if (isModelDownloaded?.invoke(model) == false) {
+        // Big set up through a LiteRT row reads LiteRT's own file (the menu row vouches for it), and
+        // may have no GGUF at all: a tap on Big must not fetch 3.1 GB that nothing will read
+        // (pre-push review, 2026-12-10). An eval run builds llama.cpp whatever is saved, so there
+        // the GGUF is still what counts.
+        val bigOnLiteRt =
+            model == LlmModel.Gemma4_E2B &&
+                !app.m1k3.ai.assistant.eval.EvalAudition.running &&
+                brainConfig.read().effectiveBigEngine(bigEngineMenu()) != BigEngineChoice.LLAMA_CPP
+        if (!bigOnLiteRt && isModelDownloaded?.invoke(model) == false) {
             logger.i { "Model ${model.displayName} needs download" }
             startModelDownload(model, factory = factory)
             return
@@ -478,7 +486,7 @@ class ChatScreenViewModel(
     }
 
     /**
-     * DEBUG builds: choose the engine that answers for Big, and load Big on it.
+     * Choose the engine that answers for Big, and load Big on it (every build, since 2026-12-10).
      *
      * The pick is saved first, then Big is (re)built through the engine factory,
      * which reads the saved pick: the brain stays "Big" whichever runtime reads

@@ -22,14 +22,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The debug engine switcher, as the view model sees it: a pick is saved, Big is
+ * The engine switcher, as the view model sees it: a pick is saved, Big is
  * reloaded through the engine factory (which reads the saved pick), and nothing
- * happens for a row that cannot run or in a build with no menu.
+ * happens for a row that cannot run or on a platform that hands over no rows.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.8. Prior: none (new file).
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — a LiteRT row with no file now fetches it (two
  * cases), and the flag is `devBuild`: the menu is a developer's build's, not only a debuggable one's.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — there is no flag now (Kev: "I think we need LiteRT
+ * as standard"): every build has the rows. The no-menu case stays, as a platform that hands the
+ * view model no rows.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScreenViewModelBigEngineTest {
@@ -45,9 +49,9 @@ class ChatScreenViewModelBigEngineTest {
         Dispatchers.resetMain()
     }
 
-    private val allRows = { BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = true) }
-    private val noLiteRtFile = { BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = false) }
-    private val releaseBuild = { BigEngineChoice.menu(devBuild = false, liteRtFileOnDevice = true) }
+    private val allRows = { BigEngineChoice.menu(liteRtFileOnDevice = true) }
+    private val noLiteRtFile = { BigEngineChoice.menu(liteRtFileOnDevice = false) }
+    private val noSecondEngine = { emptyList<BigEngineChoice.Option>() }
 
     @Test
     fun `the menu and the saved pick are in the state from the start`() =
@@ -60,10 +64,10 @@ class ChatScreenViewModelBigEngineTest {
         }
 
     @Test
-    fun `a release build has no menu and answers on llama cpp whatever was saved`() =
+    fun `with no rows the state shows no menu and names llama cpp whatever was saved`() =
         runTest {
             val prefs = TestPreferencesStore().apply { setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LITERT_GPU.key) }
-            val viewModel = createViewModel(prefs, menu = releaseBuild)
+            val viewModel = createViewModel(prefs, menu = noSecondEngine)
 
             assertTrue(
                 viewModel.uiState.value.bigEngineMenu
@@ -138,6 +142,68 @@ class ChatScreenViewModelBigEngineTest {
             assertEquals(LlmModel.Gemma4_E2B, viewModel.uiState.value.currentModel)
         }
 
+    // Found by the pre-push review, 2026-12-10: Big set up through a LiteRT row has no GGUF, and
+    // a later tap on Big (from Lil, or from Settings) fetched 3.1 GB that LiteRT never reads.
+    @Test
+    fun `a tap on Big fetches nothing when LiteRT answers for it and its file is here`() =
+        runTest {
+            val prefs = TestPreferencesStore().apply { setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LITERT_GPU.key) }
+            val built = mutableListOf<LlmModel>()
+            var downloads = 0
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = allRows,
+                    initialModel = LlmModel.Qwen35_2B,
+                    engineFactory = {
+                        built += it
+                        MockBaseLlmEngine()
+                    },
+                    isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                    downloadModel = { _, _ ->
+                        downloads += 1
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+
+            viewModel.switchModel(LlmModel.Gemma4_E2B)
+            advanceUntilIdle()
+
+            assertEquals(0, downloads)
+            assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B), built)
+            assertEquals(LlmModel.Gemma4_E2B, viewModel.uiState.value.currentModel)
+        }
+
+    @Test
+    fun `a tap on Big still fetches its llama cpp file when that is the engine that answers`() =
+        runTest {
+            val fetched = mutableListOf<LlmModel>()
+            for (menu in listOf(allRows, noLiteRtFile)) {
+                // No saved pick, and a LiteRT pick whose own file is gone: llama.cpp answers in both.
+                val saved = if (menu === noLiteRtFile) BigEngineChoice.LITERT_GPU.key else null
+                val prefs = TestPreferencesStore().apply { saved?.let { setString(BigEngineChoice.PREF_KEY, it) } }
+                val viewModel =
+                    createViewModel(
+                        prefs,
+                        menu = menu,
+                        initialModel = LlmModel.Qwen35_2B,
+                        isModelDownloaded = { it != LlmModel.Gemma4_E2B },
+                        downloadModel = { model, _ ->
+                            fetched += model
+                            DownloadHandle { }
+                        },
+                    )
+                viewModel.initializeEngine()
+                advanceUntilIdle()
+
+                viewModel.switchModel(LlmModel.Gemma4_E2B)
+                advanceUntilIdle()
+            }
+            assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B, LlmModel.Gemma4_E2B), fetched)
+        }
+
     @Test
     fun `a LiteRT pick does not wait for the llama cpp file`() =
         runTest {
@@ -207,7 +273,7 @@ class ChatScreenViewModelBigEngineTest {
             val viewModel =
                 createViewModel(
                     prefs,
-                    menu = { BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = onDevice) },
+                    menu = { BigEngineChoice.menu(liteRtFileOnDevice = onDevice) },
                     initialModel = LlmModel.Gemma4_E2B,
                     engineFactory = {
                         built += it
