@@ -37,6 +37,11 @@ import kotlinx.coroutines.launch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — the tier is saved through `BrainConfig`, under the key and values it
  * always had (OnboardingViewModelTest still reads "lil" from the old key). Confidence 0.85.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — a new Big fetches LiteRT's file and is saved as LiteRT
+ * (Kev: "yes - i think bigs default should be lite RT"; `BigEngineChoice.setUp` is the rule). The
+ * engine is saved with the tier, when the file has arrived. A phone that already holds Big's
+ * llama.cpp file keeps it. Confidence 0.7: unit-tested; no phone has onboarded this way yet.
  */
 class OnboardingViewModel(
     private val getDeviceTier: () -> DeviceTier,
@@ -44,6 +49,8 @@ class OnboardingViewModel(
     private val prefs: PreferencesStoreInterface,
     voiceState: Flow<VoicePackState> = flowOf(VoicePackState.NotInstalled),
     private val installVoice: () -> Unit = {},
+    /** Whether a model's file is already on this phone, whole (platform-injected; nothing is, on a first run). */
+    private val isModelOnPhone: (LlmModel) -> Boolean = { false },
 ) : ViewModel() {
 
     // First run opens on the brain pick, with this device's recommendation already in hand
@@ -109,24 +116,32 @@ class OnboardingViewModel(
     fun onInstallConfirmed() {
         val tier = _uiState.value.selectedTier ?: return
         _uiState.update { it.copy(step = OnboardingStep.Awakening) }
-        startDownload(tier.model)
+        startDownload(tier)
     }
 
     // ===== Download =====
 
     private var downloadJob: Job? = null
 
-    private fun startDownload(model: LlmModel) {
+    private fun startDownload(tier: M1K3Tier) {
         downloadJob?.cancel()
         _uiState.update { it.copy(downloadState = OnboardingDownloadState.Starting) }
+
+        // Big's file depends on its engine: a new Big is LiteRT's, and fetches LiteRT's file.
+        val bigEngine = if (tier == M1K3Tier.Big) bigSetUp().engine else null
+        val liteRt = bigEngine != null && bigEngine != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP
+        val model = if (liteRt) LlmModel.Gemma4_E2B_LiteRt else tier.model
 
         downloadJob = viewModelScope.launch {
             downloadModel(model).collect { progress ->
                 _uiState.update { it.copy(downloadState = progress) }
 
                 if (progress is OnboardingDownloadState.Complete) {
-                    app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs)
-                        .saveTier(_uiState.value.selectedTier ?: app.m1k3.ai.domain.ai.BrainConfig.FALLBACK_TIER)
+                    val brain = app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs)
+                    brain.saveTier(_uiState.value.selectedTier ?: app.m1k3.ai.domain.ai.BrainConfig.FALLBACK_TIER)
+                    // With the tier, and only now: an engine saved before its file is here would
+                    // name an engine that cannot answer.
+                    if (liteRt) bigEngine?.let(brain::saveBigEngine)
                     // Saved now, not at "Say hello": a phone that is put down here
                     // opens on the chat next time, with the brain it already has.
                     prefs.setBoolean(PreferenceKeys.ONBOARDING_COMPLETE, true)
@@ -139,8 +154,15 @@ class OnboardingViewModel(
     fun retryDownload() {
         if (_uiState.value.downloadState !is OnboardingDownloadState.Failed) return
         val tier = _uiState.value.selectedTier ?: return
-        startDownload(tier.model)
+        startDownload(tier)
     }
+
+    private fun bigSetUp() =
+        app.m1k3.ai.domain.ai.BigEngineChoice.setUp(
+            savedKey = prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
+            ggufOnPhone = isModelOnPhone(LlmModel.Gemma4_E2B),
+            liteRtOnPhone = isModelOnPhone(LlmModel.Gemma4_E2B_LiteRt),
+        )
 
     /**
      * Back to the list after a failure: the brain that was picked may never fit

@@ -61,6 +61,9 @@ data class BrainConfig(
 interface BrainConfigStore {
     fun read(): BrainConfig
 
+    /** The engine key as it was saved, or null when none ever was: [BigEngineChoice.setUp] tells the two apart, [read] does not. */
+    fun savedBigEngineKey(): String?
+
     fun saveTier(tier: M1K3Tier)
 
     fun saveBigEngine(choice: BigEngineChoice)
@@ -79,6 +82,8 @@ class PrefsBrainConfigStore(
             tierKey = prefs.getString(BrainConfig.TIER_KEY, null),
             bigEngineKey = prefs.getString(BrainConfig.BIG_ENGINE_KEY, null),
         )
+
+    override fun savedBigEngineKey(): String? = prefs.getString(BrainConfig.BIG_ENGINE_KEY, null)
 
     override fun saveTier(tier: M1K3Tier) = prefs.setString(BrainConfig.TIER_KEY, BrainConfig.keyOf(tier))
 

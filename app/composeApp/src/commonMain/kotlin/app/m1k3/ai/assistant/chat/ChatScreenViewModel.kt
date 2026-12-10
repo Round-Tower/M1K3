@@ -297,11 +297,43 @@ class ChatScreenViewModel(
 
     /**
      * Retry engine initialization — called from the "Re-download" / "Retry" button
-     * shown when EngineState.Failed. Resets state to Loading and re-runs init.
+     * shown when EngineState.Failed. It goes back to Loading and either runs the load again,
+     * fetches the brain's file again, or (Big with nothing to read) waits for LiteRT's file.
      */
     fun retryEngineInit() {
         // Big on LiteRT that would not load: the fix is the other engine, never a fresh GGUF.
         if (fallBackFromLiteRt(null)) return
+        // Big saved as the brain with nothing to read (settings restored without their files, say):
+        // what it is missing is the file a new Big fetches, not the 3.1 GB GGUF (challenger, 2026-12-10).
+        if (_uiState.value.currentModel == LlmModel.Gemma4_E2B) {
+            when (setUpBigOnLiteRt()) {
+                BigSetUpStep.FETCHING -> {
+                    // Off the failed screen, so the fetch and how it ends can be seen, and nothing
+                    // is loaded until the file lands ([brainAwaitsFile]).
+                    aiEngine.release()
+                    brainAwaitsFile = true
+                    _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
+                    return
+                }
+
+                BigSetUpStep.SWITCHING -> {
+                    return
+                }
+
+                BigSetUpStep.NOTHING, BigSetUpStep.CANNOT -> {
+                    Unit
+                }
+            }
+            // Big reads LiteRT's file, which is here and whole (it is held to its size and hash),
+            // and would not load: fetching the llama.cpp file would fix nothing and cost 3.1 GB.
+            // The retry is the load, again.
+            if (retryLoadsWithoutFetching()) {
+                aiEngine.release()
+                _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
+                initializeEngine(force = true)
+                return
+            }
+        }
         aiEngine.release()
         _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
         val model = _uiState.value.currentModel
@@ -317,6 +349,14 @@ class ChatScreenViewModel(
         initializeEngine(force = true)
     }
 
+    /**
+     * Whether the failed screen's button will only load again: Big reads LiteRT's file and the
+     * file is here. Everywhere else the button fetches a file, and should say so.
+     */
+    fun retryLoadsWithoutFetching(): Boolean =
+        _uiState.value.currentModel == LlmModel.Gemma4_E2B &&
+            bigSetUp()?.let { it.engine != BigEngineChoice.LLAMA_CPP && it.fetch == null } == true
+
     fun initializeEngine(force: Boolean = false) {
         // An init already in flight counts as done: ChatScreen's LaunchedEffect
         // re-enters whenever the Failed branch flips back to Loading, which used to
@@ -324,6 +364,12 @@ class ChatScreenViewModel(
         // (Can't key this off EngineState.Loading — that's also the initial state.)
         if (!force && (_uiState.value.engineState is EngineState.Ready || engineInitInFlight)) {
             logger.d { "Engine already initialized or initializing" }
+            return
+        }
+        // The brain's file is still being fetched: a load now would fail straight back to the
+        // failed screen and hide the fetch. It is loaded when the file lands.
+        if (!force && brainAwaitsFile) {
+            logger.d { "The brain's file is still coming; nothing to load yet" }
             return
         }
         engineInitInFlight = true
@@ -363,6 +409,13 @@ class ChatScreenViewModel(
     }
 
     private var engineInitInFlight = false
+
+    /**
+     * The chat's brain has no file to read and a fetch is bringing it ([retryEngineInit] on a Big
+     * with nothing on the phone). While it is set the state is Loading with nothing loading, so
+     * [initializeEngine] holds off and another brain may be switched to.
+     */
+    private var brainAwaitsFile = false
 
     /**
      * Update the input text field.
@@ -459,15 +512,27 @@ class ChatScreenViewModel(
         // (or, for Mini on a Nano device, reported present by the system-model
         // probe). The old `minRamGB > 0` gate skipped Mini (minRamGB = 0) and sent
         // it straight to an engine init with no file on disk.
-        // Big set up through a LiteRT row reads LiteRT's own file (the menu row vouches for it), and
-        // may have no GGUF at all: a tap on Big must not fetch 3.1 GB that nothing will read
-        // (pre-push review, 2026-12-10). An eval run builds llama.cpp whatever is saved, so there
-        // the GGUF is still what counts.
-        val bigOnLiteRt =
-            model == LlmModel.Gemma4_E2B &&
-                !app.m1k3.ai.assistant.eval.EvalAudition.running &&
-                brainConfig.read().effectiveBigEngine(bigEngineMenu()) != BigEngineChoice.LLAMA_CPP
-        if (!bigOnLiteRt && isModelDownloaded?.invoke(model) == false) {
+        // Big may read LiteRT's own file and have no GGUF at all: a tap on Big must not fetch
+        // 3.1 GB that nothing will read (pre-push review, 2026-12-10), and a Big set up from
+        // nothing is LiteRT's (Kev, the same day). [bigSetUp] says which this phone is.
+        var bigReadsLiteRt = false
+        if (model == LlmModel.Gemma4_E2B) {
+            when (setUpBigOnLiteRt()) {
+                BigSetUpStep.FETCHING, BigSetUpStep.SWITCHING -> {
+                    return
+                }
+
+                BigSetUpStep.CANNOT -> {
+                    logger.w { "Big needs LiteRT's file and there is no way to fetch it; staying on ${_uiState.value.currentModel.displayName}" }
+                    return
+                }
+
+                BigSetUpStep.NOTHING -> {
+                    bigReadsLiteRt = bigSetUp()?.let { it.engine != BigEngineChoice.LLAMA_CPP } == true
+                }
+            }
+        }
+        if (!bigReadsLiteRt && isModelDownloaded?.invoke(model) == false) {
             logger.i { "Model ${model.displayName} needs download" }
             startModelDownload(model, factory = factory)
             return
@@ -477,7 +542,8 @@ class ChatScreenViewModel(
         // yet), so a switch now would load a second multi-GB model beside it and
         // let the first one's "ready" unlock an engine that is not. A download may
         // still start while one loads (above): it switches only when it lands.
-        if (_uiState.value.engineState is EngineState.Loading) {
+        // A brain that is only WAITING for its file is loading nothing, so it may be left.
+        if (_uiState.value.engineState is EngineState.Loading && !brainAwaitsFile) {
             logger.i { "Brain still loading, switch to ${model.displayName} ignored" }
             return
         }
@@ -486,14 +552,96 @@ class ChatScreenViewModel(
     }
 
     /**
+     * What Big needs on this phone before it can answer ([BigEngineChoice.setUp]). Null where the
+     * rule has no say: a platform with no second engine, one that cannot tell what is on the
+     * phone, and an eval run (it builds llama.cpp whatever is saved, so the GGUF is what counts).
+     */
+    private fun bigSetUp(): BigEngineChoice.SetUp? {
+        if (app.m1k3.ai.assistant.eval.EvalAudition.running) return null
+        val menu = bigEngineMenu()
+        if (menu.isEmpty()) return null
+        val ggufOnPhone = isModelDownloaded?.invoke(LlmModel.Gemma4_E2B) ?: return null
+        return BigEngineChoice.setUp(
+            savedKey = brainConfig.savedBigEngineKey(),
+            ggufOnPhone = ggufOnPhone,
+            liteRtOnPhone = menu.any { it.choice != BigEngineChoice.LLAMA_CPP && it.available },
+        )
+    }
+
+    /** What [setUpBigOnLiteRt] did. */
+    private enum class BigSetUpStep {
+        /** Nothing to set up: Big is llama.cpp's here, or LiteRT's with its file here and its engine saved. */
+        NOTHING,
+
+        /** LiteRT's file is being fetched (started now, or already coming); Big loads on it when it lands. */
+        FETCHING,
+
+        /** LiteRT's file was here and its engine was never saved: handed to [pickBigEngine], which saves it and loads Big. */
+        SWITCHING,
+
+        /** Big needs LiteRT's file and there is no way to fetch it. */
+        CANNOT,
+    }
+
+    /**
+     * Big is LiteRT's on this phone but is not set up yet (its file is not here, or its engine was
+     * never saved): set it up. The file is fetched like any brain's, the engine is saved when it
+     * has arrived, and what loads is Big.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-10, Confidence 0.7 (unit-tested from the chat's Big
+     * tap and from retry; a new Big was seen once on an emulator, through onboarding). Kev: "yes -
+     * i think bigs default should be lite RT". Prior: Unknown (the rest of this file is unsigned).
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-10 (the pre-push review) — it says what it did. It
+     * used to hand everything to [pickBigEngine] and report "done" whatever that did: a tap while
+     * a brain was loading did nothing, a retry left the failed screen up over the fetch, and a tap
+     * on Big during a GPU row's fetch turned the pick into CPU.
+     */
+    private fun setUpBigOnLiteRt(): BigSetUpStep {
+        val setUp = bigSetUp() ?: return BigSetUpStep.NOTHING
+        if (setUp.engine == BigEngineChoice.LLAMA_CPP) return BigSetUpStep.NOTHING
+        if (setUp.fetch != null) {
+            val factory = engineFactory ?: return BigSetUpStep.CANNOT
+            if (downloadModel == null) return BigSetUpStep.CANNOT
+            // A fetch of this file that is already running is for the row that was touched: what
+            // it is for when it lands is left alone.
+            if (activeDownload?.first != LlmModel.Gemma4_E2B_LiteRt) fetchLiteRtThenLoadBig(setUp.engine, factory)
+            return BigSetUpStep.FETCHING
+        }
+        if (brainConfig.savedBigEngineKey() == setUp.engine.key) return BigSetUpStep.NOTHING
+        pickBigEngine(setUp.engine)
+        return BigSetUpStep.SWITCHING
+    }
+
+    /** Saves Big's engine and shows it. Only ever when that engine's file is on the phone. */
+    private fun saveEnginePick(choice: BigEngineChoice) {
+        brainConfig.saveBigEngine(choice)
+        // Read again: a file that has just arrived changes what the rows can do.
+        _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = bigEngineMenu()) }
+        logger.i { "Big's engine: ${choice.label}" }
+    }
+
+    /** LiteRT's own file, fetched like any brain's. What loads when it lands is Big, on [choice], saved then. */
+    private fun fetchLiteRtThenLoadBig(
+        choice: BigEngineChoice,
+        factory: (LlmModel) -> BaseLlmEngine,
+    ) {
+        startModelDownload(LlmModel.Gemma4_E2B_LiteRt, thenLoad = LlmModel.Gemma4_E2B, replacesPending = true) { model ->
+            saveEnginePick(choice)
+            factory(model)
+        }
+    }
+
+    /**
      * Choose the engine that answers for Big, and load Big on it (every build, since 2026-12-10).
      *
      * The pick is saved first, then Big is (re)built through the engine factory,
      * which reads the saved pick: the brain stays "Big" whichever runtime reads
      * it. Like any brain switch this starts a new chat. A row that is not in the
-     * menu, or whose model file is missing, does nothing; so does a pick while a
-     * brain is loading or answering (nothing is saved then, so the menu cannot
-     * say one engine while another is in memory).
+     * menu does nothing, and a LiteRT row whose file is missing fetches it (since
+     * 2026-12-07; see the reviews below). A pick while a brain is loading or
+     * answering does nothing (nothing is saved then, so the menu cannot say one
+     * engine while another is in memory).
      *
      * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the rule is
      * unit-tested (ChatScreenViewModelBigEngineTest); Prior: Unknown (the rest
@@ -531,19 +679,10 @@ class ChatScreenViewModel(
         val answering = brainConfig.read().effectiveBigEngine(menu)
         if (state.currentModel == big && choice == answering) return
 
-        val save = {
-            brainConfig.saveBigEngine(choice)
-            // Read again: a file that has just arrived changes what the rows can do.
-            _uiState.update { it.copy(bigEngine = choice, bigEngineMenu = bigEngineMenu()) }
-            logger.i { "Big's engine: ${choice.label}" }
-        }
+        val save = { saveEnginePick(choice) }
 
         if (!row.available) {
-            // LiteRT's own file, fetched like any brain's. What loads when it lands is Big.
-            startModelDownload(LlmModel.Gemma4_E2B_LiteRt, thenLoad = big, replacesPending = true) { model ->
-                save()
-                factory(model)
-            }
+            fetchLiteRtThenLoadBig(choice, factory)
             return
         }
 
@@ -572,6 +711,15 @@ class ChatScreenViewModel(
      * Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.75 (unit-tested; no load has
      * failed on a phone yet). Found by the gap audit the same day: the pick stayed saved, every
      * launch failed again, and the screen's one button deleted Big's llama.cpp file. Prior: Unknown.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-10 — the paragraph above is the rule for a phone
+     * that HAS Big's llama.cpp file, and is unchanged there. With no such file (a new Big is
+     * LiteRT's since that day) it no longer saves llama.cpp and stops to ask for 3.1 GB: GPU steps
+     * down to CPU on the file that is here and says so, and a CPU load that fails keeps its pick
+     * and returns false, so the failure is shown and the retry loads again. Seen on an emulator
+     * with no OpenCL the same day, before the change: the GPU row left one button, "Fetch Big's
+     * file", and no way back to CPU. Confidence 0.7: unit-tested, and the step down was seen on
+     * that emulator after the change (ADR 0008).
      */
     private fun fallBackFromLiteRt(cause: Throwable?): Boolean {
         // An eval run names its own engine and must leave the person's saved pick as it found it.
@@ -582,26 +730,27 @@ class ChatScreenViewModel(
         val picked = brainConfig.read().effectiveBigEngine(bigEngineMenu())
         if (picked == BigEngineChoice.LLAMA_CPP) return false
 
-        logger.w(cause) { "${picked.label} would not load; Big goes back to llama.cpp" }
-        brainConfig.saveBigEngine(BigEngineChoice.LLAMA_CPP)
-        _uiState.update { it.copy(bigEngine = BigEngineChoice.LLAMA_CPP, bigEngineMenu = bigEngineMenu()) }
         if (isModelDownloaded?.invoke(big) == false) {
-            // Nothing is fetched unasked (3.1 GB, perhaps on mobile data): it stops here and says
-            // so, and the retry button, now that the pick is llama.cpp, is the person's own fetch.
-            val stopped =
-                ChatError.Notice(
-                    "${picked.label} would not load on this phone, and Big's llama.cpp file is not on it yet. Fetch it to carry on.",
-                )
-            // The engine that failed is no longer the app's brain: a chat opened later in this
-            // process would be handed it, retry LiteRT, and get a failure with no plain words.
-            aiEngine.release()
-            aiEngine = factory(big)
-            onBrainBuilt?.invoke(big, aiEngine)
-            _uiState.update { it.copy(engineState = EngineState.Failed(stopped), error = stopped) }
-        } else {
-            // Not a failure to start: Big is answering, on the other engine.
-            performModelSwitch(big, factory, ChatError.Notice("${picked.label} would not load on this phone. Big is back on llama.cpp."))
+            // No llama.cpp file here: this Big is LiteRT's (a new Big, since 2026-12-10), and
+            // llama.cpp is a 3.1 GB fetch away, not a fallback. What it can fall back to is on the
+            // file it already has.
+            if (picked != BigEngineChoice.LITERT_GPU) {
+                // CPU has nothing under it. The pick stays, the failure is shown as it is, and
+                // the retry button loads again ([retryEngineInit]).
+                logger.w(cause) { "${picked.label} would not load, and there is no other engine on this phone" }
+                return false
+            }
+            val cpu = BigEngineChoice.LITERT_CPU
+            logger.w(cause) { "${picked.label} would not load; Big steps down to ${cpu.label} on the same file" }
+            saveEnginePick(cpu)
+            performModelSwitch(big, factory, ChatError.Notice("${picked.label} would not load on this phone. Big is on ${cpu.label}."))
+            return true
         }
+
+        logger.w(cause) { "${picked.label} would not load; Big goes back to llama.cpp" }
+        saveEnginePick(BigEngineChoice.LLAMA_CPP)
+        // Not a failure to start: Big is answering, on the other engine.
+        performModelSwitch(big, factory, ChatError.Notice("${picked.label} would not load on this phone. Big is back on llama.cpp."))
         return true
     }
 
@@ -667,9 +816,14 @@ class ChatScreenViewModel(
                     activeDownload = null
                     val pending = whenFileLands
                     whenFileLands = null
+                    val awaited = brainAwaitsFile
+                    brainAwaitsFile = false
                     val brainNow = _uiState.value.currentModel
                     if (pending == null) {
                         logger.i { "${model.displayName} is here; another engine was chosen meanwhile, so nothing switches" }
+                        // A brain that was waiting on this fetch is still not loaded: try it, and
+                        // let a failure say so with its retry, never a wait with no end.
+                        if (awaited) initializeEngine(force = true)
                     } else if (brainNow != brainAtStart && brainNow != pending.first) {
                         logger.i { "${model.displayName} is here; the chat moved to ${brainNow.displayName} meanwhile, so it stays there" }
                     } else {
@@ -682,6 +836,13 @@ class ChatScreenViewModel(
                 } else if (state is ModelDownloadState.Failed) {
                     activeDownload = null
                     whenFileLands = null
+                    if (brainAwaitsFile) {
+                        // The brain was waiting on this file and has nothing to load: back to the
+                        // failed screen, which says why and has the retry.
+                        brainAwaitsFile = false
+                        val stopped = ChatError.EngineInitError("The download stopped. ${state.error}")
+                        _uiState.update { it.copy(engineState = EngineState.Failed(stopped)) }
+                    }
                     // Clear download state after a delay
                     viewModelScope.launch {
                         kotlinx.coroutines.delay(3000)

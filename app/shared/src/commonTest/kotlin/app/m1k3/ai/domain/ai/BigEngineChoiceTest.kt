@@ -82,6 +82,90 @@ class BigEngineChoiceTest {
         }
     }
 
+    // Kev, 2026-12-10: "yes - i think bigs default should be lite RT". The default is what a Big
+    // set up from nothing is given, and SAVED then. It is never read off a missing key: no key
+    // already means "this phone chose llama.cpp, or predates the choice" (the challenger's read).
+    @Test
+    fun `a missing key still reads as llama cpp`() {
+        assertEquals(BigEngineChoice.LLAMA_CPP, BigEngineChoice.fromKey(null))
+        assertEquals(BigEngineChoice.LITERT_CPU, BigEngineChoice.NEW_BIG)
+    }
+
+    @Test
+    fun `a Big set up from nothing is LiteRT and fetches only LiteRT's file`() {
+        val setUp = BigEngineChoice.setUp(savedKey = null, ggufOnPhone = false, liteRtOnPhone = false)
+        assertEquals(BigEngineChoice.NEW_BIG, setUp.engine)
+        assertEquals(LlmModel.Gemma4_E2B_LiteRt, setUp.fetch)
+
+        // The file is already here (a fetch that landed before its pick was saved): nothing to fetch.
+        val here = BigEngineChoice.setUp(savedKey = null, ggufOnPhone = false, liteRtOnPhone = true)
+        assertEquals(BigEngineChoice.NEW_BIG, here.engine)
+        assertNull(here.fetch)
+
+        // A key this build does not know is nothing saved.
+        assertEquals(setUp, BigEngineChoice.setUp(savedKey = "vulkan", ggufOnPhone = false, liteRtOnPhone = false))
+    }
+
+    @Test
+    fun `a phone that already has Big's llama cpp file stays on it`() {
+        for (liteRtOnPhone in listOf(true, false)) {
+            val setUp = BigEngineChoice.setUp(savedKey = null, ggufOnPhone = true, liteRtOnPhone = liteRtOnPhone)
+            assertEquals(BigEngineChoice.LLAMA_CPP, setUp.engine, "LiteRT file on phone: $liteRtOnPhone")
+            assertNull(setUp.fetch)
+        }
+    }
+
+    @Test
+    fun `llama cpp chosen on purpose fetches the llama cpp file and never LiteRT's`() {
+        val none = BigEngineChoice.setUp(savedKey = "llama_cpp", ggufOnPhone = false, liteRtOnPhone = true)
+        assertEquals(BigEngineChoice.LLAMA_CPP, none.engine)
+        assertEquals(LlmModel.Gemma4_E2B, none.fetch)
+
+        val here = BigEngineChoice.setUp(savedKey = "llama_cpp", ggufOnPhone = true, liteRtOnPhone = false)
+        assertEquals(BigEngineChoice.LLAMA_CPP, here.engine)
+        assertNull(here.fetch)
+    }
+
+    @Test
+    fun `a saved LiteRT pick fetches LiteRT's file unless llama cpp can answer meanwhile`() {
+        val ready = BigEngineChoice.setUp(savedKey = "litert_gpu", ggufOnPhone = false, liteRtOnPhone = true)
+        assertEquals(BigEngineChoice.LITERT_GPU, ready.engine)
+        assertNull(ready.fetch)
+
+        val neither = BigEngineChoice.setUp(savedKey = "litert_gpu", ggufOnPhone = false, liteRtOnPhone = false)
+        assertEquals(BigEngineChoice.LITERT_GPU, neither.engine)
+        assertEquals(LlmModel.Gemma4_E2B_LiteRt, neither.fetch)
+
+        // As [effective] has always read it: the LiteRT file has gone, the GGUF is here.
+        val gone = BigEngineChoice.setUp(savedKey = "litert_gpu", ggufOnPhone = true, liteRtOnPhone = false)
+        assertEquals(BigEngineChoice.LLAMA_CPP, gone.engine)
+        assertNull(gone.fetch)
+    }
+
+    @Test
+    fun `whatever is set up, the chip names the engine that was set up once its file is here`() {
+        for (savedKey in listOf(null, "llama_cpp", "litert_cpu", "litert_gpu")) {
+            for (ggufOnPhone in listOf(true, false)) {
+                for (liteRtOnPhone in listOf(true, false)) {
+                    val setUp = BigEngineChoice.setUp(savedKey, ggufOnPhone, liteRtOnPhone)
+                    val case = "saved $savedKey, gguf $ggufOnPhone, litert $liteRtOnPhone"
+                    // What is fetched is the file the engine reads.
+                    val reads = if (setUp.engine == BigEngineChoice.LLAMA_CPP) LlmModel.Gemma4_E2B else LlmModel.Gemma4_E2B_LiteRt
+                    setUp.fetch?.let { assertEquals(reads, it, case) }
+                    // And nothing is fetched that is already here.
+                    val onPhone = if (reads == LlmModel.Gemma4_E2B) ggufOnPhone else liteRtOnPhone
+                    assertEquals(!onPhone, setUp.fetch != null, case)
+                    // Once the fetch has landed and the engine is saved, the chip ([effective])
+                    // names that engine, and [resolve] builds it.
+                    val liteRtAfter = liteRtOnPhone || setUp.fetch == LlmModel.Gemma4_E2B_LiteRt
+                    assertEquals(setUp.engine, BigEngineChoice.effective(setUp.engine.key, BigEngineChoice.menu(liteRtAfter)), case)
+                    val built = BigEngineChoice.resolve(LlmModel.Gemma4_E2B, setUp.engine, liteRtFileOnDevice = liteRtAfter)
+                    assertEquals(reads, built.model, case)
+                }
+            }
+        }
+    }
+
     @Test
     fun `a saved pick stands only while its row can run`() {
         val all = BigEngineChoice.menu(liteRtFileOnDevice = true)

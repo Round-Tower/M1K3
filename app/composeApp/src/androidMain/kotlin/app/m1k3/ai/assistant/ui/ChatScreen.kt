@@ -295,8 +295,10 @@ fun ChatScreen(
                 androidx.compose.material3.Button(
                     onClick = feel { viewModel.retryEngineInit() },
                 ) {
-                    // A notice here is the fallback's: the file was never on the phone, so "again" is wrong.
-                    androidx.compose.material3.Text(if (engineState.error is app.m1k3.ai.domain.chat.ChatError.Notice) "Fetch Big's file" else "Download again")
+                    // The button says what it will do: load again when the file is here and whole
+                    // (Big on LiteRT, since 2026-12-10), fetch otherwise. No notice lands here now:
+                    // the fallback that stopped to ask for Big's llama.cpp file is gone.
+                    androidx.compose.material3.Text(if (viewModel.retryLoadsWithoutFetching()) "Try again" else "Download again")
                 }
             }
         }

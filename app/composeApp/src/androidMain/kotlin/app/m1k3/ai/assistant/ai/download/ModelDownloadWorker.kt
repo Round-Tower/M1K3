@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import java.util.UUID
 
 /**
- * ModelDownloadWorker — background GGUF download via WorkManager.
+ * ModelDownloadWorker — background model-file download via WorkManager (a GGUF, or Big's LiteRT file).
  *
  * Runs as a foreground service: survives screen lock, Doze, and backgrounding.
  * Replaces the viewModelScope.launch that was killed when the phone went to sleep.
@@ -146,8 +146,10 @@ class ModelDownloadWorker(
 
             // Cancel downloads for all OTHER models — only one active download
             // at a time. Without this, WorkManager re-queues previous jobs on
-            // app restart, splitting bandwidth between tiers.
-            LlmModel.all()
+            // app restart, splitting bandwidth between tiers. Every model with a
+            // file, not only the tiers': Big's LiteRT file is fetched here too
+            // (2026-12-10), and read from all() alone it was never cancelled.
+            LlmModel.withFiles()
                 .filter { it.id != model.id }
                 .forEach { other -> wm.cancelUniqueWork("download_${other.id}") }
 

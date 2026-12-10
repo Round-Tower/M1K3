@@ -191,10 +191,11 @@ class ChatScreenViewModelBrainConfigTest {
         }
 
     @Test
-    fun `when LiteRT gives up and Big's other file is not here, the app's brain is no longer the engine that failed`() =
+    fun `when GPU gives up and Big's other file is not here, the app's brain is no longer the engine that failed`() =
         runTest {
-            // The pick goes back to llama.cpp and the chat stops to ask for the file. A chat
-            // opened later in this process must not be handed the LiteRT engine that failed.
+            // Since 2026-12-10 the pick steps down to LiteRT · CPU on the file that is here (it
+            // used to go back to llama.cpp and stop to ask for a 3.1 GB file). What this pins is
+            // unchanged: a chat opened later in this process must not be handed the engine that failed.
             val prefs =
                 TestPreferencesStore().apply {
                     setString(BrainConfig.TIER_KEY, "big")
@@ -216,8 +217,8 @@ class ChatScreenViewModelBrainConfigTest {
             viewModel.initializeEngine()
             advanceUntilIdle()
 
-            assertEquals(BigEngineChoice.LLAMA_CPP.key, prefs.getString(BrainConfig.BIG_ENGINE_KEY, null))
-            assertTrue(viewModel.uiState.value.engineState is EngineState.Failed)
+            assertEquals(BigEngineChoice.LITERT_CPU.key, prefs.getString(BrainConfig.BIG_ENGINE_KEY, null))
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready)
             assertSame(fresh, live.engine)
             assertEquals(1, failed.releaseCallCount)
         }

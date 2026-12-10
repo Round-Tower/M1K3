@@ -211,8 +211,9 @@ sealed class LlmModel(
      * a different runtime. Not a tier: it is in [auditions], not [all], so no
      * brain picker, download list or RAM rule can reach it. It runs when the eval
      * harness names it, and when Big's engine menu picks LiteRT ([BigEngineChoice],
-     * every build since 2026-12-10), which fetches this file. Because it is not in
-     * [all], [findById] does not find it, so nothing lists or deletes the file yet
+     * every build since 2026-12-10), which fetches this file; it is also what a new
+     * Big fetches ([BigEngineChoice.setUp]). [findById] finds it, so the download
+     * worker and the file's own checks work; no screen lists or deletes it yet
      * (carried: ADR 0008's 2026-12-10 review). See docs/adr/0008-litert-lm-second-engine.md.
      */
     data object Gemma4_E2B_LiteRt : LlmModel(
@@ -251,15 +252,14 @@ sealed class LlmModel(
                 Gemma4_E2B,
             )
 
-        /**
-         * Find model by ID
-         *
-         * @return Model if found, null otherwise
-         */
         /** Models that are not a tier. Never in a brain picker; Big's engine menu reaches the LiteRT one ([BigEngineChoice]). */
         fun auditions(): List<LlmModel> = listOf(Gemma4_E2B_LiteRt)
 
-        fun findById(id: String): LlmModel? = all().find { it.id == id }
+        /** Every model with a file to fetch, a tier's or not: what a download, a lookup by id or a cancel must cover. */
+        fun withFiles(): List<LlmModel> = all() + auditions()
+
+        /** Any model with a file, a tier's or not: Big's LiteRT file is fetched and checked by its id (2026-12-10). */
+        fun findById(id: String): LlmModel? = withFiles().find { it.id == id }
 
         /**
          * Find model by filename

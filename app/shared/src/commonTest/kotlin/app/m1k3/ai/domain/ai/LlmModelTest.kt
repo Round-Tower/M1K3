@@ -24,13 +24,29 @@ class LlmModelTest {
     }
 
     @Test
-    fun `an audition is never offered to a user`() {
+    fun `an audition is never offered as a brain`() {
         for (audition in LlmModel.auditions()) {
             assertFalse(audition in LlmModel.all(), "${audition.id} is in the shipped list")
-            assertEquals(null, LlmModel.findById(audition.id))
             assertEquals(null, LlmModel.findByFilename(audition.filename))
             assertFalse(audition in LlmModel.availableFor(deviceRamGB = 64))
         }
+    }
+
+    // 2026-12-10: Big's LiteRT file is what a new Big fetches, so the download worker and the
+    // file's own checks (is it here, where, delete it) must find it by its id. Until then the
+    // id was unknown on purpose, and onboarding's worker would have failed "Unknown model".
+    @Test
+    fun `a file that is no tier's is still found by its id`() {
+        assertEquals(LlmModel.Gemma4_E2B_LiteRt, LlmModel.findById(LlmModel.Gemma4_E2B_LiteRt.id))
+        for (audition in LlmModel.auditions()) assertEquals(audition, LlmModel.findById(audition.id))
+    }
+
+    // The download worker cancels every OTHER file's download when one starts. Read from [all]
+    // alone, a LiteRT download was never cancelled (pre-push review, 2026-12-10).
+    @Test
+    fun `every model with a file to fetch is in one list, the tiers' and the rest`() {
+        assertEquals(LlmModel.all() + LlmModel.auditions(), LlmModel.withFiles())
+        assertTrue(LlmModel.Gemma4_E2B_LiteRt in LlmModel.withFiles())
     }
 
     @Test
