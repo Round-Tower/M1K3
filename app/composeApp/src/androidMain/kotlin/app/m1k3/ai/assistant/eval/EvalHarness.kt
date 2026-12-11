@@ -179,6 +179,7 @@ object EvalHarness {
         // matching document than an unrelated one. Verifies the whole native
         // embedding chain (JNI → pooling → decode → cosine) on device.
         if (maybeRunEmbedProbe(activity, intent)) return true
+        if (maybeRunEmbedSet(activity, intent)) return true
         if (maybeRunLookProbe(activity, intent)) return true
 
         // EXTRA_THINKING is sent as a boolean (`--ez`, not `--es` — run.py's
@@ -444,6 +445,46 @@ object EvalHarness {
                     Log.e(TAG, "embed-probe: failed to write $it", e)
                 }
             }
+            activity.finish()
+        }
+        return true
+    }
+
+    /** Extra: `--es m1k3.eval.embed_set <file>` scores a set of notes and questions ([EmbedSet]). */
+    private const val EXTRA_EMBED_SET = "m1k3.eval.embed_set"
+
+    /**
+     * Every question of an [EmbedSet] against every one of its notes, through the phone's embedder.
+     * A debuggable build's only, like the embed probe. Returns true iff it ran.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the rest of the file is older).
+     * Confidence 0.6: the scoring is [EmbedSet.score]'s, tested; this wiring is seen only where the
+     * measurement was run (app/docs/evals/2026-12-11-passage-floor).
+     */
+    private fun maybeRunEmbedSet(
+        activity: MainActivity,
+        intent: Intent,
+    ): Boolean {
+        val setPath = intent.getStringExtra(EXTRA_EMBED_SET) ?: return false
+        if (!isDebuggable(activity)) return false
+        val outPath = intent.getStringExtra(EvalRunRequest.EXTRA_OUT) ?: return false
+
+        activity.setContent { EvalRunningPlaceholder() }
+        activity.lifecycleScope.launch {
+            val result =
+                try {
+                    val engine = activity.getKoin().get<EmbeddingEngine>()
+                    engine.loadModel().getOrThrow()
+                    EmbedSet
+                        .parse(java.io.File(setPath).readText())
+                        .score(engine.modelName, { text, task -> engine.embed(text, task).getOrThrow() }, engine::cosineSimilarity)
+                        .toJson()
+                } catch (e: Exception) {
+                    Log.e(TAG, "embed-set failed", e)
+                    """{"probe":"embed_set","error":"${e.message?.replace("\"", "'")?.take(300)}"}"""
+                }
+            Log.i(TAG, "embed-set: ${result.length} characters of result")
+            runCatching { java.io.File(outPath).writeText(result) }.onFailure { Log.e(TAG, "embed-set: failed to write $outPath", it) }
             activity.finish()
         }
         return true
