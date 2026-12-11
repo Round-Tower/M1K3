@@ -3,24 +3,31 @@
 #   tools/play/play.py next             prints the next tag for this tree's version
 #   git tag -a android-1.2.1-7 -m … && git push origin android-1.2.1-7          build 7 to the internal track
 #   git tag -a android-1.2.1-8-dryrun -m … && git push origin android-1.2.1-8-dryrun   build and judge; no key, no upload
+#   tools/play/play.py next --listing   prints the next listing tag: android-listing-<n> sends the listing's
+#                                       words and pictures (app/store/play/), -dryrun only asks Play to judge them
 #
 #   guard    the tool's own tests, then the tag against the tree's version. PyPI code (pytest) runs
-#            here and nowhere near the bundle: this job hands on four validated numbers, no files.
+#            here and nowhere near the bundle: this job hands on the tag's kind and four validated numbers, no files.
 #   build    no secret exists in this job. The Android unit gate, then the store bundle (R8 `release`,
 #            arm64 only), UNSIGNED, held to the 16KB and no-telemetry guards, kept as a workflow
 #            artifact. No cache is restored: what a cache holds would end up in the signed bundle.
 #   deploy   a real tag only, in the `play-internal` environment (it accepts android-* tags and nothing
 #            else). Signs the artifact with the upload key, judges it, becomes the one identity Play
-#            knows (Workload Identity; testing tracks on this one app, never production), sends it as a
+#            knows (Workload Identity; this one app, never production), sends it as a
 #            completed release on `internal` and reads the track back. Play takes only a DRAFT while
 #            the app itself is a draft: the run then says a roll-out tap is owed, and stays green.
+#   listing  a listing tag only, and then `build` and `deploy` do not run. The same environment and
+#            identity. tools/play/listing.py checks the words and pictures with no network, has Play
+#            judge them in an edit that is thrown away, and on a real tag commits them. No key is in
+#            this job, and nothing is built.
 #
 # The tag may sit on a branch commit: a master merge ships the Mac's public nightly, and Android
 # builds must reach a tester's phone without one. So branch code runs in `deploy` beside the upload
 # key (tools/play/play.py, and this file as the tag has it). What bounds that: only someone who can
 # push a tag here can start it; Gradle and every third-party build step run in `build`, never beside
 # the key; the key is Play's UPLOAD key (Google holds the signing key and can reset this one); and the
-# identity can write testing tracks only.
+# identity is used for two things only: the testing tracks, and (the `listing` job) the store
+# listing's words and pictures. Production is never written.
 #
 # Every action is pinned to a commit: a moved tag upstream must not change what runs beside the key.
 # One tag at a time: runs share one concurrency group, and GitHub keeps a single pending run in a
@@ -31,6 +38,11 @@
 #   reviewer, because the point is builds that land while Kev is away. Nothing here has run when this
 #   was written: the first -dryrun tag is the first Linux build of the app's native code, and the
 #   first real tag is the first upload. Open: after the first real run, raise the confidence or fix it.
+# Review: Kev + claude-fable-5.2, 2026-12-11 — the Open is closed: android-1.2.1-3 built, signed and
+#   landed as a completed release (run 48774144530; its first try was refused by a wrong provider
+#   condition, fixed in #973, and only the upload job was run again). Added the `listing` job and the
+#   tag's `kind` (Kev: "we also need to setup the listing, icons, screenshots etc"). Confidence 0.75
+#   for build and deploy; the listing job had not run when this was written.
 name: Android · Play internal
 
 on:
@@ -50,6 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
+      kind: ${{ steps.guard.outputs.kind }}
       version: ${{ steps.guard.outputs.version }}
       build: ${{ steps.guard.outputs.build }}
       code: ${{ steps.guard.outputs.code }}
@@ -61,7 +74,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: The tag names this tree's version (and gives the build number and the version code)
+      - name: The tag is a build's (this tree's version, a build number, the version code) or a listing's
         id: guard
         env:
           TAG: ${{ github.ref }}
@@ -74,6 +87,7 @@ jobs:
   build:
     name: Build the store bundle (no secrets)
     needs: guard
+    if: needs.guard.outputs.kind == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -116,7 +130,7 @@ jobs:
   deploy:
     name: Sign and send to the internal track
     needs: [guard, build]
-    if: needs.guard.outputs.dry_run == 'false'
+    if: needs.guard.outputs.kind == 'build' && needs.guard.outputs.dry_run == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: play-internal
@@ -176,3 +190,42 @@ jobs:
         run: |
           echo "::warning::Build $BUILD is a DRAFT on the internal track: Play Console > Testing > Internal testing > Review and roll out."
           echo "Owed: a roll-out tap in the Play Console (the app is still a draft on Play)." >> "$GITHUB_STEP_SUMMARY"
+
+  listing:
+    name: Send the listing's words and pictures
+    needs: guard
+    if: needs.guard.outputs.kind == 'listing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: play-internal
+    permissions:
+      contents: read
+      id-token: write # Workload Identity: a short-lived token, for this run only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Play client — every package hash-locked, wheels only, installed BEFORE any credential exists in this job
+        # Wheels only: a source package would run its own build script in a job that can ask for an identity token.
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary=:all: -r tools/play/requirements.txt
+      - name: The words and pictures, judged before Play is asked anything
+        run: python3 tools/play/listing.py --check
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+      - name: Play judges them in an edit that is thrown away
+        run: |
+          set -o pipefail # tee must not hide a refusal
+          python3 tools/play/listing.py --validate | tee validate.log
+          { echo '```'; cat validate.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit them (a real tag only)
+        if: needs.guard.outputs.dry_run == 'false'
+        run: |
+          set -o pipefail
+          python3 tools/play/listing.py --commit | tee commit.log
+          { echo '```'; cat commit.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
