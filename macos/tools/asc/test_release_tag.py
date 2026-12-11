@@ -134,3 +134,105 @@ def test_a_failed_ls_remote_reads_as_unreadable_not_as_no_tags(monkeypatch):
     assert rt.remote_release_tags_at("07b1cabe36d1eb79a2ce629743a1e8c79765b398") is None
     monkeypatch.setattr(rt, "git", FakeGit({"ls-remote": (0, "")}))
     assert rt.remote_release_tags_at("07b1cabe36d1eb79a2ce629743a1e8c79765b398") == []
+
+
+# --------------------------------------------------------------------------- #
+# Hotfix: a release-tag base plus master's own commits, picked with -x (2026-12-11)
+# --------------------------------------------------------------------------- #
+
+PICK = "fix: the quiet Christmas\n\n(cherry picked from commit 8234799182fd72fe7bd2a3339aa9b2dcdbd1f3e8)\n"
+BUMP = "chore(release): v1.6.2 — the hotfix\n"
+
+
+def commit(sha, message, files, picked_on_master=None):
+    return rt.HotfixCommit(sha=sha, message=message, files=tuple(files), picked_on_master=picked_on_master)
+
+
+def test_a_hotfix_of_picks_from_master_and_a_version_bump_is_clean():
+    commits = [commit("a" * 40, PICK, ["macos/Sources/X.swift"], True),
+               commit("b" * 40, BUMP, ["macos/project.yml"])]
+    assert rt.hotfix_problems("release-1.6.1-20261202-fe8ede7a", commits, "1.6.1", "1.6.2") == []
+
+
+def test_a_hotfix_needs_a_release_tag_below_it():
+    problems = rt.hotfix_problems(None, [commit("b" * 40, BUMP, ["macos/project.yml"])], None, "1.6.2")
+    assert any("release tag" in p for p in problems)
+
+
+def test_a_commit_that_is_not_on_master_never_rides_a_hotfix():
+    # Written on the branch, or picked from a commit master doesn't have: unreviewed code.
+    loose = commit("c" * 40, "fix: something new\n", ["macos/Sources/Y.swift"])
+    stray = commit("d" * 40, PICK, ["macos/Sources/Y.swift"], False)
+    problems = rt.hotfix_problems("release-1.6.1-x", [loose, stray, commit("b" * 40, BUMP, ["macos/project.yml"])],
+                                  "1.6.1", "1.6.2")
+    assert len(problems) == 2
+    assert all("master" in p for p in problems)
+
+
+def test_a_version_bump_touches_project_yml_and_nothing_else():
+    sneaky = commit("e" * 40, BUMP, ["macos/project.yml", "macos/Sources/Z.swift"])
+    assert rt.hotfix_problems("release-1.6.1-x", [sneaky], "1.6.1", "1.6.2")
+
+
+def test_a_hotfix_must_bump_the_version_past_its_base():
+    picks = [commit("a" * 40, PICK, ["macos/Sources/X.swift"], True)]
+    problems = rt.hotfix_problems("release-1.6.1-x", picks, "1.6.1", "1.6.1")
+    assert any("1.6.1" in p and "version" in p for p in problems)
+
+
+def test_an_empty_hotfix_is_refused():
+    assert rt.hotfix_problems("release-1.6.1-x", [], "1.6.1", "1.6.2")
+
+
+def test_the_picked_commit_is_read_from_the_x_trailer():
+    assert rt.picked_from(PICK) == "8234799182fd72fe7bd2a3339aa9b2dcdbd1f3e8"
+    assert rt.picked_from("fix: no trailer\n") is None
+
+
+def test_a_clean_hotfix_is_cut_off_master_but_a_dirty_one_never_is():
+    assert rt.plan(on_master=False, ci="success", existing=[], why=None, hotfix=[]) == (True, 0, "")
+    ok, code, why = rt.plan(on_master=False, ci="success", existing=[], why="ship it", hotfix=["c1: not on master"])
+    assert (ok, code) == (False, 3)
+    assert "c1: not on master" in why
+
+
+def test_a_hotfix_branch_has_no_ci_run_so_it_needs_a_reason():
+    # ci.yml runs on master and develop pushes only; Xcode Cloud's Test stage still gates the build.
+    assert rt.plan(on_master=False, ci=None, existing=[], why=None, hotfix=[])[1] == 4
+    assert rt.plan(on_master=False, ci=None, existing=[], why="swift test green locally", hotfix=[])[0]
+
+
+def _git(repo, *args):
+    import subprocess
+
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_hotfix_commits_are_read_off_a_real_branch(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "macos").mkdir(parents=True)
+    _git(tmp_path, "init", "-q", "-b", "master", str(repo))
+    for k, v in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
+        _git(repo, "config", k, v)
+    yml = repo / "macos" / "project.yml"
+    yml.write_text('MARKETING_VERSION: "1.6.1"\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "chore(release): v1.6.1")
+    _git(repo, "tag", "-a", "release-1.6.1-20261202-aaaaaaaa", "-m", "1.6.1")
+    (repo / "macos" / "X.swift").write_text("let quiet = true\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "fix: the quiet Christmas (#979)")
+    fix = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/master", fix)
+    _git(repo, "switch", "-q", "-c", "hotfix/1.6.2", "release-1.6.1-20261202-aaaaaaaa")
+    _git(repo, "cherry-pick", "-x", fix)
+    yml.write_text('MARKETING_VERSION: "1.6.2"\n')
+    _git(repo, "commit", "-q", "--no-verify", "-am", "chore(release): v1.6.2")
+    head = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.setattr(rt, "HERE", repo)
+
+    base, commits = rt.hotfix_commits(head)
+    assert base == "release-1.6.1-20261202-aaaaaaaa"
+    assert [c.picked_on_master for c in commits] == [True, None]
+    assert commits[1].files == ("macos/project.yml",)
+    assert rt.hotfix_problems(base, commits, "1.6.1", "1.6.2") == []

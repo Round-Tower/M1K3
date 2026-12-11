@@ -23,6 +23,10 @@ month's compute hours by the 15th). Merging to master builds nothing; cutting a 
 ./release.py status; ./release.py next                # where the newest release stands, and the next line below to run
 ./release_tag.py cut                                  # dry run: the tag it would push, and CI on that commit
 ./release_tag.py cut --confirm                        # Kev's call: tags origin/master (green CI) and pushes → a build starts
+# A hotfix that must not carry master's unreleased work: branch hotfix/X.Y.Z off the last release tag,
+# `git cherry-pick -x` the merged fix(es) from master, bump MARKETING_VERSION (chore(release):, project.yml only),
+# push the branch, then ./release_tag.py cut --hotfix hotfix/X.Y.Z --why "<no ci.yml run on hotfix branches>" [--confirm]
+# (refuses any commit that is not master's own or the bump; 1.6.2 was the first, 2026-12-11)
                                                       # (the tag's day is UTC; an older, superseded master commit
                                                       #  reads CI `cancelled` and needs --why)
 ./builds.py wait                                      # the newest release tag's build is VALID on Mac + iOS → N

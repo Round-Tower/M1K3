@@ -2,6 +2,7 @@
 """Cut a release: tag a green master commit so Xcode Cloud builds it for TestFlight.
 
   release_tag.py cut [--commit SHA] [--why REASON] [--confirm]   tag + push (dry run without --confirm)
+  release_tag.py cut --hotfix hotfix/1.6.2 --why REASON [--confirm]   tag a hotfix branch's head
   release_tag.py list                                             the newest release tags
 
 Why: since 2026-10-17 the Xcode Cloud `Release` workflow starts ONLY on tags beginning with
@@ -19,6 +20,12 @@ what would be pushed.
 
 Signed: Kev + claude-opus-5-5, 2026-10-17, Confidence 0.85. Prior: none (new file).
 Review: Kev + claude-opus-5-5, 2026-10-17 (#637 + review fold) — an unreadable origin is an error, not "no tag"; tests pin cut()'s failed-push cleanup and the dry run; docstring rewrapped.
+Review: Kev + claude-opus-5-5, 2026-12-11 (Kev: the quiet Christmas "as a hot fix now", on 1.6.1 plus the fix, not
+  master, whose 2.0 work has not had its QA run) — `cut --hotfix <branch>` tags a pushed `hotfix/*` head that is off
+  master. "Only merged code ships" still holds: every commit between the nearest release tag and the head is a
+  `cherry-pick -x` of a commit on origin/master, or a `chore(release):` bump touching only macos/project.yml, and the
+  version must move past the base's. ci.yml runs on no hotfix branch, so a hotfix needs `--why` (Xcode Cloud's Test
+  stage still gates the build). Confidence 0.8: the rule is pinned on a real git repo; the first hotfix tag is 1.6.2.
 """
 from __future__ import annotations
 
@@ -28,6 +35,7 @@ import json
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 PREFIX = "release"
@@ -66,9 +74,57 @@ def release_tags_in(ls_remote: str, sha: str) -> list[str]:
     return sorted(name for name, oid in direct.items() if peeled.get(name, oid) == sha)
 
 
-def plan(on_master: bool, ci: str | None, existing: list[str], why: str | None) -> tuple[bool, int, str]:
-    """(cut it?, exit code, the reason when not)."""
-    if not on_master:
+HOTFIX_BRANCH = re.compile(r"^hotfix/[0-9A-Za-z._\-]+$")
+PICKED = re.compile(r"^\(cherry picked from commit ([0-9a-f]{40})\)$", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class HotfixCommit:
+    sha: str
+    message: str
+    files: tuple[str, ...]
+    picked_on_master: bool | None = None  # None: no `-x` trailer
+
+
+def picked_from(message: str) -> str | None:
+    """The commit a `git cherry-pick -x` copied, from its trailer (the last one wins)."""
+    found = PICKED.findall(message)
+    return found[-1] if found else None
+
+
+def hotfix_problems(base_tag: str | None, commits: list[HotfixCommit], base_version: str | None,
+                    version: str | None) -> list[str]:
+    """Why this hotfix may not ship; empty when it may. Every commit above the release tag is master's
+    own (picked with -x) or a version bump that touches project.yml alone, and the version moves on."""
+    if not base_tag:
+        return ["no release tag below this commit: a hotfix starts from a shipped release"]
+    problems = []
+    if not commits:
+        problems.append(f"nothing above {base_tag}")
+    for c in commits:
+        subject = c.message.splitlines()[0] if c.message else ""
+        if c.picked_on_master:
+            continue
+        if subject.startswith("chore(release):") and c.files == (PROJECT_YML,):
+            continue
+        if subject.startswith("chore(release):"):
+            problems.append(f"{c.sha[:8]} {subject}: a version bump touches {PROJECT_YML} and nothing else")
+        elif c.picked_on_master is False:
+            problems.append(f"{c.sha[:8]} {subject}: picked from a commit that is not on origin/master")
+        else:
+            problems.append(f"{c.sha[:8]} {subject}: not a `cherry-pick -x` of a commit on origin/master")
+    if version and base_version and version == base_version:
+        problems.append(f"the version is still {version}, as at {base_tag}: bump it (chore(release):)")
+    return problems
+
+
+def plan(on_master: bool, ci: str | None, existing: list[str], why: str | None,
+         hotfix: list[str] | None = None) -> tuple[bool, int, str]:
+    """(cut it?, exit code, the reason when not). `hotfix` is hotfix_problems' answer for a
+    `--hotfix` cut, None otherwise."""
+    if hotfix:
+        return False, 3, "not a clean hotfix: " + "; ".join(hotfix)
+    if not on_master and hotfix is None:
         return False, 3, "not on origin/master: only merged code ships (land the PR first)"
     if existing:
         return False, 0, f"already tagged {', '.join(existing)}: Xcode Cloud built (or is building) it"
@@ -96,13 +152,30 @@ def remote_release_tags_at(sha: str) -> list[str] | None:
     return release_tags_in(out.stdout, sha)
 
 
-def ci_conclusion(sha: str) -> str | None:
-    # The master push run: a ff/rebase merge's PR run shares the sha. A superseded older master
+def hotfix_commits(sha: str) -> tuple[str | None, list[HotfixCommit]]:
+    """The nearest release tag below `sha`, and every commit from it up to `sha`, oldest first."""
+    described = git("describe", "--tags", "--abbrev=0", "--match", f"{PREFIX}*", sha)
+    if described.returncode != 0:
+        return None, []
+    base = described.stdout.strip()
+    listed = git("rev-list", "--reverse", f"{base}..{sha}")
+    commits = []
+    for c in listed.stdout.split():
+        message = git("log", "-1", "--format=%B", c).stdout
+        files = tuple(git("diff-tree", "--no-commit-id", "--name-only", "-r", c).stdout.split())
+        source = picked_from(message)
+        on_master = None if source is None else git("merge-base", "--is-ancestor", source, "origin/master").returncode == 0
+        commits.append(HotfixCommit(sha=c, message=message, files=files, picked_on_master=on_master))
+    return base, commits
+
+
+def ci_conclusion(sha: str, branch: str = "master") -> str | None:
+    # The branch's push run: a ff/rebase merge's PR run shares the sha. A superseded older master
     # commit reads `cancelled` (ci.yml cancels in progress), so cutting one needs --why.
     try:
         out = subprocess.run(
             ["gh", "run", "list", "--commit", sha, "--workflow", "ci.yml", "--event", "push",
-             "--branch", "master", "--json", "status,conclusion", "--limit", "1"],
+             "--branch", branch, "--json", "status,conclusion", "--limit", "1"],
             cwd=HERE, capture_output=True, text=True, check=False,
         )
     except FileNotFoundError:
@@ -121,11 +194,16 @@ def ci_conclusion(sha: str) -> str | None:
     return run.get("conclusion") or run.get("status")
 
 
-def cut(commit: str | None, why: str | None, confirm: bool) -> int:
-    if git("fetch", "-q", "origin", "master", RELEASE_TAGS).returncode != 0:
+def cut(commit: str | None, why: str | None, confirm: bool, hotfix: str | None = None) -> int:
+    if hotfix is not None and not HOTFIX_BRANCH.match(hotfix):
+        print(f"not a hotfix branch name: {hotfix} (hotfix/<version>)", flush=True)
+        return 2
+    refs = ["master", RELEASE_TAGS] + ([f"+refs/heads/{hotfix}:refs/remotes/origin/{hotfix}"] if hotfix else [])
+    if git("fetch", "-q", "origin", *refs).returncode != 0:
         print("could not fetch origin", flush=True)
         return 2
-    resolved = git("rev-parse", "--verify", "--end-of-options", f"{commit or 'origin/master'}^{{commit}}")
+    default = f"origin/{hotfix}" if hotfix else "origin/master"
+    resolved = git("rev-parse", "--verify", "--end-of-options", f"{commit or default}^{{commit}}")
     sha = resolved.stdout.strip()
     if resolved.returncode != 0 or not sha:
         print(f"no such commit: {commit}", flush=True)
@@ -135,12 +213,22 @@ def cut(commit: str | None, why: str | None, confirm: bool) -> int:
     if existing is None:
         print("could not read release tags from origin", flush=True)
         return 2
-    ci = ci_conclusion(sha)
-    ok, code, reason = plan(on_master, ci, existing, why)
+    version = marketing_version(git("show", f"{sha}:{PROJECT_YML}").stdout)
+    problems = None
+    if hotfix is not None:
+        if git("merge-base", "--is-ancestor", sha, f"origin/{hotfix}").returncode != 0:
+            print(f"{sha[:8]} is not on origin/{hotfix}: push the branch first", flush=True)
+            return 3
+        base, commits = hotfix_commits(sha)
+        base_version = marketing_version(git("show", f"{base}:{PROJECT_YML}").stdout) if base else None
+        problems = hotfix_problems(base, commits, base_version, version)
+        for c in commits:
+            print(f"  {c.sha[:8]} {c.message.splitlines()[0] if c.message else ''}", flush=True)
+    ci = ci_conclusion(sha, hotfix) if hotfix else ci_conclusion(sha)
+    ok, code, reason = plan(on_master, ci, existing, why, problems)
     if not ok:
         print(f"{sha[:8]}: {reason}", flush=True)
         return code
-    version = marketing_version(git("show", f"{sha}:{PROJECT_YML}").stdout)
     if not version:
         print(f"no MARKETING_VERSION in {PROJECT_YML} at {sha[:8]}", flush=True)
         return 2
@@ -180,11 +268,13 @@ def main() -> int:
     c.add_argument("--commit", default=None, help="default: origin/master")
     c.add_argument("--why", default=None, help="ship despite CI that is not green, and say why")
     c.add_argument("--confirm", action="store_true", help="tag and push (default: dry run)")
+    c.add_argument("--hotfix", default=None, metavar="hotfix/X.Y.Z",
+                   help="tag this pushed branch's head: a release tag plus master's commits picked with -x")
     sub.add_parser("list")
     args = ap.parse_args()
     if args.cmd == "list":
         return list_tags()
-    return cut(args.commit, args.why, args.confirm)
+    return cut(args.commit, args.why, args.confirm, args.hotfix)
 
 
 if __name__ == "__main__":
