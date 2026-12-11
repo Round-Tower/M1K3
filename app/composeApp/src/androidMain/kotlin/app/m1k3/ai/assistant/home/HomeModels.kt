@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.avatar.FacePace
 import app.m1k3.ai.domain.avatar.SeasonalLook
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.BriefLine
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.Sense
@@ -41,6 +42,9 @@ import app.m1k3.ai.domain.home.SenseState
  *
  * Review: Kev + claude-fable-5.2, 2026-12-09 — `onRecord`, the dash's record button: it opens M1K3's recorder waiting
  * (Kev: "a button to start it from the launcher, or main chat ui"). Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the app list's layout rides in HomeUi (appListLayout) and
+ * the header's switch calls onAppListLayout (Kev: "a grid view on the apps menu would be great").
  */
 
 /** Everything [HomeContent] draws. */
@@ -62,6 +66,8 @@ data class HomeUi(
     /** How much each app is used, for ordering what a search of the app list finds. */
     val weight: (AppEntry) -> Long = { 0L },
     val drawerOpen: Boolean = false,
+    /** The app list as a grid of icons or one app to a row (Kev, 2026-12-11). */
+    val appListLayout: AppListLayout = AppListLayout.GRID,
     /** How much the face moves: lively for a moment after arriving or a touch, then resting; still when unseen. */
     val facePace: FacePace = FacePace.STILL,
     /** The backdrop moves (longer than the face: it costs far less). */
@@ -227,6 +233,9 @@ interface HomeCallbacks {
     fun onChangeHome() {}
 
     fun onDrawer(open: Boolean) {}
+
+    /** The app list's header switch: grid or list, kept for next time. */
+    fun onAppListLayout(layout: AppListLayout) {}
 
     fun onFaceTouched() {}
 

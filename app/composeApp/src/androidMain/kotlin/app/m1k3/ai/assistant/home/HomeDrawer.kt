@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,10 +55,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -63,6 +70,7 @@ import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.home.AppEntry
+import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.AppMatcher
 import app.m1k3.ai.domain.home.AppSections
 import app.m1k3.ai.domain.home.AppSuggestions
@@ -95,6 +103,18 @@ import kotlinx.coroutines.launch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the rail's big letter is
  * cleared in a finally, so a list that changes under the finger cannot leave it up.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — Kev: "a grid view on the apps menu would be great".
+ * The apps can be a grid of icons, four to a row, and that is the first look; a switch in the
+ * header turns it into the list and back, and the pick is kept (HomePrefs). Both are one lazy
+ * grid (one column for the list), so the rail, the pull-down and the search work unchanged. The
+ * grid flows A to Z with no letter headers (on the emulator, a letter with one app left a row of
+ * one icon and three gaps), so the rail lands on a letter's first app (AppListLayoutTest).
+ * Search results take the same layout. In the grid a letter's jump brings the row holding its
+ * first app to the top, so that row can start with the letter before (the big letter says where
+ * you are). The pre-push review: the header's words are buttons of at least 48 dp, a pinned app
+ * keeps a mark and says so to TalkBack, and a cell's name may take two lines. Confidence: 0.65 (how the grid reads under a thumb and
+ * whether four columns suit every phone width is a Pixel check).
  */
 @Composable
 internal fun Drawer(
@@ -107,9 +127,10 @@ internal fun Drawer(
     modifier: Modifier = Modifier,
     suggested: List<HomeTile> = emptyList(),
     weight: (AppEntry) -> Long = { 0L },
+    layout: AppListLayout = AppListLayout.GRID,
 ) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     val focus = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
     val byKey = remember(all) { all.associateBy { it.entry.key } }
@@ -121,13 +142,10 @@ internal fun Drawer(
         remember(query, all) {
             if (query.isBlank()) emptyList() else AppMatcher.match(query, all.map { it.entry }, weight).mapNotNull { byKey[it.key] }
         }
-    // Where each letter's header sits in the list, for the rail (the suggestions sit ahead of them).
-    val lead = if (suggested.isEmpty()) 0 else 1
-    val headerIndex =
-        remember(sections, lead) {
-            var at = lead
-            sections.associate { (letter, entries) -> (letter to at).also { at += 1 + entries.size } }
-        }
+    // What sits ahead of the apps, for the rail: the suggestions, and in the grid the "All apps" label.
+    val lead = layout.lead(hasSuggestions = suggested.isNotEmpty())
+    val grid = layout == AppListLayout.GRID
+    val headerIndex = remember(sections, lead, layout) { AppSections.headerIndex(sections, lead, layout.headers) }
     // The letter under the finger on the rail, shown large while it is held.
     var railLetter by remember { mutableStateOf<Char?>(null) }
     // A panel on its way down takes the keyboard with it.
@@ -198,23 +216,26 @@ internal fun Drawer(
                     }.padding(top = 16.dp, bottom = 12.dp, end = 24.dp),
         ) {
             Text("Apps", style = pixelStyle(20.sp, color = HomeColors.Ink), modifier = Modifier.weight(1f))
-            Text(
-                "Close",
-                style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp),
-                modifier = Modifier.clickableFelt(onClickLabel = "Close the app list") { on.onDrawer(false) }.padding(8.dp),
-            )
+            // Names what a tap turns the apps into.
+            HeaderButton(layout.switchLabel, layout.switchSays) { on.onAppListLayout(layout.other) }
+            HeaderButton("Close", "Close the app list") { on.onDrawer(false) }
         }
         Box(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (grid) GRID_COLUMNS else 1),
                 state = listState,
                 // Room at the foot so the last rows clear the search bar.
                 contentPadding = PaddingValues(bottom = SEARCH_ROOM),
                 modifier = Modifier.weight(1f).fillMaxHeight().nestedScroll(pull),
             ) {
+                fun LazyGridScope.apps(tiles: List<HomeTile>) =
+                    items(tiles, key = { it.entry.key }, contentType = { CELL }) { tile ->
+                        if (grid) AppCell(tile, on, onLongPress) else AppRow(tile, on, onLongPress)
+                    }
                 if (searching) {
                     if (found.isEmpty()) {
-                        item(key = "nothing-found") {
+                        item(key = "nothing-found", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "No app matches \u201C${query.trim()}\u201D.",
                                 style = TextStyle(color = HomeColors.TextMuted, fontSize = 15.sp),
@@ -222,25 +243,33 @@ internal fun Drawer(
                             )
                         }
                     }
-                    items(found, key = { it.entry.key }) { tile -> AppRow(tile, on, onLongPress) }
-                    return@LazyColumn
+                    apps(found)
+                    return@LazyVerticalGrid
                 }
                 if (suggested.isNotEmpty()) {
-                    item(key = "suggested") { SuggestedRow(suggested, on, onLongPress) }
+                    item(key = "suggested", span = { GridItemSpan(maxLineSpan) }) { SuggestedRow(suggested, on, onLongPress) }
+                }
+                // With no letter headers the grid would run straight on from the suggestions.
+                if (layout.allAppsLabel(hasSuggestions = suggested.isNotEmpty())) {
+                    item(key = "all-apps", span = { GridItemSpan(maxLineSpan) }, contentType = HEADING) {
+                        Text(
+                            "All apps",
+                            style = pixelStyle(13.sp, color = HomeColors.TextMuted),
+                            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                        )
+                    }
                 }
                 sections.forEach { (letter, entries) ->
-                    item(key = "letter-$letter") {
+                    if (layout.headers) item(key = "letter-$letter", span = { GridItemSpan(maxLineSpan) }, contentType = HEADING) {
                         Text(
                             letter.toString(),
                             style = pixelStyle(13.sp, color = HomeColors.TextMuted),
                             modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
                         )
                     }
-                    entries.mapNotNull { byKey[it.key] }.forEach { tile ->
-                        item(key = tile.entry.key) { AppRow(tile, on, onLongPress) }
-                    }
+                    apps(entries.mapNotNull { byKey[it.key] })
                 }
-                item(key = "links") {
+                item(key = "links", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.padding(top = 24.dp, bottom = 28.dp)) {
                         DrawerLink("Look", "Choose the backdrop") { on.onSheet(HomeSheetKind.LOOK) }
                         DrawerLink("Senses", "Choose what M1K3 Home senses") { on.onSheet(HomeSheetKind.SENSES) }
@@ -382,6 +411,39 @@ private fun AppRow(
     }
 }
 
+/** One app in the grid: its icon over its name; a tap opens it, a long press offers more. */
+@Composable
+private fun AppCell(
+    tile: HomeTile,
+    on: HomeCallbacks,
+    onLongPress: (AppEntry) -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .opensApp(tile, on, onLongPress)
+                // The list says "pinned" in words; the grid has no room, so a mark under the name and these.
+                .semantics { if (tile.pinned) stateDescription = "Pinned" }
+                .padding(top = 10.dp, bottom = 8.dp, start = 2.dp, end = 2.dp),
+    ) {
+        AppIcon(tile, 48)
+        // Two lines, so a long name or a large font size still reads.
+        Text(
+            tile.entry.label,
+            style = TextStyle(color = HomeColors.Ink, fontSize = 12.sp, textAlign = TextAlign.Center),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
+        if (tile.pinned) {
+            Box(Modifier.padding(top = 4.dp).size(width = 12.dp, height = 3.dp).background(HomeColors.TextMuted, RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
 /** Opened lately, then used most: up to four apps across the top of the list. */
 @Composable
 private fun SuggestedRow(
@@ -418,6 +480,32 @@ private fun SuggestedRow(
 }
 
 private val SearchShape = RoundedCornerShape(18.dp)
+
+/** What a grid item is, so the grid reuses like with like. */
+private const val CELL = "app"
+private const val HEADING = "heading"
+
+/** A word in the list's header that does something: a button to TalkBack, and big enough for a thumb. */
+@Composable
+private fun HeaderButton(
+    label: String,
+    says: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickableFelt(onClickLabel = says, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 8.dp),
+    ) {
+        Text(label, style = TextStyle(color = HomeColors.TextSecondary, fontSize = 15.sp))
+    }
+}
+
+/** Four across: the suggestions' width, so the grid lines up under them. */
+private const val GRID_COLUMNS = AppSuggestions.LIMIT
 private const val SEARCH_SHADE = 0.82f
 
 /** The height the search bar takes at the foot of the list, with its margins. */
