@@ -18,6 +18,8 @@
 //  said didn't exist (Diwali × Halloween 2027/2030 and × Flight Club 2026/2029; Lunar New Year × Ramadan / Eid
 //  2026–2030) with the "main days first" rule. The two Ramadan pins on Feb 17 2026 and Feb 7 2027 now read
 //  `.lunarNewYear`. Confidence 0.85 (the Indian and Chinese calendar reads assume CI's OS agrees with macOS 27's).
+//  Review: Kev + claude-opus-5-5, 2026-12-11 — Christmas is a silent look (`silentLooks`): it still resolves Dec 25,
+//  and its greeting is nil. The all-different check now covers the speaking looks. Confidence 0.9.
 //
 
 import Foundation
@@ -422,15 +424,28 @@ struct SeasonalCalendarTests {
         }
     }
 
-    @Test("every look has one short greeting of at most 70 characters, and they are all different")
+    /// Looks that wear the costume and say nothing (Kev, 2026-12-11, testing 1.6.1: the Christmas line
+    /// "is a little too much… off the latest brand of less villain, more quiet").
+    private static let silentLooks: Set<SeasonalLook> = [.christmas]
+
+    @Test("every speaking look has one short greeting of at most 70 characters, and they are all different")
     func greetings() throws {
         var lines = Set<String>()
-        for season in SeasonalLook.allCases {
+        let speaking = SeasonalLook.allCases.filter { !Self.silentLooks.contains($0) }
+        for season in speaking {
             let line = try #require(SeasonalLook.greeting(for: season), "\(season)")
             #expect(!line.isEmpty && line.count <= 70, "\(season): \(line.count)")
             lines.insert(line)
         }
-        #expect(lines.count == SeasonalLook.allCases.count)
+        #expect(lines.count == speaking.count)
+    }
+
+    @Test("Christmas wears the look and says nothing")
+    func christmasIsQuiet() throws {
+        let utc = try calendar("UTC")
+        let day = try date(2026, 12, 25, in: utc)
+        #expect(SeasonalLook.resolve(on: day, calendar: utc, enabled: true, offline: false, override: nil) == .christmas)
+        #expect(SeasonalLook.greeting(for: .christmas) == nil)
     }
 
     @Test("every look costumes the Phosphor Fox")

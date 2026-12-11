@@ -1,6 +1,6 @@
 # "Christmas in the Lair": the Christmas & New Year event (in-app event, iPhone + iPad)
 
-The look: `christmas` (Dec 2 – Jan 7, local calendar): candy red at rest, tinsel gold speaking, frost thinking, pine listening. Greeting: "Merry Christmas! I made the nice list this year. Mostly." The event card ends Jan 2 (Apple's 31-day cap), so the copy names no end date.
+The look: `christmas` (Dec 2 – Jan 7, local calendar): candy red at rest, tinsel gold speaking, frost thinking, pine listening. No greeting line: the look is the greeting (Kev, 2026-12-11). The event card ends Jan 2 (Apple's 31-day cap), so the copy names no end date.
 
 The "Seasonal looks" opt-out in Settings covers it, and nothing leaves the device. Force it for art or
 checks with `-seasonalLook christmas`. The calendar logic is in `Sources/M1K3Avatar/SeasonalLook.swift`,
@@ -20,6 +20,6 @@ so no zone sees the card after the look is off. Deep link: `m1k3://event/christm
 |---|---|---|
 | name | 30 | Christmas in the Lair (21) |
 | shortDescription | 50 | M1K3 dresses up for the holidays. (33) |
-| longDescription | 120 | Through Christmas and New Year, the Phosphor Fox glows candy red and gold and greets you with a festive hello. (110) |
+| longDescription | 120 | Through Christmas and New Year, the Phosphor Fox glows candy red and gold. (74) |
 
 Counts are Python `len`. These are drafts by the model; ar-SA and ru need a native read before submission.
