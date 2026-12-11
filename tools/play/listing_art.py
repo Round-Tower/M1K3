@@ -112,6 +112,8 @@ def caption_problem(caption: str) -> str:
         return "%r: %d lines; the band holds %d" % (caption, len(lines), CAPTION_LINES_MAX)
     room = SHOT[0] - 2 * SHOT_MARGIN
     for line in lines:
+        if line.startswith("@"):  # ImageMagick reads `label:@name` and `caption:@name` as "the text is in that file"
+            return "%r starts with @, which ImageMagick reads as a file to take the words from" % line
         measured = subprocess.run([tool("magick", "brew install imagemagick"), "-font", str(FONT), "-pointsize", str(CAPTION_POINTS),
                                    "label:" + line, "-format", "%w", "info:"], check=True, capture_output=True, text=True).stdout
         if int(measured) > room:

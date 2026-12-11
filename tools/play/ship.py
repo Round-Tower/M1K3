@@ -19,10 +19,11 @@ in order, each checked before the next:
      the build), `LANDED draft` (a roll-out tap is owed; exit 2), `COMMITTED` / `VALIDATED` for a
      listing. A green run with no such line is reported UNVERIFIED and exits 1.
 
-Exit codes: 0 delivered (or, without --yes, nothing done); 1 stopped before any tag, or the run
-failed or could not be believed; 2 Play holds it but a tap in the Console is owed; 3 THE TAG IS OUT
-and this tool lost sight of its run (it says so, and says not to cut another: a second tag for the
-same commit is a second delivery).
+Exit codes: 0 delivered (or, without --yes, nothing done); 1 nothing was delivered (stopped before
+any tag, or the tag's run failed, or a green run could not be believed); 2 Play holds it but a tap in
+the Console is owed; 3 THE TAG IS OUT, or may be, and this tool lost sight of it (it says so, and
+says not to cut another: a second tag for the same commit is a second delivery). Ctrl-C during the
+watch is an exit 3.
 
 It needs `git` and `gh`, signed in as someone who may push an `android-*` tag (an admin: the tag
 ruleset). No Play credential is used here: the run holds the only one.
@@ -37,6 +38,10 @@ Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push review) — one blocker
   is out every exit says so and exits 3; a run is this tag's only if it is at this commit and newer
   than any run seen before the push; a watch that came back early is "still running", not "failed";
   a listing held back from review exits 2 like a draft; five run states count as in flight, not two.
+Review: Kev + claude-fable-5.2, 2026-12-11 (the bot's pass on e885e6c6) — Ctrl-C during the watch left
+  a traceback and no word that the tag was out: it is caught now and exits 3. When origin cannot be
+  asked after the push (the network), the tag is no longer called absent or refused: nobody knows, so
+  the local tag stays and the exit is 3. A failed run says its tag is spent.
 Review: Kev + claude-fable-5.2, 2026-12-11 (after its first real runs) — it has run for real three
   times. `listing --dry-run --yes` cut android-listing-5-dryrun and reported the run FAILED, rightly
   (a test of ours needed ImageMagick on the runner); again as android-listing-6-dryrun it ended on
@@ -185,6 +190,8 @@ def follow(run, say, wait, kind: str, dry_run: bool, tag: str, head: str, after:
         say("Read it: `gh run view %d --log-failed`. When the cause is fixed outside the tree (an identity, a "
             "permission), `gh run rerun %d --failed` runs only the failed job again: the bundle is kept 14 days "
             "and the build number is not used up. app/docs/PLAY.md, \"When a run is refused\"." % (number, number))
+        say("%s is spent: never push it again. When the cause is in the tree, commit the fix and run this "
+            "command again, which cuts the next number." % tag)
         return 1
     word = ""
     for attempt in range(LOG_TRIES):
@@ -262,12 +269,23 @@ def main(argv: list[str] | None = None, run=shell, gradle_text=play.tree_gradle_
 
     after = newest_run(run)
     run(["git", "tag", "-a", tag, "-m", tag])
-    pushed, out = run(["git", "push", "origin", tag], check=False)
+    push_failed, out = run(["git", "push", "origin", tag], check=False)
     # Ask origin whatever the push said: GitHub has printed a refusal for a tag it went on to create,
     # and a tag wrongly called refused is cut again, which delivers the same commit twice.
-    _, peeled = run(["git", "ls-remote", "origin", "refs/tags/%s^{}" % tag], check=False)
+    asked, peeled = 1, ""
+    for attempt in range(3):
+        asked, peeled = run(["git", "ls-remote", "origin", "refs/tags/%s^{}" % tag], check=False)
+        if not asked:
+            break
+        wait(5)
+    if asked:  # origin could not be asked at all: the tag may be out, and nobody here knows
+        say("Lost sight of it: could not ask origin whether it holds %s (%s)." % (tag, peeled.strip().splitlines()[-1] if peeled.strip() else "no answer"))
+        say("%s MAY be on origin, and if it is its run delivers by itself: do not cut another tag for this commit "
+            "until `git ls-remote origin 'refs/tags/%s^{}'` answers. Empty means it is not there; then "
+            "`git tag -d %s` and run this again." % (tag, tag, tag))
+        return 3
     if not peeled.startswith(head):
-        if pushed:
+        if push_failed:
             say("Stopped: origin refused the tag, and does not hold it (only an admin may push an android-* tag):")
             say(out.rstrip())
             run(["git", "tag", "-d", tag], check=False)
@@ -275,15 +293,15 @@ def main(argv: list[str] | None = None, run=shell, gradle_text=play.tree_gradle_
             say("Stopped: after the push, origin does not hold %s at %s. Look before pushing anything else: "
                 "`git ls-remote --tags origin '%s*'`." % (tag, head[:8], tag))
         return 1
-    if pushed:
+    if push_failed:
         say("The push printed a refusal, but origin holds %s at %s: carrying on." % (tag, head[:8]))
     say("Pushed. Waiting for its run to start…")
 
     # 3 and 4. the run, and its last word. The tag is out: whatever happens now, say so.
     try:
         code = follow(run, say, wait, kind, dry_run, tag, head, after)
-    except (SystemExit, Exception) as problem:  # noqa: BLE001 - gh or the network failing must not hide that the tag is out
-        say("Lost sight of it: %s" % problem)
+    except BaseException as problem:  # noqa: BLE001 - gh failing, the network, or Ctrl-C must not hide that the tag is out
+        say("Lost sight of it: %s" % (problem if str(problem) else type(problem).__name__))
         code = 3
     if code == 3:
         say("%s IS on origin, and its run delivers by itself: do not cut another tag for this commit. "

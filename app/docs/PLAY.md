@@ -24,8 +24,8 @@ What it does, in order, stopping at the first thing that is not right:
 | `LANDED completed` | 0 | testers get it from the Play Store (auto-update, or Play Store ▸ M1K3 ▸ Update) |
 | `LANDED draft` | 2 | a draft reaches nobody. Owed: Play Console ▸ Testing ▸ Internal testing ▸ the draft ▸ Review and roll out |
 | none, on a green run | 1 | UNVERIFIED: read the run before believing it |
-| a failed run | 1 | it names the job and step, and the command that runs only that job again |
-| "… IS on origin" | 3 | the tag is out but the tool lost sight of its run (GitHub slow, the network, a watch that came back early) |
+| a failed run | 1 | it names the job and step, and the command that runs only that job again. The tag is spent: a fix in the tree goes out as the next number |
+| "… IS on origin" | 3 | the tag is out but the tool lost sight of its run (GitHub slow, the network, a watch that came back early, Ctrl-C) |
 
 **Exit 3 never means "try again".** The tag is on origin and its run delivers by itself. A second tag
 for the same commit is a second delivery. Run `tools/play/ship.py last` until the run has its last line.

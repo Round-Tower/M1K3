@@ -21,6 +21,8 @@ class Shell:
                  logs=None):
         self.created_anyway, self.before, self.gh_breaks_after_push = created_anyway, list(before), gh_breaks_after_push
         self.logs = list(logs) if logs is not None else None
+        self.interrupt_watch = False
+        self.ls_remote_fails = False
         self.calls = []
         self.dirty, self.tags, self.busy = dirty, list(tags), list(busy)
         self.runs = list(runs) if runs is not None else None
@@ -49,6 +51,8 @@ class Shell:
                 return 1, "remote: error: GH013: Repository rule violations found\n ! [remote rejected] (creations being restricted)\n"
             self.pushed.append(command[-1])
             return 0, " * [new tag]\n"
+        if text.startswith("git ls-remote origin refs/tags/") and self.ls_remote_fails:
+            return 128, "fatal: unable to access 'https://github.com/': Could not resolve host: github.com\n"
         if text.startswith("git ls-remote origin refs/tags/"):
             # As git answers for an ANNOTATED tag: the plain name is the tag object, and only the
             # peeled name (^{}) is the commit it points at.
@@ -72,6 +76,8 @@ class Shell:
             answer = self.runs[0] if len(self.runs) == 1 else self.runs.pop(0)
             return 0, json.dumps(answer)
         if command[:3] == ["gh", "run", "watch"]:
+            if self.interrupt_watch:
+                raise KeyboardInterrupt
             return 0, ""
         if command[:3] == ["gh", "run", "view"] and "--json" in command:
             return 0, json.dumps(self.view)
@@ -320,3 +326,33 @@ def test_only_a_line_that_starts_with_the_word_counts():
     quoted = log_line("Sign and send", "Send it", "\x1b[36;1mgrep '^LANDED' upload.log >> \"$GITHUB_STEP_SUMMARY\"\x1b[0m")
     warned = log_line("Sign and send", "A draft", "##[warning]Build 4 is a DRAFT: LANDED draft is not a delivery")
     assert ship.last_word(quoted + warned) == ""
+
+
+def test_ctrl_c_during_the_watch_still_says_the_tag_is_out():
+    """The watch is fifteen minutes long: Ctrl-C is the likeliest way anyone leaves it."""
+    shell = Shell(runs=[[{"databaseId": 9, "headBranch": "android-1.2.1-4", "headSha": HEAD}]])
+    shell.interrupt_watch = True
+    code, out = ship_it(shell, "build", "--yes")
+    assert code == 3
+    assert "android-1.2.1-4 IS on origin" in out and "do not cut another tag" in out
+
+
+@pytest.mark.parametrize("push_fails", [False, True])
+def test_when_origin_cannot_be_asked_the_tag_is_not_called_absent(push_fails):
+    """A push that went through (or printed a refusal and went through) followed by a network
+    failure: nobody knows whether the tag is out, so the local tag stays and nothing says "refused"."""
+    shell = Shell(push_fails=push_fails, created_anyway=push_fails)
+    shell.ls_remote_fails = True
+    code, out = ship_it(shell, "build", "--yes")
+    assert code == 3
+    assert "could not ask origin" in out and "git ls-remote origin" in out and "do not cut another tag" in out
+    assert not shell.ran("git tag -d")
+    assert "refused the tag" not in out
+
+
+def test_a_failed_run_says_the_tag_is_spent_not_to_be_pushed_again():
+    view = {"status": "completed", "conclusion": "failure", "jobs": [
+        {"name": "The tool's tests and the tag", "conclusion": "failure", "steps": [{"name": "The Play tool's own tests", "conclusion": "failure"}]}]}
+    shell = Shell(runs=[[{"databaseId": 9, "headBranch": "android-1.2.1-4", "headSha": HEAD}]], view=view)
+    code, out = ship_it(shell, "build", "--yes")
+    assert code == 1 and "android-1.2.1-4 is spent" in out

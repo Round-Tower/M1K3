@@ -86,3 +86,5 @@ def test_a_caption_wider_than_the_picture_is_refused_not_clipped():
     problem = listing_art.caption_problem("SHORT|THIS LINE IS FAR TOO LONG TO FIT ACROSS ONE PHONE SCREENSHOT")
     assert "THIS LINE IS FAR TOO LONG" in problem and "px" in problem
     assert "3 lines" in listing_art.caption_problem("ONE|TWO|THREE")
+    # ImageMagick reads `label:@name` as "the text is in the file `name`": a caption is never a path.
+    assert "@" in listing_art.caption_problem("@/etc/hosts")
