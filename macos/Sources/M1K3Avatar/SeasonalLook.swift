@@ -67,6 +67,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-23 (Kev: "Halloween wins...") — Halloween's whole season (Oct 24 – Nov 1) now
 //  comes before Diwali: Diwali 2027 and 2030 show Halloween throughout; other years keep all five Diwali days.
 //  Confidence 0.85 (pinned for 2026–2035).
+//  Review: Kev + claude-opus-5-5, 2026-12-11 (Kev, testing 1.6.1: the Christmas line "is a little too much… off the
+//  latest brand of less villain, more quiet") — Christmas wears its look and says nothing: `greeting(for: .christmas)`
+//  is nil, and both shells already show no line for nil. The catalog key had no translations. Confidence 0.9.
 //
 
 import Foundation
@@ -245,11 +248,8 @@ public enum SeasonalLook: String, Sendable, CaseIterable {
                 comment: "Seasonal greeting shown 3 Nov - 1 Dec, ONLY while the device is offline (Offline AI Flight Club). M1K3 is a theatrical villain who is entirely on the user's side; keep it playful, honest (it must be true when offline, even with no brain downloaded yet, so it promises presence, never answers) and family-safe, one short line of at most 70 characters."
             )
         case .christmas:
-            String(
-                localized: "Merry Christmas! I made the nice list this year. Mostly.",
-                bundle: .module,
-                comment: "Greeting shown 2 Dec - 7 Jan (Christmas, New Year). M1K3 is a playful villain on the user's side; family-safe, one line, at most 70 characters."
-            )
+            // The look alone: the costume is the greeting (Kev, 2026-12-11).
+            nil
         case .ramadan:
             String(
                 localized: "Ramadan Kareem. I'm here whenever you need me, day or night.",
