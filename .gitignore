@@ -154,6 +154,9 @@ bundletool-all-*.jar
 !integrations/claude-plugin/.claude-plugin/icon.png
 # Launch site is self-contained (no CDN): its og card + favicons must travel.
 !site/**/*.png
+# The Play listing's pictures and the captures they are drawn from are what a listing tag
+# SENDS (tools/play/listing.py): left out, the tag sends words alone and says nothing is wrong.
+!app/store/play/**/*.png
 # Brand/icon assets (app-icon iconset + previews, labyrinth marks) must travel.
 !assets/**/*.png
 # Icon Composer app-icon layer images must travel with the repo (actool needs them).

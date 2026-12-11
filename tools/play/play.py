@@ -5,7 +5,7 @@
 # ///
 """M1K3 for Android on Google Play's testing tracks: the tag, the bundle, the upload, the read-back.
 
-    play.py next                                  the next tag for this tree's version (reads origin's tags)
+    play.py next [--listing]                      the next tag for this tree's version (reads origin's tags)
     play.py guard  --tag android-1.2.1-7          the tag names this tree's version; prints the workflow's facts
     play.py check  --aab app.aab                  the bundle is signed, not with the debug key, arm64 only
     play.py upload --aab app.aab --code 10201007 --name "1.2.1 (7)" --notes-text "…" [--status draft]
@@ -15,6 +15,7 @@ A tag `android-<version>-<build>` IS a release to the internal track (`-dryrun` 
 judges, and uploads nothing): `.github/workflows/android-play.yml` runs the steps above in that order.
 The version code is derived, never picked: (major×10000 + minor×100 + patch) × 1000 + build
 (/VERSIONING.md), so every build of a version has its own code and Play never sees one twice.
+A tag `android-listing-<n>` builds nothing: it sends the listing's words and pictures (listing.py).
 
 `upload` asks for a COMPLETED release (testers get it with no further click). Play refuses that on an
 app that is still a draft ("Only releases with status draft may be created on draft app"); the same
@@ -31,6 +32,10 @@ Signed: Kev + claude-fable-5.2, 2026-12-09, Confidence 0.6, Prior: none (new fil
   draft fallback. The pure half and the conversation are pinned over a fake in test_play.py. NOT yet
   run against the real console: the app does not exist on Play at the time of writing, and the
   draft-app refusal's wording is from community reports, not Google's reference.
+Review: Kev + claude-fable-5.2, 2026-12-11 — it has met Play: tag android-1.2.1-3 landed build 3 as a
+  COMPLETED release (run 48774144530), so the draft fallback did not run on this app. Added the
+  listing tag (`android-listing-<n>`): the guard names a tag's kind, and a listing tag carries no
+  version and uses no build number. Confidence 0.75 for the upload; the listing lane is listing.py's.
 """
 from __future__ import annotations
 
@@ -52,6 +57,7 @@ MAX_CODE = 2_100_000_000  # Play's ceiling for a version code
 ## The tracks this tool may write. Production is not here on purpose: a store release is Kev's, by hand.
 TESTING_TRACKS = ("internal", "alpha", "beta")
 TAG = re.compile(r"android-([0-9]+\.[0-9]+\.[0-9]+)-([1-9][0-9]{0,2})(-dryrun)?")
+LISTING_TAG = re.compile(r"android-listing-([1-9][0-9]{0,3})(-dryrun)?")
 GRADLE = "app/composeApp/build.gradle.kts"
 
 
@@ -68,6 +74,26 @@ def parse_tag(ref: str) -> Tag:
     if not found:
         raise ValueError("%r is not android-<major.minor.patch>-<build 1 to %d>[-dryrun]" % (name, MAX_BUILD))
     return Tag(found.group(1), int(found.group(2)), bool(found.group(3)))
+
+
+def parse_listing_tag(ref: str) -> tuple[int, bool]:
+    """`android-listing-<n>[-dryrun]`: (n, whether it only validates). Anything else is refused."""
+    name = ref.removeprefix("refs/tags/")
+    found = LISTING_TAG.fullmatch(name)
+    if not found:
+        raise ValueError("%r is not android-listing-<1 to 9999>[-dryrun]" % name)
+    return int(found.group(1)), bool(found.group(2))
+
+
+def next_listing_tag(tags: list[str], dry_run: bool) -> str:
+    """One more than the highest listing tag there is. A dry run used its number too."""
+    used = [0]
+    for name in tags:
+        try:
+            used.append(parse_listing_tag(name)[0])
+        except ValueError:
+            continue
+    return "android-listing-%d%s" % (max(used) + 1, "-dryrun" if dry_run else "")
 
 
 def version_code(version: str, build: int) -> int:
@@ -112,12 +138,19 @@ def gradle_version(text: str) -> str:
 
 
 def guard(ref: str, gradle_text: str) -> dict[str, str]:
-    """The workflow's facts from the tag, or the reason this tag builds nothing."""
+    """The workflow's facts from the tag, or the reason this tag builds nothing. `kind` is "build"
+    or "listing": a listing tag is not tied to the tree's version and has no build number."""
+    try:
+        _, validate_only = parse_listing_tag(ref)
+        return {"kind": "listing", "dry_run": "true" if validate_only else "false"}
+    except ValueError:
+        pass
     tag = parse_tag(ref)
     tree = gradle_version(gradle_text)
     if tag.version != tree:
         raise ValueError("the tag says %s but this tree builds %s (%s)" % (tag.version, tree, GRADLE))
     return {
+        "kind": "build",
         "version": tag.version,
         "build": str(tag.build),
         "code": str(version_code(tag.version, tag.build)),
@@ -316,7 +349,9 @@ def origin_tags() -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("next").add_argument("--dry-run", action="store_true", help="name a -dryrun tag")
+    naming = commands.add_parser("next")
+    naming.add_argument("--dry-run", action="store_true", help="name a -dryrun tag")
+    naming.add_argument("--listing", action="store_true", help="name the next listing tag, not a build's")
     guarding = commands.add_parser("guard")
     guarding.add_argument("--tag", required=True)
     commands.add_parser("check").add_argument("--aab", required=True)
@@ -331,7 +366,12 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        if args.command == "next":
+        if args.command == "next" and args.listing:
+            tag = next_listing_tag(origin_tags(), args.dry_run)
+            print(tag)
+            print("# to send the listing as HEAD holds it (a -dryrun tag only asks Play to judge it):", file=sys.stderr)
+            print("#   git tag -a %s -m %s && git push origin %s" % (tag, tag, tag), file=sys.stderr)
+        elif args.command == "next":
             version = gradle_version(tree_gradle_text())
             tag = next_tag(version, origin_tags(), args.dry_run)
             print(tag)

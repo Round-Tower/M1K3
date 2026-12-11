@@ -83,9 +83,45 @@ def test_the_guard_refuses_a_tag_for_another_version_than_the_trees():
         play.guard("android-1.3.0-1", 'val m1k3Version = "1.2.1"')
 
 
-def test_the_guard_hands_the_workflow_its_four_facts():
+def test_the_guard_hands_the_workflow_a_builds_facts():
     facts = play.guard("android-1.2.1-7-dryrun", 'val m1k3Version = "1.2.1"')
-    assert facts == {"version": "1.2.1", "build": "7", "code": "10201007", "dry_run": "true"}
+    assert facts == {"kind": "build", "version": "1.2.1", "build": "7", "code": "10201007", "dry_run": "true"}
+
+
+# --- a listing tag sends words and pictures, and builds nothing --------------------------------
+
+
+def test_a_listing_tag_is_its_number_and_whether_it_only_validates():
+    assert play.parse_listing_tag("refs/tags/android-listing-3") == (3, False)
+    assert play.parse_listing_tag("android-listing-12-dryrun") == (12, True)
+
+
+@pytest.mark.parametrize("bad", ["android-listing", "android-listing-0", "android-listing-01", "android-listing-1-dry",
+                                 "android-listing-1.2.1-3", "android-1.2.1-7", "listing-1"])
+def test_a_listing_tag_of_any_other_shape_is_refused(bad):
+    with pytest.raises(ValueError):
+        play.parse_listing_tag(bad)
+
+
+def test_the_guard_hands_the_workflow_a_listings_facts_whatever_the_trees_version():
+    assert play.guard("refs/tags/android-listing-3", 'val m1k3Version = "9.9.9"') == {"kind": "listing", "dry_run": "false"}
+    assert play.guard("android-listing-4-dryrun", "no version line at all") == {"kind": "listing", "dry_run": "true"}
+
+
+def test_the_guard_still_refuses_a_tag_that_is_neither():
+    with pytest.raises(ValueError, match="android-<major.minor.patch>-<build"):
+        play.guard("android-listings-3", 'val m1k3Version = "1.2.1"')
+
+
+def test_a_listing_tag_uses_up_no_build_number():
+    tags = ["android-1.2.1-3", "android-listing-9", "android-listing-10-dryrun"]
+    assert play.next_build("1.2.1", tags) == 4
+
+
+def test_the_next_listing_tag_follows_the_highest_one_dry_runs_included():
+    tags = ["android-1.2.1-3", "android-listing-1-dryrun", "android-listing-2"]
+    assert play.next_listing_tag(tags, dry_run=False) == "android-listing-3"
+    assert play.next_listing_tag([], dry_run=True) == "android-listing-1-dryrun"
 
 
 # --- the bundle, judged before any credential exists ------------------------------------------

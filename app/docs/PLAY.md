@@ -32,6 +32,43 @@ queue, and GitHub drops a run that is still waiting when a third arrives).
 code is derived (`/VERSIONING.md`): version × 1000 + build, so `android-1.2.1-7` is `10201007`.
 A dry run uses up its build number too.
 
+## The listing: words, icon, pictures
+
+What the Play Store shows for M1K3 lives in `app/store/play/` and goes up by a tag too.
+
+```bash
+tools/play/listing_art.py icon && tools/play/listing_art.py feature   # redraw the icon and the feature graphic
+tools/play/listing_art.py shots --captures <folder>                   # captures + captions.tsv → phone screenshots
+tools/play/listing.py --check                                         # Play's limits and sizes, no network
+tools/play/play.py next --listing                                     # prints e.g. android-listing-3
+git tag -a android-listing-3 -m "android-listing-3" && git push origin android-listing-3
+```
+
+| Tag | What happens |
+|---|---|
+| `android-listing-<n>-dryrun` | the check, then Play judges the words and pictures in an edit that is thrown away |
+| `android-listing-<n>` | the same, then the commit: Play holds them |
+
+- **Words:** `listing/en-US.md` (`## title` 30 characters, `## short` 80, `## full` 4,000).
+  `listing/LANGUAGES` names the languages; a new one needs its file and its line.
+- **Pictures:** `pictures/icon.png` (512×512), `pictures/feature_graphic.png` (1024×500),
+  `pictures/phone/<language>/` (2 to 8). A screenshot is a real capture of the store build under one
+  line of caption: a phone's own screen is taller than Play allows (the long side at most twice the
+  short), so a capture never goes up as it is.
+- **Only what differs is sent.** A second run of the same tag's content sends nothing.
+- **A listing that fails its check stops build tags too:** the tool's tests run first on every tag,
+  and one of them is the check of what `app/store/play/` holds. Keep the folder whole on any commit
+  that may be tagged.
+- **Every claim in the words is checked against the code, not the README.** Three that are easy to
+  get wrong: web search is ON by default; a model for searching notes (about 320 MB) downloads at
+  first launch with no tap; and on phones with Gemini Nano, Google's library sends Google anonymous
+  usage and crash counts. So never "nothing leaves the phone", and never "no data collected".
+- **What the tool does not hold:** the category, contact details, the privacy policy link, and the
+  App content declarations (Data safety, content rating, target audience, ads). Those are Kev's, in
+  the Console. Production needs them; the internal track does not.
+- While the app has never been in production, a commit changes what internal testers see and
+  nothing else. Once it has, Play reviews every listing change.
+
 ## What the Play build is, and is not
 
 - It is the `release` build type: R8, no developer rows: no model names under the brains, no
@@ -54,27 +91,41 @@ A dry run uses up its build number too.
 
 ## One-time setup (Kev)
 
-Nothing below has been run yet (2026-12-09). Tick as it goes.
+All of it has run (2026-12-11).
 
-- [ ] **Play Console ▸ Create app**: M1K3, package decided by the first bundle (`app.m1k3`), free.
+- [x] **Play Console ▸ Create app**: M1K3, package decided by the first bundle (`app.m1k3`), free.
       Accept Play App Signing (Google holds the signing key; ours is the upload key).
-- [ ] **The upload key**: `tools/play/setup.zsh key`. Then a second copy of the keystore and its
+- [x] **The upload key**: `tools/play/setup.zsh key`. Then a second copy of the keystore and its
       password somewhere that is not this Mac.
-- [ ] **The first bundle, by hand** (Play takes an app's first bundle only through the Console):
+- [x] **The first bundle, by hand** (Play takes an app's first bundle only through the Console):
       `tools/play/setup.zsh bundle 1`, then Testing ▸ Internal testing ▸ Create new release ▸ upload
       the file it names ▸ **roll it out**. Add yourself under Testers and open the opt-in link on the
       Pixel. The Console may ask for declarations first (foreground services: microphone, media
       playback, data sync; the Data safety form): what it asks for on an internal track is not
       something this repo could check.
-- [ ] **The identity Play knows**: `gcloud auth login`, then `tools/play/setup.zsh cloud`. It prints
+- [x] **The identity Play knows**: `gcloud auth login`, then `tools/play/setup.zsh cloud`. It prints
       an address: Play Console ▸ Users and permissions ▸ Invite, **M1K3 only**, "Release apps to
       testing tracks", never production.
-- [ ] **GitHub**: `tools/play/setup.zsh github` (the `play-internal` environment taking `android-*`
+- [x] **GitHub**: `tools/play/setup.zsh github` (the `play-internal` environment taking `android-*`
       tags only, the key and two variables in it, and a ruleset so only an admin makes such a tag).
-- [ ] **Prove it before relying on it**: a `-dryrun` tag (the first Linux build of the native code),
+- [x] **Prove it before relying on it**: a `-dryrun` tag (the first Linux build of the native code),
       then a real tag, then the build installed from the Play Store on the Pixel and opened.
       If that run says `LANDED draft` after the hand roll-out above, hands-off delivery does not
       work yet and each build needs the roll-out tap.
+      **2026-12-11: `android-1.2.1-3` said `LANDED completed`** (run 48774144530). Not yet done:
+      that build installed from the Play Store on the Pixel and opened.
+
+## When a run is refused
+
+- **"The given credential is rejected by the attribute condition"** (the `auth` step): Google's
+  provider condition does not match the token GitHub sent. It compares the repo's name with its
+  capitals as GitHub spells them. `tools/play/setup.zsh cloud` writes the right condition and prints
+  the old and the new; then re-run only the failed job (`gh run rerun <run> --failed`). The bundle
+  is kept for 14 days, so nothing is rebuilt and the build number is not used up.
+- **A 403 from Play in the `listing` job:** the service account may not edit the listing. It needs
+  "Manage store presence" on M1K3 in the Console's Users and permissions.
+- **`play.py next` names a build that is already on Play:** it reads tags only, and a bundle
+  uploaded by hand has no tag. Use the next number up.
 
 ## Where the keys are
 
@@ -84,6 +135,10 @@ Nothing below has been run yet (2026-12-09). Tick as it goes.
 | Its password | Keychain `claude-env` / `M1K3_PLAY_UPLOAD_KEY_PASSWORD`; the same environment | as above |
 | Play's identity | service account `m1k3-play`, reachable only by Workload Identity from this repo, an `android-*` tag, the `play-internal` environment | make another and invite it |
 
+What that identity can do: send builds to the testing tracks, and (since the listing tag,
+2026-12-11) rewrite the store listing's words and pictures. A listing tag is as much an admin's act
+as a build tag.
+
 The Play client the `deploy` job installs is hash-locked in `tools/play/requirements.txt`. To move
 it: `uv pip compile --generate-hashes --python-version 3.12` over the two top-level pins
 (`google-auth`, `requests`), and commit the result.
@@ -91,7 +146,7 @@ it: `uv pip compile --generate-hashes --python-version 3.12` over the two top-le
 Branch code runs beside the upload key in the `deploy` job (the tool, and the workflow file as the
 tag has it). What bounds that: only an admin can push an `android-*` tag; Gradle and every
 third-party build step run in the keyless `build` job; the key can only upload, and only to this
-app's testing tracks.
+app's testing tracks. The `listing` job holds no key: it runs with the identity alone.
 
 <!--
 Signed: Kev + claude-fable-5.2, 2026-12-09, Confidence 0.5, Prior: none (new file).
@@ -101,4 +156,8 @@ Signed: Kev + claude-fable-5.2, 2026-12-09, Confidence 0.5, Prior: none (new fil
   "One-time setup" had run when this was written, and whether Play takes a completed release from
   the API after one hand roll-out is from community reports, not from Google or from a run of ours.
   Open: after the first real tag, write here which LANDED line it gave.
+Review: Kev + claude-fable-5.2, 2026-12-11 — the Open is closed: `LANDED completed` on build 3, so
+  the API takes a completed release on this app. The setup list is ticked from what ran, "When a run
+  is refused" is from that day's one refusal, and the listing section is new and had not met Play
+  when written. Confidence 0.7 for the build loop, 0.5 for the listing.
 -->
