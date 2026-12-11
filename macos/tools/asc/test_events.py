@@ -624,6 +624,8 @@ def test_update_sets_the_deep_link_and_creates_a_missing_locale_without_media(li
 # Signed: Kev + claude-opus-5-5, 2026-12-11, Confidence 0.8 — this section only (the file is unsigned).
 #   Prior: Unknown (new tests). Apple's answers on a PUBLISHED event are faked here: the first real
 #   refresh (christmas-2026) is what proves them.
+# Review: Kev + claude-opus-5-5, 2026-12-11 — proved: Apple refused the first write on the PUBLISHED christmas-2026 (409
+#   STATE_ERROR.UPDATE_LOCALIZATION_NOT_ALLOWED), so PUBLISHED is refused up front and the fake now defaults to APPROVED.
 
 LIVE_COPY = {
     "en-US": {"name": "Christmas in the Lair", "shortDescription": "s", "longDescription": "old en"},

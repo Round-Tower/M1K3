@@ -7,7 +7,7 @@ checks with `-seasonalLook christmas`. The calendar logic is in `Sources/M1K3Ava
 and why this event exists is in `../CALENDAR.md`.
 
 **Gate:** the build that carries this look (1.6) must be live on the iOS App Store before the event
-publishes (2026-11-25T10:00:00Z). Read `itunes.apple.com/lookup?id=6780230835` first. If the look isn't
+publishes (christmas-2026-b: 2026-12-12T10:00:00Z; the first card published 2026-11-25). Read `itunes.apple.com/lookup?id=6780230835` first. If the look isn't
 live yet, move `publishStart` (and `eventStart` if needed): never publish ahead of the build.
 
 Event (the first, christmas-2026): 2026-12-02T10:00:00Z → 2027-01-02T09:00:00Z; christmas-2026-b starts 2026-12-13T10:00:00Z. It starts at 10:00Z, local midnight in UTC−10, so no zone east of

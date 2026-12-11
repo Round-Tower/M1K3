@@ -37,11 +37,17 @@ Review: Kev + claude-opus-5-5, 2026-12-11 (the first real run, hotfix/1.6.2) —
   tool from that folder. #979's pick dropped QA_2_0.md, a file 1.6.1 never had, so the redone pick conflicted: a pick
   may now differ from master's only by leaving out files absent from both the commit and its parent, and those are
   printed. Any other difference is still refused. Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-11 (pre-push review of that fold) — the allowance was wider than it said: a
+  left-out file let another conflict settled on the branch through, and a file master ADDED could be dropped. Only
+  paths merge-tree itself reports as conflicted may be left out, each a plain delete the release's parent lacks, and
+  nothing else may differ. Diffs are plumbing (diff-tree), the version line must be a number, and the tag note records
+  what was left out. Confidence 0.85.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import json
 import re
 import subprocess
@@ -87,7 +93,7 @@ def release_tags_in(ls_remote: str, sha: str) -> list[str]:
 
 HOTFIX_BRANCH = re.compile(r"hotfix/[0-9A-Za-z][0-9A-Za-z._\-]*")
 BASE_MATCH = f"{PREFIX}-[0-9]*"
-BUMP_LINE = re.compile(r"^\s*(#.*|MARKETING_VERSION:.*)?$")
+BUMP_LINE = re.compile(r'^\s*(#.*|MARKETING_VERSION:\s*"?[0-9]+(\.[0-9]+)*"?\s*)?$')
 PICKED = re.compile(r"^\(cherry picked from commit ([0-9a-f]{40})\)$", re.MULTILINE)
 
 
@@ -174,8 +180,16 @@ def plan(on_master: bool, ci: str | None, existing: list[str], why: str | None,
 # --------------------------------------------------------------------------- #
 
 
+@functools.cache
+def _top(here: Path) -> Path:
+    out = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=here, capture_output=True, text=True, check=False)
+    return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else here
+
+
 def git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=HERE, capture_output=True, text=True, check=False)
+    # From the repository's top: every path here is root-relative, and some plumbing (merge-tree --name-only) prints
+    # paths relative to the cwd, which from macos/tools/asc read ../../docs/… (2026-12-11).
+    return subprocess.run(["git", *args], cwd=_top(HERE), capture_output=True, text=True, check=False)
 
 
 def remote_release_tags_at(sha: str) -> list[str] | None:
@@ -190,36 +204,48 @@ def remote_release_tags_at(sha: str) -> list[str] | None:
 
 def pick_reproduces(commit: str, source: str) -> tuple[bool, tuple[str, ...]]:
     """Redo `git cherry-pick source` onto commit's parent in memory. Clean when the result is exactly
-    commit's tree, or differs only by files that neither commit nor its parent has: a file master's
-    commit edited that the release never had (#979's QA_2_0.md onto 1.6.1), left out. Those are returned."""
-    redone = git("merge-tree", "--write-tree", f"--merge-base={source}^", f"{commit}^", source)
+    commit's tree with no conflict, or when the ONLY conflicts are files master's commit edited that the
+    release never had (a modify/delete: #979's QA_2_0.md onto 1.6.1) and the commit leaves exactly those
+    out. A file master added, a conflict settled on the branch, an extra or a missing file: refused."""
+    redone = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
+                 f"--merge-base={source}^", f"{commit}^", source)
     tree = git("rev-parse", f"{commit}^{{tree}}")
     if redone.returncode not in (0, 1) or tree.returncode != 0:
         return False, ()
-    redone_tree = redone.stdout.split("\n", 1)[0].strip()
-    if redone_tree == tree.stdout.strip():
-        return redone.returncode == 0, ()
-    diff = git("diff", "--no-renames", "--name-status", "-z", redone_tree, tree.stdout.strip())
-    fields = [f for f in diff.stdout.split("\0") if f]
-    if diff.returncode != 0 or not fields or len(fields) % 2:
+    redone_tree, *conflicted = [f for f in redone.stdout.split("\0") if f]
+    if redone.returncode == 0 and redone_tree == tree.stdout.strip():
+        return True, ()
+    if redone.returncode == 0 or not conflicted:
         return False, ()
-    left_out = []
-    for status, path in zip(fields[::2], fields[1::2]):
-        # "D": in the redone pick, not in the commit. Only a file the release's parent lacks may go.
-        if status != "D" or git("cat-file", "-e", f"{commit}^:{path}").returncode == 0:
-            return False, ()
-        left_out.append(path)
-    return True, tuple(left_out)
+    # Plumbing, not porcelain: no diff.relative, colour or rename config can change what is read.
+    diff = git("diff-tree", "-r", "--no-renames", "--name-status", "-z", redone_tree, tree.stdout.strip())
+    fields = [f for f in diff.stdout.split("\0") if f]
+    if diff.returncode != 0 or len(fields) % 2:
+        return False, ()
+    deleted = {path for status, path in zip(fields[::2], fields[1::2]) if status == "D"}
+    if len(deleted) * 2 != len(fields) or deleted != set(conflicted):
+        return False, ()
+    if any(git("cat-file", "-e", f"{commit}^:{path}").returncode == 0 for path in deleted):
+        return False, ()
+    return True, tuple(sorted(deleted))
 
 
 def bump_only_version(commit: str) -> bool:
-    # Top-level pathspec: the tool runs from macos/tools/asc, where a bare path names nothing (2026-12-11).
-    diff = git("diff", "-U0", f"{commit}^", commit, "--", f":(top){PROJECT_YML}")
+    # Plumbing with a top-level path: the tool runs from macos/tools/asc (a bare path there named nothing,
+    # 2026-12-11), and diff-tree reads no diff.relative or colour config.
+    diff = git("diff-tree", "-p", "-U0", "--no-color", f"{commit}^", commit, "--", f":(top){PROJECT_YML}")
     if diff.returncode != 0:
         return False
-    changed = [line[1:] for line in diff.stdout.splitlines()
-               if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    lines = diff.stdout.splitlines()
+    first_hunk = next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines))
+    changed = [line[1:] for line in lines[first_hunk:] if line[:1] in "+-"]
     return bool(changed) and all(BUMP_LINE.match(line) for line in changed)
+
+
+def left_out_note(commits: list[HotfixCommit]) -> str:
+    """The tag note's record of files a hotfix's picks left out, so the provenance stays with the tag."""
+    lines = [f"{c.sha[:8]} left out {', '.join(c.left_out)}" for c in commits if c.left_out]
+    return ("\n\nLeft out (not in this release):\n" + "\n".join(lines)) if lines else ""
 
 
 def hotfix_commits(sha: str) -> tuple[str | None, list[HotfixCommit]]:
@@ -303,6 +329,7 @@ def cut(commit: str | None, why: str | None, confirm: bool, hotfix: str | None =
         return 2
     version = marketing_version(git("show", f"{sha}:{PROJECT_YML}").stdout)
     problems = None
+    commits: list[HotfixCommit] = []
     if hotfix is not None:
         if git("merge-base", "--is-ancestor", sha, f"origin/{hotfix}").returncode != 0:
             print(f"{sha[:8]} is not on origin/{hotfix}: push the branch first", flush=True)
@@ -326,7 +353,8 @@ def cut(commit: str | None, why: str | None, confirm: bool, hotfix: str | None =
     # The UTC day (near midnight in Ireland it can be the next or previous one).
     tag = tag_name(version, dt.datetime.now(dt.timezone.utc).date(), sha)
     subject = git("log", "-1", "--format=%s", sha).stdout.strip()
-    note = f"M1K3 {version} for TestFlight (Xcode Cloud Release)\n\n{subject}" + (f"\n\nCI override: {why}" if ci != "success" else "")
+    note = (f"M1K3 {version} for TestFlight (Xcode Cloud Release)\n\n{subject}"
+            + (f"\n\nCI override: {why}" if ci != "success" else "") + left_out_note(commits))
     print(f"{tag} → {sha[:8]} {subject}", flush=True)
     print(f"  CI: {ci}" + (f" (override: {why})" if ci != "success" else ""), flush=True)
     if not confirm:

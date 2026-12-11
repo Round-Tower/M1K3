@@ -779,7 +779,7 @@ def refresh(event_id: str, spec_path: Path, art_dir: Path | None, dry_run: bool)
         bail(f"read event {event_id}", ev)
     state = ev["data"]["attributes"].get("eventState")
     if state not in REFRESHABLE:
-        reason = NOT_REFRESHABLE.get(state, "refresh edits only APPROVED, PUBLISHED, ACCEPTED or REJECTED events")
+        reason = NOT_REFRESHABLE.get(state, "refresh edits only APPROVED, ACCEPTED or REJECTED events (Apple locks a PUBLISHED one)")
         raise SystemExit(f"event {event_id} is {state}: {reason}")
     live = {loc["attributes"]["locale"]: loc for loc in paginate(f"/v1/appEvents/{event_id}/localizations?limit=50")}
     if missing := [locale for locale in table if locale not in live]:
@@ -976,7 +976,7 @@ def main() -> int:
     u.add_argument("--event", required=True, help="appEvents id of a DRAFT")
     u.add_argument("--spec", required=True, type=Path)
     u.add_argument("--dry-run", action="store_true")
-    r = sub.add_parser("refresh", help="a live (APPROVED/PUBLISHED) event's copy and media, in place; never submits")
+    r = sub.add_parser("refresh", help="an APPROVED (not yet published) event's copy and media, in place; never submits")
     r.add_argument("--event", required=True, help="appEvents id of a live event")
     r.add_argument("--spec", required=True, type=Path)
     r.add_argument("--art-dir", type=Path, default=None,
