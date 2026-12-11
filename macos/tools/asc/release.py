@@ -34,6 +34,9 @@ Open: the run lookup sees builds.recent_runs' last 10 runs only; an older tag re
 Open: precheck.latest_version takes limit=1 with no sort; a mis-ordered version now shows as a
 mismatch (no attach), but submit/attach act on that same read, so the fix belongs in precheck.
 Open: --sort=-creatordate mixes tagger and commit dates if a lightweight release tag ever appears.
+Review: Kev + claude-opus-5-5, 2026-12-11 — a hotfix tag (off master, `release_tag.py cut --hotfix`, 1.6.2 first) no
+longer reads master's work past it as "cut a new one": `next` would have sent the 2.0 work the hotfix exists to hold
+back. A tag on master behaves as before. Confidence 0.85.
 """
 from __future__ import annotations
 
@@ -221,7 +224,8 @@ def _version_notes(versions: dict[str, Version | None], build: str,
 def next_steps(state: State) -> list[str]:
     """The next runbook step. Lines starting with CD are for Kev to run with `!`; others are notes."""
     code = [e for e in state.excluded if not e.docs]
-    if not state.tag or (not state.head_tagged and code):
+    # A hotfix tag (off master) never asks for a master cut: master's work past it waits for its own release.
+    if not state.tag or (state.on_master and not state.head_tagged and code):
         steps = [CD + "./release_tag.py cut --confirm"]
         queued = {p: v for p, v in state.versions.items() if v is not None and v.state in QUEUED_STATES}
         if queued:
