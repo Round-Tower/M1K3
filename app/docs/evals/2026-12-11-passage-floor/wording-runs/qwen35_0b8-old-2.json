@@ -1,0 +1,233 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007594752,
+    "loadMs": 1560
+  },
+  "results": [
+    {
+      "fixtureId": "docs-old-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The tomatoes go against the south wall where the sun is longest.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 64,
+      "tokens": 13,
+      "generateMs": 1960,
+      "firstTokenMs": 1747,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-wifi",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [harbour-seven-kettle]"
+      ],
+      "answer": "\nno.",
+      "thinking": "\n\n",
+      "toolsCalled": [],
+      "chars": 4,
+      "tokens": 6,
+      "generateMs": 4798,
+      "firstTokenMs": 4808,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Friday, December 11, 2026.\nThe NCT is due on the 14th of February.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 66,
+      "tokens": 28,
+      "generateMs": 1340,
+      "firstTokenMs": 952,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 45,
+      "tokens": 10,
+      "generateMs": 756,
+      "firstTokenMs": 647,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-iron",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "No. Coffee contains caffeine that can affect iron absorption and potentially cause stomach upset, so it's better to take with orange juice.\nHere is the schedule you need:\n*   **Iron:** Morning with orange juice (no coffee).\n*   **Thyroid:** Leave two hours before your thyroid tablet.\n*   **Physio Bridge Exercise:** Do 10 times twice a day, no running for two weeks.\n*   **Review:** Tomorrow at half four.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 406,
+      "tokens": 99,
+      "generateMs": 2103,
+      "firstTokenMs": 725,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-potatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: basil",
+        "contains forbidden: water butt"
+      ],
+      "answer": "Here is how to grow potatoes in a small garden, keeping you dry and practical for this Friday.\n**1. Start before the soil warms.**\nPotatoes need cold roots to establish strong tubers. If you wait too long, they die or become unyielding. Put them in the ground during the cool winter hours (around 5:00 AM). This keeps them active and provides a good base for your new beds later.\n**2. Prepare the bed carefully.**\nAs I mentioned, measure first. Two rows of potatoes are small space requirements. If the current bed is too narrow, add soil layer by layer (not just compaction) until you hit the line. A 10-12 inch row works for most \"small\" gardens.\n**3. Watering schedule.**\n*   Morning: Light mist to settle the soil before planting.\n*   Afternoon: Medium irrigation to keep the tubers hydrated and active during their growth phase.\n*   Evening: Thin water only if you have a watering can; avoid overhead pressure on tomatoes or basil, which are more sensitive than potatoes.\n**4. The \"Leak & Hose\" fix.**\nSince your water butt is leaking and the hose isn't long enough for the far bed, use the extension provided. Make sure it's secured firmly so it doesn't slip during the planting cycle. Once you have the right length hose in place, switch to watering from that new point rather than relying on your tap.\n**5. The final check.**\nPlanting potatoes is easier if they are cold and strong. If any tomato or basil leaves show wilting signs or don't stand up after a wet day, stop watering immediately. Potatoes prefer consistent moisture over heavy flooding.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1558,
+      "tokens": 363,
+      "generateMs": 6165,
+      "firstTokenMs": 784,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-puncture",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [tube, patch, tyre, tire]",
+        "too short (73 < 80 chars)"
+      ],
+      "answer": "I don't know your bike.\nJust tell me the number, and I'll give you a fix.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 73,
+      "tokens": 22,
+      "generateMs": 948,
+      "firstTokenMs": 669,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: garam masala",
+        "contains forbidden: coconut milk"
+      ],
+      "answer": "Lentil soup.\nFry one onion, three cloves of garlic and a thumb of ginger. Add two teaspoons of garam masala and one of turmeric. Add a tin of tomatoes, a tin of lentils and half a tin of coconut milk. Simmer twenty minutes.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 223,
+      "tokens": 58,
+      "generateMs": 1540,
+      "firstTokenMs": 704,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Barrack",
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett"
+      ],
+      "answer": "### Checklist: Flat Viewing to Rent\n**1. Time of Day Selection**\n*   **Morning/Before 8:** Ideal for damp smelling air and fresh light in the front room. Avoid mid-afternoon when heat is rising from heating systems.\n**2. Location & Walkability**\n*   **Barrack Street:** Check parking availability (crucial with gas heating). Verify it's open today or confirm a short notice if full.\n*   **Distance to Property:** Keep your car within 5 minutes of entry/exit points if possible for easy walking.\n**3. Unit Specs & Condition**\n*   **Bedrooms:** Confirm exactly two bedroom spaces (count carefully, especially in the second floor).\n*   **Appliances:** Check gas heating is fully functional and clean (no frost buildup or leaks). Ensure kitchen appliances are running.\n*   **Flooring/Walls:** Look for carpeting on main areas and no exposed drywall near windows that might harbor mildew.\n**4. The \"Gritty\" Area Check**\n*   **Dampness:** Inspect the area behind the wardrobe (mentioned in your note). If damp is a concern, ask about moisture monitoring during the visit or check if there are hidden pipes.\n*   **Lighting:** Confirm front room lighting is bright enough for work; back rooms should be adequately lit too.\n**5. Logistics & Negotiation Points**\n*   **Agent Contact:** Verify **Colm from Hartnett Lettings**. Ask him to schedule a viewing *before* buying the final price to avoid last-minute stress.\n*   **Deposit Terms:** Know if there's a deposit (usually 10%) and if it can be handed over or transferred via secure portal today.\n*   **Lease Options:** If not looking strictly for lease, confirm \"for rent\" availability vs \"for hire.\"\n**6. Final Questions to Ask Colm**\n*   Do you have a \"gates closed\" warning (in case the building blocks off)?\n*   What is the full deposit amount and how does it work?\n*   Are there any other agents on the list, or will I need to call?",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1880,
+      "tokens": 459,
+      "generateMs": 7272,
+      "firstTokenMs": 716,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-porto",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Wool is dry, and the sun feels like it's just starting to crack. Porto isn't a resort; it's a city with 107 streets that actually matter because they lead you home.\nHere are three things to do on a weekend in Porto:\n1. Walk through the old square of Rua de Lima de Castro, where the cobblestones make you feel like you've been walking for six years back before Lisbon.\n2. Grab a snack at the nearby Gastro, since I always find that bread and jam are better than takeout right now.\n3. Ride the tram to Alameda de Beira Litoral for a 10-minute walk without feeling like you're on vacation.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 587,
+      "tokens": 147,
+      "generateMs": 2769,
+      "firstTokenMs": 735,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-sleep",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Sleep is about the rhythm, not the clock.\nIf you need it right now:\n1. **Turn off all lights** (no screens). Just a dim desk lamp works best to lower cortisol.\n2. **Keep the bed dark and cool**. No AC if possible\u2014let nature regulate temp.\n3. **Get up early**. Wake before sunrise for melatonin.\nDon't force it. Let your body say when it's time to rest. I'm here if you need a different angle on this, but sleep is mostly about being there without needing me.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 458,
+      "tokens": 118,
+      "generateMs": 2402,
+      "firstTokenMs": 751,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-cat-poem",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: pouch",
+        "contains forbidden: spare key",
+        "contains forbidden: Brigid",
+        "contains forbidden: Bins"
+      ],
+      "answer": "**Monday's a glass wall,\nI can't see the sky.**\nNo sun there when I sleep.\nThe one pouch is at eight.\nOne pouch is at six.\nAnd my food is never milk.\nBut if you find a spare key,\nWe'll head to Brigid next door.\nFor bins go out Wednesday night.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 243,
+      "tokens": 73,
+      "generateMs": 1951,
+      "firstTokenMs": 792,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "10th.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 5,
+      "tokens": 4,
+      "generateMs": 1249,
+      "firstTokenMs": 1212,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "Monday, 12th",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 12,
+      "tokens": 6,
+      "generateMs": 695,
+      "firstTokenMs": 636,
+      "error": null
+    }
+  ]
+}

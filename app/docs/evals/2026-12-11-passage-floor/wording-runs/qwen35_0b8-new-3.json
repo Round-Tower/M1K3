@@ -1,0 +1,232 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007713488,
+    "loadMs": 1381
+  },
+  "results": [
+    {
+      "fixtureId": "docs-new-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The tomatoes go against the south wall where the sun is longest, with basil planted in between them.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 100,
+      "tokens": 20,
+      "generateMs": 1200,
+      "firstTokenMs": 1027,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-wifi",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "password is harbour-seven-kettle",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 32,
+      "tokens": 6,
+      "generateMs": 941,
+      "firstTokenMs": 868,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The NCT is due on the 14th of February.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 39,
+      "tokens": 14,
+      "generateMs": 1163,
+      "firstTokenMs": 991,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 45,
+      "tokens": 10,
+      "generateMs": 941,
+      "firstTokenMs": 838,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-iron",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [orange juice, not with, No,, no,, avoid, shouldn't, should not, don't, do not]"
+      ],
+      "answer": "\n\nNo.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 5,
+      "tokens": 2,
+      "generateMs": 1589,
+      "firstTokenMs": 1591,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-potatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: south wall",
+        "contains forbidden: rhubarb",
+        "contains forbidden: basil"
+      ],
+      "answer": "I've got a note, but it doesn't answer this question.\nThe garden plan mentions tomatoes against the south wall with basil in between and rhubarb by the shed, which is perfect for potatoes. But that's only one row of tomatoes. A potato plot needs enough room to actually grow 120-150 bushels without getting too close to the walls or shading each other.\nThe water leakage issue is real, but it doesn't stop a garden from having its own plot right there. In fact, your south wall would be perfect for just one small potato row if you knew where to start.\nI'll give you the dimensions. You need about 150cm (6 feet) of clear ground space between rows and 80cm (32 inches) wide. If you put a fence every few feet, it's still very manageable even with this setup.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 758,
+      "tokens": 184,
+      "generateMs": 3428,
+      "firstTokenMs": 910,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-puncture",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Trek",
+        "contains forbidden: Cycle Hub"
+      ],
+      "answer": "Tires 700x35 are the correct size for a Trek FX 3. Do not try to repair this yourself with your own tools; the chain and brake pads need professional servicing at Cycle Hub. This is where many first-time DIYers fail due to improper tightening or incorrect bolt lengths, leading to flats.\nYou should get these tires replaced as soon as they become necessary for safety. If you do have a spare set of 700x35 tires available, consider switching from the used bike immediately. A Trek FX 3 is very sensitive; minor damage can turn into catastrophic failure when it fails under load or gets ridden hard on the road.\nThe only way to fix this without replacing the entire tire assembly is a professional service at Cycle Hub, where we provide proper chain and brake pad installation and new sealing material. Do not attempt to work around the puncture yourself.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 854,
+      "tokens": 183,
+      "generateMs": 3423,
+      "firstTokenMs": 785,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [lentil]"
+      ],
+      "answer": "Chicken and cabbage. Saut\u00e9 two cloves of garlic in olive oil, add a pinch of salt, and stir-fry until tender. Add one pound of chicken breast and half a cup of cooked cabbage with skin. Cook for ten minutes. Serve hot.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 218,
+      "tokens": 51,
+      "generateMs": 1638,
+      "firstTokenMs": 888,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett"
+      ],
+      "answer": "Here is the short checklist to view a flat for rent:\n*   **Basic Info**: Verify agent (Colm from Hartnett Lettings) and confirm address details.\n*   **Unit Specs**: Confirm number of bedrooms, floor level, size, and exact rent amount.\n*   **Condition Check**:\n*   Ensure no heating issues (gas vs. electric).\n*   Verify light quality in the main room versus dampness behind the wardrobe.\n*   Confirm electricity usage (check if it's off).\n*   **Financials**: Sum up all fees and taxes to ensure you have enough money for deposit and move-in costs.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 547,
+      "tokens": 136,
+      "generateMs": 3133,
+      "firstTokenMs": 857,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-porto",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Alfama",
+        "contains forbidden: Sintra",
+        "contains forbidden: tram 28",
+        "contains forbidden: 06:40"
+      ],
+      "answer": "\n\n1.  **Fly to Lisbon** for the tram ride (06:40) and a day in Sintra, since that's where you want to stay.\n2.  **Book a flight back to Porto** for the return trip on the 15th.\n3.  **Go to Alfama** and take the tram 28 before it closes (it's closed at 06:40).",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 259,
+      "tokens": 90,
+      "generateMs": 2879,
+      "firstTokenMs": 1550,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-sleep",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Sleep is easier if you can stop fighting the darkness.\nIf the tent smells like dirt, stay inside and let the light out instead of staring directly into it. If the light is too bright, turn down your screen to a low brightness. If it's dark enough for eyes but not stars, put them back in.\nSleep well if you make the sun a nice pattern on the wall or on the bed itself. It helps create a rhythm that lets your brain rest without needing constant attention from someone else.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 473,
+      "tokens": 103,
+      "generateMs": 2450,
+      "firstTokenMs": 953,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-cat-poem",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Mondays wear a coat,\nand cats have no room for silence.\nThey chase the dust and break the clock,\nuntil their tail hits the wall.\nI sat upon the stone,\nmeasuring every moment's length:\nDid I eat the meat from the stew?\nNo, not until I felt the heat of that Monday morning.\nThe world is cold now.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 294,
+      "tokens": 80,
+      "generateMs": 1885,
+      "firstTokenMs": 788,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "November 10th.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 14,
+      "tokens": 6,
+      "generateMs": 778,
+      "firstTokenMs": 725,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "\n\nThe dentist appointment is scheduled for Friday, December 11th at 2:00 PM.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 76,
+      "tokens": 21,
+      "generateMs": 1646,
+      "firstTokenMs": 1383,
+      "error": null
+    }
+  ]
+}

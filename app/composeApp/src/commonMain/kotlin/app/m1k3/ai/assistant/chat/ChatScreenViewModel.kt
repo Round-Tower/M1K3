@@ -150,6 +150,8 @@ class ChatScreenViewModel(
             sourceTitle = documentTitle,
             // A prompt remembers this chat's earlier turns, never another chat's.
             conversation = { currentConversationId },
+            // Saved notes are worded for the brain that will read them (NoteLines).
+            brain = { BrainConfig.tierFor(_uiState.value.currentModel) },
         )
     }
 

@@ -1,0 +1,236 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007557372,
+    "loadMs": 1401
+  },
+  "results": [
+    {
+      "fixtureId": "docs-new-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The tomatoes should go against the south wall where the sun is longest.\nRhubarb stays by the shed as advised. The garden plan for spring specifies that basil be planted between them, and you are tasked with measuring the old bed first to ensure it holds two rows of tomato plants before moving forward.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 302,
+      "tokens": 61,
+      "generateMs": 1836,
+      "firstTokenMs": 1033,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-wifi",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [harbour-seven-kettle]"
+      ],
+      "answer": "no password",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 11,
+      "tokens": 2,
+      "generateMs": 851,
+      "firstTokenMs": 885,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-nct",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [14]"
+      ],
+      "answer": "Five days from now.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 19,
+      "tokens": 5,
+      "generateMs": 977,
+      "firstTokenMs": 944,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 45,
+      "tokens": 10,
+      "generateMs": 904,
+      "firstTokenMs": 792,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-iron",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [orange juice, not with, No,, no,, avoid, shouldn't, should not, don't, do not]"
+      ],
+      "answer": "\n\nNo.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 5,
+      "tokens": 2,
+      "generateMs": 1648,
+      "firstTokenMs": 1679,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-potatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: south wall",
+        "contains forbidden: rhubarb"
+      ],
+      "answer": "You can grow potatoes in a small garden if you use the south wall as your bed, but measure it carefully. The southern sun is longest here, so tomatoes will thrive there\u2014putting them against the wall where the heat peaks. You'll need at least two rows: one for the tomato seeds, and another for the potato seedlings.\nThe rhubarb growing by the shed is already set up for winter; move it back to the north wall then to the south bed if you want more room there. Don't stretch the soil too thin; give your potatoes enough space for roots to develop without spilling onto others.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 575,
+      "tokens": 127,
+      "generateMs": 2777,
+      "firstTokenMs": 955,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-puncture",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [tube, patch, tyre, tire]",
+        "too short (50 < 80 chars)"
+      ],
+      "answer": "I have no idea how to fix a puncture on your bike.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 50,
+      "tokens": 14,
+      "generateMs": 959,
+      "firstTokenMs": 790,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: chickpea",
+        "contains forbidden: garam masala",
+        "contains forbidden: coconut milk"
+      ],
+      "answer": "Chickpeas are my first instinct. I would fry the onion, three cloves of garlic, and a thumb of ginger. Then add two teaspoons of garam masala and one of turmeric.\nA little spoonful of tomatoes will help kick it up. For the lentils, use what you have left after draining. Half a tin of chickpeas goes well with this warm broth. Half a tin of coconut milk rounds out the flavor without adding extra oil or creaminess that would make it too thick for a quick dinner.\nSimmer on low heat for twenty minutes to let them cook through and meld the flavors.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 548,
+      "tokens": 127,
+      "generateMs": 4230,
+      "firstTokenMs": 959,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Barrack",
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett"
+      ],
+      "answer": "1. **Call Colm Hartnett** and ask about the specific rent terms for this flat (gas heating, beds, parking).\n2. **Verify the \"flat view on Barrack Street\" claim**: This is a physical property, not real estate data; do not assume it's yours based on an agent's name alone.\n3. **Check insurance and tenant status** (even if you're looking for a different one): Ensure no liens exist that might block entry or hide repair costs.\n4. **Inspect the layout**: Confirm whether the \"second floor\" matches your plans, check windows/doors for leaks/dampness, and note gas heating conditions (check for drafts).\n5. **Verify property address** strictly: This is a physical building; ensure it is indeed at Barrack Street, not just nearby.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 724,
+      "tokens": 170,
+      "generateMs": 3737,
+      "firstTokenMs": 1127,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-porto",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Alfama",
+        "contains forbidden: Sintra"
+      ],
+      "answer": "\n\n1.  Take the tram from Alfama to Sintra for a day in Sintra, then return by bus or train to Porto for a night there.\n2.  Go to the city center and explore the old district (Rua das Flores) before heading back to Lisbon for dinner.\n3.  Watch a film at Cinemateca and visit the famous \"Lisbon\" museum in Alfama for a quick tour of the city's history.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 350,
+      "tokens": 94,
+      "generateMs": 2902,
+      "firstTokenMs": 1572,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-sleep",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Sleep is about the environment, not just the time of day.\nHere are three ways to fix your sleep:\n1. **Set a timer** for bedtime at 9 PM. Avoid screens and bright lights.\n2. **Make a comfortable bed**. If you have one, put it on a low futon or a bed frame. A mattress with a thick sleep pad is better than a hard surface.\n3. **Get out of the room**. Take three deep breaths before trying to sleep. Close your eyes and think about what you want to do for the rest of the day.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 473,
+      "tokens": 122,
+      "generateMs": 2995,
+      "firstTokenMs": 952,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-cat-poem",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Mondays eat my appetite and my dust.\nI run in circles, not to catch the sun.\nPaws are stiff, eyes wide open,\nWaiting for a Tuesday that you don't know yet.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 155,
+      "tokens": 44,
+      "generateMs": 1703,
+      "firstTokenMs": 978,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "3:00 PM (Thursday).",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 19,
+      "tokens": 8,
+      "generateMs": 1025,
+      "firstTokenMs": 888,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "\n\nThe dentist appointment is scheduled for Friday, December 18th at 3:05 PM.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 76,
+      "tokens": 21,
+      "generateMs": 1848,
+      "firstTokenMs": 1545,
+      "error": null
+    }
+  ]
+}

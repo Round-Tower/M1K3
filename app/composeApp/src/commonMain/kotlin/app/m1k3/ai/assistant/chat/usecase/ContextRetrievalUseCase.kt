@@ -72,6 +72,12 @@ class ContextRetrievalUseCase(
      * showed "1 fact" opening to two raw ids (Kev's Pixel, 2026-12-07).
      */
     private val sourceTitle: (suspend (String) -> String?)? = null,
+    /**
+     * The brain answering this turn. Saved notes are worded for it ([NoteLines]): the header that
+     * tells Big a note may not be about the question made Mini worse, so only a brain it was
+     * measured to help is handed it. Not given, the notes arrive in the old bare form.
+     */
+    private val brain: (() -> app.m1k3.ai.domain.ai.M1K3Tier?)? = null,
 ) : ContextRetrieverInterface {
     /**
      * Retrieve context for a given prompt.
@@ -300,7 +306,9 @@ class ContextRetrievalUseCase(
             .documents(titles.filterNotNull(), untitled = titles.count { it == null })
     }
 
-    private fun formatPassages(passages: List<Passage>): String = passages.joinToString(" ") { it.content.trim() }.let { "Context: $it" }
+    private fun formatPassages(passages: List<Passage>): String =
+        app.m1k3.ai.domain.passages.services.NoteLines
+            .block(passages.map(Passage::content), brain?.invoke())
 
     private suspend fun retrieveMemoryContext(
         prompt: String,

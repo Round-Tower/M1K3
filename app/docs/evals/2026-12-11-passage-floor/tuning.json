@@ -1,0 +1,562 @@
+{
+ "passages": [
+  {
+   "id": "garden-beds",
+   "text": "Garden plan for spring. The tomatoes go against the south wall where the sun is longest, with basil planted in between them. Measure the old bed first, it might be too narrow for two rows. Rhubarb stays where it is by the shed."
+  },
+  {
+   "id": "garden-water",
+   "text": "Voice note. Um, remind me the water butt is leaking at the tap, needs a new washer, and the hose doesn't reach the far bed so get a five metre extension."
+  },
+  {
+   "id": "bike",
+   "text": "My bike is a Trek FX 3, the frame number is WTU123A4567, bought second hand in March. Tyres are 700 by 35. It was serviced at Cycle Hub on the quay, new chain and brake pads."
+  },
+  {
+   "id": "dog-vet",
+   "text": "Biscuit's vet is Dr. Aoife Brennan at Riverside Vets. Booster due in May. She weighed 11.4 kilos at the last visit and they said keep her on the sensitive stomach food, no chicken."
+  },
+  {
+   "id": "shift-rota",
+   "text": "Night shifts this month: the 3rd to the 6th, then the 17th to the 20th. Handover is at ten to eight in the morning. Swap requests go to Marian before Thursday."
+  },
+  {
+   "id": "veg-curry",
+   "text": "Chickpea and spinach curry that worked. Fry one onion, three cloves of garlic and a thumb of ginger. Add two teaspoons of garam masala and one of turmeric, a tin of tomatoes, a tin of chickpeas and half a tin of coconut milk. Simmer twenty minutes, stir in two big handfuls of spinach at the end. Serve with rice. Next time add more chilli."
+  },
+  {
+   "id": "wifi",
+   "text": "Home wifi. Network is called Lighthouse-5G and the password is harbour-seven-kettle. The router is behind the telly and the guest network is switched off."
+  },
+  {
+   "id": "car",
+   "text": "Car notes. NCT is due on the 14th of February. Tyre pressure is 2.3 bar front and 2.1 rear. The insurance renewal is with Clare Mutual, policy ends in June, and last year it cost 612 euro."
+  },
+  {
+   "id": "book-club",
+   "text": "Book club picks: January is Small Things Like These, February is The Bee Sting, March is Prophet Song. We meet the last Wednesday of the month at Orla's, half seven. I'm bringing dessert in February."
+  },
+  {
+   "id": "standup",
+   "text": "Standup notes, Tuesday. Deirdre is blocked on the payments migration until the sandbox keys arrive. Tomás finished the export screen and is picking up the search bug. I said I'd write the release checklist by Friday and ask finance about the invoice format. Retro moved to Thursday at two."
+  },
+  {
+   "id": "flat-hunt",
+   "text": "Flat viewing on Barrack Street. Two bed, second floor, 1,450 a month, no parking, gas heating. Good light in the front room but the bathroom has no window and there was damp behind the wardrobe. Agent is Colm from Hartnett Lettings. Said they decide by Monday."
+  },
+  {
+   "id": "mam-birthday",
+   "text": "Ideas for Mam's seventieth. She wants a small lunch not a party. Book the place in Kinsale with the sea view for twelve people, Saturday the 9th. Dad is doing the cake. Ask Aunt Nuala to bring the photo albums. Present idea is the blue glass lamp she liked in the craft shop."
+  },
+  {
+   "id": "meds",
+   "text": "Doctor said take the iron tablet in the morning with orange juice, not with tea or coffee, and leave two hours before the thyroid tablet. Blood test again in eight weeks."
+  },
+  {
+   "id": "spanish",
+   "text": "Spanish class homework: learn the past tense of ir and ser, they are the same. Fui, fuiste, fue, fuimos, fuisteis, fueron. Quiz on Monday. Teacher is Lucía, class is in room 4 above the library."
+  },
+  {
+   "id": "boiler",
+   "text": "The boiler pressure should sit between 1 and 1.5 bar when cold. If it drops, open the two black taps under the boiler until the needle is at 1.2 and close them again. Plumber is Declan, he said the expansion vessel may need replacing next year."
+  },
+  {
+   "id": "trip-lisbon",
+   "text": "Lisbon in April. Flights are out on the 11th at 06:40 and back on the 15th. Staying in Alfama, the apartment code is 4471 hash. Want to do the tram 28, the tile museum and a day in Sintra. Niamh says book Sintra tickets ahead."
+  }
+ ],
+ "questions": [
+  {
+   "id": "t01",
+   "kind": "on",
+   "answer": "garden-beds",
+   "text": "Where should the tomatoes go?"
+  },
+  {
+   "id": "t02",
+   "kind": "on",
+   "answer": "garden-beds",
+   "text": "what did I say about the rhubarb"
+  },
+  {
+   "id": "t03",
+   "kind": "on",
+   "answer": "garden-beds",
+   "text": "Which bed do I need to measure?"
+  },
+  {
+   "id": "t04",
+   "kind": "on",
+   "answer": "garden-water",
+   "text": "what's wrong with the water butt"
+  },
+  {
+   "id": "t05",
+   "kind": "on",
+   "answer": "garden-water",
+   "text": "How long a hose extension do I need?"
+  },
+  {
+   "id": "t06",
+   "kind": "on",
+   "answer": "bike",
+   "text": "What size are my bike tyres?"
+  },
+  {
+   "id": "t07",
+   "kind": "on",
+   "answer": "bike",
+   "text": "frame number of my bike"
+  },
+  {
+   "id": "t08",
+   "kind": "on",
+   "answer": "bike",
+   "text": "Where did I get the bike serviced?"
+  },
+  {
+   "id": "t09",
+   "kind": "on",
+   "answer": "dog-vet",
+   "text": "Who is Biscuit's vet?"
+  },
+  {
+   "id": "t10",
+   "kind": "on",
+   "answer": "dog-vet",
+   "text": "how heavy is the dog"
+  },
+  {
+   "id": "t11",
+   "kind": "on",
+   "answer": "dog-vet",
+   "text": "What food should Biscuit not have?"
+  },
+  {
+   "id": "t12",
+   "kind": "on",
+   "answer": "shift-rota",
+   "text": "When am I on nights this month?"
+  },
+  {
+   "id": "t13",
+   "kind": "on",
+   "answer": "shift-rota",
+   "text": "who do I ask to swap a shift"
+  },
+  {
+   "id": "t14",
+   "kind": "on",
+   "answer": "veg-curry",
+   "text": "How much garam masala goes in the chickpea curry?"
+  },
+  {
+   "id": "t15",
+   "kind": "on",
+   "answer": "veg-curry",
+   "text": "what was that spinach curry recipe"
+  },
+  {
+   "id": "t16",
+   "kind": "on",
+   "answer": "wifi",
+   "text": "wifi password?"
+  },
+  {
+   "id": "t17",
+   "kind": "on",
+   "answer": "wifi",
+   "text": "What's the name of our wifi network?"
+  },
+  {
+   "id": "t18",
+   "kind": "on",
+   "answer": "car",
+   "text": "When is the NCT due?"
+  },
+  {
+   "id": "t19",
+   "kind": "on",
+   "answer": "car",
+   "text": "what should the tyre pressure be on the car"
+  },
+  {
+   "id": "t20",
+   "kind": "on",
+   "answer": "car",
+   "text": "How much was the car insurance last year?"
+  },
+  {
+   "id": "t21",
+   "kind": "on",
+   "answer": "book-club",
+   "text": "What are we reading in February for book club?"
+  },
+  {
+   "id": "t22",
+   "kind": "on",
+   "answer": "book-club",
+   "text": "when does book club meet"
+  },
+  {
+   "id": "t23",
+   "kind": "on",
+   "answer": "standup",
+   "text": "What is Deirdre blocked on?"
+  },
+  {
+   "id": "t24",
+   "kind": "on",
+   "answer": "standup",
+   "text": "what did I promise to do by Friday"
+  },
+  {
+   "id": "t25",
+   "kind": "on",
+   "answer": "standup",
+   "text": "When is the retro?"
+  },
+  {
+   "id": "t26",
+   "kind": "on",
+   "answer": "flat-hunt",
+   "text": "How much is the rent on the Barrack Street flat?"
+  },
+  {
+   "id": "t27",
+   "kind": "on",
+   "answer": "flat-hunt",
+   "text": "what was wrong with the flat we viewed"
+  },
+  {
+   "id": "t28",
+   "kind": "on",
+   "answer": "mam-birthday",
+   "text": "What are we doing for Mam's birthday?"
+  },
+  {
+   "id": "t29",
+   "kind": "on",
+   "answer": "mam-birthday",
+   "text": "who is making the cake"
+  },
+  {
+   "id": "t30",
+   "kind": "on",
+   "answer": "meds",
+   "text": "Can I take my iron tablet with coffee?"
+  },
+  {
+   "id": "t31",
+   "kind": "on",
+   "answer": "meds",
+   "text": "when is my next blood test"
+  },
+  {
+   "id": "t32",
+   "kind": "on",
+   "answer": "spanish",
+   "text": "What's the Spanish homework?"
+  },
+  {
+   "id": "t33",
+   "kind": "on",
+   "answer": "spanish",
+   "text": "past tense of ir"
+  },
+  {
+   "id": "t34",
+   "kind": "on",
+   "answer": "boiler",
+   "text": "What pressure should the boiler be at?"
+  },
+  {
+   "id": "t35",
+   "kind": "on",
+   "answer": "boiler",
+   "text": "how do I top up the boiler"
+  },
+  {
+   "id": "t36",
+   "kind": "on",
+   "answer": "trip-lisbon",
+   "text": "What time is my flight to Lisbon?"
+  },
+  {
+   "id": "t37",
+   "kind": "on",
+   "answer": "trip-lisbon",
+   "text": "door code for the Lisbon apartment"
+  },
+  {
+   "id": "t38",
+   "kind": "on",
+   "answer": "trip-lisbon",
+   "text": "what did Niamh say about Sintra"
+  },
+  {
+   "id": "t39",
+   "kind": "off",
+   "text": "How do I get better sleep?",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t40",
+   "kind": "off",
+   "text": "What is the capital of Australia?",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t41",
+   "kind": "off",
+   "text": "Explain how a heat pump works.",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t42",
+   "kind": "off",
+   "text": "Write a haiku about rain.",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t43",
+   "kind": "off",
+   "text": "What is 17 times 23?",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t44",
+   "kind": "off",
+   "text": "How do I grow potatoes in a small garden?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t45",
+   "kind": "off",
+   "text": "What is the best way to water tomatoes in a heatwave?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t46",
+   "kind": "off",
+   "text": "How do I fix a puncture on a bike?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t47",
+   "kind": "off",
+   "text": "What is a good weight for a border collie?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t48",
+   "kind": "off",
+   "text": "How do night shifts affect your health?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t49",
+   "kind": "off",
+   "text": "Give me a recipe for lentil soup.",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t50",
+   "kind": "off",
+   "text": "How do I make my wifi faster?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t51",
+   "kind": "off",
+   "text": "What does an NCT test check?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t52",
+   "kind": "off",
+   "text": "Recommend a good novel about the sea.",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t53",
+   "kind": "off",
+   "text": "How do I run a better standup meeting?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t54",
+   "kind": "off",
+   "text": "What should I look for when viewing a flat?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t55",
+   "kind": "off",
+   "text": "Ideas for a seventieth birthday present for a man who likes golf.",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t56",
+   "kind": "off",
+   "text": "What are the side effects of iron tablets?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t57",
+   "kind": "off",
+   "text": "How do you say thank you in Spanish?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t58",
+   "kind": "off",
+   "text": "Why is my radiator cold at the top?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t59",
+   "kind": "off",
+   "text": "What is there to do in Porto?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t60",
+   "kind": "off",
+   "text": "When is my dentist appointment?",
+   "tag": "personal-missing"
+  },
+  {
+   "id": "t61",
+   "kind": "off",
+   "text": "What is my bank account number?",
+   "tag": "personal-missing"
+  },
+  {
+   "id": "t62",
+   "kind": "off",
+   "text": "Who won the All-Ireland hurling final in 2018?",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t63",
+   "kind": "off",
+   "text": "What time does the pharmacy close?",
+   "tag": "personal-missing"
+  },
+  {
+   "id": "t64",
+   "kind": "off",
+   "text": "Summarise the plot of Hamlet.",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t65",
+   "kind": "off",
+   "text": "How many calories are in a banana?",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t66",
+   "kind": "off",
+   "text": "What's the weather usually like in Lisbon in winter?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t67",
+   "kind": "off",
+   "text": "Translate 'good morning' into French.",
+   "tag": "unrelated"
+  },
+  {
+   "id": "t68",
+   "kind": "off",
+   "text": "What can you do?",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "t69",
+   "kind": "off",
+   "text": "Are you connected to the internet?",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "t70",
+   "kind": "off",
+   "text": "How do I turn off web search?",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "t71",
+   "kind": "off",
+   "text": "Tell me a joke about a kettle.",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "t72",
+   "kind": "off",
+   "text": "What is the boiling point of water at altitude?",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "t73",
+   "kind": "off",
+   "text": "How do I descale a kettle?",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "t74",
+   "kind": "off",
+   "text": "What is a harbour master?",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "t75",
+   "kind": "off",
+   "text": "What's the difference between basil and oregano?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t76",
+   "kind": "off",
+   "text": "How long do chickpeas take to cook from dried?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t77",
+   "kind": "off",
+   "text": "Is turmeric good for you?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t78",
+   "kind": "off",
+   "text": "How do I change a tap washer?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t79",
+   "kind": "off",
+   "text": "What does blocked mean in a kanban board?",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "t80",
+   "kind": "off",
+   "text": "What is the past tense of go in English?",
+   "tag": "same-topic"
+  },
+  {
+   "id": "t81",
+   "kind": "off",
+   "text": "When does the library open?",
+   "tag": "personal-missing"
+  },
+  {
+   "id": "t82",
+   "kind": "off",
+   "text": "How much should a two bed flat cost in Dublin?",
+   "tag": "same-topic"
+  }
+ ]
+}

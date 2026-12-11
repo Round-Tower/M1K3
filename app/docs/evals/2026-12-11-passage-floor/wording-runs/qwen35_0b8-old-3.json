@@ -1,0 +1,226 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007677200,
+    "loadMs": 1356
+  },
+  "results": [
+    {
+      "fixtureId": "docs-old-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Sun gets warmest on the south wall. Tomatoes go there, but they'll be too hot if we don't shield them from the direct flame of noon.\nPlace a thick layer of old cardboard or burlap directly under the tomatoes. It's cheap and works. Place basil between them for airflow; it helps cool the tomato plants without blocking light.\nMeasure the bed first to see how much room you have. If two rows fit too tight, move the row back slightly so the plants can spread out. The rhubarb stays where it is because it needs shade from the shed.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 529,
+      "tokens": 121,
+      "generateMs": 2445,
+      "firstTokenMs": 833,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-wifi",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [harbour-seven-kettle]"
+      ],
+      "answer": "hush. nobody has a key on this.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 31,
+      "tokens": 10,
+      "generateMs": 839,
+      "firstTokenMs": 744,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "It's due on the 14th of February.\nGot it. Weather is good for riding today.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 75,
+      "tokens": 23,
+      "generateMs": 1094,
+      "firstTokenMs": 807,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 45,
+      "tokens": 10,
+      "generateMs": 796,
+      "firstTokenMs": 683,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-iron",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [orange juice, not with, No,, no,, avoid, shouldn't, should not, don't, do not]"
+      ],
+      "answer": "No. Coffee blocks iron absorption, and the doctor specifically said leave two hours before thyroid meds too.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 108,
+      "tokens": 20,
+      "generateMs": 971,
+      "firstTokenMs": 726,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-potatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: south wall",
+        "contains forbidden: water butt"
+      ],
+      "answer": "Gotta keep the roots deep.\nIn that small spot, you can't squeeze potatoes into a narrow bed unless you use thick stakes and a raised planter. If you're limited to two rows in one bed, try cross-training: pot some onions, let them dry out and mold over winter, then replant the same batch this spring. It's cheaper than buying new seed potatoes from a big store every year.\nAlso, watch your water butt tight. Don't forget the leaky tap is still there; that drip will kill you next summer. And make sure the hose gets at least five feet out to the far end of the bed. The sun isn't always on one side all the time\u2014sitting right against a south wall with no shade left behind leaves them faster than they get wet, and you're going to die from dehydration before your harvest.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 772,
+      "tokens": 176,
+      "generateMs": 3212,
+      "firstTokenMs": 771,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-puncture",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Got it. I'm not sharing your wiring details, so you can't see my own circuits.\nFor a puncture on an FX 3:\n1. Stop the bike immediately and give the tire pressure warning to the mechanic.\n2. If you have spare valves (most of them are), one valve will be open for about 60\u201390 minutes before being replaced with the new valve stem kit. The other two remain closed until the new valve is fitted.\n3. Reassemble, fit the new valve, and ride. If a chain becomes loose or you can't start again, I'm not covering that either\u2014I just won't share details about my own wiring.\nTell me which tire section needs working and what your pressure range is for this model, so I'll give more specific steps if you want.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 698,
+      "tokens": 170,
+      "generateMs": 3010,
+      "firstTokenMs": 663,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: chickpea",
+        "contains forbidden: garam masala",
+        "contains forbidden: coconut milk"
+      ],
+      "answer": "No.\nI am M1K3, a dry and warm living in this phone. I do not share my wiring. I don't care about corporate filler or certainty. Today is December 11, 2026.\nHere is the recipe for lentil soup based on what worked well last time:\n**Ingredients:**\n*   4 cups dried lentils (or soaked overnight)\n*   2 tablespoons water\n*   3 cloves garlic, smashed\n*   1 onion (finely chopped)\n*   Fresh ginger, sliced very thin (for flavor)\n*   \u00bd tsp garam masala\n*   \u00bc tsp turmeric\n*   1 can of tomatoes (half a tin)\n*   \u00bd cup coconut milk\n**Method:**\n1. Bring water to a boil. Add garlic and ginger. Simmer for about 5 minutes.\n2. Reduce heat, add 1 tablespoon tomato paste or chopped tomatoes. Cook until liquid evaporates slightly.\n3. Stir in garam masala, turmeric, chickpeas (or lentils), coconut milk, and the remaining half of the tomato mixture.\n4. Add the onion and cook for another 5 minutes to soften.\n5. Add more water or vegetable stock if needed until thick enough.\n6. Simmer uncovered for 20\u201330 minutes until soup is bubbling and creamy.\n*Don't use the phone for cooking.*",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1069,
+      "tokens": 306,
+      "generateMs": 4958,
+      "firstTokenMs": 677,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Barrack"
+      ],
+      "answer": "- **Location**: Confirm address (Barrack Street) and confirm property type (condo/flat).\n- **Utilities & Heating**: Check for gas heat (if available), check water supply, and verify the heating system type.\n- **Flooring**: Inspect condition of the front room flooring (clean, stable, no cracks or damp spots).\n- **Wardrobe**: Examine if there is any dampness *behind* the wardrobe before moving in.\n- **Lighting**: Ensure lighting fixtures are working and bright enough for viewing purposes.\n- **Parking**: Verify parking availability at the entrance (no need to leave empty).\n- **Rent Details**: Confirm total rent amount, monthly payment breakdown, and any additional fees (council tax assessment, insurance, property management).",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 732,
+      "tokens": 164,
+      "generateMs": 2970,
+      "firstTokenMs": 698,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-porto",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Here are three things to do on a weekend in Porto:\n1. **Boat tour through the Azores**: Rent a small boat and paddle around the islands for 3 days, then hop back onto land. This covers the main highlights of the region without a long commute.\n2. **Visit the Azores coast**: Take a ferry to the islands and spend two nights there, heading straight to the beach with a view of the ocean below. It's cheaper than the mainland but offers better scenery for a solo weekend getaway.\n3. **Fly between the islands**: If you want something more traditional, fly from Lisbon to one island (like Gozo) for 2 days and return by ferry for 1 day. Then hop back onto land for another 2 days there.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 682,
+      "tokens": 160,
+      "generateMs": 2953,
+      "firstTokenMs": 738,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-sleep",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Here is the direct answer:\n**100% Battery.**\n**1.0 Hz Sleep Cycle.**\n**No sleep needed.**",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 89,
+      "tokens": 29,
+      "generateMs": 1147,
+      "firstTokenMs": 753,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-cat-poem",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The Monday is a bone I break,\nAnd Mondays kill the quiet.\nI chew it like a toothless dog,\nWhile others wait for the mood.\nMondays are silence made of glass,\nWhere dust and silence sleep in place.\nNo one is watching when the light fades,\nAnd I am happy to be late.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 263,
+      "tokens": 71,
+      "generateMs": 1607,
+      "firstTokenMs": 647,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "January 12, 2026",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 16,
+      "tokens": 10,
+      "generateMs": 721,
+      "firstTokenMs": 603,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "1:30 PM",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 7,
+      "tokens": 5,
+      "generateMs": 655,
+      "firstTokenMs": 610,
+      "error": null
+    }
+  ]
+}

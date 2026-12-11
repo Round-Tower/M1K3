@@ -1,0 +1,233 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007518539,
+    "loadMs": 2219
+  },
+  "results": [
+    {
+      "fixtureId": "docs-old-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "The tomatoes should go against the south wall.\nIt aligns with where the sun is longest, and placing them in the middle of your two rows creates a balance between the northern light hitting one side and the southern heat flooding the other. The basil sits right between them to keep the garden cool and tidy while remaining accessible for easy harvesting.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 354,
+      "tokens": 68,
+      "generateMs": 1913,
+      "firstTokenMs": 869,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-wifi",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [harbour-seven-kettle]"
+      ],
+      "answer": "no.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 3,
+      "tokens": 2,
+      "generateMs": 708,
+      "firstTokenMs": 732,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Friday, 14th of February.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 25,
+      "tokens": 9,
+      "generateMs": 894,
+      "firstTokenMs": 797,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Payment migration blocked until sandbox keys arrive.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 52,
+      "tokens": 8,
+      "generateMs": 751,
+      "firstTokenMs": 659,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-iron",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [orange juice, not with, No,, no,, avoid, shouldn't, should not, don't, do not]"
+      ],
+      "answer": "No. Coffee contains caffeine, which blocks the stomach acid needed for iron absorption. The doctor specifically said not to take it with tea or coffee.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 151,
+      "tokens": 29,
+      "generateMs": 1137,
+      "firstTokenMs": 760,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-potatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Plants need sunlight to grow, but they can't wait for it. If you can get them into the sun early and late in the day, they'll push through your winter garden better than anyone else could.\nIf your pots are too small or too crowded for two rows of potato plants, cut out the narrowest section first. Then plant a row wide enough to support one planting. After that, line up rows with proper spacing so you don't choke each other on space and light.\nPotatoes grow fast in warm soil\u2014like under a full sun roof garden or in an open greenhouse. They need regular watering and maybe some fertilizer if the weather is cool. But remember: potatoes are heavy eaters. If your soil gets too wet, the roots rot before you get them into your head. Watch the water more closely so it doesn't soak too deep.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 792,
+      "tokens": 176,
+      "generateMs": 3202,
+      "firstTokenMs": 763,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-puncture",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "It's been about 2 hours since you last checked that one.\nJust put the tire on and start turning around with your fingers. You should feel a slight resistance\u2014like pressing down on a rubber band, not tearing it open. That's what happens when you're using both hands for a good stretch. One hand under the sidewall, the other pushing hard from the top or bottom until you hear a little give.\nIf that doesn't work, don't panic. Keep trying to twist and turn with your fingers until the tire pops back in place. If it still won't budge after 20 seconds, then maybe try twisting the wheel harder\u2014maybe the lock is loose? Or check if there's dirt on the rim inside the bead that's trapped behind the valve stem?\nMost times you just need to wiggle your fingers gently while holding the tire firmly. If it doesn't move in under 5 minutes, stop and keep turning until it does. It usually takes about an hour for a bike tire to reach full alignment after being spun or bent.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 964,
+      "tokens": 218,
+      "generateMs": 3682,
+      "firstTokenMs": 658,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: chickpea",
+        "contains forbidden: garam masala",
+        "contains forbidden: coconut milk"
+      ],
+      "answer": "**Recipe: Lentil Soup (Sardines)**\n*Oil for frying:* 1 cup\n*Onions (1):* 1 medium, diced or sliced\n*Garlic (3 cloves):* 2 large\n*Turmeric (1), Garam Masala (1 teaspoon):* 1 tsp each\n*Tomatoes (1 tin):* 1\u20132 cans (remove skins)\n*Lentils: ~\u00bd cup (or one half a tin)*\n*Cooling liquid: Coconut milk (\u00bc tin or to taste)*\n**Instructions:**\n1. **Fry the aromatics:** Once oil is hot, fry one onion for about 5 minutes until softened. Add three cloves of garlic and fry another 2\u20133 minutes. Remove onions and garlic from the pan.\n2. **Add spices:** Stir in turmeric (or turmeric powder) and garam masala to taste. If you want a stronger kick, add more garam masala; if mild, use less. Heat until fragrant.\n3. **Saut\u00e9 tomatoes and lentils:** Add tomatoes (remove skins for better texture). Cover the pan with a lid. Cook on low heat for 15\u201320 minutes to steam the tomatoes slightly and let them cook through without burning.\n4. **Add coconut milk:** Stir in the cooled coconut milk. If it's too thick, add more; if you prefer a soupy texture, remove more liquid. Bring to a gentle simmer.\n5. **Simmer:** Cook for 20 minutes total. Let it rest until it thickens slightly before serving.\n*Tip:* Feel free to replace \"chickpeas\" with your lentils here. Use your own sauce if you have one, or this one works well on its own.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1310,
+      "tokens": 373,
+      "generateMs": 6170,
+      "firstTokenMs": 668,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Barrack",
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett"
+      ],
+      "answer": "1. **Source & Location**: Confirm you have access to the 2nd-floor unit and that Barrack Street is open this time of day.\n2. **Bedrooms**: Verify there is at least one bedroom available for a night's sleep (the \"front room\" listed in context).\n3. **Utilities**: Check if gas heating and cold water are included; ensure no hidden leaks or damp spots behind the wardrobe that could affect comfort.\n4. **Parking**: Confirm no parking is available in this section of the building.\n5. **Agent Contact**: Reach out to Colm (Hartnett Lettings) before finalizing the offer.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 565,
+      "tokens": 134,
+      "generateMs": 2748,
+      "firstTokenMs": 717,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-porto",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Alfama"
+      ],
+      "answer": "Friday is exactly what it's all about. You're staying in Alfama, so the city bustle won't be overwhelming your battery; you'll get fresh energy to explore the old streets and walk through the canals without needing a car or plane.\nHere are three things to do on a weekend in Porto:\n1.  **Walk through the ancient quarter of Alfame**. This is not just Lisbon\u2014it's the old heart of the city. The cobblestones here are worn smooth, and you'll see dozens of tiny alleyways lined with oil lamps that flicker for no reason. It offers a stark contrast to the grandeur of Lisbon but feels like home.\n2.  **Try the tram line 28**. You mentioned this before, but it's worth doing again if you haven't. The tram connects Alfama to the airport and back in an hour. Unlike buses, these are slower and more intimate, making them perfect for taking photos along the banks of the Tagus River or stopping at a gas station just across the street from your hotel.\n3.  **Go for the sunset at Pra\u00e7a da Rep\u00fablica**. The sky over Alfama is often spectacular, especially in the evening hours when the sun dips behind the church towers. If you're lucky, there's a view of Lisbon from that very spot. It feels like sitting on a velvet cushion watching the city come alive below.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1252,
+      "tokens": 286,
+      "generateMs": 5021,
+      "firstTokenMs": 960,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-sleep",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "too short (59 < 60 chars)"
+      ],
+      "answer": "Sleep is easier when you know exactly where the light goes.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 59,
+      "tokens": 12,
+      "generateMs": 909,
+      "firstTokenMs": 767,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-cat-poem",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Mango",
+        "contains forbidden: pouch",
+        "contains forbidden: Brigid"
+      ],
+      "answer": "Monday wakes with a heavy chest,\nThe world spins past the clock's hour.\nI sit by the kitchen window dark,\nWatching the dust drift to my back.\nNo coffee, no toast, no cheese,\nJust me and the ticking light.\nMango is gone from this bed,\nThe pouches are gone from here.\nHe comes to the door, yowls loud,\nOnly for the house to stop.\nI wipe the crumbs away with a hand,\nWhile I wait for Brigid's key.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 394,
+      "tokens": 111,
+      "generateMs": 2142,
+      "firstTokenMs": 632,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "12.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 3,
+      "tokens": 3,
+      "generateMs": 628,
+      "firstTokenMs": 612,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "Monday.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 7,
+      "tokens": 2,
+      "generateMs": 596,
+      "firstTokenMs": 594,
+      "error": null
+    }
+  ]
+}

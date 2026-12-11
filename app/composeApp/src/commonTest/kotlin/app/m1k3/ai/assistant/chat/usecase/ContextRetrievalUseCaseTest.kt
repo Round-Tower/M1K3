@@ -461,6 +461,27 @@ class ContextRetrievalUseCaseTest {
         }
 
     @Test
+    fun `Big is handed its notes under the measured header, and other brains in the old form`() =
+        runTest {
+            val prefs = TestPreferencesStore().apply { setBoolean(PreferenceKeys.RAG_ENABLED, true) }
+            val repo = StubPassageRepo(listOf(passage("p0", "src-a", "Tomatoes go on the south wall.")))
+            fun asked(tier: app.m1k3.ai.domain.ai.M1K3Tier?) =
+                ContextRetrievalUseCase(
+                    deviceInfo = MockDeviceInfoProvider.midRange(),
+                    preferences = prefs,
+                    passageRetriever = RetrievePassagesUseCase(repo),
+                    brain = { tier },
+                )
+
+            val big = asked(app.m1k3.ai.domain.ai.M1K3Tier.Big).retrieveContext("Where do the tomatoes go?")
+            assertTrue(big.context.startsWith(app.m1k3.ai.domain.passages.services.NoteLines.HEADER), big.context)
+            assertTrue(big.context.contains("- \"Tomatoes go on the south wall.\""))
+
+            val mini = asked(app.m1k3.ai.domain.ai.M1K3Tier.Mini).retrieveContext("Where do the tomatoes go?")
+            assertEquals("Context: Tomatoes go on the south wall.", mini.context.trim())
+        }
+
+    @Test
     fun `the documents an answer read are named by their titles`() =
         runTest {
             val repo =

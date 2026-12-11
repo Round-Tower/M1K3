@@ -1,0 +1,548 @@
+{
+ "passages": [
+  {
+   "id": "wifi",
+   "text": "ok so the wifi is BrightNet dash 4G2 and the password's kettle orchid seventy-seven, all lowercase with dashes, router's in the hall cupboard if it needs a kick"
+  },
+  {
+   "id": "ladder",
+   "text": "remind me to ask Sam next door about borrowing his long ladder before Saturday for the gutters, he said it's at the back of his shed"
+  },
+  {
+   "id": "pottery",
+   "text": "gift idea for Jo's fortieth, that pottery wheel taster thing in Frome she was going on about at the pub, think it's Saturday mornings, about sixty quid"
+  },
+  {
+   "id": "hospital-parking",
+   "text": "parking at St Aldhelm's is pay by phone, location code 4471, and it's free after 6pm and all day Sunday"
+  },
+  {
+   "id": "mot",
+   "text": "MOT for the Corolla is booked at Hanley Motors on the 14th of March at half nine, they said just leave the keys in the box if I'm early"
+  },
+  {
+   "id": "piano",
+   "text": "Ella's piano is Thursdays at 4:30 with Mrs Okafor on Linden Road. It's £18 a lesson, paid monthly by bank transfer at the start of the month. Her grade 1 exam is pencilled in for late May, so she needs to practise scales ten minutes a day."
+  },
+  {
+   "id": "swimming",
+   "text": "Ella's swimming lessons are Tuesdays 5:15 to 5:45 at Kingsmead Leisure Centre, Stage 4, with a coach called Dev. Bring a £1 coin for the locker and her goggles, she left the last pair in the changing room. Next badge assessment is the week of 10 February."
+  },
+  {
+   "id": "car-insurance",
+   "text": "Car insurance is with Halford Direct, policy CX-2281904, renews 3 April. Paid £412 last year; the renewal quote came in at £538, so shop around in March. Named drivers are me and Chris."
+  },
+  {
+   "id": "home-insurance",
+   "text": "Home and contents insurance is with Northgate Mutual, policy HN-55120, renews 19 September. Excess is £250, and accidental damage is covered since we added it after the laptop got knocked off the table. Claims line 0800 555 0193."
+  },
+  {
+   "id": "bins",
+   "text": "Bins: food caddy goes out every Monday night. Black bin and blue recycling alternate weeks; black is the week the council calendar shows grey. Glass in the green box only, no lids. Bulky stuff has to be booked through the council, £25 for up to three items."
+  },
+  {
+   "id": "holiday-fund",
+   "text": "Holiday fund for Lisbon: £1,240 saved so far, aiming for £2,000 by the end of June. Standing order of £150 goes in on the 28th of each month from the joint account."
+  },
+  {
+   "id": "physio-back",
+   "text": "Physio (Anika) says for my lower back: cat-cow and bird-dog, ten reps each, twice a day, plus a 20-minute walk. No deadlifts or heavy lifting for six weeks, and swap the office chair for the one with lumbar support. Review appointment is 21 January."
+  },
+  {
+   "id": "book-recs",
+   "text": "Books people told me to read: Piranesi (Marcus said it's short and strange), The Overstory (Ruth, but she warned it's long), Klara and the Sun (from book club), and Tove Jansson's books for adults, The Summer Book first."
+  },
+  {
+   "id": "italian-words",
+   "text": "Italian words I keep forgetting: ormai (by now, at this point), magari (maybe, if only), sbrigarsi (to hurry up), allora (so, well then). And conoscere is knowing a person or a place, sapere is knowing a fact or how to do something."
+  },
+  {
+   "id": "interview-prep",
+   "text": "For the Brightwater interview on Thursday: lead with the billing migration, 40k accounts moved with zero downtime. Mention the incident review process I set up. Ask them how the team decides what not to build. Don't ramble about the startup that folded."
+  },
+  {
+   "id": "meeting-oct",
+   "text": "Team sync, Tue 7 Oct. Present: Priya, Tomasz, Della, me. 1) Supplier portal launch slips from 20 Oct to 3 Nov because the payments sandbox still rejects test cards; Tomasz is chasing their support and will report back Friday. 2) Della wants the onboarding emails rewritten before launch. She'll draft three, I review them by the 15th. 3) Budget: we're £6k under for the quarter. Priya proposes spending it on user testing sessions with five real suppliers instead of the conference. Agreed; Priya books the sessions. 4) Office move: we're on floor 3 from November, desks unassigned, lockers by request to facilities. Actions: Tomasz - sandbox status Friday. Della - email drafts by the 13th. Me - review the emails by the 15th and write the launch announcement. Priya - book user testing. Next sync 21 Oct."
+  },
+  {
+   "id": "stew-recipe",
+   "text": "Mum's beef and Guinness stew (serves 4-6). 1kg braising steak in big chunks, tossed in 2 tbsp flour with salt and pepper. Brown in batches in a hot casserole with oil, don't crowd the pan. Take the meat out, soften 2 onions, 3 carrots and 2 sticks of celery for 10 minutes, then add 2 crushed garlic cloves and a tablespoon of tomato purée. Pour in a 440ml can of Guinness and scrape the bottom, then 300ml beef stock, 2 bay leaves, a few sprigs of thyme and a teaspoon of brown sugar. Meat back in, lid on, oven at 150°C for 2.5 to 3 hours until it falls apart. Mum's trick: stir a square of dark chocolate in at the end. Freezes well for three months. Serve with mash or soda bread."
+  },
+  {
+   "id": "camping-list",
+   "text": "Packing list for Brecon camping, 2-4 May. Sleeping: tent (check the pegs, four were bent last time), groundsheet, two sleeping bags rated to 0°C, roll mats, pillows. Kitchen: stove and two gas canisters, lighter AND matches, pan, kettle, mugs, sporks, washing-up bowl, bin bags. Food for 2 breakfasts and 2 dinners, plus snacks. Clothes: waterproof jacket and trousers, fleece, thermals for the night, hat, two pairs of walking socks per day, boots already broken in. Other: head torches with spare batteries, first aid kit, sun cream, midge spray, power bank, the paper OS map for Pen y Fan, cash for the site (£22 a night, they don't take cards). Leave by 7 on the Friday to beat the traffic."
+  },
+  {
+   "id": "housesitter",
+   "text": "For Maeve while we're away, 12-19 Feb. Biscuit (the cat) gets half a pouch morning and evening, dry food topped up, and NO milk however much he complains. His litter tray is in the utility room, scoop it daily. If he hasn't eaten for a whole day, the vet is Riverside Vets, 01632 960412. The alarm code is 2580 then the tick button; it gives you 30 seconds. Heating is on a timer and the thermostat is in the hall, leave it on 18. Food caddy goes out Monday night. The spare key is with Sam next door if you lock yourself out. Help yourself to anything in the fridge and the good coffee in the top cupboard."
+  },
+  {
+   "id": "boiler",
+   "text": "Boiler pressure (the Worcester in the kitchen cupboard): the needle should sit between 1 and 1.5 bar with the heating off. If it drops below 1 and the display shows EA, top it up: find the silver filling loop underneath, open both little taps slowly with a flat screwdriver, watch the gauge and close them at 1.3. Then hold reset for 5 seconds. If it keeps dropping more than once a week, call HomeHeat; the engineer last time was Lee, reference HH-77310."
+  }
+ ],
+ "questions": [
+  {
+   "id": "b01",
+   "kind": "off",
+   "text": "What's the capital of Australia?",
+   "why": "general knowledge",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b02",
+   "kind": "on",
+   "answer": "wifi",
+   "text": "wifi password?",
+   "why": "very short lookup"
+  },
+  {
+   "id": "b03",
+   "kind": "off",
+   "text": "How many hours of sleep does a teenager need?",
+   "why": "general health",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b04",
+   "kind": "off",
+   "text": "How do I unblock a kitchen sink?",
+   "why": "household how-to",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b05",
+   "kind": "on",
+   "answer": "wifi",
+   "text": "what's our home network called",
+   "why": "name not password"
+  },
+  {
+   "id": "b06",
+   "kind": "off",
+   "text": "Convert 350 Fahrenheit to Celsius",
+   "why": "oven temp; stew has 150°C",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b07",
+   "kind": "off",
+   "text": "Write a short poem about a cat who hates Mondays",
+   "why": "creative; cat in notes",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b08",
+   "kind": "on",
+   "answer": "mot",
+   "text": "remind me what I said about the Corolla",
+   "why": "request form, car model only"
+  },
+  {
+   "id": "b09",
+   "kind": "off",
+   "text": "Give me a pep talk before my driving test",
+   "why": "chit-chat adjacent; car",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b10",
+   "kind": "off",
+   "text": "Tell me something surprising about octopuses",
+   "why": "trivia",
+   "tag": "unrelated"
+  },
+  {
+   "id": "b11",
+   "kind": "on",
+   "answer": "mot",
+   "text": "when's the car going in for its test",
+   "why": "paraphrase, no 'MOT'"
+  },
+  {
+   "id": "b12",
+   "kind": "off",
+   "text": "How do I make soda bread?",
+   "why": "named in stew note, no recipe",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b13",
+   "kind": "off",
+   "text": "What's a good recipe for shepherd's pie?",
+   "why": "same subject, other dish",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b14",
+   "kind": "on",
+   "answer": "pottery",
+   "text": "what was I going to get Jo for her birthday",
+   "why": "fortieth->birthday, gift"
+  },
+  {
+   "id": "b15",
+   "kind": "off",
+   "text": "How do I run a good team retrospective?",
+   "why": "meetings in general",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b16",
+   "kind": "off",
+   "text": "What can I take in my hand luggage on a plane?",
+   "why": "packing, different trip",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b17",
+   "kind": "on",
+   "answer": "hospital-parking",
+   "text": "how much is it to park at the hospital in the evening",
+   "why": "answer is 'free after 6'"
+  },
+  {
+   "id": "b18",
+   "kind": "off",
+   "text": "What's the easiest route up Pen y Fan?",
+   "why": "place in list, no route",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b19",
+   "kind": "off",
+   "text": "What stretches help with a stiff neck?",
+   "why": "physio, wrong body part",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b20",
+   "kind": "on",
+   "answer": "piano",
+   "text": "what day is Ella's piano",
+   "why": "pair: piano vs swimming"
+  },
+  {
+   "id": "b21",
+   "kind": "off",
+   "text": "What does third party fire and theft cover?",
+   "why": "insurance in general",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b22",
+   "kind": "on",
+   "answer": "swimming",
+   "text": "what time do I need to get Ella to the pool",
+   "why": "pair: swimming vs piano"
+  },
+  {
+   "id": "b23",
+   "kind": "off",
+   "text": "How do I bleed a radiator?",
+   "why": "heating, not in boiler note",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b24",
+   "kind": "on",
+   "answer": "car-insurance",
+   "text": "how much did the car insurance cost last year",
+   "why": "pair: car vs home insurance"
+  },
+  {
+   "id": "b25",
+   "kind": "off",
+   "text": "How can I make my wifi faster?",
+   "why": "wifi in general",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b26",
+   "kind": "on",
+   "answer": "car-insurance",
+   "text": "when does the car cover renew",
+   "why": "pair, paraphrase"
+  },
+  {
+   "id": "b27",
+   "kind": "off",
+   "text": "What's a good digital piano for a beginner?",
+   "why": "piano, buying",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b28",
+   "kind": "on",
+   "answer": "home-insurance",
+   "text": "wats the excess on the hous insurance",
+   "why": "typos; pair"
+  },
+  {
+   "id": "b29",
+   "kind": "off",
+   "text": "How do I help a child who's scared of the water?",
+   "why": "swimming, not answered",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b30",
+   "kind": "on",
+   "answer": "home-insurance",
+   "text": "who do I phone to claim for a broken telly",
+   "why": "accidental damage, no shared words"
+  },
+  {
+   "id": "b31",
+   "kind": "off",
+   "text": "Can I recycle pizza boxes?",
+   "why": "bins, item not listed",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b32",
+   "kind": "on",
+   "answer": "bins",
+   "text": "can I put jars out with the lids still on",
+   "why": "glass/no lids paraphrase"
+  },
+  {
+   "id": "b33",
+   "kind": "off",
+   "text": "What's the difference between ser and estar in Spanish?",
+   "why": "conoscere/sapere lookalike",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b34",
+   "kind": "on",
+   "answer": "holiday-fund",
+   "text": "how far off am I from the Lisbon target",
+   "why": "arithmetic on note"
+  },
+  {
+   "id": "b35",
+   "kind": "off",
+   "text": "What are the best things to see in Lisbon?",
+   "why": "destination, not the fund",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b36",
+   "kind": "on",
+   "answer": "physio-back",
+   "text": "which exercises did Anika give me",
+   "why": "name only"
+  },
+  {
+   "id": "b37",
+   "kind": "off",
+   "text": "How should I answer 'what's your biggest weakness' in an interview?",
+   "why": "interview in general",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b38",
+   "kind": "on",
+   "answer": "physio-back",
+   "text": "am i allowed to lift heavy stuff at the gym yet",
+   "why": "no shared vocabulary"
+  },
+  {
+   "id": "b39",
+   "kind": "off",
+   "text": "Is Klara and the Sun being made into a film?",
+   "why": "title in note, fact absent",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b40",
+   "kind": "on",
+   "answer": "book-recs",
+   "text": "what was that short weird novel Marcus recommended",
+   "why": "paraphrase of 'short and strange'"
+  },
+  {
+   "id": "b41",
+   "kind": "off",
+   "text": "How do I descale a kettle?",
+   "why": "'kettle' in two notes",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "b42",
+   "kind": "on",
+   "answer": "italian-words",
+   "text": "whats the italian for hurry up",
+   "why": "typo, word lookup"
+  },
+  {
+   "id": "b43",
+   "kind": "off",
+   "text": "What does the corolla of a flower do?",
+   "why": "'corolla' other sense",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "b44",
+   "kind": "on",
+   "answer": "interview-prep",
+   "text": "what should I open with in the Brightwater interview",
+   "why": "direct"
+  },
+  {
+   "id": "b45",
+   "kind": "off",
+   "text": "Who holds the Guinness world record for the longest fingernails?",
+   "why": "'Guinness' other sense",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "b46",
+   "kind": "on",
+   "answer": "meeting-oct",
+   "text": "when does the supplier portal go live now",
+   "why": "long note, buried fact"
+  },
+  {
+   "id": "b47",
+   "kind": "off",
+   "text": "What is Piranesi famous for as an artist?",
+   "why": "'Piranesi' the etcher",
+   "tag": "word-reuse"
+  },
+  {
+   "id": "b48",
+   "kind": "on",
+   "answer": "meeting-oct",
+   "text": "what did I say I'd do after the team sync",
+   "why": "actions buried in long note"
+  },
+  {
+   "id": "b49",
+   "kind": "off",
+   "text": "What's the population of Frome?",
+   "why": "place in note, fact absent",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b50",
+   "kind": "on",
+   "answer": "stew-recipe",
+   "text": "how long does mum's stew go in the oven",
+   "why": "long recipe lookup"
+  },
+  {
+   "id": "b51",
+   "kind": "off",
+   "text": "When is my dentist appointment?",
+   "why": "appointment exists, wrong one",
+   "tag": "personal-missing"
+  },
+  {
+   "id": "b52",
+   "kind": "on",
+   "answer": "stew-recipe",
+   "text": "can I freeze the leftover beef stew",
+   "why": "small fact in long note"
+  },
+  {
+   "id": "b53",
+   "kind": "off",
+   "text": "What's Sam's phone number?",
+   "why": "Sam in two notes, no number",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b54",
+   "kind": "on",
+   "answer": "camping-list",
+   "text": "how much is the campsite per night",
+   "why": "buried number"
+  },
+  {
+   "id": "b55",
+   "kind": "off",
+   "text": "When is Jo's birthday?",
+   "why": "fortieth named, no date",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b56",
+   "kind": "on",
+   "answer": "camping-list",
+   "text": "is there anything I need to fix on the tent before Brecon",
+   "why": "pegs, buried"
+  },
+  {
+   "id": "b57",
+   "kind": "off",
+   "text": "What's Ella's class teacher called at school?",
+   "why": "two other teachers named",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b58",
+   "kind": "on",
+   "answer": "housesitter",
+   "text": "what's the alarm code",
+   "why": "short; code in long note"
+  },
+  {
+   "id": "b59",
+   "kind": "off",
+   "text": "Where did I park the car?",
+   "why": "hospital parking lookalike",
+   "tag": "same-topic"
+  },
+  {
+   "id": "b60",
+   "kind": "on",
+   "answer": "housesitter",
+   "text": "how often should Maeve feed Biscuit",
+   "why": "cat named, not 'cat'"
+  },
+  {
+   "id": "b61",
+   "kind": "off",
+   "text": "How do I delete a note from M1K3?",
+   "why": "about the app",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "b62",
+   "kind": "on",
+   "answer": "boiler",
+   "text": "the boiler's showing EA, what do I do",
+   "why": "error code"
+  },
+  {
+   "id": "b63",
+   "kind": "off",
+   "text": "Which AI model are you running on?",
+   "why": "about the assistant",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "b64",
+   "kind": "on",
+   "answer": "boiler",
+   "text": "um so where's that filling loop thing again, under the, the boiler or",
+   "why": "spoken, rambling"
+  },
+  {
+   "id": "b65",
+   "kind": "off",
+   "text": "Do my notes get uploaded anywhere?",
+   "why": "privacy of the app",
+   "tag": "about-the-app"
+  },
+  {
+   "id": "b66",
+   "kind": "on",
+   "answer": "ladder",
+   "text": "who was I going to borrow a ladder from",
+   "why": "voice note lookup"
+  }
+ ]
+}

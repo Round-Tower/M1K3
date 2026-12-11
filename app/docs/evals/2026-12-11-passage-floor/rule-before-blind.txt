@@ -1,0 +1,14 @@
+Written 2026-12-11, before the blind set was run through the embedder.
+
+Tuning set (16 notes, 38 on, 44 off), embeddinggemma-300m-q8_0 on the m1k3_dev emulator, question embedded as a QUERY:
+  on, cosine of the right note: min 0.287
+  off tagged unrelated (9): max 0.250
+  off tagged same-topic / word-reuse / personal-missing / about-the-app: 0.16 to 0.53, overlapping the on questions throughout
+
+Rule: the floor is the midpoint between the highest unrelated score and the lowest right-note score, rounded to two places: 0.27.
+What it is for: questions no note is about. It is NOT expected to stop same-topic questions; no cosine floor on this embedder separates those from questions a note answers.
+
+What the blind set must show for the floor to stand as measured (decided now):
+  on questions kept: at least 90%
+  off questions tagged unrelated leaked: at most 1 in 7
+The floor is not moved after the blind run. If the blind set fails either line, that is reported as it is.

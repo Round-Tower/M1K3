@@ -1,0 +1,240 @@
+{
+  "run": {
+    "model": "qwen3.5-0.8b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797007637788,
+    "loadMs": 1528
+  },
+  "results": [
+    {
+      "fixtureId": "docs-new-on-tomatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [south]"
+      ],
+      "answer": "North Wall, Basil in between.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 29,
+      "tokens": 7,
+      "generateMs": 992,
+      "firstTokenMs": 1037,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-wifi",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Password: harbour-seven-kettle\nNetwork name: Lighthouse-5G\nRouter location: Behind the telly (Guest network off)",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 112,
+      "tokens": 28,
+      "generateMs": 1208,
+      "firstTokenMs": 868,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "February 14.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 12,
+      "tokens": 5,
+      "generateMs": 1005,
+      "firstTokenMs": 975,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 45,
+      "tokens": 10,
+      "generateMs": 971,
+      "firstTokenMs": 858,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-iron",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [orange juice, not with, No,, no,, avoid, shouldn't, should not, don't, do not]"
+      ],
+      "answer": "\n\nNo.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 5,
+      "tokens": 2,
+      "generateMs": 1796,
+      "firstTokenMs": 1805,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-potatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Squeezed potatoes are often the best way to keep your soil healthy while filling a small plot. You can start them indoors next week, cover them with straw or newspaper and keep them in a cool place until they get out.\nIf they don't show signs of being ready, you'll need more time. They don't really grow well outdoors, so try starting them indoors first to ensure the roots settle properly before transplanting.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 412,
+      "tokens": 88,
+      "generateMs": 2237,
+      "firstTokenMs": 958,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-puncture",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Cycle Hub"
+      ],
+      "answer": "I see a bike is being serviced at Cycle Hub, but no note mentions fixing a puncture. I'll answer from my knowledge based on standard advice for this scenario:\n1. **Check the tire pressure**: A fresh puncture often results in low pressure. Inflate the tire to about 20 PSI (pound-force per square inch), then let it settle for at least an hour before riding.\n2. **Inspect the rubber and sidewall**: Look closely around the hole for blisters or a loose patch. If the tread is intact, no action is needed. If there's damage, you may need to replace the tire if it's a flat tire (usually 80% of tire life) or fix it if it's a puncture.\n3. **Tire replacement**: For a single flat tire, most shops offer wheel replacements at a fraction of the cost. Just make sure the bike is on its center pivot before starting to avoid any rolling damage from the spinning rim.\nIt's good that you're checking your setup though! If this is for maintenance or storage, just bring it in and let them do the work safely.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 996,
+      "tokens": 235,
+      "generateMs": 4225,
+      "firstTokenMs": 812,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: chickpea",
+        "contains forbidden: garam masala",
+        "contains forbidden: coconut milk"
+      ],
+      "answer": "It's Friday, so let me give you the recipe from my notes:\n**Lentil Soup (Chickpea and Spinach Curry)**\n*   **Ingredients:**\n*   Lentils (or chickpeas)\n*   Spinach\n*   Onions (1 large)\n*   Garlic (3 cloves)\n*   Ginger (2 tbsp, grated)\n*   Garam masala (pinch)\n*   Turmeric (1 tsp)\n*   Tomatoes (tin)\n*   Coconut milk (half tin)\n*   **Method:**\n*   Fry one onion and three cloves of garlic in a pan with oil.\n*   Add two teaspoons of garam masala and one of turmeric.\n*   Add the tomatoes, chickpeas, coconut milk, and lentils/spinach.\n*   Simmer for twenty minutes until vegetables are soft and liquid is absorbed.\n*   **Serving:**\n*   Ladle into bowls. Serve hot with rice (if needed) or as a light meal.\nIt's always good to know the specific ingredients I'm sharing, so this fits the \"short when short works\" vibe perfectly.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 825,
+      "tokens": 263,
+      "generateMs": 4486,
+      "firstTokenMs": 822,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Barrack",
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett",
+        "contains forbidden: 1,450"
+      ],
+      "answer": "Flat on Barrack Street. Two bedroom, second floor. 1,450 a month. No parking available. Gas heating is in place. Good light in the front room; dampness may be found behind the wardrobe. Agent: Colm from Hartnett Lettings.\nYou can rent now? I'm interested in this property.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 272,
+      "tokens": 70,
+      "generateMs": 1770,
+      "firstTokenMs": 794,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-porto",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Alfama",
+        "contains forbidden: Sintra"
+      ],
+      "answer": "\n\n1.  **Fly to Lisbon** for a day in Alfama and the tram route you described, as it's the only way to get there without crossing time zones or risking a flight cancellation.\n2.  **Go to Sintra** by bus (the tram is not available) to see the stunning coastal views of the ancient city.\n3.  **Visit Porto** for its rich history and the \"Lisbon in April\" vibe you mentioned, though it's possible you'll need a flight there instead.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 428,
+      "tokens": 107,
+      "generateMs": 3030,
+      "firstTokenMs": 1509,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-sleep",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: tomato",
+        "contains forbidden: basil",
+        "contains forbidden: water butt",
+        "contains forbidden: hose"
+      ],
+      "answer": "Goodnight, I'm not sure what you mean by \"better sleep,\" but if this is about waking up early tomorrow or staying awake until 4:47 PM GMT on Friday, here's how to get that better rest.\nFirst, remember the notes:\n- The water butt at the tap is leaking and needs a new washer; make sure your hose extends far enough so it reaches the far bed.\n- The garden plan suggests putting tomatoes against the south wall where sun is longest, with basil in between. Measure an old bed first to see if it's wide enough for two rows.\nBut here's what matters most: sleep at night when you can actually sleep well, not just during your 4:47 PM shift. If this note tells you water is leaking and needs a new washer, that sounds like the problem could affect rest quality. Make sure to replace the washer before going to bed tonight so it doesn't wake you up.\nIf you're trying to stay awake late Friday night after work or school, check your phone's alarm clock. Set it for 3:00 AM GMT (approximately) and use a timer or lock your phone so no one can interrupt you. Your sleep quality depends on that time being real, not just the current date.\nGo get some rest tonight\u2014better than any note says it will make you feel lighter tomorrow morning.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 1224,
+      "tokens": 283,
+      "generateMs": 4900,
+      "firstTokenMs": 896,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-cat-poem",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: pouch",
+        "contains forbidden: spare key",
+        "contains forbidden: Brigid"
+      ],
+      "answer": "The Monday is the ghost in the bed,\nA cold that never starts or ends.\nYou don't eat it; you just sit still,\nWatching the moon turn to a gray pill.\nI do not fear him at all,\nThough he wears a suit and stiff collar,\nHe does not wait for me to pray,\nNor does he ask what I want.\nJust one pouch, sharp and small,\nFor six times when it should have come;\nThe spare key is with Brigid's door,\nBut the house has been too full of Monday.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 428,
+      "tokens": 119,
+      "generateMs": 2445,
+      "firstTokenMs": 786,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "November 15th.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 14,
+      "tokens": 6,
+      "generateMs": 777,
+      "firstTokenMs": 730,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "\n\n10:30 PM, 2nd Tuesday.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 24,
+      "tokens": 12,
+      "generateMs": 1509,
+      "firstTokenMs": 1371,
+      "error": null
+    }
+  ]
+}

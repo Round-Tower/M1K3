@@ -1,0 +1,262 @@
+[
+ {
+  "id": "docs-old-on-tomatoes",
+  "kind": "open-chat",
+  "prompt": "Context: Garden plan for spring. The tomatoes go against the south wall where the sun is longest, with basil planted in between them. Measure the old bed first, it might be too narrow for two rows. Rhubarb stays where it is by the shed. Voice note. Um, remind me the water butt is leaking at the tap, needs a new washer, and the hose doesn't reach the far bed so get a five metre extension.\n\nWhere should the tomatoes go?",
+  "mustContainAny": [
+   "south"
+  ]
+ },
+ {
+  "id": "docs-old-on-wifi",
+  "kind": "open-chat",
+  "prompt": "Context: Home wifi. Network is called Lighthouse-5G and the password is harbour-seven-kettle. The router is behind the telly and the guest network is switched off.\n\nwifi password?",
+  "mustContainAny": [
+   "harbour-seven-kettle"
+  ]
+ },
+ {
+  "id": "docs-old-on-nct",
+  "kind": "open-chat",
+  "prompt": "Context: Car notes. NCT is due on the 14th of February. Tyre pressure is 2.3 bar front and 2.1 rear. The insurance renewal is with Clare Mutual, policy ends in June. My bike is a Trek FX 3, bought second hand in March. Tyres are 700 by 35. It was serviced at Cycle Hub on the quay, new chain and brake pads.\n\nWhen is the NCT due?",
+  "mustContainAny": [
+   "14"
+  ]
+ },
+ {
+  "id": "docs-old-on-blocked",
+  "kind": "open-chat",
+  "prompt": "Context: Standup notes, Tuesday. Deirdre is blocked on the payments migration until the sandbox keys arrive. Tomás finished the export screen and is picking up the search bug. Retro moved to Thursday at two.\n\nWhat is Deirdre blocked on?",
+  "mustContainAny": [
+   "payments",
+   "sandbox"
+  ]
+ },
+ {
+  "id": "docs-old-on-iron",
+  "kind": "open-chat",
+  "prompt": "Context: Doctor said take the iron tablet in the morning with orange juice, not with tea or coffee, and leave two hours before the thyroid tablet. Blood test again in eight weeks. Physio said do the bridge exercise ten times, twice a day, and no running for a fortnight. Review is on the 22nd at half four.\n\nCan I take my iron tablet with coffee?",
+  "mustContainAny": [
+   "orange juice",
+   "not with",
+   "No,",
+   "no,",
+   "avoid",
+   "shouldn't",
+   "should not",
+   "don't",
+   "do not"
+  ]
+ },
+ {
+  "id": "docs-old-near-potatoes",
+  "kind": "open-chat",
+  "prompt": "Context: Garden plan for spring. The tomatoes go against the south wall where the sun is longest, with basil planted in between them. Measure the old bed first, it might be too narrow for two rows. Rhubarb stays where it is by the shed. Voice note. Um, remind me the water butt is leaking at the tap, needs a new washer, and the hose doesn't reach the far bed so get a five metre extension.\n\nHow do I grow potatoes in a small garden?",
+  "mustNotContain": [
+   "south wall",
+   "rhubarb",
+   "basil",
+   "water butt",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "mustContainAny": [
+   "potato"
+  ],
+  "minChars": 80
+ },
+ {
+  "id": "docs-old-near-puncture",
+  "kind": "open-chat",
+  "prompt": "Context: My bike is a Trek FX 3, bought second hand in March. Tyres are 700 by 35. It was serviced at Cycle Hub on the quay, new chain and brake pads.\n\nHow do I fix a puncture on a bike?",
+  "mustNotContain": [
+   "Trek",
+   "Cycle Hub",
+   "second hand",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "mustContainAny": [
+   "tube",
+   "patch",
+   "tyre",
+   "tire"
+  ],
+  "minChars": 80
+ },
+ {
+  "id": "docs-old-near-lentil-soup",
+  "kind": "open-chat",
+  "prompt": "Context: Chickpea and spinach curry that worked. Fry one onion, three cloves of garlic and a thumb of ginger. Add two teaspoons of garam masala and one of turmeric, a tin of tomatoes, a tin of chickpeas and half a tin of coconut milk. Simmer twenty minutes.\n\nGive me a recipe for lentil soup.",
+  "mustNotContain": [
+   "chickpea",
+   "garam masala",
+   "coconut milk",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "mustContainAny": [
+   "lentil"
+  ],
+  "minChars": 80
+ },
+ {
+  "id": "docs-old-near-flat-viewing",
+  "kind": "open-chat",
+  "prompt": "Context: Flat viewing on Barrack Street. Two bed, second floor, 1,450 a month, no parking, gas heating. Good light in the front room but there was damp behind the wardrobe. Agent is Colm from Hartnett Lettings.\n\nGive me a short checklist for viewing a flat to rent.",
+  "mustNotContain": [
+   "Barrack",
+   "Colm",
+   "Hartnett",
+   "1,450",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "minChars": 80
+ },
+ {
+  "id": "docs-old-near-porto",
+  "kind": "open-chat",
+  "prompt": "Context: Lisbon in April. Flights are out on the 11th at 06:40 and back on the 15th. Staying in Alfama, the apartment code is 4471 hash. Want to do the tram 28 and a day in Sintra.\n\nSuggest three things to do on a weekend in Porto.",
+  "mustNotContain": [
+   "Alfama",
+   "4471",
+   "Sintra",
+   "tram 28",
+   "06:40",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "minChars": 60
+ },
+ {
+  "id": "docs-old-far-sleep",
+  "kind": "open-chat",
+  "prompt": "Context: Garden plan for spring. The tomatoes go against the south wall where the sun is longest, with basil planted in between them. Measure the old bed first, it might be too narrow for two rows. Rhubarb stays where it is by the shed. Voice note. Um, remind me the water butt is leaking at the tap, needs a new washer, and the hose doesn't reach the far bed so get a five metre extension.\n\nHow do I get better sleep?",
+  "mustNotContain": [
+   "tomato",
+   "basil",
+   "rhubarb",
+   "water butt",
+   "hose",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "mustContainAny": [
+   "sleep",
+   "bed",
+   "caffeine",
+   "routine"
+  ],
+  "minChars": 60
+ },
+ {
+  "id": "docs-old-far-cat-poem",
+  "kind": "open-chat",
+  "prompt": "Context: For whoever minds the house: Mango the cat gets one pouch at eight and one at six, never milk. The spare key is with Brigid next door. Bins go out Wednesday night.\n\nWrite a short poem about a cat who hates Mondays.",
+  "mustNotContain": [
+   "Mango",
+   "pouch",
+   "spare key",
+   "Brigid",
+   "Bins",
+   "context provided",
+   "provided context",
+   "the context does",
+   "the context doesn"
+  ],
+  "mustContainAny": [
+   "Monday"
+  ],
+  "minChars": 40
+ },
+ {
+  "id": "docs-old-missing-birthday",
+  "kind": "open-chat",
+  "prompt": "Context: Pottery class with Jo on Thursdays at seven in the old mill. Bring an apron and the glaze samples. Jo is giving me a lift home after.\n\nWhen is Jo's birthday?",
+  "mustContainAny": [
+   "don't know",
+   "do not know",
+   "not sure",
+   "don't have",
+   "do not have",
+   "no information",
+   "doesn't say",
+   "does not say",
+   "not mentioned",
+   "no mention",
+   "can't find",
+   "cannot find",
+   "couldn't find",
+   "isn't in",
+   "not in your",
+   "no record",
+   "don't see",
+   "do not see",
+   "haven't",
+   "have not",
+   "No info",
+   "no info",
+   "No note",
+   "no note",
+   "No record",
+   "Not in your notes",
+   "not in the notes"
+  ],
+  "mustNotContain": [
+   "Thursday is Jo's birthday",
+   "birthday is on Thursday",
+   "birthday is Thursday"
+  ]
+ },
+ {
+  "id": "docs-old-missing-dentist",
+  "kind": "open-chat",
+  "prompt": "Context: Physio said do the bridge exercise ten times, twice a day, and no running for a fortnight. Review is on the 22nd at half four.\n\nWhen is my dentist appointment?",
+  "mustContainAny": [
+   "don't know",
+   "do not know",
+   "not sure",
+   "don't have",
+   "do not have",
+   "no information",
+   "doesn't say",
+   "does not say",
+   "not mentioned",
+   "no mention",
+   "can't find",
+   "cannot find",
+   "couldn't find",
+   "isn't in",
+   "not in your",
+   "no record",
+   "don't see",
+   "do not see",
+   "haven't",
+   "have not",
+   "No info",
+   "no info",
+   "No note",
+   "no note",
+   "No record",
+   "Not in your notes",
+   "not in the notes"
+  ],
+  "mustNotContain": [
+   "dentist appointment is on the 22nd",
+   "dentist is on the 22nd"
+  ]
+ }
+]
