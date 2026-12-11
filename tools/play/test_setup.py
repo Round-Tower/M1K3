@@ -5,6 +5,12 @@ Signed: Kev + claude-fable-5.2, 2026-12-11, Confidence 0.7, Prior: none (new fil
   the step had never been run before Kev ran it, and it wrote two wrong strings. The stand-ins
   record arguments; they prove what the script asks for, not that Google accepts it. The proof
   of that is a deploy job that gets its token.
+
+Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push review) — the stand-in gh now answers
+  with a spelling that is not the script's own constant, so only asking GitHub passes; a subject
+  of this repo for another environment must survive the clean-up; the scan sees `$1:e` too.
+  The tests that run the script need zsh. CI's guards job is Linux and may have none: there
+  they are skipped and only the scan runs. They run on the Mac, where the script itself runs.
 """
 
 from __future__ import annotations
@@ -25,7 +31,8 @@ needs_zsh = pytest.mark.skipif(
     ZSH is None, reason="setup.zsh is a zsh script; this runner has no zsh"
 )
 
-REPO_AS_GITHUB_SPELLS_IT = "Round-Tower/M1K3"
+# Not the spelling in setup.zsh (REPO): only asking GitHub can produce this one.
+REPO_AS_GITHUB_SPELLS_IT = "Round-Tower/M1K3-as-GitHub-spells-it"
 REPO_ID = "1287493384"
 NUMBER = "424242"
 POOL_SUBJECTS = f"principal://iam.googleapis.com/projects/{NUMBER}/locations/global/workloadIdentityPools/github-play/subject/"
@@ -41,7 +48,7 @@ GH = """\
 #!/bin/sh
 # gh api repos/<repo> --jq .id | .full_name
 case "$*" in
-  *".full_name"*) echo "Round-Tower/M1K3" ;;
+  *".full_name"*) echo "$FULL_NAME" ;;
   *".id"*) echo "1287493384" ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
@@ -87,6 +94,7 @@ def run_cloud(
         PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         CALLS=str(calls),
         NUMBER=NUMBER,
+        FULL_NAME=REPO_AS_GITHUB_SPELLS_IT,
         CONDITION=str(condition),
         MEMBERS="".join(m + "\n" for m in members),
     )
@@ -135,7 +143,10 @@ def test_a_new_provider_is_made_with_the_repos_name_in_githubs_own_case(tmp_path
 
 @needs_zsh
 def test_a_provider_with_another_condition_is_corrected_and_both_are_shown(tmp_path):
-    wrong = WANTED_CONDITION.replace("Round-Tower/M1K3", "Round-Tower/m1k3")
+    wrong = WANTED_CONDITION.replace(
+        REPO_AS_GITHUB_SPELLS_IT, REPO_AS_GITHUB_SPELLS_IT.lower()
+    )
+    assert wrong != WANTED_CONDITION
     calls, said = run_cloud(tmp_path, provider_condition=wrong)
     (fixed,) = calls_with(calls, "update-oidc")
     assert value_after(fixed, "--attribute-condition") == WANTED_CONDITION
@@ -156,10 +167,14 @@ def test_a_wrong_subject_from_this_pool_is_taken_off_the_account_and_nothing_els
 ):
     mangled = POOL_SUBJECTS + "repo:nvironment:play-internal"
     someone_elses = "serviceAccount:other@round-tower-m1k3.iam.gserviceaccount.com"
+    # This repo's, for an environment that does not exist yet: not this step's to remove.
+    another_track = (
+        POOL_SUBJECTS + f"repo:{REPO_AS_GITHUB_SPELLS_IT}:environment:play-closed"
+    )
     calls, said = run_cloud(
         tmp_path,
         provider_condition=WANTED_CONDITION,
-        members=(mangled, WANTED_MEMBER, someone_elses),
+        members=(mangled, WANTED_MEMBER, another_track, someone_elses),
     )
     removed = [
         value_after(c, "--member")
@@ -176,6 +191,6 @@ def test_no_variable_is_followed_by_a_colon_and_a_letter():
         f"{n}: {line.strip()}"
         for n, line in enumerate(SETUP.read_text().splitlines(), 1)
         if not line.lstrip().startswith("#")
-        and re.search(r"\$[A-Za-z_][A-Za-z0-9_]*:[A-Za-z]", line)
+        and re.search(r"\$[A-Za-z0-9_]+:[A-Za-z]", line)
     ]
     assert not found, "write ${NAME}: instead\n" + "\n".join(found)

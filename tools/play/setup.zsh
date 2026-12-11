@@ -1,8 +1,8 @@
 #!/bin/zsh
 # M1K3 for Android on Google Play: the one-time setup, and the signed bundle for a hand upload.
 # Kev's to run (keys, sign-ins, cloud, gates). Each step is safe to run again: what exists is kept,
-# except that `cloud` corrects a provider condition or an account subject that is not the one it
-# writes, and prints what it replaced.
+# except that `cloud` replaces a provider condition that is not the one it writes, and takes a
+# subject of its pool that is not this repo's off the account. It prints both.
 #
 #   tools/play/setup.zsh key                 the upload key: ~/.android/m1k3-upload.jks, its password in the Keychain
 #   tools/play/setup.zsh cloud [project]     the identity Play will know, and who may become it (needs `gcloud auth login`)
@@ -18,17 +18,20 @@
 #
 # Review: Kev + claude-fable-5.2, 2026-12-11 — all four steps have now run on Kev's Mac. `key`,
 #   `github` and `bundle` did what they say (read back each time). `cloud` (run 12-10) wrote two
-#   wrong strings, and the first real tag (android-1.2.1-3) was refused at Google's door for it:
-#   "The given credential is rejected by the attribute condition."
+#   wrong strings. The first real tag (android-1.2.1-3) met the first of them:
 #   - The condition named the repo 'Round-Tower/m1k3'. The token says 'Round-Tower/M1K3' and
-#     Google compares case for case. The name now comes from GitHub (`full_name`).
+#     Google compares case for case, so the token was refused ("The given credential is rejected
+#     by the attribute condition."). The name now comes from GitHub (`full_name`).
 #   - The account was lent to the subject 'repo:nvironment:play-internal': zsh read `$REPO:e`
-#     in "…repo:$REPO:environment…" as a modifier. Braces now, and a test that scans for the shape.
+#     in "…repo:$REPO:environment…" as a modifier. Found by reading the binding back; it would
+#     have been the next refusal, at the step that becomes the account. Braces now, and a test
+#     that scans for the shape.
 #   `cloud` therefore CORRECTS what it finds (it used to keep any provider that existed): a
-#   condition that differs is replaced and both are printed, and a subject from this pool that is
-#   not the one wanted is taken off the account. test_setup.py runs the step against stand-in
+#   condition that differs is replaced and both are printed, and a subject of this pool that is
+#   not this repo's is taken off the account. test_setup.py runs the step against stand-in
 #   gcloud and gh commands. Confidence 0.6: what it sends is tested; that Google accepts it is
-#   proven only by a deploy job that gets its token.
+#   proven only by a deploy job that gets its token. Assumed: GitHub's default subject
+#   (repo:<owner>/<name>:environment:<env>); a changed attribute MAPPING is not corrected.
 set -euo pipefail
 
 REPO="Round-Tower/M1K3"
@@ -125,17 +128,21 @@ step_cloud() {
   local member="${subjects}repo:${name}:environment:${ENVIRONMENT}"
   gcloud iam service-accounts add-iam-policy-binding "$account" --project "$project" \
     --role roles/iam.workloadIdentityUser --member "$member" > /dev/null
-  # Any other subject of this pool on the account is a mistake (the first run's was): off it comes.
-  # Members that are not this pool's are not this step's to judge, and are left.
+  # A subject of this pool that is not this repo's is a mistake (the first run's was), and no token
+  # could ever use it: the provider admits this repo alone. Off it comes. This repo's other
+  # subjects (another environment, one day) and members that are not this pool's are left.
+  # Read first, then act: a gcloud inside a `while read` loop would share the loop's input.
+  local -a members
+  members=("${(@f)$(gcloud iam service-accounts get-iam-policy "$account" --project "$project" \
+    --flatten 'bindings[].members' --filter 'bindings.role:roles/iam.workloadIdentityUser' \
+    --format 'value(bindings.members)')}")
   local other
-  gcloud iam service-accounts get-iam-policy "$account" --project "$project" --flatten 'bindings[].members' \
-    --filter 'bindings.role:roles/iam.workloadIdentityUser' --format 'value(bindings.members)' \
-    | while read -r other; do
-        [[ "$other" == "${subjects}"* && "$other" != "$member" ]] || continue
-        say "taking a wrong subject off the account: ${other#"${subjects}"}"
-        gcloud iam service-accounts remove-iam-policy-binding "$account" --project "$project" \
-          --role roles/iam.workloadIdentityUser --member "$other" > /dev/null
-      done
+  for other in "${members[@]}"; do
+    [[ "$other" == "${subjects}"* && "$other" != "${subjects}repo:${name}:"* ]] || continue
+    say "taking a wrong subject off the account: ${other#"${subjects}"}"
+    gcloud iam service-accounts remove-iam-policy-binding "$account" --project "$project" \
+      --role roles/iam.workloadIdentityUser --member "$other" < /dev/null > /dev/null
+  done
   say "the provider's condition as Google has it:"
   gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global --workload-identity-pool "$POOL" \
     --project "$project" --format 'value(attributeCondition)'
