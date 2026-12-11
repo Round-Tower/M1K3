@@ -37,6 +37,12 @@ Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push review) — one blocker
   is out every exit says so and exits 3; a run is this tag's only if it is at this commit and newer
   than any run seen before the push; a watch that came back early is "still running", not "failed";
   a listing held back from review exits 2 like a draft; five run states count as in flight, not two.
+Review: Kev + claude-fable-5.2, 2026-12-11 (after its first real runs) — it has run for real three
+  times. `listing --dry-run --yes` cut android-listing-5-dryrun and reported the run FAILED, rightly
+  (a test of ours needed ImageMagick on the runner); again as android-listing-6-dryrun it ended on
+  "Play already holds these words and pictures"; and `build --yes` cut android-1.2.1-4 and ended on
+  `LANDED completed: 1.2.1 (4)` (run 48820534830). Exits 0 and 1 are seen; 2 and 3 have run only
+  against the stand-in. Confidence 0.75.
 """
 from __future__ import annotations
 
