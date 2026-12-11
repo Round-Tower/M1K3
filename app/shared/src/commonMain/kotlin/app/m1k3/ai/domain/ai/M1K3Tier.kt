@@ -9,11 +9,13 @@ import app.m1k3.ai.domain.platform.DeviceTier
  * capability scales with the hardware it runs on. These three tiers give
  * every device the best M1K3 it can carry.
  *
- * | Tier | Device | Model |
- * |------|--------|-------|
- * | Mini | <4GB   | Gemma 3 270M — fast and focused |
- * | Lil  | 4–8GB  | Gemma 3 1B — sharp and capable |
- * | Big  | 8GB+   | Gemma 4 E2B — full intelligence |
+ * | Tier | Suggested for | Model |
+ * |------|---------------|-------|
+ * | Mini | under 4 GB    | Qwen3.5 0.8B, or the phone's own model (Gemini Nano) where it has one |
+ * | Lil  | 4 to 7 GB     | Qwen3.5 2B |
+ * | Big  | 8 GB and up   | Gemma 4 E2B, through llama.cpp or LiteRT ([BigEngineChoice]) |
+ *
+ * The RAM column is what [forDevice] SUGGESTS; every tier is offered on every phone.
  */
 sealed class M1K3Tier(
     /** "Mini M1K3" / "Lil M1K3" / "Big M1K3" */
@@ -38,13 +40,33 @@ sealed class M1K3Tier(
     val usesSystemModelWhenAvailable: Boolean = false,
 ) {
     /**
-     * Approximate download size shown in UI — derived from the model's own
-     * [LlmModel.minFileSizeMb] (the real integrity floor `HttpModelDownloadManager`
-     * checks a finished download against) rather than a second, hand-maintained
-     * number. The two used to drift: Big quietly hardcoded 1400MB against an
-     * actual ~2800MB file.
+     * The file a pick of this tier fetches on a phone in this state, or null when what it needs is
+     * already here. Mini and Lil have one file. Big's is [BigEngineChoice.setUp]'s answer, the same
+     * rule the chat and onboarding fetch by: a phone holding neither of Big's files fetches
+     * LiteRT's, one that chose llama.cpp fetches that one. [savedBigEngineKey] is the raw saved
+     * key ([BrainConfigStore.savedBigEngineKey]); [onPhone] says whether a model's whole file is here.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the rest of the class is older;
+     * this function and [downloadSizeMb]'s new body are the contribution). Confidence 0.75: the
+     * rule is tested; the two screens that read it were not run on a phone.
      */
-    val downloadSizeMb: Int get() = model.minFileSizeMb
+    fun fetchOn(
+        savedBigEngineKey: String?,
+        onPhone: (LlmModel) -> Boolean,
+    ): LlmModel? =
+        if (this == Big) {
+            BigEngineChoice.setUp(savedBigEngineKey, onPhone(LlmModel.Gemma4_E2B), onPhone(LlmModel.Gemma4_E2B_LiteRt)).fetch
+        } else {
+            model.takeUnless(onPhone)
+        }
+
+    /**
+     * The download a phone holding nothing is told to expect for this tier, in decimal megabytes:
+     * the real size of the file it would fetch ([LlmModel.downloadMb]). It was the integrity floor
+     * ([LlmModel.minFileSizeMb]) until 2026-12-11, which read 80 to 180 MB under the real files,
+     * and for Big named the llama.cpp file after a new Big had stopped fetching it (#972).
+     */
+    val downloadSizeMb: Int get() = (fetchOn(savedBigEngineKey = null, onPhone = NOTHING_HERE) ?: model).downloadMb
 
     /**
      * The model that answers for this tier on this phone, as a person reads it. Debug builds show it on the
@@ -120,6 +142,9 @@ sealed class M1K3Tier(
     )
 
     companion object {
+        /** A phone that holds no brain file at all. */
+        private val NOTHING_HERE: (LlmModel) -> Boolean = { false }
+
         /** What runs Mini when the phone has its own model: Android's AICore, reached through ML Kit. */
         const val SYSTEM_ENGINE = "the phone's own (AICore)"
 
