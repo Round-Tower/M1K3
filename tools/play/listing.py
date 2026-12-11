@@ -36,6 +36,12 @@ Signed: Kev + claude-fable-5.2, 2026-12-11, Confidence 0.6, Prior: mariachi-rumb
   Context: Kev, 2026-12-11: "we also need to setup the listing, icons, screenshots etc". NOT yet run
   against M1K3's listing when written. Not known until it is: whether the service account may edit
   the listing, and whether Play takes this icon through the API.
+Review: Kev + claude-fable-5.2, 2026-12-11 (later that day) — it has met Play. Two dry-run tags
+  validated (words; then words, 7 screenshots, icon, feature graphic), `android-listing-3` committed
+  them (run 48814908877), and a fourth run read Play back and sent nothing (48815181941), so both
+  unknowns are answered and Play's SHA-256 is the uploaded file's. From the reviews of #974: each
+  set is read back inside the edit before the commit, a JPEG's fill bytes are stepped over, and the
+  workflow's job conditions are held by tests. Confidence 0.8.
 """
 from __future__ import annotations
 
@@ -89,6 +95,9 @@ def picture_size(data: bytes) -> tuple[str, int, int] | None:
     if data[:2] == b"\xff\xd8":
         at = 2
         while at + 9 <= len(data) and data[at] == 0xFF:
+            if data[at + 1] == 0xFF:  # a fill byte: any number may come before a marker
+                at += 1
+                continue
             marker, length = data[at + 1], struct.unpack(">H", data[at + 2:at + 4])[0]
             if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # a start-of-frame segment
                 height, width = struct.unpack(">HH", data[at + 5:at + 9])
@@ -216,7 +225,7 @@ def picture_problems(held: Held) -> list[str]:
 
 def problems(held: Held) -> list[str]:
     """Everything wrong with what the repo holds. The pictures are judged only once the words are right."""
-    return held.links + word_problems(held) or picture_problems(held)
+    return (held.links + word_problems(held)) or picture_problems(held)
 
 
 def same_text(ours: str, theirs: str | None) -> bool:
@@ -271,6 +280,12 @@ def _send(s, held: Held, commit: bool, edit: str) -> list[str]:
         for blob in blobs:
             play.call(s, "POST", "%s/listings/%s/%s" % (upload, language, image_type), params={"uploadType": "media"},
                       data=blob, headers={"Content-Type": MIME[picture_size(blob)[0]]})
+        # Asked for again inside the same edit: a picture Play answered 200 to and did not keep would
+        # otherwise be committed as a shorter set. (Play's SHA-256 is the file's own: run 48815181941.)
+        kept = [image.get("sha256") for image in play.call(s, "GET", url).get("images", [])]
+        if kept != ours:
+            sys.exit("error: %s %s: Play does not hold what was sent (%d of %d pictures match). Nothing was committed."
+                     % (language, image_type, sum(1 for a, b in zip(kept, ours) if a == b), len(ours)))
         changed.append("%s: %s, %d picture(s) in place of %d" % (language, image_type, len(ours), len(theirs)))
     if not changed:
         play.call(s, "DELETE", base)

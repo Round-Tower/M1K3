@@ -4,6 +4,7 @@ Signed: Kev + claude-fable-5.2, 2026-12-11, Confidence 0.8, Prior: none (new fil
 """
 import pathlib
 import re
+import shutil
 
 import listing_art
 import pytest
@@ -75,3 +76,11 @@ def test_a_set_that_fails_part_way_leaves_the_old_pictures_as_they_were(tmp_path
     monkeypatch.setattr(listing_art, "render_shot", lambda capture, caption, out: out.write_bytes(b"new"))
     assert listing_art.main(["shots", "--captures", str(captures)]) == 0
     assert sorted(p.name for p in folder.iterdir()) == ["01-one.png", "02-two.png"]
+
+
+@pytest.mark.skipif(shutil.which("magick") is None, reason="measuring type needs ImageMagick")
+def test_a_caption_wider_than_the_picture_is_refused_not_clipped():
+    assert listing_art.caption_problem("ASK ANYTHING|ANSWERED ON YOUR PHONE") == ""
+    problem = listing_art.caption_problem("SHORT|THIS LINE IS FAR TOO LONG TO FIT ACROSS ONE PHONE SCREENSHOT")
+    assert "THIS LINE IS FAR TOO LONG" in problem and "px" in problem
+    assert "3 lines" in listing_art.caption_problem("ONE|TWO|THREE")

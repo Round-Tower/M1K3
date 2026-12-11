@@ -6,6 +6,7 @@ tool has had the same conversation with a live listing, this one had not when th
 """
 import hashlib
 import json
+import re
 import struct
 
 import listing
@@ -100,6 +101,20 @@ def test_no_languages_file_is_a_problem(tmp_path):
 
 
 # --- the pictures -------------------------------------------------------------------------------
+
+
+def test_a_jpeg_with_tables_and_fill_bytes_before_its_frame_is_still_read():
+    tables = b"\xff\xc4" + struct.pack(">H", 5) + b"\0\0\0"          # a Huffman table: a C-marker that is no frame
+    fill = b"\xff\xff\xff"                                            # fill bytes are allowed before any marker
+    frame = b"\xff\xc2" + struct.pack(">HBHH", 11, 8, 500, 1024) + b"\0" * 6
+    assert listing.picture_size(b"\xff\xd8" + tables + fill + frame) == ("jpeg", 1024, 500)
+
+
+def test_a_bad_icon_is_named_once_however_many_languages_share_it(tmp_path):
+    root = tree(tmp_path, words={"en-US": WORDS, "de-DE": WORDS}, languages="en-US\nde-DE\n")
+    (root / "app/store/play/pictures/icon.png").write_bytes(png(256, 256, colour_type=6))
+    found = problems(root)
+    assert len(found) == 1 and "256x256; the icon is 512x512" in found[0]
 
 
 def test_a_picture_reads_as_its_kind_and_size():
@@ -218,7 +233,8 @@ class FakePlay:
     """Play's listings and images inside edits. `live` is {language: {title, shortDescription,
     fullDescription}}; `images` is {(language, imageType): [sha256, …]}."""
 
-    def __init__(self, live=None, images=None, needs_no_review_flag=False):
+    def __init__(self, live=None, images=None, needs_no_review_flag=False, drops_uploads=False):
+        self.drops_uploads = drops_uploads
         self.live = dict(live if live is not None else {"en-US": {"title": "old", "shortDescription": "old", "fullDescription": "old"}})
         self.images = {key: list(value) for key, value in (images or {}).items()}
         self.needs_no_review_flag = needs_no_review_flag
@@ -267,7 +283,8 @@ class FakePlay:
             if method == "POST":
                 assert "/upload/" in url and kwargs["params"] == {"uploadType": "media"}
                 assert kwargs["headers"]["Content-Type"] in ("image/png", "image/jpeg")
-                self.images.setdefault(key, []).append(hashlib.sha256(kwargs["data"]).hexdigest())
+                if not self.drops_uploads:
+                    self.images.setdefault(key, []).append(hashlib.sha256(kwargs["data"]).hexdigest())
                 return Response(200, {"image": {}})
         raise AssertionError("unexpected call %s %s" % (method, tail))
 
@@ -340,6 +357,14 @@ def test_a_commit_play_will_not_send_for_review_is_sent_again_with_the_flag(tmp_
     lines = listing.send(fake, listing.read(tree(tmp_path)), commit=True)
     assert fake.committed
     assert "NOT sent for review" in lines[-1]
+
+
+def test_a_picture_play_took_and_did_not_keep_stops_the_commit(tmp_path):
+    fake = FakePlay(drops_uploads=True)
+    with pytest.raises(SystemExit) as stopped:
+        listing.send(fake, listing.read(tree(tmp_path)), commit=True)
+    assert "does not hold what was sent" in str(stopped.value)
+    assert not fake.committed and not fake.open_edits
 
 
 def test_an_empty_set_of_pictures_is_never_sent_as_a_deletion(tmp_path):
@@ -421,3 +446,37 @@ def test_the_listing_this_repo_holds_has_its_pictures_in_git():
     assert 2 <= len([name for name in names if "/pictures/phone/en-US/" in name]) <= 8
     held = listing.read(listing.ROOT)
     assert held.absent == ["tablet7", "tablet10"]
+
+
+# --- the workflow's own conditions (read as text: CI's guard job has no YAML parser) ------------
+
+
+def job_block(name):
+    text = (listing.ROOT / ".github/workflows/android-play.yml").read_text(encoding="utf8")
+    start = text.index("\n  %s:\n" % name)
+    following = re.search(r"\n  [a-z_]+:\n", text[start + 1:])
+    return text[start:start + 1 + following.start()] if following else text[start:]
+
+
+def test_each_job_runs_for_its_own_kind_of_tag_and_no_other():
+    assert "\n    if: needs.guard.outputs.kind == 'build'\n" in job_block("build")
+    assert "\n    if: needs.guard.outputs.kind == 'build' && needs.guard.outputs.dry_run == 'false'\n" in job_block("deploy")
+    assert "\n    needs: [guard, build]\n" in job_block("deploy")
+    assert "\n    if: needs.guard.outputs.kind == 'listing'\n" in job_block("listing")
+    assert "PLAY_UPLOAD" not in job_block("listing"), "the listing job holds no key"
+
+
+def test_the_commit_step_runs_only_on_a_real_tag_and_only_after_a_good_validation():
+    block = job_block("listing")
+    validate, commit = block.index("listing.py --validate"), block.index("listing.py --commit")
+    assert validate < commit
+    step = block[block.rindex("      - name:", 0, commit):commit]
+    assert "        if: needs.guard.outputs.dry_run == 'false'\n" in step
+    assert "always()" not in block and "continue-on-error" not in block and "failure()" not in block
+
+
+def test_every_install_beside_the_identity_is_hash_locked_wheels():
+    for name in ("deploy", "listing"):
+        block = job_block(name)
+        assert "pip install --quiet --require-hashes --only-binary=:all: -r tools/play/requirements.txt" in block, name
+        assert block.index("pip install") < block.index("google-github-actions/auth"), name
