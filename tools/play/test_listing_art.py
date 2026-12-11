@@ -57,6 +57,8 @@ def test_a_set_that_fails_part_way_leaves_the_old_pictures_as_they_were(tmp_path
     captures.mkdir()
     (captures / "captions.tsv").write_text("a.png\tone\tONE\nb.png\ttwo\tTWO\n", encoding="utf8")
     monkeypatch.setattr(listing_art, "PICTURES", tmp_path / "pictures")
+    # This test is about the swap, and runs where there is no ImageMagick to measure type with (CI).
+    monkeypatch.setattr(listing_art, "caption_problem", lambda caption: "")
     folder = tmp_path / "pictures/phone/en-US"
     folder.mkdir(parents=True)
     (folder / "01-old.png").write_bytes(b"the set that was looked at")
