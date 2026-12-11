@@ -41,7 +41,11 @@ class KokoroVoiceStoreTest {
         modelsDir = dir,
         download = { file -> serve(file, served, failing) },
         files = listOf(model, voice),
+        consent = consent,
     )
+
+    private var accepted = emptySet<String>()
+    private val consent = app.m1k3.ai.domain.download.StoredDownloadConsent({ accepted }, { accepted = it })
 
     private fun serve(
         file: KokoroVoicePack.PinnedFile,
@@ -94,6 +98,19 @@ class KokoroVoiceStoreTest {
             assertFalse(store.isInstalled)
             assertFalse(File(dir, "model.onnx").exists())
         }
+
+    // The download manager refuses a file with no yes on record (Kev, 2026-12-11), and the voice
+    // is two files: the touch that asks for the voice is the yes to both, and cancel takes both back.
+    @Test
+    fun `asking for the voice writes the yes for each of its files, and cancel takes them back`() {
+        val store = store()
+
+        store.install()
+        assertEquals(setOf("kokoro:model.onnx", "kokoro:voice.bin"), accepted)
+
+        store.cancel()
+        assertEquals(emptySet(), accepted)
+    }
 
     @Test
     fun `a download that fails says so in plain words and keeps nothing as installed`() =

@@ -183,7 +183,13 @@ actual val platformModule =
                 consent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
                 fetch = {
                     downloads
-                        .download(EmbeddingModelSpec.MODEL_ID, EmbeddingModelSpec.DISPLAY_NAME, EmbeddingModelSpec.DOWNLOAD_URL, EmbeddingModelSpec.FILENAME)
+                        .download(
+                            EmbeddingModelSpec.MODEL_ID,
+                            EmbeddingModelSpec.DISPLAY_NAME,
+                            EmbeddingModelSpec.DOWNLOAD_URL,
+                            EmbeddingModelSpec.FILENAME,
+                            sha256 = EmbeddingModelSpec.SHA256,
+                        )
                         .map { progress ->
                             when (progress) {
                                 is app.m1k3.ai.assistant.ai.download.DownloadProgress.Starting -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Percent(null)
@@ -195,6 +201,10 @@ actual val platformModule =
                         }
                 },
                 removePart = { downloads.removePartial(EmbeddingModelSpec.FILENAME) },
+                removeFile = {
+                    get<EmbeddingEngineManager>().release()
+                    downloads.removeFile(EmbeddingModelSpec.FILENAME)
+                },
                 onHere = {
                     get<EmbeddingEngineManager>().initialize().getOrThrow()
                     val given =

@@ -33,6 +33,9 @@ On the tuning set, with the question embedded as a query:
 | the best note, to a question NO note is about (9 questions) | 0.12 to 0.250 |
 | the best note, to a question on a note's subject that it does not answer (23) | 0.25 to 0.53 |
 
+The other 12 off-questions on the tuning set (5 with a note's word in another sense, 4 asking a
+personal fact the notes lack, 3 about the app) reached 0.344, 0.285 and 0.363 at most.
+
 The first two rows do not overlap; the first and third overlap almost entirely. So the rule, written
 down before the blind set was run (`rule-before-blind.txt`): **the floor is the midpoint of the gap,
 0.27**, it is for questions no note is about, and it is not expected to stop same-subject questions.
@@ -45,7 +48,7 @@ makes a floor possible.
 
 | | at 0.27 |
 |---|---|
-| questions a note answers: note kept | 30 of 30 |
+| questions a note answers: note kept (at or over the floor, and among the three nearest, which is how many the app offers) | 30 of 30 |
 | off, tagged unrelated: let through | **2 of 7** (the bar set beforehand was at most 1) |
 | off, same subject: let through | 18 of 21 |
 | off, a shared word in another sense | 1 of 4 |
@@ -76,15 +79,27 @@ Three runs of each (`wording-runs/`):
 
 | brain | old | new |
 |---|---|---|
-| Big (Gemma 4 E2B, LiteRT, CPU) | 36 of 42 | **40 of 42** |
+| Big (Gemma 4 E2B) on LiteRT · CPU | 36 of 42 | **40 of 42** |
+| Big (Gemma 4 E2B) on llama.cpp | **39 of 42** | 33 of 42 |
 | Mini (Qwen3.5 0.8B, llama.cpp) | **18 of 42** | 14 of 42 |
 
 - On Big every turn a note answers still used it (15 of 15 both ways), and the notes stopped leaking
-  into answers they had no part in (the cat poem went from 1 in 3 to 3 in 3).
+  into answers they had no part in (the cat poem passed its check in 1 run of 3 with the old
+  form and in all 3 with the header).
+- Big on llama.cpp went the other way: with the header the sleep question failed its check in all
+  3 runs (two recited the garden notes, one answered in two words) and each of the five
+  same-subject turns failed at least once; without it only the two
+  "the notes lack this" turns ever failed. It was
+  measured last, after a pre-push review pointed out that the header was about to be handed to an
+  engine nobody had measured. The same model on other weights is not the same reader.
 - Mini leans on whatever note it is handed, under either wording, and the longer block made it worse.
-- Lil is not on the emulator and was not measured.
+- Lil is not on the emulator and was not measured. Big on LiteRT · GPU cannot run on the emulator
+  and was not measured.
 
-So Big is handed the header and every other brain keeps the old form (`NoteLines.kt`).
+So only Big on LiteRT · CPU (what a new Big is) is handed the header. Big on llama.cpp, Big on
+LiteRT · GPU, Mini and Lil keep the old form (`NoteLines.kt`). In the app a note is also flattened to
+one line inside its quotes: every measured note was one line, and a saved document's paragraphs
+would otherwise break out of the list.
 
 **Two things to know about this measurement.** The checker for the two "the notes lack this" turns
 first accepted only phrases like "don't know"; Big answers "No info." and "No note about Jo's

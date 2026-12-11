@@ -15,14 +15,15 @@ import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
  * question NO note was about was never over 0.250. The floor is the midpoint. It was fixed before a
  * blind set (20 notes, 66 questions, written without sight of any score) was run once:
  *
- * - every question a note answered kept its note (30 of 30);
+ * - every question a note answered kept its note (30 of 30: at or over the floor, and among the
+ *   three nearest, which is how many the app offers);
  * - of 7 questions no note was about, 2 still passed (a poem about a cat, at 0.365 to a
  *   house-sitting note; a pep talk for a driving test, at 0.305 to a note about a car's test).
  *   The bar set beforehand was at most 1 in 7, and the blind set missed it;
  * - of 21 questions on a note's own subject that the note does not answer, 18 passed.
  *
  * So this floor stops questions that are near no note. It does not, and no cosine floor on this
- * embedder can, tell "the same subject" from "the answer": those two overlap from 0.25 to 0.53.
+ * embedder can, tell "the same subject" from "the answer": those two overlap from 0.287 to 0.53.
  * What the brain does with a near note is the prompt's job ([app.m1k3.ai.domain.chat.ContextAssembler]).
  *
  * A floor belongs to the space its vectors are in. An embedder with no measured floor here passes

@@ -31,8 +31,9 @@ interface PassageEmbedder {
     /**
      * Embed a QUESTION, to be compared with stored passages. An embedder trained with different
      * prompts for the two sides (EmbeddingGemma is) must answer with its query side here: until
-     * 2026-12-11 the app embedded questions as passages, which sat every question about 0.08
-     * nearer every note and left no floor to draw (app/docs/evals/2026-12-11-passage-floor).
+     * 2026-12-11 the app embedded questions as passages, which left no gap to draw a floor in: a
+     * question no note was about came as near as 0.351 to its nearest note, while a right note
+     * fell as low as 0.269 (app/docs/evals/2026-12-11-passage-floor).
      * The default is [embed], for embedders with one side.
      */
     suspend fun embedQuery(text: String): FloatArray? = embed(text)

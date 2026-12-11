@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val logger = Logger.withTag("NotesSearchStore")
 
@@ -22,10 +24,12 @@ private val logger = Logger.withTag("NotesSearchStore")
  * asked it to load: at every launch, at a chat turn, at an import. Now loading never fetches, and a
  * fetch starts only from [accept], which a card and a Settings row call when the person says yes.
  *
- * - [start] runs once at launch: with the file here it loads it and gives vectors to notes that
- *   have none; with a yes on record and no file, it picks the fetch up again (they said yes to the
- *   file, not to one connection); otherwise it does nothing, and says how far any old half got.
- * - [cancel] takes the yes back and throws the half file away.
+ * - [start] runs once a process: with the file here it loads it and gives vectors to notes that
+ *   have none; with a yes on record and part of the file fetched, it picks the fetch up again
+ *   (they said yes to the file, not to one connection); otherwise it does nothing, and says how
+ *   far any old half got.
+ * - [cancel] takes the yes back and throws the half file away; [decline] takes the yes back and
+ *   keeps what was fetched.
  *
  * The shape is KokoroVoiceStore's (the voice was already fetched only on a touch). The two should
  * become one store: left for a follow-up, so that a file fetched this carefully is not rewritten
@@ -33,6 +37,11 @@ private val logger = Logger.withTag("NotesSearchStore")
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: none (new file). Confidence 0.75: the rules are
  * tested over a stand-in fetch; the real fetch, the load and the backfill are seen only on a device.
+ * Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push reviews) — [start] ran at every rebuild of
+ * the activity (a rotation restarted a stopped fetch and doubled the backfill), picked up a yes
+ * with nothing fetched behind it, and left a yes beside a landed file; a late step could repaint
+ * "Downloading" after a cancel; "Not now" on a stopped fetch took nothing back ([decline]); and a
+ * file that was here and would not load read as "On this phone" for ever ([NotesSearchState.Broken]).
  * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice
  * animation for each required".
  */
@@ -42,7 +51,9 @@ class NotesSearchStore(
     private val consent: DownloadConsent,
     private val fetch: () -> Flow<Step>,
     private val removePart: () -> Unit,
-    /** The file is on the phone: load the engine, and give vectors to notes saved without one. */
+    /** Throws the finished file away (letting go of an engine that holds it first): only for one that would not load, after a yes. */
+    private val removeFile: suspend () -> Unit,
+    /** The file is on the phone: load the engine, and give vectors to notes saved without one. Throws when it will not load. */
     private val onHere: suspend () -> Unit,
     private val scope: CoroutineScope,
 ) {
@@ -59,54 +70,99 @@ class NotesSearchStore(
         ) : Step
     }
 
+    private var broken = false
     private val current = MutableStateFlow(resting())
     val state: StateFlow<NotesSearchState> = current.asStateFlow()
 
     private var job: Job? = null
+    private var started = false
+
+    /** Goes up at every fetch and every cancel: a step from an older fetch finds it moved on and changes nothing. */
+    private var turn = 0
+    private val arriving = Mutex()
 
     private fun resting(): NotesSearchState =
-        if (isHere()) NotesSearchState.Here else NotesSearchState.Absent(NotesSearchState.percentOf(partBytes()))
+        when {
+            isHere() && broken -> NotesSearchState.Broken
+            isHere() -> NotesSearchState.Here
+            else -> NotesSearchState.Absent(NotesSearchState.percentOf(partBytes()))
+        }
 
-    /** At launch. Never the start of a fetch nobody accepted. */
+    /**
+     * At launch, once a process (an activity is rebuilt on every rotation). Never the start of a
+     * fetch nobody accepted, and never the restart of one that had fetched nothing.
+     */
     @Synchronized
     fun start() {
+        if (started) return
+        started = true
         when {
             isHere() -> {
-                current.value = NotesSearchState.Here
+                // A yes still on record beside a whole file is used up: it is not a standing one.
+                consent.withdraw(ID)
+                current.value = resting()
                 scope.launch { arrive() }
             }
-            consent.isAccepted(ID) -> fetchNow()
-            else -> current.value = resting()
+            consent.isAccepted(ID) && partBytes() > 0 -> fetchNow()
+            else -> {
+                consent.withdraw(ID)
+                current.value = resting()
+            }
         }
     }
 
     /** The person said yes, on a control that named the size and the host. The only way a fetch begins. */
     @Synchronized
     fun accept() {
-        if (isHere()) {
-            start()
+        if (isHere() && !broken) {
+            current.value = resting()
+            scope.launch { arrive() }
             return
         }
         consent.accept(ID)
-        fetchNow()
+        fetchNow(throwAwayFirst = broken)
     }
 
     /** The person changed their mind, or said no to an old half file: the yes and the half both go. */
     @Synchronized
     fun cancel() {
+        turn++
         job?.cancel()
-        job = null
         consent.withdraw(ID)
         removePart()
         current.value = resting()
     }
 
-    private fun fetchNow() {
+    /** "Not now" after a fetch that stopped: the yes goes, so nothing resumes; what was fetched stays for a later yes. */
+    @Synchronized
+    fun decline() {
         if (job?.isActive == true) return
+        consent.withdraw(ID)
+        current.value = resting()
+    }
+
+    @Synchronized
+    private fun show(
+        mine: Int,
+        state: NotesSearchState,
+    ) {
+        if (mine == turn) current.value = state
+    }
+
+    private fun fetchNow(throwAwayFirst: Boolean = false) {
+        if (job?.isActive == true) return
+        val mine = ++turn
         current.value = NotesSearchState.Fetching(null)
+        val before = job
         job =
             scope.launch {
+                // A fetch just cancelled may still be letting go of the file: two at once would be refused.
+                before?.join()
                 try {
+                    if (throwAwayFirst) {
+                        removeFile()
+                        broken = false
+                    }
                     // Done and Stopped are the fetch's last word: stop listening there, so the next
                     // yes starts a new fetch instead of waiting on one that has nothing more to say.
                     fetch()
@@ -115,14 +171,14 @@ class NotesSearchStore(
                             step is Step.Percent
                         }.collect { step ->
                             when (step) {
-                                is Step.Percent -> current.value = NotesSearchState.Fetching(step.value)
+                                is Step.Percent -> show(mine, NotesSearchState.Fetching(step.value))
                                 Step.Done -> {
-                                    current.value = resting()
+                                    show(mine, resting())
                                     if (isHere()) arrive()
                                 }
                                 is Step.Stopped -> {
                                     logger.w { "The notes model's fetch stopped: ${step.why}" }
-                                    current.value = NotesSearchState.Failed(DID_NOT_FINISH)
+                                    show(mine, NotesSearchState.Failed(DID_NOT_FINISH))
                                 }
                             }
                         }
@@ -130,18 +186,24 @@ class NotesSearchStore(
                     throw cancelled
                 } catch (e: Exception) {
                     logger.w(e) { "The notes model's fetch failed" }
-                    current.value = NotesSearchState.Failed(DID_NOT_FINISH)
+                    show(mine, NotesSearchState.Failed(DID_NOT_FINISH))
                 }
             }
     }
 
+    /** Loads the file and backfills. One at a time; a file that will not load is said to be [NotesSearchState.Broken]. */
     private suspend fun arrive() {
-        try {
-            onHere()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            logger.w(e) { "The notes model is here but did not load" }
+        arriving.withLock {
+            try {
+                onHere()
+                broken = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                logger.w(e) { "The notes model is here but did not load" }
+                broken = true
+            }
+            synchronized(this) { if (job?.isActive != true) current.value = resting() }
         }
     }
 

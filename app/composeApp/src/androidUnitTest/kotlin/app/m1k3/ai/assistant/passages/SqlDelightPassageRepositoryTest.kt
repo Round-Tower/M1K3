@@ -207,7 +207,15 @@ class SqlDelightPassageRepositoryTest {
         override val dimension: Int = 3
         val questions = mutableListOf<String>()
 
+        /** Every passage this was asked to embed, in order. */
+        val embedded = mutableListOf<String>()
+
+        /** Run inside each passage embed, before it answers: a test's way to make something happen meanwhile. */
+        var meanwhile: suspend (String) -> Unit = {}
+
         override suspend fun embed(text: String): FloatArray? {
+            embedded += text
+            meanwhile(text)
             if (text in failOnTexts) return null
             return vectors[text] ?: floatArrayOf(0f, 0f, 0f)
         }
@@ -258,9 +266,79 @@ class SqlDelightPassageRepositoryTest {
             val db = TestDatabaseFactory.createInMemoryDatabase()
             SqlDelightPassageRepository(db, ioDispatcher = Dispatchers.Unconfined)
                 .saveSource(source(id = "notes", chunkCount = 2), listOf(chunk("notes", 0, stuck, 2), chunk("notes", 1, fine, 2)))
-            val repo = SqlDelightPassageRepository(db, StubEmbedder(vectors = mapOf(fine to floatArrayOf(1f, 0f, 0f)), failOnTexts = setOf(stuck)), null, Dispatchers.Unconfined, anyNearness)
+            val embedder = StubEmbedder(vectors = mapOf(fine to floatArrayOf(1f, 0f, 0f)), failOnTexts = setOf(stuck))
+            val repo = SqlDelightPassageRepository(db, embedder, null, Dispatchers.Unconfined, anyNearness)
             assertEquals(1, repo.embedMissing())
-            assertEquals(0, repo.embedMissing().coerceAtMost(0), "the stuck one is tried once a run, not in a loop")
+            assertEquals(listOf(stuck, fine), embedder.embedded, "each is tried once in a run, the stuck one included")
+            assertEquals(0, repo.embedMissing(), "the next run gives nothing new")
+            assertEquals(listOf(stuck, fine, stuck), embedder.embedded, "and tries only the one still missing, once")
+        }
+
+    @Test
+    fun `a note given its vector after the index was warmed is found without a restart`() =
+        runTest {
+            val old = "The bike is a Trek."
+            val late = "Tomatoes go on the south wall."
+            val asked = "which wall are the tomato plants for"
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            val vectors = mapOf(old to floatArrayOf(0f, 1f, 0f), late to floatArrayOf(1f, 0f, 0f), asked to floatArrayOf(1f, 0f, 0f))
+            // One note has its vector; one was saved while the file was away.
+            SqlDelightPassageRepository(db, StubEmbedder(vectors = vectors), null, Dispatchers.Unconfined, anyNearness)
+                .saveSource(source(id = "bike", chunkCount = 1), listOf(chunk("bike", 0, old, 1)))
+            SqlDelightPassageRepository(db, ioDispatcher = Dispatchers.Unconfined)
+                .saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, late, 1)))
+
+            val repo = SqlDelightPassageRepository(db, StubEmbedder(vectors = vectors), LinearScanVectorIndex(), Dispatchers.Unconfined) { 0.5f }
+            assertTrue(repo.searchPassages(asked, 3).isEmpty(), "the search warms the index, and the late note is not in it yet")
+            assertEquals(1, repo.embedMissing())
+            assertEquals(listOf(late), repo.searchPassages(asked, 3).map { it.content }, "added to the warmed index, not only to the table")
+        }
+
+    @Test
+    fun `a note deleted while the vectors are being given is not put back, and is not counted`() =
+        runTest {
+            val gone = "The spare key is under the blue pot."
+            val kept = "The bike is a Trek."
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            SqlDelightPassageRepository(db, ioDispatcher = Dispatchers.Unconfined).apply {
+                saveSource(source(id = "shed", chunkCount = 1), listOf(chunk("shed", 0, gone, 1)))
+                saveSource(source(id = "bike", chunkCount = 1), listOf(chunk("bike", 0, kept, 1)))
+            }
+            val index = LinearScanVectorIndex()
+            val embedder = StubEmbedder(vectors = mapOf(gone to floatArrayOf(1f, 0f, 0f), kept to floatArrayOf(0f, 1f, 0f), "where is the key" to floatArrayOf(1f, 0f, 0f)))
+            val repo = SqlDelightPassageRepository(db, embedder, index, Dispatchers.Unconfined, anyNearness)
+            // The person deletes the shed note while its vector is being worked out.
+            embedder.meanwhile = { text -> if (text == gone) repo.deleteSource("shed") }
+
+            assertEquals(1, repo.embedMissing(), "only the note that is still there")
+            assertEquals(0, index.search(floatArrayOf(1f, 0f, 0f), embedder.modelId, 3).count { it.id == "shed_0" }, "no ghost in the index")
+            assertTrue(repo.searchPassages("where is the key", 3).none { it.content == gone })
+        }
+
+    @Test
+    fun `an index hit whose note is gone does not stop the exact words being looked for`() =
+        runTest {
+            val note = "The bike is a Trek."
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            val index = LinearScanVectorIndex()
+            val embedder = StubEmbedder(vectors = mapOf(note to floatArrayOf(0f, 1f, 0f), "a Trek" to floatArrayOf(1f, 0f, 0f)))
+            val repo = SqlDelightPassageRepository(db, embedder, index, Dispatchers.Unconfined, anyNearness)
+            repo.saveSource(source(id = "bike", chunkCount = 1), listOf(chunk("bike", 0, note, 1)))
+            repo.searchPassages("warm the index", 3) // the first search loads the index from the table
+            // A stale entry, however it got there: the index names a passage the table no longer has.
+            index.add("ghost_0", floatArrayOf(1f, 0f, 0f), embedder.modelId)
+            assertEquals(listOf(note), repo.searchPassages("a Trek", 1).map { it.content })
+        }
+
+    @Test
+    fun `a percent sign in a question is looked for as itself, not as anything at all`() =
+        runTest {
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            val repo = SqlDelightPassageRepository(db, ioDispatcher = Dispatchers.Unconfined)
+            repo.saveSource(source(id = "a", chunkCount = 2), listOf(chunk("a", 0, "The battery was at 40% this morning.", 2), chunk("a", 1, "Tomatoes go on the south wall.", 2)))
+            assertEquals(listOf("The battery was at 40% this morning."), repo.searchPassages("40%", 5).map { it.content })
+            assertTrue(repo.searchPassages("%", 5).size == 1, "a bare percent sign finds only the note that has one")
+            assertTrue(repo.searchPassages("_", 5).isEmpty(), "and an underscore is not 'any one letter'")
         }
 
     @Test
@@ -270,9 +348,13 @@ class SqlDelightPassageRepositoryTest {
             val db = TestDatabaseFactory.createInMemoryDatabase()
             SqlDelightPassageRepository(db, StubEmbedder(modelId = "old-model", vectors = mapOf(note to floatArrayOf(0f, 1f, 0f))), null, Dispatchers.Unconfined, anyNearness)
                 .saveSource(source(id = "notes", chunkCount = 1), listOf(chunk("notes", 0, note, 1)))
-            val repo = SqlDelightPassageRepository(db, StubEmbedder(modelId = "new-model", vectors = mapOf(note to floatArrayOf(1f, 0f, 0f), "bike" to floatArrayOf(1f, 0f, 0f))), null, Dispatchers.Unconfined, anyNearness)
+            val asked = "what do I ride"
+            val newer = StubEmbedder(modelId = "new-model", vectors = mapOf(note to floatArrayOf(1f, 0f, 0f)), queryVectors = mapOf(asked to floatArrayOf(1f, 0f, 0f)))
+            val repo = SqlDelightPassageRepository(db, newer, null, Dispatchers.Unconfined, anyNearness)
+            assertTrue(repo.searchPassages(asked, 3).isEmpty(), "the old model's vector is not this model's, and the question shares no phrase with the note")
             assertEquals(1, repo.embedMissing())
-            assertEquals(listOf(note), repo.searchPassages("what do I ride", 3).map { it.content }.ifEmpty { repo.searchPassages("bike", 3).map { it.content } })
+            assertEquals(listOf(note), repo.searchPassages(asked, 3).map { it.content }, "found by the new vector: the words alone would not find it")
+            assertEquals(0, repo.embedMissing())
         }
 
     // ===== The relevance floor =====
@@ -338,6 +420,11 @@ class SqlDelightPassageRepositoryTest {
             assertTrue(repo.searchPassages(asked, 3).isEmpty(), "as near as a vector can be, and still not offered")
             // The words themselves still find it: an exact phrase needs no measurement.
             assertEquals(listOf(note), repo.searchPassages("south wall", 3).map { it.content })
+            // The same with no index wired (the full scan reads the same floor).
+            val scan = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase(), embedder, null, Dispatchers.Unconfined)
+            scan.saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, note, 1)))
+            assertTrue(scan.searchPassages(asked, 3).isEmpty())
+            assertEquals(listOf(note), scan.searchPassages("south wall", 3).map { it.content })
         }
 
     @Test

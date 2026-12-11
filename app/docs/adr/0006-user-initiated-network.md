@@ -285,17 +285,21 @@ for each required". What holds now:
    `DownloadConsent` before it opens a connection (`DownloadGate`). So a new caller cannot fetch
    a file by forgetting to ask: it fails. `DownloadNeedsAYesTest` holds this against the real class.
 2. **A yes is written only by a control that names the size and the host:** onboarding's brain
-   pick, the brain ask (`BrainFetchAsk`, for Settings, the chat's menu and "Download again"), the
-   LiteRT engine rows (which read "Touch to fetch its model file · about 2.6 GB"), the notes card on
-   Documents and its Settings row, the voice's row and onboarding card, and the Look panel's
-   "Download N MB" button.
-3. **A yes lasts until the file lands or the person cancels,** and survives the app closing: they
-   said yes to the file, not to one connection. It is kept in its own preferences file, which is
-   left out of backups, so a restored phone asks again.
+   pick, the brain ask (`BrainFetchAsk`, for Settings, the chat's brain and engine menus and
+   "Download again"), the notes card on Documents and its Settings row, the voice's row and
+   onboarding card, and the Look panel's "Download N MB" button.
+3. **A yes lasts until the file lands, the fetch stops, or the person cancels.** It survives the
+   app closing, so a fetch that was running can resume where something resumes it (WorkManager's
+   workers; the notes model at launch, when part of it is already here): they said yes to the file,
+   not to one connection. It is not a standing permission: a touch on a brain always asks,
+   whatever is on record. It is kept in its own preferences file, which is left out of backups, so
+   a restored phone asks again.
 4. **Loading never fetches.** `MaEmbeddingEngine.loadModel` fails without its file, and notes are
    found by their exact words until it is there; notes saved meanwhile get their vectors when it
    arrives (`SqlDelightPassageRepository.embedMissing`). `GeminiNanoEngine.initialize` fails when
-   Nano is not on the phone, and `MiniBrainPolicy` picks Nano only when it already is.
+   Nano is not on the phone, and `MiniBrainPolicy` picks Nano only when it already is. The notes
+   model is pinned to a commit and a SHA-256; one that is here and will not load says so, and is
+   fetched again only after its own yes.
 5. **Each download is seen arriving:** `DownloadArrival`, the thing's own pixel picture filling.
 
 Not covered: ML Kit's own traffic (the ML Kit addendum above), and whatever Android's AICore
@@ -308,4 +312,6 @@ Prior: Unknown (the rest of this file carries its own signatures or none).
 Context: Kev's ruling above, after the Play listing's claims were read against the code.
 Confidence: 0.75. The gate and each way in are unit-tested, and the notes model's ask, fetch, landing
 and backfill were walked on the m1k3_dev emulator. No phone has run it, and no phone with a
-downloadable Gemini Nano has been tried.
+downloadable Gemini Nano has been tried. Four independent reads before the first push (three of the
+code, one of its security) found, among other things, that a yes could outlive what the person meant;
+points 2 and 3 are as they stand after that.

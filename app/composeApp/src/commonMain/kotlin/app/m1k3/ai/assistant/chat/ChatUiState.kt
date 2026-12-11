@@ -380,4 +380,6 @@ data class FetchAsk(
     val file: LlmModel,
     val brain: LlmModel,
     val again: Boolean = false,
+    /** Another file's download that is running now and that a yes would stop; the ask says so. */
+    val stops: LlmModel? = null,
 )

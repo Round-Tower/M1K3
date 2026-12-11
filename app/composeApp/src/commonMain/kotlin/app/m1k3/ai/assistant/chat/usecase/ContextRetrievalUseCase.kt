@@ -73,11 +73,12 @@ class ContextRetrievalUseCase(
      */
     private val sourceTitle: (suspend (String) -> String?)? = null,
     /**
-     * The brain answering this turn. Saved notes are worded for it ([NoteLines]): the header that
-     * tells Big a note may not be about the question made Mini worse, so only a brain it was
-     * measured to help is handed it. Not given, the notes arrive in the old bare form.
+     * Whether the brain answering this turn is handed its notes under the measured header
+     * ([NoteLines.framed]): the header that tells Big a note may not be about the question made
+     * Mini worse, so only a brain it was measured to help gets it. Not given, the notes arrive in
+     * the old bare form.
      */
-    private val brain: (() -> app.m1k3.ai.domain.ai.M1K3Tier?)? = null,
+    private val framedNotes: (() -> Boolean)? = null,
 ) : ContextRetrieverInterface {
     /**
      * Retrieve context for a given prompt.
@@ -308,7 +309,7 @@ class ContextRetrievalUseCase(
 
     private fun formatPassages(passages: List<Passage>): String =
         app.m1k3.ai.domain.passages.services.NoteLines
-            .block(passages.map(Passage::content), brain?.invoke())
+            .block(passages.map(Passage::content), framed = framedNotes?.invoke() == true)
 
     private suspend fun retrieveMemoryContext(
         prompt: String,

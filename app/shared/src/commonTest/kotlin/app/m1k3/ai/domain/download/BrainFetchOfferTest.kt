@@ -32,6 +32,13 @@ class BrainFetchOfferTest {
     }
 
     @Test
+    fun `the ask says so when a yes stops another download`() {
+        val card = BrainFetchOffer.card(brain = "Big", megabytes = 2588, again = false, stops = "Lil")
+        assertTrue(card.detail.endsWith(" Saying yes stops Lil's download."), card.detail)
+        assertTrue(" stops " !in BrainFetchOffer.card("Big", 2588, again = false).detail)
+    }
+
+    @Test
     fun `no ask ever says a size without about`() {
         for (again in listOf(false, true)) {
             val detail = BrainFetchOffer.card("Mini", 533, again).detail

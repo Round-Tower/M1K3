@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Backups and device transfer (Android 12 and newer). The same three things stay
+  Backups and device transfer (Android 12 and newer). The same things stay
   on the phone as in backup_rules.xml, for the reasons given there.
 -->
 <data-extraction-rules>

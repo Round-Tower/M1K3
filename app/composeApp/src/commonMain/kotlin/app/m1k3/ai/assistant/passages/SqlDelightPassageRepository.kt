@@ -35,8 +35,11 @@ import app.m1k3.ai.assistant.database.Source as SourceRow
  *      cached vectors and only the top-K passage rows are pulled from the DB.
  *    - When [vectorIndex] is null, the previous linear-scan-over-all-rows
  *      path runs (unchanged). Revert-safe.
- * 2. Otherwise fall back to `LIKE '%query%'` — works for any row, including
- *    those saved before embeddings were wired.
+ *    A passage is offered by nearness only at or over the embedder's measured floor
+ *    ([PassageRelevance], since 2026-12-11); under it, a note is not offered however it ranks.
+ * 2. Otherwise, and also when nothing is at or over the floor, fall back to `LIKE '%query%'`
+ *    (the question's own words, whole, inside a note) — works for any row, including those
+ *    saved before embeddings were wired or while the embedder's file was not on the phone.
  *
  * **Save strategy:** if [embedder] is present, each passage's content is
  * embedded inline and stored alongside the row. Embedding failure is
@@ -60,6 +63,7 @@ class SqlDelightPassageRepository(
     private val relevanceFloor: (modelId: String) -> Float = PassageRelevance::floorFor,
 ) : PassageRepository {
     private val warmupMutex = Mutex()
+    private val backfillMutex = Mutex()
 
     @Volatile private var indexWarmed = false
 
@@ -108,6 +112,9 @@ class SqlDelightPassageRepository(
                 // Mirror successful embeddings into the index. Done outside the
                 // transaction because VectorIndex ops are suspend and may lock.
                 if (vectorIndex != null && modelId != null) {
+                    // Warmed first: a warm-up that started before this save would otherwise
+                    // rebuild the index from its older read and drop what is added here.
+                    warmIndexIfNeeded(modelId)
                     vectors.forEach { (id, vec) ->
                         if (vec != null) vectorIndex.add(id, vec, modelId)
                     }
@@ -187,7 +194,10 @@ class SqlDelightPassageRepository(
             // brain however far they were.
             val hits = vectorIndex.search(queryEmbedding, modelId, limit).filter { it.similarity >= floor }
             if (hits.isNotEmpty()) {
-                return fetchPassagesInRankOrder(hits.map { it.id })
+                // The index can name a passage the table no longer has; those are dropped here,
+                // and if nothing is left the exact words are still looked for below.
+                val found = fetchPassagesInRankOrder(hits.map { it.id })
+                if (found.isNotEmpty()) return found
             }
             // Fall through to keyword: the question's own words, found whole in a note, need no nearness.
         }
@@ -227,7 +237,7 @@ class SqlDelightPassageRepository(
         // === Keyword fallback ===
         return withContext(ioDispatcher) {
             database.passageQueries
-                .searchPassagesByKeyword(query = query, max = limit.toLong())
+                .searchPassagesByKeyword(query = likeLiteral(query), max = limit.toLong())
                 .executeAsList()
                 .map { it.toDomain() }
         }
@@ -290,18 +300,39 @@ class SqlDelightPassageRepository(
     suspend fun embedMissing(): Int {
         val embedder = embedder ?: return 0
         val modelId = embedder.modelId
-        val missing = withContext(ioDispatcher) { database.passageQueries.getPassagesMissingEmbedding(modelId).executeAsList() }
-        var given = 0
-        for (row in missing) {
-            val vector = embedder.embed(row.content) ?: continue
-            withContext(ioDispatcher) {
-                database.passageQueries.setPassageEmbedding(embedding = EmbeddingSerializer.serialize(vector), model = modelId, id = row.id)
+        // One run at a time: two would embed every note twice.
+        return backfillMutex.withLock {
+            // The index is warmed before anything is added to it: a warm-up that came later would
+            // rebuild it from an older read of the table and drop what this run added.
+            warmIndexIfNeeded(modelId)
+            // Every missing note's text is read at once: fine for a person's notes, not for a library.
+            val missing = withContext(ioDispatcher) { database.passageQueries.getPassagesMissingEmbedding(modelId).executeAsList() }
+            var given = 0
+            for (row in missing) {
+                val vector = embedder.embed(row.content) ?: continue
+                // The note may have been deleted while its vector was worked out: a vector for a
+                // passage that is gone is written nowhere, least of all into the index.
+                val stillThere =
+                    withContext(ioDispatcher) {
+                        database.transactionWithResult {
+                            if (database.passageQueries.passageExists(row.id).executeAsOne() == 0L) {
+                                false
+                            } else {
+                                database.passageQueries.setPassageEmbedding(embedding = EmbeddingSerializer.serialize(vector), model = modelId, id = row.id)
+                                true
+                            }
+                        }
+                    }
+                if (!stillThere) continue
+                vectorIndex?.add(id = row.id, vector = vector, modelId = modelId)
+                given++
             }
-            vectorIndex?.add(id = row.id, vector = vector, modelId = modelId)
-            given++
+            given
         }
-        return given
     }
+
+    /** [text] as a LIKE pattern that matches only itself: its own %, _ and \ are escaped (the query says ESCAPE '\'). */
+    private fun likeLiteral(text: String): String = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /** Domain Passage doesn't expose a way to get the original tokenCount as a
      *  Long, but the property on the data class is an Int — promote it here to

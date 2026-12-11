@@ -62,9 +62,9 @@ The brains run on the phone. What uses the network (read from the code on
 - **Downloads from Hugging Face, each only after a yes:** the brain that is
   picked, Big's vision projector on llama.cpp, the optional Kokoro voice,
   and EmbeddingGemma (about 334 MB, the model that finds a note by its
-  meaning). Every one is asked for on a control that names its size and
-  where it comes from, and the downloader refuses a file with no yes on
-  record (ADR 0006's 2026-12-11 addendum). Until 2026-12-11 EmbeddingGemma
+  meaning, pinned to a commit and a hash). Every one is asked for on a
+  control that names its size and where it comes from, and the downloader
+  refuses a file with no yes on record (ADR 0006's 2026-12-11 addendum). Until 2026-12-11 EmbeddingGemma
   fetched itself at first launch.
 - **Web search (DuckDuckGo), ON by default.** One switch in Settings turns
   it off. A tapped source opens in a private WebView.

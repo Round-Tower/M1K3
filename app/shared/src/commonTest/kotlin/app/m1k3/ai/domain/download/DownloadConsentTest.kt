@@ -37,4 +37,13 @@ class DownloadConsentTest {
         assertEquals(emptySet(), kept)
         consent.withdraw("never-accepted") // nothing to take back is not an error
     }
+
+    @Test
+    fun `a second yes to the same file writes nothing`() {
+        var writes = 0
+        val counted = StoredDownloadConsent(read = { kept }, write = { kept = it; writes++ })
+        counted.accept("qwen35_2b")
+        counted.accept("qwen35_2b")
+        assertEquals(1, writes)
+    }
 }

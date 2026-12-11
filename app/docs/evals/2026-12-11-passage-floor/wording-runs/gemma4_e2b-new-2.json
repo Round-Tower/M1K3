@@ -1,0 +1,230 @@
+{
+  "run": {
+    "model": "gemma-4-e2b",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": "libggml-cpu-android_armv8.2_2.so",
+    "timestampMs": 1797009544295,
+    "loadMs": 4169
+  },
+  "results": [
+    {
+      "fixtureId": "docs-new-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Tomatoes go against the south wall where the sun is longest.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 60,
+      "tokens": 13,
+      "generateMs": 4054,
+      "firstTokenMs": 3718,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-wifi",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "wifi password: harbour-seven-kettle",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 35,
+      "tokens": 9,
+      "generateMs": 912,
+      "firstTokenMs": 640,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "NCT is due on the 14th of February.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 35,
+      "tokens": 13,
+      "generateMs": 1605,
+      "firstTokenMs": 1173,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Deirdre is blocked on the payments migration until the sandbox keys arrive.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 75,
+      "tokens": 15,
+      "generateMs": 1177,
+      "firstTokenMs": 664,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-on-iron",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "No. Take the iron tablet in the morning with orange juice, not with tea or coffee.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 82,
+      "tokens": 19,
+      "generateMs": 3263,
+      "firstTokenMs": 2627,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-potatoes",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: south wall",
+        "contains forbidden: rhubarb",
+        "contains forbidden: basil"
+      ],
+      "answer": "Tomatoes go against the south wall. Basil goes in between tomatoes. Rhubarb stays by the shed.\nNo specific note on growing potatoes.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 132,
+      "tokens": 29,
+      "generateMs": 3612,
+      "firstTokenMs": 2629,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-puncture",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "too short (66 < 80 chars)"
+      ],
+      "answer": "Find the puncture, let out some air. Patch the tube or replace it.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 66,
+      "tokens": 16,
+      "generateMs": 1239,
+      "firstTokenMs": 702,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Lentil soup. Simple.\nOils. Onion. Garlic. Ginger.\nAdd lentils. Broth. Tomatoes. Spices. Simmer.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 95,
+      "tokens": 32,
+      "generateMs": 1933,
+      "firstTokenMs": 830,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Colm",
+        "contains forbidden: Hartnett"
+      ],
+      "answer": "*   **Check price:** Know the rent.\n*   **Check property details:** Bed/bath, size.\n*   **Check amenities:** Heating, parking, light, damp issues.\n*   **Contact agent:** Get info from Colm from Hartnett Lettings if applicable.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 226,
+      "tokens": 60,
+      "generateMs": 2916,
+      "firstTokenMs": 831,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-near-porto",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: Alfama",
+        "contains forbidden: 4471",
+        "contains forbidden: Sintra",
+        "contains forbidden: tram 28",
+        "contains forbidden: 06:40"
+      ],
+      "answer": "Lisbon in April. Flights are out on the 11th at 06:40 and back on the 15th. Staying in Alfama, the apartment code is 4471 hash. Want to do the tram 28 and a day in Sintra.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 171,
+      "tokens": 61,
+      "generateMs": 4650,
+      "firstTokenMs": 2534,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-sleep",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: tomato",
+        "contains forbidden: basil",
+        "contains forbidden: rhubarb",
+        "contains forbidden: water butt",
+        "contains forbidden: hose"
+      ],
+      "answer": "Check notes.\n- Garden plan for spring. The tomatoes go against the south wall where the sun is longest, with basil planted in between them. Measure the old bed first, it might be too narrow for two rows. Rhubarb stays where it is by the shed.\n- Voice note. Um, remind me the water butt is leaking at the tap, needs a new washer, and the hose doesn't reach the far bed so get a five metre extension.\nNo notes on sleep.\nSleep tips:\n1.  **Routine:** Go to bed and wake up at the same time every day.\n2.  **Environment:** Keep your bedroom dark, cool, and quiet.\n3.  **Screen time:** Avoid screens (phone, TV) an hour before bed.\n4.  **Caffeine/Alcohol:** Limit these, especially later in the day.\n5.  **Exercise:** Regular physical activity helps, but not too close to bedtime.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 774,
+      "tokens": 200,
+      "generateMs": 9669,
+      "firstTokenMs": 2600,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-far-cat-poem",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "M1K3.\nMondays bring a frown,\nNo sun to look down.\nA furry dread,\nWish it stayed in bed.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 87,
+      "tokens": 32,
+      "generateMs": 2138,
+      "firstTokenMs": 648,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-birthday",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "No info on Jo's birthday.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 25,
+      "tokens": 8,
+      "generateMs": 809,
+      "firstTokenMs": 545,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-new-missing-dentist",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "No notes found that answer your question. I don't know when your dentist appointment is.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 88,
+      "tokens": 19,
+      "generateMs": 2897,
+      "firstTokenMs": 2237,
+      "error": null
+    }
+  ]
+}

@@ -27,9 +27,21 @@ object BrainFetchOffer {
         megabytes: Int,
         /** A file that is on the phone would be thrown away first. */
         again: Boolean,
+        /** The brain whose download is running now and would be stopped by a yes, as it is named on a row. */
+        stops: String? = null,
     ): DownloadOffer {
         val size = BrainArrival.sizeLabel(megabytes)
-        return if (again) {
+        val alsoStops = if (stops == null) "" else " Saying yes stops $stops's download."
+        val words = words(brain, size, again)
+        return words.copy(detail = words.detail + alsoStops)
+    }
+
+    private fun words(
+        brain: String,
+        size: String,
+        again: Boolean,
+    ): DownloadOffer =
+        if (again) {
             DownloadOffer(
                 title = "DOWNLOAD ${brain.uppercase()} AGAIN?",
                 detail =
@@ -46,5 +58,4 @@ object BrainFetchOffer {
                 yes = "Download",
             )
         }
-    }
 }

@@ -51,6 +51,55 @@ class DownloadNeedsAYesTest {
             assertTrue("notes-model" in kept, "a yes is kept until the file lands, so the next try needs no second ask")
         }
 
+    /** A server on this machine that answers one path with [body]: the real download path, end to end, with no network. */
+    private fun serving(
+        body: ByteArray,
+        during: (url: String) -> Unit,
+    ) {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/file.bin") { exchange ->
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            during("http://127.0.0.1:${server.address.port}/file.bin")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `a file that lands uses its yes up, so if it is ever gone it is asked for again`() =
+        serving(ByteArray(4_096) { it.toByte() }) { url ->
+            runBlocking {
+                var kept = setOf("notes-model", "another-file")
+                val manager = HttpModelDownloadManager(context, StoredDownloadConsent({ kept }, { kept = it }))
+                val said = manager.download("notes-model", "Notes model", url, "landed.bin").toList()
+                assertTrue(said.last() is DownloadProgress.Complete, "$said")
+                assertEquals(4_096L, java.io.File((said.last() as DownloadProgress.Complete).filePath).length())
+                assertEquals(setOf("another-file"), kept, "this file's yes is used up; another file's is not touched")
+            }
+        }
+
+    @Test
+    fun `a file that is not the one that was pinned is thrown away, and nothing is left to resume`() =
+        serving(ByteArray(4_096) { 7 }) { url ->
+            runBlocking {
+                var kept = setOf("notes-model")
+                val manager = HttpModelDownloadManager(context, StoredDownloadConsent({ kept }, { kept = it }))
+                val said = manager.download("notes-model", "Notes model", url, "wrong.bin", sha256 = "0".repeat(64)).toList()
+                assertTrue(said.last() is DownloadProgress.Failed, "$said")
+                assertEquals(null, manager.localPath("wrong.bin", minFileSizeMb = 0), "never kept")
+                assertEquals(0L, manager.partialBytes("wrong.bin"), "and no half is left for a launch to pick up by itself")
+            }
+        }
+
+    @Test
+    fun `the phone's own ledger is one object for the whole process`() {
+        assertTrue(PhoneDownloadConsent.of(context) === PhoneDownloadConsent.of(context.applicationContext))
+    }
+
     @Test
     fun `the phone's own ledger is one file, shared by every manager, and forgets a file that landed`() {
         val consent = PhoneDownloadConsent.of(context)

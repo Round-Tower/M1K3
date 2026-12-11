@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
@@ -39,6 +40,7 @@ class ChatScreenViewModelFetchAskTest {
     private var accepted = emptySet<String>()
     private val consent = StoredDownloadConsent({ accepted }, { accepted = it })
     private val fetched = mutableListOf<LlmModel>()
+    private var report: ((ModelDownloadState) -> Unit)? = null
     private val deleted = mutableListOf<LlmModel>()
     private val onPhone = mutableSetOf<LlmModel>(LlmModel.Qwen35_0B8)
 
@@ -69,8 +71,9 @@ class ChatScreenViewModelFetchAskTest {
             memoryManager = null,
             engineFactory = { MockBaseLlmEngine() as BaseLlmEngine },
             isModelDownloaded = { it in onPhone },
-            downloadModel = { model, _ ->
+            downloadModel = { model, onState ->
                 fetched += model
+                report = onState
                 DownloadHandle { }
             },
             deleteModel = { model -> deleted += model; onPhone.remove(model) },
@@ -197,9 +200,10 @@ class ChatScreenViewModelFetchAskTest {
         }
 
     @Test
-    fun `a LiteRT row that says what a touch will fetch is itself the yes`() =
+    fun `a LiteRT row asks like any other, though it says the size itself`() =
         runTest {
-            // Big answers on llama.cpp; the LiteRT rows read "Touch to fetch its model file · about 2.6 GB".
+            // The row reads "Touch to fetch its model file · about 2.6 GB", and names no host: one
+            // rule for every brain file is simpler to hold than a row that counts as its own yes.
             onPhone += LlmModel.Gemma4_E2B
             val viewModel = viewModel(initialModel = LlmModel.Gemma4_E2B)
             viewModel.initializeEngine()
@@ -208,9 +212,11 @@ class ChatScreenViewModelFetchAskTest {
             viewModel.pickBigEngine(BigEngineChoice.LITERT_CPU)
             advanceUntilIdle()
 
-            assertNull(viewModel.uiState.value.fetchAsk)
+            assertEquals(FetchAsk(file = LlmModel.Gemma4_E2B_LiteRt, brain = LlmModel.Gemma4_E2B), viewModel.uiState.value.fetchAsk)
+            assertTrue(fetched.isEmpty())
+            viewModel.acceptFetch()
+            advanceUntilIdle()
             assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B_LiteRt), fetched)
-            assertTrue(consent.isAccepted(LlmModel.Gemma4_E2B_LiteRt.id))
         }
 
     @Test
@@ -232,9 +238,11 @@ class ChatScreenViewModelFetchAskTest {
         }
 
     @Test
-    fun `a fetch somebody already said yes to is not asked about twice`() =
+    fun `a yes left on record by an earlier try does not skip the ask on a new touch`() =
         runTest {
-            consent.accept(LlmModel.Qwen35_2B.id) // accepted before the app was closed mid-download
+            // A fetch that stopped a week ago, or an onboarding pick that was abandoned: the touch
+            // today is a new question, and gigabytes do not start on it unasked.
+            consent.accept(LlmModel.Qwen35_2B.id)
             val viewModel = viewModel()
             viewModel.initializeEngine()
             advanceUntilIdle()
@@ -242,7 +250,89 @@ class ChatScreenViewModelFetchAskTest {
             viewModel.switchModel(LlmModel.Qwen35_2B)
             advanceUntilIdle()
 
-            assertNull(viewModel.uiState.value.fetchAsk)
+            assertEquals(FetchAsk(file = LlmModel.Qwen35_2B, brain = LlmModel.Qwen35_2B), viewModel.uiState.value.fetchAsk)
+            assertTrue(fetched.isEmpty())
+        }
+
+    @Test
+    fun `a download that stops takes its yes back`() =
+        runTest {
+            val viewModel = viewModel()
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            viewModel.acceptFetch()
+            advanceUntilIdle()
+            assertTrue(consent.isAccepted(LlmModel.Qwen35_2B.id))
+
+            report!!(ModelDownloadState.Failed(LlmModel.Qwen35_2B.displayName, "No connection."))
+            runCurrent()
+
+            assertFalse(consent.isAccepted(LlmModel.Qwen35_2B.id))
+        }
+
+    @Test
+    fun `the ask says when a yes would stop another brain's download`() =
+        runTest {
+            val viewModel = viewModel()
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            viewModel.acceptFetch()
+            advanceUntilIdle()
+
+            viewModel.switchModel(LlmModel.Gemma4_E2B)
+            advanceUntilIdle()
+
+            assertEquals(
+                FetchAsk(file = LlmModel.Gemma4_E2B_LiteRt, brain = LlmModel.Gemma4_E2B, stops = LlmModel.Qwen35_2B),
+                viewModel.uiState.value.fetchAsk,
+            )
+            viewModel.acceptFetch()
+            advanceUntilIdle()
+            assertFalse(consent.isAccepted(LlmModel.Qwen35_2B.id), "the yes to the first goes with its download")
+            assertTrue(consent.isAccepted(LlmModel.Gemma4_E2B_LiteRt.id))
+        }
+
+    @Test
+    fun `after a yes to download again, the screen's own load does not bring the failed screen back`() =
+        runTest {
+            // Found by the pre-push review: the yes set Loading, the chat screen came back and
+            // started a load of the file just thrown away, and that load failed over the download.
+            onPhone += LlmModel.Qwen35_2B
+            val broken = MockBaseLlmEngine().apply { setInitializeError(IllegalStateException("will not load")) }
+            val viewModel = viewModel(initialModel = LlmModel.Qwen35_2B, aiEngine = broken)
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.retryEngineInit()
+            viewModel.acceptFetch()
+            advanceUntilIdle()
+
+            viewModel.initializeEngine() // what ChatScreen does as soon as the failed screen is gone
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Loading, "waiting for the file, not failed: ${viewModel.uiState.value.engineState}")
+            assertEquals(listOf<LlmModel>(LlmModel.Qwen35_2B), deleted)
             assertEquals(listOf<LlmModel>(LlmModel.Qwen35_2B), fetched)
+        }
+
+    @Test
+    fun `an ask left unanswered goes when the brain is changed another way`() =
+        runTest {
+            onPhone += LlmModel.Gemma4_E2B
+            val viewModel = viewModel(menu = { BigEngineChoice.menu(liteRtFileOnDevice = false) })
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.switchModel(LlmModel.Qwen35_2B) // asks
+            assertEquals(LlmModel.Qwen35_2B, viewModel.uiState.value.fetchAsk?.file)
+
+            // Big's llama.cpp file is on the phone and saved as its engine: a switch with nothing to fetch.
+            viewModel.pickBigEngine(BigEngineChoice.LLAMA_CPP)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.fetchAsk)
+            viewModel.acceptFetch() // a yes to an ask that is gone fetches nothing
+            advanceUntilIdle()
+            assertTrue(fetched.isEmpty())
         }
 }

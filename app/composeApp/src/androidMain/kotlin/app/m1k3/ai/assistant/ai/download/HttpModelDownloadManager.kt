@@ -124,6 +124,11 @@ class HttpModelDownloadManager(
         File(modelsDir, "$filename.tmp").delete()
     }
 
+    /** Throws away a finished [filename] that would not load, so it can be fetched again after a yes. */
+    fun removeFile(filename: String) {
+        File(modelsDir, filename).delete()
+    }
+
     /** Absolute path of a complete [filename] (≥ [minFileSizeMb]), or null. */
     fun localPath(
         filename: String,

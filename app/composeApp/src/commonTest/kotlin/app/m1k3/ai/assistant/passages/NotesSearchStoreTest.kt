@@ -30,6 +30,8 @@ class NotesSearchStoreTest {
     private var fetches = 0
     private var arrivals = 0
     private var partsRemoved = 0
+    private var filesRemoved = 0
+    private var loads: suspend () -> Unit = {}
     private val steps = MutableSharedFlow<NotesSearchStore.Step>(extraBufferCapacity = 16)
 
     private fun TestScope.store(fetch: () -> Flow<NotesSearchStore.Step> = { fetches++; steps }) =
@@ -39,7 +41,8 @@ class NotesSearchStoreTest {
             consent = consent,
             fetch = fetch,
             removePart = { partsRemoved++; part = 0 },
-            onHere = { arrivals++ },
+            removeFile = { filesRemoved++; here = false },
+            onHere = { arrivals++; loads() },
             scope = backgroundScope,
         )
 
@@ -163,5 +166,90 @@ class NotesSearchStoreTest {
             assertEquals(1, partsRemoved)
             assertEquals(0, fetches)
             assertEquals(NotesSearchState.Absent(percentHere = 0), store.state.value)
+        }
+
+    @Test
+    fun `a yes with nothing fetched yet is not picked up at the next launch`() =
+        runTest {
+            // Only a fetch that got somewhere resumes by itself. A yes with no part of the file
+            // behind it (a file that failed its check, or a process that died at once) is asked again.
+            consent.accept(EmbeddingModelSpec.MODEL_ID)
+            val store = store()
+            store.start()
+            runCurrent()
+            assertEquals(0, fetches)
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            assertEquals(NotesSearchState.Absent(), store.state.value)
+        }
+
+    @Test
+    fun `launch happens once however often the screen is rebuilt`() =
+        runTest {
+            here = true
+            val store = store()
+            store.start()
+            store.start() // a rotation: the activity is made again in the same process
+            runCurrent()
+            assertEquals(1, arrivals)
+        }
+
+    @Test
+    fun `a file found whole uses up any yes still on record`() =
+        runTest {
+            consent.accept(EmbeddingModelSpec.MODEL_ID) // the process died between the file landing and the yes being used up
+            here = true
+            val store = store()
+            store.start()
+            runCurrent()
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID), "or the next time the file is gone it would be fetched unasked")
+        }
+
+    @Test
+    fun `not now after a fetch that stopped takes the yes back and keeps what was fetched`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            part = 100_000_000
+            steps.emit(NotesSearchStore.Step.Stopped("No connection."))
+            runCurrent()
+
+            store.decline()
+
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID), "so the next launch does not fetch")
+            assertEquals(0, partsRemoved)
+            assertEquals(NotesSearchState.Absent(percentHere = 29), store.state.value)
+        }
+
+    @Test
+    fun `a step that arrives after cancel changes nothing`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            store.cancel()
+            steps.emit(NotesSearchStore.Step.Percent(50))
+            runCurrent()
+            assertEquals(NotesSearchState.Absent(), store.state.value)
+        }
+
+    @Test
+    fun `a file that is here and will not load says so, and a yes throws it away and fetches again`() =
+        runTest {
+            here = true
+            loads = { error("a torn file") }
+            val store = store()
+            store.start()
+            runCurrent()
+            assertEquals(NotesSearchState.Broken, store.state.value)
+            assertEquals(0, fetches)
+
+            loads = {}
+            store.accept()
+            runCurrent()
+            assertEquals(1, filesRemoved)
+            assertEquals(1, fetches)
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            assertTrue(store.state.value is NotesSearchState.Fetching)
         }
 }

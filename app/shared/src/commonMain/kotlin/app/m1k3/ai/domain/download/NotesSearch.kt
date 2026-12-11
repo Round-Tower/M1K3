@@ -35,6 +35,9 @@ sealed interface NotesSearchState {
         val message: String,
     ) : NotesSearchState
 
+    /** The file is on the phone and would not load. Only another download mends it, and that is asked for. */
+    data object Broken : NotesSearchState
+
     companion object {
         /** How far a stopped fetch got, as a whole percent of the listed size: never 100 without the whole file. */
         fun percentOf(partBytes: Long): Int =
@@ -66,6 +69,8 @@ object NotesSearchOffer {
 
     private const val UNTIL = "Until then it finds a note by its exact words only."
 
+    private const val BROKEN = "The file for this is on the phone but would not load."
+
     /** The card on the Documents screen: only when there is a document to find and the file is not here or on its way. */
     fun card(
         state: NotesSearchState,
@@ -75,7 +80,9 @@ object NotesSearchOffer {
     ): DownloadOffer? =
         when {
             documents <= 0 -> null
-            setAside && state == NotesSearchState.Absent(percentHere = 0) -> null
+            setAside && (state == NotesSearchState.Absent(percentHere = 0) || state == NotesSearchState.Broken) -> null
+            state == NotesSearchState.Broken ->
+                DownloadOffer(TITLE, "$BROKEN Downloading it again throws that file away and fetches $size from Hugging Face. $UNTIL", "Not now", "Download again")
             state is NotesSearchState.Absent && state.percentHere > 0 ->
                 // "Remove it", not "Not now": a half nobody finishes is dead weight on the phone.
                 DownloadOffer(TITLE, "$WHAT: $size, from Hugging Face. The download stopped at ${state.percentHere}%. $UNTIL", "Remove it", "Finish the download")
@@ -98,5 +105,6 @@ object NotesSearchOffer {
             is NotesSearchState.Fetching -> state.percent?.let { "Downloading, $it%" } ?: "Downloading…"
             NotesSearchState.Here -> "On this phone"
             is NotesSearchState.Failed -> state.message
+            NotesSearchState.Broken -> "$BROKEN Downloading it again fetches $size from Hugging Face."
         }
 }

@@ -505,7 +505,8 @@ private fun BrainGroup(
     // Review: Kev + claude-fable-5.2, 2026-12-11 — was `isModelAvailable(tier.model.id)`, Big's
     // llama.cpp file, so a LiteRT Big read "~2.8 GB download on first use" while it answered.
     // The rule is M1K3Tier.fetchOn's (tested); this row was not looked at on a phone.
-    val savedBigEngineKey = remember { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
+    // Read again when a download ends: a new Big's engine is saved as its file lands.
+    val savedBigEngineKey = remember(brainDownload == null) { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
 
     SettingsGroup(Section.Brain, footer = SettingsCopy.BRAIN_FOOTER) {
         // A brain on its way is seen arriving here too: a pick on this screen used to start a
@@ -852,9 +853,21 @@ private fun NotesSearchRow() {
         trailing = {
             when (val now = state) {
                 is app.m1k3.ai.domain.download.NotesSearchState.Absent -> {
-                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) {
-                        Text(if (now.percentHere > 0) "Finish" else "Download")
+                    Row {
+                        // A half nobody finishes is dead weight: this is the way to be rid of it
+                        // when there is no document, and so no card, to say it on.
+                        if (now.percentHere > 0) {
+                            androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Remove", color = MaColors.TextMuted) }
+                        }
+                        androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) {
+                            Text(if (now.percentHere > 0) "Finish" else "Download")
+                        }
                     }
+                }
+
+                // The line beside it says what this costs: the file is thrown away and fetched again.
+                app.m1k3.ai.domain.download.NotesSearchState.Broken -> {
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) { Text("Download again") }
                 }
 
                 is app.m1k3.ai.domain.download.NotesSearchState.Fetching -> {

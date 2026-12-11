@@ -461,24 +461,26 @@ class ContextRetrievalUseCaseTest {
         }
 
     @Test
-    fun `Big is handed its notes under the measured header, and other brains in the old form`() =
+    fun `a brain the header was measured on is handed its notes under it, and any other in the old form`() =
         runTest {
             val prefs = TestPreferencesStore().apply { setBoolean(PreferenceKeys.RAG_ENABLED, true) }
             val repo = StubPassageRepo(listOf(passage("p0", "src-a", "Tomatoes go on the south wall.")))
-            fun asked(tier: app.m1k3.ai.domain.ai.M1K3Tier?) =
+            fun asked(framed: Boolean?) =
                 ContextRetrievalUseCase(
                     deviceInfo = MockDeviceInfoProvider.midRange(),
                     preferences = prefs,
                     passageRetriever = RetrievePassagesUseCase(repo),
-                    brain = { tier },
+                    framedNotes = framed?.let { { it } },
                 )
 
-            val big = asked(app.m1k3.ai.domain.ai.M1K3Tier.Big).retrieveContext("Where do the tomatoes go?")
+            val big = asked(true).retrieveContext("Where do the tomatoes go?")
             assertTrue(big.context.startsWith(app.m1k3.ai.domain.passages.services.NoteLines.HEADER), big.context)
             assertTrue(big.context.contains("- \"Tomatoes go on the south wall.\""))
 
-            val mini = asked(app.m1k3.ai.domain.ai.M1K3Tier.Mini).retrieveContext("Where do the tomatoes go?")
-            assertEquals("Context: Tomatoes go on the south wall.", mini.context.trim())
+            for (other in listOf(false, null)) {
+                val mini = asked(other).retrieveContext("Where do the tomatoes go?")
+                assertEquals("Context: Tomatoes go on the south wall.", mini.context.trim(), "$other")
+            }
         }
 
     @Test

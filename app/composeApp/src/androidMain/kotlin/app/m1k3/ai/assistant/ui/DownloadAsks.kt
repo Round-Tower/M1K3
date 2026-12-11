@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +77,8 @@ internal fun BrainFetchAsk(
 ) {
     ask ?: return
     val brain = BrainConfig.tierFor(ask.brain)?.displayName?.removeSuffix(" M1K3") ?: ask.brain.displayName
-    val words = BrainFetchOffer.card(brain = brain, megabytes = ask.file.downloadMb, again = ask.again)
+    val stops = ask.stops?.let { BrainConfig.tierFor(it)?.displayName?.removeSuffix(" M1K3") ?: it.displayName }
+    val words = BrainFetchOffer.card(brain = brain, megabytes = ask.file.downloadMb, again = ask.again, stops = stops)
     Dialog(onDismissRequest = onNo) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MaSpacing.lg)) {
             // The brain's picture on a tile of the card's own surface, so it reads over whatever
@@ -119,11 +123,12 @@ internal fun NotesSearchCard(
     val state by store.state.collectAsState()
     val motion = rememberMotionAllowed()
     var setAside by remember { mutableStateOf(prefs.getBoolean(NOTES_SEARCH_SET_ASIDE, false)) }
-    var watched by remember { mutableStateOf(false) }
+    // Whether this screen saw the file arriving: only then is the whole picture shown once it lands.
+    var watched by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state) { if (state is NotesSearchState.Fetching) watched = true }
 
     when (val now = state) {
         is NotesSearchState.Fetching -> {
-            watched = true
             Column(modifier = modifier.fillMaxWidth().testTag("notes_search_arriving")) {
                 DownloadArrival(
                     kind = DownloadKind.NOTES,
@@ -157,8 +162,8 @@ internal fun NotesSearchCard(
             val words = NotesSearchOffer.card(now, documents, setAside)
             // The card fades out with its last words still on it.
             var last by remember { mutableStateOf<DownloadOffer?>(null) }
-            if (words != null) last = words
-            val shown = last ?: return
+            SideEffect { if (words != null) last = words }
+            val shown = words ?: last ?: return
             val half = (now as? NotesSearchState.Absent)?.let { it.percentHere > 0 } == true
             OfferCard(
                 visible = words != null,
@@ -168,9 +173,14 @@ internal fun NotesSearchCard(
                 yes = shown.yes,
                 onNo = {
                     if (half) {
-                        // "Remove it": the half file goes, and the plain ask comes back in its place.
+                        // "Remove it": the half file goes. The plain ask takes its place, unless
+                        // "Not now" was said to that before.
                         store.cancel()
                     } else {
+                        // After a fetch that stopped, the yes is taken back too, or the next
+                        // launch would pick the fetch up again (what was fetched stays, and the
+                        // card that follows offers to finish it or remove it).
+                        if (now is NotesSearchState.Failed) store.decline()
                         setAside = true
                         prefs.setBoolean(NOTES_SEARCH_SET_ASIDE, true)
                     }

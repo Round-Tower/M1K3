@@ -65,6 +65,18 @@ class NotesSearchTest {
     }
 
     @Test
+    fun `a file that is here and will not load says what another download costs`() {
+        val card = NotesSearchOffer.card(NotesSearchState.Broken, documents = 1)!!
+        assertTrue("would not load" in card.detail, card.detail)
+        assertTrue("about 334 MB" in card.detail && "Hugging Face" in card.detail, card.detail)
+        assertEquals("Download again", card.yes)
+        assertEquals("Not now", card.no)
+        assertNull(NotesSearchOffer.card(NotesSearchState.Broken, documents = 1, setAside = true), "said no once: Settings' row is the way back")
+        assertTrue("would not load" in NotesSearchOffer.row(NotesSearchState.Broken))
+        assertTrue("about 334 MB" in NotesSearchOffer.row(NotesSearchState.Broken))
+    }
+
+    @Test
     fun `while it arrives the typed line holds still and the number ticks beside the bar`() {
         assertEquals("Starting…", NotesSearchOffer.arriving(NotesSearchState.Fetching(null)))
         assertNull(NotesSearchOffer.count(NotesSearchState.Fetching(null)))
