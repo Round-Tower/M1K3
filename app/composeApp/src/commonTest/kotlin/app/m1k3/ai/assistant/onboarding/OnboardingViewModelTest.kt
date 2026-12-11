@@ -286,6 +286,36 @@ class OnboardingViewModelTest {
         assertEquals(1, asked.size)
     }
 
+    // The card a brain is picked on names its size and says the download starts on the pick
+    // (OnboardingScreen): the pick is the person's yes, and it is written down for the file that
+    // will really be fetched, because the download manager refuses any file with no yes on record.
+    @Test
+    fun `picking a brain is the yes to its download, for the file that is really fetched`() = runTest {
+        val accepted = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val fetched = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        fun vm() = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model ->
+                assertEquals(listOf(model), accepted.takeLast(1), "accepted before it is fetched")
+                fetched += model
+                flowOf(OnboardingDownloadState.Downloading(10, 28, 280))
+            },
+            prefs = fakePrefs(),
+            acceptDownload = { accepted += it },
+        )
+        vm().onBrainPicked(M1K3Tier.Lil)
+        vm().onBrainPicked(M1K3Tier.Big)
+        assertEquals(listOf(app.m1k3.ai.domain.ai.LlmModel.Qwen35_2B, app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt), fetched)
+        assertEquals(fetched, accepted)
+    }
+
+    @Test
+    fun `nothing is accepted before a brain is picked`() = runTest {
+        val accepted = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        OnboardingViewModel(getDeviceTier = { DeviceTier.HIGH_END }, downloadModel = { flowOf() }, prefs = fakePrefs(), acceptDownload = { accepted += it })
+        assertEquals(emptyList(), accepted)
+    }
+
     // ===== Install → Awakening =====
 
     @Test

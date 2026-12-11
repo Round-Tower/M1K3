@@ -8,6 +8,9 @@
         <exclude domain="sharedpref" path="m1k3_home.xml" />
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="ma_secure_prefs.xml" />
+        <!-- The downloads this phone's owner accepted and that have not landed yet: a yes is for a
+             download on THIS phone (PhoneDownloadConsent). A restored phone asks again. -->
+        <exclude domain="sharedpref" path="m1k3_download_consent.xml" />
         <!-- Model files (gigabytes) would sink the backup's size cap; a phone-to-phone
              transfer has no cap and may carry them. -->
         <exclude domain="file" path="models" />
@@ -16,5 +19,8 @@
         <exclude domain="sharedpref" path="m1k3_home.xml" />
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="ma_secure_prefs.xml" />
+        <!-- The downloads this phone's owner accepted and that have not landed yet: a yes is for a
+             download on THIS phone (PhoneDownloadConsent). A restored phone asks again. -->
+        <exclude domain="sharedpref" path="m1k3_download_consent.xml" />
     </device-transfer>
 </data-extraction-rules>

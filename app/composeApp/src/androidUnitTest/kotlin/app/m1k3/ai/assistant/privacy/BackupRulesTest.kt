@@ -35,6 +35,8 @@ class BackupRulesTest {
             // The encrypted chat database, and the file that holds its wrapped passphrase.
             "database:.",
             "sharedpref:ma_secure_prefs.xml",
+            // The downloads accepted on this phone and not yet landed: a restored phone asks again.
+            "sharedpref:${app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.FILE}.xml",
         )
 
     @Test

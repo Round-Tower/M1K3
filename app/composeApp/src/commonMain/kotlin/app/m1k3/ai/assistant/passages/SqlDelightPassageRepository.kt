@@ -280,6 +280,29 @@ class SqlDelightPassageRepository(
         }
     }
 
+    /**
+     * Gives a vector to every passage that has none from this embedder, and says how many it gave.
+     * Passages are saved without one while the embedder's file is not on the phone (it is fetched
+     * only after the person says yes: NotesSearchState), and this runs when the file arrives, and
+     * at each launch after, so a run cut short picks up where it stopped. Each passage is read
+     * once a run: one that will not embed is left for the next run, never tried in a loop.
+     */
+    suspend fun embedMissing(): Int {
+        val embedder = embedder ?: return 0
+        val modelId = embedder.modelId
+        val missing = withContext(ioDispatcher) { database.passageQueries.getPassagesMissingEmbedding(modelId).executeAsList() }
+        var given = 0
+        for (row in missing) {
+            val vector = embedder.embed(row.content) ?: continue
+            withContext(ioDispatcher) {
+                database.passageQueries.setPassageEmbedding(embedding = EmbeddingSerializer.serialize(vector), model = modelId, id = row.id)
+            }
+            vectorIndex?.add(id = row.id, vector = vector, modelId = modelId)
+            given++
+        }
+        return given
+    }
+
     /** Domain Passage doesn't expose a way to get the original tokenCount as a
      *  Long, but the property on the data class is an Int — promote it here to
      *  the DB column type. Kept as a helper so the save path stays readable. */

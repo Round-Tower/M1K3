@@ -40,6 +40,18 @@ getAllEmbeddedPassages:
 SELECT * FROM Passage
 WHERE embedding IS NOT NULL;
 
+-- Passages with no vector from this embedder: saved while its file was not on the
+-- phone (the person had not said yes to it yet), or embedded by an older model.
+-- Read once by the backfill that runs when the file arrives.
+getPassagesMissingEmbedding:
+SELECT id, content FROM Passage
+WHERE embedding IS NULL OR embedding_model IS NOT :model;
+
+setPassageEmbedding:
+UPDATE Passage
+SET embedding = :embedding, embedding_model = :model
+WHERE id = :id;
+
 -- Keyword fallback when no embedding is available for ranking.
 searchPassagesByKeyword:
 SELECT * FROM Passage

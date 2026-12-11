@@ -724,6 +724,9 @@ fun ChatScreen(
                     )
                 }
 
+                // A brain's file is never fetched before this is answered (ChatScreenViewModel.askThenFetch).
+                BrainFetchAsk(ask = uiState.fetchAsk, onYes = viewModel::acceptFetch, onNo = viewModel::declineFetch)
+
                 // Error dialog — haptic on appear
                 uiState.error?.let { error ->
                     LaunchedEffect(error) {

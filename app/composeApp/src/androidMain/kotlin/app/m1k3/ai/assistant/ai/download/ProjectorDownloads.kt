@@ -80,6 +80,10 @@ object ProjectorDownloads {
     ) {
         _failure.value = null
         if (_percent.value == null) _percent.value = 0
+        // The one caller is the Look panel's "Download N MB" button, under a line that says what
+        // the file is and where it comes from: that touch is the person's yes, written down here
+        // because the download manager refuses a file with no yes on record (2026-12-11).
+        PhoneDownloadConsent.of(context).accept(projector.id)
         // With KEEP, an enqueue while work is pending keeps the old work, and this id then names
         // work that never runs. So the id alone cannot say whose failure is whose: [fresh] holds
         // until the work that is really there has shown itself queued or running.

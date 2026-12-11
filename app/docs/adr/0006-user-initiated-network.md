@@ -263,3 +263,49 @@ Context: #956's review. Invariant 2 named two callers while M1K3 Home's Network 
 a third user of the network permission. It is named now, with what makes it different (local
 network only, a button press, counts kept).
 Confidence: 0.8.
+
+## Addendum, 2026-12-11: every download is accepted first
+
+Invariant 2 says a download is user-initiated. Three were not, found by reading the code on
+2026-12-11:
+
+- **EmbeddingGemma** (about 334 MB, the model that finds a note by its meaning) was fetched by
+  `MainActivity.onCreate` at every launch until it was on the phone, and again by any chat turn
+  that looked for notes and any import. Nothing was asked and nothing was shown.
+- **A brain** was fetched by one touch on its row in Settings or the chat's brain menu, and
+  "Download again" deleted a brain's file and fetched it again. The size was on the row or nowhere,
+  never at the touch.
+- **Gemini Nano** was downloaded through Google Play services by the load of Mini on a phone where
+  it was downloadable.
+
+Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice animation
+for each required". What holds now:
+
+1. **The downloader refuses a file nobody accepted.** `HttpModelDownloadManager.download` checks
+   `DownloadConsent` before it opens a connection (`DownloadGate`). So a new caller cannot fetch
+   a file by forgetting to ask: it fails. `DownloadNeedsAYesTest` holds this against the real class.
+2. **A yes is written only by a control that names the size and the host:** onboarding's brain
+   pick, the brain ask (`BrainFetchAsk`, for Settings, the chat's menu and "Download again"), the
+   LiteRT engine rows (which read "Touch to fetch its model file · about 2.6 GB"), the notes card on
+   Documents and its Settings row, the voice's row and onboarding card, and the Look panel's
+   "Download N MB" button.
+3. **A yes lasts until the file lands or the person cancels,** and survives the app closing: they
+   said yes to the file, not to one connection. It is kept in its own preferences file, which is
+   left out of backups, so a restored phone asks again.
+4. **Loading never fetches.** `MaEmbeddingEngine.loadModel` fails without its file, and notes are
+   found by their exact words until it is there; notes saved meanwhile get their vectors when it
+   arrives (`SqlDelightPassageRepository.embedMissing`). `GeminiNanoEngine.initialize` fails when
+   Nano is not on the phone, and `MiniBrainPolicy` picks Nano only when it already is.
+5. **Each download is seen arriving:** `DownloadArrival`, the thing's own pixel picture filling.
+
+Not covered: ML Kit's own traffic (the ML Kit addendum above), and whatever Android's AICore
+fetches for itself; if a phone fetches Nano by itself, Mini changes to it at the next launch.
+A debuggable build's eval run says yes for itself (`EvalHarness.embedderForEval`); it is started
+over adb by a developer.
+
+Signed: Kev + claude-fable-5.2, 2026-12-11 (this addendum only)
+Prior: Unknown (the rest of this file carries its own signatures or none).
+Context: Kev's ruling above, after the Play listing's claims were read against the code.
+Confidence: 0.75. The gate and each way in are unit-tested, and the notes model's ask, fetch, landing
+and backfill were walked on the m1k3_dev emulator. No phone has run it, and no phone with a
+downloadable Gemini Nano has been tried.

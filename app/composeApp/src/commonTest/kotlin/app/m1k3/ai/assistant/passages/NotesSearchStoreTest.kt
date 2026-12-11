@@ -1,0 +1,167 @@
+package app.m1k3.ai.assistant.passages
+
+import app.m1k3.ai.domain.download.NotesSearchState
+import app.m1k3.ai.domain.download.StoredDownloadConsent
+import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: none (new file). Confidence 0.8: the rules of
+ * when the notes model is fetched, over a stand-in for the fetch.
+ * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them".
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotesSearchStoreTest {
+    private var accepted = emptySet<String>()
+    private val consent = StoredDownloadConsent({ accepted }, { accepted = it })
+    private var here = false
+    private var part = 0L
+    private var fetches = 0
+    private var arrivals = 0
+    private var partsRemoved = 0
+    private val steps = MutableSharedFlow<NotesSearchStore.Step>(extraBufferCapacity = 16)
+
+    private fun TestScope.store(fetch: () -> Flow<NotesSearchStore.Step> = { fetches++; steps }) =
+        NotesSearchStore(
+            isHere = { here },
+            partBytes = { part },
+            consent = consent,
+            fetch = fetch,
+            removePart = { partsRemoved++; part = 0 },
+            onHere = { arrivals++ },
+            scope = backgroundScope,
+        )
+
+    @Test
+    fun `at launch with no file and no yes, nothing is fetched`() =
+        runTest {
+            part = 133_436_378 // an old self-started fetch got 40% of the way
+            val store = store()
+            store.start()
+            runCurrent()
+            assertEquals(NotesSearchState.Absent(percentHere = 40), store.state.value)
+            assertEquals(0, fetches)
+            assertEquals(0, arrivals)
+        }
+
+    @Test
+    fun `at launch with the file here, it is loaded and notes without vectors are given them`() =
+        runTest {
+            here = true
+            val store = store()
+            store.start()
+            runCurrent()
+            assertEquals(NotesSearchState.Here, store.state.value)
+            assertEquals(1, arrivals)
+            assertEquals(0, fetches)
+        }
+
+    @Test
+    fun `a yes starts the fetch, shows it arriving, and ends with the file here`() =
+        runTest {
+            val store = store()
+            store.start()
+            store.accept()
+            runCurrent()
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            assertEquals(NotesSearchState.Fetching(null), store.state.value)
+            steps.emit(NotesSearchStore.Step.Percent(12))
+            runCurrent()
+            assertEquals(NotesSearchState.Fetching(12), store.state.value)
+            here = true
+            steps.emit(NotesSearchStore.Step.Done)
+            runCurrent()
+            assertEquals(NotesSearchState.Here, store.state.value)
+            assertEquals(1, arrivals)
+            assertEquals(1, fetches)
+        }
+
+    @Test
+    fun `a yes given before the app closed is still a yes when it opens again`() =
+        runTest {
+            consent.accept(EmbeddingModelSpec.MODEL_ID)
+            part = 200_000_000
+            val store = store()
+            store.start()
+            runCurrent()
+            assertEquals(1, fetches, "they said yes to the file, not to one connection")
+            assertTrue(store.state.value is NotesSearchState.Fetching)
+        }
+
+    @Test
+    fun `a fetch that stops says so, keeps the yes, and a second touch tries again`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            part = 100_000_000
+            steps.emit(NotesSearchStore.Step.Stopped("No connection."))
+            runCurrent()
+            assertEquals(NotesSearchState.Failed(NotesSearchStore.DID_NOT_FINISH), store.state.value)
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            store.accept()
+            runCurrent()
+            assertEquals(2, fetches)
+        }
+
+    @Test
+    fun `a second yes while it is arriving starts no second fetch`() =
+        runTest {
+            val store = store()
+            store.accept()
+            store.accept()
+            runCurrent()
+            assertEquals(1, fetches)
+        }
+
+    @Test
+    fun `cancel takes the yes back and throws the half file away`() =
+        runTest {
+            var stopped = false
+            val store =
+                store(fetch = {
+                    fetches++
+                    flow {
+                        emit(NotesSearchStore.Step.Percent(30))
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            stopped = true
+                        }
+                    }
+                })
+            store.accept()
+            runCurrent()
+            part = 100_000_000
+            store.cancel()
+            runCurrent()
+            assertTrue(stopped)
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            assertEquals(1, partsRemoved)
+            assertEquals(NotesSearchState.Absent(percentHere = 0), store.state.value)
+        }
+
+    @Test
+    fun `not now on a half file left by an old build can throw it away without ever fetching`() =
+        runTest {
+            part = 133_436_378
+            val store = store()
+            store.start()
+            store.cancel()
+            runCurrent()
+            assertEquals(1, partsRemoved)
+            assertEquals(0, fetches)
+            assertEquals(NotesSearchState.Absent(percentHere = 0), store.state.value)
+        }
+}

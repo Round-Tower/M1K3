@@ -37,10 +37,10 @@ PRIVATE BY DESIGN
 • No account, no sign-up, no ads. M1K3 has no analytics or tracking of its own.
 • By default the brains run on the phone, and so does the search over your notes. No data centers required.
 • Chats, memories and notes sit in an encrypted database on the phone.
-• Downloads: the brain you pick, an optional voice, and at first launch a small model for searching your notes (about 320 MB). They come from Hugging Face.
+• Downloads: the brain you pick, an optional voice, and a small model for finding notes by meaning (about 334 MB). Each is asked for first, and comes from Hugging Face.
 • Web search is on by default so answers can be current. It goes to DuckDuckGo, and one switch turns it off.
 • Speech is recognised on the phone where Android can do that. On other phones Android's own recogniser may use the network.
-• On phones with Gemini Nano built in, Mini can use it. Google's library for it sends Google anonymous usage and crash counts, never your words.
+• On phones with Gemini Nano already on them, Mini can use it. Google's library for it sends Google anonymous usage and crash counts, never your words.
 • A pinned place looks up its street only when you tap, through Android's geocoder (Google's on most phones).
 • Android's backup saves the app's settings, including the name you gave, to your Google account. The database that holds your chats is left out of it.
 • The source is published under a source-available licence, so you can check: github.com/Round-Tower/M1K3

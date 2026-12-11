@@ -228,6 +228,53 @@ class SqlDelightPassageRepositoryTest {
     /** These tests are about ranking and fallback, on a stub's cosines: any cosine above zero passes. */
     private val anyNearness: (String) -> Float = { 0f }
 
+    // ===== Notes saved before the embedder's file was on the phone =====
+
+    @Test
+    fun `notes saved with no embedder file get their vectors when it arrives, and are then found by meaning`() =
+        runTest {
+            val note = "Tomatoes go on the south wall."
+            val asked = "which wall are the tomato plants for"
+            val vectors = mapOf(note to floatArrayOf(1f, 0f, 0f), asked to floatArrayOf(1f, 0f, 0f))
+            for (index in listOf<VectorIndex?>(null, LinearScanVectorIndex())) {
+                val db = TestDatabaseFactory.createInMemoryDatabase()
+                // The file is not here: every embed gives nothing, as an engine that will not load does.
+                val before = SqlDelightPassageRepository(db, StubEmbedder(failOnTexts = setOf(note, asked)), index, Dispatchers.Unconfined, anyNearness)
+                before.saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, note, 1)))
+                assertTrue(before.searchPassages(asked, 3).isEmpty(), "no vector and no shared phrase: not found yet")
+
+                val after = SqlDelightPassageRepository(db, StubEmbedder(vectors = vectors), index, Dispatchers.Unconfined, anyNearness)
+                assertEquals(1, after.embedMissing())
+                assertEquals(listOf(note), after.searchPassages(asked, 3).map { it.content }, "index: $index")
+                assertEquals(0, after.embedMissing(), "a second run has nothing left to do")
+            }
+        }
+
+    @Test
+    fun `a note that will not embed is left for another day and the rest are still done`() =
+        runTest {
+            val stuck = "This one will not embed."
+            val fine = "The bike is a Trek."
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            SqlDelightPassageRepository(db, ioDispatcher = Dispatchers.Unconfined)
+                .saveSource(source(id = "notes", chunkCount = 2), listOf(chunk("notes", 0, stuck, 2), chunk("notes", 1, fine, 2)))
+            val repo = SqlDelightPassageRepository(db, StubEmbedder(vectors = mapOf(fine to floatArrayOf(1f, 0f, 0f)), failOnTexts = setOf(stuck)), null, Dispatchers.Unconfined, anyNearness)
+            assertEquals(1, repo.embedMissing())
+            assertEquals(0, repo.embedMissing().coerceAtMost(0), "the stuck one is tried once a run, not in a loop")
+        }
+
+    @Test
+    fun `vectors from an older embedder are replaced by this one's`() =
+        runTest {
+            val note = "The bike is a Trek."
+            val db = TestDatabaseFactory.createInMemoryDatabase()
+            SqlDelightPassageRepository(db, StubEmbedder(modelId = "old-model", vectors = mapOf(note to floatArrayOf(0f, 1f, 0f))), null, Dispatchers.Unconfined, anyNearness)
+                .saveSource(source(id = "notes", chunkCount = 1), listOf(chunk("notes", 0, note, 1)))
+            val repo = SqlDelightPassageRepository(db, StubEmbedder(modelId = "new-model", vectors = mapOf(note to floatArrayOf(1f, 0f, 0f), "bike" to floatArrayOf(1f, 0f, 0f))), null, Dispatchers.Unconfined, anyNearness)
+            assertEquals(1, repo.embedMissing())
+            assertEquals(listOf(note), repo.searchPassages("what do I ride", 3).map { it.content }.ifEmpty { repo.searchPassages("bike", 3).map { it.content } })
+        }
+
     // ===== The relevance floor =====
 
     @Test

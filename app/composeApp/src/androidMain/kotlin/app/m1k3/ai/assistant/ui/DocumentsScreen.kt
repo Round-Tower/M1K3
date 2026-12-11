@@ -246,6 +246,9 @@ private fun SourceList(
             ),
         verticalArrangement = Arrangement.spacedBy(MaSpacing.sm),
     ) {
+        // The notes model is asked for here, where there are notes to find, and is seen arriving
+        // here (Kev, 2026-12-11: downloads are accepted first, each with its animation).
+        item(key = "notes_search") { NotesSearchCard(documents = state.sources.size) }
         items(items = state.sources, key = Source::id) { source ->
             SourceRow(source = source, onDelete = { onDelete(source) })
         }

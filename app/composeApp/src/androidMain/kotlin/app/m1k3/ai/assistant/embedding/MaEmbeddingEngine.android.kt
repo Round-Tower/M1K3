@@ -1,7 +1,6 @@
 package app.m1k3.ai.assistant.embedding
 
 import android.content.Context
-import app.m1k3.ai.assistant.ai.download.DownloadProgress
 import app.m1k3.ai.assistant.ai.download.HttpModelDownloadManager
 import app.m1k3.ai.assistant.ai.ma.MaBridge
 import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
@@ -23,8 +22,14 @@ import kotlinx.coroutines.withContext
  * ## Model file
  * The GGUF (~318MB Q8_0) is downloaded on first load via the shared
  * [HttpModelDownloadManager] (single-flight, resume, integrity — the same path
- * the brains use) into `filesDir/models`. Until it's present, [loadModel]
- * fetches it; a caller can also pre-push it for a dev verify.
+ * the brains use) into `filesDir/models`. **[loadModel] never fetches it**: with no file it
+ * fails with [EmbedderNotHere], and notes are found by their exact words until the person says yes
+ * to the file (NotesSearchStore is the only thing that fetches it). Until 2026-12-11 a load fetched
+ * the file itself, at every launch, with nothing shown (Kev: "downloads should be handled via the
+ * user accepting them").
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the paragraph above. Prior: Unknown (the file is
+ * older and unsigned; this note covers that one change). Confidence 0.8.
  *
  * ## Threading
  * One native context, not thread-safe per handle — [embed] serializes on a
@@ -34,6 +39,9 @@ import kotlinx.coroutines.withContext
  * The native side already L2-normalizes (cosine-ready), so [embed] returns the
  * vector verbatim — no second normalize pass.
  */
+/** The embedder's file is not on this phone. Not an error to show: the person has not said yes to it (yet). */
+class EmbedderNotHere : IllegalStateException("The notes model is not on this phone.")
+
 class MaEmbeddingEngine(
     private val context: Context,
     private val downloadManager: HttpModelDownloadManager,
@@ -59,7 +67,7 @@ class MaEmbeddingEngine(
                     downloadManager.localPath(
                         EmbeddingModelSpec.FILENAME,
                         EmbeddingModelSpec.MIN_FILE_SIZE_MB,
-                    ) ?: ensureDownloaded().getOrElse { return@withContext Result.failure(it) }
+                    ) ?: return@withContext Result.failure(EmbedderNotHere())
 
                 val nativeLibDir = context.applicationInfo.nativeLibraryDir ?: ""
                 logger.i { "Loading EmbeddingGemma: $path" }
@@ -82,31 +90,6 @@ class MaEmbeddingEngine(
                 Result.success(Unit)
             }
         }
-
-    /**
-     * Download the GGUF, blocking until Complete/Failed. Returns the local path.
-     * Collected here (not exposed) so first-load is self-sufficient; a UI can
-     * still drive [HttpModelDownloadManager.download] directly for progress.
-     */
-    private suspend fun ensureDownloaded(): Result<String> {
-        var path: String? = null
-        var lastError: String? = null
-        downloadManager
-            .download(
-                id = EmbeddingModelSpec.MODEL_ID,
-                displayName = EmbeddingModelSpec.DISPLAY_NAME,
-                url = EmbeddingModelSpec.DOWNLOAD_URL,
-                filename = EmbeddingModelSpec.FILENAME,
-            ).collect { p ->
-                when (p) {
-                    is DownloadProgress.Complete -> path = p.filePath
-                    is DownloadProgress.Failed -> lastError = p.error
-                    else -> Unit
-                }
-            }
-        return path?.let { Result.success(it) }
-            ?: Result.failure(RuntimeException(lastError ?: "EmbeddingGemma download failed."))
-    }
 
     override suspend fun unloadModel() {
         withContext(Dispatchers.IO) {

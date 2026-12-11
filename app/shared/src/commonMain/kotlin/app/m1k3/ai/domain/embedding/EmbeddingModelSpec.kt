@@ -41,8 +41,17 @@ object EmbeddingModelSpec {
     /** Context window we create for the embedding pass (model supports 2048). */
     const val CONTEXT_TOKENS: Int = 2048
 
-    /** Q8_0 is ~318MB; guard truncated downloads well under that. */
+    /** Q8_0 is 318 MiB; guard truncated downloads well under that. A floor for a check, never a size to show. */
     const val MIN_FILE_SIZE_MB: Int = 300
+
+    /**
+     * The file's size as its download address reported it (a HEAD on 2026-12-11), for what a person
+     * is TOLD before they say yes to it. `main` can move under it: re-read it when the file is re-pinned.
+     */
+    const val LISTED_BYTES: Long = 333_590_944L
+
+    /** [LISTED_BYTES] in decimal megabytes, as a download screen counts them (334). */
+    val downloadMb: Int get() = ((LISTED_BYTES + 500_000) / 1_000_000).toInt()
 
     /**
      * Render EmbeddingGemma's task-specific prompt around [content].
