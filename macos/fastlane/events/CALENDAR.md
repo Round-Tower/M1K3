@@ -9,7 +9,7 @@ became page views, against 2.06% in the ad countries. So every event's copy says
 is, which keeps the visitors it brings in the ones who want an offline AI.
 
 **How it works:** each event is a look in the app (`Sources/M1K3Avatar/SeasonalLook.swift`: a phosphor
-palette and one greeting line), plus a spec here that `macos/tools/asc/events.py` turns into an
+palette and one greeting line, or none: Christmas is the look alone, Kev 2026-12-11), plus a spec here that `macos/tools/asc/events.py` turns into an
 App Store event. Apple wants the event to happen in the app, so **the look must be live in the store
 before the event publishes**. The whole calendar ships in one build (1.6, Kev's call 2026-11-23), so
 every later event needs App Store Connect work only.
