@@ -19,6 +19,11 @@ in order, each checked before the next:
      the build), `LANDED draft` (a roll-out tap is owed; exit 2), `COMMITTED` / `VALIDATED` for a
      listing. A green run with no such line is reported UNVERIFIED and exits 1.
 
+Exit codes: 0 delivered (or, without --yes, nothing done); 1 stopped before any tag, or the run
+failed or could not be believed; 2 Play holds it but a tap in the Console is owed; 3 THE TAG IS OUT
+and this tool lost sight of its run (it says so, and says not to cut another: a second tag for the
+same commit is a second delivery).
+
 It needs `git` and `gh`, signed in as someone who may push an `android-*` tag (an admin: the tag
 ruleset). No Play credential is used here: the run holds the only one.
 
@@ -26,6 +31,12 @@ Signed: Kev + claude-fable-5.2, 2026-12-11, Confidence 0.6, Prior: none (new fil
   Context: Kev, 2026-12-11: "build the correct tooling to support easy / seemless deployments".
   The steps are the ones done by hand that day for build 3 and the first listing. The conversation
   with git and gh is pinned over a stand-in in test_ship.py; see the Review below for what has run.
+Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push review) — one blocker and five should-fix
+  items, each red first. A push that printed a refusal is now checked against origin before it is
+  called one (GitHub created `android-1.2.1-3` under exactly such a message); from the moment the tag
+  is out every exit says so and exits 3; a run is this tag's only if it is at this commit and newer
+  than any run seen before the push; a watch that came back early is "still running", not "failed";
+  a listing held back from review exits 2 like a draft; five run states count as in flight, not two.
 """
 from __future__ import annotations
 
@@ -44,7 +55,10 @@ import play
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = "android-play.yml"
 LAST_WORD = re.compile(r"(LANDED \w+.*|COMMITTED.*|VALIDATED.*|Play already holds.*)$")
-FIND_TRIES, FIND_EVERY = 24, 5  # two minutes for GitHub to start the tag's run
+FIND_TRIES, FIND_EVERY = 60, 10  # ten minutes for GitHub to start the tag's run: it has been slow before
+IN_FLIGHT = ("in_progress", "queued", "waiting", "pending", "requested")
+LOG_TRIES = 3  # a run's log can lag its end by a few seconds
+BUNDLE_JOB = "Build the store bundle"
 
 
 def shell(command: list[str], check: bool = True) -> tuple[int, str]:
@@ -70,10 +84,13 @@ def last_word(log: str) -> str:
     return found
 
 
-def verdict(kind: str, dry_run: bool, word: str) -> tuple[int, str]:
-    """(exit code, what to say) for a run that ended green and printed `word` last."""
+def verdict(kind: str, dry_run: bool, word: str, built: bool = True) -> tuple[int, str]:
+    """(exit code, what to say) for a run that ended green and printed `word` last. `built` is
+    whether the bundle job itself succeeded (a dry-run build prints no result line to go by)."""
     if kind == "build" and dry_run:
-        return 0, "Built and judged on GitHub. Nothing was signed and nothing was sent."
+        if built:
+            return 0, "Built and judged on GitHub. Nothing was signed and nothing was sent."
+        return 1, "UNVERIFIED: the run is green but its bundle job did not succeed. Read the run before believing it."
     if kind == "build":
         if word.startswith("LANDED completed"):
             return 0, "Testers get it from the Play Store (auto-update, or Play Store ▸ M1K3 ▸ Update)."
@@ -86,6 +103,8 @@ def verdict(kind: str, dry_run: bool, word: str) -> tuple[int, str]:
         if word.startswith("VALIDATED"):
             return 0, "Play would take it. Nothing changed on the listing."
         return 1, "UNVERIFIED: the run is green but printed no VALIDATED line. Read the run before believing it."
+    if word.startswith("COMMITTED") and "NOT sent for review" in word:
+        return 2, "Play holds it but has not been asked to review it. Owed: Play Console ▸ Publishing overview ▸ Send for review."
     if word.startswith("COMMITTED"):
         return 0, "The listing on Play is this tree's."
     return 1, "UNVERIFIED: the run is green but did not say COMMITTED. Read the run before believing it."
@@ -98,17 +117,25 @@ def origin_tags(run) -> list[str]:
 
 def runs_in_flight(run) -> list[str]:
     busy = []
-    for status in ("in_progress", "queued"):
+    for status in IN_FLIGHT:
         _, out = run(["gh", "run", "list", "--workflow", WORKFLOW, "--status", status, "--json", "databaseId,headBranch,status"])
         busy += [row["headBranch"] for row in json.loads(out or "[]")]
     return busy
 
 
-def find_run(run, tag: str, wait) -> int | None:
+def newest_run(run) -> int:
+    """The highest run number the workflow has, asked BEFORE the tag exists: this tag's run is newer."""
+    _, out = run(["gh", "run", "list", "--workflow", WORKFLOW, "--limit", "5", "--json", "databaseId"])
+    return max([int(row["databaseId"]) for row in json.loads(out or "[]")] or [0])
+
+
+def find_run(run, tag: str, head: str, after: int, wait) -> int | None:
+    """This tag's own run: named for the tag, at this commit, and started after the push. A reused
+    tag name, or the same name on another commit, has runs of its own that must not be read as this one."""
     for attempt in range(FIND_TRIES):
         _, out = run(["gh", "run", "list", "--workflow", WORKFLOW, "--limit", "5", "--json", "databaseId,headBranch,headSha"])
         for row in json.loads(out or "[]"):
-            if row["headBranch"] == tag:
+            if row["headBranch"] == tag and row.get("headSha") == head and int(row["databaseId"]) > after:
                 return int(row["databaseId"])
         if attempt + 1 < FIND_TRIES:
             wait(FIND_EVERY)
@@ -129,6 +156,46 @@ def last(run, say) -> int:
     return 0
 
 
+def follow(run, say, wait, kind: str, dry_run: bool, tag: str, head: str, after: int) -> int:
+    """From a tag that is on origin to the run's last word. Anything raised in here is caught by
+    main(), which says the tag is out: nothing in here may leave that unsaid."""
+    number = find_run(run, tag, head, after, wait)
+    if number is None:
+        say("Lost sight of it: no run for %s at %s appeared in %d minutes." % (tag, head[:8], FIND_TRIES * FIND_EVERY // 60))
+        return 3
+    say("Run %d. Watching (a build takes about 15 minutes, a listing under one)…" % number)
+    run(["gh", "run", "watch", str(number), "--interval", "15"], check=False)
+    _, viewed = run(["gh", "run", "view", str(number), "--json", "status,conclusion,jobs"])
+    view = json.loads(viewed)
+    if view.get("status") != "completed":
+        say("Run %d is still running (the watch came back early). Watch it again: `gh run watch %d`." % (number, number))
+        return 3
+    if view.get("conclusion") != "success":
+        say("FAILED: run %d ended %s." % (number, view.get("conclusion")))
+        for job in view.get("jobs", []):
+            if job.get("conclusion") == "failure":
+                steps = [step["name"] for step in job.get("steps", []) if step.get("conclusion") == "failure"]
+                say("  %s: %s" % (job["name"], ", ".join(steps) or "(no step named)"))
+        say("Read it: `gh run view %d --log-failed`. When the cause is fixed outside the tree (an identity, a "
+            "permission), `gh run rerun %d --failed` runs only the failed job again: the bundle is kept 14 days "
+            "and the build number is not used up. app/docs/PLAY.md, \"When a run is refused\"." % (number, number))
+        return 1
+    word = ""
+    for attempt in range(LOG_TRIES):
+        _, log = run(["gh", "run", "view", str(number), "--log"], check=False)
+        word = last_word(log)
+        if word or (kind == "build" and dry_run):
+            break
+        if attempt + 1 < LOG_TRIES:
+            wait(10)
+    built = any(job.get("name", "").startswith(BUNDLE_JOB) and job.get("conclusion") == "success" for job in view.get("jobs", []))
+    code, meaning = verdict(kind, dry_run, word, built)
+    if word:
+        say(word)
+    say(meaning)
+    return code
+
+
 def main(argv: list[str] | None = None, run=shell, gradle_text=play.tree_gradle_text,
          listing_problems=repo_listing_problems, say=print, wait=time.sleep) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -143,7 +210,8 @@ def main(argv: list[str] | None = None, run=shell, gradle_text=play.tree_gradle_
     # 1. what must be true before a tag exists
     _, dirty = run(["git", "status", "--porcelain"])
     if dirty.strip():
-        say("Stopped: uncommitted changes. A tag carries only what is committed, so these would not go:")
+        say("Stopped: uncommitted or untracked files. A tag carries only what is committed, so these would not go "
+            "(a file git ignores is not listed here, and would not go either):")
         say(dirty.rstrip())
         return 1
     busy = runs_in_flight(run)
@@ -186,48 +254,34 @@ def main(argv: list[str] | None = None, run=shell, gradle_text=play.tree_gradle_
         say("Nothing was tagged or pushed. Run it again with --yes to do it.")
         return 0
 
+    after = newest_run(run)
     run(["git", "tag", "-a", tag, "-m", tag])
-    code, out = run(["git", "push", "origin", tag], check=False)
-    if code:
-        say("Stopped: origin refused the tag (only an admin may push an android-* tag):")
-        say(out.rstrip())
-        run(["git", "tag", "-d", tag], check=False)
-        return 1
-    _, peeled = run(["git", "ls-remote", "origin", "refs/tags/%s^{}" % tag])
+    pushed, out = run(["git", "push", "origin", tag], check=False)
+    # Ask origin whatever the push said: GitHub has printed a refusal for a tag it went on to create,
+    # and a tag wrongly called refused is cut again, which delivers the same commit twice.
+    _, peeled = run(["git", "ls-remote", "origin", "refs/tags/%s^{}" % tag], check=False)
     if not peeled.startswith(head):
-        say("Stopped: after the push, origin does not hold %s at %s. Look before pushing anything else: "
-            "`git ls-remote --tags origin '%s*'`." % (tag, head[:8], tag))
+        if pushed:
+            say("Stopped: origin refused the tag, and does not hold it (only an admin may push an android-* tag):")
+            say(out.rstrip())
+            run(["git", "tag", "-d", tag], check=False)
+        else:
+            say("Stopped: after the push, origin does not hold %s at %s. Look before pushing anything else: "
+                "`git ls-remote --tags origin '%s*'`." % (tag, head[:8], tag))
         return 1
+    if pushed:
+        say("The push printed a refusal, but origin holds %s at %s: carrying on." % (tag, head[:8]))
     say("Pushed. Waiting for its run to start…")
 
-    # 3. the run
-    number = find_run(run, tag, wait)
-    if number is None:
-        say("Stopped: no run started for %s in %d seconds. A dropped push event has happened here before: "
-            "check `gh run list --workflow %s`, and if there is none, cut the next tag." % (tag, FIND_TRIES * FIND_EVERY, WORKFLOW))
-        return 1
-    say("Run %d. Watching (a build takes about 15 minutes, a listing under one)…" % number)
-    run(["gh", "run", "watch", str(number), "--interval", "15"], check=False)
-    _, viewed = run(["gh", "run", "view", str(number), "--json", "status,conclusion,jobs"])
-    view = json.loads(viewed)
-    if view.get("conclusion") != "success":
-        say("FAILED: run %d ended %s." % (number, view.get("conclusion") or view.get("status")))
-        for job in view.get("jobs", []):
-            if job.get("conclusion") == "failure":
-                steps = [step["name"] for step in job.get("steps", []) if step.get("conclusion") == "failure"]
-                say("  %s: %s" % (job["name"], ", ".join(steps) or "(no step named)"))
-        say("Read it: `gh run view %d --log-failed`. When the cause is fixed outside the tree (an identity, a "
-            "permission), `gh run rerun %d --failed` runs only the failed job again: the bundle is kept 14 days "
-            "and the build number is not used up. app/docs/PLAY.md, \"When a run is refused\"." % (number, number))
-        return 1
-
-    # 4. the run's last word
-    _, log = run(["gh", "run", "view", str(number), "--log"], check=False)
-    word = last_word(log)
-    code, meaning = verdict(kind, dry_run, word)
-    if word:
-        say(word)
-    say(meaning)
+    # 3 and 4. the run, and its last word. The tag is out: whatever happens now, say so.
+    try:
+        code = follow(run, say, wait, kind, dry_run, tag, head, after)
+    except (SystemExit, Exception) as problem:  # noqa: BLE001 - gh or the network failing must not hide that the tag is out
+        say("Lost sight of it: %s" % problem)
+        code = 3
+    if code == 3:
+        say("%s IS on origin, and its run delivers by itself: do not cut another tag for this commit. "
+            "See how it ended with `tools/play/ship.py last`." % tag)
     return code
 
 

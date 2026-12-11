@@ -25,6 +25,10 @@ What it does, in order, stopping at the first thing that is not right:
 | `LANDED draft` | 2 | a draft reaches nobody. Owed: Play Console ▸ Testing ▸ Internal testing ▸ the draft ▸ Review and roll out |
 | none, on a green run | 1 | UNVERIFIED: read the run before believing it |
 | a failed run | 1 | it names the job and step, and the command that runs only that job again |
+| "… IS on origin" | 3 | the tag is out but the tool lost sight of its run (GitHub slow, the network, a watch that came back early) |
+
+**Exit 3 never means "try again".** The tag is on origin and its run delivers by itself. A second tag
+for the same commit is a second delivery. Run `tools/play/ship.py last` until the run has its last line.
 
 **What testers read as "What's new" is the tagged commit's subject line.** `ship.py build` shows it
 before anything is done: if it would mean nothing to a tester, make the commit that says it first.
@@ -55,7 +59,7 @@ Console's declarations and anything a store user sees stay his.
 ```bash
 tools/play/play.py next                      # prints the next tag, e.g. android-1.2.1-7
 git tag -a android-1.2.1-7 -m "android-1.2.1-7" && git push origin android-1.2.1-7
-gh run watch "$(gh run list --workflow android-play.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$(gh run list --workflow android-play.yml --branch android-1.2.1-7 --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
 The tag **is** the release (`.github/workflows/android-play.yml`). It may sit on a branch commit:
@@ -86,7 +90,8 @@ tools/play/ship.py listing --yes             # the same, then the commit: Play h
 ```
 
 It refuses to start unless `tools/play/listing.py --check` passes, and it ends on `VALIDATED`,
-`COMMITTED`, or "Play already holds these words and pictures" (nothing differed). The listing on
+`COMMITTED`, or "Play already holds these words and pictures" (nothing differed). `COMMITTED, and NOT
+sent for review` exits 2: Play holds it, and a "Send for review" tap in the Console is owed. The listing on
 Play since 2026-12-11 is the one in this folder (`android-listing-3`).
 
 To change it:
@@ -203,8 +208,13 @@ All of it has run (2026-12-11).
 - **`play.py next` names a build that is already on Play:** it reads tags only, and a bundle
   uploaded by hand has no tag. Use the next number up. (Build 2 was the only hand upload; tags
   run from 3.)
-- **`ship.py` says "no run started":** GitHub has dropped a tag's push event here before. Check
-  `gh run list --workflow android-play.yml`; if the tag has no run, cut the next tag.
+- **`ship.py` lost sight of the run (exit 3):** the tag is out. GitHub can be minutes late starting
+  a run, and it has dropped a tag's push event here before. Keep asking `tools/play/ship.py last`.
+  Only when the tag has had no run for a good half hour AND nothing is queued is it a dropped
+  event: then cut the next tag.
+- **`git push` prints "Cannot create ref due to creations being restricted" and the tag exists
+  anyway** (2026-12-11, an admin's push). `ship.py` asks origin instead of believing the message;
+  by hand, `git ls-remote origin 'refs/tags/<tag>^{}'` is the answer.
 - **`ship.py` says another run is still going:** wait for it. Runs share one queue, and GitHub
   cancels a run that is waiting when a third arrives.
 

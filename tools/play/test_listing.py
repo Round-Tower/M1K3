@@ -479,4 +479,6 @@ def test_every_install_beside_the_identity_is_hash_locked_wheels():
     for name in ("deploy", "listing"):
         block = job_block(name)
         assert "pip install --quiet --require-hashes --only-binary=:all: -r tools/play/requirements.txt" in block, name
+        assert block.count("pip install") == 1, "%s: one install, the locked one; a second would run beside the identity" % name
         assert block.index("pip install") < block.index("google-github-actions/auth"), name
+        assert "always()" not in block and "continue-on-error" not in block, name

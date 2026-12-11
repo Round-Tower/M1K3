@@ -83,7 +83,7 @@ jobs:
         # zsh: setup.zsh's tests run the script itself, and without zsh they fail here on purpose
         # (CI is set), because a skip would read as a pass. No credential exists in this job.
         run: |
-          command -v zsh > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh > /dev/null; }
+          command -v zsh > /dev/null || { sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq zsh > /dev/null; }
           python3 -m pip install --quiet 'pytest>=8,<9'
           python3 -m pytest -q tools/play
 
