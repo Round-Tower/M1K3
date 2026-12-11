@@ -3,12 +3,59 @@
 How a build gets from this repo to a tester's phone through Play's **internal testing** track,
 with nobody at the Mac. Production is not in here: a store release is Kev's, by hand.
 
-## The loop, once it is set up
+## Deliver a build (one command)
+
+```bash
+tools/play/ship.py build            # says what would go: the next build of this version, at HEAD. Nothing is done.
+tools/play/ship.py build --yes      # tags, pushes, watches the run, and reads its LANDED line
+```
+
+That is the whole delivery. It works from any branch, with nobody at the Mac but a session to run it.
+What it does, in order, stopping at the first thing that is not right:
+
+1. **Checks.** Nothing uncommitted (a tag carries only what is committed) and no other Play run in flight.
+2. **Tags HEAD** with the next build number for this tree's version, pushes the tag, and asks origin
+   that it is really there at this commit.
+3. **Watches the run** (about 15 minutes: tests, the store bundle, signing, the upload).
+4. **Reads the run's last line**, not its colour, and exits by it:
+
+| The last line | Exit | What it means |
+|---|---|---|
+| `LANDED completed` | 0 | testers get it from the Play Store (auto-update, or Play Store ▸ M1K3 ▸ Update) |
+| `LANDED draft` | 2 | a draft reaches nobody. Owed: Play Console ▸ Testing ▸ Internal testing ▸ the draft ▸ Review and roll out |
+| none, on a green run | 1 | UNVERIFIED: read the run before believing it |
+| a failed run | 1 | it names the job and step, and the command that runs only that job again |
+
+**What testers read as "What's new" is the tagged commit's subject line.** `ship.py build` shows it
+before anything is done: if it would mean nothing to a tester, make the commit that says it first.
+
+**Before a build that changes what a tester touches**, three things a tag cannot check:
+
+- The version. `val m1k3Version` in `app/composeApp/build.gradle.kts` names it; builds of one version
+  are numbered 1 to 999. Bump it when the change is a release's worth, not for every build.
+- The Android unit gate runs in the tag's run, but nothing drives the app there. Try the change on the
+  emulator (`m1k3_dev`) first, and write the phone check into `macos/docs/QA_2_0.md`.
+- A build that changes what a screenshot shows wants the listing's pictures redone (below).
+
+Other commands:
+
+```bash
+tools/play/ship.py build --dry-run --yes   # build and judge on GitHub: no key, no upload (it uses up a build number)
+tools/play/ship.py last                    # the last few runs and the line each ended on
+```
+
+**While Kev is away (14 to 23 Dec 2026):** a build to the internal track is his standing yes
+("you can push android branches when you like", 2026-12-10). Tag a branch commit, never merge to
+master for it (a master merge ships the Mac's public nightly). Journal each delivery in
+`~/.agent-context/desk/journal.md` with the `LANDED` line, and push one line. Production, the
+Console's declarations and anything a store user sees stay his.
+
+### By hand, if the tool cannot be used
 
 ```bash
 tools/play/play.py next                      # prints the next tag, e.g. android-1.2.1-7
 git tag -a android-1.2.1-7 -m "android-1.2.1-7" && git push origin android-1.2.1-7
-gh run watch -R Round-Tower/m1k3 "$(gh run list -R Round-Tower/m1k3 --workflow android-play.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$(gh run list --workflow android-play.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
 The tag **is** the release (`.github/workflows/android-play.yml`). It may sit on a branch commit:
@@ -19,11 +66,8 @@ merging to master ships the Mac's public nightly, and an Android build must not 
 | `android-<version>-<build>` | tests, the unsigned store bundle, then signed and sent to `internal` |
 | `android-<version>-<build>-dryrun` | tests and the bundle only: no key, no upload, needs no setup |
 
-The run's summary ends with one of two lines, read back from Play after the commit:
-
-- `LANDED completed`: testers get it from the Play Store (auto-update, or Play Store ▸ M1K3 ▸ Update).
-- `LANDED draft`: Play still calls the app a draft and takes only drafts. A draft reaches nobody.
-  Owed: Play Console ▸ Testing ▸ Internal testing ▸ the draft ▸ Review and roll out.
+The run's summary ends with `LANDED completed` or `LANDED draft`, read back from Play after the
+commit (the table above). Since 2026-12-11 this app takes a completed release from the API.
 
 One tag at a time: wait for a run's `LANDED` line before pushing the next tag (runs share one
 queue, and GitHub drops a run that is still waiting when a third arrives).
@@ -34,28 +78,60 @@ A dry run uses up its build number too.
 
 ## The listing: words, icon, pictures
 
-What the Play Store shows for M1K3 lives in `app/store/play/` and goes up by a tag too.
+What the Play Store shows for M1K3 lives in `app/store/play/` and goes up by one command too.
 
 ```bash
-tools/play/listing_art.py icon && tools/play/listing_art.py feature   # redraw the icon and the feature graphic
-tools/play/listing_art.py shots --captures <folder>                   # captures + captions.tsv → phone screenshots
-tools/play/listing.py --check                                         # Play's limits and sizes, no network
-tools/play/play.py next --listing                                     # prints e.g. android-listing-3
-git tag -a android-listing-3 -m "android-listing-3" && git push origin android-listing-3
+tools/play/ship.py listing --dry-run --yes   # Play judges the words and pictures; nothing changes
+tools/play/ship.py listing --yes             # the same, then the commit: Play holds them
 ```
+
+It refuses to start unless `tools/play/listing.py --check` passes, and it ends on `VALIDATED`,
+`COMMITTED`, or "Play already holds these words and pictures" (nothing differed). The listing on
+Play since 2026-12-11 is the one in this folder (`android-listing-3`).
+
+To change it:
+
+```bash
+$EDITOR app/store/play/listing/en-US.md                                # the words
+tools/play/listing_art.py icon && tools/play/listing_art.py feature    # redraw the icon and the feature graphic
+tools/play/listing_art.py shots --captures app/store/play/raw          # raw/*.png + raw/captions.tsv → the phone screenshots
+tools/play/listing.py --check                                          # Play's limits and sizes, no network
+git add app/store/play && git commit                                   # a tag sends only what is committed
+```
+
+**New screenshots** are captures of the STORE build, never a debug one (a debug build shows
+developer rows a tester never sees):
+
+```bash
+cd app && ./gradlew :composeApp:assembleRelease -Pm1k3.abis=arm64-v8a --console=plain \
+  -Pandroid.injected.signing.store.file=$HOME/.android/debug.keystore -Pandroid.injected.signing.store.password=android \
+  -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
+adb -s emulator-5554 install -r composeApp/build/outputs/apk/release/composeApp-release.apk   # the emulator, by serial: never a phone
+adb -s emulator-5554 shell settings put global sysui_demo_allowed 1                             # then demo mode for a 9:41 status bar
+adb -s emulator-5554 exec-out screencap -p > store/play/raw/<name>.png
+```
+
+Add the capture's line to `raw/captions.tsv` (`<file>`, `<name>`, `<caption>`, tab-separated; a `|`
+starts the caption's second line; a caption too wide for the picture is refused, not clipped).
+Kev, 2026-12-11, of the first set: "should be the fox as the hero avatar though - but these are just
+placeholders". So the next set shows the Phosphor Fox as the face.
 
 | Tag | What happens |
 |---|---|
 | `android-listing-<n>-dryrun` | the check, then Play judges the words and pictures in an edit that is thrown away |
 | `android-listing-<n>` | the same, then the commit: Play holds them |
 
+- **Git ignores `*.png` by default** (the root `.gitignore`), and a folder named `captures` under
+  `app/`. The listing's pictures are un-ignored by one line there; a picture that is not in git is
+  not sent, and the run stays green. A test asks git that they are held.
 - **Words:** `listing/en-US.md` (`## title` 30 characters, `## short` 80, `## full` 4,000).
   `listing/LANGUAGES` names the languages; a new one needs its file and its line.
 - **Pictures:** `pictures/icon.png` (512×512), `pictures/feature_graphic.png` (1024×500),
   `pictures/phone/<language>/` (2 to 8). A screenshot is a real capture of the store build under one
   line of caption: a phone's own screen is taller than Play allows (the long side at most twice the
   short), so a capture never goes up as it is.
-- **Only what differs is sent.** A second run of the same tag's content sends nothing.
+- **Only what differs is sent.** A second run of the same content sends nothing, and each set of
+  pictures is read back from Play inside the edit before it is committed.
 - **A listing that fails its check stops build tags too:** the tool's tests run first on every tag,
   and one of them is the check of what `app/store/play/` holds. Keep the folder whole on any commit
   that may be tagged.
@@ -125,7 +201,12 @@ All of it has run (2026-12-11).
 - **A 403 from Play in the `listing` job:** the service account may not edit the listing. It needs
   "Manage store presence" on M1K3 in the Console's Users and permissions.
 - **`play.py next` names a build that is already on Play:** it reads tags only, and a bundle
-  uploaded by hand has no tag. Use the next number up.
+  uploaded by hand has no tag. Use the next number up. (Build 2 was the only hand upload; tags
+  run from 3.)
+- **`ship.py` says "no run started":** GitHub has dropped a tag's push event here before. Check
+  `gh run list --workflow android-play.yml`; if the tag has no run, cut the next tag.
+- **`ship.py` says another run is still going:** wait for it. Runs share one queue, and GitHub
+  cancels a run that is waiting when a third arrives.
 
 ## Where the keys are
 
@@ -160,4 +241,10 @@ Review: Kev + claude-fable-5.2, 2026-12-11 — the Open is closed: `LANDED compl
   the API takes a completed release on this app. The setup list is ticked from what ran, "When a run
   is refused" is from that day's one refusal, and the listing section is new and had not met Play
   when written. Confidence 0.7 for the build loop, 0.5 for the listing.
+Review: Kev + claude-fable-5.2, 2026-12-11 (the evening; Kev: "ensure we document the deliver process
+  and build the correct tooling to support easy / seemless deployments") — delivery is one command
+  now, `tools/play/ship.py`, and this file opens with it. The listing has met Play
+  (`android-listing-3` committed; a later run read it back and sent nothing). The "while Kev is
+  away" paragraph is my reading of his 12-10 words and the desk skill's levels, written here so a
+  cold session has it; if the desk skill and this disagree, the desk skill wins. Confidence 0.75.
 -->

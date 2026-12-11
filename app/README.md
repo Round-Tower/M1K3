@@ -1,54 +1,86 @@
 # M1K3 for Android — local, private, on-device AI
 
-> On-device chat. Your device is the cloud — network is a tool you wield,
-> not a default. See `docs/adr/0006-user-initiated-network.md`.
+> On-device chat. Your device is the cloud. What uses the network is listed
+> under "Privacy, stated once" below, and in `docs/adr/0006-user-initiated-network.md`.
 
 ## Overview
 
 M1K3 for Android is the mobile counterpart to
 [M1K3](../macos/CLAUDE.md) (the Mac-native SwiftUI flagship), built with
-Kotlin Multiplatform. Every inference, every memory, every conversation
-stays on your device.
+Kotlin Multiplatform. The brains run on the phone, and chats, memories and
+notes are stored there, encrypted.
 
 ### Brain ladder
 
 M1K3 matches its intelligence to your hardware (`M1K3Tier.kt`) — every
 device gets the best M1K3 it can carry:
 
-| Tier | Device RAM | Model | Feel |
-|------|-----------|-------|------|
-| **Mini M1K3** | <4GB | Qwen3.5 0.8B | Fast and focused |
-| **Lil M1K3** | 4–8GB | Qwen3.5 2B | Sharp and capable |
-| **Big M1K3** | 8GB+ | Gemma 4 E2B | Full intelligence |
+| Tier | Suggested for | Model | Engine | Feel |
+|------|---------------|-------|--------|------|
+| **Mini M1K3** | under 4 GB | Qwen3.5 0.8B, or Gemini Nano where the phone has it | llama.cpp, or ML Kit / AICore | Fast and focused |
+| **Lil M1K3** | 4 to 7 GB | Qwen3.5 2B | llama.cpp | Sharp and capable |
+| **Big M1K3** | 8 GB and up | Gemma 4 E2B | LiteRT (CPU by default, GPU one touch away) or llama.cpp | Sees, hears, uses memories |
 
-Highest tier the device can support is recommended at first launch; users
-can downgrade in onboarding if preferred.
+Memory is the phone's total RAM rounded DOWN to whole GiB, so a phone sold
+as "8 GB" that reports 7.4 GiB is suggested Lil. The suggestion is only a
+suggestion: all three brains are offered on every phone, and any can be
+picked. A new Big fetches LiteRT's own file (about 2.6 GB) since
+2026-12-10 (`BigEngineChoice.kt`, `docs/adr/0008`).
 
 ### Key features
 
 - **On-device chat** — llama.cpp via our own `Ma` JNI bridge
-  (`composeApp/src/androidMain/cpp/llama.cpp` submodule). Native
-  GBNF grammar-constrained tool calling.
+  (`composeApp/src/androidMain/cpp/llama.cpp` submodule), with native
+  GBNF grammar-constrained tool calling; Big also runs on LiteRT-LM.
+- **Look and listen (Big only)** — a photo, a picked picture or 8 seconds
+  of sound, read on the phone and dropped (`ui/LookPanel.kt`).
 - **Full-screen voice mode** — M1K3 owns the turn boundary (not the
   recogniser): silence/politeness-aware endpointing, barge-in, spoken
   replies via platform TTS by default.
-- **Personal knowledge (RAG)** — import your own notes/text as Passages;
+- **Personal knowledge (RAG)** — import your own notes/text as Passages
+  (text and Markdown files, or a pasted note; no PDF);
   embedding-backed retrieval with keyword fallback. No bundled trivia
   corpus — your content is the corpus.
-- **Semantic memory** — importance-scored memory chunks, retrieved by
-  vector search, feeding conversational context.
+- **Memories** — only what the user asks M1K3 to keep ("remember that…",
+  or added on the Memories screen); nothing is distilled from chats, and
+  only Big carries them into answers (`docs/adr/0012`).
+- **Recorder** — a voice note of up to 10 minutes; Big writes down what
+  was said, and the transcript is filed under Documents (`docs/adr/0013`).
+- **M1K3 Home** — an optional launcher, with senses (usage, notifications,
+  calendar, place, nearby, network) that are each off until switched on
+  (`docs/adr/0009`), and a Game of Life live wallpaper.
 - **Eco metrics** — `cloudBytesAvoided` vs. what a cloud round-trip would
   have cost, plus real bytes for the two user-initiated network paths.
-- **Dot-matrix / 3D avatar hero** — Filament-based, emotion-driven.
+- **A face** — the pixel face, or the Phosphor Fox in 3D (Filament) when
+  the phone has the memory to spare (`Companion3DPolicy.kt`).
 
 ### Privacy, stated once
 
-Chat inference runs 100% on-device. Network is user-initiated only — model
-downloads (HuggingFace GGUF) and the web-search tool — nothing else.
-No analytics, telemetry, or crash-reporting SDKs; enforced at
-dependency-classpath level by `ManifestPrivacyTest`. Conversations are
-encrypted at rest with SQLCipher. See `docs/adr/0006-user-initiated-network.md`
-for the full contract and its addenda.
+The brains run on the phone. What uses the network (read from the code on
+2026-12-11, for the Play listing; the listing's words say the same):
+
+- **Downloads from Hugging Face:** the brain that is picked, Big's vision
+  projector on llama.cpp, the optional Kokoro voice, and EmbeddingGemma
+  (about 320 MB), which is fetched at first launch with no tap
+  (`MainActivity.onCreate`). That last one does not fit "user-initiated":
+  ADR 0006 has not been amended for it.
+- **Web search (DuckDuckGo), ON by default.** One switch in Settings turns
+  it off. A tapped source opens in a private WebView.
+- **Speech recognition** is the phone's on-device recogniser where Android
+  has one; otherwise the phone's default, which may use the network.
+- **Gemini Nano (Mini, where the phone has it)** runs on the phone, but
+  Google's ML Kit library sends Google anonymous usage and crash counts
+  (ADR 0006's ML Kit addendum).
+- **Street lookup** for a pinned place, on a tap, through Android's Geocoder.
+- **mDNS on the local network**, only with Home's Network sense on.
+
+M1K3 has no analytics, telemetry or crash-reporting SDK of its own
+(`ManifestPrivacyTest`, an instrumented test, checks the known class names;
+it cannot catch a new network caller). Chats, memories and notes are in a
+SQLCipher database. Recordings' audio is not encrypted by M1K3 and is left
+out of backup. Android's Auto Backup is on: it carries settings, including
+the name the user typed, and leaves the database out. See
+`docs/adr/0006-user-initiated-network.md` for the contract and its addenda.
 
 ## Quick start
 
@@ -56,7 +88,7 @@ for the full contract and its addenda.
 
 - Android Studio Ladybug (2024.2.1+)
 - JDK 17+
-- Android device/emulator with API 27+ (Android 8.0+)
+- Android device/emulator with API 27+ (Android 8.1+)
 
 ### Build & run
 
@@ -67,9 +99,13 @@ cd m1k3/app
 # Build debug APK
 ./gradlew :composeApp:assembleDebug
 
-# Install on connected device
+# Install on a connected device. This installs on EVERY attached device;
+# to pick one, use: adb -s <serial> install -r composeApp/build/outputs/apk/debug/composeApp-debug.apk
 ./gradlew :composeApp:installDebug
 ```
+
+Builds for testers go through Google Play's internal testing track, by one
+command: `../tools/play/ship.py build` (see `docs/PLAY.md`).
 
 ### Test
 
@@ -128,14 +164,14 @@ canonical.
 
 | Layer | Technology |
 |-------|------------|
-| **UI** | Compose Multiplatform 1.9.2 |
-| **AI engine** | `Ma` — our own JNI bridge to llama.cpp (submodule) |
+| **UI** | Compose Multiplatform |
+| **AI engine** | `Ma` — our own JNI bridge to llama.cpp (submodule); LiteRT-LM for Big; ML Kit GenAI for Gemini Nano |
 | **Models** | Qwen3.5 0.8B / 2B (Mini/Lil), Gemma 4 E2B (Big), GGUF Q4_K_M |
-| **Database** | SQLDelight 2.0.2 + SQLCipher (AES-256 at rest) |
+| **Database** | SQLDelight + SQLCipher (AES-256 at rest) |
 | **Embeddings** | EmbeddingGemma-300m (768-dim, GGUF via Ma) |
 | **Native tool calling** | GBNF grammar-constrained decoding |
 | **DI** | Koin |
-| **Build** | AGP 9.0.1, Kotlin 2.2.20, NDK 28.2.13676358 (pinned) |
+| **Build** | AGP, Kotlin and the NDK as pinned in `gradle/libs.versions.toml` |
 
 ## Related documentation
 
@@ -155,5 +191,8 @@ Part of the M1K3 project. See root `LICENSE` file.
 
 ---
 
-**Last meaningful refresh:** 2026-08-21. For current state, prefer
-`.claude/project-memory.md` and `git log` over this file.
+**Last meaningful refresh:** 2026-12-11 (the brain ladder, the features and
+the privacy section, each read from the code while the Play listing was
+written; version numbers were taken out in favour of
+`gradle/libs.versions.toml`). Earlier: 2026-08-21. For current state, prefer
+`git log` and `docs/adr/` over this file.

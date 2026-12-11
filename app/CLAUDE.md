@@ -2,7 +2,7 @@
 
 @.claude/project-memory.md
 
-Privacy-first, on-device AI via Kotlin Multiplatform. Your device is the cloud — on-device chat, user-initiated network only (see ADR-0006).
+Privacy-first, on-device AI via Kotlin Multiplatform. Your device is the cloud: the brains run on the phone. What uses the network is under Privacy below (ADR-0006 is the contract).
 
 Note on naming: the product is **M1K3**. The internal `Ma*` class/file
 prefix (`MaTheme`, `MaButton`, `MaBridge`, …) is a historical
@@ -13,12 +13,17 @@ user-facing and is not being renamed (see `.claude/project-memory.md`).
 ```bash
 # Build
 ./gradlew :composeApp:assembleDebug
+# installDebug and connected*AndroidTest hit EVERY attached device, Kev's own phone included.
+# Never run them with his Pixel attached: adb -s <serial> install -r <apk> instead.
 ./gradlew :composeApp:installDebug
 # The R8 build for a phone (release, debug-signed, arm64 only; docs/adr/0010)
 ./gradlew :composeApp:assembleOptimized -Pm1k3.abis=arm64-v8a
 
-# A build on Play's internal testing track is a TAG, not a merge (docs/PLAY.md):
-# ../tools/play/play.py next prints it; pushing it builds, signs and sends.
+# A build on Play's internal testing track is one command, from any branch (docs/PLAY.md).
+# It tags HEAD, pushes, watches the run and reads the LANDED line. Without --yes it only says what would go.
+../tools/play/ship.py build --yes
+# The store listing (app/store/play/: words, icon, screenshots) goes the same way:
+../tools/play/ship.py listing --yes
 
 # Test
 ./gradlew :composeApp:testDebugUnitTest           # Unit tests
@@ -85,20 +90,19 @@ Two Gradle modules — `:shared` (pure Kotlin domain) and `:composeApp`
 └── docs/adr/                # Architecture decision records
 ```
 
-## Stack (from libs.versions.toml)
-- **Kotlin**: 2.2.20
-- **Compose Multiplatform**: 1.9.2
-- **SQLDelight**: 2.0.2 (+ SQLCipher AES-256 at rest)
-- **ONNX Runtime**: 1.23.2
-- **Target**: Android API 27+
+## Stack
+Versions are `gradle/libs.versions.toml`'s; numbers copied here went stale (they were four months
+old on 2026-12-11). Kotlin Multiplatform + Compose Multiplatform, SQLDelight + SQLCipher (AES-256 at
+rest), ONNX Runtime (the Kokoro voice, among others), LiteRT-LM (Big), ML Kit GenAI (Gemini Nano as Mini).
+minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 
 ## AI Models
-- **Mini M1K3** — Qwen3.5 0.8B, <4GB RAM devices.
-- **Lil M1K3** — Qwen3.5 2B, 4–8GB RAM devices.
-- **Big M1K3** — Gemma 4 E2B, 8GB+ RAM devices.
-- All served via `Ma` (our own JNI bridge to llama.cpp), GGUF Q4_K_M,
-  GBNF grammar-constrained native tool calling. See `M1K3Tier.kt`.
-- **EmbeddingGemma-300m**: embeddings (768-dim, GGUF via the Ma bridge — same runtime + tokenizer as the brains). Downloaded on first use.
+- **Mini M1K3** — Qwen3.5 0.8B; on a phone with Gemini Nano (ML Kit / AICore) Mini answers with that instead (`SystemBrain.kt`). Suggested under 4 GB.
+- **Lil M1K3** — Qwen3.5 2B. Suggested at 4 to 7 GB.
+- **Big M1K3** — Gemma 4 E2B. Suggested at 8 GB and up. The only brain that sees, hears, writes down recordings and carries memories.
+- RAM is total memory rounded DOWN to whole GiB, and it only sets the suggestion: every brain is offered on every phone.
+- **Engines:** `Ma` (our own JNI bridge to llama.cpp; GGUF Q4_K_M, GBNF grammar-constrained native tool calling) serves all three. Big also runs on LiteRT-LM, CPU or GPU, and **a new Big is LiteRT · CPU** (Kev, 2026-12-10; `BigEngineChoice.kt`, ADR 0008). See `M1K3Tier.kt`.
+- **EmbeddingGemma-300m**: embeddings (768-dim, GGUF via the Ma bridge — same runtime + tokenizer as the brains). About 320 MB, fetched at first LAUNCH with no tap (`MainActivity.onCreate`), not on first use.
 
 ## Key Patterns
 - Sealed classes for UI state
@@ -149,13 +153,15 @@ class MemoryRepositoryImpl(context: Context) : MemoryRepository {
 ```
 
 ## Privacy
-- **Your device is the cloud.** Chat inference runs 100% on-device.
-- **INTERNET permission** granted for user-initiated network: `HttpModelDownloadManager` (HuggingFace GGUF downloads) and `WebSearchExecutor` (DuckDuckGo). See `docs/adr/0006-user-initiated-network.md`.
-- **No analytics, telemetry, or crash reporting** — enforced at dependency-classpath level by `ManifestPrivacyTest`.
-- **SQLCipher** for encrypted storage (AES-256).
+- **Your device is the cloud.** The brains run on the phone.
+- **What uses the network** (read from the code, 2026-12-11): `HttpModelDownloadManager` (Hugging Face: the picked brain, Big's projector, Kokoro, and EmbeddingGemma at first launch); `WebSearchExecutor` (DuckDuckGo, **ON by default**, one switch off) and the private WebView a tapped source opens in; `AddressLookup` (Android's Geocoder, on a tap); mDNS on the LAN with Home's Network sense on; Android's `SpeechRecognizer` where the phone has no on-device recogniser; ML Kit's own anonymous usage and crash counts to Google where Gemini Nano is Mini. See `docs/adr/0006-user-initiated-network.md`.
+- **Never write "nothing leaves the phone", "user-initiated only" or "no data collected"** in copy, docs or a listing: the list above is why. The Play listing's words (`store/play/listing/en-US.md`) are the checked wording.
+- **No analytics, telemetry, or crash reporting of our own.** `ManifestPrivacyTest` (instrumented, so device-only) checks the known SDK class names; it cannot catch a new network caller.
+- **SQLCipher** (AES-256) holds chats, memories and notes. Recordings' audio is not encrypted by M1K3. Auto Backup is on (Kev, 2026-12-06) and carries settings, the typed name included; the database is left out.
 
 ## Docs
 - Build/architecture overview: `README.md`
 - AI details (historical design rationale, banner-guarded): `AI_ARCHITECTURE.md`
 - ADRs (kept current): `docs/adr/`
+- Delivery to testers and the Play listing: `docs/PLAY.md`
 - Reference architecture (Mac-native flagship): `../macos/CLAUDE.md`
