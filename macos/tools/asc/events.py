@@ -15,6 +15,7 @@ that "as early as possible".
   python3 events.py create --spec ../../fastlane/events/waking-up/event.json --art-dir <dir> [--dry-run]
   python3 events.py create --spec ... --art-dir <dir> --event 6811192045 [--dry-run]   # resume a half-built DRAFT
   python3 events.py update --event 6811192045 --spec ... [--dry-run]   # fix a DRAFT in place
+  ./events.py refresh --event 6838408727 --spec ... [--art-dir <dir>] [--dry-run]   # a LIVE event's copy + media
   ./events.py next <dir…|--all> [--year N] [--write]   # re-date yearly specs to the app's next look window
   ./events.py check [dir…]                              # every spec against Apple's limits + the app's windows
 
@@ -110,6 +111,15 @@ Review: Kev + claude-opus-5-5, 2026-11-23 (merged with Diwali + Lunar New Year) 
   1.5 served (`SERVED_BY_1_5`): Diwali 2026 sits inside Flight Club 2026 under 1.6's order, but no one runs 1.6
   before it's over. Replaces the UTC+13 carve-out. `next` notes a look another look cuts in two (it
   takes the first piece). Confidence 0.8.
+Review: Kev + claude-opus-5-5, 2026-12-11 (Kev: "happy to update the event, with an actual video", on the live
+  Christmas card, whose copy promised a greeting the 1.6.2 hotfix removes) — `refresh`: an APPROVED / PUBLISHED /
+  ACCEPTED / REJECTED event's copy (PATCHed only where it changed) and, with --art-dir, its media: each slot's new
+  file is uploaded first and the old media deleted only after it commits (a 409 on the reserve clears the slot and
+  reserves once more). Videos are checked before any request; a locale the live event lacks is refused before any
+  write; the event's attributes are never PATCHed and nothing is submitted. `upload_media`'s steps are now
+  `send_media` (create's requests unchanged). Confidence 0.65: pinned against a fake; Apple's behaviour on a live
+  event (one media per slot or two, whether the live card stays up during the edit's review) is unverified until
+  the first real refresh (christmas-2026, 6838408727).
 """
 from __future__ import annotations
 
@@ -121,7 +131,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from fractions import Fraction
@@ -555,27 +565,39 @@ def checked_media(art_dir: Path) -> list[tuple[str, str, str]]:
     return media
 
 
+def send_media(path: Path, asset_type: str, kind: str, loc_id: str, locale: str, where: str,
+               on_conflict: Callable[[], None] | None = None) -> str:
+    """Reserve → PUT → commit one file into one slot; returns the new media id. A 409 on the
+    reserve runs `on_conflict` (clear the slot) and reserves once more, when one is given."""
+    blob = path.read_bytes()
+    resource = RESOURCE[kind]
+    payload = reserve_payload(kind, path.name, len(blob), asset_type, loc_id)
+    reserved = call("POST", f"/v1/{resource}", json=payload)
+    if on_conflict is not None and reserved.get("_error") == 409:
+        on_conflict()
+        reserved = call("POST", f"/v1/{resource}", json=payload)
+    if "_error" in reserved:
+        bail(f"reserve {asset_type} {where}", reserved)
+    media_id = reserved["data"]["id"]
+    for op in reserved["data"]["attributes"]["uploadOperations"]:
+        if err := put_bytes(op, blob):
+            bail(f"upload bytes {asset_type} {where}", err)
+    done = call("PATCH", f"/v1/{resource}/{media_id}", json={"data": {
+        "type": resource, "id": media_id, "attributes": {"uploaded": True}}})
+    if "_error" in done:
+        bail(f"commit {asset_type} {where}", done)
+    state = done["data"]["attributes"].get(STATE_KEY[kind], {}).get("state")
+    if state == "FAILED":
+        bail(f"commit {asset_type} {where}", done)
+    print(f"{locale} {asset_type}: {kind} uploaded ({len(blob)} bytes) -> {state}")
+    return media_id
+
+
 def upload_media(event_id: str, locale: str, loc_id: str, art_dir: Path) -> None:
     where = (f"for {locale} of event {event_id} (localization {loc_id} exists without its full art; "
              "a resume skips it, so add the art in App Store Connect or delete that localization first)")
     for fname, asset_type, kind in event_media(art_names(art_dir), art_dir):
-        blob = (art_dir / fname).read_bytes()
-        resource = RESOURCE[kind]
-        reserved = call("POST", f"/v1/{resource}", json=reserve_payload(kind, fname, len(blob), asset_type, loc_id))
-        if "_error" in reserved:
-            bail(f"reserve {asset_type} {where}", reserved)
-        media_id = reserved["data"]["id"]
-        for op in reserved["data"]["attributes"]["uploadOperations"]:
-            if err := put_bytes(op, blob):
-                bail(f"upload bytes {asset_type} {where}", err)
-        done = call("PATCH", f"/v1/{resource}/{media_id}", json={"data": {
-            "type": resource, "id": media_id, "attributes": {"uploaded": True}}})
-        if "_error" in done:
-            bail(f"commit {asset_type} {where}", done)
-        state = done["data"]["attributes"].get(STATE_KEY[kind], {}).get("state")
-        if state == "FAILED":
-            bail(f"commit {asset_type} {where}", done)
-        print(f"{locale} {asset_type}: {kind} uploaded ({len(blob)} bytes) -> {state}")
+        send_media(art_dir / fname, asset_type, kind, loc_id, locale, where)
 
 
 @contextmanager
@@ -705,6 +727,107 @@ def update(event_id: str, spec_path: Path, dry_run: bool) -> int:
     for locale in set(existing) - set(table):
         print(f"{locale}: no copy in the spec — left as is")
     print("event id:", event_id, "— submit for review by hand in App Store Connect")
+    return 0
+
+
+# A live event's states `refresh` may edit; the rest are refused with the reason.
+REFRESHABLE = {"APPROVED", "PUBLISHED", "ACCEPTED", "REJECTED"}
+NOT_REFRESHABLE = {
+    "DRAFT": "a DRAFT is fixed with `events.py update` (and `create --event` for media)",
+    "READY_FOR_REVIEW": "it is queued for review: let that finish, or pull it in App Store Connect",
+    "WAITING_FOR_REVIEW": "it is waiting for review: let that finish, or pull it in App Store Connect",
+    "IN_REVIEW": "it is in review now",
+    "PAST": "it is over",
+    "ARCHIVED": "it is archived",
+}
+
+
+def copy_changes(live: Mapping[str, Any], copy: Mapping[str, str]) -> list[tuple[str, str, str]]:
+    """(field, live, spec) for each copy field the spec changes."""
+    return [(k, live.get(k) or "", copy[k]) for k, _cap in COPY_CAPS if (live.get(k) or "") != copy[k]]
+
+
+def live_media(loc_id: str) -> dict[str, list[tuple[str, str]]]:
+    """slot -> [(resource, id)] for every screenshot and clip a localization holds now."""
+    held: dict[str, list[tuple[str, str]]] = {}
+    for resource in ("appEventScreenshots", "appEventVideoClips"):
+        for item in paginate(f"/v1/appEventLocalizations/{loc_id}/{resource}"):
+            held.setdefault(item["attributes"].get("appEventAssetType", "?"), []).append((resource, item["id"]))
+    return held
+
+
+def _held(items: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{resource} {media_id}" for resource, media_id in items) or "nothing"
+
+
+def refresh(event_id: str, spec_path: Path, art_dir: Path | None, dry_run: bool) -> int:
+    """A live event's copy and media, in place. Never touches the event's own attributes (dates and
+    territories are not ours to move once it is approved), never adds a locale, never submits."""
+    spec = json.loads(spec_path.read_text())
+    table = localization_table(spec)
+    if problems := localization_problems({"localizations": table}):
+        raise SystemExit("copy breaks caps: " + "; ".join(problems))
+    media = checked_media(art_dir) if art_dir is not None else []   # before any request
+    ev = call("GET", f"/v1/appEvents/{event_id}")
+    if "_error" in ev:
+        bail(f"read event {event_id}", ev)
+    state = ev["data"]["attributes"].get("eventState")
+    if state not in REFRESHABLE:
+        reason = NOT_REFRESHABLE.get(state, "refresh edits only APPROVED, PUBLISHED, ACCEPTED or REJECTED events")
+        raise SystemExit(f"event {event_id} is {state}: {reason}")
+    live = {loc["attributes"]["locale"]: loc for loc in paginate(f"/v1/appEvents/{event_id}/localizations?limit=50")}
+    if missing := [locale for locale in table if locale not in live]:
+        raise SystemExit(f"event {event_id} has no {', '.join(missing)}: refresh never adds a locale to a live event")
+    print(f"event {event_id}: {state}")
+    plans = []
+    for locale, copy in table.items():
+        loc = live[locale]
+        changes = copy_changes(loc["attributes"], copy)
+        held = live_media(loc["id"]) if media else {}
+        plans.append((locale, loc["id"], copy, changes, held))
+        if not changes:
+            print(f"{locale}: copy unchanged")
+        for field, old, new in changes:
+            print(f"{locale} {field}: {old!r} -> {new!r}")
+        for fname, slot, kind in media:
+            print(f"{locale} {slot}: upload {fname} ({kind}), then delete {_held(held.get(slot, []))}")
+    for locale in sorted(set(live) - set(table)):
+        print(f"{locale}: not in the spec, left as is")
+    if dry_run:
+        print("dry run: nothing sent")
+        return 0
+    for locale, loc_id, copy, changes, held in plans:
+        if changes:
+            done = call("PATCH", f"/v1/appEventLocalizations/{loc_id}", json=localization_patch(loc_id, copy))
+            if "_error" in done:
+                bail(f"patch localization {locale} of event {event_id} (its media is untouched)", done)
+            print(f"{locale}: copy updated")
+        for fname, slot, kind in media:
+            old = list(held.get(slot, []))
+            where = f"for {locale} {slot} of event {event_id} (live in that slot now: {_held(old)})"
+
+            def clear(old: list[tuple[str, str]] = old, locale: str = locale, slot: str = slot,
+                      where: str = where) -> None:
+                print(f"{locale} {slot}: slot taken, deleting {_held(old)} first")
+                while old:
+                    resource, media_id = old[0]
+                    gone = call("DELETE", f"/v1/{resource}/{media_id}")
+                    if "_error" in gone:
+                        bail(f"delete {resource} {media_id} {where}", gone)
+                    old.pop(0)
+            new_id = send_media(art_dir / fname, slot, kind, loc_id, locale, where, on_conflict=clear)
+            for resource, media_id in old:
+                if media_id == new_id:
+                    continue
+                gone = call("DELETE", f"/v1/{resource}/{media_id}")
+                if "_error" in gone:
+                    bail(f"delete {resource} {media_id} {where}, beside the new {new_id}", gone)
+                print(f"{locale} {slot}: deleted {resource} {media_id}")
+    if media:
+        print("video clips process after upload: check every locale's card and details in App Store Connect's "
+              "event preview")
+    print(f"event {event_id}: now submit it in App Store Connect (In-App Events ▸ the event ▸ Submit for Review). "
+          "Whether the live card keeps showing while the edit is reviewed is unverified.")
     return 0
 
 
@@ -847,6 +970,12 @@ def main() -> int:
     u.add_argument("--event", required=True, help="appEvents id of a DRAFT")
     u.add_argument("--spec", required=True, type=Path)
     u.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("refresh", help="a live (APPROVED/PUBLISHED) event's copy and media, in place; never submits")
+    r.add_argument("--event", required=True, help="appEvents id of a live event")
+    r.add_argument("--spec", required=True, type=Path)
+    r.add_argument("--art-dir", type=Path, default=None,
+                   help=f"replace each slot's media with {CARD_VIDEO} or {CARD_FILE}, and {DETAILS_VIDEO} or {DETAILS_FILE}")
+    r.add_argument("--dry-run", action="store_true")
     n = sub.add_parser("next", help="re-date yearly specs to the app's next look window (local files only)")
     n.add_argument("names", nargs="*", help="spec folders under fastlane/events (christmas, ramadan, …)")
     n.add_argument("--all", action="store_true", help="every spec with `looks`")
@@ -865,6 +994,8 @@ def main() -> int:
         return check_events(args.names)
     if args.cmd == "update":
         return update(args.event, args.spec, args.dry_run)
+    if args.cmd == "refresh":
+        return refresh(args.event, args.spec, args.art_dir, args.dry_run)
     return create(args.spec, args.art_dir, args.dry_run, args.event)
 
 

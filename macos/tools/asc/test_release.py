@@ -163,6 +163,15 @@ def test_code_on_master_past_the_tag_cuts_a_new_one() -> None:
     assert any("cancel" in s and "544" in s for s in steps[1:])
 
 
+def test_a_hotfix_tag_off_master_waits_for_its_build_and_never_cuts_master() -> None:
+    # 1.6.2 (2026-12-11) was tagged on hotfix/1.6.2: master's 2.0 work past it is not this release's business.
+    steps = release.next_steps(_state(head="ffff", head_tagged=False, on_master=False, run=None, outcome=None,
+                                      builds={}, stamped=False,
+                                      excluded=(Excluded(950, "Tube skin (#950)", docs=False),)))
+    assert CD + "./release_tag.py cut --confirm" not in steps
+    assert steps[0] == CD + "./builds.py wait"
+
+
 def test_docs_only_past_the_tag_needs_no_new_build() -> None:
     steps = release.next_steps(_state(head="ffff", head_tagged=False,
                                       excluded=(Excluded(781, "docs: y (#781)", docs=True),)))

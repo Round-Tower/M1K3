@@ -11,7 +11,8 @@ name: CI
 
 on:
   push:
-    branches: [master, develop]
+    # hotfix/**: a release cut off master (release_tag.py cut --hotfix) gets the same CI as master.
+    branches: [master, develop, "hotfix/**"]
   pull_request:
 
 concurrency:
