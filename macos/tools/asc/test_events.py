@@ -619,6 +619,178 @@ def test_update_sets_the_deep_link_and_creates_a_missing_locale_without_media(li
 
 
 # --------------------------------------------------------------------------- #
+# `refresh`: a live (past DRAFT) event's copy and media, in place (2026-12-11)
+# --------------------------------------------------------------------------- #
+# Signed: Kev + claude-opus-5-5, 2026-12-11, Confidence 0.8 — this section only (the file is unsigned).
+#   Prior: Unknown (new tests). Apple's answers on a PUBLISHED event are faked here: the first real
+#   refresh (christmas-2026) is what proves them.
+
+LIVE_COPY = {
+    "en-US": {"name": "Christmas in the Lair", "shortDescription": "s", "longDescription": "old en"},
+    "de-DE": {"name": "Weihnachten im Versteck", "shortDescription": "s", "longDescription": "old de"},
+    "ja": {"name": "隠れ家のクリスマス", "shortDescription": "s", "longDescription": "old ja"},
+}
+SPEC_COPY = {
+    "en-US": {**LIVE_COPY["en-US"]},                                   # unchanged
+    "de-DE": {**LIVE_COPY["de-DE"], "longDescription": "new de"},      # changed
+}
+SLOTS = ("EVENT_CARD", "EVENT_DETAILS_PAGE")
+
+
+class RefreshASC:
+    """A live event: `state`, each locale's copy and two stills (one per slot), no clips. `conflict`
+    names the (locale, slot) whose first reserve answers 409; `failed` the slots whose commit FAILS."""
+
+    def __init__(self, state="PUBLISHED", live=None, conflict=(), failed=()) -> None:
+        self.state, self.live = state, live or LIVE_COPY
+        self.conflict, self.failed = set(conflict), set(failed)
+        self.sent: list[tuple[str, str, dict | None]] = []
+        self.reserves: dict[str, tuple[str, str]] = {}
+
+    def writes(self) -> list[tuple[str, str]]:
+        return [(m, p) for m, p, _ in self.sent if m not in ("GET", "LIST")]
+
+    def call(self, method: str, path: str, **kw) -> dict:
+        body = kw.get("json")
+        self.sent.append((method, path, body))
+        if method == "GET" and path == "/v1/appEvents/EV9":
+            return {"data": {"id": "EV9", "attributes": {"eventState": self.state}}}
+        if method == "POST":
+            a = body["data"]["attributes"]
+            locale = body["data"]["relationships"]["appEventLocalization"]["data"]["id"].removeprefix("L-")
+            key = (locale, a["appEventAssetType"])
+            if key in self.conflict:
+                self.conflict.discard(key)
+                return {"_error": 409, "_body": "a media of this type already exists"}
+            media_id = f"new-{locale}-{a['appEventAssetType']}"
+            self.reserves[media_id] = key
+            return {"data": {"id": media_id, "attributes": {"uploadOperations": [
+                {"method": "PUT", "url": "https://upload.example/1", "offset": 0, "length": 3, "requestHeaders": []}]}}}
+        if method == "PATCH" and "/appEventLocalizations/" in path:
+            return {"data": {"attributes": body["data"]["attributes"]}}
+        if method == "PATCH":
+            state = "FAILED" if self.reserves[path.rsplit("/", 1)[1]][1] in self.failed else "UPLOAD_COMPLETE"
+            return {"data": {"attributes": {"videoDeliveryState": {"state": state},
+                                            "assetDeliveryState": {"state": state}}}}
+        if method == "DELETE":
+            return {"_status": 204}
+        raise AssertionError(f"unexpected {method} {path}")
+
+    def paginate(self, path: str):
+        self.sent.append(("LIST", path, None))
+        if path.startswith("/v1/appEvents/EV9/localizations"):
+            return iter([{"id": "L-" + loc, "attributes": {"locale": loc, **copy}} for loc, copy in self.live.items()])
+        if path.endswith("/appEventScreenshots"):
+            loc = path.split("/")[3].removeprefix("L-")
+            return iter([{"id": f"old-{loc}-{slot}", "attributes": {"appEventAssetType": slot}} for slot in SLOTS])
+        if path.endswith("/appEventVideoClips"):
+            return iter([])
+        raise AssertionError(f"unexpected list {path}")
+
+
+@pytest.fixture
+def refresh_live(tmp_path, monkeypatch):
+    """Install a RefreshASC; returns (fake, spec path, art dir with both videos)."""
+    spec_path = tmp_path / "event.json"
+    art = tmp_path / "art"
+    art.mkdir()
+    (art / events.CARD_VIDEO).write_bytes(b"mp4")
+    (art / events.DETAILS_VIDEO).write_bytes(b"mp4")
+    monkeypatch.setattr(events, "probe", lambda path: _probe(1920, 1080) if "card" in path.name else _probe(1080, 1920))
+    monkeypatch.setattr(events, "put_bytes", lambda _op, _blob: None)
+
+    def install(spec_copy=None, **kw):
+        spec_path.write_text(json.dumps({**_spec(), "localizations": spec_copy or SPEC_COPY}))
+        fake = RefreshASC(**kw)
+        monkeypatch.setattr(events, "call", fake.call)
+        monkeypatch.setattr(events, "paginate", fake.paginate)
+        return fake, spec_path, art
+    return install
+
+
+@pytest.mark.parametrize("state", ["DRAFT", "PAST", "ARCHIVED", "IN_REVIEW", "WAITING_FOR_REVIEW"])
+def test_refresh_refuses_an_event_it_may_not_edit_before_any_write(refresh_live, state) -> None:
+    fake, spec_path, art = refresh_live(state=state)
+    with pytest.raises(SystemExit, match=state):
+        events.refresh("EV9", spec_path, art, dry_run=False)
+    assert fake.writes() == []
+
+
+def test_refresh_sends_a_draft_to_update(refresh_live) -> None:
+    _fake, spec_path, _art = refresh_live(state="DRAFT")
+    with pytest.raises(SystemExit, match="events.py update"):
+        events.refresh("EV9", spec_path, None, dry_run=False)
+
+
+def test_refresh_patches_only_the_locales_whose_copy_changed(refresh_live, capsys) -> None:
+    fake, spec_path, _art = refresh_live()
+    assert events.refresh("EV9", spec_path, None, dry_run=False) == 0
+    assert fake.writes() == [("PATCH", "/v1/appEventLocalizations/L-de-DE")]
+    assert not any(p.startswith("/v1/appEvents/EV9") and m == "PATCH" for m, p in fake.writes())  # never the event
+    out = capsys.readouterr().out
+    assert "en-US: copy unchanged" in out
+    assert "ja: not in the spec, left as is" in out
+    assert "Submit for Review" in out and "unverified" in out
+
+
+def test_refresh_refuses_a_spec_locale_the_live_event_lacks_before_any_write(refresh_live) -> None:
+    fake, spec_path, art = refresh_live(spec_copy={**SPEC_COPY, "fr-FR": FR})
+    with pytest.raises(SystemExit, match="fr-FR"):
+        events.refresh("EV9", spec_path, art, dry_run=False)
+    assert fake.writes() == []
+
+
+def test_refresh_uploads_each_new_video_before_deleting_the_still_it_replaces(refresh_live) -> None:
+    fake, spec_path, art = refresh_live(spec_copy={"en-US": SPEC_COPY["en-US"]})
+    assert events.refresh("EV9", spec_path, art, dry_run=False) == 0
+    assert fake.writes() == [
+        ("POST", "/v1/appEventVideoClips"), ("PATCH", "/v1/appEventVideoClips/new-en-US-EVENT_CARD"),
+        ("DELETE", "/v1/appEventScreenshots/old-en-US-EVENT_CARD"),
+        ("POST", "/v1/appEventVideoClips"), ("PATCH", "/v1/appEventVideoClips/new-en-US-EVENT_DETAILS_PAGE"),
+        ("DELETE", "/v1/appEventScreenshots/old-en-US-EVENT_DETAILS_PAGE"),
+    ]
+
+
+def test_a_taken_slot_is_cleared_then_reserved_once_more(refresh_live, capsys) -> None:
+    fake, spec_path, art = refresh_live(spec_copy={"en-US": SPEC_COPY["en-US"]}, conflict={("en-US", "EVENT_CARD")})
+    assert events.refresh("EV9", spec_path, art, dry_run=False) == 0
+    assert fake.writes()[:4] == [
+        ("POST", "/v1/appEventVideoClips"),
+        ("DELETE", "/v1/appEventScreenshots/old-en-US-EVENT_CARD"),
+        ("POST", "/v1/appEventVideoClips"), ("PATCH", "/v1/appEventVideoClips/new-en-US-EVENT_CARD"),
+    ]
+    assert fake.writes().count(("DELETE", "/v1/appEventScreenshots/old-en-US-EVENT_CARD")) == 1
+    assert "slot taken" in capsys.readouterr().out
+
+
+def test_a_failed_commit_stops_and_never_deletes_the_old_media(refresh_live) -> None:
+    fake, spec_path, art = refresh_live(spec_copy={"en-US": SPEC_COPY["en-US"]}, failed={"EVENT_CARD"})
+    with pytest.raises(SystemExit) as exc:
+        events.refresh("EV9", spec_path, art, dry_run=False)
+    assert not [w for w in fake.writes() if w[0] == "DELETE"]
+    msg = str(exc.value)
+    assert "en-US" in msg and "EVENT_CARD" in msg and "old-en-US-EVENT_CARD" in msg
+
+
+def test_refresh_dry_run_sends_only_reads_and_names_every_planned_change(refresh_live, capsys) -> None:
+    fake, spec_path, art = refresh_live()
+    assert events.refresh("EV9", spec_path, art, dry_run=True) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "de-DE longDescription: 'old de' -> 'new de'" in out
+    assert f"de-DE EVENT_CARD: upload {events.CARD_VIDEO} (video), then delete appEventScreenshots old-de-DE-EVENT_CARD" in out
+    assert "dry run: nothing sent" in out
+
+
+def test_refresh_checks_the_videos_before_any_request(refresh_live, monkeypatch) -> None:
+    fake, spec_path, art = refresh_live()
+    monkeypatch.setattr(events, "probe", lambda _p: _probe(1280, 720))
+    with pytest.raises(SystemExit, match="breaks Apple's spec"):
+        events.refresh("EV9", spec_path, art, dry_run=False)
+    assert fake.sent == []
+
+
+# --------------------------------------------------------------------------- #
 # `next` and `check`: the yearly re-date, read off the app's own SeasonalLook
 # --------------------------------------------------------------------------- #
 # Signed: Kev + claude-opus-5-5, 2026-11-23, Confidence 0.85 — this section only (the file is
