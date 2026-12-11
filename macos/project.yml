@@ -70,6 +70,9 @@
 # Review: Kev + claude-opus-5.5, 2026-12-01 — MARKETING_VERSION 1.6.0 → 1.6.1 (chore(release): v1.6.1), Kev's call: he
 # opened 1.6.1 in App Store Connect for the ASO changes (#926), the last release before Christmas. Carries the LFM3
 # Pocket (#918), resumable downloads (#925), the first-run UX (#924) and the brain-warm fix (#929). Confidence 0.85.
+# Review: Kev + claude-opus-5-5, 2026-12-11 — MARKETING_VERSION 1.6.1 → 1.6.2 (chore(release): v1.6.2), Kev's call: a hotfix
+# off the 1.6.1 tag (hotfix/1.6.2), carrying only the quiet Christmas (#979). Master's 2.0 work waits for its QA run
+# (QA_2_0.md), so the branch is 1.6.1 plus one commit. PATCH (VERSIONING.md). Confidence 0.85.
 # Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: developmentLanguage en; SWIFT_EMIT_LOC_STRINGS (was Mac-only) and
 # LOCALIZATION_PREFERS_STRING_CATALOGS in settings.base; iOS and visionOS each list their own InfoPlist.xcstrings (the
 # camera strings differ). English copy unchanged. Confidence 0.8 (Mac app builds; iOS/visionOS not built here).
@@ -114,7 +117,7 @@ settings:
     # Versioning scheme: see /VERSIONING.md. This is the single source of truth
     # for the user-facing version on every Apple surface (TestFlight, MAS, the
     # nightly DMG's name). Build numbers are Xcode Cloud's (auto-managed).
-    MARKETING_VERSION: "1.6.1"
+    MARKETING_VERSION: "1.6.2"
     CURRENT_PROJECT_VERSION: "1"
     # Apple Silicon only (2026-09-15). Every brain needs it — MLX (Lil, Big, pocket)
     # and Apple Intelligence (Mini) are both arm64-only — yet the Mac archive was
