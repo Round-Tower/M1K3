@@ -1,6 +1,8 @@
 package app.m1k3.ai.assistant.ai.download
 
 import android.content.Context
+import app.m1k3.ai.domain.download.DownloadConsent
+import app.m1k3.ai.domain.download.DownloadGate
 import app.m1k3.ai.domain.ai.DownloadIntegrity
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.ModelDownloadManager
@@ -9,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,6 +26,8 @@ import java.net.URL
  */
 class HttpModelDownloadManager(
     private val context: Context,
+    /** What the person has said yes to. A file that is not in it is never fetched ([DownloadGate]). */
+    private val consent: DownloadConsent = PhoneDownloadConsent.of(context),
 ) : ModelDownloadManager {
     private val logger = Logger.withTag("HttpModelDownloadManager")
     private val modelsDir: File get() = File(context.filesDir, "models").also { it.mkdirs() }
@@ -73,6 +78,13 @@ class HttpModelDownloadManager(
         sha256: String? = null,
     ): Flow<DownloadProgress> =
         flow {
+            // Nobody fetches a file the person has not said yes to (Kev, 2026-12-11). Checked here,
+            // before any connection, so no caller can fetch one by forgetting to ask.
+            DownloadGate.refusal(id, consent)?.let { why ->
+                logger.w { "Download of $displayName refused: nobody accepted it" }
+                emit(DownloadProgress.Failed(id, why))
+                return@flow
+            }
             // Single-flight per id: a second collector while one is writing would
             // see the .tmp, send a Range header, get a 206 and APPEND to a file the
             // first writer is still filling (the 2x file of 2026-08-21).
@@ -86,6 +98,9 @@ class HttpModelDownloadManager(
             } finally {
                 inFlight.remove(id)
             }
+        }.onEach { progress ->
+            // The file landed: the yes is used up. If it is ever gone again, it is asked for again.
+            if (progress is DownloadProgress.Complete) consent.withdraw(id)
         }.flowOn(Dispatchers.IO)
 
     private val inFlight =
@@ -103,6 +118,16 @@ class HttpModelDownloadManager(
 
     /** Bytes of [filename] fetched so far by a download that has not finished (its `.tmp`), or 0. */
     fun partialBytes(filename: String): Long = File(modelsDir, "$filename.tmp").takeIf { it.exists() }?.length() ?: 0L
+
+    /** Throws away what an unfinished download of [filename] left (its `.tmp`). The person cancelled, or said no to an old half. */
+    fun removePartial(filename: String) {
+        File(modelsDir, "$filename.tmp").delete()
+    }
+
+    /** Throws away a finished [filename] that would not load, so it can be fetched again after a yes. */
+    fun removeFile(filename: String) {
+        File(modelsDir, filename).delete()
+    }
 
     /** Absolute path of a complete [filename] (≥ [minFileSizeMb]), or null. */
     fun localPath(

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -40,7 +39,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -230,10 +228,16 @@ fun LookPanel(
                 }
 
                 is LookGate.Downloading -> {
-                    Text("Fetching the part of Big that sees and hears: ${gate.percent}%. You can close this, or leave M1K3; it carries on.")
-                    LinearProgressIndicator(
-                        progress = { gate.percent / 100f },
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Download ${gate.percent} percent" },
+                    Text("Fetching the part of Big that sees and hears. You can close this, or leave M1K3; it carries on.")
+                    // Its own picture, filling (Kev, 2026-12-11: an animation for each download).
+                    app.m1k3.ai.assistant.design.components.DownloadArrival(
+                        kind = app.m1k3.ai.domain.download.DownloadKind.EYES,
+                        title = "EYES AND EARS",
+                        line = "From Hugging Face, once",
+                        count = "${gate.percent}%",
+                        percent = gate.percent,
+                        animate = rememberMotionAllowed(),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 

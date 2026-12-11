@@ -40,10 +40,30 @@ getAllEmbeddedPassages:
 SELECT * FROM Passage
 WHERE embedding IS NOT NULL;
 
+-- Passages with no vector from this embedder: saved while its file was not on the
+-- phone (the person had not said yes to it yet), or embedded by an older model.
+-- Read once by the backfill that runs when the file arrives.
+getPassagesMissingEmbedding:
+SELECT id, content FROM Passage
+WHERE embedding IS NULL OR embedding_model IS NOT :model;
+
+setPassageEmbedding:
+UPDATE Passage
+SET embedding = :embedding, embedding_model = :model
+WHERE id = :id;
+
+-- Whether a passage is still there: the backfill asks before it writes a vector for one,
+-- because its note can be deleted while the vector is being worked out.
+passageExists:
+SELECT COUNT(*) FROM Passage
+WHERE id = :id;
+
 -- Keyword fallback when no embedding is available for ranking.
+-- :query arrives with %, _ and \ escaped by the caller (likeLiteral), so a question's own
+-- percent sign or underscore is looked for as itself.
 searchPassagesByKeyword:
 SELECT * FROM Passage
-WHERE content LIKE '%' || :query || '%'
+WHERE content LIKE '%' || :query || '%' ESCAPE '\'
 LIMIT :max;
 
 -- Batch fetch by id list. Used after VectorIndex.search returns the top-K

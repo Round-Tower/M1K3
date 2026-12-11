@@ -15,16 +15,20 @@ class SystemBrainTest {
         assertEquals(MiniBrain.SystemModel, result)
     }
 
+    // Until 2026-12-11 both of these resolved to the system model, and loading Mini then started
+    // Gemini Nano's download through Google Play services with nothing asked or shown. Kev, that
+    // day: "downloads should be handled via the user accepting them". M1K3 has no ask for Nano's
+    // download, so it does not start it: Mini is the system model only where that model is here.
     @Test
-    fun `downloadable system model resolves to SystemModel`() {
+    fun `a system model that would have to be downloaded is not Mini's brain`() {
         val result = MiniBrainPolicy.resolve(SystemBrainAvailability.Downloadable(sizeHintMb = 1400))
-        assertEquals(MiniBrain.SystemModel, result)
+        assertEquals(MiniBrain.Weights(LlmModel.Qwen35_0B8), result)
     }
 
     @Test
-    fun `downloading system model resolves to SystemModel`() {
+    fun `a system model the phone is still fetching is not Mini's brain yet`() {
         val result = MiniBrainPolicy.resolve(SystemBrainAvailability.Downloading(percent = 40))
-        assertEquals(MiniBrain.SystemModel, result)
+        assertEquals(MiniBrain.Weights(LlmModel.Qwen35_0B8), result)
     }
 
     @Test

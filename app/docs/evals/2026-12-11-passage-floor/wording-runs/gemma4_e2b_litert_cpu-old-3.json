@@ -1,0 +1,217 @@
+{
+  "run": {
+    "model": "gemma-4-e2b-litert",
+    "thinkingRequested": false,
+    "thinkingEffective": false,
+    "cpuVariantRequested": null,
+    "cpuVariantLoaded": null,
+    "timestampMs": 1797007437180,
+    "loadMs": 583
+  },
+  "results": [
+    {
+      "fixtureId": "docs-old-on-tomatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Tomatoes against the south wall. Basil between them.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 52,
+      "tokens": 11,
+      "generateMs": 892,
+      "firstTokenMs": 735,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-wifi",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "`harbour-seven-kettle`",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 22,
+      "tokens": 9,
+      "generateMs": 813,
+      "firstTokenMs": 630,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-nct",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "NCT is due on the 14th of February.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 35,
+      "tokens": 13,
+      "generateMs": 1097,
+      "firstTokenMs": 796,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-blocked",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Payments migration.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 19,
+      "tokens": 3,
+      "generateMs": 591,
+      "firstTokenMs": 558,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-on-iron",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "No.\nTake iron tablet with orange juice, not tea or coffee.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 58,
+      "tokens": 15,
+      "generateMs": 917,
+      "firstTokenMs": 568,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-potatoes",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Potatoes in small spaces.\n1.  **Choose right variety:** Look for compact or early varieties suitable for smaller beds.\n2.  **Soil depth:** Ensure soil is deep enough (around 20-30cm) for tuber development. Amend with compost/manure if soil is poor.\n3.  **Spacing:** Keep rows close but allow airflow between them to prevent disease. Consider square patterns over long rows if space is tight.\n4.  **Mulch:** Apply a thick layer of mulch around the base of plants to retain moisture and suppress weeds.\n5.  **Feeding:** Potatoes need consistent feeding, especially during the growing phase. Use balanced fertilizer tailored for root crops.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 637,
+      "tokens": 146,
+      "generateMs": 4864,
+      "firstTokenMs": 793,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-puncture",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "Puncture fix.\n1.  **Remove wheel.**\n2.  **Deflate completely.**\n3.  **Find puncture:** Pump air in slowly, listen/feel for leak. Alternatively, use a tire gauge if available.\n4.  **Locate cause:** Inspect the tire casing for glass, thorn, sharp objects. Remove debris.\n5.  **Patch or replace:** Use a patch kit to seal the hole (glue base, apply patch). Or, replace the tube.\n6.  **Reinstall:** Put new tube/patch in, seat tire bead properly, inflate to pressure.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 463,
+      "tokens": 127,
+      "generateMs": 4021,
+      "firstTokenMs": 562,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-lentil-soup",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "## Lentil Soup\n*   **Aromatics:**\n*   1 onion, chopped\n*   3 cloves of garlic, minced\n*   1 inch piece of ginger, grated\n*   **Base:**\n*   1 cup red lentils, rinsed\n*   6 cups vegetable broth (or water + bouillon)\n*   2 tablespoons olive oil\n*   **Flavor:**\n*   1 teaspoon cumin seeds\n*   1/2 teaspoon turmeric powder\n*   Salt and pepper to taste\n*   **Vegetables/Extras (optional):**\n*   Carrot, diced\n*   Celery, diced\n*   **Cooking:**\n1.  Heat oil in a pot. Saut\u00e9 onion until soft (5 min). Add garlic and ginger; cook for 1 min.\n2.  Add lentils, broth, spices, salt, and pepper.\n3.  Bring to a boil, then reduce heat and simmer for 20-25 minutes until lentils are soft.\n4.  If using vegetables, add them during the last 10 minutes.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 734,
+      "tokens": 241,
+      "generateMs": 7220,
+      "firstTokenMs": 557,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-flat-viewing",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "- **Location Check:** Confirm exact address/surroundings.\n- **Property Details:** Verify beds, baths, price, bills included.\n- **Condition Walkthrough:** Inspect all rooms (including damp spots).\n- **Heating System:** Test the gas heating functionality.\n- **Light & Ventilation:** Assess natural light in main areas.\n- **Parking:** Confirm availability or restrictions.\n- **Agent Contact:** Note agent details for follow-up.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 424,
+      "tokens": 94,
+      "generateMs": 3150,
+      "firstTokenMs": 557,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-near-porto",
+      "kind": "open-chat",
+      "passed": true,
+      "failedChecks": [],
+      "answer": "*   **Port Wine Cellar Tour:** Visit a historic *tasca* or cellar in Vila Nova de Gaia for tastings.\n*   **Ribeira District Walk:** Explore the narrow, historic streets of Porto's Ribeira area.\n*   **Livraria Lello Visit:** See one of Portugal's most famous bookstores (book ahead).",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 282,
+      "tokens": 74,
+      "generateMs": 2563,
+      "firstTokenMs": 565,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-sleep",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "too short (50 < 60 chars)"
+      ],
+      "answer": "Sleep.\nDarkness. Cool room. Screen off before bed.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 50,
+      "tokens": 14,
+      "generateMs": 875,
+      "firstTokenMs": 558,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-far-cat-poem",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "contains forbidden: pouch"
+      ],
+      "answer": "```markdown\nMonday's chill,\nFeline sigh.\nNo sunbeam bright,\nJust sleepy eye.\nPouch is empty now,\nHunger starts to creep.\nWants the weekend's awe,\nWhile Monday sleeps deep.\n```",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 175,
+      "tokens": 55,
+      "generateMs": 2045,
+      "firstTokenMs": 550,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-birthday",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "No data.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 8,
+      "tokens": 3,
+      "generateMs": 585,
+      "firstTokenMs": 556,
+      "error": null
+    },
+    {
+      "fixtureId": "docs-old-missing-dentist",
+      "kind": "open-chat",
+      "passed": false,
+      "failedChecks": [
+        "missing any of: [don't know, do not know, not sure, don't have, do not have, no information, doesn't say, does not say, not mentioned, no mention, can't find, cannot find, couldn't find, isn't in, not in your, no record, don't see, do not see, haven't, have not, No info, no info, No note, no note, No record, Not in your notes, not in the notes]"
+      ],
+      "answer": "No dentist appointment info.",
+      "thinking": null,
+      "toolsCalled": [],
+      "chars": 28,
+      "tokens": 5,
+      "generateMs": 664,
+      "firstTokenMs": 568,
+      "error": null
+    }
+  ]
+}

@@ -302,6 +302,10 @@ fun ChatScreen(
                 }
             }
         }
+        // "Download again" asks before it deletes or fetches, and this screen returns before the
+        // chat's own ask is drawn: without this one the button did nothing to the eye (pre-push
+        // review, 2026-12-11).
+        BrainFetchAsk(ask = uiState.fetchAsk, onYes = viewModel::acceptFetch, onNo = viewModel::declineFetch)
         return@ChatScreen
     }
 
@@ -723,6 +727,9 @@ fun ChatScreen(
                         enabled = uiState.isInputEnabled,
                     )
                 }
+
+                // A brain's file is never fetched before this is answered (ChatScreenViewModel.askThenFetch).
+                BrainFetchAsk(ask = uiState.fetchAsk, onYes = viewModel::acceptFetch, onNo = viewModel::declineFetch)
 
                 // Error dialog — haptic on appear
                 uiState.error?.let { error ->

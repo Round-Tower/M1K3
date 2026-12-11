@@ -97,12 +97,12 @@ rest), ONNX Runtime (the Kokoro voice, among others), LiteRT-LM (Big), ML Kit Ge
 minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 
 ## AI Models
-- **Mini M1K3** — Qwen3.5 0.8B; on a phone with Gemini Nano (ML Kit / AICore) Mini answers with that instead (`SystemBrain.kt`). Suggested under 4 GB.
+- **Mini M1K3** — Qwen3.5 0.8B; on a phone where Gemini Nano (ML Kit / AICore) is ALREADY on the device, Mini answers with that instead (`SystemBrain.kt`). M1K3 never starts Nano's download. Suggested under 4 GB.
 - **Lil M1K3** — Qwen3.5 2B. Suggested at 4 to 7 GB.
 - **Big M1K3** — Gemma 4 E2B. Suggested at 8 GB and up. The only brain that sees, hears, writes down recordings and carries memories.
 - RAM is total memory rounded DOWN to whole GiB, and it only sets the suggestion: every brain is offered on every phone.
 - **Engines:** `Ma` (our own JNI bridge to llama.cpp; GGUF Q4_K_M, GBNF grammar-constrained native tool calling) serves all three. Big also runs on LiteRT-LM, CPU or GPU, and **a new Big is LiteRT · CPU** (Kev, 2026-12-10; `BigEngineChoice.kt`, ADR 0008). See `M1K3Tier.kt`.
-- **EmbeddingGemma-300m**: embeddings (768-dim, GGUF via the Ma bridge — same runtime + tokenizer as the brains). About 320 MB, fetched at first LAUNCH with no tap (`MainActivity.onCreate`), not on first use.
+- **EmbeddingGemma-300m**: embeddings (768-dim, GGUF via the Ma bridge — same runtime + tokenizer as the brains). About 334 MB, fetched only after a yes (the card on Documents, or Settings ▸ Grounding; `NotesSearchStore`). Until then a note is found by its exact words, and notes saved meanwhile get their vectors when the file arrives. A note is offered to the brain only at or above a measured nearness (`PassageRelevance`, 0.27 for this embedder; `docs/evals/2026-12-11-passage-floor`), and Big on LiteRT · CPU alone is handed notes under a measured header (`NoteLines`; Big on llama.cpp and Mini did WORSE with it, Lil and LiteRT · GPU are unmeasured): do not reword it, widen it or move the floor unmeasured.
 
 ## Key Patterns
 - Sealed classes for UI state
@@ -154,7 +154,8 @@ class MemoryRepositoryImpl(context: Context) : MemoryRepository {
 
 ## Privacy
 - **Your device is the cloud.** The brains run on the phone.
-- **What uses the network** (read from the code, 2026-12-11): `HttpModelDownloadManager` (Hugging Face: the picked brain, Big's projector, Kokoro, and EmbeddingGemma at first launch); `WebSearchExecutor` (DuckDuckGo, **ON by default**, one switch off) and the private WebView a tapped source opens in; `AddressLookup` (Android's Geocoder, on a tap); mDNS on the LAN with Home's Network sense on; Android's `SpeechRecognizer` where the phone has no on-device recogniser; ML Kit's own anonymous usage and crash counts to Google where Gemini Nano is Mini. See `docs/adr/0006-user-initiated-network.md`.
+- **What uses the network** (read from the code, 2026-12-11): `HttpModelDownloadManager` (Hugging Face: the picked brain, Big's projector, Kokoro, and EmbeddingGemma, each only after a yes); `WebSearchExecutor` (DuckDuckGo, **ON by default**, one switch off) and the private WebView a tapped source opens in; `AddressLookup` (Android's Geocoder, on a tap); mDNS on the LAN with Home's Network sense on; Android's `SpeechRecognizer` where the phone has no on-device recogniser; ML Kit's own anonymous usage and crash counts to Google where Gemini Nano is Mini. See `docs/adr/0006-user-initiated-network.md`.
+- **Every download is accepted first** (Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice animation for each required"). `HttpModelDownloadManager` refuses a file with no yes on record (`DownloadConsent`, `DownloadGate`; `DownloadNeedsAYesTest`). A yes is written only by a control that names the size and the host (onboarding's pick, the brain ask `BrainFetchAsk`, the notes card and row, the voice row, the Look panel's button). It lasts until the file lands, the fetch stops or it is cancelled, it is left out of backups, and it is never a standing permission: a touch on a brain always asks (`askThenFetch`), whatever is on record. Loading an engine never fetches. A new download needs its own ask and its `DownloadArrival` picture.
 - **Never write "nothing leaves the phone", "user-initiated only" or "no data collected"** in copy, docs or a listing: the list above is why. The Play listing's words (`store/play/listing/en-US.md`) are the checked wording.
 - **No analytics, telemetry, or crash reporting of our own.** `ManifestPrivacyTest` (instrumented, so device-only) checks the known SDK class names; it cannot catch a new network caller.
 - **SQLCipher** (AES-256) holds chats, memories and notes. Recordings' audio is not encrypted by M1K3. Auto Backup is on (Kev, 2026-12-06) and carries settings, the typed name included; the database is left out.

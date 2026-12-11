@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.tts
 
 import app.m1k3.ai.assistant.ai.download.DownloadProgress
+import app.m1k3.ai.domain.download.DownloadConsent
 import app.m1k3.ai.domain.tts.KokoroVoicePack
 import app.m1k3.ai.domain.tts.VoicePackState
 import co.touchlab.kermit.Logger
@@ -35,11 +36,17 @@ private val logger = Logger.withTag("KokoroVoiceStore")
  * a fetch deletes the old record before the file (tested), and a new download
  * waits for a cancelled one to finish stopping (not tested: the race is
  * between threads and the test dispatcher cannot show it).
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the voice's two touches now write the person's yes
+ * into the download ledger ([DownloadConsent]), because the download manager refuses any file that
+ * is not in it; cancel takes the yes back. Nothing else changed. Confidence 0.7, as before.
  */
 class KokoroVoiceStore(
     private val modelsDir: File,
     private val download: (KokoroVoicePack.PinnedFile) -> Flow<DownloadProgress>,
     private val files: List<KokoroVoicePack.PinnedFile> = KokoroVoicePack.files,
+    /** The record of what the person said yes to fetching; the download manager refuses a file not in it. */
+    private val consent: DownloadConsent? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private val current = MutableStateFlow(if (allChecked()) VoicePackState.Installed else VoicePackState.NotInstalled)
@@ -54,10 +61,15 @@ class KokoroVoiceStore(
 
     fun file(pinned: KokoroVoicePack.PinnedFile): File = File(modelsDir, pinned.localName)
 
-    /** Starts the download if it is not already here or on its way. It outlives the screen that asked for it. */
+    /**
+     * Starts the download if it is not already here or on its way. It outlives the screen that asked for it.
+     * Called only by the two controls that name the voice's size and host (the Settings row and
+     * onboarding's card), so this is where the person's yes is written down.
+     */
     @Synchronized
     fun install() {
         if (job?.isActive == true || allChecked()) return
+        files.forEach { consent?.accept(downloadId(it)) }
         // A download just cancelled may still be letting go: wait for it, so its
         // last word ("not installed") cannot land on top of this one's progress.
         val previous = job
@@ -72,6 +84,7 @@ class KokoroVoiceStore(
     @Synchronized
     fun cancel() {
         job?.cancel()
+        files.forEach { consent?.withdraw(downloadId(it)) }
     }
 
     fun remove() {
@@ -168,8 +181,11 @@ class KokoroVoiceStore(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private companion object {
-        const val DID_NOT_FINISH = "The download did not finish. Check the connection and try again."
-        const val DID_NOT_MATCH = "The download was not the file M1K3 expected, so it was thrown away. Try again."
+    companion object {
+        private const val DID_NOT_FINISH = "The download did not finish. Check the connection and try again."
+        private const val DID_NOT_MATCH = "The download was not the file M1K3 expected, so it was thrown away. Try again."
+
+        /** The id a voice file is fetched and accepted under. */
+        fun downloadId(pinned: KokoroVoicePack.PinnedFile): String = "kokoro:${pinned.localName}"
     }
 }

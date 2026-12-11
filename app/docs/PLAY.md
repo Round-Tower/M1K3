@@ -141,8 +141,8 @@ placeholders". So the next set shows the Phosphor Fox as the face.
   and one of them is the check of what `app/store/play/` holds. Keep the folder whole on any commit
   that may be tagged.
 - **Every claim in the words is checked against the code, not the README.** Three that are easy to
-  get wrong: web search is ON by default; a model for searching notes (about 320 MB) downloads at
-  first launch with no tap; and on phones with Gemini Nano, Google's library sends Google anonymous
+  get wrong: web search is ON by default; every download waits for a yes (the model for
+  searching notes, about 334 MB, fetched itself at first launch until 2026-12-11); and on phones with Gemini Nano, Google's library sends Google anonymous
   usage and crash counts. So never "nothing leaves the phone", and never "no data collected".
 - **What the tool does not hold:** the category, contact details, the privacy policy link, and the
   App content declarations (Data safety, content rating, target audience, ads). Those are Kev's, in

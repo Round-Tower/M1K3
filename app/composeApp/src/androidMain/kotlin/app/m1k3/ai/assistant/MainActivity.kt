@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val embeddingManager: EmbeddingEngineManager by inject()
+    private val notesSearch: app.m1k3.ai.assistant.passages.NotesSearchStore by inject()
     private val hudHub: app.m1k3.ai.assistant.hud.VoiceHudHub by inject()
     private val speakingState: app.m1k3.ai.assistant.sound.SpeakingState by inject()
     private val logger = Logger.withTag("MainActivity")
@@ -184,16 +184,11 @@ class MainActivity : ComponentActivity() {
 
         // Koin and the log file start in M1K3Application (once per process, before any entry).
 
-        // Initialize embedding engine for RAG/semantic search
-        lifecycleScope.launch {
-            embeddingManager
-                .initialize()
-                .onFailure { e ->
-                    logger.e(e) { "Embedding engine initialization failed" }
-                }.onSuccess {
-                    logger.i { "Embedding engine loaded successfully" }
-                }
-        }
+        // The notes model: loaded when its file is here, picked up again when a fetch the person
+        // accepted is unfinished, and otherwise left alone. Until 2026-12-11 this line FETCHED the
+        // file, at every launch, with nothing shown (Kev: "downloads should be handled via the
+        // user accepting them").
+        notesSearch.start()
 
         // Handle share intent on cold start
         handleShareIntent(intent)
@@ -558,8 +553,16 @@ private fun MaAppContent() {
                             viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
                         ) { parametersOf("default") }
                     val chatUiState by chatViewModel.collectAsState()
+                    // A pick here that needs a file asks first, on this screen (the chat's own ask
+                    // is under Settings and would not be seen).
+                    app.m1k3.ai.assistant.ui.BrainFetchAsk(
+                        ask = chatUiState.fetchAsk,
+                        onYes = chatViewModel::acceptFetch,
+                        onNo = chatViewModel::declineFetch,
+                    )
                     SettingsScreen(
                         currentModel = chatUiState.currentModel,
+                        brainDownload = chatUiState.modelDownload,
                         onSelectBrain = { model -> chatViewModel.switchModel(model) },
                         onNavigateToMemories = { navController.navigate(Screen.Memories.route) },
                         onNavigateToDocuments = { navController.navigate(Screen.Documents.route) },

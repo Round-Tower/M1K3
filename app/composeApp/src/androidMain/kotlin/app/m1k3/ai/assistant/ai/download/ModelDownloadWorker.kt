@@ -48,6 +48,8 @@ class ModelDownloadWorker(
 
         // Idempotent — skip if already on disk
         if (httpManager.isModelAvailable(modelId)) {
+            // The file is whole: any yes still on record for it is used up (it is not a standing one).
+            PhoneDownloadConsent.of(ctx).withdraw(modelId)
             return ListenableWorker.Result.success(
                 workDataOf(KEY_FILE_PATH to httpManager.getModelPath(modelId))
             )
@@ -91,6 +93,9 @@ class ModelDownloadWorker(
                 workDataOf(KEY_FILE_PATH to httpManager.getModelPath(modelId))
             )
         } else {
+            // The fetch is over without the file: its yes goes with it, so nothing can fetch this
+            // file later on the strength of a pick that failed. "Try again" writes a new one.
+            PhoneDownloadConsent.of(ctx).withdraw(modelId)
             ListenableWorker.Result.failure(
                 workDataOf(KEY_ERROR to failureReason.ifEmpty { "Download incomplete" })
             )
@@ -149,9 +154,14 @@ class ModelDownloadWorker(
             // app restart, splitting bandwidth between tiers. Every model with a
             // file, not only the tiers': Big's LiteRT file is fetched here too
             // (2026-12-10), and read from all() alone it was never cancelled.
+            // Their yes goes with their download: another brain was picked instead.
+            val consent = PhoneDownloadConsent.of(context)
             LlmModel.withFiles()
                 .filter { it.id != model.id }
-                .forEach { other -> wm.cancelUniqueWork("download_${other.id}") }
+                .forEach { other ->
+                    wm.cancelUniqueWork("download_${other.id}")
+                    consent.withdraw(other.id)
+                }
 
             // REPLACE: safe because download resumes from .tmp (append mode).
             wm.enqueueUniqueWork("download_${model.id}", ExistingWorkPolicy.REPLACE, request)

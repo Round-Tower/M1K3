@@ -49,6 +49,8 @@ data class ChatUiState(
     val chatStatus: ChatStatus? = null,
     /** Currently selected LLM model */
     val currentModel: LlmModel = LlmModel.default,
+    /** A download waiting for the person's yes; nothing is fetched while this is up. Null when nothing is asked. */
+    val fetchAsk: FetchAsk? = null,
     /** The engines Big can run on here (empty only on a platform with no second engine, which shows no menu). */
     val bigEngineMenu: List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> = emptyList(),
     /** The engine that answers when Big is the brain: llama.cpp until a LiteRT row is picked and its file is here. */
@@ -364,3 +366,20 @@ sealed class ModelDownloadState {
         val error: String,
     ) : ModelDownloadState()
 }
+
+/**
+ * A brain's file that would have to be fetched, held until the person says yes or not now.
+ * [file] is what would really come down (Big's LiteRT file for a new Big, never the brain's name
+ * standing in for it), so the size shown is the size fetched. [again] is true when a file that is
+ * on the phone would be thrown away first ("Download again").
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the rest of this file is unsigned).
+ * Kev: "downloads should be handled via the user accepting them". Confidence 0.8.
+ */
+data class FetchAsk(
+    val file: LlmModel,
+    val brain: LlmModel,
+    val again: Boolean = false,
+    /** Another file's download that is running now and that a yes would stop; the ask says so. */
+    val stops: LlmModel? = null,
+)

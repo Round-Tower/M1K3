@@ -141,6 +141,8 @@ import org.koin.compose.koinInject
 fun SettingsScreen(
     currentModel: LlmModel,
     onSelectBrain: (LlmModel) -> Unit,
+    /** A brain's file on its way (accepted here or in the chat), shown arriving at the top of Brain. */
+    brainDownload: app.m1k3.ai.assistant.chat.ModelDownloadState? = null,
     onNavigateToMemories: () -> Unit = {},
     onNavigateToDocuments: () -> Unit = {},
     onNavigateToRecorder: () -> Unit = {},
@@ -173,6 +175,7 @@ fun SettingsScreen(
             item {
                 BrainGroup(
                     currentModel = currentModel,
+                    brainDownload = brainDownload,
                     onSelectBrain = onSelectBrain,
                     deviceInfo = deviceInfo,
                     modelDownloadManager = modelDownloadManager,
@@ -473,6 +476,7 @@ private fun AssistantRow() {
 @Composable
 private fun BrainGroup(
     currentModel: LlmModel,
+    brainDownload: app.m1k3.ai.assistant.chat.ModelDownloadState?,
     onSelectBrain: (LlmModel) -> Unit,
     deviceInfo: DeviceInfoProviderInterface,
     modelDownloadManager: ModelDownloadManager,
@@ -501,13 +505,21 @@ private fun BrainGroup(
     // Review: Kev + claude-fable-5.2, 2026-12-11 — was `isModelAvailable(tier.model.id)`, Big's
     // llama.cpp file, so a LiteRT Big read "~2.8 GB download on first use" while it answered.
     // The rule is M1K3Tier.fetchOn's (tested); this row was not looked at on a phone.
-    val savedBigEngineKey = remember { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
+    // Read again when a download ends: a new Big's engine is saved as its file lands.
+    val savedBigEngineKey = remember(brainDownload == null) { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
 
     SettingsGroup(Section.Brain, footer = SettingsCopy.BRAIN_FOOTER) {
+        // A brain on its way is seen arriving here too: a pick on this screen used to start a
+        // download that only the chat showed.
+        BrainDownloadArrival(brainDownload)
         Column(modifier = Modifier.selectableGroup()) {
             tiers.forEachIndexed { index, tier ->
                 if (index > 0) RowDivider()
-                val toFetch = tier.fetchOn(savedBigEngineKey) { modelDownloadManager.isModelAvailable(it.id) }
+                // Read again when a download ends: the row of a brain that has just landed says so.
+                val toFetch =
+                    remember(brainDownload == null, tier, savedBigEngineKey) {
+                        tier.fetchOn(savedBigEngineKey) { modelDownloadManager.isModelAvailable(it.id) }
+                    }
                 BrainRow(
                     tier = tier,
                     isSelected = tier.model == currentModel,
@@ -519,6 +531,29 @@ private fun BrainGroup(
             }
         }
     }
+}
+
+/** A brain's file arriving: its picture filling, the bar, and how far it has got. Nothing when none is on its way. */
+@Composable
+private fun BrainDownloadArrival(download: app.m1k3.ai.assistant.chat.ModelDownloadState?) {
+    // The typed line holds still (a line that ticks never finishes typing); the percent ticks beside the bar.
+    val (name, line, percent) =
+        when (download) {
+            is app.m1k3.ai.assistant.chat.ModelDownloadState.Starting -> Triple(download.modelName, "Starting…", null)
+            is app.m1k3.ai.assistant.chat.ModelDownloadState.InProgress ->
+                Triple(download.modelName, "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(download.totalMB.toInt())}, from Hugging Face", download.progressPercent)
+            else -> return
+        }
+    app.m1k3.ai.assistant.design.components.DownloadArrival(
+        kind = app.m1k3.ai.domain.download.DownloadKind.BRAIN,
+        title = name.removeSuffix(" M1K3").uppercase(),
+        line = line,
+        count = percent?.let { "$it%" },
+        percent = percent,
+        animate = rememberMotionAllowed(),
+        modifier = Modifier.fillMaxWidth().padding(top = MaSpacing.md, bottom = MaSpacing.md, end = MaSpacing.base).testTag("brain_arriving"),
+    )
+    RowDivider()
 }
 
 @Composable
@@ -771,7 +806,83 @@ private fun GroundingGroup(prefs: PreferencesStoreInterface) {
             ragEnabled = it
             prefs.setBoolean(PreferenceKeys.RAG_ENABLED, it)
         }
+        RowDivider()
+        NotesSearchRow()
     }
+}
+
+/**
+ * The notes model (the file that finds a note by its meaning): where it stands, and the one
+ * button that fetches it. The line under the title names the size and the host before the button
+ * is touched, as M1K3's voice's row does.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: none (new function; the file's other rows
+ * carry their own notes). Confidence 0.6: the words are tested (NotesSearchTest); the row was
+ * walked on the m1k3_dev emulator. Kev: "downloads should be handled via the user accepting them,
+ * with a nice animation for each required". Until that day this file fetched itself at launch.
+ */
+@Composable
+private fun NotesSearchRow() {
+    val store: app.m1k3.ai.assistant.passages.NotesSearchStore = koinInject()
+    val state by store.state.collectAsState()
+    SettingsRow(
+        icon = Icons.Default.Description,
+        title = app.m1k3.ai.domain.download.NotesSearchOffer.ROW_TITLE,
+        modifier = Modifier.testTag("notes_search"),
+        detailContent = {
+            val now = state
+            if (now is app.m1k3.ai.domain.download.NotesSearchState.Fetching) {
+                app.m1k3.ai.assistant.design.components.DownloadArrival(
+                    kind = app.m1k3.ai.domain.download.DownloadKind.NOTES,
+                    title = app.m1k3.ai.domain.download.NotesSearchOffer.ARRIVING,
+                    line = app.m1k3.ai.domain.download.NotesSearchOffer.arriving(now),
+                    count = app.m1k3.ai.domain.download.NotesSearchOffer.count(now),
+                    percent = now.percent,
+                    animate = rememberMotionAllowed(),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            } else {
+                Text(
+                    app.m1k3.ai.domain.download.NotesSearchOffer.row(now),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaColors.TextMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        },
+        trailing = {
+            when (val now = state) {
+                is app.m1k3.ai.domain.download.NotesSearchState.Absent -> {
+                    Row {
+                        // A half nobody finishes is dead weight: this is the way to be rid of it
+                        // when there is no document, and so no card, to say it on.
+                        if (now.percentHere > 0) {
+                            androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Remove", color = MaColors.TextMuted) }
+                        }
+                        androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) {
+                            Text(if (now.percentHere > 0) "Finish" else "Download")
+                        }
+                    }
+                }
+
+                // The line beside it says what this costs: the file is thrown away and fetched again.
+                app.m1k3.ai.domain.download.NotesSearchState.Broken -> {
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) { Text("Download again") }
+                }
+
+                is app.m1k3.ai.domain.download.NotesSearchState.Fetching -> {
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
+                }
+
+                is app.m1k3.ai.domain.download.NotesSearchState.Failed -> {
+                    androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) { Text("Try again") }
+                }
+
+                // On the phone: nothing to ask for.
+                app.m1k3.ai.domain.download.NotesSearchState.Here -> {}
+            }
+        },
+    )
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -965,11 +1076,20 @@ private fun OwnVoiceRow() {
                         now.message
                     }
                 }
-            Text(line, style = MaterialTheme.typography.bodySmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
-            (state as? app.m1k3.ai.domain.tts.VoicePackState.Downloading)?.let { now ->
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { now.fraction },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            val arriving = state as? app.m1k3.ai.domain.tts.VoicePackState.Downloading
+            if (arriving == null) {
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
+            } else {
+                // The voice's own picture, filling (Kev, 2026-12-11: an animation for each download).
+                val percent = (arriving.fraction * 100).toInt()
+                app.m1k3.ai.assistant.design.components.DownloadArrival(
+                    kind = app.m1k3.ai.domain.download.DownloadKind.VOICE,
+                    title = "M1K3'S VOICE",
+                    line = "$size, from Hugging Face",
+                    count = "$percent%",
+                    percent = percent,
+                    animate = rememberMotionAllowed(),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
         },

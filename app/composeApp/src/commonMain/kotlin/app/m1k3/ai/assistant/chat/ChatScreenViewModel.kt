@@ -98,6 +98,13 @@ class ChatScreenViewModel(
     private val downloadModel: ModelDownloader? = null,
     /** Deletes a model's weights from disk — the retry path after a file that downloaded but won't load. */
     private val deleteModel: ((LlmModel) -> Boolean)? = null,
+    /**
+     * What the person has said yes to fetching. Given, no brain's file is fetched from here without
+     * a yes: a fetch nobody accepted becomes a [FetchAsk] on the screen and waits ([askThenFetch]).
+     * The download manager refuses a file that is not in this record, so the ask cannot be skipped
+     * by leaving this out: a fetch would then fail, not run.
+     */
+    private val fetchConsent: app.m1k3.ai.domain.download.DownloadConsent? = null,
     // TTS callbacks (platform-injected, optional)
     private val onSpeakText: (suspend (String) -> Unit)? = null,
     /** Silences the voice [onSpeakText] speaks with (platform-injected, optional). */
@@ -150,6 +157,11 @@ class ChatScreenViewModel(
             sourceTitle = documentTitle,
             // A prompt remembers this chat's earlier turns, never another chat's.
             conversation = { currentConversationId },
+            // Saved notes are worded for the brain, and the engine, that will read them (NoteLines).
+            framedNotes = {
+                app.m1k3.ai.domain.passages.services.NoteLines
+                    .framed(BrainConfig.tierFor(_uiState.value.currentModel), _uiState.value.bigEngine)
+            },
         )
     }
 
@@ -306,13 +318,16 @@ class ChatScreenViewModel(
         // Big saved as the brain with nothing to read (settings restored without their files, say):
         // what it is missing is the file a new Big fetches, not the 3.1 GB GGUF (challenger, 2026-12-10).
         if (_uiState.value.currentModel == LlmModel.Gemma4_E2B) {
-            when (setUpBigOnLiteRt()) {
+            val whenTheFetchBegins = {
+                // Off the failed screen, so the fetch and how it ends can be seen, and nothing
+                // is loaded until the file lands ([brainAwaitsFile]). Not before the person's
+                // yes: until then the failed screen, which asked, is still the screen.
+                aiEngine.release()
+                brainAwaitsFile = true
+                _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
+            }
+            when (setUpBigOnLiteRt(whenTheFetchBegins)) {
                 BigSetUpStep.FETCHING -> {
-                    // Off the failed screen, so the fetch and how it ends can be seen, and nothing
-                    // is loaded until the file lands ([brainAwaitsFile]).
-                    aiEngine.release()
-                    brainAwaitsFile = true
-                    _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
                     return
                 }
 
@@ -334,19 +349,76 @@ class ChatScreenViewModel(
                 return
             }
         }
-        aiEngine.release()
-        _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
         val model = _uiState.value.currentModel
         val factory = engineFactory
         // A file that downloaded but won't load is the common case here (a bad
         // conversion, a torn write). Re-running init on the same bytes can't help —
-        // throw the file away and fetch it again when we have the means to.
+        // throw the file away and fetch it again when we have the means to. Only after a yes
+        // that named the size: this button used to delete the file and fetch gigabytes on one
+        // touch that said only "Download again" (challenger, 2026-12-11).
         if (factory != null && downloadModel != null) {
-            deleteModel?.invoke(model) // false = nothing on disk, which also wants a download
-            startModelDownload(model, factory = factory)
+            askThenFetch(file = model, brain = model, again = isModelDownloaded?.invoke(model) == true) {
+                aiEngine.release()
+                // Waiting on the file, like Big's fetch above: off the failed screen the chat
+                // starts a load at once, and a load of the file just thrown away would fail over
+                // the download (pre-push review, 2026-12-11).
+                brainAwaitsFile = true
+                _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
+                deleteModel?.invoke(model) // false = nothing on disk, which also wants a download
+                startModelDownload(model, factory = factory)
+            }
             return
         }
+        aiEngine.release()
+        _uiState.update { it.copy(engineState = EngineState.Loading, error = null) }
         initializeEngine(force = true)
+    }
+
+    private var pendingFetch: (() -> Unit)? = null
+
+    /**
+     * The one way a brain's file is fetched from here. Nothing is fetched, deleted or unloaded:
+     * [FetchAsk] goes up, and [acceptFetch] or [declineFetch] settles it. Every touch asks, whatever
+     * yes is already on record: a yes left by a fetch that stopped last week, or by an onboarding
+     * pick that was abandoned, must not start gigabytes on a touch today (pre-push reviews,
+     * 2026-12-11). The first version skipped the ask for those, and for the LiteRT rows.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the rest of this file is
+     * unsigned). Kev: "downloads should be handled via the user accepting them". Confidence 0.8
+     * (ChatScreenViewModelFetchAskTest, every way in; the sheet itself is seen on an emulator).
+     */
+    private fun askThenFetch(
+        file: LlmModel,
+        brain: LlmModel,
+        again: Boolean = false,
+        fetch: () -> Unit,
+    ) {
+        val consent = fetchConsent
+        if (consent == null) {
+            fetch()
+            return
+        }
+        pendingFetch = {
+            consent.accept(file.id)
+            fetch()
+        }
+        // One download at a time: a yes to this one stops the other, and the ask says so.
+        val stops = activeDownload?.first?.takeIf { it != file }
+        _uiState.update { it.copy(fetchAsk = FetchAsk(file = file, brain = brain, again = again, stops = stops)) }
+    }
+
+    /** The person said yes to the download on the screen: it is written down, and the fetch begins. */
+    fun acceptFetch() {
+        val go = pendingFetch ?: return
+        pendingFetch = null
+        _uiState.update { it.copy(fetchAsk = null) }
+        go()
+    }
+
+    /** Not now: nothing was fetched, deleted or unloaded, and nothing is. */
+    fun declineFetch() {
+        pendingFetch = null
+        _uiState.update { it.copy(fetchAsk = null) }
     }
 
     /**
@@ -541,7 +613,7 @@ class ChatScreenViewModel(
         }
         if (!bigReadsLiteRt && isModelDownloaded?.invoke(model) == false) {
             logger.i { "Model ${model.displayName} needs download" }
-            startModelDownload(model, factory = factory)
+            askThenFetch(file = model, brain = model) { startModelDownload(model, factory = factory) }
             return
         }
 
@@ -604,7 +676,10 @@ class ChatScreenViewModel(
      * a brain was loading did nothing, a retry left the failed screen up over the fetch, and a tap
      * on Big during a GPU row's fetch turned the pick into CPU.
      */
-    private fun setUpBigOnLiteRt(): BigSetUpStep {
+    private fun setUpBigOnLiteRt(
+        /** Run once the fetch is under way (now, or after the person's yes); never when they say not now. */
+        whenTheFetchBegins: () -> Unit = {},
+    ): BigSetUpStep {
         val setUp = bigSetUp() ?: return BigSetUpStep.NOTHING
         if (setUp.engine == BigEngineChoice.LLAMA_CPP) return BigSetUpStep.NOTHING
         if (setUp.fetch != null) {
@@ -612,7 +687,16 @@ class ChatScreenViewModel(
             if (downloadModel == null) return BigSetUpStep.CANNOT
             // A fetch of this file that is already running is for the row that was touched: what
             // it is for when it lands is left alone.
-            if (activeDownload?.first != LlmModel.Gemma4_E2B_LiteRt) fetchLiteRtThenLoadBig(setUp.engine, factory)
+            if (activeDownload?.first == LlmModel.Gemma4_E2B_LiteRt) {
+                whenTheFetchBegins()
+            } else {
+                // FETCHING also covers "asked, and waiting for the yes": either way the caller
+                // has nothing more to do, and nothing is loaded or switched meanwhile.
+                askThenFetch(file = LlmModel.Gemma4_E2B_LiteRt, brain = LlmModel.Gemma4_E2B) {
+                    fetchLiteRtThenLoadBig(setUp.engine, factory)
+                    whenTheFetchBegins()
+                }
+            }
             return BigSetUpStep.FETCHING
         }
         if (brainConfig.savedBigEngineKey() == setUp.engine.key) return BigSetUpStep.NOTHING
@@ -689,7 +773,9 @@ class ChatScreenViewModel(
         val save = { saveEnginePick(choice) }
 
         if (!row.available) {
-            fetchLiteRtThenLoadBig(choice, factory)
+            // The row reads "Touch to fetch its model file · about 2.6 GB" and names no host:
+            // it asks like every other brain file.
+            askThenFetch(file = LlmModel.Gemma4_E2B_LiteRt, brain = big) { fetchLiteRtThenLoadBig(choice, factory) }
             return
         }
 
@@ -697,9 +783,12 @@ class ChatScreenViewModel(
         if (choice == BigEngineChoice.LLAMA_CPP && isModelDownloaded?.invoke(big) == false) {
             // Saved when the file has arrived and the engine is being built, not before:
             // a download that fails leaves the old engine answering and the menu saying so.
-            startModelDownload(big, replacesPending = true) { model ->
-                save()
-                factory(model)
+            // The llama.cpp row names no size, so this one asks.
+            askThenFetch(file = big, brain = big) {
+                startModelDownload(big, replacesPending = true) { model ->
+                    save()
+                    factory(model)
+                }
             }
             return
         }
@@ -802,6 +891,8 @@ class ChatScreenViewModel(
             }
             logger.i { "Cancelling download of ${active.displayName} — ${model.displayName} picked instead" }
             handle.cancel()
+            // They chose another brain: the yes to the first one's download goes with it.
+            fetchConsent?.withdraw(active.id)
         }
 
         _uiState.update {
@@ -843,6 +934,8 @@ class ChatScreenViewModel(
                 } else if (state is ModelDownloadState.Failed) {
                     activeDownload = null
                     whenFileLands = null
+                    // The fetch is over: its yes goes with it. The next try is asked for again.
+                    fetchConsent?.withdraw(model.id)
                     if (brainAwaitsFile) {
                         // The brain was waiting on this file and has nothing to load: back to the
                         // failed screen, which says why and has the retry.
@@ -892,6 +985,8 @@ class ChatScreenViewModel(
         /** Also kept when the brain being loaded is the one the chat is already on (a refetch). */
         keepChat: Boolean = notice != null,
     ) {
+        // The brain is changing another way: an ask still up is about a world that has moved on.
+        declineFetch()
         // From here a brain IS loading, so a wait for a file is over whatever fetch started it.
         // Cleared before the launch: the next tap must already find a load it has to wait for.
         brainAwaitsFile = false

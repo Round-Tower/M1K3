@@ -22,6 +22,7 @@ import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.NativeDiagnostics
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.embedding.EmbeddingTaskType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
 import org.koin.androidx.viewmodel.ext.android.getViewModel
@@ -179,6 +180,7 @@ object EvalHarness {
         // matching document than an unrelated one. Verifies the whole native
         // embedding chain (JNI → pooling → decode → cosine) on device.
         if (maybeRunEmbedProbe(activity, intent)) return true
+        if (maybeRunEmbedSet(activity, intent)) return true
         if (maybeRunLookProbe(activity, intent)) return true
 
         // EXTRA_THINKING is sent as a boolean (`--ez`, not `--es` — run.py's
@@ -405,9 +407,8 @@ object EvalHarness {
         activity.lifecycleScope.launch {
             val result =
                 try {
-                    val engine = activity.getKoin().get<EmbeddingEngine>()
-                    Log.i(TAG, "embed-probe: loading ${engine.modelName}…")
-                    engine.loadModel().getOrThrow()
+                    val engine = embedderForEval(activity)
+                    Log.i(TAG, "embed-probe: loaded ${engine.modelName}")
 
                     val query = engine.embed("where does the user live", EmbeddingTaskType.QUERY).getOrThrow()
                     val match =
@@ -444,6 +445,70 @@ object EvalHarness {
                     Log.e(TAG, "embed-probe: failed to write $it", e)
                 }
             }
+            activity.finish()
+        }
+        return true
+    }
+
+    /** Extra: `--es m1k3.eval.embed_set <file>` scores a set of notes and questions ([EmbedSet]). */
+    private const val EXTRA_EMBED_SET = "m1k3.eval.embed_set"
+
+    /**
+     * The embedder, loaded, for an eval run. Loading never fetches its file (the app fetches it
+     * only after the person's yes: NotesSearchStore), so a run on a phone without the file says
+     * yes for itself and waits for it. That is in keeping: an eval run is a developer's own
+     * request, started over adb, on a debuggable build only.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the file is older and unsigned;
+     * this covers this function). Confidence 0.6: seen with the file present; the fetch path not run.
+     */
+    private suspend fun embedderForEval(activity: MainActivity): EmbeddingEngine {
+        val store = activity.getKoin().get<app.m1k3.ai.assistant.passages.NotesSearchStore>()
+        if (store.state.value !is app.m1k3.ai.domain.download.NotesSearchState.Here) {
+            Log.i(TAG, "eval: the embedder's file is not here; fetching it for this run")
+            store.accept()
+            val ended =
+                store.state.first {
+                    it is app.m1k3.ai.domain.download.NotesSearchState.Here || it is app.m1k3.ai.domain.download.NotesSearchState.Failed
+                }
+            check(ended is app.m1k3.ai.domain.download.NotesSearchState.Here) { "the embedder's file could not be fetched: $ended" }
+        }
+        val engine = activity.getKoin().get<EmbeddingEngine>()
+        engine.loadModel().getOrThrow()
+        return engine
+    }
+
+    /**
+     * Every question of an [EmbedSet] against every one of its notes, through the phone's embedder.
+     * A debuggable build's only, like the embed probe. Returns true iff it ran.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the rest of the file is older).
+     * Confidence 0.6: the scoring is [EmbedSet.score]'s, tested; this wiring is seen only where the
+     * measurement was run (app/docs/evals/2026-12-11-passage-floor).
+     */
+    private fun maybeRunEmbedSet(
+        activity: MainActivity,
+        intent: Intent,
+    ): Boolean {
+        val setPath = intent.getStringExtra(EXTRA_EMBED_SET) ?: return false
+        if (!isDebuggable(activity)) return false
+        val outPath = intent.getStringExtra(EvalRunRequest.EXTRA_OUT) ?: return false
+
+        activity.setContent { EvalRunningPlaceholder() }
+        activity.lifecycleScope.launch {
+            val result =
+                try {
+                    val engine = embedderForEval(activity)
+                    EmbedSet
+                        .parse(java.io.File(setPath).readText())
+                        .score(engine.modelName, { text, task -> engine.embed(text, task).getOrThrow() }, engine::cosineSimilarity)
+                        .toJson()
+                } catch (e: Exception) {
+                    Log.e(TAG, "embed-set failed", e)
+                    """{"probe":"embed_set","error":"${e.message?.replace("\"", "'")?.take(300)}"}"""
+                }
+            Log.i(TAG, "embed-set: ${result.length} characters of result")
+            runCatching { java.io.File(outPath).writeText(result) }.onFailure { Log.e(TAG, "embed-set: failed to write $outPath", it) }
             activity.finish()
         }
         return true

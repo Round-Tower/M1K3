@@ -38,6 +38,10 @@ import kotlinx.coroutines.launch
  * Review: Kev + claude-fable-5.2, 2026-12-07 (later) — the tier is saved through `BrainConfig`, under the key and values it
  * always had (OnboardingViewModelTest still reads "lil" from the old key). Confidence 0.85.
  *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the pick writes the person's yes to the download
+ * ([acceptDownload]) before anything is fetched. Kev: "downloads should be handled via the user
+ * accepting them". Confidence 0.8 (OnboardingViewModelTest).
+ *
  * Review: Kev + claude-fable-5.2, 2026-12-10 — a new Big fetches LiteRT's file and is saved as LiteRT
  * (Kev: "yes - i think bigs default should be lite RT"; `BigEngineChoice.setUp` is the rule). The
  * engine is saved with the tier, when the file has arrived. A phone that already holds Big's
@@ -51,6 +55,12 @@ class OnboardingViewModel(
     private val installVoice: () -> Unit = {},
     /** Whether a model's file is already on this phone, whole (platform-injected; nothing is, on a first run). */
     private val isModelOnPhone: (LlmModel) -> Boolean = { false },
+    /**
+     * Writes down the person's yes to a file's download. Called only from the pick of a brain,
+     * whose card names the size and says the download starts on the pick (and from "Try again"
+     * on that same pick). The download manager refuses a file with no yes on record.
+     */
+    private val acceptDownload: (LlmModel) -> Unit = {},
 ) : ViewModel() {
 
     // First run opens on the brain pick, with this device's recommendation already in hand
@@ -132,6 +142,7 @@ class OnboardingViewModel(
         val liteRt = bigEngine != null && bigEngine != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP
         val model = if (liteRt) LlmModel.Gemma4_E2B_LiteRt else tier.model
 
+        acceptDownload(model)
         downloadJob = viewModelScope.launch {
             downloadModel(model).collect { progress ->
                 _uiState.update { it.copy(downloadState = progress) }

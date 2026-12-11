@@ -37,6 +37,8 @@ import app.m1k3.ai.assistant.tts.AudioEffectsProcessor
 import app.m1k3.ai.assistant.tts.AudioPlayer
 import app.m1k3.ai.assistant.tts.KokoroTtsEngine
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
+import kotlinx.coroutines.flow.map
 import app.m1k3.ai.assistant.voice.KokoroOrPlatformSpeaker
 import app.m1k3.ai.assistant.voice.Speaker
 import app.m1k3.ai.assistant.voice.TextToSpeechSpeaker
@@ -155,16 +157,62 @@ actual val platformModule =
          * Provides text-to-vector embeddings for semantic search and RAG.
          *
          * EmbeddingGemma-300m (768-dim) via the Ma / llama.cpp bridge — one
-         * runtime and tokenizer shared with the chat brains. The GGUF is
-         * downloaded on first load through the shared HttpModelDownloadManager
-         * (the prior MiniLM ONNX model was never bundled, so RAG was dead).
+         * runtime and tokenizer shared with the chat brains. Loading it never
+         * fetches its file: NotesSearchStore (below) is the only thing that does,
+         * and only after the person says yes (Kev, 2026-12-11).
          *
-         * Note: Engine is created but NOT loaded. Call EmbeddingEngineManager.initialize() in MainActivity to load model.
+         * Note: Engine is created but NOT loaded. NotesSearchStore.start() loads it at launch when the file is here.
          */
         single<EmbeddingEngine> {
             MaEmbeddingEngine(
                 context = get<Context>(),
                 downloadManager = get<ModelDownloadManager>() as HttpModelDownloadManager,
+            )
+        }
+
+        /**
+         * The notes model's file: whether it is here, and the only way it is fetched (a yes on the
+         * Documents card or the Settings row). When it is here, at launch or on arrival, the engine
+         * is loaded and notes saved without a vector are given one.
+         */
+        single {
+            val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
+            app.m1k3.ai.assistant.passages.NotesSearchStore(
+                isHere = { downloads.isFileAvailable(EmbeddingModelSpec.FILENAME, EmbeddingModelSpec.MIN_FILE_SIZE_MB) },
+                partBytes = { downloads.partialBytes(EmbeddingModelSpec.FILENAME) },
+                consent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
+                fetch = {
+                    downloads
+                        .download(
+                            EmbeddingModelSpec.MODEL_ID,
+                            EmbeddingModelSpec.DISPLAY_NAME,
+                            EmbeddingModelSpec.DOWNLOAD_URL,
+                            EmbeddingModelSpec.FILENAME,
+                            sha256 = EmbeddingModelSpec.SHA256,
+                        )
+                        .map { progress ->
+                            when (progress) {
+                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Starting -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Percent(null)
+                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.InProgress ->
+                                    app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Percent(progress.progressPercent)
+                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Complete -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Done
+                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Failed -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Stopped(progress.error)
+                            }
+                        }
+                },
+                removePart = { downloads.removePartial(EmbeddingModelSpec.FILENAME) },
+                removeFile = {
+                    get<EmbeddingEngineManager>().release()
+                    downloads.removeFile(EmbeddingModelSpec.FILENAME)
+                },
+                onHere = {
+                    get<EmbeddingEngineManager>().initialize().getOrThrow()
+                    val given =
+                        (get<app.m1k3.ai.domain.passages.repositories.PassageRepository>() as? app.m1k3.ai.assistant.passages.SqlDelightPassageRepository)
+                            ?.embedMissing() ?: 0
+                    if (given > 0) Logger.withTag("NotesSearch").i { "Gave vectors to $given notes saved without one" }
+                },
+                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
             )
         }
 
@@ -207,7 +255,8 @@ actual val platformModule =
             val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
             app.m1k3.ai.assistant.tts.KokoroVoiceStore(
                 modelsDir = java.io.File(get<Context>().filesDir, "models").also { it.mkdirs() },
-                download = { file -> downloads.download("kokoro:${file.localName}", "M1K3's voice", file.url, file.localName) },
+                download = { file -> downloads.download(app.m1k3.ai.assistant.tts.KokoroVoiceStore.downloadId(file), "M1K3's voice", file.url, file.localName) },
+                consent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
             ).also { store -> store.onRemove = { get<TtsEngine>().release() } }
         }
 
@@ -602,6 +651,8 @@ actual val platformModule =
                 deleteModel = { model ->
                     get<ModelDownloadManager>().deleteModel(model.id)
                 },
+                // No brain's file is fetched without the person's yes (ChatScreenViewModel.askThenFetch).
+                fetchConsent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
                 downloadModel = { model, onProgress ->
                     val httpManager = get<ModelDownloadManager>() as HttpModelDownloadManager
 
@@ -710,6 +761,8 @@ actual val platformModule =
                 installVoice = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().install() },
                 // What Big fetches depends on what is already here (BigEngineChoice.setUp).
                 isModelOnPhone = { model -> get<ModelDownloadManager>().isModelAvailable(model.id) },
+                // The pick of a brain is the yes to its download: the card names the size.
+                acceptDownload = { model -> app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()).accept(model.id) },
             )
         }
 

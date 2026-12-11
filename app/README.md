@@ -17,7 +17,7 @@ device gets the best M1K3 it can carry:
 
 | Tier | Suggested for | Model | Engine | Feel |
 |------|---------------|-------|--------|------|
-| **Mini M1K3** | under 4 GB | Qwen3.5 0.8B, or Gemini Nano where the phone has it | llama.cpp, or ML Kit / AICore | Fast and focused |
+| **Mini M1K3** | under 4 GB | Qwen3.5 0.8B, or Gemini Nano where it is already on the phone | llama.cpp, or ML Kit / AICore | Fast and focused |
 | **Lil M1K3** | 4 to 7 GB | Qwen3.5 2B | llama.cpp | Sharp and capable |
 | **Big M1K3** | 8 GB and up | Gemma 4 E2B | LiteRT (CPU by default, GPU one touch away) or llama.cpp | Sees, hears, uses memories |
 
@@ -59,16 +59,19 @@ picked. A new Big fetches LiteRT's own file (about 2.6 GB) since
 The brains run on the phone. What uses the network (read from the code on
 2026-12-11, for the Play listing; the listing's words say the same):
 
-- **Downloads from Hugging Face:** the brain that is picked, Big's vision
-  projector on llama.cpp, the optional Kokoro voice, and EmbeddingGemma
-  (about 320 MB), which is fetched at first launch with no tap
-  (`MainActivity.onCreate`). That last one does not fit "user-initiated":
-  ADR 0006 has not been amended for it.
+- **Downloads from Hugging Face, each only after a yes:** the brain that is
+  picked, Big's vision projector on llama.cpp, the optional Kokoro voice,
+  and EmbeddingGemma (about 334 MB, the model that finds a note by its
+  meaning, pinned to a commit and a hash). Every one is asked for on a
+  control that names its size and where it comes from, and the downloader
+  refuses a file with no yes on record (ADR 0006's 2026-12-11 addendum). Until 2026-12-11 EmbeddingGemma
+  fetched itself at first launch.
 - **Web search (DuckDuckGo), ON by default.** One switch in Settings turns
   it off. A tapped source opens in a private WebView.
 - **Speech recognition** is the phone's on-device recogniser where Android
   has one; otherwise the phone's default, which may use the network.
-- **Gemini Nano (Mini, where the phone has it)** runs on the phone, but
+- **Gemini Nano (Mini, where it is already on the phone; M1K3 never starts
+  its download)** runs on the phone, but
   Google's ML Kit library sends Google anonymous usage and crash counts
   (ADR 0006's ML Kit addendum).
 - **Street lookup** for a pinned place, on a tap, through Android's Geocoder.
