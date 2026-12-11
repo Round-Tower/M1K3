@@ -169,6 +169,8 @@ import kotlinx.coroutines.launch
  *
  * Review: Kev + claude-fable-5.2, 2026-12-09 — the dash gains a record button, which opens M1K3's recorder waiting
  * (Kev: "a button to start it from the launcher, or main chat ui"). Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — hands the app list its layout (the grid, HomeDrawer).
  */
 
 private val FieldShape = RoundedCornerShape(22.dp)
@@ -415,6 +417,7 @@ fun HomeContent(
                 all = ui.all,
                 suggested = ui.suggested,
                 weight = ui.weight,
+                layout = ui.appListLayout,
                 on = on,
                 onLongPress = { menuFor = it },
                 motion = drawer,

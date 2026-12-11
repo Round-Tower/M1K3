@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.home
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.DayBand
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.Place
@@ -53,6 +54,9 @@ import app.m1k3.ai.domain.home.TurnFacts
  * Review: Kev + claude-fable-5.2, 2026-12-07 (the pre-push review) — one more flag kept: that the
  * person said to keep the Place sense approximate, so precise is not offered again. A pinned
  * place's id is a bare number now, so the day's trail holds no position at all.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — one more pick kept: the app list's layout, grid or
+ * list (Kev: "a grid view on the apps menu would be great"). Confidence 0.9 (HomePrefsTest).
  */
 class HomePrefs(
     context: Context,
@@ -81,7 +85,11 @@ class HomePrefs(
     fun seedPins(keys: List<String>): List<String> {
         if (startersDone()) return pins()
         val next = keys.filter { it.isNotBlank() }.distinct().take(MAX_PINS)
-        prefs.edit().putString(PINS, next.joinToString(SEP)).putBoolean(STARTERS_DONE, true).apply()
+        prefs
+            .edit()
+            .putString(PINS, next.joinToString(SEP))
+            .putBoolean(STARTERS_DONE, true)
+            .apply()
         return next
     }
 
@@ -145,6 +153,13 @@ class HomePrefs(
         prefs.edit().putString(HomeBackdrop.PREF_KEY, choice.key).apply()
     }
 
+    /** The app list's layout: a grid until the list is picked (Kev + claude-fable-5.2, 2026-12-11). */
+    fun appListLayout(): AppListLayout = AppListLayout.fromKey(prefs.getString(AppListLayout.PREF_KEY, null))
+
+    fun setAppListLayout(layout: AppListLayout) {
+        prefs.edit().putString(AppListLayout.PREF_KEY, layout.key).apply()
+    }
+
     /** Whether the person said to keep the Place sense approximate: the offer of precise is not made again. */
     fun preciseDeclined(): Boolean = prefs.getBoolean(PRECISE_DECLINED, false)
 
@@ -156,7 +171,14 @@ class HomePrefs(
     fun places(): List<Place> =
         prefs.getString(PLACES, null).orEmpty().split(SEP).mapNotNull(Places::decode).map { place ->
             // A pinned place's street is kept beside it, under a key of its own (PlaceAddress).
-            if (Places.isPrecise(place.pinnedWithin)) place.copy(address = prefs.getString(STREET_PREFIX + place.id, null)?.takeIf(String::isNotBlank)) else place
+            if (Places.isPrecise(
+                    place.pinnedWithin,
+                )
+            ) {
+                place.copy(address = prefs.getString(STREET_PREFIX + place.id, null)?.takeIf(String::isNotBlank))
+            } else {
+                place
+            }
         }
 
     /**
@@ -176,9 +198,24 @@ class HomePrefs(
             val next =
                 all.map {
                     // A place that moves leaves its street behind: the one it had was the old spot's.
-                    if (it.id == id) it.copy(lat = Places.kept(lat, precise = true), lon = Places.kept(lon, precise = true), pinnedWithin = accuracyMetres, address = null) else it
+                    if (it.id ==
+                        id
+                    ) {
+                        it.copy(
+                            lat = Places.kept(lat, precise = true),
+                            lon = Places.kept(lon, precise = true),
+                            pinnedWithin = accuracyMetres,
+                            address = null,
+                        )
+                    } else {
+                        it
+                    }
                 }
-            prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode)).remove(STREET_PREFIX + id).apply()
+            prefs
+                .edit()
+                .putString(PLACES, next.joinToString(SEP, transform = Places::encode))
+                .remove(STREET_PREFIX + id)
+                .apply()
             next
         }
 
@@ -227,7 +264,12 @@ class HomePrefs(
         accuracyMetres: Double? = null,
     ): List<Place> =
         synchronized(trailLock) {
-            val clean = TurnFacts.clean(name).replace(TAB, " ").take(MAX_PLACE_NAME).trim()
+            val clean =
+                TurnFacts
+                    .clean(name)
+                    .replace(TAB, " ")
+                    .take(MAX_PLACE_NAME)
+                    .trim()
             val all = places()
             val kept = all.filter { it.id != id }
             // A rename keeps where the place was first named: the phone may be at its edge now.
@@ -235,14 +277,17 @@ class HomePrefs(
             // Kept as finely as it was read and no finer: about a metre for a precise reading,
             // about a kilometre for an approximate one (Places.kept).
             val precise = Places.isPrecise(accuracyMetres)
-            val fresh = Place(id, clean, Places.kept(lat, precise), Places.kept(lon, precise), pinnedWithin = accuracyMetres.takeIf { precise })
+            val fresh =
+                Place(id, clean, Places.kept(lat, precise), Places.kept(lon, precise), pinnedWithin = accuracyMetres.takeIf { precise })
             val next = if (clean.isEmpty()) kept else kept + (was?.copy(name = clean) ?: fresh)
             val edit = prefs.edit().putString(PLACES, next.joinToString(SEP, transform = Places::encode))
             // A forgotten place takes what was opened there with it, and leaves the day's trail.
             if (clean.isEmpty()) {
                 // And its street: a place named again at the same spot starts with none.
                 edit.remove(STREET_PREFIX + id)
-                prefs.all.keys.filter { it.startsWith("$HABIT_PREFIX$id$BAR") }.forEach { edit.remove(it) }
+                prefs.all.keys
+                    .filter { it.startsWith("$HABIT_PREFIX$id$BAR") }
+                    .forEach { edit.remove(it) }
                 val was = trail()
                 if (id in was.ids) edit.putString(TRAIL, PlaceTrail.encode(was.copy(ids = was.ids.filter { it != id })))
             }

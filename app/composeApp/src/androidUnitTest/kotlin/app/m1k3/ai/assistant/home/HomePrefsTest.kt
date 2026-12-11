@@ -13,6 +13,8 @@ import org.robolectric.annotation.Config
  * Prior: none (new file).
  * Context: M1K3 Home keeps five pins at most (four until Kev asked for starter apps, 2026-12-06), in the order they were pinned, and counts launches
  * for the matcher's tie-break. Confidence: 0.9.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the app list's layout is kept: a grid until the list is picked.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -22,7 +24,11 @@ class HomePrefsTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        context.getSharedPreferences(HomePrefs.FILE, 0).edit().clear().commit()
+        context
+            .getSharedPreferences(HomePrefs.FILE, 0)
+            .edit()
+            .clear()
+            .commit()
         prefs = HomePrefs(context)
     }
 
@@ -60,7 +66,8 @@ class HomePrefsTest {
 
     @Test
     fun everySenseStartsOffAndRemembersItsSwitch() {
-        app.m1k3.ai.domain.home.Sense.entries.forEach { org.junit.Assert.assertFalse(prefs.senseOn(it)) }
+        app.m1k3.ai.domain.home.Sense.entries
+            .forEach { org.junit.Assert.assertFalse(prefs.senseOn(it)) }
         prefs.setSense(app.m1k3.ai.domain.home.Sense.CALENDAR, true)
         org.junit.Assert.assertTrue(prefs.senseOn(app.m1k3.ai.domain.home.Sense.CALENDAR))
         org.junit.Assert.assertFalse(prefs.senseOn(app.m1k3.ai.domain.home.Sense.USAGE))
@@ -74,10 +81,24 @@ class HomePrefsTest {
         assertEquals(app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER, prefs.backdrop())
     }
 
+    // Kev + claude-fable-5.2, 2026-12-11: the app list's layout (Kev: "a grid view on the apps menu").
+    @Test
+    fun theAppListIsAGridUntilTheListIsPicked() {
+        assertEquals(app.m1k3.ai.domain.home.AppListLayout.GRID, prefs.appListLayout())
+        prefs.setAppListLayout(app.m1k3.ai.domain.home.AppListLayout.LIST)
+        assertEquals(app.m1k3.ai.domain.home.AppListLayout.LIST, prefs.appListLayout())
+    }
+
     @Test
     fun aPlaceIsNamedRenamedAndForgotten() {
         prefs.namePlace("cell:1:2", "Home\tsweet\nhome", 53.3498123, -6.2603456)
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Home sweet home", 53.35, -6.26)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("cell:1:2", "Home sweet home", 53.35, -6.26),
+            ),
+            prefs.places(),
+        )
         prefs.namePlace("cell:1:2", "Flat", 1.0, 2.0)
         assertEquals(listOf("Flat"), prefs.places().map { it.name })
         assertEquals(emptyList<app.m1k3.ai.domain.home.Place>(), prefs.namePlace("cell:1:2", "  ", 0.0, 0.0))
@@ -121,7 +142,13 @@ class HomePrefsTest {
     @Test
     fun aPlaceNamedUnderAPreciseReadingIsKeptToAboutAMetreAndMarkedPinned() {
         prefs.namePlace("pin:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 18.0)
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("pin:1:2", "Gym", 53.34981, -6.26035, pinnedWithin = 18.0),
+            ),
+            prefs.places(),
+        )
     }
 
     // Added 2026-12-07 (later): a street for a pinned place (Kev: "resolve the address at street
@@ -162,7 +189,13 @@ class HomePrefsTest {
 
         prefs.forgetPlaceAddress("pin:1")
 
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1", "Gym", gymLat, gymLon, pinnedWithin = 18.0)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("pin:1", "Gym", gymLat, gymLon, pinnedWithin = 18.0),
+            ),
+            prefs.places(),
+        )
     }
 
     @Test
@@ -228,7 +261,13 @@ class HomePrefsTest {
     @Test
     fun aPlaceNamedUnderAnApproximateReadingIsKeptAsItAlwaysWas() {
         prefs.namePlace("cell:1:2", "Gym", 53.349812345, -6.260345678, accuracyMetres = 1_800.0)
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.35, -6.26)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("cell:1:2", "Gym", 53.35, -6.26),
+            ),
+            prefs.places(),
+        )
     }
 
     @Test
@@ -238,7 +277,13 @@ class HomePrefsTest {
 
         prefs.pinPlace("cell:1:2", 53.360612345, -6.2603, accuracyMetres = 12.0)
 
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.36061, -6.2603, pinnedWithin = 12.0)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("cell:1:2", "Gym", 53.36061, -6.2603, pinnedWithin = 12.0),
+            ),
+            prefs.places(),
+        )
         assertEquals(mapOf("pkg/.Music" to 1L), prefs.habits("cell:1:2", app.m1k3.ai.domain.home.DayBand.EVENING).first)
     }
 
@@ -247,7 +292,13 @@ class HomePrefsTest {
         prefs.namePlace("cell:1:2", "Gym", 53.35, -6.26)
         prefs.pinPlace("cell:1:2", 53.36, -6.27, accuracyMetres = 1_800.0)
         prefs.pinPlace("cell:1:2", 53.36, -6.27, accuracyMetres = null)
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("cell:1:2", "Gym", 53.35, -6.26)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("cell:1:2", "Gym", 53.35, -6.26),
+            ),
+            prefs.places(),
+        )
     }
 
     @Test
@@ -261,6 +312,12 @@ class HomePrefsTest {
     fun aRenameKeepsWhereAPinnedPlaceIsAndThatItIsPinned() {
         prefs.namePlace("pin:1:2", "Gym", 53.34981, -6.26035, accuracyMetres = 18.0)
         prefs.namePlace("pin:1:2", "The gym", 10.0, 20.0, accuracyMetres = 1_800.0)
-        assertEquals(listOf(app.m1k3.ai.domain.home.Place("pin:1:2", "The gym", 53.34981, -6.26035, pinnedWithin = 18.0)), prefs.places())
+        assertEquals(
+            listOf(
+                app.m1k3.ai.domain.home
+                    .Place("pin:1:2", "The gym", 53.34981, -6.26035, pinnedWithin = 18.0),
+            ),
+            prefs.places(),
+        )
     }
 }

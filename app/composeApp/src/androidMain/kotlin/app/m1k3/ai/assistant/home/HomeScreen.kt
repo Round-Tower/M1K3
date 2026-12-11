@@ -57,6 +57,7 @@ import app.m1k3.ai.domain.home.Durations
 import app.m1k3.ai.domain.home.Habits
 import app.m1k3.ai.domain.home.HomeAction
 import app.m1k3.ai.domain.home.HomeAsk
+import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.HomeQueryRouter
 import app.m1k3.ai.domain.home.NextEvent
@@ -105,6 +106,9 @@ import java.util.Date
  * (named places only; yesterday's, or any once Place stops reading, comes off the disk first) and
  * builds the brief from it and from what is waiting. Confidence 0.65: the places line has not been
  * seen on a device.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — the app list's layout, grid or list, is read from HomePrefs
+ * once and written back by the header's switch (Kev: "a grid view on the apps menu would be great").
  */
 
 /**
@@ -161,6 +165,7 @@ fun HomeScreen(
     var drawerOpen by remember { mutableStateOf(false) }
     var pinKeys by remember { mutableStateOf(prefs.pins()) }
     var backdrop by remember { mutableStateOf(prefs.backdrop()) }
+    var appListLayout by remember { mutableStateOf(prefs.appListLayout()) }
     // The home's colours: M1K3's own ink, or the phone's Material You colours behind its wallpaper
     // (HomePalette). Read again on each return, since a new wallpaper brings new colours.
     val palette = remember(backdrop, resumed) { HomePalette.of(context, backdrop).also { HomeColors.palette = it } }
@@ -552,6 +557,11 @@ fun HomeScreen(
                     }
                 }
 
+                override fun onAppListLayout(layout: AppListLayout) {
+                    prefs.setAppListLayout(layout)
+                    appListLayout = layout
+                }
+
                 override fun onBackdrop(choice: HomeBackdrop) {
                     prefs.setBackdrop(choice)
                     backdrop = choice
@@ -676,6 +686,7 @@ fun HomeScreen(
                         suggested = suggestedKeys.mapNotNull { byKey[it] }.map(::tile),
                         weight = weight,
                         drawerOpen = drawerOpen,
+                        appListLayout = appListLayout,
                         facePace =
                             FacePaces.of(
                                 inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),

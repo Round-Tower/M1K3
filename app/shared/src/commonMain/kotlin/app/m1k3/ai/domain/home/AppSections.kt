@@ -11,6 +11,10 @@ package app.m1k3.ai.domain.home
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 — railIndex: which section a finger on the letter
  * rail is over (Kev: "easy jumping to a letter"). Pinned in AppSuggestionsTest.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — headerIndex moved here from the Drawer, and counts
+ * without headers too: the grid (Kev: "a grid view on the apps menu") flows A to Z with none.
+ * Pinned in AppListLayoutTest.
  */
 object AppSections {
     const val OTHER = '#'
@@ -22,6 +26,21 @@ object AppSections {
         fraction: Float,
         count: Int,
     ): Int? = if (count <= 0) null else (fraction * count).toInt().coerceIn(0, count - 1)
+
+    /**
+     * Where the rail jumps for each letter: [lead] items come first (the suggestions), then each
+     * section is its header, when there are [headers], and one item per app. With headers (the list)
+     * a letter lands on its header; without (the grid) on its first app.
+     */
+    fun headerIndex(
+        sections: List<Pair<Char, List<AppEntry>>>,
+        lead: Int,
+        headers: Boolean,
+    ): Map<Char, Int> {
+        var at = lead
+        val header = if (headers) 1 else 0
+        return sections.associate { (letter, entries) -> (letter to at).also { at += header + entries.size } }
+    }
 
     fun group(apps: List<AppEntry>): List<Pair<Char, List<AppEntry>>> =
         apps
