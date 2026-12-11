@@ -641,7 +641,7 @@ class RefreshASC:
     """A live event: `state`, each locale's copy and two stills (one per slot), no clips. `conflict`
     names the (locale, slot) whose first reserve answers 409; `failed` the slots whose commit FAILS."""
 
-    def __init__(self, state="PUBLISHED", live=None, conflict=(), failed=()) -> None:
+    def __init__(self, state="APPROVED", live=None, conflict=(), failed=()) -> None:
         self.state, self.live = state, live or LIVE_COPY
         self.conflict, self.failed = set(conflict), set(failed)
         self.sent: list[tuple[str, str, dict | None]] = []
@@ -712,6 +712,15 @@ def refresh_live(tmp_path, monkeypatch):
 def test_refresh_refuses_an_event_it_may_not_edit_before_any_write(refresh_live, state) -> None:
     fake, spec_path, art = refresh_live(state=state)
     with pytest.raises(SystemExit, match=state):
+        events.refresh("EV9", spec_path, art, dry_run=False)
+    assert fake.writes() == []
+
+
+def test_refresh_refuses_a_published_event_and_says_to_make_a_new_one(refresh_live) -> None:
+    # Measured 2026-12-11 on christmas-2026 (6838408727): Apple answers a localization PATCH on a PUBLISHED event
+    # with 409 STATE_ERROR.UPDATE_LOCALIZATION_NOT_ALLOWED. Refuse before any write, and say what works.
+    fake, spec_path, art = refresh_live(state="PUBLISHED")
+    with pytest.raises(SystemExit, match="new event"):
         events.refresh("EV9", spec_path, art, dry_run=False)
     assert fake.writes() == []
 

@@ -218,7 +218,7 @@ def _git(repo, *args):
 
 def _commit_all(repo, message):
     _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--no-verify", "-m", message)
+    _git(repo, "commit", "-q", "-m", message)
     return _git(repo, "rev-parse", "HEAD")
 
 
@@ -232,7 +232,10 @@ def hotfix_repo(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     (repo / "macos").mkdir(parents=True)
     _git(tmp_path, "init", "-q", "-b", "master", str(repo))
-    for k, v in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
+    # A throwaway repo: no global hooks (the owner's pre-commit would run on every fixture commit and pick).
+    (tmp_path / "no-hooks").mkdir()
+    for k, v in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false"),
+                 ("core.hooksPath", str(tmp_path / "no-hooks"))):
         _git(repo, "config", k, v)
     (repo / "macos" / "project.yml").write_text(YML)
     (repo / "macos" / "X.swift").write_text("let a = 1\nlet quiet = false\nlet b = 2\n")
@@ -258,6 +261,50 @@ def _check(repo, head, version="1.6.2"):
     base, commits = rt.hotfix_commits(head)
     base_version = rt.marketing_version(_git(repo, "show", f"{base}:macos/project.yml")) if base else None
     return rt.hotfix_problems(base, commits, base_version, version)
+
+
+def test_the_tool_reads_the_branch_from_its_own_folder_not_the_repo_root(hotfix_repo, monkeypatch):
+    # release_tag.py runs from macos/tools/asc: a bare `-- macos/project.yml` pathspec resolved under that folder,
+    # read an empty diff, and refused 1.6.2's real bump (2026-12-11). The pathspecs are top-level now.
+    repo, fix, bump = hotfix_repo
+    (repo / "macos" / "tools" / "asc").mkdir(parents=True)
+    monkeypatch.setattr(rt, "HERE", repo / "macos" / "tools" / "asc")
+    _git(repo, "cherry-pick", "-x", fix)
+    assert _check(repo, bump()) == []
+
+
+def test_a_pick_may_leave_out_a_file_the_release_does_not_have(hotfix_repo):
+    # #979's squash also edited QA_2_0.md, which 1.6.1 never had: the pick onto 1.6.1 drops it (a modify/delete
+    # conflict). Leaving out a file the base lacks adds no code, so it passes, and the file is named.
+    repo, _fix, bump = hotfix_repo
+    _git(repo, "switch", "-q", "master")
+    (repo / "macos" / "QA.md").write_text("the list\n")
+    _commit_all(repo, "docs: the QA list")
+    (repo / "macos" / "QA.md").write_text("the list\nand a check\n")
+    (repo / "macos" / "Z.swift").write_text("let calm = true\n")
+    fix = _commit_all(repo, "fix: calm, with its QA check (#979)")
+    _git(repo, "update-ref", "refs/remotes/origin/master", fix)
+    _git(repo, "switch", "-q", "hotfix/1.6.2")
+    import subprocess
+    subprocess.run(["git", "cherry-pick", "-x", fix], cwd=repo, capture_output=True, text=True, check=False)  # conflicts
+    _git(repo, "rm", "-q", "macos/QA.md")
+    _git(repo, "-c", "core.editor=true", "cherry-pick", "--continue")
+    head = bump()
+    _base, commits = rt.hotfix_commits(head)
+    assert commits[0].pick_clean is True
+    assert commits[0].left_out == ("macos/QA.md",)
+    assert _check(repo, head) == []
+
+
+def test_a_pick_that_keeps_the_releases_old_code_is_still_refused(hotfix_repo):
+    # Not a left-out file: X.swift exists in the release, and the "pick" keeps its old content under master's trailer.
+    repo, fix, bump = hotfix_repo
+    _git(repo, "cherry-pick", "-x", "--no-commit", fix)
+    _git(repo, "checkout", "HEAD", "--", "macos/X.swift")
+    msg = f"fix: the quiet Christmas (#979)\n\n(cherry picked from commit {fix})\n"
+    _git(repo, "commit", "-q", "--allow-empty", "-m", msg)
+    problems = _check(repo, bump())
+    assert any("not master's" in p for p in problems)
 
 
 def test_hotfix_commits_are_read_off_a_real_branch(hotfix_repo):

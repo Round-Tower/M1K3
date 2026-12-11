@@ -32,6 +32,11 @@ Review: Kev + claude-opus-5-5, 2026-12-11 (pre-push review fold) — the trailer
   carries build scripts and package pins); the version must rise, compared as numbers, failing closed; the base is a
   `release-<digit>` tag that origin holds on that commit; a re-run on a tagged head is "already tagged"; an unpushed
   branch says push it. ci.yml runs on hotfix/** too, so `--why` is owed only when that CI is not green. Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-11 (the first real run, hotfix/1.6.2) — two refusals of a good branch. The bump
+  check read `-- macos/project.yml` from macos/tools/asc, an empty diff: pathspecs are `:(top)` now, and a test runs the
+  tool from that folder. #979's pick dropped QA_2_0.md, a file 1.6.1 never had, so the redone pick conflicted: a pick
+  may now differ from master's only by leaving out files absent from both the commit and its parent, and those are
+  printed. Any other difference is still refused. Confidence 0.85.
 """
 from __future__ import annotations
 
@@ -95,6 +100,7 @@ class HotfixCommit:
     pick_clean: bool | None = None  # the pick redone in memory gives exactly this commit's tree
     parents: int = 1
     bump_only_version: bool | None = None  # every changed project.yml line is MARKETING_VERSION or a comment
+    left_out: tuple[str, ...] = ()  # files master's commit touched that the release never had, left out of the pick
 
 
 def valid_hotfix_branch(name: str) -> bool:
@@ -182,16 +188,33 @@ def remote_release_tags_at(sha: str) -> list[str] | None:
     return release_tags_in(out.stdout, sha)
 
 
-def pick_reproduces(commit: str, source: str) -> bool:
-    """Redo `git cherry-pick source` onto commit's parent in memory: clean, and exactly commit's tree."""
+def pick_reproduces(commit: str, source: str) -> tuple[bool, tuple[str, ...]]:
+    """Redo `git cherry-pick source` onto commit's parent in memory. Clean when the result is exactly
+    commit's tree, or differs only by files that neither commit nor its parent has: a file master's
+    commit edited that the release never had (#979's QA_2_0.md onto 1.6.1), left out. Those are returned."""
     redone = git("merge-tree", "--write-tree", f"--merge-base={source}^", f"{commit}^", source)
     tree = git("rev-parse", f"{commit}^{{tree}}")
-    return redone.returncode == 0 and tree.returncode == 0 and \
-        redone.stdout.split("\n", 1)[0].strip() == tree.stdout.strip()
+    if redone.returncode not in (0, 1) or tree.returncode != 0:
+        return False, ()
+    redone_tree = redone.stdout.split("\n", 1)[0].strip()
+    if redone_tree == tree.stdout.strip():
+        return redone.returncode == 0, ()
+    diff = git("diff", "--no-renames", "--name-status", "-z", redone_tree, tree.stdout.strip())
+    fields = [f for f in diff.stdout.split("\0") if f]
+    if diff.returncode != 0 or not fields or len(fields) % 2:
+        return False, ()
+    left_out = []
+    for status, path in zip(fields[::2], fields[1::2]):
+        # "D": in the redone pick, not in the commit. Only a file the release's parent lacks may go.
+        if status != "D" or git("cat-file", "-e", f"{commit}^:{path}").returncode == 0:
+            return False, ()
+        left_out.append(path)
+    return True, tuple(left_out)
 
 
 def bump_only_version(commit: str) -> bool:
-    diff = git("diff", "-U0", f"{commit}^", commit, "--", PROJECT_YML)
+    # Top-level pathspec: the tool runs from macos/tools/asc, where a bare path names nothing (2026-12-11).
+    diff = git("diff", "-U0", f"{commit}^", commit, "--", f":(top){PROJECT_YML}")
     if diff.returncode != 0:
         return False
     changed = [line[1:] for line in diff.stdout.splitlines()
@@ -218,10 +241,11 @@ def hotfix_commits(sha: str) -> tuple[str | None, list[HotfixCommit]]:
         files = tuple(f for f in git("diff-tree", "-z", "--no-commit-id", "--name-only", "-r", c).stdout.split("\0") if f)
         source = picked_from(message)
         on_master = None if source is None else git("merge-base", "--is-ancestor", source, "origin/master").returncode == 0
-        clean = pick_reproduces(c, source) if on_master and len(parents) == 1 else None
+        clean, left_out = pick_reproduces(c, source) if on_master and len(parents) == 1 else (None, ())
         bump = bump_only_version(c) if files == (PROJECT_YML,) and len(parents) == 1 else None
         commits.append(HotfixCommit(sha=c, message=message, files=files, picked_on_master=on_master,
-                                    pick_clean=clean, parents=len(parents), bump_only_version=bump))
+                                    pick_clean=clean, parents=len(parents), bump_only_version=bump,
+                                    left_out=left_out))
     return base, commits
 
 
@@ -289,6 +313,8 @@ def cut(commit: str | None, why: str | None, confirm: bool, hotfix: str | None =
         print(f"  base: {base or '(none)'} ({base_version or '?'}) → {version or '?'}", flush=True)
         for c in commits:
             print(f"  {c.sha[:8]} {c.message.splitlines()[0] if c.message else ''}", flush=True)
+            if c.left_out:
+                print(f"    left out (not in this release): {', '.join(c.left_out)}", flush=True)
     ci = ci_conclusion(sha, hotfix) if hotfix else ci_conclusion(sha)
     ok, code, reason = plan(on_master, ci, existing, why, problems)
     if not ok:
