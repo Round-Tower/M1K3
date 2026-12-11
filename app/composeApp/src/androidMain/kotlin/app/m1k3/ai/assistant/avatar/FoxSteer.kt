@@ -29,6 +29,9 @@ import app.m1k3.ai.domain.avatar.FoxSpin
  *
  * Review: Kev + claude-fable-5.2, 2026-12-07 — [FoxForce.forced] reads DevBuild.isDev: the engine menu
  * that holds the switch is on the optimized build now, and a row that did nothing there would mislead.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — the engine rows are in every build now, so the chat
+ * shows the fox switch on [FoxForce.forced]'s own flag (a developer's build), not on the rows.
  */
 class FoxSteer {
     var spin = FoxSpin()
@@ -132,8 +135,8 @@ object FoxForce {
 
     /**
      * Whether the fox is forced on this build: the switch is on and this is a developer's build.
-     * The switch sits in the engine menu, which the optimized build has had since 2026-12-07, so
-     * it follows the same flag; a store release still never forces it.
+     * The switch sits under the engine rows in the brain menu and is shown on this same flag; a
+     * store release has the engine rows (since 2026-12-10) but neither shows nor honours it.
      */
     fun forced(context: Context): Boolean =
         applies(

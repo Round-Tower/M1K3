@@ -335,6 +335,153 @@ lighter than GPU, which wins only the first word. Making CPU the recommended row
 Confidence 0.6: the rules are tested (engine, door, config, chat), and each was seen once on an
 emulator; no phone.
 
+## Review: 2026-12-10, the rows are in every build
+
+Review: Kev + claude-fable-5.2, 2026-12-10. M1K3 went onto Google Play's internal testing track
+that day, and the store's `release` build had no engine rows, so the phone Kev carries would have
+lost LiteRT by moving to it. Asked whether that track should get the store build or one with the
+developer rows, Kev: "I think we need LiteRT as standard".
+
+**What changed.** `BigEngineChoice.resolve` and `menu` no longer ask which build they are in:
+a `release` build offers llama.cpp, LiteRT · CPU and LiteRT · GPU under "Big runs on", fetches
+LiteRT's file on the first touch and falls back to llama.cpp when LiteRT will not load, exactly
+as the optimized build has since 12-07. The fox switch that sat in the same section, the model
+names under the brains and the eval door stay a developer's build's (`DevBuild.isDev`).
+
+**What did not.** llama.cpp is still what Big runs on until a LiteRT row is touched, and a new
+Big still fetches the GGUF. So this changes decision 2 (LiteRT is no longer an audition kept out
+of a release) and leaves decision 3 where it was: LiteRT is not Big's default, and its three
+conditions (native tool calling, a conversation kept alive, parity with the answers read) are as
+open as they were. "As standard" may well mean the default too. That is a larger change (what
+onboarding fetches, which of CPU and GPU is first, what a phone that cannot load it does), so it
+is put to Kev as its own question, not assumed here.
+
+**Seen** on the `m1k3_dev` emulator (arm64), the `release` bundle built from this change and
+installed through bundletool with the debug key, over a debug build whose saved pick was LiteRT
+· CPU and whose LiteRT file was already there: the chip read "Big · LiteRT · CPU" at launch, a
+question was answered in under five seconds, and the process logged LiteRT's own XNNPack
+delegate line for that turn (the one line that survives this build's quiet logs). The brain
+menu showed "Big runs on" and the three rows, with no fox switch and no model names. It is the
+first time LiteRT has answered in a `release` build. **Not seen:** a store-signed build on a
+phone, the GPU row on a `release` build (the emulator has no OpenCL), and the 2.6 GB fetch from
+a `release` build (the file was already on the emulator).
+
+**Found by the pre-push review and fixed here:** Big set up through a LiteRT row has no GGUF,
+and a later tap on Big (from Lil, or from Settings) fetched 3.1 GB that LiteRT never reads. A
+tap on Big now fetches nothing while LiteRT answers for it and its file is on the phone.
+
+**For a public release, not for the internal track** (all true of a developer's build before;
+they are a store build's now):
+- LiteRT's 2.6 GB file cannot be seen or deleted. `LlmModel.findById` reads `all()`, the file's
+  model is only in `auditions()`, and no screen lists model files. With Big's GGUF beside it
+  that is about 5.7 GB for one brain, and only clearing the app's data gives it back.
+- The three row names are engine names, not words for a person choosing, and so are the chip
+  ("Big · llama.cpp", on every phone on Big, read out by TalkBack), the confirm title ("Run Big
+  on LiteRT · GPU?") and the Look panel's line about a text-only engine.
+- Settings' Big row says "download on first use" while Big answers through LiteRT, because it
+  reads the GGUF.
+- The fetch hint gives the size and says nothing of Wi-Fi, and a fetch started from the chat
+  dies with the process (it resumes at the next touch). Both are true of every brain's file.
+- The bundle carries about 20 MB of LiteRT native code, which a store build now uses.
+
+Confidence 0.7: the rule is unit-tested and was seen once on an emulator.
+
+## Review: 2026-12-10 (later), LiteRT is what a new Big runs on
+
+Review: Kev + claude-fable-5.2, 2026-12-10. The question above was put to Kev and he answered
+it: "yes - i think bigs default should be lite RT". **That overrules decision 3.** Its three
+conditions are not met (no native tool calling, no conversation kept alive, parity read on one
+phone only); Kev is the decider this ADR names, and the only phone this reaches for now is his,
+on Play's internal track.
+
+**The rule** (`BigEngineChoice.setUp`, domain, tested): the default is GIVEN to a Big that is
+set up from nothing, and saved when its file has arrived. It is not what a missing key means.
+
+| Saved engine | On the phone | Big runs on | Fetches |
+|---|---|---|---|
+| none | Big's llama.cpp file | llama.cpp | nothing |
+| none | neither file | LiteRT · CPU | LiteRT's file |
+| none | only LiteRT's file | LiteRT · CPU | nothing |
+| llama.cpp | its file | llama.cpp | nothing |
+| llama.cpp | no llama.cpp file | llama.cpp | the llama.cpp file |
+| a LiteRT row | LiteRT's file | that row | nothing |
+| a LiteRT row | neither file | that row | LiteRT's file |
+| a LiteRT row | only the llama.cpp file | llama.cpp | nothing |
+
+Four places ask it: onboarding's download and its "try again", a tap on Big in the chat or in
+Settings, and the chat's retry button when Big has nothing to read. `LlmModel.findById` finds
+LiteRT's file now, because onboarding's download worker looks the file up by its id.
+
+**Why not `fromKey(null)`.** My first plan made a missing key mean LiteRT. The challenger showed
+that a missing key is already written on purpose: llama.cpp chosen while LiteRT's file was still
+coming saves nothing, so that phone would have flipped to LiteRT at its next launch while the
+chip said llama.cpp. A phone with both files and no saved key would have flipped too.
+
+**CPU, not GPU, and that is my call, not Kev's** (asked, he did not say). On the Pixel GPU gave
+the first word in about 0.5 s against 1.1 s, and its lead should grow as a chat grows (it read
+prompts at 618 tokens a second against 127 on 12-04, and every turn re-reads the whole chat).
+CPU loaded faster, held about 520 MB less and wrote faster once started. What decides it for a
+default: GPU can fail to load where CPU does not (no OpenCL, or a first compile that fails),
+its first load on a phone is a compile (33.7 s on 12-04), and a LiteRT-first phone has no
+llama.cpp file under it. GPU is one touch away on the same file, and steps down to CPU if it
+will not load (below). One constant (`NEW_BIG`) changes the default; a GPU first load on a
+fresh install should be measured on the Pixel first.
+
+**What this costs, known and accepted for the internal track:**
+- **The fallback had to change.** The 12-07 rule (a LiteRT load that fails puts Big back on
+  llama.cpp) assumed the llama.cpp file was on the phone. On a new Big it is not, and the rule
+  then saved llama.cpp and stopped on a screen whose one button fetched 3.1 GB. Seen on the
+  throwaway emulator (no OpenCL): the GPU row ended there, with the brain chip out of reach and
+  no way back to CPU. Now, on a phone with no llama.cpp file, GPU steps down to CPU on the
+  file that is here and the chat says so; a CPU load that fails keeps its pick, the screen
+  says why, and its button loads again. A phone that has the llama.cpp file falls back to it
+  as before. Still true: a LiteRT file that is whole and will not load on CPU has no other
+  engine under it short of touching the llama.cpp row.
+- **Long chats on CPU** are unmeasured (above), and there is no prompt budget for this engine.
+- **Tools** are parsed from free text. Under R8 on 12-07 all four tool fixtures dispatched; on
+  12-04 it called a tool unasked in small talk. Tools that change the phone have only been
+  rehearsed on this engine.
+- **Look, listen and the recorder** run through LiteRT's own encoders on a new Big. Sound has
+  never been tried on any device; each look reloads the model with its encoders.
+- **Memories** follow the tier, so Big on LiteRT carries them. Which engine the 12/12 memory
+  run of 12-09 used was not checked.
+- **An eval run** builds llama.cpp whatever is saved, so the default `gemma4_e2b` key has no
+  file on a new Big (developer builds only; name a LiteRT key).
+- **A restored backup** can bring back "onboarding done, tier Big" with no model file (the
+  settings file is backed up, the models are not). The chat's retry then fetches what the
+  table says for the engine that came back with it: LiteRT's file for no engine or a LiteRT
+  row, the llama.cpp file for a llama.cpp pick. Whether Play's key has such a backup on any
+  phone is not known.
+- Onboarding's size line for Big still reads the llama.cpp file's floor ("~2.8 GB"); the fetch
+  is about 2.6 GB.
+
+**Seen** on a throwaway emulator (arm64, an empty disk, no OpenCL; the `release` bundle as a
+universal APK under the debug key), twice from nothing: "Pick a brain." offered Lil, Big was
+tapped, one download ran for about six and a half minutes, and the chat opened with the chip
+reading "Big · LiteRT · CPU". A question was answered within five seconds with LiteRT's XNNPack
+delegate lines in the process's log, and after a force stop the chip read the same. On the
+second run (the build with the fallback change; only the retry button's wording came after it)
+the GPU row was touched: the chat said "LiteRT · GPU would not load on this phone. Big is on
+LiteRT · CPU.", the chip read CPU, the next question was answered, and the chip read the same
+after a force stop. On the first run, before that change, the same touch ended on "M1K3 needs
+a model" with one button, "Fetch Big's file". **Not seen:** any phone; GPU loading at all; the
+retry button on a Big with no file (unit-tested: it waits for the fetch, off the failed
+screen, and comes up on LiteRT; a fetch that fails goes back to the failed screen); a CPU load
+that fails (unit-tested: the pick stays and the button, "Try again", loads again); a tap on
+Big from the chat on a phone with no Big file (unit-tested); how much was downloaded (the
+emulator's free space fell by more than either file, with the system updating itself beside
+it, so the file is known by the engine that loaded, not by its size).
+
+**From the pre-push review, fixed here:** the retry left the failed screen up over the whole
+fetch; onboarding's download worker never cancelled a LiteRT download when another brain was
+picked (`LlmModel.withFiles` is the list now); a tap on Big while another brain was loading
+did nothing; a tap on Big during a GPU row's fetch turned the pick into CPU. **Carried:** the
+retry with LiteRT's file here and no engine saved starts a new chat where the fetch path keeps
+it; a half-fetched llama.cpp file left by an earlier fetch is never cleaned up; and in an eval
+run the retry now really deletes and refetches LiteRT's file, where the lookup used to miss.
+
+Confidence 0.7 on the rule (tested at each of the four places), 0.5 on CPU as the default.
+
 ## Not measured
 
 - Tools through LiteRT's native calling. Vision and sound work (see the evening review above) but

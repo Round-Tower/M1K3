@@ -7,8 +7,9 @@ import app.m1k3.ai.domain.platform.PreferencesStoreInterface
  * thing saved about the brain and the one thing read at launch, so the chat, Settings and the
  * engine factory cannot each hold their own idea of it.
  *
- * [bigEngine] is what was SAVED. What answers is [effectiveBigEngine]: a store release has no
- * second engine, and a LiteRT pick whose file has gone reads as llama.cpp.
+ * [bigEngine] is what was SAVED. What answers is [effectiveBigEngine]: a LiteRT pick whose file
+ * has gone reads as llama.cpp, and so does any pick on a platform with no second engine. (Until
+ * 2026-12-10 a store release was such a platform; it has the engine rows now.)
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-07
  * Prior: none (new file). The tier's key and its three values were onboarding's
@@ -60,6 +61,9 @@ data class BrainConfig(
 interface BrainConfigStore {
     fun read(): BrainConfig
 
+    /** The engine key as it was saved, or null when none ever was: [BigEngineChoice.setUp] tells the two apart, [read] does not. */
+    fun savedBigEngineKey(): String?
+
     fun saveTier(tier: M1K3Tier)
 
     fun saveBigEngine(choice: BigEngineChoice)
@@ -78,6 +82,8 @@ class PrefsBrainConfigStore(
             tierKey = prefs.getString(BrainConfig.TIER_KEY, null),
             bigEngineKey = prefs.getString(BrainConfig.BIG_ENGINE_KEY, null),
         )
+
+    override fun savedBigEngineKey(): String? = prefs.getString(BrainConfig.BIG_ENGINE_KEY, null)
 
     override fun saveTier(tier: M1K3Tier) = prefs.setString(BrainConfig.TIER_KEY, BrainConfig.keyOf(tier))
 

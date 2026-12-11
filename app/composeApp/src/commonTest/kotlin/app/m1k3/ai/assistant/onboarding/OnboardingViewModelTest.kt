@@ -179,6 +179,91 @@ class OnboardingViewModelTest {
         assertEquals(2, asked.size)
     }
 
+    // Kev, 2026-12-10: "yes - i think bigs default should be lite RT".
+    @Test
+    fun `a new Big fetches LiteRT's file, and LiteRT is saved with the tier when it lands`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val prefs = fakePrefs()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Complete) },
+            prefs = prefs,
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+
+        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt), asked)
+        val saved = app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).read()
+        assertEquals(M1K3Tier.Big, saved.tier)
+        assertEquals(app.m1k3.ai.domain.ai.BigEngineChoice.NEW_BIG, saved.bigEngine)
+    }
+
+    @Test
+    fun `the engine is not saved before the file has arrived, and try again asks for the same file`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val prefs = fakePrefs()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Failed("no room")) },
+            prefs = prefs,
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+
+        vm.retryDownload()
+
+        assertEquals(List<app.m1k3.ai.domain.ai.LlmModel>(2) { app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt }, asked)
+        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+    }
+
+    @Test
+    fun `a phone that already holds Big's llama cpp file keeps it, and no engine is saved`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val prefs = fakePrefs()
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Complete) },
+            prefs = prefs,
+            isModelOnPhone = { it == app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B },
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+
+        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B), asked)
+        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+    }
+
+    @Test
+    fun `llama cpp chosen before, as a restored backup can hold it, fetches Big's llama cpp file`() = runTest {
+        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val prefs = fakePrefs().apply {
+            setString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP.key)
+        }
+        val vm = OnboardingViewModel(
+            getDeviceTier = { DeviceTier.HIGH_END },
+            downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Complete) },
+            prefs = prefs,
+        )
+        vm.onBrainPicked(M1K3Tier.Big)
+
+        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B), asked)
+        assertEquals("llama_cpp", prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+    }
+
+    @Test
+    fun `Mini and Lil save no engine`() = runTest {
+        for (tier in listOf(M1K3Tier.Mini, M1K3Tier.Lil)) {
+            val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+            val prefs = fakePrefs()
+            val vm = OnboardingViewModel(
+                getDeviceTier = { DeviceTier.HIGH_END },
+                downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Complete) },
+                prefs = prefs,
+            )
+            vm.onBrainPicked(tier)
+            assertEquals(listOf(tier.model), asked)
+            assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+        }
+    }
+
     @Test
     fun `there is no way back to the list while a download is running`() = runTest {
         val vm = vmFor(downloadFlow = flowOf(OnboardingDownloadState.Downloading(10, 28, 280)))

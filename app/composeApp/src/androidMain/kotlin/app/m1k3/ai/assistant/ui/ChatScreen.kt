@@ -295,8 +295,10 @@ fun ChatScreen(
                 androidx.compose.material3.Button(
                     onClick = feel { viewModel.retryEngineInit() },
                 ) {
-                    // A notice here is the fallback's: the file was never on the phone, so "again" is wrong.
-                    androidx.compose.material3.Text(if (engineState.error is app.m1k3.ai.domain.chat.ChatError.Notice) "Fetch Big's file" else "Download again")
+                    // The button says what it will do: load again when the file is here and whole
+                    // (Big on LiteRT, since 2026-12-10), fetch otherwise. No notice lands here now:
+                    // the fallback that stopped to ask for Big's llama.cpp file is gone.
+                    androidx.compose.material3.Text(if (viewModel.retryLoadsWithoutFetching()) "Try again" else "Download again")
                 }
             }
         }
@@ -847,10 +849,10 @@ fun ChatBubble(
 @Composable
 private fun BrainChip(
     current: LlmModel,
-    /** The engine that answers for Big, and the debug menu's rows (empty in a release build: no section). */
+    /** The engine that answers for Big, and the engine menu's rows (every build has them since 2026-12-10). */
     engine: BigEngineChoice,
     engineMenu: List<BigEngineChoice.Option>,
-    /** Debug builds: the 3D fox is shown whatever the memory gate says. */
+    /** A developer's build only: the 3D fox is shown whatever the memory gate says. */
     forceFox: Boolean,
     onForceFox: (Boolean) -> Unit,
     onPickEngine: (BigEngineChoice) -> Unit,
@@ -873,7 +875,7 @@ private fun BrainChip(
     val onBig = current == M1K3Tier.Big.model
     val name =
         (tiers.find { it.model == current }?.displayName?.removeSuffix(" M1K3") ?: current.displayName) +
-            // Debug builds say which engine is under Big, so a measurement is never read off the wrong one.
+            // The chip says which engine is under Big, so a measurement is never read off the wrong one.
             if (onBig && engineMenu.isNotEmpty()) " · ${engine.label}" else ""
     Row(
         modifier = modifier,
@@ -945,7 +947,7 @@ private fun BrainChip(
                 if (engineMenu.isNotEmpty()) {
                     androidx.compose.material3.HorizontalDivider()
                     Text(
-                        text = "Developer · Big runs on",
+                        text = "Big runs on",
                         style = MaTypography.labelMedium,
                         color = MaColors.textMuted(),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -977,6 +979,10 @@ private fun BrainChip(
                                 },
                         )
                     }
+                }
+                // The fox switch is a developer's: it sat inside the engine section while that was
+                // a developer's too (until 2026-12-10), and FoxForce ignores it in a store build.
+                if (devBuild) {
                     androidx.compose.material3.HorizontalDivider()
                     androidx.compose.material3.DropdownMenuItem(
                         modifier = Modifier.testTag("debug_force_fox"),

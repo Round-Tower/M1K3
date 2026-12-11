@@ -113,3 +113,7 @@ folder and not the prompt. Unchanged: the
 kept log is off on this build until switched on, and a non-debuggable build still cannot be
 inspected with `run-as`. Confidence 0.7.
 
+Review: Kev + claude-fable-5.2, 2026-12-10 (Kev: "I think we need LiteRT as standard") — the
+second engine is no longer a developer-build row: a `release` build offers it too
+(ADR 0008's 2026-12-10 review). The fox switch and the eval harness stay on `DevBuild.isDev`.
+

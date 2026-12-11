@@ -49,9 +49,9 @@ data class ChatUiState(
     val chatStatus: ChatStatus? = null,
     /** Currently selected LLM model */
     val currentModel: LlmModel = LlmModel.default,
-    /** DEBUG builds: the engines Big can run on here (empty in a release build, which shows no menu). */
+    /** The engines Big can run on here (empty only on a platform with no second engine, which shows no menu). */
     val bigEngineMenu: List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> = emptyList(),
-    /** The engine that answers when Big is the brain. Always llama.cpp in a release build. */
+    /** The engine that answers when Big is the brain: llama.cpp until a LiteRT row is picked and its file is here. */
     val bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
     /** TTS speaking state */
     val isSpeaking: Boolean = false,

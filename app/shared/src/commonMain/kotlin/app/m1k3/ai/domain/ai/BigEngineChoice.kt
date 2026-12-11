@@ -1,9 +1,9 @@
 package app.m1k3.ai.domain.ai
 
 /**
- * Which runtime answers for Big in a DEVELOPER'S build (debug, or the R8 `optimized` one):
- * our llama.cpp bridge, or Google's LiteRT-LM on the CPU or the GPU. A store release has no
- * choice: Big is llama.cpp there until ADR 0008's conditions are met.
+ * Which runtime answers for Big: our llama.cpp bridge, or Google's LiteRT-LM on the CPU or the
+ * GPU. Every build has the choice, the store's included (see the 2026-12-10 review below).
+ * llama.cpp is still what answers until a LiteRT row is picked.
  *
  * The choice is saved under [PREF_KEY], apart from the saved tier, so the
  * phone's brain is still "Big" whichever engine reads it. It only ever applies
@@ -18,10 +18,26 @@ package app.m1k3.ai.domain.ai
  * is on the optimized build too, which is the one Kev carries (Kev: "LiteRT is a game changer
  * for Android, and we need to ensure it's well supported, testable"). A row that is not
  * [Option.available] is no longer dead: the chat fetches the file. Confidence 0.7.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 — the `devBuild` flag is gone from [resolve] and
+ * [menu]. Kev, asked whether Play's internal track gets the store build or one with the
+ * developer rows: "I think we need LiteRT as standard". Read here as: the store's build offers
+ * the same three rows. It is NOT read as "LiteRT is what a new Big fetches and runs first":
+ * [fromKey] still falls to llama.cpp, and that second step is asked of Kev, not assumed (ADR
+ * 0008's decision 3). Confidence 0.7 on the rule; the store build's own LiteRT run is in the PR.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-10 (later) — asked, Kev: "yes - i think bigs default
+ * should be lite RT". [NEW_BIG] and [setUp] are that default. It is GIVEN to a Big that is set up
+ * from nothing and saved then; it is not what a missing key means ([fromKey] is unchanged), because
+ * a missing key already belongs to phones that chose llama.cpp or predate the choice (the
+ * challenger's objection to my first plan, which changed [fromKey]). CPU, not GPU, is my call, not
+ * Kev's (he did not say): GPU can fail to load where CPU does not, its first load is a compile,
+ * and a LiteRT-first phone has no llama.cpp file under it (GPU does step down to CPU there, since
+ * the same change). Confidence 0.7 on the rule (tested), 0.5 on CPU.
  */
 enum class BigEngineChoice(
     val key: String,
-    /** The name the debug menu shows. */
+    /** The name the engine menu shows. */
     val label: String,
 ) {
     LLAMA_CPP("llama_cpp", "llama.cpp"),
@@ -41,7 +57,14 @@ enum class BigEngineChoice(
         val available: Boolean,
     )
 
+    /** What Big runs on once it is set up on this phone, and the one file to fetch first (null: it is here). */
+    data class SetUp(
+        val engine: BigEngineChoice,
+        val fetch: LlmModel?,
+    )
+
     companion object {
+        /** Still says "debug": it is the key phones already hold from when the menu was a Debug build's. */
         const val PREF_KEY = "debug_big_engine"
 
         /** Under a LiteRT row whose file is not on the phone yet: what a touch will do, and what it costs. */
@@ -50,17 +73,46 @@ enum class BigEngineChoice(
         fun fromKey(key: String?): BigEngineChoice = entries.firstOrNull { it.key == key } ?: LLAMA_CPP
 
         /**
+         * The engine a Big set up from nothing is given (Kev, 2026-12-10: "bigs default should be
+         * lite RT"). Saved when the file has arrived; never inferred from a missing key.
+         */
+        val NEW_BIG: BigEngineChoice = LITERT_CPU
+
+        /**
+         * What setting Big up means on a phone in this state. [savedKey] is the raw saved key:
+         * null (or a key this build does not know) is "nothing was ever chosen".
+         *
+         * - llama.cpp chosen on purpose: llama.cpp, and its file if it is not here.
+         * - A LiteRT row chosen: that row, and LiteRT's file if it is not here. With the file
+         *   gone and Big's llama.cpp file here, llama.cpp answers, as [effective] reads it.
+         * - Nothing chosen: a phone that already holds Big's llama.cpp file stays on it, and
+         *   fetches nothing. Any other phone is a new Big: [NEW_BIG], and LiteRT's file.
+         */
+        fun setUp(
+            savedKey: String?,
+            ggufOnPhone: Boolean,
+            liteRtOnPhone: Boolean,
+        ): SetUp {
+            val saved = entries.firstOrNull { it.key == savedKey }
+            return when {
+                saved == LLAMA_CPP -> SetUp(LLAMA_CPP, LlmModel.Gemma4_E2B.takeUnless { ggufOnPhone })
+                saved != null && liteRtOnPhone -> SetUp(saved, null)
+                ggufOnPhone -> SetUp(LLAMA_CPP, null)
+                else -> SetUp(saved ?: NEW_BIG, LlmModel.Gemma4_E2B_LiteRt.takeUnless { liteRtOnPhone })
+            }
+        }
+
+        /**
          * The model and backend that actually answer when [model] is selected.
-         * Anything but a debug build, Big, a LiteRT choice AND the LiteRT file
-         * on the device comes back unchanged.
+         * Anything but Big, a LiteRT choice AND the LiteRT file on the device
+         * comes back unchanged.
          */
         fun resolve(
             model: LlmModel,
             choice: BigEngineChoice,
-            devBuild: Boolean,
             liteRtFileOnDevice: Boolean,
         ): Resolved {
-            val liteRt = devBuild && model == LlmModel.Gemma4_E2B && choice != LLAMA_CPP && liteRtFileOnDevice
+            val liteRt = model == LlmModel.Gemma4_E2B && choice != LLAMA_CPP && liteRtFileOnDevice
             return if (liteRt) {
                 Resolved(LlmModel.Gemma4_E2B_LiteRt, liteRtOnGpu = choice == LITERT_GPU)
             } else {
@@ -70,8 +122,8 @@ enum class BigEngineChoice(
 
         /**
          * The engine a saved key means on THIS device: the saved pick when its
-         * row is in [menu] and can run, llama.cpp otherwise (a release build, or
-         * a LiteRT pick whose file has since been deleted).
+         * row is in [menu] and can run, llama.cpp otherwise (a platform that
+         * hands over no rows, or a LiteRT pick whose file has since been deleted).
          */
         fun effective(
             savedKey: String?,
@@ -81,15 +133,7 @@ enum class BigEngineChoice(
             return if (menu.any { it.choice == saved && it.available }) saved else LLAMA_CPP
         }
 
-        /** The debug menu's rows; empty in a release build, which shows no menu. */
-        fun menu(
-            devBuild: Boolean,
-            liteRtFileOnDevice: Boolean,
-        ): List<Option> =
-            if (!devBuild) {
-                emptyList()
-            } else {
-                entries.map { Option(it, available = it == LLAMA_CPP || liteRtFileOnDevice) }
-            }
+        /** The engine menu's rows, the same in every build. A LiteRT row is not [Option.available] until its file is on the device. */
+        fun menu(liteRtFileOnDevice: Boolean): List<Option> = entries.map { Option(it, available = it == LLAMA_CPP || liteRtFileOnDevice) }
     }
 }

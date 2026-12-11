@@ -20,9 +20,10 @@ private val logger = Logger.withTag("LiteRtLmEngine")
 
 /**
  * A second way to run a brain: Google's LiteRT-LM reading a `.litertlm` file,
- * beside [app.m1k3.ai.assistant.ai.LlamaCppEngine] reading GGUF. An AUDITION
- * (docs/adr/0008-litert-lm-second-engine.md): it runs only for
- * [LlmModel.Gemma4_E2B_LiteRt], which no picker offers.
+ * beside [app.m1k3.ai.assistant.ai.LlamaCppEngine] reading GGUF
+ * (docs/adr/0008-litert-lm-second-engine.md). It runs only for
+ * [LlmModel.Gemma4_E2B_LiteRt], which Big's engine menu picks in every build
+ * since 2026-12-10 and no brain picker offers.
  *
  * It is not [app.m1k3.ai.assistant.ai.NativeChatCapable]: tool turns take the
  * prompt-engineered path, as they do for Gemini Nano. The one rendered prompt

@@ -34,8 +34,19 @@ A dry run uses up its build number too.
 
 ## What the Play build is, and is not
 
-- It is the `release` build type: R8, no developer rows. **Big answers through llama.cpp only**;
-  the LiteRT engine menu, the fox switch and the eval door are developer-build rows (`DevBuild.kt`).
+- It is the `release` build type: R8, no developer rows: no model names under the brains, no
+  fox switch, no eval door (`DevBuild.kt`).
+- **Big's engine is a choice here too** (Kev, 2026-12-10: "I think we need LiteRT as standard"):
+  the brain menu has "Big runs on" with llama.cpp, LiteRT · CPU and LiteRT · GPU.
+- **A new Big is LiteRT · CPU** (Kev, the same day: "bigs default should be lite RT"): picking Big
+  on a phone with no Big file fetches LiteRT's own file (about 2.6 GB) and no llama.cpp file.
+  GPU is one touch away on the same file. A phone that already holds Big's llama.cpp file stays
+  on llama.cpp until a LiteRT row is touched.
+- **If LiteRT will not load on a new Big** (one with no llama.cpp file): the GPU row steps down
+  to LiteRT · CPU on the same file and says so in the chat. If CPU itself will not load, the
+  "M1K3 needs a model" screen says why and its button tries the load again; it fetches nothing.
+  The 3.1 GB llama.cpp file is fetched only when the llama.cpp row is touched.
+- Before 12-10 (builds 1 and 2) the store build had no engine rows at all.
 - It is arm64 only (`-Pm1k3.abis=arm64-v8a`).
 - It is signed by Play. A phone carrying a build installed over adb (debug key) must **uninstall it
   first**, and that removes its chats, memories, recordings, places and model files, and the home

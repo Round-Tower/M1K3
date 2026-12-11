@@ -64,8 +64,8 @@ class BrainConfigTest {
     @Test
     fun `the engine that answers is the saved one only when this phone can run it`() {
         val saved = BrainConfig(M1K3Tier.Big, BigEngineChoice.LITERT_GPU)
-        assertEquals(BigEngineChoice.LITERT_GPU, saved.effectiveBigEngine(BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = true)))
-        assertEquals(BigEngineChoice.LLAMA_CPP, saved.effectiveBigEngine(BigEngineChoice.menu(devBuild = true, liteRtFileOnDevice = false)))
-        assertEquals(BigEngineChoice.LLAMA_CPP, saved.effectiveBigEngine(BigEngineChoice.menu(devBuild = false, liteRtFileOnDevice = true)))
+        assertEquals(BigEngineChoice.LITERT_GPU, saved.effectiveBigEngine(BigEngineChoice.menu(liteRtFileOnDevice = true)))
+        assertEquals(BigEngineChoice.LLAMA_CPP, saved.effectiveBigEngine(BigEngineChoice.menu(liteRtFileOnDevice = false)))
+        assertEquals(BigEngineChoice.LLAMA_CPP, saved.effectiveBigEngine(emptyList()))
     }
 }
