@@ -1,6 +1,8 @@
 #!/bin/zsh
 # M1K3 for Android on Google Play: the one-time setup, and the signed bundle for a hand upload.
-# Kev's to run (keys, sign-ins, cloud, gates). Each step is safe to run again: what exists is kept.
+# Kev's to run (keys, sign-ins, cloud, gates). Each step is safe to run again: what exists is kept,
+# except that `cloud` corrects a provider condition or an account subject that is not the one it
+# writes, and prints what it replaced.
 #
 #   tools/play/setup.zsh key                 the upload key: ~/.android/m1k3-upload.jks, its password in the Keychain
 #   tools/play/setup.zsh cloud [project]     the identity Play will know, and who may become it (needs `gcloud auth login`)
@@ -13,9 +15,23 @@
 #   `bundle` ran here with a scratch key (the build, jarsigner, play.py check). `key`, `cloud` and
 #   `github` have NOT run: they are written from gcloud's and GitHub's references and from
 #   mariachi-rumble's tools/deploy_server.sh, which made the same kind of pool. Read each before running it.
+#
+# Review: Kev + claude-fable-5.2, 2026-12-11 — all four steps have now run on Kev's Mac. `key`,
+#   `github` and `bundle` did what they say (read back each time). `cloud` (run 12-10) wrote two
+#   wrong strings, and the first real tag (android-1.2.1-3) was refused at Google's door for it:
+#   "The given credential is rejected by the attribute condition."
+#   - The condition named the repo 'Round-Tower/m1k3'. The token says 'Round-Tower/M1K3' and
+#     Google compares case for case. The name now comes from GitHub (`full_name`).
+#   - The account was lent to the subject 'repo:nvironment:play-internal': zsh read `$REPO:e`
+#     in "…repo:$REPO:environment…" as a modifier. Braces now, and a test that scans for the shape.
+#   `cloud` therefore CORRECTS what it finds (it used to keep any provider that existed): a
+#   condition that differs is replaced and both are printed, and a subject from this pool that is
+#   not the one wanted is taken off the account. test_setup.py runs the step against stand-in
+#   gcloud and gh commands. Confidence 0.6: what it sends is tested; that Google accepts it is
+#   proven only by a deploy job that gets its token.
 set -euo pipefail
 
-REPO="Round-Tower/m1k3"
+REPO="Round-Tower/M1K3"
 ENVIRONMENT="play-internal"
 KEYSTORE="${M1K3_PLAY_KEYSTORE:-$HOME/.android/m1k3-upload.jks}"
 KEYCHAIN_ACCOUNT="M1K3_PLAY_UPLOAD_KEY_PASSWORD"
@@ -80,24 +96,52 @@ step_cloud() {
   gcloud iam workload-identity-pools describe "$POOL" --location global --project "$project" > /dev/null 2>&1 \
     || gcloud iam workload-identity-pools create "$POOL" --location global --project "$project" --display-name "GitHub: Play"
   # Only a job of THIS repo (by id: a renamed or re-registered name is another repo), on an
-  # android-* tag, in the play-internal environment, gets a token.
-  local repo_id
-  repo_id="$(gh api "repos/$REPO" --jq .id)"
-  gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global --workload-identity-pool "$POOL" \
-    --project "$project" > /dev/null 2>&1 \
-    || gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" --location global \
-         --workload-identity-pool "$POOL" --project "$project" \
-         --issuer-uri "https://token.actions.githubusercontent.com" \
-         --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-         --attribute-condition "assertion.repository == '$REPO' && assertion.repository_id == '$repo_id' && assertion.ref.startsWith('refs/tags/android-') && assertion.environment == '$ENVIRONMENT'"
+  # android-* tag, in the play-internal environment, gets a token. The name is GitHub's own
+  # spelling of it: the token carries that exact case, and the comparison is case for case.
+  local repo_id name want have
+  repo_id="$(gh api "repos/${REPO}" --jq .id)"
+  name="$(gh api "repos/${REPO}" --jq .full_name)"
+  want="assertion.repository == '${name}' && assertion.repository_id == '${repo_id}' && assertion.ref.startsWith('refs/tags/android-') && assertion.environment == '${ENVIRONMENT}'"
+  if have="$(gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global \
+       --workload-identity-pool "$POOL" --project "$project" --format 'value(attributeCondition)' 2> /dev/null)"; then
+    if [[ "$have" != "$want" ]]; then
+      say "the provider's condition is not the one this step writes; replacing it."
+      say "  was: $have"
+      say "  now: $want"
+      gcloud iam workload-identity-pools providers update-oidc "$PROVIDER" --location global \
+        --workload-identity-pool "$POOL" --project "$project" --attribute-condition "$want" > /dev/null
+    fi
+  else
+    gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" --location global \
+      --workload-identity-pool "$POOL" --project "$project" \
+      --issuer-uri "https://token.actions.githubusercontent.com" \
+      --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+      --attribute-condition "$want"
+  fi
   local number
   number="$(project_number "$project")"
+  # Braces on every name here: zsh reads "$REPO:e" as a modifier, inside double quotes too.
+  local subjects="principal://iam.googleapis.com/projects/${number}/locations/global/workloadIdentityPools/${POOL}/subject/"
+  local member="${subjects}repo:${name}:environment:${ENVIRONMENT}"
   gcloud iam service-accounts add-iam-policy-binding "$account" --project "$project" \
-    --role roles/iam.workloadIdentityUser \
-    --member "principal://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$POOL/subject/repo:$REPO:environment:$ENVIRONMENT" > /dev/null
-  say "the provider as it stands (an existing one is kept, never updated: read its condition):"
+    --role roles/iam.workloadIdentityUser --member "$member" > /dev/null
+  # Any other subject of this pool on the account is a mistake (the first run's was): off it comes.
+  # Members that are not this pool's are not this step's to judge, and are left.
+  local other
+  gcloud iam service-accounts get-iam-policy "$account" --project "$project" --flatten 'bindings[].members' \
+    --filter 'bindings.role:roles/iam.workloadIdentityUser' --format 'value(bindings.members)' \
+    | while read -r other; do
+        [[ "$other" == "${subjects}"* && "$other" != "$member" ]] || continue
+        say "taking a wrong subject off the account: ${other#"${subjects}"}"
+        gcloud iam service-accounts remove-iam-policy-binding "$account" --project "$project" \
+          --role roles/iam.workloadIdentityUser --member "$other" > /dev/null
+      done
+  say "the provider's condition as Google has it:"
   gcloud iam workload-identity-pools providers describe "$PROVIDER" --location global --workload-identity-pool "$POOL" \
     --project "$project" --format 'value(attributeCondition)'
+  say "who may become the account (expect one line, ending repo:${name}:environment:${ENVIRONMENT}):"
+  gcloud iam service-accounts get-iam-policy "$account" --project "$project" --flatten 'bindings[].members' \
+    --filter 'bindings.role:roles/iam.workloadIdentityUser' --format 'value(bindings.members)'
   say "done. Invite this address in the Play Console (Users and permissions), M1K3 ONLY,"
   say "with 'Release apps to testing tracks' and never production:"
   say "  $account"
