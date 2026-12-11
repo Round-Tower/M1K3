@@ -1,0 +1,9 @@
+# One picture a line, in the order Play shows them: <capture file>\t<name>\t<caption> (| starts a second line).
+# These are captures of the store build on the m1k3_dev emulator (1080x2400), 2026-12-11, status bar in demo mode.
+voice.png	voice	AN AI WITH A FACE|ON YOUR PHONE
+chat.png	chat	ASK ANYTHING|ANSWERED ON YOUR PHONE
+look.png	look	SHOW IT A PICTURE|PLAY IT A SOUND
+notes.png	notes	ASK YOUR OWN NOTES
+memories.png	memories	REMEMBERS ONLY WHAT|YOU ASK IT TO
+brains.png	brains	THREE BRAINS|YOU CHOOSE
+settings.png	settings	WEB SEARCH IS|YOURS TO SWITCH OFF

@@ -405,3 +405,19 @@ def test_a_tree_with_a_problem_never_reaches_play(tmp_path, capsys, monkeypatch)
 def test_the_listing_this_repo_holds_passes_its_own_check():
     held = listing.read(listing.ROOT)
     assert listing.problems(held) == []
+
+
+def test_the_listing_this_repo_holds_has_its_pictures_in_git():
+    """An ignore rule kept every PNG out of the first commit, and the first dry-run tag sent words
+    alone and stayed green (2026-12-11). What a tag sends is what git holds, so ask git."""
+    import subprocess
+
+    tracked = subprocess.run(["git", "ls-files", listing.STORE + "/pictures"], cwd=listing.ROOT, capture_output=True, text=True, check=False)
+    if tracked.returncode != 0:
+        pytest.skip("not a git checkout")
+    names = tracked.stdout.split()
+    assert listing.STORE + "/pictures/icon.png" in names
+    assert listing.STORE + "/pictures/feature_graphic.png" in names
+    assert 2 <= len([name for name in names if "/pictures/phone/en-US/" in name]) <= 8
+    held = listing.read(listing.ROOT)
+    assert held.absent == ["tablet7", "tablet10"]
