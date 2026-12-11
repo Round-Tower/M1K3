@@ -16,9 +16,7 @@ import com.google.mlkit.genai.prompt.SystemInstruction
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
@@ -86,18 +84,12 @@ class GeminiNanoEngine(
                     }
 
                     is SystemBrainAvailability.Downloadable, is SystemBrainAvailability.Downloading -> {
-                        logger.i { "Gemini Nano not yet on-device ($availability) — downloading" }
-                        val terminal =
-                            probe
-                                .download()
-                                .catch { e -> logger.w(e) { "download flow threw: ${e.message}" } }
-                                .last()
-                        if (terminal is SystemBrainAvailability.Available) {
-                            isInitialized = true
-                            Result.success(Unit)
-                        } else {
-                            Result.failure(RuntimeException("Gemini Nano download did not complete: $terminal"))
-                        }
+                        // A load never starts a download (Kev, 2026-12-11: "downloads should be
+                        // handled via the user accepting them"). Until that day this branch
+                        // called probe.download() and waited. MiniBrainPolicy no longer picks
+                        // this engine for a model that is not here; this is the second lock.
+                        logger.i { "Gemini Nano is not on this phone ($availability): not fetched by a load" }
+                        Result.failure(RuntimeException("Gemini Nano is not on this phone."))
                     }
 
                     is SystemBrainAvailability.Unavailable -> {
@@ -215,6 +207,10 @@ class GeminiNanoEngine(
     }
 }
 
+// Review: Kev + claude-fable-5.2, 2026-12-11 — initialize() no longer downloads the model when it
+// is not on the phone; it fails (GeminiNanoNeverDownloadsTest). Kev: "downloads should be handled
+// via the user accepting them". Nothing else changed. Confidence unchanged.
+//
 // Signed: Kev + claude-sonnet-5, 2026-08-22, Confidence 0.7, Prior: Unknown
 // (no prior signature on this file's ancestor, the retired MlKitGenAiEngine).
 // The SDK surface this depends on (Generation/GenerativeModel/GenAiException/

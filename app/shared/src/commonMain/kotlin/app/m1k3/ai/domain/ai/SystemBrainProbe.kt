@@ -26,6 +26,9 @@ interface SystemBrainProbe {
      * [SystemBrainAvailability] transitions as the download proceeds, ending
      * on [SystemBrainAvailability.Available] or [SystemBrainAvailability.Unavailable].
      * A no-op probe (nothing to download) emits a single terminal value.
+     *
+     * **Nothing in the app calls this since 2026-12-11**: a download is started only after the
+     * person accepts it, and there is no ask for this one yet. A caller added later must be one.
      */
     fun download(): Flow<SystemBrainAvailability>
 }

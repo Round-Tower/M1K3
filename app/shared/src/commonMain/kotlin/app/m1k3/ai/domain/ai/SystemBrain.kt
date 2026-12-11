@@ -55,11 +55,19 @@ sealed interface MiniBrain {
  * producing the [SystemBrainAvailability]; this is the one place that decides
  * what M1K3 does with it.
  *
- * Rule: prefer the system model whenever the platform has one or can get one
- * — a device that already ships Gemini Nano shouldn't also pull 557MB of our
- * own Qwen weights for the same tier. Only a genuinely [SystemBrainAvailability.Unavailable]
- * device (or one where the caller has no weights fallback available at all —
- * see [resolve] `qwenDownloaded` semantics below) falls back to our weights.
+ * Rule: the system model is Mini's brain only where it is ALREADY on the phone
+ * ([SystemBrainAvailability.Available]): a device that ships Gemini Nano shouldn't also pull our
+ * own Qwen weights for the same tier. A model that would have to be downloaded, or that the phone
+ * is still fetching, is not Mini's brain: Mini is then our weights, fetched after the person's yes
+ * like any brain.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — "or can get one" is gone. Downloadable and
+ * Downloading used to resolve to the system model, and loading Mini then started Nano's download
+ * through Google Play services with nothing asked or shown. Kev: "downloads should be handled via
+ * the user accepting them". M1K3 has no ask for Nano's download, so it does not start it. What
+ * this costs: on a phone whose Nano is downloadable, Mini is a 0.5 GB fetch of ours, and if the
+ * phone later fetches Nano by itself, Mini changes to it at the next launch. Prior: Unknown (this
+ * file is unsigned). Confidence 0.7: the rule is tested; no such phone has been tried.
  */
 object MiniBrainPolicy {
     /**
@@ -73,11 +81,11 @@ object MiniBrainPolicy {
         @Suppress("UNUSED_PARAMETER") qwenDownloaded: Boolean = true,
     ): MiniBrain =
         when (availability) {
-            is SystemBrainAvailability.Available,
+            is SystemBrainAvailability.Available -> MiniBrain.SystemModel
+
             is SystemBrainAvailability.Downloadable,
             is SystemBrainAvailability.Downloading,
-            -> MiniBrain.SystemModel
-
-            is SystemBrainAvailability.Unavailable -> MiniBrain.Weights(LlmModel.Qwen35_0B8)
+            is SystemBrainAvailability.Unavailable,
+            -> MiniBrain.Weights(LlmModel.Qwen35_0B8)
         }
 }
