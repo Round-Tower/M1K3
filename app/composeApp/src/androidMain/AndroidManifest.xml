@@ -3,12 +3,21 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Network — user-initiated only. Three callers:
-        - HttpModelDownloadManager: HuggingFace GGUF model downloads (user opts in).
-        - WebSearchExecutor: DuckDuckGo Instant Answer API (LLM tool).
+      Network. What uses it (corrected 2026-12-11; the list had three callers and said
+      "user-initiated only", which the first one below is not):
+        - HttpModelDownloadManager, from Hugging Face: the brain a person picks, Big's LiteRT
+          file and its vision projector, and the EmbeddingGemma file for searching notes. That
+          last one is fetched at the app's first launch with NO tap (MainActivity warms the
+          embedding engine).
+        - The Kokoro voice, from Hugging Face, when a person chooses it.
+        - WebSearchExecutor: DuckDuckGo. Web search is ON by default; one switch turns it off.
+        - A source a person taps opens in a WebView inside the app.
+        - A pinned place's street, on a tap: Android's Geocoder (Google's on most phones).
         - M1K3 Home's Network look (AroundReader): the system's mDNS discovery on the
           LOCAL network only, when the Network button is pressed. Nothing leaves the LAN.
-      Chat inference stays 100% on-device. No background network, no telemetry.
+        - Not through this permission: ML Kit's GenAI library (Gemini Nano as Mini) reports
+          anonymous usage and crash counts to Google through Play services (ADR 0006).
+      Chat inference stays on the device. M1K3 has no telemetry of its own.
       See docs/adr/0006-user-initiated-network.md.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -67,11 +76,12 @@
     <!-- Camera permission for multi-modal vision features -->
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Storage permissions for project file management -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
+    <!--
+      No shared-storage permission (READ/WRITE_EXTERNAL_STORAGE were asked for until 2026-12-11,
+      for a "project file management" feature that does not exist). Everything the app keeps is in
+      its own folders; a document or picture comes through the system's picker; a photo and a
+      shared chat go through a FileProvider over the cache. StoragePermissionsTest holds this.
+    -->
 
     <!-- Camera hardware feature (not required, but recommended) -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
