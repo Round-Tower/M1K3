@@ -103,7 +103,7 @@ class NotesSearchStoreTest {
         }
 
     @Test
-    fun `a fetch that stops says so, keeps the yes, and a second touch tries again`() =
+    fun `a fetch that stops says so and gives its yes back, and a second touch is a new yes`() =
         runTest {
             val store = store()
             store.accept()
@@ -112,10 +112,13 @@ class NotesSearchStoreTest {
             steps.emit(NotesSearchStore.Step.Stopped("No connection."))
             runCurrent()
             assertEquals(NotesSearchState.Failed(NotesSearchStore.DID_NOT_FINISH), store.state.value)
-            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            // The fetch is over, so its yes is too: left on record, the next launch would pick the
+            // download up again with nothing asked, perhaps on mobile data (the bot's review, #977).
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
             store.accept()
             runCurrent()
             assertEquals(2, fetches)
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
         }
 
     @Test
@@ -251,5 +254,36 @@ class NotesSearchStoreTest {
             assertEquals(1, fetches)
             assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
             assertTrue(store.state.value is NotesSearchState.Fetching)
+        }
+
+    @Test
+    fun `a fetch that stopped is not picked up at the next launch`() =
+        runTest {
+            val first = store()
+            first.accept()
+            runCurrent()
+            part = 100_000_000
+            steps.emit(NotesSearchStore.Step.Stopped("No connection."))
+            runCurrent()
+
+            val nextLaunch = store()
+            nextLaunch.start()
+            runCurrent()
+
+            assertEquals(1, fetches, "only the first, which the person asked for")
+            assertEquals(NotesSearchState.Absent(percentHere = 29), nextLaunch.state.value)
+        }
+
+    @Test
+    fun `a file that lands and will not load says so at once, not at the next launch`() =
+        runTest {
+            loads = { error("a torn file") }
+            val store = store()
+            store.accept()
+            runCurrent()
+            here = true
+            steps.emit(NotesSearchStore.Step.Done)
+            runCurrent()
+            assertEquals(NotesSearchState.Broken, store.state.value)
         }
 }

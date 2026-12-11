@@ -93,6 +93,9 @@ class ModelDownloadWorker(
                 workDataOf(KEY_FILE_PATH to httpManager.getModelPath(modelId))
             )
         } else {
+            // The fetch is over without the file: its yes goes with it, so nothing can fetch this
+            // file later on the strength of a pick that failed. "Try again" writes a new one.
+            PhoneDownloadConsent.of(ctx).withdraw(modelId)
             ListenableWorker.Result.failure(
                 workDataOf(KEY_ERROR to failureReason.ifEmpty { "Download incomplete" })
             )

@@ -87,7 +87,11 @@ class ProjectorDownloadWorker(
             val why = failed ?: "The download stopped early."
             // A whole file with the wrong hash is not a cut connection: fetching it again and again
             // would spend gigabytes on the same answer. Stop, and say so.
-            if (why == DownloadIntegrity.WRONG_FILE) return ListenableWorker.Result.failure(workDataOf(KEY_ERROR to why))
+            if (why == DownloadIntegrity.WRONG_FILE) {
+                // Over for good: the yes goes with it. The Look panel's button writes a new one.
+                PhoneDownloadConsent.of(ctx).withdraw(projector.id)
+                return ListenableWorker.Result.failure(workDataOf(KEY_ERROR to why))
+            }
             stalls = DownloadRetry.stalls(stalls, manager.partialBytes(projector.filename) - before)
             when (val next = DownloadRetry.after(stalls)) {
                 is DownloadRetry.Next.Again -> {
@@ -99,6 +103,8 @@ class ProjectorDownloadWorker(
                 DownloadRetry.Next.GiveUp -> {
                     val again = DownloadRetry.runAgain(runAttemptCount)
                     logger.w { "gave up this run at $lastPercent% ($why); the system runs it again: $again" }
+                    // A run the system will start again keeps its yes; one that is over for good gives it back.
+                    if (!again) PhoneDownloadConsent.of(ctx).withdraw(projector.id)
                     return if (again) ListenableWorker.Result.retry() else ListenableWorker.Result.failure(workDataOf(KEY_ERROR to why))
                 }
             }

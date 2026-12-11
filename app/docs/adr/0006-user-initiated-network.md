@@ -288,11 +288,12 @@ for each required". What holds now:
    pick, the brain ask (`BrainFetchAsk`, for Settings, the chat's brain and engine menus and
    "Download again"), the notes card on Documents and its Settings row, the voice's row and
    onboarding card, and the Look panel's "Download N MB" button.
-3. **A yes lasts until the file lands, the fetch stops, or the person cancels.** It survives the
-   app closing, so a fetch that was running can resume where something resumes it (WorkManager's
-   workers; the notes model at launch, when part of it is already here): they said yes to the file,
-   not to one connection. It is not a standing permission: a touch on a brain always asks,
-   whatever is on record. It is kept in its own preferences file, which is left out of backups, so
+3. **A yes lasts until the file lands, the fetch stops, or the person cancels.** A fetch that
+   stops by itself (a dropped connection, a file that fails its check) gives its yes back, in the
+   chat, in the notes model's store and in both workers, so trying again is asked for. Only a
+   fetch the app's closing cut short keeps its yes and resumes: WorkManager's workers while the
+   system still retries them, and the notes model at launch when part of it is already here. It
+   is not a standing permission: a touch on a brain always asks, whatever is on record. It is kept in its own preferences file, which is left out of backups, so
    a restored phone asks again.
 4. **Loading never fetches.** `MaEmbeddingEngine.loadModel` fails without its file, and notes are
    found by their exact words until it is there; notes saved meanwhile get their vectors when it

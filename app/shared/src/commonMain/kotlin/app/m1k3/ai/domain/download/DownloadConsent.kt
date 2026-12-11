@@ -10,9 +10,10 @@ package app.m1k3.ai.domain.download
  * before it is touched.
  *
  * A yes lasts until the file lands, the fetch stops for good, or the person cancels ([withdraw]).
- * In between it survives the app closing, so a download that was running can pick up again by
- * itself where something resumes it (WorkManager's brain and projector workers; the notes model
- * at launch, when part of it is already here): they said yes to the file, not to one connection.
+ * In between it survives the app closing, so a download that the app's closing cut short can pick
+ * up again by itself where something resumes it (WorkManager's brain and projector workers while
+ * the system still retries them; the notes model at launch, when part of it is already here). A
+ * fetch that stopped by itself, a dropped connection say, gives its yes back: trying again is asked for.
  * It is not a standing permission. A touch on a brain always asks again, whatever is on record,
  * and a file that was here and is gone (deleted, or left behind by a restore, which carries
  * settings and no model files) needs a new yes.

@@ -25,9 +25,9 @@ private val logger = Logger.withTag("NotesSearchStore")
  * fetch starts only from [accept], which a card and a Settings row call when the person says yes.
  *
  * - [start] runs once a process: with the file here it loads it and gives vectors to notes that
- *   have none; with a yes on record and part of the file fetched, it picks the fetch up again
- *   (they said yes to the file, not to one connection); otherwise it does nothing, and says how
- *   far any old half got.
+ *   have none; with a yes on record and part of the file fetched (a fetch the app's closing cut
+ *   short), it picks the fetch up again; otherwise it does nothing, and says how far any old half
+ *   got. A fetch that stopped by itself gave its yes back, so it is never picked up unasked.
  * - [cancel] takes the yes back and throws the half file away; [decline] takes the yes back and
  *   keeps what was fetched.
  *
@@ -174,11 +174,11 @@ class NotesSearchStore(
                                 is Step.Percent -> show(mine, NotesSearchState.Fetching(step.value))
                                 Step.Done -> {
                                     show(mine, resting())
-                                    if (isHere()) arrive()
+                                    if (isHere()) arrive(inFetch = mine)
                                 }
                                 is Step.Stopped -> {
                                     logger.w { "The notes model's fetch stopped: ${step.why}" }
-                                    show(mine, NotesSearchState.Failed(DID_NOT_FINISH))
+                                    stopped(mine)
                                 }
                             }
                         }
@@ -186,13 +186,30 @@ class NotesSearchStore(
                     throw cancelled
                 } catch (e: Exception) {
                     logger.w(e) { "The notes model's fetch failed" }
-                    show(mine, NotesSearchState.Failed(DID_NOT_FINISH))
+                    stopped(mine)
                 }
             }
     }
 
-    /** Loads the file and backfills. One at a time; a file that will not load is said to be [NotesSearchState.Broken]. */
-    private suspend fun arrive() {
+    /**
+     * The fetch is over without the file: it says so, and its yes goes with it. Left on record,
+     * the yes would let the next launch pick the download up again with nothing asked, perhaps on
+     * mobile data. What resumes by itself is only a fetch the app's closing cut short ([start]):
+     * that one never reached here. "Try again" is a new yes.
+     */
+    @Synchronized
+    private fun stopped(mine: Int) {
+        if (mine != turn) return
+        consent.withdraw(ID)
+        current.value = NotesSearchState.Failed(DID_NOT_FINISH)
+    }
+
+    /**
+     * Loads the file and backfills. One at a time; a file that will not load is said to be
+     * [NotesSearchState.Broken], at once. [inFetch] is the fetch this was called from, if any: that
+     * fetch's own job is still running here, so "no fetch is running" cannot be what lets it speak.
+     */
+    private suspend fun arrive(inFetch: Int? = null) {
         arriving.withLock {
             try {
                 onHere()
@@ -203,7 +220,10 @@ class NotesSearchStore(
                 logger.w(e) { "The notes model is here but did not load" }
                 broken = true
             }
-            synchronized(this) { if (job?.isActive != true) current.value = resting() }
+            synchronized(this) {
+                val mayShow = if (inFetch != null) inFetch == turn else job?.isActive != true
+                if (mayShow) current.value = resting()
+            }
         }
     }
 
