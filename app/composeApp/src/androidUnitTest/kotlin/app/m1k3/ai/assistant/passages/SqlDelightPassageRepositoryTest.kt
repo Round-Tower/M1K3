@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.SourceKind
 import app.m1k3.ai.domain.passages.services.LinearScanVectorIndex
 import app.m1k3.ai.domain.passages.services.PassageEmbedder
+import app.m1k3.ai.domain.passages.services.VectorIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -200,14 +201,97 @@ class SqlDelightPassageRepositoryTest {
         override val modelId: String = "stub-v1",
         private val vectors: Map<String, FloatArray> = emptyMap(),
         private val failOnTexts: Set<String> = emptySet(),
+        /** What a QUESTION embeds to, when that differs from the same words as a passage. */
+        private val queryVectors: Map<String, FloatArray> = emptyMap(),
     ) : PassageEmbedder {
         override val dimension: Int = 3
+        val questions = mutableListOf<String>()
 
         override suspend fun embed(text: String): FloatArray? {
             if (text in failOnTexts) return null
             return vectors[text] ?: floatArrayOf(0f, 0f, 0f)
         }
+
+        override suspend fun embedQuery(text: String): FloatArray? {
+            questions += text
+            return queryVectors[text] ?: embed(text)
+        }
     }
+
+    private fun chunk(
+        sourceId: String,
+        sequence: Int,
+        content: String,
+        total: Int,
+    ) = passage("${sourceId}_$sequence", sourceId, sequence, content, total)
+
+    /** These tests are about ranking and fallback, on a stub's cosines: any cosine above zero passes. */
+    private val anyNearness: (String) -> Float = { 0f }
+
+    // ===== The relevance floor =====
+
+    @Test
+    fun `a question is embedded as a question, never as a passage`() =
+        runTest {
+            val note = "Tomatoes go on the south wall."
+            val embedder =
+                StubEmbedder(
+                    vectors = mapOf(note to floatArrayOf(1f, 0f, 0f), "where do the tomatoes go" to floatArrayOf(0f, 1f, 0f)),
+                    queryVectors = mapOf("where do the tomatoes go" to floatArrayOf(1f, 0f, 0f)),
+                )
+            for (index in listOf<VectorIndex?>(null, LinearScanVectorIndex())) {
+                val repo = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase(), embedder, index, Dispatchers.Unconfined, anyNearness)
+                repo.saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, note, 1)))
+                assertEquals(listOf(note), repo.searchPassages("where do the tomatoes go", 3).map { it.content })
+            }
+            assertEquals(listOf("where do the tomatoes go", "where do the tomatoes go"), embedder.questions)
+        }
+
+    @Test
+    fun `a note under the floor is not offered, with or without the index`() =
+        runTest {
+            val near = "The bike is a Trek."
+            val far = "Tomatoes go on the south wall."
+            val embedder =
+                StubEmbedder(
+                    vectors = mapOf(near to floatArrayOf(1f, 0f, 0f), far to floatArrayOf(0.2f, 0.98f, 0f)),
+                    queryVectors = mapOf("what bike do I have" to floatArrayOf(1f, 0f, 0f)),
+                )
+            for (index in listOf<VectorIndex?>(null, LinearScanVectorIndex())) {
+                val repo = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase(), embedder, index, Dispatchers.Unconfined) { 0.5f }
+                repo.saveSource(source(id = "notes", chunkCount = 2), listOf(chunk("notes", 0, near, 2), chunk("notes", 1, far, 2)))
+                assertEquals(listOf(near), repo.searchPassages("what bike do I have", 3).map { it.content }, "index: $index")
+            }
+        }
+
+    @Test
+    fun `a question near no note gets nothing, not the least far notes`() =
+        runTest {
+            val embedder =
+                StubEmbedder(
+                    vectors = mapOf("Tomatoes go on the south wall." to floatArrayOf(0.2f, 0.98f, 0f)),
+                    queryVectors = mapOf("how do I get better sleep" to floatArrayOf(1f, 0f, 0f)),
+                )
+            for (index in listOf<VectorIndex?>(null, LinearScanVectorIndex())) {
+                val repo = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase(), embedder, index, Dispatchers.Unconfined) { 0.5f }
+                repo.saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, "Tomatoes go on the south wall.", 1)))
+                assertTrue(repo.searchPassages("how do I get better sleep", 3).isEmpty(), "index: $index")
+            }
+        }
+
+    @Test
+    fun `an embedder nobody measured offers no passage by nearness`() =
+        runTest {
+            val note = "Tomatoes go on the south wall."
+            val asked = "which wall are the tomato plants for"
+            val embedder = StubEmbedder(vectors = mapOf(note to floatArrayOf(1f, 0f, 0f), asked to floatArrayOf(1f, 0f, 0f)))
+            // No floor given: the repository asks PassageRelevance, which has never measured "stub-v1".
+            val repo = SqlDelightPassageRepository(TestDatabaseFactory.createInMemoryDatabase(), embedder, LinearScanVectorIndex(), Dispatchers.Unconfined)
+            repo.saveSource(source(id = "garden", chunkCount = 1), listOf(chunk("garden", 0, note, 1)))
+            assertTrue(repo.searchPassages(asked, 3).isEmpty(), "as near as a vector can be, and still not offered")
+            // The words themselves still find it: an exact phrase needs no measurement.
+            assertEquals(listOf(note), repo.searchPassages("south wall", 3).map { it.content })
+        }
 
     @Test
     fun `save with embedder ranks semantic search by cosine similarity`() =
@@ -224,6 +308,7 @@ class SqlDelightPassageRepositoryTest {
                     database = db,
                     embedder = StubEmbedder(vectors = vectors),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             repo.saveSource(
@@ -256,6 +341,7 @@ class SqlDelightPassageRepositoryTest {
                     database = db,
                     embedder = StubEmbedder(failOnTexts = setOf("unembed me")),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             repo.saveSource(
@@ -288,6 +374,7 @@ class SqlDelightPassageRepositoryTest {
                     database = db,
                     embedder = StubEmbedder(vectors = mapOf("hello" to floatArrayOf(1f, 0f, 0f))),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             val results = search.searchPassages("hello", 5)
@@ -309,6 +396,7 @@ class SqlDelightPassageRepositoryTest {
                             vectors = mapOf("legacy" to floatArrayOf(1f, 0f, 0f)),
                         ),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
             oldModel.saveSource(
                 source(id = "src-old", chunkCount = 1),
@@ -326,6 +414,7 @@ class SqlDelightPassageRepositoryTest {
                             vectors = mapOf("legacy" to floatArrayOf(1f, 0f, 0f)),
                         ),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             val results = newModel.searchPassages("legacy", 5)
@@ -357,6 +446,7 @@ class SqlDelightPassageRepositoryTest {
                     embedder = StubEmbedder(vectors = vectors),
                     vectorIndex = LinearScanVectorIndex(),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             repo.saveSource(
@@ -390,6 +480,7 @@ class SqlDelightPassageRepositoryTest {
                     embedder = StubEmbedder(vectors = vectors),
                     vectorIndex = LinearScanVectorIndex(),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
             repo.saveSource(
                 source(id = "src-k", chunkCount = 5),
@@ -419,6 +510,7 @@ class SqlDelightPassageRepositoryTest {
                     database = db,
                     embedder = StubEmbedder(vectors = vectors),
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
             repoA.saveSource(
                 source(id = "src-warm", chunkCount = 2),
@@ -437,6 +529,7 @@ class SqlDelightPassageRepositoryTest {
                     embedder = StubEmbedder(vectors = vectors),
                     vectorIndex = index,
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             val results = repoB.searchPassages("hello there", 2)
@@ -458,6 +551,7 @@ class SqlDelightPassageRepositoryTest {
                     embedder = StubEmbedder(vectors = vectors),
                     vectorIndex = index,
                     ioDispatcher = Dispatchers.Unconfined,
+                    relevanceFloor = anyNearness,
                 )
 
             repo.saveSource(

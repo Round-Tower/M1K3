@@ -22,7 +22,15 @@ class EngineBackedPassageEmbedder(
     override val modelId: String get() = engine.modelName
     override val dimension: Int get() = engine.embeddingDimensions
 
-    override suspend fun embed(text: String): FloatArray? {
+    override suspend fun embed(text: String): FloatArray? = embedAs(text, EmbeddingTaskType.RETRIEVAL)
+
+    /** A question takes the embedder's QUERY side: EmbeddingGemma has one prompt for each (see [PassageEmbedder.embedQuery]). */
+    override suspend fun embedQuery(text: String): FloatArray? = embedAs(text, EmbeddingTaskType.QUERY)
+
+    private suspend fun embedAs(
+        text: String,
+        task: EmbeddingTaskType,
+    ): FloatArray? {
         if (text.isBlank()) return null
         if (!engine.isLoaded) {
             val loaded = engine.loadModel()
@@ -34,9 +42,9 @@ class EngineBackedPassageEmbedder(
             }
         }
         return engine
-            .embed(text, EmbeddingTaskType.RETRIEVAL)
+            .embed(text, task)
             .onFailure { err ->
-                logger.w(err) { "Embedding failed for ${text.length}-char passage" }
+                logger.w(err) { "Embedding failed for ${text.length} characters as $task" }
             }.getOrNull()
     }
 }

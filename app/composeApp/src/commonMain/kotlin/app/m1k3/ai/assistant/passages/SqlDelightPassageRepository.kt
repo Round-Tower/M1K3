@@ -6,6 +6,7 @@ import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.SourceKind
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
 import app.m1k3.ai.domain.passages.services.PassageEmbedder
+import app.m1k3.ai.domain.passages.services.PassageRelevance
 import app.m1k3.ai.domain.passages.services.VectorIndex
 import app.m1k3.ai.domain.passages.services.cosineSimilarity
 import app.m1k3.ai.domain.rag.services.EmbeddingSerializer
@@ -52,6 +53,11 @@ class SqlDelightPassageRepository(
     private val embedder: PassageEmbedder? = null,
     private val vectorIndex: VectorIndex? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /**
+     * How near a passage must sit to a question to be offered, for the embedder that made its
+     * vector: [PassageRelevance]'s measured floor. An embedder never measured passes nothing.
+     */
+    private val relevanceFloor: (modelId: String) -> Float = PassageRelevance::floorFor,
 ) : PassageRepository {
     private val warmupMutex = Mutex()
 
@@ -169,21 +175,26 @@ class SqlDelightPassageRepository(
     ): List<Passage> {
         if (query.isBlank() || limit <= 0) return emptyList()
 
-        val queryEmbedding: FloatArray? = embedder?.embed(query)
+        // The question's side of the embedder, never the passage's (PassageEmbedder.embedQuery).
+        val queryEmbedding: FloatArray? = embedder?.embedQuery(query)
         val modelId = embedder?.modelId
 
         // === Index-backed semantic path ===
         if (queryEmbedding != null && modelId != null && vectorIndex != null) {
             warmIndexIfNeeded(modelId)
-            val hits = vectorIndex.search(queryEmbedding, modelId, limit)
+            val floor = relevanceFloor(modelId)
+            // The index ranks; the floor decides. Until 2026-12-11 the least far notes went to the
+            // brain however far they were.
+            val hits = vectorIndex.search(queryEmbedding, modelId, limit).filter { it.similarity >= floor }
             if (hits.isNotEmpty()) {
                 return fetchPassagesInRankOrder(hits.map { it.id })
             }
-            // Fall through to keyword.
+            // Fall through to keyword: the question's own words, found whole in a note, need no nearness.
         }
 
         // === Legacy full-scan semantic path (no index wired) ===
         if (queryEmbedding != null && modelId != null && vectorIndex == null) {
+            val floor = relevanceFloor(modelId)
             val ranked: List<Passage> =
                 withContext(ioDispatcher) {
                     val rows = database.passageQueries.getAllEmbeddedPassages().executeAsList()
@@ -193,7 +204,7 @@ class SqlDelightPassageRepository(
                             if (row.embedding_model != modelId) return@mapNotNull null
                             val vec = EmbeddingSerializer.deserialize(bytes)
                             val score = cosineSimilarity(queryEmbedding, vec)
-                            if (score <= 0f) {
+                            if (score <= 0f || score < floor) {
                                 null
                             } else {
                                 Passage(
