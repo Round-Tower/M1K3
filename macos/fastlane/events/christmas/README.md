@@ -24,8 +24,8 @@ from the look's first day: rename it and set `priority` back to NORMAL then.
 ## The video (2026-12-11)
 
 Both slots are 10.3 s seamless loops of the real app, 30 fps, no audio, checked by `events.py` against Apple's
-table. In `../../../../marketing/events/christmas/` (git-ignored, like the stills): the two `.mp4`s, and in
-`source/` the raw capture and `vidcompose.py`, which rebuilds them.
+table. In `../../../../marketing/events/christmas/` (git-ignored, like the stills): the two `.mp4`s, and in <!-- claims: skip (git-ignored art dir) -->
+`source/` the raw capture and `vidcompose.py`, which rebuilds them. <!-- claims: skip (git-ignored art dir) -->
 
 - **Capture.** The 1.6.2 Mac Debug build (hotfix/1.6.2, Developer ID signed with the "M1K3" profile: this Mac has
   no Mac Development identity) on the `companion-fox` plate, `-selectedBrain mini -seasonalLook christmas`, beside
@@ -35,7 +35,7 @@ table. In `../../../../marketing/events/christmas/` (git-ignored, like the still
 - **No pointer.** `screencapture -v` and ffmpeg's `-capture_cursor 0` both record the pointer on macOS 27, so the
   window was moved clear of it first; the pointer is read before and after the take.
 - **No CRT roll.** The backdrop's roll band sweeps the window in about 22 s. The loop comes only from the frames
-  where it is outside the fox's rectangle (725–1265 of that take); `rollscan.py` finds them.
+  where it is outside the fox's rectangle (725–1265 of that take); `rollscan.py` finds them. <!-- claims: skip (git-ignored art dir) -->
 - **Compose.** compose.py's own analysis and defaults (card ×0.6875, fox top 10%; details ×0.8125, fox top 20%),
   run on every frame with ONE rectangle (the fox's union over the loop plus the margin), so the fox moves as it did
   in the app. The loop is the span whose end frames differ least: 0.056 mean difference at the seam against 0.85 for
