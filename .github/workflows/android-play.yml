@@ -80,7 +80,10 @@ jobs:
           TAG: ${{ github.ref }}
         run: python3 tools/play/play.py guard --tag "$TAG"
       - name: The Play tool's own tests
+        # zsh: setup.zsh's tests run the script itself, and without zsh they fail here on purpose
+        # (CI is set), because a skip would read as a pass. No credential exists in this job.
         run: |
+          command -v zsh > /dev/null || { sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq zsh > /dev/null; }
           python3 -m pip install --quiet 'pytest>=8,<9'
           python3 -m pytest -q tools/play
 
@@ -152,8 +155,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Play client — every package hash-locked, installed BEFORE any credential exists in this job
-        run: python3 -m pip install --quiet --require-hashes -r tools/play/requirements.txt
+      - name: Play client — every package hash-locked, wheels only, installed BEFORE any credential exists in this job
+        # Wheels only: a source package would run its own build script in a job that can ask for an identity token.
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary=:all: -r tools/play/requirements.txt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: m1k3-android-unsigned

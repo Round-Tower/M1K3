@@ -413,6 +413,56 @@ class ChatScreenViewModelBigEngineTest {
             assertTrue("no network" in state.error.message, state.error.message)
         }
 
+    // The other end of the same wait (owed from the passes on #972's last head, which saw only the
+    // Failed end pinned): when the replacement's file lands, the wait is over, that brain is built
+    // and comes up Ready, and a second tap after it has something to wait for.
+    @Test
+    fun `while Big waits, a brain that must be fetched takes over the wait, and comes up when its file lands`() =
+        runTest {
+            val prefs = TestPreferencesStore()
+            val asked = mutableListOf<LlmModel>()
+            val built = mutableListOf<LlmModel>()
+            val onPhone = mutableSetOf<LlmModel>()
+            val reports = mutableMapOf<LlmModel, (ModelDownloadState) -> Unit>()
+            val viewModel =
+                createViewModel(
+                    prefs,
+                    menu = noLiteRtFile,
+                    aiEngine = MockBaseLlmEngine().apply { setInitializeError(IllegalStateException("no model file")) },
+                    initialModel = LlmModel.Gemma4_E2B,
+                    engineFactory = {
+                        built += it
+                        MockBaseLlmEngine()
+                    },
+                    isModelDownloaded = { it in onPhone },
+                    downloadModel = { model, onState ->
+                        asked += model
+                        reports[model] = onState
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceUntilIdle()
+            viewModel.retryEngineInit()
+            advanceUntilIdle()
+
+            viewModel.switchModel(LlmModel.Qwen35_2B)
+            advanceUntilIdle()
+            assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B_LiteRt, LlmModel.Qwen35_2B), asked)
+            assertEquals(emptyList<LlmModel>(), built)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Loading, "${viewModel.uiState.value.engineState}")
+
+            onPhone += LlmModel.Qwen35_2B
+            reports.getValue(LlmModel.Qwen35_2B)(ModelDownloadState.Complete(LlmModel.Qwen35_2B.displayName))
+            advanceUntilIdle()
+
+            assertEquals(listOf<LlmModel>(LlmModel.Qwen35_2B), built)
+            assertEquals(LlmModel.Qwen35_2B, viewModel.uiState.value.currentModel)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready, "${viewModel.uiState.value.engineState}")
+            // Big's own fetch was replaced, so nothing of Big's was saved by the way.
+            assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
+        }
+
     @Test
     fun `a tap on Big while another brain is still loading starts LiteRT's fetch all the same`() =
         runTest {

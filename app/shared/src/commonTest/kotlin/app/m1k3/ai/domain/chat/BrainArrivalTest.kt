@@ -85,11 +85,11 @@ class BrainArrivalTest {
 
     @Test
     fun `a download size reads in the unit a person would say`() {
-        assertEquals("~532 MB", BrainArrival.sizeLabel(532))
-        assertEquals("~999 MB", BrainArrival.sizeLabel(999))
-        assertEquals("~1 GB", BrainArrival.sizeLabel(1000))
-        assertEquals("~1.2 GB", BrainArrival.sizeLabel(1240))
-        assertEquals("~2.8 GB", BrainArrival.sizeLabel(2800))
+        assertEquals("about 532 MB", BrainArrival.sizeLabel(532))
+        assertEquals("about 999 MB", BrainArrival.sizeLabel(999))
+        assertEquals("about 1 GB", BrainArrival.sizeLabel(1000))
+        assertEquals("about 1.2 GB", BrainArrival.sizeLabel(1240))
+        assertEquals("about 2.8 GB", BrainArrival.sizeLabel(2800))
     }
 
     @Test

@@ -495,16 +495,24 @@ private fun BrainGroup(
                 )
         }
     val tiers = M1K3Tier.all()
+    // What a pick of each tier would fetch on THIS phone (null: it is here). Big's follows the saved
+    // engine and the files present, as the chat fetches it: a Big that answers through LiteRT is
+    // "Downloaded", and one still to fetch is told the size of the file it will really get.
+    // Review: Kev + claude-fable-5.2, 2026-12-11 — was `isModelAvailable(tier.model.id)`, Big's
+    // llama.cpp file, so a LiteRT Big read "~2.8 GB download on first use" while it answered.
+    // The rule is M1K3Tier.fetchOn's (tested); this row was not looked at on a phone.
+    val savedBigEngineKey = remember { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
 
     SettingsGroup(Section.Brain, footer = SettingsCopy.BRAIN_FOOTER) {
         Column(modifier = Modifier.selectableGroup()) {
             tiers.forEachIndexed { index, tier ->
                 if (index > 0) RowDivider()
+                val toFetch = tier.fetchOn(savedBigEngineKey) { modelDownloadManager.isModelAvailable(it.id) }
                 BrainRow(
                     tier = tier,
                     isSelected = tier.model == currentModel,
                     isRecommended = tier == recommended,
-                    isDownloaded = modelDownloadManager.isModelAvailable(tier.model.id),
+                    toFetch = toFetch,
                     debugLine = if (devBuild) tier.answeredBy(miniBrain, bigEngine) else null,
                     onClick = { onSelectBrain(tier.model) },
                 )
@@ -518,7 +526,8 @@ private fun BrainRow(
     tier: M1K3Tier,
     isSelected: Boolean,
     isRecommended: Boolean,
-    isDownloaded: Boolean,
+    /** The file a pick would fetch on this phone, or null when the brain's file is here. */
+    toFetch: LlmModel?,
     debugLine: String?,
     onClick: () -> Unit,
 ) {
@@ -530,10 +539,10 @@ private fun BrainRow(
         detailContent = {
             Text(tier.tagline, style = MaterialTheme.typography.bodySmall, color = MaColors.TextSecondary)
             val status =
-                if (isDownloaded) {
+                if (toFetch == null) {
                     SettingsCopy.DOWNLOADED
                 } else {
-                    "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(tier.downloadSizeMb)} download on first use"
+                    "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(toFetch.downloadMb)} download on first use"
                 }
             val line = if (isRecommended) "$status · ${SettingsCopy.RECOMMENDED}" else status
             Text(line, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))

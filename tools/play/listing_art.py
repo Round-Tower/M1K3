@@ -100,6 +100,27 @@ def read_captions(path: pathlib.Path) -> list[tuple[str, str, str]]:
     return rows
 
 
+CAPTION_POINTS = 58
+CAPTION_LINES_MAX = 2
+
+
+def caption_problem(caption: str) -> str:
+    """Why this caption will not fit its band, or "". ImageMagick clips what does not fit and says
+    nothing, so each line is measured first, in the face and size it will be drawn in."""
+    lines = caption.split("|")
+    if len(lines) > CAPTION_LINES_MAX:
+        return "%r: %d lines; the band holds %d" % (caption, len(lines), CAPTION_LINES_MAX)
+    room = SHOT[0] - 2 * SHOT_MARGIN
+    for line in lines:
+        if line.startswith("@"):  # ImageMagick reads `label:@name` and `caption:@name` as "the text is in that file"
+            return "%r starts with @, which ImageMagick reads as a file to take the words from" % line
+        measured = subprocess.run([tool("magick", "brew install imagemagick"), "-font", str(FONT), "-pointsize", str(CAPTION_POINTS),
+                                   "label:" + line, "-format", "%w", "info:"], check=True, capture_output=True, text=True).stdout
+        if int(measured) > room:
+            return "%r is %s px wide in the caption's type; the picture has %d px for it" % (line, measured.strip(), room)
+    return ""
+
+
 def tool(name: str, hint: str) -> str:
     found = shutil.which(name)
     if not found:
@@ -147,7 +168,7 @@ def render_shot(capture: pathlib.Path, caption: str, out: pathlib.Path) -> None:
     subprocess.run([
         magick, "-size", "%dx%d" % SHOT, "xc:" + BACKGROUND,
         # the caption, in the app's pixel face, centred in its band
-        "(", "-background", "none", "-fill", INK, "-font", str(FONT), "-pointsize", "58", "-interline-spacing", "14",
+        "(", "-background", "none", "-fill", INK, "-font", str(FONT), "-pointsize", str(CAPTION_POINTS), "-interline-spacing", "14",
         "-gravity", "center", "-size", "%dx%d" % (SHOT[0] - 2 * SHOT_MARGIN, CAPTION_BAND), "caption:" + lines, ")",
         "-gravity", "north", "-geometry", "+0+0", "-composite",
         # the capture, its corners rounded like a phone's, with a hairline so a dark screen has an edge
@@ -183,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         folder = PICTURES / "phone" / args.locale
         rows = read_captions(args.captures / "captions.tsv")
+        too_long = [problem for problem in (caption_problem(caption) for _, _, caption in rows) if problem]
+        if too_long:
+            sys.exit("error: " + "\nerror: ".join(too_long))
         # Drawn beside the old set and swapped in whole: a capture that will not draw leaves the
         # pictures somebody looked at as they were, not a short set that still passes the check.
         folder.parent.mkdir(parents=True, exist_ok=True)

@@ -15,6 +15,8 @@ package app.m1k3.ai.domain.chat
  * the feel is a hand check). Prior: none (new file).
  * Review: Kev + claude-fable-5.2, 2026-12-05 — ARRIVAL_HOLD_MS is gone: first run no longer
  * opens the chat by itself after a hold, it waits for "Say hello", and nothing else used it.
+ * Review: Kev + claude-fable-5.2, 2026-12-11 — [sizeLabel] says "about", not "~" (the house word
+ * for a measured number), now that what it is handed is the file's real size and not a floor.
  */
 object BrainArrival {
     sealed interface Phase {
@@ -91,11 +93,11 @@ object BrainArrival {
         return (fraction * BLOCK_COUNT).toInt().coerceIn(1, BLOCK_COUNT - 1)
     }
 
-    /** A download's size as a person would say it: "~532 MB", "~2.8 GB". Megabytes in, decimal units out. */
+    /** A download's size as a person would say it: "about 533 MB", "about 2.6 GB". Megabytes in, decimal units out. */
     fun sizeLabel(megabytes: Int): String {
-        if (megabytes < 1000) return "~$megabytes MB"
+        if (megabytes < 1000) return "about $megabytes MB"
         val tenths = (megabytes + 50) / 100
-        return if (tenths % 10 == 0) "~${tenths / 10} GB" else "~${tenths / 10}.${tenths % 10} GB"
+        return if (tenths % 10 == 0) "about ${tenths / 10} GB" else "about ${tenths / 10}.${tenths % 10} GB"
     }
 
     /** The bar's number: a started download under half a percent reads "<1%". */

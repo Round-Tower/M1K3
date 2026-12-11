@@ -55,7 +55,27 @@ sealed class LlmModel(
     val runtime: LlmRuntime = LlmRuntime.LLAMA_CPP,
     /** The one exact file this model is, when it is pinned; null fetches whatever `main` holds. */
     val pin: ModelPin? = null,
+    /**
+     * An unpinned file's size in bytes as its download address reported it, for what a person is
+     * TOLD before they fetch it. Never a check ([isWholeFile] holds an unpinned file to its floor
+     * only), and `main` can move under it: re-read it when the file is re-pinned or re-uploaded.
+     */
+    val listedBytes: Long? = null,
 ) {
+    /**
+     * The size of this model's file: the pin's when pinned, the listed one otherwise, and the
+     * floor when neither is known (the reference models nothing offers).
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: Unknown (the class is older and unsigned;
+     * this property and [listedBytes] are the contribution). Confidence 0.8.
+     * Context: the screens showed [minFileSizeMb] as the download's size, so Mini read "~450 MB"
+     * for a 533 MB file and Lil "~1.1 GB" for 1.28 GB.
+     */
+    val fileBytes: Long get() = pin?.bytes ?: listedBytes ?: (minFileSizeMb.toLong() * 1024 * 1024)
+
+    /** [fileBytes] in decimal megabytes, as a store or a download screen counts them. */
+    val downloadMb: Int get() = ((fileBytes + 500_000) / 1_000_000).toInt()
+
     /** The repository revision the file is fetched at. */
     val downloadRevision: String get() = pin?.revision ?: "main"
 
@@ -69,7 +89,7 @@ sealed class LlmModel(
      * Qwen3.5 2B — Lil M1K3 (public, no HF gating)
      *
      * March 2026. Natively multimodal. Qwen3.5-2B ≈ Qwen2.5-7B quality.
-     * ChatML format. Q4_K_M ~1.33GB. 4–8GB RAM.
+     * ChatML format. Q4_K_M, 1.28 GB (see [listedBytes]). 4–8GB RAM.
      * HuggingFace: unsloth/Qwen3.5-2B-GGUF
      */
     data object Qwen35_2B : LlmModel(
@@ -80,6 +100,7 @@ sealed class LlmModel(
         chatFormat = ChatFormat.ChatML,
         minRamGB = 2,
         minFileSizeMb = 1100,
+        listedBytes = 1_280_835_840L, // a HEAD on the download address, 2026-12-11
     )
 
     /**
@@ -99,7 +120,7 @@ sealed class LlmModel(
      * Qwen3.5 0.8B — Mini M1K3 (public, no HF gating)
      *
      * March 2026. Natively multimodal (text + image + video weights).
-     * Best sub-1B model available. ChatML format. Q4_K_M ~557MB.
+     * Best sub-1B model available. ChatML format. Q4_K_M, 533 MB (see [listedBytes]).
      * HuggingFace: unsloth/Qwen3.5-0.8B-GGUF
      */
     data object Qwen35_0B8 : LlmModel(
@@ -109,6 +130,7 @@ sealed class LlmModel(
         parameterCount = 800_000_000L,
         chatFormat = ChatFormat.ChatML,
         minFileSizeMb = 450,
+        listedBytes = 532_517_120L, // a HEAD on the download address, 2026-12-11
         // Tiny KV per-token cost lets Mini exploit a longer window when RAM allows.
         maxContextTokens = 8192,
     )
@@ -204,6 +226,7 @@ sealed class LlmModel(
         chatFormat = ChatFormat.Gemma4,
         minRamGB = 6,
         minFileSizeMb = 2800,
+        listedBytes = 3_106_738_272L, // a HEAD on the download address, 2026-12-11
     )
 
     /**

@@ -11,6 +11,13 @@ Review: Kev + claude-fable-5.2, 2026-12-11 (the pre-push review) — the stand-i
   of this repo for another environment must survive the clean-up; the scan sees `$1:e` too.
   The tests that run the script need zsh. CI's guards job is Linux and may have none: there
   they are skipped and only the scan runs. They run on the Mac, where the script itself runs.
+Review: Kev + claude-fable-5.2, 2026-12-11 (the follow-ups to #973's review) — two members the
+  clean-up must tell apart are in the fixture now: a sibling repo's subject, whose name only
+  BEGINS with this repo's (removed: the trailing colon is what separates them), and a subject of
+  another pool (kept). And with no zsh the script's tests are skipped only on a person's
+  machine: under CI they fail, because the workflow installs zsh and a skip there would read
+  as a pass. Still not covered: the stand-in get-iam-policy ignores --flatten, --filter and
+  --format, so gcloud's real output shape is pinned only by the 12-11 run.
 """
 
 from __future__ import annotations
@@ -28,7 +35,8 @@ HERE = Path(__file__).resolve().parent
 SETUP = HERE / "setup.zsh"
 ZSH = shutil.which("zsh")
 needs_zsh = pytest.mark.skipif(
-    ZSH is None, reason="setup.zsh is a zsh script; this runner has no zsh"
+    ZSH is None and not os.environ.get("CI"),
+    reason="setup.zsh is a zsh script; this machine has no zsh",
 )
 
 # Not the spelling in setup.zsh (REPO): only asking GitHub can produce this one.
@@ -171,16 +179,22 @@ def test_a_wrong_subject_from_this_pool_is_taken_off_the_account_and_nothing_els
     another_track = (
         POOL_SUBJECTS + f"repo:{REPO_AS_GITHUB_SPELLS_IT}:environment:play-closed"
     )
+    # A sibling repo whose name only begins with this one's: not this repo's, so it goes.
+    a_sibling_repos = (
+        POOL_SUBJECTS + f"repo:{REPO_AS_GITHUB_SPELLS_IT}-2:environment:play-internal"
+    )
+    # Another pool's subject, mangled or not, is not this step's to judge.
+    another_pools = POOL_SUBJECTS.replace("/github-play/", "/some-other-pool/") + "repo:nvironment:play-internal"
     calls, said = run_cloud(
         tmp_path,
         provider_condition=WANTED_CONDITION,
-        members=(mangled, WANTED_MEMBER, another_track, someone_elses),
+        members=(mangled, WANTED_MEMBER, another_track, someone_elses, a_sibling_repos, another_pools),
     )
     removed = [
         value_after(c, "--member")
         for c in calls_with(calls, "remove-iam-policy-binding")
     ]
-    assert removed == [mangled]
+    assert removed == [mangled, a_sibling_repos]
     assert "repo:nvironment:play-internal" in said
 
 
