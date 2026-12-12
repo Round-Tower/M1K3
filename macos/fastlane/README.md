@@ -28,6 +28,11 @@ The bundle lives in `~/.gem/m1k3-bundle`, not Homebrew's gem home: there, instal
 `plugins/rdoc_plugin.rb`, a symlink into the read-only Ruby Cellar, and `bundle install` dies with EACCES
 (2026-12-03, the 1.6.1 What's New deliver). One shared folder serves every worktree.
 
+Run fastlane with Homebrew's Ruby first on the PATH: `PATH="/opt/homebrew/opt/ruby/bin:$PATH" bundle exec fastlane …`.
+Without it a post-step falls back to the system Ruby 2.6 and crashes after the upload has already gone through, so
+the run looks failed when it wasn't: read the fields back before re-running (2026-12-11, the 1.6.2 deliver).
+`DELIVER_APP_VERSION=X.Y.Z` in front of a metadata lane creates that version in App Store Connect if it isn't there yet.
+
 App Previews: the videos are gitignored binaries — render + encode them in
 `marketing/motion` (`PREVIEW-CAPTURE.md`, `tools/encode_preview.py`) and copy
 them into `previews_mac/en-US/` and `previews_ios/en-US/`. The lanes call
