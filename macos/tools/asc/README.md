@@ -44,6 +44,9 @@ month's compute hours by the 15th). Merging to master builds nothing; cutting a 
 # an in-app event riding the release: ./events.py create --spec … --art-dir …, then App Store Connect ▸
 # In-App Events ▸ the event ▸ Add for Review (a draft with NO platform); `status` lists it under IOS and
 # submit adopts it, adds the version and sends both (#605; the API path is unproven: dry-run first)
+# an event on its own, with a version already in review: the API takes it as its own submission (2026-12-11,
+# christmas-2026-b): POST /v1/reviewSubmissions {platform: IOS, app}, POST /v1/reviewSubmissionItems {that
+# submission, appEvent}, PATCH the submission submitted=true; the event then reads WAITING_FOR_REVIEW. Kev's write.
 ./submit.py submit --platform ALL --confirm           # refuses an unstamped build (exit 5) unless --why
 ```
 
@@ -149,6 +152,9 @@ was not walked on a build this day.
 Review: Kev + claude-fable-5.2, 2026-11-11 — `feedback.py` (#748): the row above. Its first run found a crash on build
 544 that became a fix the same night. Confidence 0.75: live on builds with crash feedback; no build has had screenshot
 feedback yet, so that half has only run on fixtures.
+Review: Kev + claude-opus-5.5, 2026-12-11 — the runbook's event lines gain the standalone event submission, three API
+calls that sent christmas-2026-b to review while 1.6.2 was already waiting (read back WAITING_FOR_REVIEW). It ran from a
+scratch script once; it is not a tool yet. Confidence 0.8: one run, one event.
 -->
 
 Tests: one `test_<tool>.py` per tool with pure logic to pin (`promo.py` has none — every function is a request; the global pre-commit hook's rule for new source files; the shared `test_asc_tools.py` was split on 2026-09-16). CI runs `pytest tools/asc`.
