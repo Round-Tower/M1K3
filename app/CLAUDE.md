@@ -5,7 +5,9 @@ Privacy-first, on-device AI via Kotlin Multiplatform. Your device is the cloud: 
 Note on naming: the product is **M1K3**. The internal `Ma*` class/file
 prefix (`MaTheme`, `MaButton`, `MaBridge`, …) is a historical
 design-system prefix from an earlier working name — it is not
-user-facing and is not being renamed (see `.claude/project-memory.md`).
+user-facing and is not being renamed.
+
+The applicationId is `app.m1k3`; the namespace and Kotlin package are `app.m1k3.ai.assistant`. Check which package is running before trusting a device result (a stale April build once had the old id).
 
 ## Commands
 ```bash
@@ -30,6 +32,11 @@ user-facing and is not being renamed (see `.claude/project-memory.md`).
 # Single test class
 ./gradlew :composeApp:testDebugUnitTest --tests "*.MemoryRepositoryTest"
 
+# Native: always built -DCMAKE_BUILD_TYPE=Release, even for assembleDebug. After any native or
+# CMake flag change, rm -rf composeApp/.cxx (CMakeLists.txt sets FORCE'd cache vars; a stale cache
+# keeps the old ones). Confirm a native change shipped by the merged .so's mtime. IDE clang errors
+# in nativeShared/ma/*.cpp are noise: verify with ./gradlew :composeApp:externalNativeBuildDebug
+
 # Android on-device model eval (best model for the hardware, evaled, not
 # assumed — see tools/eval/android/README.md)
 cd tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
@@ -43,6 +50,12 @@ cd tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
 - Kotlin incremental compilation + caching
 - ParallelGC for faster builds
 - Kapt optimization for annotation processing
+
+**No PR runs the Android tests.** `ci.yml` has no Android job, and `android-play.yml` runs the unit gate only on `android-*` tags. Local `./gradlew :shared:jvmTest :composeApp:testDebugUnitTest` is the gate.
+
+**Landing an `app/` PR:** `pr_watch.py` counts no auto review pass for `app/` Kotlin (its `AUTO_PASS_PATTERNS` cover `macos/` only). Summon `@claude review` twice at once, then `macos/tools/ci/land.sh <PR> --passes 2`.
+
+**Instrumented test names:** minSdk 27 means DEX rejects backtick names with spaces in `androidInstrumentedTest`; camel-case them there (backticks are fine in commonTest, jvmTest and androidUnitTest).
 
 **TDD + Domain-First Workflow:**
 1. **Domain first** - Can this logic live in `domain/`? If yes, put it there.
@@ -100,6 +113,9 @@ minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 - **Big M1K3** — Gemma 4 E2B. Suggested at 8 GB and up. The only brain that sees, hears, writes down recordings and carries memories.
 - RAM is total memory rounded DOWN to whole GiB, and it only sets the suggestion: every brain is offered on every phone.
 - **Engines:** `Ma` (our own JNI bridge to llama.cpp; GGUF Q4_K_M, GBNF grammar-constrained native tool calling) serves all three. Big also runs on LiteRT-LM, CPU or GPU, and **a new Big is LiteRT · CPU** (Kev, 2026-12-10; `BigEngineChoice.kt`, ADR 0008). See `M1K3Tier.kt`.
+- **Qwen3.5 GGUFs come from unsloth, not bartowski:** bartowski's carry an MTP head mainline llama.cpp refuses (`HttpModelDownloadManager.kt`).
+- **Qwen's chat template opens `<think>` itself**, so the native path uses `StreamingThinkTagParser(startInThinking = true)`. `stripNativeTemplatePrefix` strips template role markers only, never content tags. Whether to think is `ThinkingPolicy`'s call.
+- **`ma_core.cpp`:** prompt decode is chunked by `n_batch` (upstream asserts on longer calls); a quantized KV cache (Q8_0) needs flash attention.
 - **EmbeddingGemma-300m**: embeddings (768-dim, GGUF via the Ma bridge — same runtime + tokenizer as the brains). About 334 MB, fetched only after a yes (the card on Documents, or Settings ▸ Grounding; `NotesSearchStore`). Until then a note is found by its exact words, and notes saved meanwhile get their vectors when the file arrives. A note is offered to the brain only at or above a measured nearness (`PassageRelevance`, 0.27 for this embedder; `docs/evals/2026-12-11-passage-floor`), and Big on LiteRT · CPU alone is handed notes under a measured header (`NoteLines`; Big on llama.cpp and Mini did WORSE with it, Lil and LiteRT · GPU are unmeasured): do not reword it, widen it or move the floor unmeasured.
 
 ## Key Patterns
@@ -107,6 +123,9 @@ minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 - `expect`/`actual` for platform code
 - Koin for DI (`di/` modules)
 - Flow for async streams
+- **Never mount Filament/3D before the brain is resident.** The fox goes only behind `Companion3DPolicy`; co-initialising them once hit 7 GB RSS and the system killed the app.
+- **Never `runBlocking` an ML Kit or AICore probe on main:** it answers through a main-looper callback and deadlocks (ANR). Use `SystemBrainResolver`.
+- **SQLite:** `IN (...)` does not keep input order (re-sort in Kotlin), and the test driver doesn't turn on `foreign_keys`, so repositories cascade deletes by hand.
 
 ## Domain Layer First (IMPORTANT)
 
@@ -156,7 +175,9 @@ class MemoryRepositoryImpl(context: Context) : MemoryRepository {
 - **Every download is accepted first** (Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice animation for each required"). `HttpModelDownloadManager` refuses a file with no yes on record (`DownloadConsent`, `DownloadGate`; `DownloadNeedsAYesTest`). A yes is written only by a control that names the size and the host (onboarding's pick, the brain ask `BrainFetchAsk`, the notes card and row, the voice row, the Look panel's button). It lasts until the file lands, the fetch stops or it is cancelled, it is left out of backups, and it is never a standing permission: a touch on a brain always asks (`askThenFetch`), whatever is on record. Loading an engine never fetches. A new download needs its own ask and its `DownloadArrival` picture.
 - **Never write "nothing leaves the phone", "user-initiated only" or "no data collected"** in copy, docs or a listing: the list above is why. The Play listing's words (`store/play/listing/en-US.md`) are the checked wording.
 - **No analytics, telemetry, or crash reporting of our own.** `ManifestPrivacyTest` (instrumented, so device-only) checks the known SDK class names; it cannot catch a new network caller.
-- **SQLCipher** (AES-256) holds chats, memories and notes. Recordings' audio is not encrypted by M1K3. Auto Backup is on (Kev, 2026-12-06) and carries settings, the typed name included; the database is left out.
+- **A `ToolFilter` change is scored on a blind set** written without seeing the code, including private questions about third parties ("What was Tom's diagnosis"). Sets of "my" questions alone missed the leak.
+- **Talk starts listening at once only through the non-exported `.TalkShortcut` alias**: the referrer can be spoofed. A locked phone's card can't start listening.
+- **SQLCipher** (AES-256) holds chats, memories and notes. `SqlCipherEncryptionTest` (instrumented) is the trip-wire that the database really is encrypted. Recordings' audio is not encrypted by M1K3. Auto Backup is on (Kev, 2026-12-06) and carries settings, the typed name included; the database is left out.
 
 ## Docs
 - Build/architecture overview: `README.md`
