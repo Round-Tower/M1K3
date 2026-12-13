@@ -196,4 +196,4 @@ Anything a cold session needs on turn one belongs below, not there.
   `PrivateCloudArming` (ADR 0010: asked once, by message id): any new path that
   sends history to PCC goes through it.
 
-<!-- Signed: Kev + claude-fable-5.1, 2026-09-24; reviewed through 2026-12-13. Signature and review history: macos/docs/CLAUDE_MD_HISTORY.md -->
+<!-- Signed: Kev + claude-fable-5.1, 2026-09-24; reviewed through 2026-12-13. Signature and review history: macos/docs/CLAUDE_MD_HISTORY.md — add new Review: entries there, not here. -->

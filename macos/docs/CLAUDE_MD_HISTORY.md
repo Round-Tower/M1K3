@@ -6,11 +6,11 @@ Newest at the bottom. Read before changing a standing fact; add new reviews here
 <!--
 Signed: Kev + claude-fable-5.1, 2026-09-24, Confidence 0.8, Prior: Unknown (the
 file carried no signature). Rewritten as the imported standing-facts page:
-dropped the `@.claude/project-memory.md` import (~14k tokens of chronicle on
+dropped the `@.claude/project-memory.md` import (~14k tokens of chronicle on <!-- claims: skip (the import this entry removed) -->
 every turn of every session), the graphify section (its graph file has not
 existed since June) and the 2026-08-13 orientation banner; distilled the
 carry-forwards that recent session blocks kept repeating.
-Open: which carry-forwards go stale first — prune at the next /retro.
+Closed (2026-10-04, see below): which carry-forwards go stale first — prune at the next /retro.
 Review: Kev + claude-fable-5.1, 2026-09-25 — the two landing rules the
 macos/CLAUDE.md trim dropped (never merge master in; a test-only unblock
 rides the PR) live here now, and "every push builds all three" says
@@ -104,7 +104,7 @@ its line (it lived only in memory); PCC is both store lanes since #585; the canc
 "suspect", not "means", and that the hours are back; no `develop` branch; #609 and #728 cited over their
 issues; precheck in the release chain; Info.plist joins the no-auto-pass list; repo-root paths; three
 duplicate clauses cut. Every claim was checked on master 8b60c771. Confidence 0.85.
-Open: auditions (10-18) vs the freeze (10-28) — does an audition run as measurement during the freeze? Kev's call.
+Closed (2026-12-13, freeze lifted 2026-11-09): auditions (10-18) vs the freeze (10-28) — does an audition run as measurement during the freeze? Kev's call.
 Review: Kev + claude-opus-5.5, 2026-11-05 (Kev: "close off the open stuff") — the 11-05 dream cycle's audit, folded:
 a CLAUDE.md/SECURITY.md/.claude docs PR needs two summons (`RISK_PROSE`, checked in pr_watch.py); the full list
 outside the auto pass; `#if compiler` + `@available` stays right for newer FoundationModels API; the dropped-tag
