@@ -1,7 +1,5 @@
 # M1K3 for Android (Kotlin Multiplatform)
 
-@.claude/project-memory.md
-
 Privacy-first, on-device AI via Kotlin Multiplatform. Your device is the cloud: the brains run on the phone. What uses the network is under Privacy below (ADR-0006 is the contract).
 
 Note on naming: the product is **M1K3**. The internal `Ma*` class/file
