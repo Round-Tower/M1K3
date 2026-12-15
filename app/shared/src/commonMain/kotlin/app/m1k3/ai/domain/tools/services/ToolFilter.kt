@@ -72,6 +72,11 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * Review: Kev + claude-opus-5.5, 2026-12-05 (security read of the follow-ups) — that word list let "Dr
  * Patel said the biopsy…" through. [sendsOnItsOwn] replaces it for borrowed text: out unseen only when
  * plainly a public topic, else held. The gate's own words are unchanged. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 (Kev's Pixel log: three real searches, each typed after a
+ * confident answer from memory) — [asksAboutTheWorld] says when the search chip may be OFFERED under
+ * a plain answer. It opens nothing: the gate, and what is sent, are unchanged. Scored on a blind set
+ * of 90 (docs/evals/2026-12-15-search-chip). Confidence 0.7: a first name with no "my" still reads as
+ * the world ("where is Tom"); the chip's draft is read and sent by the person, so nothing leaves unseen.
  */
 class ToolFilter {
     companion object {
@@ -270,6 +275,95 @@ class ToolFilter {
         /** Words that make it about someone they mean (challenger pass, 2026-12-05). */
         private val THIRD_PERSON = setOf("he", "she", "him", "her", "his", "hers")
 
+        /** Words that make it about M1K3 itself, or a request of it ("how are you", "can you write…"). */
+        private val SECOND_PERSON = setOf("you", "your", "yours", "yourself", "u", "ur", "m1k3", "mike")
+
+        /** How a question opens. "tell", "write", "make" and the like are requests, not questions. */
+        private val QUESTION_OPENERS =
+            setOf(
+                "what",
+                "whats",
+                "who",
+                "whos",
+                "when",
+                "whens",
+                "where",
+                "wheres",
+                "why",
+                "how",
+                "hows",
+                "which",
+                "is",
+                "are",
+                "was",
+                "were",
+                "does",
+                "do",
+                "did",
+                "has",
+                "have",
+                "will",
+                "should",
+            )
+
+        /**
+         * "how do you descale a kettle", "how do i reset a router": the "you" and "I" that mean
+         * anyone, unless what follows is M1K3's own doing ("how do you work", "how do you feel").
+         * Any other person word in the question still shuts it ("how do i tell my boss").
+         */
+        private val GENERIC_YOU = Regex("""^how (?:long |often )?(?:do|would|should|can|could) (?:you|i) (\w+)""")
+        private val OWN_DOINGS = setOf("work", "feel", "think", "know", "like", "do", "learn", "remember", "sleep", "talk", "see", "hear")
+
+        /** The helping verbs a question turns on: what follows one says whose question it is. */
+        private val HELPING_VERBS = setOf("is", "are", "was", "were", "did", "does", "do", "has", "have", "will", "should", "can", "could")
+
+        /**
+         * What follows a helping verb in a question about the world: "is A tomato", "does THE Luas".
+         * A name there is a person as often as not ("did ruth send the photos", "where is Tom", "how is
+         * dara doing"), and a lowercase name cannot be told from a thing, so only these pass.
+         */
+        private val DETERMINERS = setOf("a", "an", "the", "there", "it", "this", "that", "these", "those", "any", "some")
+
+        /** One's own affairs, with no "my" beside them ("what time is the appointment with the physio"). */
+        private val OWN_AFFAIRS =
+            setOf(
+                "appointment",
+                "appointments",
+                "scan",
+                "bloods",
+                "surgery",
+                "diagnosis",
+                "prescription",
+                "physio",
+                "gp",
+                "doctor",
+                "dentist",
+                "consultant",
+                "therapist",
+                "meeting",
+                "invite",
+                "payslip",
+                "rent",
+                "landlord",
+                "boss",
+                "plumber",
+                "electrician",
+                "builder",
+                "kids",
+                "school",
+                "creche",
+            )
+
+        /** The phone's own answers: asked in a few words, they are not for the web ("whats the time"). */
+        private val PHONE_WORDS = setOf("time", "day", "date", "battery", "volume", "alarm", "timer", "wifi", "bluetooth", "brightness", "torch")
+        private const val PHONE_MAX_WORDS = 4
+
+        /** How far into a question its helping verb is looked for. */
+        private const val VERB_WITHIN = 3
+
+        /** The fewest words a question about the world has ("why is the sky blue"; not "what?"). */
+        private const val WORLD_MIN_WORDS = 3
+
         /** A web search asked for outright, or about the weather, passes the threshold on that alone. */
         private const val ASKED_SCORE = 0.4f
 
@@ -413,6 +507,41 @@ class ToolFilter {
         val words = borrowed.split(WHITESPACE_REGEX).filter { w -> w.any { it.isLetterOrDigit() } }
         if (words.isEmpty() || words.size > BORROWED_MAX_WORDS) return false
         return words.drop(1).none { w -> w.firstOrNull { it.isLetter() }?.isUpperCase() == true }
+    }
+
+    /**
+     * Whether [question] reads as a question about the public world, so a plain answer to it may be
+     * OFFERED the search chip: it opens like a question or ends in "?", has at least
+     * [WORLD_MIN_WORDS] words, is about no person ([isAboutSomeone]), not M1K3 itself, not the
+     * phone and not one's own affairs, and its helping verb is followed by a thing, not a name.
+     * This opens nothing. The chip puts a draft in the composer that the person reads and sends.
+     */
+    fun asksAboutTheWorld(question: String): Boolean {
+        val words =
+            question
+                .lowercase()
+                .replace(APOSTROPHE_REGEX, "")
+                .split(WORD_SPLIT_REGEX)
+                .filter { it.isNotEmpty() }
+        if (words.size < WORLD_MIN_WORDS) return false
+        if (isAboutSomeoneElse(question)) return false
+        // The generic "you"/"I" is forgiven once; a second person word is someone ("how do i tell my boss").
+        val howTo = GENERIC_YOU.find(words.joinToString(" "))?.takeIf { it.groupValues[1] !in OWN_DOINGS }
+        val anyone = howTo != null && words.count { it in SECOND_PERSON || it in FIRST_PERSON } == 1
+        if (!anyone && words.any { it in SECOND_PERSON }) return false
+        if (!anyone && words.any { it in FIRST_PERSON }) return false
+        if (words.any { it in OWN_AFFAIRS }) return false
+        if (words.size <= PHONE_MAX_WORDS && words.any { it in PHONE_WORDS }) return false
+        if (words.first() !in QUESTION_OPENERS && !question.trimEnd().endsWith("?")) return false
+        // "what is X" and "who was X" define a thing, whatever X is. Any other helping verb must be
+        // followed by a thing, not a name.
+        val defines = words[0] in setOf("whats", "whos") || (words[0] in setOf("what", "who") && words[1] in setOf("is", "are", "was", "were"))
+        if (defines || anyone) return true
+        // "what does serendipity mean": a word's meaning is the world's, whatever the word.
+        if (words[0] == "what" && words[1] == "does" && words.last() == "mean") return true
+        // The verb may be a word or two in: "what time is tom picking up…", "when does the Luas stop".
+        val verbAt = words.take(VERB_WITHIN).indexOfFirst { it in HELPING_VERBS }
+        return verbAt < 0 || words.getOrNull(verbAt + 1) in DETERMINERS
     }
 
     /** A search asked for outright, or a bare "web search?" that means the question before it. */

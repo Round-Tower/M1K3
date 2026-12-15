@@ -132,6 +132,8 @@ class ChatWithToolsWebSearchTest {
     private class Registry(
         private val tool: Tool,
         private val executor: ToolExecutor?,
+        /** The app's own gate; null offers the tool for every message, as most tests here want. */
+        private val gate: app.m1k3.ai.domain.tools.services.ToolFilter? = null,
     ) : ToolRegistry {
         override fun getAllTools(): List<Tool> = listOf(tool)
 
@@ -153,7 +155,7 @@ class ChatWithToolsWebSearchTest {
         override suspend fun getRelevantTools(
             query: String,
             maxTools: Int,
-        ): List<Tool> = listOf(tool)
+        ): List<Tool> = gate?.filterByRelevance(query, listOf(tool), maxTools)?.map { it.first } ?: listOf(tool)
     }
 
     private object NoToolCalls : ToolCallParser {
@@ -171,8 +173,9 @@ class ChatWithToolsWebSearchTest {
         spoken: Boolean = false,
         configBuilder: app.m1k3.ai.assistant.chat.GenerationConfigBuilder? = null,
         memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
+        realGate: Boolean = false,
     ): ChatWithToolsUseCase {
-        val registry = Registry(webSearch, executor)
+        val registry = Registry(webSearch, executor, if (realGate) app.m1k3.ai.domain.tools.services.ToolFilter() else null)
         return ChatWithToolsUseCase(
             memories = memories,
             aiEngine = engine,
@@ -613,5 +616,31 @@ class ChatWithToolsWebSearchTest {
             useCase(engine, null, webSearchOn = false, spoken = true, configBuilder = builder).execute("tell me about Cork").toList()
 
             assertTrue(engine.configs.last().maxTokens in 1..app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS, "${engine.configs.last().maxTokens}")
+        }
+
+    // Kev's Pixel log, 2026-12-15: every real search was typed after a plain answer. The line now
+    // says when the chip showed under one, and whether the search that followed came from it.
+    @Test
+    fun `the trace says the chip showed and that the next search came from it`() =
+        runTest {
+            val logged = mutableListOf<Pair<String, String>>()
+            val before = app.m1k3.ai.assistant.utils.LogTap.sink
+            app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+            try {
+                val chat = useCase(PlainEngine(), Executor(twoResults), realGate = true)
+                chat.execute("why is the sky blue").toList()
+                chat.execute("Search the web for why is the sky blue").toList()
+                chat.execute("thanks so much").toList()
+                chat.execute("search the web for zebracorn sightings").toList()
+            } finally {
+                app.m1k3.ai.assistant.utils.LogTap.sink = before
+            }
+
+            val lines = synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
+            assertEquals(4, lines.size, lines.toString())
+            assertTrue("route=plain" in lines[0] && "chip=search:world" in lines[0], lines[0])
+            assertTrue("route=web" in lines[1] && "from=chip" in lines[1] && "chip=" !in lines[1], lines[1])
+            assertTrue("chip=" !in lines[2], lines[2])
+            assertTrue("after=plain" in lines[3], lines[3])
         }
 }

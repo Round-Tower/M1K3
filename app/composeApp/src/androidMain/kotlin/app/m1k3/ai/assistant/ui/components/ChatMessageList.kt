@@ -56,7 +56,10 @@ fun ChatMessageList(
     modifier: Modifier = Modifier,
 ) {
     // The one-tap search under the last answer, when it said it has no live data
-    // (WebGrounding.searchOffer; Kev's Pixel, 2026-12-05, Kev + claude-opus-5.5).
+    // (WebGrounding.searchOffer; Kev's Pixel, 2026-12-05, Kev + claude-opus-5.5), or when it
+    // answered a question about the world from memory (2026-12-15: his log's three real searches
+    // were each typed after such an answer). A draft either way; a tool's answer is offered none.
+    val worldReader = remember { app.m1k3.ai.domain.tools.services.ToolFilter() }
     val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
     val searchOffer =
         lastAnswer?.let { answer ->
@@ -65,6 +68,9 @@ fun ChatMessageList(
                 answer = answer.text,
                 answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
                 webOn = webSearchOn && onSearchWeb != null,
+                worldQuestion =
+                    answer.toolResults.isEmpty() &&
+                        messages.lastOrNull { it.isUser }?.text?.let(worldReader::asksAboutTheWorld) == true,
             )
         }
     LazyColumn(

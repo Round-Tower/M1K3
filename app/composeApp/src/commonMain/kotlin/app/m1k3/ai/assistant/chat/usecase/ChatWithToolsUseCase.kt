@@ -151,9 +151,15 @@ class ChatWithToolsUseCase(
     private val gateReader = ToolFilter()
     private var turns = 0
 
+    /** The turn before this one: its route, and why the search chip showed under it (null: it did not). */
+    private var routeBefore: String? = null
+    private var chipBefore: String? = null
+
     /** The turn's [TurnTrace] as it fills in, and whether its answer's HTML was turned into text. */
     private class TraceBox(
         var trace: TurnTrace,
+        /** The person's words, for the chip's reason only: never logged. */
+        val question: String = "",
         var htmlStripped: Boolean = false,
     ) {
         val spoken: Boolean get() = trace.spoken
@@ -195,15 +201,18 @@ class ChatWithToolsUseCase(
         turnFacts: String? = null,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
+        val gate = gateReader.webGate(prompt)
         val box =
             TraceBox(
                 TurnTrace(
                     turn = ++turns,
                     engine = aiEngine::class.simpleName ?: "engine",
-                    gate = gateReader.webGate(prompt),
+                    gate = gate,
                     offered = emptyList(),
                     spoken = spokenTurns(),
+                    reached = TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore),
                 ),
+                question = prompt,
             )
         return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts)
             .map { event -> box.endOnSentence(event) }
@@ -212,6 +221,8 @@ class ChatWithToolsUseCase(
                 if (cause != null && box.trace.answer == null && box.trace.failure == null) {
                     box.trace = box.trace.failed(cause::class.simpleName ?: "stopped")
                 }
+                routeBefore = box.trace.route
+                chipBefore = box.trace.answer?.chip
                 traceLog.i { box.trace.line() }
             }
     }
@@ -232,6 +243,8 @@ class ChatWithToolsUseCase(
         return ChatEvent.Complete(event.response.copy(text = whole + text.substring(body.length)))
     }
 
+    private fun asksAboutTheWorld(question: String): Boolean = gateReader.asksAboutTheWorld(question)
+
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
             is ChatEvent.ToolsExecuted -> {
@@ -249,6 +262,15 @@ class ChatWithToolsUseCase(
 
             is ChatEvent.Complete -> {
                 val text = event.response.text
+                // The same reading as the chip under the answer (ChatMessageList).
+                val chip =
+                    WebGrounding.offerReason(
+                        question = question,
+                        answer = text,
+                        answerUsedWeb = trace.runs.any { it.id == WEB_SEARCH },
+                        webOn = webSearchEnabled(),
+                        worldQuestion = trace.runs.isEmpty() && asksAboutTheWorld(question),
+                    )
                 trace =
                     trace.answered(
                         chars = text.length,
@@ -256,7 +278,8 @@ class ChatWithToolsUseCase(
                         ms = event.response.stats.durationMs,
                         artifacts = ArtifactParser.parse(text).artifacts.size,
                         htmlStripped = htmlStripped,
-                        offersSearch = webSearchEnabled() && WebGrounding.offersSearch(text),
+                        offersSearch = chip != null,
+                        chip = chip,
                     )
             }
 

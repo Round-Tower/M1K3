@@ -18,6 +18,9 @@ package app.m1k3.ai.domain.chat
  * cap cut back to a whole sentence (`cut=sentence`). Confidence unchanged.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review) — [gate] checks the gate word against what
  * was offered, so the line never says the web was open when the filter shut it. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — the line says why the chip showed (`chip=search:world`)
+ * and how a search was reached (`from=chip`, `after=plain`), so the next log can say whether the
+ * wider chip saved the retyping. Counts for a shared log only: no analytics, nothing sent. Confidence 0.85.
  */
 data class TurnTrace(
     val turn: Int,
@@ -32,6 +35,8 @@ data class TurnTrace(
     val spoken: Boolean = false,
     /** The spoken cap cut the answer, and it was trimmed back to its last whole sentence. */
     val cutToSentence: Boolean = false,
+    /** How an asked-for search was reached ([reachedBy]): `chip`, `plain`, or null. */
+    val reached: String? = null,
 ) {
     data class ToolRun(
         val id: String,
@@ -48,7 +53,11 @@ data class TurnTrace(
         val artifacts: Int,
         val htmlStripped: Boolean,
         val offersSearch: Boolean,
+        /** Why the chip shows (WebGrounding.offerReason); null reads as the answer's own no-live-data. */
+        val chip: String? = null,
     )
+
+    fun reached(by: String?) = copy(reached = by)
 
     fun routed(route: String) = copy(route = route)
 
@@ -61,7 +70,8 @@ data class TurnTrace(
         artifacts: Int,
         htmlStripped: Boolean,
         offersSearch: Boolean,
-    ) = copy(answer = Answer(chars, tokens, ms, artifacts, htmlStripped, offersSearch))
+        chip: String? = null,
+    ) = copy(answer = Answer(chars, tokens, ms, artifacts, htmlStripped, offersSearch, chip))
 
     fun failed(kind: String) = copy(failure = kind)
 
@@ -76,6 +86,24 @@ data class TurnTrace(
          * `off` when web search is switched off, and `<reason>>shut` when the reason opens the web
          * but the filter shut it (a device tool named alongside a lookup).
          */
+        /**
+         * How a search the person asked for was reached, from the turn before it in the same chat:
+         * `chip` when the chip was showing and the message is its draft (a tap), `plain` when it
+         * follows a plain answer (typed: the retyping the chip is there to save), else null.
+         */
+        fun reachedBy(
+            gate: String,
+            isChipDraft: Boolean,
+            chipShownBefore: Boolean,
+            routeBefore: String?,
+        ): String? =
+            when {
+                gate != "asked" -> null
+                isChipDraft && chipShownBefore -> "chip"
+                routeBefore == "plain" -> "plain"
+                else -> null
+            }
+
         fun gate(
             reason: String,
             webOffered: Boolean,
@@ -102,7 +130,12 @@ data class TurnTrace(
                 add("answer=${a.chars}c ${a.tokens}tok ${a.ms}ms")
                 if (a.artifacts > 0) add("artifacts=${a.artifacts}")
                 if (a.htmlStripped) add("html=stripped")
-                if (a.offersSearch) add("chip=search")
+                if (a.offersSearch) add(if (a.chip == null || a.chip == "no-live-data") "chip=search" else "chip=search:${a.chip}")
+            }
+            when (reached) {
+                "chip" -> add("from=chip")
+                null -> {}
+                else -> add("after=$reached")
             }
             if (cutToSentence) add("cut=sentence")
             add(

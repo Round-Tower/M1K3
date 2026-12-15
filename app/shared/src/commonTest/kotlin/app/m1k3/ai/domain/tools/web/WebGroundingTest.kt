@@ -491,4 +491,32 @@ class WebGroundingTest {
         assertNull(WebGrounding.borrowedQuestion("search the web", asked("[sound] What do you hear?" to 5_000L), now))
         assertNull(WebGrounding.borrowedQuestion("search it", asked("[picture] is this mushroom safe to eat?" to 5_000L), now))
     }
+
+    // Kev's Pixel log, 2026-12-15: all three real searches were typed after a confident answer from
+    // memory; the chip had shown once in 456 turns, because Big rarely says it has no live data.
+    @Test
+    fun `a question about the world is offered the chip whatever the answer said`() {
+        val sure = "Canberra is the capital of Australia."
+        val q = "what is the capital of Australia?"
+        assertEquals("Search the web for $q", WebGrounding.searchOffer(q, sure, answerUsedWeb = false, webOn = true, worldQuestion = true))
+        assertEquals(null, WebGrounding.searchOffer(q, sure, answerUsedWeb = false, webOn = true, worldQuestion = false))
+        assertEquals(null, WebGrounding.searchOffer(q, sure, answerUsedWeb = true, webOn = true, worldQuestion = true))
+        assertEquals(null, WebGrounding.searchOffer(q, sure, answerUsedWeb = false, webOn = false, worldQuestion = true))
+    }
+
+    @Test
+    fun `the chip's reason is one word for the log`() {
+        val q = "what is the capital of Australia?"
+        assertEquals("world", WebGrounding.offerReason(q, "Canberra.", answerUsedWeb = false, webOn = true, worldQuestion = true))
+        assertEquals("no-live-data", WebGrounding.offerReason(q, "I don't have real-time data.", answerUsedWeb = false, webOn = true, worldQuestion = true))
+        assertEquals(null, WebGrounding.offerReason(q, "Canberra.", answerUsedWeb = false, webOn = true, worldQuestion = false))
+    }
+
+    @Test
+    fun `a sent message that is the chip's draft is known as one`() {
+        assertTrue(WebGrounding.isSearchDraft("Search the web for cork events"))
+        assertTrue(WebGrounding.isSearchDraft("  Search the web for cork events tonight"))
+        assertFalse(WebGrounding.isSearchDraft("search the web for cork events"))
+        assertFalse(WebGrounding.isSearchDraft("Search the web for "))
+    }
 }

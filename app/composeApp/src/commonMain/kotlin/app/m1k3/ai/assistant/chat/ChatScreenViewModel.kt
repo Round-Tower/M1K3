@@ -461,9 +461,10 @@ class ChatScreenViewModel(
                         // the new brain loaded: the app carried the brain here, unsaved.
                         rememberBrain(_uiState.value.currentModel)
 
-                        if (_uiState.value.messages.isEmpty()) {
-                            primeSystemPrompt()
-                        }
+                        // Primed whatever is on screen: a cold start that resumed an older chat
+                        // ran its turns with no system prompt at all ("SYSTEM: 0 chars" on Kev's
+                        // Pixel, 2026-12-10). Kev + claude-opus-5.5, 2026-12-15.
+                        primeSystemPrompt()
                     }.onFailure { e ->
                         if (fallBackFromLiteRt(e)) return@onFailure
                         val error = ChatError.EngineInitError(e.message ?: "Initialization failed")
@@ -1641,6 +1642,9 @@ class ChatScreenViewModel(
         ownWords: Boolean = true,
     ) {
         if (ownWords && keptOnSaySo(prompt)) return
+        // No turn runs unprimed, however the chat was reached (a share that woke on "ready"
+        // before the load's own priming finished; a resumed chat).
+        if (compactSystemPrompt == null) primeSystemPrompt()
         // Use ChatWithToolsUseCase if available for agentic capabilities
         // Facts go only with the tools path, the app's normal one; with tools switched
         // off the turn is answered without them (M1K3 Home, 2026-12-06).

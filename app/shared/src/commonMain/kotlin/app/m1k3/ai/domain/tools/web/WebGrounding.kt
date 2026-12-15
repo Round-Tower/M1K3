@@ -39,6 +39,10 @@ package app.m1k3.ai.domain.tools.web
  * the turn's `html=stripped`. Confidence 0.85.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (security read) — [HELD_REPLY_SPOKEN] for voice mode, where
  * the draft has no box to land in; [plainAnswer] strips again when a split tag closes up. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 (Kev's Pixel log) — the chip had shown once in 456 turns:
+ * Big seldom says it has no live data, it answers. [searchOffer] now also offers it under a plain
+ * answer to a question about the world (ToolFilter.asksAboutTheWorld); [offerReason] is the log's
+ * word for which, and [isSearchDraft] knows the chip's draft when it is sent. Confidence 0.8.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -119,7 +123,9 @@ object WebGrounding {
     }
 
     /** What goes in the composer for a search the person sends themselves (the chip, a held bare ask). */
-    fun searchDraft(question: String): String = "Search the web for ${question.trim().take(QUERY_MAX)}"
+    fun searchDraft(question: String): String = DRAFT_HEAD + question.trim().take(QUERY_MAX)
+
+    private const val DRAFT_HEAD = "Search the web for "
 
     /**
      * Said instead of searching when a bare ask would send a message about a person: the search
@@ -277,11 +283,32 @@ object WebGrounding {
         answer: String,
         answerUsedWeb: Boolean,
         webOn: Boolean,
+        /** The question is about the public world (ToolFilter.asksAboutTheWorld): offer it whatever the answer said. */
+        worldQuestion: Boolean = false,
+    ): String? = offerReason(question, answer, answerUsedWeb, webOn, worldQuestion)?.let { searchDraft(question.orEmpty()) }
+
+    /**
+     * Why the chip shows, as one word for the turn's log line, or null when it does not:
+     * `no-live-data` (the answer said so) or `world` (a question about the world, answered from memory).
+     */
+    fun offerReason(
+        question: String?,
+        answer: String,
+        answerUsedWeb: Boolean,
+        webOn: Boolean,
+        worldQuestion: Boolean = false,
     ): String? {
         val asked = question?.trim().orEmpty()
-        if (!webOn || answerUsedWeb || asked.isEmpty() || isBareAsk(asked) || !offersSearch(answer)) return null
-        return searchDraft(asked)
+        if (!webOn || answerUsedWeb || asked.isEmpty() || isBareAsk(asked)) return null
+        return when {
+            offersSearch(answer) -> "no-live-data"
+            worldQuestion -> "world"
+            else -> null
+        }
     }
+
+    /** Whether a sent [message] is the chip's draft ([searchDraft]), as written or added to. */
+    fun isSearchDraft(message: String): Boolean = message.trimStart().let { it.startsWith(DRAFT_HEAD) && it.length > DRAFT_HEAD.length }
 
     private val NO_LIVE_DATA =
         Regex(

@@ -41,9 +41,11 @@ class ChatScreenViewModelSharedTextTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(engine: MockBaseLlmEngine): ChatScreenViewModel {
-        val database = TestDatabaseFactory.createInMemoryDatabase()
-        return ChatScreenViewModel(
+    private fun viewModel(
+        engine: MockBaseLlmEngine,
+        database: app.m1k3.ai.assistant.database.MaDatabase = TestDatabaseFactory.createInMemoryDatabase(),
+    ): ChatScreenViewModel =
+        ChatScreenViewModel(
             aiEngine = engine,
             conversationRepo = ConversationRepository(database),
             database = database,
@@ -52,7 +54,6 @@ class ChatScreenViewModelSharedTextTest {
             projectId = "test_project",
             memoryManager = null,
         )
-    }
 
     @Test
     fun `text that arrives before the brain loads waits for it`() =
@@ -117,5 +118,30 @@ class ChatScreenViewModelSharedTextTest {
             advanceUntilIdle()
 
             assertEquals("my own words", vm.uiState.value.inputText)
+        }
+
+    // Kev's Pixel, 2026-12-10 to 12-12: four asks from M1K3 Home logged "SYSTEM: 0 chars". The app
+    // had opened cold on an older chat, and the prompt was only primed for an empty one.
+    @Test
+    fun `an ask into a chat resumed on a cold start still carries the system prompt`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val first = viewModel(MockBaseLlmEngine.withGreeting(), database)
+            first.initializeEngine()
+            first.sendSharedText("hello there")
+            advanceUntilIdle()
+
+            // The app is opened again: the chat is shown before any brain has loaded.
+            val engine = MockBaseLlmEngine.withGreeting()
+            val vm = viewModel(engine, database)
+            runCurrent()
+            assertTrue(vm.uiState.value.messages.isNotEmpty(), "the older chat should be on screen")
+
+            vm.sendSharedText("what day is it?")
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            val prompt = engine.lastPrompt.orEmpty()
+            assertTrue("M1K3" in prompt, "the turn ran with no system prompt: $prompt")
         }
 }

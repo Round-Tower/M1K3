@@ -953,4 +953,68 @@ class ToolFilterTest {
             "their kids keep getting sick and the school says nothing at all",
         ).forEach { assertFalse(filter.sendsOnItsOwn(it), it) }
     }
+
+    // ----- the search chip's question (2026-12-15): what the chip may offer, never what is sent
+
+    @Test
+    fun `a question about the public world may be offered a search`() {
+        val filter = ToolFilter()
+        for (q in listOf(
+            "what is the capital of Australia?",
+            "how do you descale a kettle",
+            "who won the all ireland in 2024",
+            "is a tomato a fruit?",
+            "what did the romans eat",
+            "what does serendipity mean",
+            "how do i reset a windows 11 password",
+            "how long do you boil an egg for a soft yolk",
+            "who is Ada Lovelace",
+            "how many calories in a banana",
+            "what time is it in Tokyo right now",
+            "why is the sky blue",
+            "When does the Luas stop running?",
+            "cheapest way to get from Cork to Dublin?",
+        )) {
+            assertTrue(filter.asksAboutTheWorld(q), q)
+        }
+    }
+
+    @Test
+    fun `a question about a person, the phone or M1K3 itself is never offered a search`() {
+        val filter = ToolFilter()
+        for (q in listOf(
+            "what did my doctor say?",
+            "where is Mum",
+            "What was Tom's diagnosis?",
+            "is she coming on friday?",
+            "how are you?",
+            "how do you work?",
+            "where is Tom",
+            "what time is tom picking up the kids",
+            "has the plumber rang back",
+            "is the wifi working",
+            "how do i tell my boss about it",
+            "how do i know if she likes me",
+            "did ruth send the photos from the wedding",
+            "how is dara doing after the op",
+            "is Conor still coming friday",
+            "what did Sarah say about it",
+            "what time is the appointment with the physio",
+            "whats the time",
+            "what day is it",
+            "how do you feel about mondays",
+            "what can you do",
+            "who made you?",
+            "can you write a haiku about rain?",
+            "hello",
+            "thanks a million",
+            "turn on the torch",
+            "write a packing list for Kerry",
+            "tell me a joke",
+            "ok",
+            "",
+        )) {
+            assertFalse(filter.asksAboutTheWorld(q), q)
+        }
+    }
 }
