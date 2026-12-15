@@ -1449,7 +1449,14 @@ class ChatScreenViewModel(
                     )
                 }
         _uiState.update { it.copy(messages = chatMessages, error = null, toolState = ToolState()) }
-        chatWithTools?.forgetLastTurn()
+        // The chat now on screen is carried on from: its last exchanges, a question and the answer
+        // right under it. One answered from the person's notes is left out, as a web answer is.
+        chatWithTools?.resume(
+            chatMessages
+                .zipWithNext()
+                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
+                .map { (asked, answered) -> asked.text to answered.text },
+        )
         confirmedToolIds.clear()
         logger.i { "Showing ${chatMessages.size} messages" }
     }

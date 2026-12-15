@@ -959,6 +959,51 @@ class ChatWithToolsUseCaseTest {
             assertTrue("Midnight" !in engine.lastPrompt!!)
         }
 
+    // A chat opened again from History is carried on from, as one left open is.
+    @Test
+    fun `a chat opened again is carried on from its last plain exchange`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Shadow.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.resume(listOf("Give me three names for a black cat." to "Midnight, Shadow and Onyx."))
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("Midnight, Shadow and Onyx." in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `what came from the web, a page or a tool is not carried into a chat opened again`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Shadow.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.resume(
+                listOf(
+                    "Search the web for Ada Lovelace" to "Ada wrote the first program, they say.",
+                    "Tell me about her" to "She was a mathematician.\n\nWeb sources:\n• https://example.org/ada",
+                ),
+            )
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("first program" !in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue("mathematician" !in engine.lastPrompt!!, engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `opening another chat leaves nothing of the one before`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.execute("Give me three names for a black cat.").toList()
+            useCase.resume(listOf("Is a tomato a fruit?" to "Botanically, yes."))
+            useCase.execute("Why?").toList()
+
+            assertTrue("Midnight" !in engine.lastPrompt!!)
+            assertTrue("Botanically, yes." in engine.lastPrompt!!)
+        }
+
     // ===== Tests: how long the person likes answers (2026-12-15) =====
 
     @Test

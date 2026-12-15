@@ -308,6 +308,30 @@ class ChatWithToolsUseCase(
         history.clear()
     }
 
+    /**
+     * A chat opened again: its last exchanges ([stored], oldest first, as asked and answered) are
+     * known to the next turn, as they would be had the chat stayed open. The store keeps no route,
+     * so an exchange is carried only when its question would be answered plainly today and its
+     * answer has no sources under it: what came from the web, a page or a tool is left behind,
+     * as [ChatHistory] leaves it. Kev + claude-opus-5.5, 2026-12-15.
+     */
+    fun resume(stored: List<Pair<String, String>>) {
+        forgetLastTurn()
+        stored.takeLast(app.m1k3.ai.domain.chat.ChatHistory.EXCHANGES).forEach { (asked, answered) ->
+            if (wasPlain(asked, answered)) history.note(asked, answered, PLAIN)
+        }
+    }
+
+    private fun wasPlain(
+        asked: String,
+        answered: String,
+    ): Boolean =
+        gateReader.webGate(asked) in SHUT_GATES &&
+            !WebGrounding.isSearchDraft(asked) &&
+            WebGrounding.withoutFooter(answered) == answered &&
+            app.m1k3.ai.domain.memory.SaidToRemember.fact(asked) == null &&
+            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 1).isEmpty()
+
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
             is ChatEvent.ToolsExecuted -> {
@@ -1163,6 +1187,12 @@ class ChatWithToolsUseCase(
 
         /** Not a tool a brain can call: the trace's name for a tapped page read. */
         const val READ_PAGE = "read_page"
+
+        /** A plain turn's word in the log line, and what [ChatHistory] keeps. */
+        const val PLAIN = "plain"
+
+        /** [ToolFilter.webGate]'s words for a question the web stays shut for. */
+        val SHUT_GATES = setOf("about-someone", "not-asked")
     }
 
     private fun mapExceptionToError(e: Throwable): ChatError {
