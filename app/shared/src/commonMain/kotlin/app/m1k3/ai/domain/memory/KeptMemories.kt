@@ -306,12 +306,43 @@ object MemoryLines {
     /** What a line adds to a memory's own words: the bullet, the space and the two quotes, and the line's end. */
     const val LINE_OVERHEAD = 5
 
+    /**
+     * The opening of [turn]: the person speaking, so "I" is theirs from the first word. It says the
+     * same three things the block's header did (use one when it bears on the question, do not
+     * list them, say when you do not know), in the person's voice.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-15, for [TURN_HEAD], [turn] and [withMemoryTurn] only.
+     * Context: Kev: "it's referencing memories oddly - calling itself an AI researcher, when
+     * that's actually me ... seems to be parroting memories and lines in the system prompt". On
+     * the emulator Big, handed the block, answered "They told me their dog is called Biscuit and
+     * that they are an AI researcher" and "I don't know what they told me about themselves
+     * earlier": the header's own words, said back. A chat model is trained on turns, so the
+     * memories are now a turn the person said earlier, answered "Got it.", and then the question.
+     * Confidence: see docs/evals/2026-12-15-memory-turn for the runs; [block] stays for the comparison.
+     */
+    const val TURN_HEAD =
+        "A few things about me, so you know them. Use one only when it bears on what I ask, and don't list them back to me. " +
+            "If I ask about something of mine that isn't here, say you don't know."
+
+    /** The memories as the person's own earlier words: [TURN_HEAD], then a line each. Null for none. */
+    fun turn(memories: List<KeptMemory>): String? {
+        val lines = memories.mapNotNull { KeptMemory.clean(it.text) }.map { "- $it" }
+        if (lines.isEmpty()) return null
+        return (listOf(TURN_HEAD) + lines).joinToString("\n")
+    }
+
     fun block(memories: List<KeptMemory>): String? {
         // The line is quoted, so a quote mark inside it becomes a plain one: it cannot end the quote early.
         val lines = memories.mapNotNull { KeptMemory.clean(it.text) }.map { "- \"${it.replace('"', '\'')}\"" }
         if (lines.isEmpty()) return null
         return (listOf(HEADER) + lines).joinToString("\n")
     }
+}
+
+/** [turn] carried beside the context, for a turn of its own in the prompt; null changes nothing. */
+fun EnrichedContext.withMemoryTurn(turn: String?): EnrichedContext {
+    if (turn.isNullOrBlank()) return this
+    return copy(memoryTurn = turn, hasMemoryContext = true)
 }
 
 /** [block] ahead of whatever context the turn already has; null changes nothing. */

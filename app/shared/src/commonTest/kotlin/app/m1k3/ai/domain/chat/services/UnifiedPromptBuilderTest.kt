@@ -420,4 +420,29 @@ class UnifiedPromptBuilderTest {
         val assembler = ContextAssembler()
         return UnifiedPromptBuilder(formatter, assembler)
     }
+
+    // ===== Memories as an earlier turn (2026-12-15) =====
+
+    @Test
+    fun `memories are an earlier turn of the person's - answered - and then the question`() {
+        val builder = createBuilder()
+        val context = EnrichedContext.empty().copy(memoryTurn = "A few things about me.\n- I'm vegetarian", hasMemoryContext = true)
+
+        val prompt = builder.build(userPrompt = "What should I cook tonight?", context = context)
+
+        val memory = prompt.indexOf("- I'm vegetarian")
+        val ack = prompt.indexOf(UnifiedPromptBuilder.MEMORY_ACK)
+        val question = prompt.indexOf("What should I cook tonight?")
+        assertTrue(memory in 0 until ack && ack < question, prompt)
+        assertEquals(2, Regex("<start_of_turn>user").findAll(prompt).count(), prompt)
+        // The question's own turn is the question and nothing else.
+        assertTrue(prompt.substring(ack).contains("<start_of_turn>user\nWhat should I cook tonight?"), prompt)
+    }
+
+    @Test
+    fun `with no memories there is one turn - as before`() {
+        val prompt = createBuilder().build(userPrompt = "Hello", context = EnrichedContext.empty())
+        assertEquals(1, Regex("<start_of_turn>user").findAll(prompt).count(), prompt)
+        assertFalse(UnifiedPromptBuilder.MEMORY_ACK in prompt)
+    }
 }

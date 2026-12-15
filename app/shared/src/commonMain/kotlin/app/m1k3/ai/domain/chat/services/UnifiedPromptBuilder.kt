@@ -38,6 +38,9 @@ class UnifiedPromptBuilder(
     private val deviceContextFormatter: DeviceContextFormatter = DeviceContextFormatter()
 ) {
     companion object {
+        /** M1K3's answer to the turn that carries the person's memories: heard, and no more said. */
+        const val MEMORY_ACK = "Got it."
+
         private const val DEFAULT_SYSTEM_PROMPT =
             "You are M1k3, a helpful AI. Answer questions directly and conversationally."
     }
@@ -63,11 +66,18 @@ class UnifiedPromptBuilder(
         val userMessage = buildUserMessage(userPrompt, context)
 
         // Convert to ChatMessage list for formatter
-        val messages = listOf(
-            ChatMessage(
-                role = MessageRole.USER,
-                content = userMessage
+        // Memories are a turn the person said earlier, acknowledged, and then the question: "I" in
+        // them is plainly the person's, and nothing about them is a header to say back
+        // (MemoryLines.turn; Kev + claude-opus-5.5, 2026-12-15).
+        val earlier = context.memoryTurn?.takeIf { it.isNotBlank() }?.let {
+            listOf(
+                ChatMessage(role = MessageRole.USER, content = it),
+                ChatMessage(role = MessageRole.ASSISTANT, content = MEMORY_ACK),
             )
+        }.orEmpty()
+        val messages = earlier + ChatMessage(
+            role = MessageRole.USER,
+            content = userMessage
         )
 
         // Build enriched system prompt with device context
@@ -103,7 +113,8 @@ class UnifiedPromptBuilder(
      * relevant information first.
      */
     private fun buildUserMessage(userPrompt: String, context: EnrichedContext): String {
-        return if (context.hasContext) {
+        // Not hasContext alone: a turn whose only context is its memories has no context text.
+        return if (context.hasContext && context.context.isNotBlank()) {
             "${context.context}\n\n$userPrompt"
         } else {
             userPrompt

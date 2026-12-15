@@ -136,8 +136,17 @@ object AppLog {
         folder.mkdirs()
         val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US).withZone(ZoneId.systemDefault()).format(Instant.now())
         val file = File(folder, LogReport.fileName(stamp))
+        // The build number too ("1.2.1 (7)"), as Settings ▸ About shows it: Kev's shared log said
+        // "1.2.1" and nobody could tell which Play build had written it (2026-12-15).
         val version =
-            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+            runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                app.m1k3.ai.domain.settings.VersionLabel.of(
+                    info.versionName,
+                    androidx.core.content.pm.PackageInfoCompat
+                        .getLongVersionCode(info),
+                )
+            }.getOrNull() ?: "?"
 
         file.outputStream().buffered().use { out ->
             val header =

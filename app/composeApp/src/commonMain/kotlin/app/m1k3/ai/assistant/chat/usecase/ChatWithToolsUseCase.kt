@@ -21,6 +21,7 @@ import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryLines
 import app.m1k3.ai.domain.memory.MemoryPick
 import app.m1k3.ai.domain.memory.withMemories
+import app.m1k3.ai.domain.memory.withMemoryTurn
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.events.ChatResponse
 import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
@@ -1047,7 +1048,9 @@ class ChatWithToolsUseCase(
             }
         val picked = MemoryPick.forTurn(kept, question)
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
-        return context.withMemories(MemoryLines.block(picked))
+        // A turn of the person's own, not a block in the context (2026-12-15: the block's header
+        // was said back, and "I" in it read as M1K3's). The legacy builder has no turns: the block.
+        return if (promptBuilder != null) context.withMemoryTurn(MemoryLines.turn(picked)) else context.withMemories(MemoryLines.block(picked))
     }
 
     /**

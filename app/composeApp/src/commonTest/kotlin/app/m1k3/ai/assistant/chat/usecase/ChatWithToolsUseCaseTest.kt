@@ -239,6 +239,12 @@ class ChatWithToolsUseCaseTest {
             processLlmOutput = processLlmOutput,
             toolRegistry = toolRegistry,
             memories = memories,
+            // The app's own builder: memories are a turn of their own only where there are turns.
+            promptBuilder =
+                app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
+                    app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
+                    app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                ),
         )
     }
 
@@ -255,8 +261,8 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("What should I cook tonight?").toList()
 
             val prompt = engine.lastPrompt!!
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER in prompt)
-            assertTrue("- \"I'm vegetarian\"" in prompt)
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD in prompt)
+            assertTrue("- I'm vegetarian" in prompt)
             assertTrue(prompt.indexOf("I'm vegetarian") < prompt.indexOf("What should I cook tonight?"))
         }
 
@@ -268,7 +274,7 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("What should I cook tonight?").toList()
 
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.HEADER !in engine.lastPrompt!!)
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD !in engine.lastPrompt!!)
         }
 
     // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered

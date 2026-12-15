@@ -162,6 +162,22 @@ questions in `fixtures/memory.json`. Read per question (`compare.py`), not by to
   not enforce. A kept memory has no message behind it and relies on that; if foreign keys are
   ever switched on, kept memories need a table of their own.
 
+## Addendum, 2026-12-15: memories are an earlier turn of the person's
+
+Wording 3 scored 11 of 11 and still read badly on Kev's Pixel: M1K3 called itself an AI researcher
+(his memory). On the emulator it answered "They told me ... they are an AI researcher" and "I don't
+know what they told me about themselves earlier". The cases check for a word, not for whose voice
+it is in, and nobody had read the answers for that.
+
+Wording 4 is not a block. The memories are a turn the person said earlier ("A few things about me,
+so you know them..." and a line each, unquoted), M1K3 answers "Got it.", and the question follows
+in a turn of its own (`MemoryLines.turn`). Which memories ride, and on which turns, is as above.
+Runs, answers and what is still wrong: `docs/evals/2026-12-15-memory-turn`. The legacy prompt
+path, which has no turns, still uses the block.
+
+Signed: Kev + claude-opus-5.5, 2026-12-15 (this addendum only). Confidence 0.7: five runs on the
+emulator, both engines in the last, single samples; not yet heard on the Pixel.
+
 ## Not decided here (Kev's)
 
 - Whether M1K3 should ever suggest keeping something ("want me to remember that?").
