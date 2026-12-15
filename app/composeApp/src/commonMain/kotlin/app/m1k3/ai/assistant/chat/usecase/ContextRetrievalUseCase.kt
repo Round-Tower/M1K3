@@ -222,35 +222,13 @@ class ContextRetrievalUseCase(
                     .filter { it.content.isNotBlank() }
                     .map { app.m1k3.ai.domain.tools.web.AskedBefore(it.content.trim(), it.timestamp) }
 
-            if (userMessages.isEmpty()) {
-                return "" to typed
-            }
-
-            // Get meaningful topics (skip greetings)
-            val topics =
-                userMessages
-                    .mapNotNull { msg ->
-                        val content = msg.content.trim()
-                        // Something the person asked M1K3 to keep is not a topic of the chat: as
-                        // one it rode every later turn, tool turns and the smallest brain's
-                        // included, past every rule that decides where a memory may go
-                        // (pre-push review of memories, 2026-12-07, Kev + claude-fable-5.2).
-                        if (app.m1k3.ai.domain.memory.SaidToRemember.fact(content) != null) {
-                            null
-                        } else if (content.length > 10 && !content.lowercase().matches(Regex("^(hi|hey|hello|what's up|sup)\\b.*"))) {
-                            content.take(100)
-                        } else {
-                            null
-                        }
-                    }.takeLast(3) // Last 3 meaningful queries
-
-            if (topics.isEmpty()) {
-                return "" to typed
-            }
-
-            val history = "Recent topics discussed: ${topics.joinToString("; ")}"
-            logger.d { "Retrieved context from ${userMessages.size} user messages" }
-            history to typed
+            // The person's earlier questions are no longer said back as a line above this one
+            // ("Recent topics discussed: q1; q2; q3"): with the questions and none of the answers,
+            // Big replied "Yeah, I remember you asking about dinner" and Mini rambled about the
+            // last subject. The chat now rides as real turns ([app.m1k3.ai.domain.chat.ChatHistory])
+            // where it rides at all, so a tool or web turn starts from the question alone
+            // (docs/evals/2026-12-15-multi-turn; Kev + claude-opus-5.5, 2026-12-15).
+            "" to typed
         } catch (e: Exception) {
             logger.w(e) { "Conversation history retrieval failed" }
             errors += "history: ${e.message ?: e::class.simpleName}"

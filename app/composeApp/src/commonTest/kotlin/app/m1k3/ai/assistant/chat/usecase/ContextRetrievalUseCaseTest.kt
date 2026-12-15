@@ -144,7 +144,9 @@ class ContextRetrievalUseCaseTest {
     // saved message like any other, and the last three ride every later turn as "recent topics",
     // tool turns and Mini's included. What was said to be kept is not a topic of the chat.
     @Test
-    fun `something the person asked to have remembered is not one of the chat's recent topics`() =
+    // 2026-12-15: the "recent topics" line itself is gone (the chat rides as real turns, where it
+    // rides), so nothing said earlier is text above a later question, the say-so least of all.
+    fun `nothing said earlier in the chat is put above a later question as text`() =
         runTest {
             val (database, garden, _) = databaseWithTwoChats()
             database.messageQueries.insertMessage(
@@ -156,7 +158,8 @@ class ContextRetrievalUseCaseTest {
             val context = retrieverFor(database) { garden }.retrieveContext("show pharmacies near me on the map")
 
             assertTrue("Oak Road" !in context.context, context.context)
-            assertTrue("prune the roses" in context.context, context.context)
+            assertTrue("prune the roses" !in context.context, context.context)
+            assertTrue("Recent topics" !in context.context, context.context)
         }
 
     @Test

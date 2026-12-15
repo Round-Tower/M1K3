@@ -317,7 +317,7 @@ class ChatWithToolsUseCaseTest {
             val engine = MockLlmEngine(response = "75%.")
             val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry, memories = { listOf(vegetarian) })
 
-            useCase.execute("What's my battery level?").toList()
+            useCase.execute("Is the battery holding up okay today").toList()
 
             assertTrue("vegetarian" !in engine.lastPrompt!!)
         }
@@ -350,7 +350,7 @@ class ChatWithToolsUseCaseTest {
             val engine = NativeRecorder(MockLlmEngine(response = "75%."))
             val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry, memories = { listOf(vegetarian) })
 
-            useCase.execute("What's my battery level?").toList()
+            useCase.execute("Is the battery holding up okay today").toList()
 
             assertEquals(1, engine.asked.size, "the native route was not taken")
             assertTrue(engine.asked.none { "vegetarian" in it })
@@ -524,7 +524,7 @@ class ChatWithToolsUseCaseTest {
                     toolRegistry = registry,
                 )
 
-            val events = useCase.execute("What's my battery level?").toList()
+            val events = useCase.execute("Is the battery holding up okay today").toList()
 
             // Should have tool execution event
             val toolEvent = events.filterIsInstance<ChatEvent.ToolsExecuted>().firstOrNull()
@@ -545,7 +545,7 @@ class ChatWithToolsUseCaseTest {
 
             val shown =
                 useCase
-                    .execute("What's my battery level?")
+                    .execute("Is the battery holding up okay today")
                     .toList()
                     .filterIsInstance<ChatEvent.Complete>()
                     .single()
@@ -570,7 +570,7 @@ class ChatWithToolsUseCaseTest {
 
             val shown =
                 useCase
-                    .execute("What's my battery level?")
+                    .execute("Is the battery holding up okay today")
                     .toList()
                     .filterIsInstance<ChatEvent.Complete>()
                     .single()
@@ -685,7 +685,7 @@ class ChatWithToolsUseCaseTest {
                     toolRegistry = registry,
                 )
 
-            useCase.execute("What's my battery?").toList()
+            useCase.execute("Is the battery holding up okay today").toList()
 
             // Verify prompt contains tool info
             assertTrue(engine.lastPrompt != null, "Engine should receive prompt")
@@ -780,7 +780,7 @@ class ChatWithToolsUseCaseTest {
                     toolRegistry = registry,
                 )
 
-            useCase.execute("What's my battery?").toList()
+            useCase.execute("Is the battery holding up okay today").toList()
 
             assertTrue(
                 registry.getRelevantToolsCalled,
@@ -810,10 +810,10 @@ class ChatWithToolsUseCaseTest {
 
             val useCase = buildUseCase(toolRegistry = registry)
 
-            useCase.execute("What's my battery level?").toList()
+            useCase.execute("Is the battery holding up okay today").toList()
 
             assertEquals(
-                "What's my battery level?",
+                "Is the battery holding up okay today",
                 registry.lastRelevantQuery,
                 "Should pass user's original query for relevance filtering",
             )
@@ -957,6 +957,181 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Which of those do you like best?").toList()
 
             assertTrue("Midnight" !in engine.lastPrompt!!)
+        }
+
+    // ===== Tests: a plain ask of the phone (ToolAsk, 2026-12-15) =====
+
+    private fun phone(vararg executors: MockToolExecutor): MockToolRegistry =
+        MockToolRegistry(
+            tools = executors.associate { it.toolId to Tool(id = it.toolId, name = it.toolId, description = it.toolId, parameters = emptyList(), category = ToolCategory.SYSTEM) },
+            executors = executors.associateBy { it.toolId },
+            relevantToolIds = emptySet(),
+        )
+
+    private fun done(
+        id: String,
+        said: String,
+    ) = MockToolExecutor(id, ToolResult.Success(toolId = id, output = said, executionTimeMs = 1))
+
+    @Test
+    fun `a plain command runs the tool on what was said, and no brain writes the call`() =
+        runTest {
+            val engine = MockLlmEngine(response = "I can't control physical hardware.")
+            val timer = done("set_timer", "Setting timer for 5 minutes")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(timer))
+
+            val events = useCase.execute("Set a timer for 5 minutes").toList()
+
+            assertEquals(mapOf("minutes" to "5"), timer.executedCalls.single().arguments)
+            assertFalse(engine.generateCalled, "a command is not put to the brain")
+            val complete = events.filterIsInstance<ChatEvent.Complete>().single()
+            assertEquals("Setting timer for 5 minutes", complete.response.getDisplayText())
+            assertEquals(listOf("set_timer"), complete.response.toolResults!!.map { it.toolId })
+        }
+
+    @Test
+    fun `a reading is taken first and the brain answers from it`() =
+        runTest {
+            val engine = MockLlmEngine(response = "You're on 73% and charging.")
+            val battery = done("get_battery_level", "Battery is at 73% (charging)")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(battery))
+
+            val events = useCase.execute("what's my battery at?").toList()
+
+            assertEquals(1, battery.executedCalls.size)
+            assertTrue("Battery is at 73% (charging)" in engine.lastPrompt!!)
+            val complete = events.filterIsInstance<ChatEvent.Complete>().single()
+            // Said once: the reading is not stuck on under the answer that already says it.
+            assertEquals("You're on 73% and charging.", complete.response.getDisplayText())
+            assertEquals(listOf("get_battery_level"), complete.response.toolResults!!.map { it.toolId })
+        }
+
+    @Test
+    fun `an answer that does not say the reading gives way to the reading`() =
+        runTest {
+            val engine = MockLlmEngine(response = "The battery is full, just like I always say.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("get_battery_level", "Battery is at 73% (charging)")))
+
+            val complete = useCase.execute("battery level?").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals("Battery is at 73% (charging)", complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `an order that could not be made out is told so, and no brain guesses at it`() =
+        runTest {
+            val engine = MockLlmEngine(response = "I set a timer for six minutes.")
+            val timer = done("set_timer", "Setting timer for 6 minutes")
+            val registry =
+                MockToolRegistry(
+                    tools = mapOf("set_timer" to Tool(id = "set_timer", name = "Set timer", description = "Creates a countdown timer", parameters = emptyList(), category = ToolCategory.SYSTEM)),
+                    executors = mapOf("set_timer" to timer),
+                )
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry)
+
+            val complete = useCase.execute("set a timer for 6 minutes the eggs are on").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.NOT_DONE, complete.response.getDisplayText())
+            assertTrue(timer.executedCalls.isEmpty())
+            assertFalse(engine.generateCalled)
+        }
+
+    @Test
+    fun `a message with no tool in it is told nothing about tools`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Canberra.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("set_timer", "Setting timer")))
+
+            useCase.execute("What's the capital of Australia?").toList()
+
+            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD !in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a brain that fails after the phone was read does not lose the reading`() =
+        runTest {
+            val engine = MockLlmEngine(shouldFail = true)
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("get_battery_level", "Battery is at 73% (charging)")))
+
+            val events = useCase.execute("battery level?").toList()
+
+            assertTrue(events.none { it is ChatEvent.Failed })
+            assertEquals("Battery is at 73% (charging)", events.filterIsInstance<ChatEvent.Complete>().single().response.getDisplayText())
+        }
+
+    // "how many days until Friday" is answered from the clock's reading with a number the
+    // reading does not have: a right answer was being thrown away for the raw line.
+    @Test
+    fun `an answer worked out from the clock is not held to the clock's own numbers`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Three days.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("get_current_time", "Current time: Tuesday, December 15, 2026 at 6:03 PM")))
+
+            val complete = useCase.execute("how many days until Friday").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals("Three days.", complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a mention of a tool is answered as any other message`() =
+        runTest {
+            val engine = MockLlmEngine(response = "About fifty lumens.")
+            val torch = done("toggle_flashlight", "Flashlight turned on")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(torch))
+
+            useCase.execute("how many lumens is a phone flashlight").toList()
+
+            assertTrue(torch.executedCalls.isEmpty(), "the torch was switched for a question about torches")
+            assertTrue(engine.generateCalled)
+        }
+
+    @Test
+    fun `a command the phone cannot carry out says so plainly`() =
+        runTest {
+            val engine = MockLlmEngine()
+            val torch = MockToolExecutor("toggle_flashlight", ToolResult.Failure(toolId = "toggle_flashlight", error = app.m1k3.ai.domain.tools.ToolError.Unavailable("no flash"), executionTimeMs = 1))
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(torch))
+
+            val complete = useCase.execute("turn on the torch").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals(app.m1k3.ai.domain.chat.TurnNotes.failedAnswer("toggle_flashlight"), complete.response.getDisplayText())
+            assertFalse(engine.generateCalled)
+        }
+
+    // 2026-12-15, 150 near-misses on the emulator: given the tool, Big wrote a call for 14 of them.
+    // "don't turn the volume up" set the volume to 50; "no need to set an alarm tonight" set one.
+    @Test
+    fun `a brain that writes its calls as text is not handed a tool that changes the phone`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Fine, I won't.")
+            val volume = done("set_volume", "Media volume set to 50%")
+            val registry =
+                MockToolRegistry(
+                    tools = mapOf("set_volume" to Tool(id = "set_volume", name = "Set volume", description = "Sets the volume level", parameters = emptyList(), category = ToolCategory.SYSTEM)),
+                    executors = mapOf("set_volume" to volume),
+                )
+            val parser = MockToolCallParser(toolCalls = listOf(ToolCall("set_volume", mapOf("level" to "50"), "")), plainText = "Fine, I won't.")
+            val useCase = buildUseCase(llmEngine = engine, toolCallParser = parser, toolRegistry = registry)
+
+            val complete = useCase.execute("don't turn the volume up").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(volume.executedCalls.isEmpty(), "the volume was changed by a message that said not to")
+            // The brain is told nothing was done, so it does not say it did it
+            // ("Six minutes on it now.", with no timer set).
+            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue("set_volume" !in engine.lastPrompt!!, "the tool was still described to the brain")
+            assertEquals("Fine, I won't.", complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a command for a tool this phone does not have goes to the brain as before`() =
+        runTest {
+            val engine = MockLlmEngine(response = "No camera here.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone())
+
+            useCase.execute("open the camera").toList()
+
+            assertTrue(engine.generateCalled)
         }
 
     // A chat opened again from History is carried on from, as one left open is.

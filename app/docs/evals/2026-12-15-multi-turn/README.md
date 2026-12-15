@@ -77,6 +77,20 @@ warm and dry"). Three runs of `voice.json`:
 Conversations were 9/9 in run L, with the clock gate fixed (`docs/evals/2026-12-15-clock-gate`):
 "What colour is the sky on a clear day?" after "answer in exactly one word" is "Blue."
 
+## Later the same night: the topics line everywhere, and Mini
+
+The "Recent topics discussed" line is no longer built at all: a tool or web turn starts from the
+question alone. Mini (Qwen3.5 0.8B) was run with the line (P) and with real turns in its place
+(Q, and again in Z): 8 of 9 each time on the checks, and read side by side the turns win. With
+the line, "How does that compare to Earth?" got 84 tokens of Jupiter's moons; with the turns it
+got "Earth is smaller, but Jupiter's gravity pulls things down way harder than Earth does." It
+still invents ("Ricky" for a black cat it never named). Every tier now carries the turns; Lil was
+not run.
+
+The turn's log line now says how full the brain's window was (`prompt=546/2048`; `PromptMeter`).
+On the emulator's 2,048-token window a plain turn was 160 to 550 tokens, so no budget for the
+whole prompt was built. The line ends in "!" past three quarters.
+
 ## Not done
 
 - Nothing here ran on a phone.

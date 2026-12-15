@@ -123,7 +123,10 @@ class EvalRunner(
 
     private suspend fun waitForClear() {
         // The eval's own project: each question starts from nothing, and nothing of it is kept.
-        viewModel.forgetAllChats()
+        // Joined, not only waited on: with nothing on screen yet the wait below is over at once,
+        // and the clear then ran over the first question's turn when that turn was a quick one
+        // (a tool run from the person's own words takes a millisecond; 2026-12-15).
+        withTimeoutOrNull(CLEAR_TIMEOUT_MS) { viewModel.forgetAllChats().join() }
         withTimeoutOrNull(CLEAR_TIMEOUT_MS) {
             viewModel.uiState.first { it.messages.isEmpty() }
         }

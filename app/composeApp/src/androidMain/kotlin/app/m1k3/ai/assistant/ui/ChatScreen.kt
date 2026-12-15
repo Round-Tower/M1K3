@@ -554,7 +554,12 @@ fun ChatScreen(
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
                             onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
-                            waitingLabel = app.m1k3.ai.domain.settings.SettingsCopy.THINKING_WAIT.takeIf { app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(uiState.currentModel) },
+                            // Not while a search or a page is being fetched: nothing is thinking yet
+                            // (review, 2026-12-15: Kev + claude-opus-5.5).
+                            waitingLabel =
+                                app.m1k3.ai.domain.settings.SettingsCopy.THINKING_WAIT.takeIf {
+                                    app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(uiState.currentModel) && !uiState.toolState.isExecuting
+                                },
                         )
                     }
                     openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }

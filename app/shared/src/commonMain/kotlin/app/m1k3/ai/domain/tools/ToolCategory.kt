@@ -50,5 +50,18 @@ enum class ToolCategory(val displayName: String) {
      * Knowledge retrieval: web search, fact lookup, real-time information
      * Tools that fetch information from external sources
      */
-    KNOWLEDGE("Knowledge")
+    KNOWLEDGE("Knowledge");
+
+    /**
+     * True when a tool of this category would leave something changed: a setting, another app in
+     * front, a file, something playing, a message sent. Written without an `else` so that a new
+     * category has to be placed here before the code compiles. A tool that changes the phone is
+     * rehearsed in an eval run, and is never offered to a brain that writes its calls as free text.
+     */
+    val changesThePhone: Boolean
+        get() =
+            when (this) {
+                DEVICE_INFO, KNOWLEDGE -> false
+                SYSTEM, APPS, FILES, MEDIA, COMMUNICATION -> true
+            }
 }

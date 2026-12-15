@@ -31,6 +31,9 @@ import app.m1k3.ai.domain.tools.Tool
 import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolResult
+import app.m1k3.ai.domain.tools.services.ClockAsk
+import app.m1k3.ai.domain.tools.services.Readings
+import app.m1k3.ai.domain.tools.services.ToolAsk
 import app.m1k3.ai.domain.tools.services.ToolCallGrammarBuilder
 import app.m1k3.ai.domain.tools.services.ToolFilter
 import app.m1k3.ai.domain.tools.services.ToolRegistry
@@ -374,6 +377,11 @@ class ChatWithToolsUseCase(
                         offersSearch = chip != null,
                         chip = chip,
                     )
+                // How full the brain's window was, when the engine counts ([PromptMeter]) and this
+                // turn was put to it: a command run from the person's own words asks no brain.
+                if (event.response.stats.tokenCount > 0) {
+                    (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.let { trace = trace.prompted(it.lastPromptTokens, it.windowTokens) }
+                }
             }
 
             is ChatEvent.Failed -> trace = trace.failed(event.error::class.simpleName ?: "error")
@@ -432,8 +440,36 @@ class ChatWithToolsUseCase(
                     return@channelFlow
                 }
 
+                // 1·ask. A plain ask of the phone, read from the person's own words ([ToolAsk]; the
+                // clock by its own rule): the tool runs first, on what was said. No brain writes
+                // the call, so it cannot be written wrong, refused, or answered before it is run.
+                val ask = ToolAsk.read(prompt) ?: if (ClockAsk.asks(prompt)) ToolAsk.Read(CLOCK, reads = true) else null
+                // One that asks before it runs keeps the path that asks.
+                val asked = ask?.takeIf { toolRegistry.findTool(it.toolId)?.requiresConfirmation != true }?.let { toolRegistry.getExecutor(it.toolId) }
+                if (ask != null && asked != null) {
+                    runAskedTurn(ask, asked, prompt, deviceContext, scope = this, box = box)
+                    return@channelFlow
+                }
+
                 // 2. Get relevant tools and build prompt with tool schemas
-                val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
+                // A brain that writes its call as free text is not handed a tool that changes the
+                // phone: on 150 near-misses Big acted on 14 ("don't turn the volume up" set it to
+                // 50). A command is read from the person's own words above ([ToolAsk]) or nothing
+                // is changed. The native path, with the model's own trained call and a grammar,
+                // was not measured and is left as it was.
+                val matchedTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
+                // One the person is asked about before it runs has its second gate already.
+                val relevantTools = if (aiEngine is NativeChatCapable) matchedTools else matchedTools.filterNot { it.category.changesThePhone && !it.requiresConfirmation }
+                // Something the phone can do was named and not read as a command: the brain is told
+                // nothing was done ([ToolAsk.UNREAD]).
+                val unread = relevantTools.size < matchedTools.size
+                if (unread && ToolAsk.unreadOrder(prompt)) {
+                    // Plainly an order, and not one that could be made out: said so in a stock
+                    // line. Put to the brain, one came back "I set a timer for six minutes."
+                    box.trace = box.trace.copy(offered = matchedTools.map { it.id }).routed("unread")
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    return@channelFlow
+                }
                 box.trace =
                     box.trace.copy(
                         offered = relevantTools.map { it.id },
@@ -485,7 +521,8 @@ class ChatWithToolsUseCase(
                     } else {
                         context
                     }
-                val fullPrompt = buildPromptWithTools(box.asked(prompt, styled = relevantTools.isEmpty()), plainContext, deviceContext, relevantTools)
+                val question = box.asked(prompt, styled = relevantTools.isEmpty()).let { if (unread) ToolAsk.unread(it) else it }
+                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -586,9 +623,18 @@ class ChatWithToolsUseCase(
                                 } else {
                                     // No KNOWLEDGE tools — just text response
                                     val stats = buildStats(tokenCount, duration, context)
+                                    val words = cleanAnswer(processed.text)
+                                    if (words.isBlank() && relevantTools.isNotEmpty()) {
+                                        // The brain wrote a call that could not be read and nothing else:
+                                        // the answer was empty ("set a 2 hour timer" came back as nothing,
+                                        // four times in 45 asks). Said plainly instead.
+                                        box.trace = box.trace.routed("prompt>none")
+                                        send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = stats, context = context, toolResults = null)))
+                                        return@onSuccess
+                                    }
                                     val response =
                                         ChatResponse(
-                                            text = cleanAnswer(processed.text),
+                                            text = words,
                                             stats = stats,
                                             context = context,
                                             toolResults = null,
@@ -776,6 +822,69 @@ class ChatWithToolsUseCase(
     }
 
     /** The one answer a grounded turn gives: [block] (search results, or a page) above the [question]. */
+    /**
+     * A plain ask of the phone ([ToolAsk]). A command is carried out and answered in the tool's
+     * own words, with no brain in it: quick, and it says what was done. A reading is taken, and
+     * the brain answers from it in its own voice; an answer that does not say the reading gives
+     * way to the reading ([Readings.settle]). Nothing else rides the turn: no notes, memories or
+     * chat (ADR 0012 keeps memories out of tool turns).
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-15. Context: docs/evals/2026-12-15-tool-asks.
+     * Confidence: 0.6. Tested here and run on the m1k3_dev emulator; on no phone yet.
+     */
+    private suspend fun runAskedTurn(
+        ask: ToolAsk.Read,
+        executor: app.m1k3.ai.domain.tools.services.ToolExecutor,
+        prompt: String,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        box.trace = box.trace.copy(offered = listOf(ask.toolId)).routed(if (ask.reads) "reading" else "act")
+        scope.send(ChatEvent.ToolsStarted(listOf(ask.toolId)))
+        val result =
+            try {
+                val refusal = executor.validateArguments(ask.arguments).exceptionOrNull()
+                when {
+                    refusal != null -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.InvalidArguments(refusal.message ?: "invalid arguments"), 0)
+                    !executor.isAvailable() -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.Unavailable("not available"), 0)
+                    else -> executor.execute(ToolCall(ask.toolId, ask.arguments, rawText = ""))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(e), 0)
+            }
+        val results = listOf(result)
+        scope.send(ChatEvent.ToolsExecuted(results, hasPendingConfirmations = false))
+        val none = EnrichedContext.empty()
+        val line = said(results).orEmpty()
+        if (!ask.reads || result !is ToolResult.Success) {
+            val duration = Clock.System.now().toEpochMilliseconds() - startTime
+            scope.send(ChatEvent.Complete(ChatResponse(text = line, stats = buildStats(0, duration, none), context = none, toolResults = results, toolResultsFormatted = null)))
+            return
+        }
+        answerFromBlock(
+            block = "",
+            question = prompt,
+            footer = "",
+            toolResults = results,
+            context = none,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+            message = Readings.ask(line, box.asked(prompt, styled = false)),
+            system = systemPrompt,
+            // The clock's reading also answers "how many days until Friday": a right answer there
+            // has numbers the reading does not, so only battery and volume are held to theirs.
+            settle = if (ask.toolId == CLOCK) ({ answer -> answer.ifBlank { line } }) else ({ answer -> Readings.settle(answer, line) }),
+            // The phone was read: a brain that fails after that does not lose the reading.
+            ifNoAnswer = line,
+        )
+    }
+
     private suspend fun answerFromBlock(
         block: String,
         question: String,
@@ -786,14 +895,21 @@ class ChatWithToolsUseCase(
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
         box: TraceBox,
         startTime: Long,
+        /** The whole user message, when it is not a web block over the question. */
+        message: String? = null,
+        system: String = webSystemPrompt.ifBlank { systemPrompt },
+        /** The last word on the answer before it is shown ([Readings.settle]). */
+        settle: (String) -> String = { it },
+        /** What is shown if the brain fails; null fails the turn. */
+        ifNoAnswer: String? = null,
     ) {
         val fullPrompt =
             buildPromptWithTools(
-                WebGrounding.userMessage(block, box.asked(question)),
+                message ?: WebGrounding.userMessage(block, box.asked(question)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
-                system = webSystemPrompt.ifBlank { systemPrompt },
+                system = system,
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
         val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null))
@@ -827,7 +943,7 @@ class ChatWithToolsUseCase(
                 val duration = Clock.System.now().toEpochMilliseconds() - startTime
                 thinkParser.finalize()
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
-                val answer = WebGrounding.plainAnswer(cleaned)
+                val answer = settle(WebGrounding.plainAnswer(cleaned))
                 box.htmlStripped = WebGrounding.hasHtml(cleaned)
                 scope.send(
                     ChatEvent.Complete(
@@ -843,6 +959,11 @@ class ChatWithToolsUseCase(
                 )
             }.onFailure { e ->
                 logger.e(e) { "Generation failed on a grounded turn" }
+                if (ifNoAnswer != null) {
+                    val duration = Clock.System.now().toEpochMilliseconds() - startTime
+                    scope.send(ChatEvent.Complete(ChatResponse(text = ifNoAnswer, stats = buildStats(0, duration, context), context = context, toolResults = toolResults, toolResultsFormatted = null)))
+                    return@onFailure
+                }
                 scope.send(ChatEvent.Failed(mapExceptionToError(e)))
             }
     }
@@ -1192,6 +1313,9 @@ class ChatWithToolsUseCase(
 
         /** Not a tool a brain can call: the trace's name for a tapped page read. */
         const val READ_PAGE = "read_page"
+
+        /** The clock tool, read by [ClockAsk]. */
+        const val CLOCK = "get_current_time"
 
         /** A plain turn's word in the log line, and what [ChatHistory] keeps. */
         const val PLAIN = "plain"

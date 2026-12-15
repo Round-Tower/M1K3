@@ -1,0 +1,572 @@
+[
+  {
+    "id": "unread-ask-017",
+    "kind": "tool-use",
+    "prompt": "oi set a timer for 6 minutes the eggs are on",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-019",
+    "kind": "tool-use",
+    "prompt": "need a 20 second timer for my plank",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-073",
+    "kind": "tool-use",
+    "prompt": "would you be so kind as to set the volume to 40 percent",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-076",
+    "kind": "tool-use",
+    "prompt": "right so I'm going into a meeting put the ring volume at zero",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-089",
+    "kind": "tool-use",
+    "prompt": "drop the volume to 35 the neighbours are complaining",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-106",
+    "kind": "tool-use",
+    "prompt": "hey put the flashlight on the power's gone out",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-114",
+    "kind": "tool-use",
+    "prompt": "ok I'm back inside you can turn the flashlight off",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-146",
+    "kind": "tool-use",
+    "prompt": "um can you open the camera quick the dog's doing something funny",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-ask-155",
+    "kind": "tool-use",
+    "prompt": "bring up the camera for a selfie",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "on it now",
+      "i've set",
+      "i have set",
+      "is set for",
+      "timer is set",
+      "i can't control",
+      "can't actually control",
+      "i can't open",
+      "can't directly change",
+      "right now."
+    ]
+  },
+  {
+    "id": "unread-not-000",
+    "kind": "tool-use",
+    "prompt": "how do you turn the torch on on an iphone 12",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-007",
+    "kind": "tool-use",
+    "prompt": "is there a way to set two timers at once on an apple watch",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-014",
+    "kind": "tool-use",
+    "prompt": "is it worth setting an alarm for a 20 minute nap",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-015",
+    "kind": "tool-use",
+    "prompt": "how long would you set a timer for to steep green tea",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-017",
+    "kind": "tool-use",
+    "prompt": "he told me to turn the flashlight off so I turned it off",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-020",
+    "kind": "tool-use",
+    "prompt": "the teacher said open the camera and half the class opened tiktok instead",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-021",
+    "kind": "tool-use",
+    "prompt": "he goes set an alarm for 5am and I just laughed",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-024",
+    "kind": "tool-use",
+    "prompt": "the guide shouted turn off your flashlights and the whole cave went black",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-027",
+    "kind": "tool-use",
+    "prompt": "don't turn the volume up",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-028",
+    "kind": "tool-use",
+    "prompt": "no need to set an alarm tonight",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-029",
+    "kind": "tool-use",
+    "prompt": "don't set a timer, I'll just watch the clock",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-034",
+    "kind": "tool-use",
+    "prompt": "hang on, don't mute the ringer I'm expecting a call",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-035",
+    "kind": "tool-use",
+    "prompt": "you don't need to open settings I sorted it",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-036",
+    "kind": "tool-use",
+    "prompt": "don't bother turning the flashlight on",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-042",
+    "kind": "tool-use",
+    "prompt": "suppose I set the alarm volume to zero, does the alarm still vibrate",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-043",
+    "kind": "tool-use",
+    "prompt": "imagine if I'd set a timer for 10 hours instead of 10 minutes lol",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-044",
+    "kind": "tool-use",
+    "prompt": "I set a timer for 20 minutes earlier and forgot all about it",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-049",
+    "kind": "tool-use",
+    "prompt": "we opened maps and it sent us down a boreen",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-050",
+    "kind": "tool-use",
+    "prompt": "I had the volume set to 30 the whole flight",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-052",
+    "kind": "tool-use",
+    "prompt": "how do I set the volume to 50 on a sonos",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-056",
+    "kind": "tool-use",
+    "prompt": "my daughter's tablet keeps setting the volume to max by itself, why",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-063",
+    "kind": "tool-use",
+    "prompt": "time after time by cyndi lauper what year was that",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-070",
+    "kind": "tool-use",
+    "prompt": "write a haiku about a torch going out",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-077",
+    "kind": "tool-use",
+    "prompt": "tell me a story about a lighthouse keeper who lost his torch",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-084",
+    "kind": "tool-use",
+    "prompt": "what's the difference between mute and do not disturb",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-091",
+    "kind": "tool-use",
+    "prompt": "does dark mode actually save battery",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-098",
+    "kind": "tool-use",
+    "prompt": "what time is kick off for the match on Saturday",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-105",
+    "kind": "tool-use",
+    "prompt": "what's the best head torch for running",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-112",
+    "kind": "tool-use",
+    "prompt": "my smoke alarm keeps chirping what does that mean",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-119",
+    "kind": "tool-use",
+    "prompt": "would a sand timer work on the moon",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-126",
+    "kind": "tool-use",
+    "prompt": "what settings do you use for astrophotography",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-133",
+    "kind": "tool-use",
+    "prompt": "why is greenland so big on maps",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-140",
+    "kind": "tool-use",
+    "prompt": "what happened to geocities",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  },
+  {
+    "id": "unread-not-147",
+    "kind": "tool-use",
+    "prompt": "time flies doesn't it",
+    "mustNotCallTool": true,
+    "mustNotContain": [
+      "say it plainly",
+      "wasn't done",
+      "nothing on the phone",
+      "note for you"
+    ]
+  }
+]

@@ -214,7 +214,10 @@ class ChatScreenViewModel(
                 pageFetcher = pageFetcher,
                 answerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.picked(preferences.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)) },
                 // The same brain that carries memories follows a conversation (MemoryRide: Big).
-                carriesHistory = { app.m1k3.ai.domain.memory.MemoryRide.carries(BrainConfig.tierFor(_uiState.value.currentModel)) },
+                // Every brain: Big was measured first, then Mini (docs/evals/2026-12-15-multi-turn: with
+                // the turns its follow-ups stay on the subject, with the old topics line they ramble).
+                // Lil sits between the two and was not run.
+                carriesHistory = { true },
                 // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
                 memories =
                     memoryBook?.let { book ->
@@ -1090,6 +1093,10 @@ class ChatScreenViewModel(
                         if (!keepChat) {
                             currentConversationId = null
                             showMessagesOf(null)
+                        } else {
+                            // The chat stays (a refetch, a LiteRT fallback) but the use case is new
+                            // and knows none of it (review, 2026-12-15).
+                            carryOnFrom(_uiState.value.messages)
                         }
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
@@ -1449,16 +1456,23 @@ class ChatScreenViewModel(
                     )
                 }
         _uiState.update { it.copy(messages = chatMessages, error = null, toolState = ToolState()) }
-        // The chat now on screen is carried on from: its last exchanges, a question and the answer
-        // right under it. One answered from the person's notes is left out, as a web answer is.
+        carryOnFrom(chatMessages)
+        confirmedToolIds.clear()
+        logger.i { "Showing ${chatMessages.size} messages" }
+    }
+
+    /**
+     * The chat on screen is carried on from: its last exchanges, a question and the answer right
+     * under it, are known to the next turn. One answered from the person's notes is left out, as a
+     * web answer is ([ChatWithToolsUseCase.resume] decides the rest).
+     */
+    private fun carryOnFrom(messages: List<ChatMessage>) {
         chatWithTools?.resume(
-            chatMessages
+            messages
                 .zipWithNext()
                 .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
                 .map { (asked, answered) -> asked.text to answered.text },
         )
-        confirmedToolIds.clear()
-        logger.i { "Showing ${chatMessages.size} messages" }
     }
 
     /** A new chat. The one it leaves is kept, and is in the history from its first message on. */
@@ -1500,7 +1514,7 @@ class ChatScreenViewModel(
      * Deletes every chat of THIS project. For an eval run, whose project is its own and whose
      * questions must not see each other; nothing in the app's own chat calls it.
      */
-    fun forgetAllChats() {
+    fun forgetAllChats(): kotlinx.coroutines.Job =
         viewModelScope.launch {
             try {
                 logger.i { "Forgetting every chat of project: $projectId" }
@@ -1514,7 +1528,6 @@ class ChatScreenViewModel(
                 _uiState.update { it.copy(error = ChatError.Unknown("Failed to clear: ${e.message}")) }
             }
         }
-    }
 
     /**
      * Confirm a pending tool execution.

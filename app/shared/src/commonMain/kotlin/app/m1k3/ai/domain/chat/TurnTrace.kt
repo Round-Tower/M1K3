@@ -21,6 +21,9 @@ package app.m1k3.ai.domain.chat
  * Review: Kev + claude-opus-5.5, 2026-12-15 — the line says why the chip showed (`chip=search:world`)
  * and how a search was reached (`from=chip`, `after=plain`), so the next log can say whether the
  * wider chip saved the retyping. Counts for a shared log only: no analytics, nothing sent. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 (night) — `prompt=812/3072`: how many tokens the prompt was of
+ * the brain's window, when the engine counts ([app.m1k3.ai.domain.ai.PromptMeter]), with "!" past three
+ * quarters. Nothing budgets the whole prompt, so the log says when one is needed. Confidence 0.85.
  */
 data class TurnTrace(
     val turn: Int,
@@ -37,6 +40,9 @@ data class TurnTrace(
     val cutToSentence: Boolean = false,
     /** How an asked-for search was reached ([reachedBy]): `chip`, `plain`, or null. */
     val reached: String? = null,
+    /** The prompt's size and the window's, in tokens, when the engine counts them ([PromptMeter]). */
+    val promptTokens: Int? = null,
+    val windowTokens: Int? = null,
 ) {
     data class ToolRun(
         val id: String,
@@ -75,11 +81,21 @@ data class TurnTrace(
 
     fun failed(kind: String) = copy(failure = kind)
 
+    /** How many tokens the prompt was and how many the brain's window holds, as the engine counted them. */
+    fun prompted(
+        tokens: Int?,
+        window: Int?,
+    ) = copy(promptTokens = tokens?.takeIf { it > 0 }, windowTokens = window?.takeIf { it > 0 })
+
     fun trimmedToSentence() = copy(cutToSentence = true)
 
     companion object {
         /** The reasons that open the web (ToolFilter.webGate). */
         private val OPENS = setOf("asked", "weather", "lookup")
+
+        /** A prompt over three quarters of the window is marked. */
+        private const val FULL_OF = 3
+        private const val FULL_PARTS = 4
 
         /**
          * How a search the person asked for was reached, from the turn before it in the same chat:
@@ -128,6 +144,11 @@ data class TurnTrace(
             add("gate=$gate")
             add("offered=[${offered.joinToString(",")}]")
             if (runs.isNotEmpty()) add("ran=[${runs.joinToString(", ") { it.text() }}]")
+            promptTokens?.let { p ->
+                // "!" when the prompt alone took most of the window: the answer has little room left.
+                val tight = windowTokens != null && p * FULL_PARTS > windowTokens * FULL_OF
+                add("prompt=$p" + (windowTokens?.let { "/$it" } ?: "") + if (tight) "!" else "")
+            }
             answer?.let { a ->
                 add("answer=${a.chars}c ${a.tokens}tok ${a.ms}ms")
                 if (a.artifacts > 0) add("artifacts=${a.artifacts}")

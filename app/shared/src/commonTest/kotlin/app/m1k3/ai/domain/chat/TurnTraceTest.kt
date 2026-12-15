@@ -122,4 +122,18 @@ class TurnTraceTest {
         assertEquals(null, TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = false, routeBefore = null))
         assertEquals(null, TurnTrace.reachedBy(gate = "not-asked", isChipDraft = false, chipShownBefore = true, routeBefore = "plain"))
     }
+
+    // 2026-12-15 (context): nothing budgets the whole prompt, so the line says how full the
+    // brain's window was, as the runtime counted it. Numbers only.
+    @Test
+    fun `the line says how much of the window the prompt took, when the engine counted it`() {
+        val base = TurnTrace(turn = 1, engine = "LiteRtLmEngine", gate = "not-asked", offered = emptyList()).routed("plain")
+        val counted = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false).prompted(tokens = 812, window = 3072)
+        assertTrue("prompt=812/3072" in counted.line(), counted.line())
+        // Most of the window gone before the answer starts is worth seeing at a glance.
+        val full = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false).prompted(tokens = 2500, window = 3072)
+        assertTrue("prompt=2500/3072!" in full.line(), full.line())
+        val uncounted = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false)
+        assertTrue("prompt=" !in uncounted.line())
+    }
 }

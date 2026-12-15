@@ -90,6 +90,9 @@ private val logger = Logger.withTag("LiteRtLmEngine")
  * model in the gap and the look would then run on it). A release that has already landed is
  * seen before the runtime is asked to load, not after: no 2.6 GB load only to throw it away. A
  * look is handed a model only if it has its encoders. Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — it is a [app.m1k3.ai.domain.ai.PromptMeter]: the runtime's
+ * own count of the last prompt and the window it was loaded with, for the turn's log line. Two
+ * numbers it already had. Confidence unchanged.
  */
 class LiteRtLmEngine(
     private val model: LlmModel,
@@ -119,7 +122,8 @@ class LiteRtLmEngine(
      */
     private val encodersAtLoad: Boolean = false,
 ) : BaseLlmEngine,
-    app.m1k3.ai.assistant.ai.MediaCapable {
+    app.m1k3.ai.assistant.ai.MediaCapable,
+    app.m1k3.ai.domain.ai.PromptMeter {
     private val loadMutex = Mutex()
 
     /** One answer at a time. [sleep] takes it first, then [loadMutex]: the order a waking turn takes them. */
@@ -173,6 +177,10 @@ class LiteRtLmEngine(
     @Volatile
     var lastBenchmark: LiteRtBenchmark? = null
         private set
+
+    override val lastPromptTokens: Int? get() = lastBenchmark?.prefillTokens
+
+    override val windowTokens: Int get() = tuning.nCtx
 
     override suspend fun initialize(): Result<Unit> = load(encoders = media && encodersAtLoad)
 

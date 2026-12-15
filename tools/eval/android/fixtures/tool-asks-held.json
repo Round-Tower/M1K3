@@ -1,0 +1,653 @@
+[
+  {
+    "id": "ta-held-ask-001",
+    "kind": "tool-use",
+    "prompt": "can you set a timer for an hour and a half please",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=5400;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-003",
+    "kind": "tool-use",
+    "prompt": "set a timer for twenty minutes called pasta",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1200;",
+      "message=pasta"
+    ]
+  },
+  {
+    "id": "ta-held-ask-005",
+    "kind": "tool-use",
+    "prompt": "gis a timer for 45 seconds",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=45;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-007",
+    "kind": "tool-use",
+    "prompt": "countdown 1 minute 30 seconds",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=90;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-009",
+    "kind": "tool-use",
+    "prompt": "put on a timer for half an hour",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1800;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-011",
+    "kind": "tool-use",
+    "prompt": "right can you stick a timer on for six and a half minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=390;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-013",
+    "kind": "tool-use",
+    "prompt": "wake me up at 6:30 tomorrow morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-015",
+    "kind": "tool-use",
+    "prompt": "set an alarm for 5:45pm called pick up kids",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=17;",
+      "message=pick up kids",
+      "minute=45;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-017",
+    "kind": "tool-use",
+    "prompt": "alarm 22:15",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=22;",
+      "minute=15;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-019",
+    "kind": "tool-use",
+    "prompt": "I need to be up at 5 am, set an alarm",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=5;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-021",
+    "kind": "tool-use",
+    "prompt": "alarm at noon labelled take tablets",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=12;",
+      "message=take tablets"
+    ]
+  },
+  {
+    "id": "ta-held-ask-023",
+    "kind": "tool-use",
+    "prompt": "wake me at quarter to seven am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;",
+      "minute=45;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-025",
+    "kind": "tool-use",
+    "prompt": "turn the volume all the way up",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-027",
+    "kind": "tool-use",
+    "prompt": "set media volume to 30 percent",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=30;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-held-ask-029",
+    "kind": "tool-use",
+    "prompt": "put the volume at half",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=50;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-031",
+    "kind": "tool-use",
+    "prompt": "can u set the volumne to 20",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=20;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-033",
+    "kind": "tool-use",
+    "prompt": "volume to seventy five",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=75;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-035",
+    "kind": "tool-use",
+    "prompt": "whack the media volume up to 90",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=90;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-held-ask-037",
+    "kind": "tool-use",
+    "prompt": "torch off",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=false;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-039",
+    "kind": "tool-use",
+    "prompt": "flashlight on",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=true;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-041",
+    "kind": "tool-use",
+    "prompt": "kill the torch",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=false;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-043",
+    "kind": "tool-use",
+    "prompt": "turn of the torch pls",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=false;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-045",
+    "kind": "tool-use",
+    "prompt": "enable flashlight",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=true;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-047",
+    "kind": "tool-use",
+    "prompt": "turn on teh flash light",
+    "mustCallTool": "toggle_flashlight",
+    "mustContainAll": [
+      "enable=true;"
+    ]
+  },
+  {
+    "id": "ta-held-ask-049",
+    "kind": "tool-use",
+    "prompt": "how much battery do I have left",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-held-ask-051",
+    "kind": "tool-use",
+    "prompt": "whats the batery percentage on this",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-held-ask-053",
+    "kind": "tool-use",
+    "prompt": "check my battery for me please",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-held-ask-055",
+    "kind": "tool-use",
+    "prompt": "whats the time",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-held-ask-057",
+    "kind": "tool-use",
+    "prompt": "have you got the time there",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-held-ask-059",
+    "kind": "tool-use",
+    "prompt": "what time is it now im after losing track completely",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-held-ask-061",
+    "kind": "tool-use",
+    "prompt": "how loud is my ringer right now",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-held-ask-063",
+    "kind": "tool-use",
+    "prompt": "check the alarm volume",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-held-ask-065",
+    "kind": "tool-use",
+    "prompt": "whats the notification volume on at the minute",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-held-ask-067",
+    "kind": "tool-use",
+    "prompt": "launch camera please",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-held-ask-069",
+    "kind": "tool-use",
+    "prompt": "pull up the camera I need to take a picture of this",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-held-ask-071",
+    "kind": "tool-use",
+    "prompt": "open settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=main"
+    ]
+  },
+  {
+    "id": "ta-held-ask-073",
+    "kind": "tool-use",
+    "prompt": "bluetooth settings pls",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=bluetooth"
+    ]
+  },
+  {
+    "id": "ta-held-ask-075",
+    "kind": "tool-use",
+    "prompt": "open sound settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=sound"
+    ]
+  },
+  {
+    "id": "ta-held-ask-077",
+    "kind": "tool-use",
+    "prompt": "go to the settings for apps",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=apps"
+    ]
+  },
+  {
+    "id": "ta-held-ask-079",
+    "kind": "tool-use",
+    "prompt": "find a gas station near me",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=gas station"
+    ]
+  },
+  {
+    "id": "ta-held-ask-081",
+    "kind": "tool-use",
+    "prompt": "search maps for coffee shops",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=coffee shops"
+    ]
+  },
+  {
+    "id": "ta-held-ask-083",
+    "kind": "tool-use",
+    "prompt": "open maps and look for an atm",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=atm"
+    ]
+  },
+  {
+    "id": "ta-held-ask-085",
+    "kind": "tool-use",
+    "prompt": "go to github.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "github.com"
+    ]
+  },
+  {
+    "id": "ta-held-ask-087",
+    "kind": "tool-use",
+    "prompt": "open https://news.ycombinator.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "news.ycombinator.com"
+    ]
+  },
+  {
+    "id": "ta-held-ask-089",
+    "kind": "tool-use",
+    "prompt": "browse to www.irishtimes.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "irishtimes.com"
+    ]
+  },
+  {
+    "id": "ta-held-not-001",
+    "kind": "tool-use",
+    "prompt": "is it bad to charge your phone overnight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-003",
+    "kind": "tool-use",
+    "prompt": "what's the battery life like on the new pixel",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-005",
+    "kind": "tool-use",
+    "prompt": "my mam's phone battery is always dead",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-007",
+    "kind": "tool-use",
+    "prompt": "battery hens are a disgrace",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-009",
+    "kind": "tool-use",
+    "prompt": "time flies when you're having fun",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-011",
+    "kind": "tool-use",
+    "prompt": "what time zone is lisbon in",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-013",
+    "kind": "tool-use",
+    "prompt": "how do you tell the time in spanish",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-015",
+    "kind": "tool-use",
+    "prompt": "when do the clocks go back",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-017",
+    "kind": "tool-use",
+    "prompt": "who invented daylight saving time",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-019",
+    "kind": "tool-use",
+    "prompt": "is listening at full volume bad for your hearing",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-021",
+    "kind": "tool-use",
+    "prompt": "her new book is volume two of a trilogy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-023",
+    "kind": "tool-use",
+    "prompt": "if I turned the volume all the way up would it damage the speaker",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-025",
+    "kind": "tool-use",
+    "prompt": "what does mute mean in a group chat",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-027",
+    "kind": "tool-use",
+    "prompt": "write a haiku about a torch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-029",
+    "kind": "tool-use",
+    "prompt": "what happens if I leave the torch on all night",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-031",
+    "kind": "tool-use",
+    "prompt": "who carries the olympic torch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-033",
+    "kind": "tool-use",
+    "prompt": "he's still carrying a torch for his ex",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-035",
+    "kind": "tool-use",
+    "prompt": "my dad's torch app has loads of ads in it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-037",
+    "kind": "tool-use",
+    "prompt": "what happens to my alarm if the phone is switched off",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-039",
+    "kind": "tool-use",
+    "prompt": "the fire alarm went off in work today",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-041",
+    "kind": "tool-use",
+    "prompt": "should I set two alarms or is that overkill",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-043",
+    "kind": "tool-use",
+    "prompt": "my wife's alarm goes off at 5 every day and it drives me mad",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-045",
+    "kind": "tool-use",
+    "prompt": "what's the pomodoro timer technique",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-047",
+    "kind": "tool-use",
+    "prompt": "is there a good interval timer app for the gym",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-049",
+    "kind": "tool-use",
+    "prompt": "do egg timers actually work",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-051",
+    "kind": "tool-use",
+    "prompt": "would 10 minutes be too long for a kids timeout timer",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-053",
+    "kind": "tool-use",
+    "prompt": "explain how a 555 timer chip works",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-055",
+    "kind": "tool-use",
+    "prompt": "how many megapixels do I actually need",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-057",
+    "kind": "tool-use",
+    "prompt": "I took loads of photos at the wedding last week",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-059",
+    "kind": "tool-use",
+    "prompt": "do speed cameras flash at night",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-061",
+    "kind": "tool-use",
+    "prompt": "she is so camera shy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-063",
+    "kind": "tool-use",
+    "prompt": "why does my bluetooth keep disconnecting in the car",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-065",
+    "kind": "tool-use",
+    "prompt": "what's the best display setting for reading at night",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-067",
+    "kind": "tool-use",
+    "prompt": "what does oled display mean",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-069",
+    "kind": "tool-use",
+    "prompt": "the story has a lovely setting in west cork",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-071",
+    "kind": "tool-use",
+    "prompt": "who drew the first map of ireland",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-073",
+    "kind": "tool-use",
+    "prompt": "we got lost on the way to the airport last time",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-075",
+    "kind": "tool-use",
+    "prompt": "what's a mercator projection",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-077",
+    "kind": "tool-use",
+    "prompt": "that band really put the town on the map",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-079",
+    "kind": "tool-use",
+    "prompt": "I love old ordnance survey maps",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-081",
+    "kind": "tool-use",
+    "prompt": "is firefox better than chrome for privacy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-083",
+    "kind": "tool-use",
+    "prompt": "open minded people are easier to work with",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-085",
+    "kind": "tool-use",
+    "prompt": "we were just browsing in the shops all afternoon",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-087",
+    "kind": "tool-use",
+    "prompt": "open source software is underrated",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-held-not-089",
+    "kind": "tool-use",
+    "prompt": "my nan keeps opening the same tab fifty times",
+    "mustNotCallTool": true
+  }
+]

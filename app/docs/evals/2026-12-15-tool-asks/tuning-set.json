@@ -1,0 +1,1539 @@
+{
+ "asks": [
+  {
+   "say": "timer 10 min",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 10
+   }
+  },
+  {
+   "say": "um can you set a timer for like twenty minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 20
+   }
+  },
+  {
+   "say": "right so I've the spuds on, give us a timer for 25 minutes there",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 25
+   }
+  },
+  {
+   "say": "Could you please set a timer for an hour and a half, thank you",
+   "tool": "set_timer",
+   "args": {
+    "hours": 1,
+    "minutes": 30
+   }
+  },
+  {
+   "say": "90 second timer",
+   "tool": "set_timer",
+   "args": {
+    "seconds": 90
+   }
+  },
+  {
+   "say": "start a timer for half an hour",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 30
+   }
+  },
+  {
+   "say": "timer for 45 mins called laundry",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 45,
+    "message": "laundry"
+   }
+  },
+  {
+   "say": "set a 3 minute timer and label it tea",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 3,
+    "message": "tea"
+   }
+  },
+  {
+   "say": "countdown 2 hours",
+   "tool": "set_timer",
+   "args": {
+    "hours": 2
+   }
+  },
+  {
+   "say": "I'm putting the pizza in the oven so set a timer for twelve minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 12
+   }
+  },
+  {
+   "say": "set timr for 15 minuts",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 15
+   }
+  },
+  {
+   "say": "yo timer 30 secs",
+   "tool": "set_timer",
+   "args": {
+    "seconds": 30
+   }
+  },
+  {
+   "say": "can u do a timer for 1 hour 15 minutes",
+   "tool": "set_timer",
+   "args": {
+    "hours": 1,
+    "minutes": 15
+   }
+  },
+  {
+   "say": "put on a timer for seven and a half minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 7,
+    "seconds": 30
+   }
+  },
+  {
+   "say": "eh set a timer there for 40 minutes would ya",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 40
+   }
+  },
+  {
+   "say": "Set a timer for two minutes and thirty seconds.",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 2,
+    "seconds": 30
+   }
+  },
+  {
+   "say": "kindly set a timer for 50 minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 50
+   }
+  },
+  {
+   "say": "oi set a timer for 6 minutes the eggs are on",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 6
+   }
+  },
+  {
+   "say": "timer one hour",
+   "tool": "set_timer",
+   "args": {
+    "hours": 1
+   }
+  },
+  {
+   "say": "need a 20 second timer for my plank",
+   "tool": "set_timer",
+   "args": {
+    "seconds": 20
+   }
+  },
+  {
+   "say": "set a timer for 8 minutes named rice",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 8,
+    "message": "rice"
+   }
+  },
+  {
+   "say": "hey could you start a ten minute timer please I'm doing my stretches",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 10
+   }
+  },
+  {
+   "say": "three hour timer go",
+   "tool": "set_timer",
+   "args": {
+    "hours": 3
+   }
+  },
+  {
+   "say": "chuck a timer on for 35 minutes mate",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 35
+   }
+  },
+  {
+   "say": "Would you mind setting a timer for an hour and 45 minutes?",
+   "tool": "set_timer",
+   "args": {
+    "hours": 1,
+    "minutes": 45
+   }
+  },
+  {
+   "say": "timer 4 mins 30 secs",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 4,
+    "seconds": 30
+   }
+  },
+  {
+   "say": "set a timer for a quarter of an hour",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 15
+   }
+  },
+  {
+   "say": "please do one thing, set a timer for 55 minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 55
+   }
+  },
+  {
+   "say": "ok so um the bread needs eighteen minutes so set a timer for eighteen minutes",
+   "tool": "set_timer",
+   "args": {
+    "minutes": 18
+   }
+  },
+  {
+   "say": "set a timer for 2 and a half hours",
+   "tool": "set_timer",
+   "args": {
+    "hours": 2,
+    "minutes": 30
+   }
+  },
+  {
+   "say": "set an alarm for 7am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 7,
+    "minute": 0
+   }
+  },
+  {
+   "say": "alarm 6:30 am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 6,
+    "minute": 30
+   }
+  },
+  {
+   "say": "wake me up at half seven tomorrow morning",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 7,
+    "minute": 30
+   }
+  },
+  {
+   "say": "I'm heading to bed, set an alarm for quarter to 6 in the morning",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 5,
+    "minute": 45
+   }
+  },
+  {
+   "say": "set alarm 18:30",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 18,
+    "minute": 30
+   }
+  },
+  {
+   "say": "can you set an alarm for noon",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 12,
+    "minute": 0
+   }
+  },
+  {
+   "say": "alarm for midnight please",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 0,
+    "minute": 0
+   }
+  },
+  {
+   "say": "um set an alarm for like 5 pm",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 17,
+    "minute": 0
+   }
+  },
+  {
+   "say": "right so I need to be up for the airport, alarm for 4 a.m. please",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 4,
+    "minute": 0
+   }
+  },
+  {
+   "say": "set an alarm for half 9 tonight",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 21,
+    "minute": 30
+   }
+  },
+  {
+   "say": "Please could you set an alarm for 8:15 in the morning, thanks ever so much",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 8,
+    "minute": 15
+   }
+  },
+  {
+   "say": "alarm 06:45",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 6,
+    "minute": 45
+   }
+  },
+  {
+   "say": "set an alarm for ten past seven in the evening",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 19,
+    "minute": 10
+   }
+  },
+  {
+   "say": "set an alarm for 9pm called take tablets",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 21,
+    "minute": 0,
+    "message": "take tablets"
+   }
+  },
+  {
+   "say": "wake me at 4:50am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 4,
+    "minute": 50
+   }
+  },
+  {
+   "say": "set a alarm for 7 30 am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 7,
+    "minute": 30
+   }
+  },
+  {
+   "say": "alarm for twenty to eight in the morning",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 7,
+    "minute": 40
+   }
+  },
+  {
+   "say": "gonna need an alarm at 11 tonight",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 23,
+    "minute": 0
+   }
+  },
+  {
+   "say": "set an alarm for 1pm labelled ring mum",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 13,
+    "minute": 0,
+    "message": "ring mum"
+   }
+  },
+  {
+   "say": "set alarm fr 6am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 6,
+    "minute": 0
+   }
+  },
+  {
+   "say": "please set an alarm for 3:30 PM",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 15,
+    "minute": 30
+   }
+  },
+  {
+   "say": "eh stick on an alarm for quarter past six in the morning",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 6,
+    "minute": 15
+   }
+  },
+  {
+   "say": "kindly set alarm for 5:30 in the morning only",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 5,
+    "minute": 30
+   }
+  },
+  {
+   "say": "alarm 22:00",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 22,
+    "minute": 0
+   }
+  },
+  {
+   "say": "I've an early shift so alarm for five fifteen am",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 5,
+    "minute": 15
+   }
+  },
+  {
+   "say": "can you wake me up at 8 in the morning",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 8,
+    "minute": 0
+   }
+  },
+  {
+   "say": "set an alarm for 12:30 pm",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 12,
+    "minute": 30
+   }
+  },
+  {
+   "say": "set an alarm for half past midnight",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 0,
+    "minute": 30
+   }
+  },
+  {
+   "say": "having a kip this arvo, set an alarm for 4 pm",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 16,
+    "minute": 0
+   }
+  },
+  {
+   "say": "set an alarm for seven forty five pm",
+   "tool": "set_alarm",
+   "args": {
+    "hour": 19,
+    "minute": 45
+   }
+  },
+  {
+   "say": "volume 30",
+   "tool": "set_volume",
+   "args": {
+    "level": 30
+   }
+  },
+  {
+   "say": "turn the volume up to 80 percent",
+   "tool": "set_volume",
+   "args": {
+    "level": 80
+   }
+  },
+  {
+   "say": "mute my phone",
+   "tool": "set_volume",
+   "args": {
+    "level": 0
+   }
+  },
+  {
+   "say": "put the volume to half",
+   "tool": "set_volume",
+   "args": {
+    "level": 50
+   }
+  },
+  {
+   "say": "volume max",
+   "tool": "set_volume",
+   "args": {
+    "level": 100
+   }
+  },
+  {
+   "say": "crank the music all the way up",
+   "tool": "set_volume",
+   "args": {
+    "level": 100,
+    "stream": "media"
+   }
+  },
+  {
+   "say": "set the ringer to 70",
+   "tool": "set_volume",
+   "args": {
+    "level": 70,
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "um can you turn the media volume down to twenty",
+   "tool": "set_volume",
+   "args": {
+    "level": 20,
+    "stream": "media"
+   }
+  },
+  {
+   "say": "alarm volume to 100 please",
+   "tool": "set_volume",
+   "args": {
+    "level": 100,
+    "stream": "alarm"
+   }
+  },
+  {
+   "say": "set notification volume to 10",
+   "tool": "set_volume",
+   "args": {
+    "level": 10,
+    "stream": "notification"
+   }
+  },
+  {
+   "say": "the baby's asleep, set the volume to 5",
+   "tool": "set_volume",
+   "args": {
+    "level": 5
+   }
+  },
+  {
+   "say": "silence the ringer",
+   "tool": "set_volume",
+   "args": {
+    "level": 0,
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "full volume",
+   "tool": "set_volume",
+   "args": {
+    "level": 100
+   }
+  },
+  {
+   "say": "would you be so kind as to set the volume to 40 percent",
+   "tool": "set_volume",
+   "args": {
+    "level": 40
+   }
+  },
+  {
+   "say": "volume to sixty",
+   "tool": "set_volume",
+   "args": {
+    "level": 60
+   }
+  },
+  {
+   "say": "set teh volume to 25",
+   "tool": "set_volume",
+   "args": {
+    "level": 25
+   }
+  },
+  {
+   "say": "right so I'm going into a meeting put the ring volume at zero",
+   "tool": "set_volume",
+   "args": {
+    "level": 0,
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "make the music volume 65",
+   "tool": "set_volume",
+   "args": {
+    "level": 65,
+    "stream": "media"
+   }
+  },
+  {
+   "say": "turn the sound up to 90",
+   "tool": "set_volume",
+   "args": {
+    "level": 90
+   }
+  },
+  {
+   "say": "set volume at 15 percent I'm in the library",
+   "tool": "set_volume",
+   "args": {
+    "level": 15
+   }
+  },
+  {
+   "say": "max out the alarm volume so I actually wake up",
+   "tool": "set_volume",
+   "args": {
+    "level": 100,
+    "stream": "alarm"
+   }
+  },
+  {
+   "say": "eh knock the volume down to 10 there",
+   "tool": "set_volume",
+   "args": {
+    "level": 10
+   }
+  },
+  {
+   "say": "volume 100 mate",
+   "tool": "set_volume",
+   "args": {
+    "level": 100
+   }
+  },
+  {
+   "say": "put media volume on 45",
+   "tool": "set_volume",
+   "args": {
+    "level": 45,
+    "stream": "media"
+   }
+  },
+  {
+   "say": "kindly reduce the volume to 30",
+   "tool": "set_volume",
+   "args": {
+    "level": 30
+   }
+  },
+  {
+   "say": "set notifications volume to half",
+   "tool": "set_volume",
+   "args": {
+    "level": 50,
+    "stream": "notification"
+   }
+  },
+  {
+   "say": "mute the music",
+   "tool": "set_volume",
+   "args": {
+    "level": 0,
+    "stream": "media"
+   }
+  },
+  {
+   "say": "set ringtone volume to 85",
+   "tool": "set_volume",
+   "args": {
+    "level": 85,
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "volume to seventy five percent please and thank you",
+   "tool": "set_volume",
+   "args": {
+    "level": 75
+   }
+  },
+  {
+   "say": "drop the volume to 35 the neighbours are complaining",
+   "tool": "set_volume",
+   "args": {
+    "level": 35
+   }
+  },
+  {
+   "say": "turn on the flashlight",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "torch on",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "kill the flashlight",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "flashlight off",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "um can you turn the torch on I can't see the keyhole",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "switch off the flashlight please",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "I'm in bed now, turn the torch off",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "right so I've dropped my keys, stick the torch on",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "turn on teh flashlite",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "Could you please switch the torch on for me, thank you",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "flash light on",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "shine the torch",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "turn off the torch I found it",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "enable flashlight",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "disable the flashlight",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "oi torch off",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "hey put the flashlight on the power's gone out",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "kindly switch on the torch",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "torch off please",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "I need a light, turn on the torch",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "can you turn the flashlight off now thanks",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "flick the torch on there would ya",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "chuck the torch on mate",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "turn on the phone torch",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "ok I'm back inside you can turn the flashlight off",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "shut off the flashlight",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "switch the torch off it's blinding me",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "please do the needful and switch off the torch",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "turn the flashlight on real quick",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": true
+   }
+  },
+  {
+   "say": "knock off the torch there",
+   "tool": "toggle_flashlight",
+   "args": {
+    "enable": false
+   }
+  },
+  {
+   "say": "how much battery do I have",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "battery?",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "what's my battery at",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "um how much charge is left on the phone",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "battery percentage please",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "am I nearly out of battery",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "check the battery for me would you",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "whats the batery level",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "right so I'm heading out for the day, how's the battery looking",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "Could you tell me how much battery is remaining, please?",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "how much juice have I got left",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "is my phone fully charged yet",
+   "tool": "get_battery_level",
+   "args": {}
+  },
+  {
+   "say": "what's the volume at",
+   "tool": "get_volume",
+   "args": {}
+  },
+  {
+   "say": "how loud is the ringer",
+   "tool": "get_volume",
+   "args": {
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "what is the media volume set to",
+   "tool": "get_volume",
+   "args": {
+    "stream": "media"
+   }
+  },
+  {
+   "say": "current volume?",
+   "tool": "get_volume",
+   "args": {}
+  },
+  {
+   "say": "um what's my alarm volume right now",
+   "tool": "get_volume",
+   "args": {
+    "stream": "alarm"
+   }
+  },
+  {
+   "say": "is the ringer muted",
+   "tool": "get_volume",
+   "args": {
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "check the notification volume",
+   "tool": "get_volume",
+   "args": {
+    "stream": "notification"
+   }
+  },
+  {
+   "say": "how loud is the music turned up",
+   "tool": "get_volume",
+   "args": {
+    "stream": "media"
+   }
+  },
+  {
+   "say": "tell me the volume level please",
+   "tool": "get_volume",
+   "args": {}
+  },
+  {
+   "say": "whats the volum on",
+   "tool": "get_volume",
+   "args": {}
+  },
+  {
+   "say": "right what's the ring volume at I keep missing calls",
+   "tool": "get_volume",
+   "args": {
+    "stream": "ring"
+   }
+  },
+  {
+   "say": "Could you let me know what the alarm volume is currently set to?",
+   "tool": "get_volume",
+   "args": {
+    "stream": "alarm"
+   }
+  },
+  {
+   "say": "open the camera",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "camera",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "um can you open the camera quick the dog's doing something funny",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "launch camera",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "open the camera I want to take a photo",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "pull up the camera please",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "open camra",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "Would you kindly open the camera app",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "right so there's a rainbow out, get the camera up",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "start the camera",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "camera app pls",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "bring up the camera for a selfie",
+   "tool": "open_camera",
+   "args": {}
+  },
+  {
+   "say": "open settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "main"
+   }
+  },
+  {
+   "say": "open wifi settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "wifi"
+   }
+  },
+  {
+   "say": "bluetooth settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "bluetooth"
+   }
+  },
+  {
+   "say": "um take me to the display settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "display"
+   }
+  },
+  {
+   "say": "open sound settings please",
+   "tool": "open_settings",
+   "args": {
+    "section": "sound"
+   }
+  },
+  {
+   "say": "go to battery settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "battery"
+   }
+  },
+  {
+   "say": "show me the apps settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "apps"
+   }
+  },
+  {
+   "say": "open the wi-fi settings I need to join the hotel network",
+   "tool": "open_settings",
+   "args": {
+    "section": "wifi"
+   }
+  },
+  {
+   "say": "settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "main"
+   }
+  },
+  {
+   "say": "pull up blutooth settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "bluetooth"
+   }
+  },
+  {
+   "say": "Could you open the settings app for me please",
+   "tool": "open_settings",
+   "args": {
+    "section": "main"
+   }
+  },
+  {
+   "say": "right the screen's too dim, open display settings",
+   "tool": "open_settings",
+   "args": {
+    "section": "display"
+   }
+  },
+  {
+   "say": "right so I need to get to Galway, directions to Galway please",
+   "tool": "open_maps",
+   "args": {
+    "destination": "galway"
+   }
+  },
+  {
+   "say": "find a petrol station near me",
+   "tool": "open_maps",
+   "args": {
+    "query": "petrol station"
+   }
+  },
+  {
+   "say": "navigate to Heuston station",
+   "tool": "open_maps",
+   "args": {
+    "destination": "heuston station"
+   }
+  },
+  {
+   "say": "um where's the nearest ATM",
+   "tool": "open_maps",
+   "args": {
+    "query": "atm"
+   }
+  },
+  {
+   "say": "show me coffee shops on the map",
+   "tool": "open_maps",
+   "args": {
+    "query": "coffee shops"
+   }
+  },
+  {
+   "say": "take me to Bondi Beach",
+   "tool": "open_maps",
+   "args": {
+    "destination": "bondi beach"
+   }
+  },
+  {
+   "say": "get me directions to the Eiffel Tower",
+   "tool": "open_maps",
+   "args": {
+    "destination": "eiffel tower"
+   }
+  },
+  {
+   "say": "search maps for sushi",
+   "tool": "open_maps",
+   "args": {
+    "query": "sushi"
+   }
+  },
+  {
+   "say": "kindly show the route to Bangalore airport",
+   "tool": "open_maps",
+   "args": {
+    "destination": "bangalore airport"
+   }
+  },
+  {
+   "say": "open maps and look for a chemist",
+   "tool": "open_maps",
+   "args": {
+    "query": "chemist"
+   }
+  },
+  {
+   "say": "drive to 221B Baker Street London",
+   "tool": "open_maps",
+   "args": {
+    "destination": "221b baker street london"
+   }
+  },
+  {
+   "say": "find a bottle shop near me",
+   "tool": "open_maps",
+   "args": {
+    "query": "bottle shop"
+   }
+  },
+  {
+   "say": "open rte.ie",
+   "tool": "open_browser",
+   "args": {
+    "url": "rte.ie"
+   }
+  },
+  {
+   "say": "go to wikipedia.org",
+   "tool": "open_browser",
+   "args": {
+    "url": "wikipedia.org"
+   }
+  },
+  {
+   "say": "um can you open youtube dot com",
+   "tool": "open_browser",
+   "args": {
+    "url": "youtube.com"
+   }
+  },
+  {
+   "say": "browse to news.ycombinator.com",
+   "tool": "open_browser",
+   "args": {
+    "url": "news.ycombinator.com"
+   }
+  },
+  {
+   "say": "open www.theguardian.com please",
+   "tool": "open_browser",
+   "args": {
+    "url": "www.theguardian.com"
+   }
+  },
+  {
+   "say": "pull up amazon.co.uk I need to order something",
+   "tool": "open_browser",
+   "args": {
+    "url": "amazon.co.uk"
+   }
+  },
+  {
+   "say": "open https://github.com",
+   "tool": "open_browser",
+   "args": {
+    "url": "https://github.com"
+   }
+  },
+  {
+   "say": "go to espn.com real quick",
+   "tool": "open_browser",
+   "args": {
+    "url": "espn.com"
+   }
+  },
+  {
+   "say": "open the website irishtimes.com",
+   "tool": "open_browser",
+   "args": {
+    "url": "irishtimes.com"
+   }
+  },
+  {
+   "say": "Could you open bom.gov.au for me, cheers",
+   "tool": "open_browser",
+   "args": {
+    "url": "bom.gov.au"
+   }
+  },
+  {
+   "say": "kindly open cricbuzz.com",
+   "tool": "open_browser",
+   "args": {
+    "url": "cricbuzz.com"
+   }
+  },
+  {
+   "say": "open bbc dot co dot uk in the browser",
+   "tool": "open_browser",
+   "args": {
+    "url": "bbc.co.uk"
+   }
+  },
+  {
+   "say": "what time is it",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "time?",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "um what's the time there",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "have you got the time",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "whats teh time now",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "Could you tell me the current time please",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "right so what time is it now I've lost track",
+   "tool": "get_current_time",
+   "args": {}
+  },
+  {
+   "say": "what time do you make it",
+   "tool": "get_current_time",
+   "args": {}
+  }
+ ],
+ "not_asks": [
+  "how do you turn the torch on on an iphone 12",
+  "how do I set an alarm on my kindle",
+  "how do i set a timer on the oven in my airbnb",
+  "what's the quickest way to open the camera from the lock screen",
+  "how do you change the volume on airpods",
+  "how do i open settings on a smart tv",
+  "how can I mute the volume on a zoom call on my laptop",
+  "is there a way to set two timers at once on an apple watch",
+  "how do I turn off the alarm on a casio watch",
+  "how do you open google maps offline",
+  "should I set my alarm for 6 or half 6 do you think",
+  "is it bad to leave the torch on all night",
+  "would it be rude to set a timer during a date",
+  "do you think I should turn the volume down when the neighbours are home",
+  "is it worth setting an alarm for a 20 minute nap",
+  "how long would you set a timer for to steep green tea",
+  "what time should I set my alarm if I need 8 hours and go to bed at 11",
+  "he told me to turn the flashlight off so I turned it off",
+  "I told my old phone set a timer for ten minutes and it rang my boss instead",
+  "my mam keeps shouting turn the volume down at the telly",
+  "the teacher said open the camera and half the class opened tiktok instead",
+  "he goes set an alarm for 5am and I just laughed",
+  "the sat nav kept saying navigate to the nearest petrol station, drove me mad",
+  "my old phone used to hear open settings whenever I sneezed",
+  "the guide shouted turn off your flashlights and the whole cave went black",
+  "my wife always says set a timer for the pasta and I never do",
+  "grandad asked siri to mute the volume and it rang his brother instead",
+  "don't turn the volume up",
+  "no need to set an alarm tonight",
+  "don't set a timer, I'll just watch the clock",
+  "leave the torch off, it's bright enough",
+  "please don't open the camera",
+  "do not open maps I know the way",
+  "never mind the alarm, I'm off tomorrow",
+  "hang on, don't mute the ringer I'm expecting a call",
+  "you don't need to open settings I sorted it",
+  "don't bother turning the flashlight on",
+  "what would happen to my ears if I set the volume to 100 every day",
+  "if I set an alarm for 3am would I even hear it",
+  "what if I left the flashlight on for a whole day, would the battery die",
+  "would setting a timer for 25 minutes help me focus",
+  "if you could open the camera whenever you liked would that be creepy",
+  "suppose I set the alarm volume to zero, does the alarm still vibrate",
+  "imagine if I'd set a timer for 10 hours instead of 10 minutes lol",
+  "I set a timer for 20 minutes earlier and forgot all about it",
+  "I already turned the torch off",
+  "I set an alarm for 6 this morning and slept straight through it",
+  "I turned the volume all the way up and still couldn't hear him",
+  "I opened the camera yesterday and it was just a black screen",
+  "we opened maps and it sent us down a boreen",
+  "I had the volume set to 30 the whole flight",
+  "switch on the torch on my nan's doro phone, how is that done",
+  "how do I set the volume to 50 on a sonos",
+  "my car won't let me set a timer for the heating",
+  "can alexa set an alarm for 7am on a different echo",
+  "the microwave timer is stuck at 99 minutes how to reset",
+  "my daughter's tablet keeps setting the volume to max by itself, why",
+  "who sang turn off the light, was it nelly furtado",
+  "what does set alarm bells ringing mean",
+  "what does pump up the volume mean",
+  "carrying a torch for someone, where does that phrase come from",
+  "turn it up to eleven, what film is that from",
+  "what's the plot of the film lights out",
+  "time after time by cyndi lauper what year was that",
+  "is alarm für cobra 11 any good",
+  "what does put us on the map mean",
+  "set fire to the rain lyrics meaning",
+  "is open camera a good app or should I stick with the stock one",
+  "write a text to Aoife telling her to open the camera app and scan the code",
+  "draft a note for the babysitter saying set an alarm for 7am and turn the volume down after 8",
+  "write a haiku about a torch going out",
+  "help me word an email asking IT to open the wifi settings on my work laptop",
+  "write a sign for the kitchen that says set a timer when you use the oven",
+  "can you translate turn off the flashlight into spanish",
+  "how do you say set an alarm for six in french",
+  "give me a tagline for an app that opens maps faster",
+  "tell me a joke about an egg timer",
+  "tell me a story about a lighthouse keeper who lost his torch",
+  "give me a fun fact about alarm clocks",
+  "make up a limerick about a phone at one percent battery",
+  "what's a good riddle about time",
+  "why does my phone turn the volume down on its own when I plug in headphones",
+  "why did my torch turn itself on in my pocket",
+  "can you set a timer on a gas hob or is that only electric ones",
+  "what's the difference between mute and do not disturb",
+  "is bbc.co.uk free to read outside the UK",
+  "why do lithium batteries swell",
+  "how long does a phone battery last before it needs replacing",
+  "is it bad to charge my phone overnight",
+  "are AA and AAA batteries the same voltage",
+  "what's the best power bank for camping",
+  "does dark mode actually save battery",
+  "how many amp hours is a typical car battery",
+  "can you bring a spare battery on a plane",
+  "how many time zones does Russia have",
+  "when do the clocks go back",
+  "why are there sixty seconds in a minute",
+  "what's the time difference between Dublin and Sydney",
+  "what time is kick off for the match on Saturday",
+  "how long is a fortnight",
+  "how do you work out the volume of a cylinder",
+  "how many decibels is too loud for a toddler",
+  "what's volume two of the sandman about",
+  "why do ads sound louder than the show",
+  "does listening at high volume damage your hearing over time",
+  "what's the best head torch for running",
+  "how many lumens do I need for a bike light",
+  "why do the brits call it a torch",
+  "who lit the olympic torch in 1996",
+  "who invented the flashlight",
+  "why do I always wake up five minutes before my alarm",
+  "what's a nice gentle alarm sound",
+  "my smoke alarm keeps chirping what does that mean",
+  "is hitting snooze bad for you",
+  "how do car alarms work",
+  "what's the pomodoro technique",
+  "how long do you boil rice for",
+  "what's a good egg timer to buy",
+  "how long should you hold a plank",
+  "would a sand timer work on the moon",
+  "how many megapixels do I actually need",
+  "what's the difference between optical and digital zoom",
+  "recommend a camera for a beginner under 500 euro",
+  "why are my night photos so grainy",
+  "are speed cameras always on",
+  "how do you lay a table setting for a formal dinner",
+  "what settings do you use for astrophotography",
+  "what does developer options do on android",
+  "is bluetooth 5.3 much better than 5.0",
+  "why is my wifi so slow in the evenings",
+  "what's a good screen brightness for reading at night",
+  "what's the difference between 2.4 and 5 gigahertz wifi",
+  "who made the first map of the world",
+  "why is greenland so big on maps",
+  "is google maps or waze better for avoiding traffic",
+  "how do contour lines work on an OS map",
+  "what does a compass rose show",
+  "what's the difference between .com and .org",
+  "who owns reddit",
+  "is wikipedia reliable for medical stuff",
+  "what happened to geocities",
+  "how do websites make money from cookies",
+  "I'm wrecked, the alarm went off at five this morning",
+  "my battery life is shocking these days honestly",
+  "the camera on this thing is actually class",
+  "ugh my phone died at 2 percent in the middle of the gig",
+  "good morning, I slept through three alarms",
+  "time flies doesn't it",
+  "thanks, that timer saved my dinner",
+  "my torch app has ads now, the cheek"
+ ]
+}
