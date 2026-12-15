@@ -82,11 +82,6 @@ data class TurnTrace(
         private val OPENS = setOf("asked", "weather", "lookup")
 
         /**
-         * The turn's gate word, checked against what the registry offered: [reason] when they agree,
-         * `off` when web search is switched off, and `<reason>>shut` when the reason opens the web
-         * but the filter shut it (a device tool named alongside a lookup).
-         */
-        /**
          * How a search the person asked for was reached, from the turn before it in the same chat:
          * `chip` when the chip was showing and the message is its draft (a tap), `plain` when it
          * follows a plain answer (typed: the retyping the chip is there to save), else null.
@@ -99,11 +94,18 @@ data class TurnTrace(
         ): String? =
             when {
                 gate != "asked" -> null
-                isChipDraft && chipShownBefore -> "chip"
+                // With no turn before it in this sitting (the app was reopened on a chat), the chip's
+                // own wording is taken as the chip: nobody types "Search the web for" with that capital.
+                isChipDraft && (chipShownBefore || routeBefore == null) -> "chip"
                 routeBefore == "plain" -> "plain"
                 else -> null
             }
 
+        /**
+         * The turn's gate word, checked against what the registry offered: [reason] when they agree,
+         * `off` when web search is switched off, and `<reason>>shut` when the reason opens the web
+         * but the filter shut it (a device tool named alongside a lookup).
+         */
         fun gate(
             reason: String,
             webOffered: Boolean,

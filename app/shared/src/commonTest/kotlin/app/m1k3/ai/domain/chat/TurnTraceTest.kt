@@ -115,6 +115,8 @@ class TurnTraceTest {
         // No chip was showing: the same words were typed.
         assertEquals("plain", TurnTrace.reachedBy(gate = "asked", isChipDraft = true, chipShownBefore = false, routeBefore = "plain"))
         assertEquals("plain", TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = true, routeBefore = "plain"))
+        // The app was reopened on a chat (no turn before in this sitting): the draft's exact words are the chip's.
+        assertEquals("chip", TurnTrace.reachedBy(gate = "asked", isChipDraft = true, chipShownBefore = false, routeBefore = null))
         // A search that follows a search, or opens a chat, was reached by nothing.
         assertEquals(null, TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = false, routeBefore = "web"))
         assertEquals(null, TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = false, routeBefore = null))

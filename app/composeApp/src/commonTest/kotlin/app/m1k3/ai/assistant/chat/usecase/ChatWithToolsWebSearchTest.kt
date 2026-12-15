@@ -9,6 +9,7 @@ import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.tools.Tool
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolError
@@ -174,9 +175,11 @@ class ChatWithToolsWebSearchTest {
         configBuilder: app.m1k3.ai.assistant.chat.GenerationConfigBuilder? = null,
         memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
         realGate: Boolean = false,
+        pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
     ): ChatWithToolsUseCase {
         val registry = Registry(webSearch, executor, if (realGate) app.m1k3.ai.domain.tools.services.ToolFilter() else null)
         return ChatWithToolsUseCase(
+            pageFetcher = pageFetcher,
             memories = memories,
             aiEngine = engine,
             contextRetrieval = ContextRetrievalUseCase(deviceInfo = MockDeviceInfoProvider.midRange(), preferences = TestPreferencesStore()),
@@ -643,4 +646,113 @@ class ChatWithToolsWebSearchTest {
             assertTrue("chip=" !in lines[2], lines[2])
             assertTrue("after=plain" in lines[3], lines[3])
         }
+
+    // ----- "Read <site>": one page the person tapped under a web answer (2026-12-15)
+
+    private class Pages(
+        private val result: app.m1k3.ai.domain.tools.web.PageFetch,
+    ) : app.m1k3.ai.domain.tools.web.PageFetcher {
+        val asked = mutableListOf<String>()
+
+        override suspend fun fetch(url: String): app.m1k3.ai.domain.tools.web.PageFetch {
+            asked += url
+            return result
+        }
+    }
+
+    private val jazzUrl = "https://www.corkjazz.ie/whats-on"
+    private val jazzAsk = app.m1k3.ai.domain.tools.web.PageAsk(url = jazzUrl, question = "what's on in Cork tonight")
+    private val jazzPage =
+        app.m1k3.ai.domain.tools.web.PageFetch.Read(
+            "<html><body><nav>Menu</nav><p>Tonight in Cork: zebracorn quartet at the Triskel, 8pm.</p><script>x()</script></body></html>",
+        )
+
+    private fun traced(run: suspend () -> Unit): List<String> {
+        val logged = mutableListOf<Pair<String, String>>()
+        val before = app.m1k3.ai.assistant.utils.LogTap.sink
+        app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+        try {
+            kotlinx.coroutines.runBlocking { run() }
+        } finally {
+            app.m1k3.ai.assistant.utils.LogTap.sink = before
+        }
+        return synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
+    }
+
+    @Test
+    fun `a tapped source is read and answered from the page, with no search`() {
+        val engine = PlainEngine()
+        val executor = Executor(twoResults)
+        val pages = Pages(jazzPage)
+        var events = emptyList<ChatEvent>()
+        val lines = traced { events = useCase(engine, executor, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList() }
+
+        assertEquals(listOf(jazzUrl), pages.asked)
+        assertTrue(executor.calls.isEmpty(), "a read is not a search")
+        val prompt = engine.prompts.single()
+        assertTrue("WHAT THE PAGE AT corkjazz.ie SAYS" in prompt, prompt)
+        assertTrue("zebracorn quartet at the Triskel, 8pm." in prompt, prompt)
+        assertTrue("what's on in Cork tonight" in prompt, prompt)
+        assertFalse("Menu" in prompt || "x()" in prompt, prompt)
+        val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
+        assertTrue(text.endsWith(WebGrounding.pageFooter(jazzUrl)), text)
+
+        val line = lines.single()
+        assertTrue("route=read" in line && "gate=tap" in line && "ran=[read_page ok" in line && line.endsWith(" ok"), line)
+        assertFalse("corkjazz" in line || "zebracorn" in line || "Cork" in line, line)
+    }
+
+    // Security read, 2026-12-15: a page's text is hostile, so it never shares a prompt with the
+    // person's notes or memories. The page is the turn's only source.
+    @Test
+    fun `a page is never read beside the person's notes or memories`() {
+        val engine = PlainEngine()
+        val kept = { listOf(app.m1k3.ai.domain.memory.KeptMemory(id = "1", text = "My door code is 4471", savedAt = 0)) }
+        kotlinx.coroutines.runBlocking {
+            useCase(engine, null, pageFetcher = Pages(jazzPage), memories = kept).execute("Read corkjazz.ie", turnFacts = "HOME FACT: at the clinic", read = jazzAsk).toList()
+        }
+        val prompt = engine.prompts.single()
+        assertFalse("4471" in prompt, prompt)
+        assertFalse("HOME FACT" in prompt, prompt)
+    }
+
+    @Test
+    fun `a page that could not be read is said so, and no brain is asked`() {
+        val engine = PlainEngine()
+        val pages = Pages(app.m1k3.ai.domain.tools.web.PageFetch.NotRead(app.m1k3.ai.domain.tools.web.PageFetch.Why.TOO_SLOW))
+        var events = emptyList<ChatEvent>()
+        val lines = traced { events = useCase(engine, null, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList() }
+
+        assertTrue(engine.prompts.isEmpty())
+        val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
+        assertEquals(WebGrounding.pageNotRead(jazzUrl, app.m1k3.ai.domain.tools.web.PageFetch.Why.TOO_SLOW), text)
+        assertTrue("route=read" in lines.single() && "ran=[read_page failed" in lines.single(), lines.single())
+    }
+
+    @Test
+    fun `a page with no words in it is said so`() {
+        val engine = PlainEngine()
+        val pages = Pages(app.m1k3.ai.domain.tools.web.PageFetch.Read("<html><script>only()</script></html>"))
+        val events = kotlinx.coroutines.runBlocking { useCase(engine, null, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList() }
+
+        assertTrue(engine.prompts.isEmpty())
+        assertEquals(
+            WebGrounding.pageNotRead(jazzUrl, app.m1k3.ai.domain.tools.web.PageFetch.Why.EMPTY),
+            events.filterIsInstance<ChatEvent.Complete>().single().response.text,
+        )
+    }
+
+    @Test
+    fun `with web search switched off no page is fetched`() {
+        val pages = Pages(jazzPage)
+        val engine = PlainEngine()
+        val events =
+            kotlinx.coroutines.runBlocking {
+                useCase(engine, null, webSearchOn = false, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList()
+            }
+        assertTrue(pages.asked.isEmpty())
+        // And the tap is not answered as if "Read corkjazz.ie" were a question.
+        assertTrue(engine.prompts.isEmpty())
+        assertEquals(WebGrounding.READ_OFF_REPLY, events.filterIsInstance<ChatEvent.Complete>().single().response.text)
+    }
 }

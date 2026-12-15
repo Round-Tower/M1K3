@@ -30,6 +30,11 @@ import java.net.URLEncoder
 class WebSearchExecutor : ToolExecutor {
     private val logger = Logger.withTag("WebSearchExecutor")
 
+    private companion object {
+        /** A little over the results request's own two timeouts, so this wait never ends first by accident. */
+        const val ORGANIC_WAIT_MS = 11_000L
+    }
+
     override val toolId = "web_search"
 
     override suspend fun isAvailable(): Boolean = true
@@ -47,6 +52,10 @@ class WebSearchExecutor : ToolExecutor {
 
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
+                // The results are asked for at the same moment as the instant answer, not after it:
+                // one after the other made every search wait for both (3.8 s on the emulator,
+                // 2026-12-15). A direct answer (a sum) drops them unread.
+                val organic = java.util.concurrent.CompletableFuture.supplyAsync { fetchHtmlFallback(encoded) }
                 val url = URL("https://api.duckduckgo.com/?q=$encoded&format=json&no_html=1&skip_disambig=1")
 
                 val connection = url.openConnection() as HttpURLConnection
@@ -83,7 +92,11 @@ class WebSearchExecutor : ToolExecutor {
                 // them too (WebGrounding.wantsResults): one paragraph alone made thin answers.
                 // The same service, asked a second time; no new party learns of the search.
                 val htmlFallback =
-                    if (WebGrounding.wantsResults(answer)) fetchHtmlFallback(encoded) else null
+                    if (WebGrounding.wantsResults(answer)) {
+                        runCatching { organic.get(ORGANIC_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
+                    } else {
+                        null
+                    }
 
                 val output =
                     buildString {

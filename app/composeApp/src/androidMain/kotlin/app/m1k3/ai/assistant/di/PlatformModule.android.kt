@@ -628,6 +628,8 @@ actual val platformModule =
                 memoryManager = memoryManager,
                 // Nor the person's saved passages: the retriever is not scoped to a project, so an eval's
                 // questions drew on the owner's own library and its answers carried it off the phone.
+                // "Read <site>" under a web answer: one page, on a tap (ADR 0006, addendum 2026-12-15).
+                pageFetcher = app.m1k3.ai.assistant.web.PageReader(),
                 passageRetriever = app.m1k3.ai.assistant.eval.EvalAudition.personal { get<app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase>() },
                 toolRegistry = get<ToolRegistry>(),
                 processLlmOutput = get<LlmOutputProcessor>(),

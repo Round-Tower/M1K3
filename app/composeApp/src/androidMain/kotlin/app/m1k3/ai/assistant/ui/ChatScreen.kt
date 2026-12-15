@@ -371,6 +371,19 @@ fun ChatScreen(
         }
     }
 
+    // Chip-stick: a chip under the answer (search, read) is the list's last row, and landed behind
+    // the composer. Once an answer is finished and its end is already on screen, the list's end is
+    // brought up over the composer. A long answer being read from its top is left where it is.
+    // Kev + claude-opus-5.5, 2026-12-15: seen on the m1k3_dev emulator. Confidence 0.6, by eye.
+    LaunchedEffect(uiState.generationState.isGenerating, uiState.messages.size) {
+        if (!uiState.generationState.isGenerating && stickToBottom && uiState.messages.isNotEmpty()) {
+            kotlinx.coroutines.delay(CHIP_SETTLE_MS)
+            val info = listState.layoutInfo
+            val last = info.totalItemsCount - 1
+            if (last >= 0 && info.visibleItemsInfo.any { it.index == last }) runCatching { listState.animateScrollToItem(last) }
+        }
+    }
+
     // Focus-stick: when the user taps into the input, surface the most
     // recent message so the keyboard doesn't obscure where they were.
     LaunchedEffect(inputFocused) {
@@ -540,6 +553,7 @@ fun ChatScreen(
                             // A draft, not a send: the person reads what would leave the phone first.
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
+                            onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
                         )
                     }
                     openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
@@ -1243,3 +1257,6 @@ private fun DictationCaption(partial: String) {
         )
     }
 }
+
+/** How long a finished answer's chip is given to be laid out before the list is moved to show it. */
+private const val CHIP_SETTLE_MS = 150L

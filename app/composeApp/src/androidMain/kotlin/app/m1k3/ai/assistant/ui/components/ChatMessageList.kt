@@ -53,6 +53,8 @@ fun ChatMessageList(
     /** Puts a "Search the web for …" draft in the composer; null hides the chip. */
     onSearchWeb: ((String) -> Unit)? = null,
     webSearchOn: Boolean = false,
+    /** Reads the tapped source and answers again from it; null hides the "Read <site>" chip. */
+    onReadPage: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // The one-tap search under the last answer, when it said it has no live data
@@ -61,17 +63,33 @@ fun ChatMessageList(
     // were each typed after such an answer). A draft either way; a tool's answer is offered none.
     val worldReader = remember { app.m1k3.ai.domain.tools.services.ToolFilter() }
     val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
+    val lastQuestion = messages.lastOrNull { it.isUser }?.text
+    val canSearch = webSearchOn && onSearchWeb != null
+    // Read once per answer, not on every keystroke in the composer (code review, 2026-12-15).
     val searchOffer =
-        lastAnswer?.let { answer ->
-            WebGrounding.searchOffer(
-                question = messages.lastOrNull { it.isUser }?.text,
-                answer = answer.text,
-                answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
-                webOn = webSearchOn && onSearchWeb != null,
-                worldQuestion =
-                    answer.toolResults.isEmpty() &&
-                        messages.lastOrNull { it.isUser }?.text?.let(worldReader::asksAboutTheWorld) == true,
-            )
+        remember(lastAnswer, lastQuestion, canSearch) {
+            lastAnswer?.let { answer ->
+                WebGrounding.searchOffer(
+                    question = lastQuestion,
+                    answer = answer.text,
+                    answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
+                    webOn = canSearch,
+                    worldQuestion = answer.toolResults.isEmpty() && lastQuestion?.let(worldReader::asksAboutTheWorld) == true,
+                )
+            }
+        }
+    // "Read <site>" under a web answer: its first source, read only on this tap (ADR 0006,
+    // addendum 2026-12-15; Kev + claude-opus-5.5). The view model checks the address again.
+    val canRead = onReadPage != null
+    val readOffer =
+        remember(lastAnswer, webSearchOn, canRead) {
+            lastAnswer?.takeIf { canRead }?.let { answer ->
+                WebGrounding.readOffer(
+                    answer = answer.text,
+                    answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
+                    webOn = webSearchOn,
+                )
+            }
         }
     LazyColumn(
         state = listState,
@@ -126,6 +144,18 @@ fun ChatMessageList(
                     label = { Text("Search the web for this?") },
                     icon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.padding(horizontal = 16.dp).testTag("search_offer"),
+                )
+            }
+        }
+
+        if (readOffer != null && onReadPage != null) {
+            item(key = "read-offer") {
+                SuggestionChip(
+                    onClick = { onReadPage(readOffer) },
+                    // The site is named, so the person knows which one this phone is about to visit.
+                    label = { Text("Read ${WebGrounding.host(readOffer)} for more") },
+                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("read_offer"),
                 )
             }
         }

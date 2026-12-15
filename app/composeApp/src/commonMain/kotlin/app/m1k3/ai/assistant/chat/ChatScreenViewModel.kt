@@ -85,6 +85,8 @@ class ChatScreenViewModel(
     private val projectId: String = "",
     private val memoryManager: MemoryManager? = null,
     private val passageRetriever: app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase? = null,
+    /** Reads a tapped web source ("Read <site>"); null where there is no reader, and no chip then. */
+    private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
     // Tool calling support (optional - when provided, enables agentic capabilities)
     private val toolRegistry: ToolRegistry? = null,
     private val processLlmOutput: LlmOutputProcessor? = null,
@@ -209,6 +211,7 @@ class ChatScreenViewModel(
                 // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
                 // Here, not in init: a model switch rebuilds this use case (pre-push review).
                 spokenTurns = { voiceModeActive },
+                pageFetcher = pageFetcher,
                 // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
                 memories =
                     memoryBook?.let { book ->
@@ -506,6 +509,64 @@ class ChatScreenViewModel(
 
     /** Whether "Web search in chat" is on (Settings → Grounding). */
     fun isWebSearchOn(): Boolean = preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true)
+
+    /**
+     * The source a "Read <site>" chip under the last answer would read, or null for no chip
+     * (WebGrounding.readOffer): the answer came from a web search in this sitting, web search is
+     * on, and this chat can read pages.
+     */
+    /** Whether this chat has a page reader at all (the chip is never drawn without one). */
+    val canReadPages: Boolean get() = pageFetcher != null && chatWithTools != null
+
+    fun readOffer(): String? {
+        if (pageFetcher == null || chatWithTools == null || _uiState.value.generationState.isGenerating) return null
+        val answer = _uiState.value.messages.lastOrNull()?.takeIf { !it.isUser } ?: return null
+        return app.m1k3.ai.domain.tools.web.WebGrounding.readOffer(
+            answer = answer.text,
+            answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
+            webOn = isWebSearchOn(),
+        )
+    }
+
+    /**
+     * The person tapped "Read <site>": that one page is fetched and the question is answered again
+     * from it. Only an address that is a source under the last answer is ever fetched, so nothing a
+     * model wrote and nothing from another screen can name a page (ADR 0006, addendum 2026-12-15).
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-15, for [readOffer] and [readSource] only.
+     * Confidence 0.75: pinned in ChatScreenViewModelReadPageTest; real pages are a phone check.
+     */
+    fun readSource(url: String) {
+        if (readOffer() == null) return
+        val messages = _uiState.value.messages
+        val answer = messages.last()
+        if (!app.m1k3.ai.domain.tools.web.WebGrounding.isSourceOf(answer.text, url)) return
+        // The question that answer was for: what the search itself sent, so a bare "search the
+        // web" reads the page for the question before it (code review, 2026-12-15).
+        val asked = messages.filter { it.isUser }
+        val last = asked.lastOrNull() ?: return
+        val question =
+            app.m1k3.ai.domain.tools.web.WebGrounding
+                .query(
+                    last.text,
+                    earlier = asked.dropLast(1).map { app.m1k3.ai.domain.tools.web.AskedBefore(it.text, it.timestamp) },
+                    nowMs = last.timestamp,
+                ).takeIf { it.isNotBlank() } ?: return
+        stopSpeaking()
+        val line = app.m1k3.ai.domain.tools.web.WebGrounding.readAsk(url)
+        viewModelScope.launch {
+            try {
+                val userMessage = ChatMessage(text = line, isUser = true, timestamp = Clock.System.now().toEpochMilliseconds())
+                _uiState.update { it.copy(messages = it.messages + userMessage, generationState = GenerationState.Thinking, error = null) }
+                recordMessage(line, "user", 0, conversationId = chatForNewTurn())
+                generateResponseWithTools(line, read = app.m1k3.ai.domain.tools.web.PageAsk(url = url, question = question))
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to read a page" }
+                val error = mapExceptionToError(e)
+                _uiState.update { it.copy(generationState = GenerationState.Failed(error), error = error) }
+            }
+        }
+    }
 
     /**
      * Send a message and generate AI response.
@@ -1030,7 +1091,10 @@ class ChatScreenViewModel(
                         _uiState.update { it.copy(engineState = EngineState.Ready) }
                         logger.i { "Switched to ${model.displayName}" }
                         rememberBrain(model)
-                        if (!keepChat) primeSystemPrompt()
+                        // Always: the use case was rebuilt above with no prompt at all, so a switch
+                        // that keeps the chat (a LiteRT fallback, a refetch) answered unprimed
+                        // (code review, 2026-12-15). Priming adds nothing to the chat.
+                        primeSystemPrompt()
                         notice?.let { said -> _uiState.update { it.copy(error = said) } }
                     }.onFailure { e ->
                         if (fallBackFromLiteRt(e)) return@onFailure
@@ -1382,6 +1446,7 @@ class ChatScreenViewModel(
                     )
                 }
         _uiState.update { it.copy(messages = chatMessages, error = null, toolState = ToolState()) }
+        chatWithTools?.forgetLastTurn()
         confirmedToolIds.clear()
         logger.i { "Showing ${chatMessages.size} messages" }
     }
@@ -1755,7 +1820,11 @@ class ChatScreenViewModel(
     private suspend fun generateResponseWithTools(
         prompt: String,
         turnFacts: String? = null,
+        /** A tap on "Read <site>" ([readSource]); [prompt] is then the chat's line for it. */
+        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
     ) {
+        // No turn runs unprimed, by any way in (a read, a confirmed tool, a rebuilt use case).
+        if (chatWithTools?.systemPrompt.isNullOrBlank()) primeSystemPrompt()
         val useCase =
             chatWithTools ?: run {
                 logger.w { "ChatWithToolsUseCase not available, falling back to legacy path" }
@@ -1783,12 +1852,15 @@ class ChatScreenViewModel(
         _uiState.update {
             it.copy(
                 messages = it.messages + placeholderMessage,
-                toolState = it.toolState.copy(isExecuting = false),
+                // A new turn starts with no tools run: the last turn's results stayed on, so every
+                // answer after one web search read as a web answer, and was never offered the
+                // search chip again in that chat (found 2026-12-15, Kev + claude-opus-5.5).
+                toolState = it.toolState.copy(isExecuting = false, executedTools = emptyList()),
             )
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }

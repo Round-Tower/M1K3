@@ -358,6 +358,9 @@ class ToolFilter {
         private val PHONE_WORDS = setOf("time", "day", "date", "battery", "volume", "alarm", "timer", "wifi", "bluetooth", "brightness", "torch")
         private const val PHONE_MAX_WORDS = 4
 
+        /** Question words with "is" folded in ("who's", "where's"), apostrophe already gone. */
+        private val CONTRACTED = setOf("whos", "wheres", "hows", "whens")
+
         /** How far into a question its helping verb is looked for. */
         private const val VERB_WITHIN = 3
 
@@ -533,14 +536,17 @@ class ToolFilter {
         if (words.any { it in OWN_AFFAIRS }) return false
         if (words.size <= PHONE_MAX_WORDS && words.any { it in PHONE_WORDS }) return false
         if (words.first() !in QUESTION_OPENERS && !question.trimEnd().endsWith("?")) return false
-        // "what is X" and "who was X" define a thing, whatever X is. Any other helping verb must be
+        // "what is X" defines a thing, whatever X is. Any other helping verb must be
         // followed by a thing, not a name.
-        val defines = words[0] in setOf("whats", "whos") || (words[0] in setOf("what", "who") && words[1] in setOf("is", "are", "was", "were"))
+        // Not "who is": a lowercase "who is sarah" is a person, and a capitalised public name is
+        // already a lookup (code review, 2026-12-15).
+        val defines = words[0] == "whats" || (words[0] == "what" && words[1] in setOf("is", "are", "was", "were"))
         if (defines || anyone) return true
         // "what does serendipity mean": a word's meaning is the world's, whatever the word.
         if (words[0] == "what" && words[1] == "does" && words.last() == "mean") return true
         // The verb may be a word or two in: "what time is tom picking up…", "when does the Luas stop".
-        val verbAt = words.take(VERB_WITHIN).indexOfFirst { it in HELPING_VERBS }
+        // "who's niamh again", "where's dad": the verb is inside the first word.
+        val verbAt = if (words[0] in CONTRACTED) 0 else words.take(VERB_WITHIN).indexOfFirst { it in HELPING_VERBS }
         return verbAt < 0 || words.getOrNull(verbAt + 1) in DETERMINERS
     }
 

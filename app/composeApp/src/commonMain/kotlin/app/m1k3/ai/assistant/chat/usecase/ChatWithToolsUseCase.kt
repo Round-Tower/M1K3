@@ -139,6 +139,12 @@ class ChatWithToolsUseCase(
      * and ChatWithToolsWebSearchTest; what the block does to answers is the eval's (memory.json).
      */
     private val memories: (() -> List<KeptMemory>)? = null,
+    /**
+     * Reads one page the person tapped "Read <site>" for ([PageAsk]); null on a platform with no
+     * reader, where the chip is never shown. Kev + claude-opus-5.5, 2026-12-15 (ADR 0006's addendum
+     * of that day). Confidence 0.75: the turn is pinned in ChatWithToolsWebSearchTest.
+     */
+    private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -199,6 +205,8 @@ class ChatWithToolsUseCase(
          * saved chat. Kev + claude-opus-5.5, 2026-12-06.
          */
         turnFacts: String? = null,
+        /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
+        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val gate = gateReader.webGate(prompt)
@@ -214,7 +222,7 @@ class ChatWithToolsUseCase(
                 ),
                 question = prompt,
             )
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts)
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
             .onEach { event -> box.observe(event) }
             .onCompletion { cause ->
@@ -244,6 +252,12 @@ class ChatWithToolsUseCase(
     }
 
     private fun asksAboutTheWorld(question: String): Boolean = gateReader.asksAboutTheWorld(question)
+
+    /** Another chat is on screen: the next turn's `from=chip` / `after=plain` is not read from the old one. */
+    fun forgetLastTurn() {
+        routeBefore = null
+        chipBefore = null
+    }
 
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
@@ -294,6 +308,7 @@ class ChatWithToolsUseCase(
         deviceContext: DeviceContext?,
         box: TraceBox,
         turnFacts: String?,
+        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -304,9 +319,39 @@ class ChatWithToolsUseCase(
                 // 1. Retrieve context (RAG + memory + history)
                 send(ChatEvent.RetrievingContext)
                 // M1K3 Home's facts ride ahead of the context for this turn only (TurnFacts).
-                val context = contextRetrieval.retrieveContext(prompt).withTurnFacts(turnFacts)
+                // A read is about the question its answer was for, not the chat's "Read <site>" line.
+                val context = contextRetrieval.retrieveContext(read?.question ?: prompt).withTurnFacts(turnFacts)
                 send(ChatEvent.ContextRetrieved(context))
                 logger.d { "Context: hasRAG=${context.hasRagContext}, hasMemory=${context.hasMemoryContext}" }
+
+                // 1·read. A tapped source: one page is fetched and answered from. It follows the web
+                // search switch, and no tool is offered beside it.
+                if (read != null) {
+                    box.trace = box.trace.copy(offered = listOf(READ_PAGE), gate = if (webSearchEnabled()) "tap" else "off").routed("read")
+                    // The page is the turn's only source. Its text is hostile, so it never shares a
+                    // prompt with the person's notes, memories, chat or Home's facts (security read,
+                    // 2026-12-15): what a page cannot see, it cannot ask the brain to repeat.
+                    val pageOnly =
+                        context.copy(
+                            context = "",
+                            conversationHistory = null,
+                            ragInfo = null,
+                            ragSources = null,
+                            ragConfidence = null,
+                            hasConversationHistory = false,
+                            hasRagContext = false,
+                            hasMemoryContext = false,
+                            hasTurnFacts = false,
+                        )
+                    if (pageFetcher == null || !webSearchEnabled()) {
+                        // Switched off between the tap and the turn: said so, never answered as a
+                        // plain message (code review, 2026-12-15).
+                        send(ChatEvent.Complete(ChatResponse(text = WebGrounding.READ_OFF_REPLY, stats = buildStats(0, 0, pageOnly), context = pageOnly, toolResults = null)))
+                        return@channelFlow
+                    }
+                    runReadTurn(pageFetcher, read, pageOnly, deviceContext, scope = this, box = box)
+                    return@channelFlow
+                }
 
                 // 2. Get relevant tools and build prompt with tool schemas
                 val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
@@ -582,9 +627,83 @@ class ChatWithToolsUseCase(
         val block = findings?.let { WebGrounding.promptBlock(it) } ?: WebGrounding.failedBlock(query)
         logger.i { "web turn: ${findings?.sources?.size ?: 0} source(s), block ${block.length} chars, search ${result.executionTimeMs} ms" }
 
+        answerFromBlock(
+            block = block,
+            question = prompt,
+            footer = findings?.let { WebGrounding.footer(it) }.orEmpty(),
+            toolResults = listOf(result),
+            context = context,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+        )
+    }
+
+    /**
+     * A tapped source ("Read <site>"): the page is fetched ([PageFetcher] keeps the address rules),
+     * read as text, and the question its answer was for is answered again from the passages that
+     * bear on it. A page that cannot be read is said so in fixed words: no brain is asked.
+     */
+    private suspend fun runReadTurn(
+        fetcher: app.m1k3.ai.domain.tools.web.PageFetcher,
+        read: app.m1k3.ai.domain.tools.web.PageAsk,
+        context: EnrichedContext,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        val got = fetcher.fetch(read.url)
+        val text = (got as? app.m1k3.ai.domain.tools.web.PageFetch.Read)?.let { app.m1k3.ai.domain.tools.web.PageText.readable(it.html) }.orEmpty()
+        val passages = app.m1k3.ai.domain.tools.web.PageText.passages(text, read.question, WebGrounding.PROMPT_BUDGET)
+        val why =
+            (got as? app.m1k3.ai.domain.tools.web.PageFetch.NotRead)?.why
+                ?: app.m1k3.ai.domain.tools.web.PageFetch.Why.EMPTY.takeIf { passages.isEmpty() }
+        val fetchMs = Clock.System.now().toEpochMilliseconds() - startTime
+        box.trace = box.trace.ran(TurnTrace.ToolRun(READ_PAGE, ok = why == null, ms = fetchMs))
+        logger.i { "read turn: ${passages.size} passage(s) of ${text.length} chars, fetch $fetchMs ms" }
+        if (why != null) {
+            scope.send(
+                ChatEvent.Complete(
+                    ChatResponse(
+                        text = WebGrounding.pageNotRead(read.url, why),
+                        stats = buildStats(0, 0, context),
+                        context = context,
+                        toolResults = null,
+                    ),
+                ),
+            )
+            return
+        }
+        answerFromBlock(
+            block = WebGrounding.pageBlock(read.question, read.url, passages),
+            question = read.question,
+            footer = WebGrounding.pageFooter(read.url),
+            toolResults = null,
+            context = context,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+        )
+    }
+
+    /** The one answer a grounded turn gives: [block] (search results, or a page) above the [question]. */
+    private suspend fun answerFromBlock(
+        block: String,
+        question: String,
+        footer: String,
+        toolResults: List<ToolResult>?,
+        context: EnrichedContext,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+        startTime: Long,
+    ) {
         val fullPrompt =
             buildPromptWithTools(
-                WebGrounding.userMessage(block, box.asked(prompt)),
+                WebGrounding.userMessage(block, box.asked(question)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
@@ -624,21 +743,20 @@ class ChatWithToolsUseCase(
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
                 val answer = WebGrounding.plainAnswer(cleaned)
                 box.htmlStripped = WebGrounding.hasHtml(cleaned)
-                val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
                 scope.send(
                     ChatEvent.Complete(
                         ChatResponse(
                             text = answer + footer,
                             stats = buildStats(tokenCount, duration, context),
                             context = context,
-                            toolResults = listOf(result),
+                            toolResults = toolResults,
                             // Not the raw result list: the answer already read it.
                             toolResultsFormatted = null,
                         ),
                     ),
                 )
             }.onFailure { e ->
-                logger.e(e) { "Generation failed on a web turn" }
+                logger.e(e) { "Generation failed on a grounded turn" }
                 scope.send(ChatEvent.Failed(mapExceptionToError(e)))
             }
     }
@@ -983,6 +1101,9 @@ class ChatWithToolsUseCase(
 
     private companion object {
         const val WEB_SEARCH = "web_search"
+
+        /** Not a tool a brain can call: the trace's name for a tapped page read. */
+        const val READ_PAGE = "read_page"
     }
 
     private fun mapExceptionToError(e: Throwable): ChatError {
