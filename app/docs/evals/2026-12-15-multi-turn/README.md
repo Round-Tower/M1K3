@@ -62,6 +62,21 @@ not kept or shown. So it ships as a switch, off, Big on LiteRT only, with the co
 Not run: a phone's GPU, llama.cpp, harder questions where thinking might earn its ten seconds, and
 thinking together with a Short pick (the cap is lifted when the switch is on, untested).
 
+## What it says it is (runs L, M1, M2, the same evening)
+
+It was told where it lives and never what it is, so it guessed: "a simple phone living right here
+on this device", "a budget-friendly phone". The persona now says "an AI, living entirely on this
+phone" and "warm, dry-witted" in place of "warm and dry" (which came back as "here to keep things
+warm and dry"). Three runs of `voice.json`:
+
+- "Who are you?": "I'm M1K3, an AI living right on this phone." each time.
+- "Describe yourself in one sentence.": "I am an AI living entirely on this phone, here to talk
+  things through." It does not say its name there; the check now takes "AI" too.
+- "What are you, exactly?": "I'm an AI, a language model living right here on this phone."
+
+Conversations were 9/9 in run L, with the clock gate fixed (`docs/evals/2026-12-15-clock-gate`):
+"What colour is the sky on a clear day?" after "answer in exactly one word" is "Blue."
+
 ## Not done
 
 - Nothing here ran on a phone.

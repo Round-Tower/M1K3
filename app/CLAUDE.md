@@ -125,6 +125,9 @@ minSdk 27 (Android 8.1), targetSdk 36. The store bundle is arm64-v8a only.
 - Flow for async streams
 - **Never mount Filament/3D before the brain is resident.** The fox goes only behind `Companion3DPolicy`; co-initialising them once hit 7 GB RSS and the system killed the app.
 - **Never `runBlocking` an ML Kit or AICore probe on main:** it answers through a main-looper callback and deadlocks (ANR). Use `SystemBrainResolver`.
+- **A prompt change is read, not counted.** Run the on-device eval and read every answer (`earlier` turns too): word checks passed "I remember you asking about dinner". One run varies; the persona (`M1K3Persona.compactWiring`) is held to 60 words and one added sentence shifts every answer, so length and the like ride under the question (`AnswerStyle`).
+- **What rides a plain turn on Big:** the last two plain exchanges as real turns (`ChatHistory`, noted at `ChatEvent.Complete`), then memories as a turn, then the question. Web, tool and read answers never re-enter the prompt.
+- **`*.png` is gitignored.** A new picture asset needs `git add -f` and a test that it is there (`FoxPreviewFramesTest`), or the Play build ships without it and says nothing.
 - **SQLite:** `IN (...)` does not keep input order (re-sort in Kotlin), and the test driver doesn't turn on `foreign_keys`, so repositories cascade deletes by hand.
 
 ## Domain Layer First (IMPORTANT)

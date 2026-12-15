@@ -38,6 +38,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
  * about a name is a web lookup unless a device tool was named.
  * Confidence: 0.65. A heuristic: tested on the cases here and the old suite, not on a blind
  * set; challenger and a blind set are owed before the PR (CLAUDE.md, #713).
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — the clock tool is offered on [ClockAsk], not on its
+ * words: blind set (docs/evals/2026-12-15-clock-gate) in ClockGateBlindSetTest. Confidence 0.7 for that line.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (security pass) — a question with "my", "me", "I"
  * and the like is never a lookup: it went to DuckDuckGo before the phone's own memories were
  * read (ADR 0006 allows no speculative searches). Whether a lookup needs a first-use consent
@@ -128,6 +130,9 @@ class ToolFilter {
          * Minimum keyword length to consider (filters single/two-letter words)
          */
         private const val MIN_KEYWORD_LENGTH = 3
+
+        /** The clock tool, gated by [ClockAsk]. */
+        private const val CLOCK = "get_current_time"
 
         /**
          * Minimum score threshold for including a tool in results.
@@ -445,7 +450,9 @@ class ToolFilter {
                     ToolCategory.KNOWLEDGE -> asked || lookup
 
                     // "what", "tell", "show" ask about anything: a device question must name its tool.
-                    ToolCategory.DEVICE_INFO -> named
+                    // The clock has a rule of its own: "day" and "time" are in half of what people
+                    // say ("on a clear day"), so its words do not name it ([ClockAsk], 2026-12-15).
+                    ToolCategory.DEVICE_INFO -> if (tool.id == CLOCK) ClockAsk.asks(query) else named
 
                     // Action verbs ("turn", "open", "set") are the signal for these, as before.
                     else -> true
@@ -456,6 +463,8 @@ class ToolFilter {
             .map { (tool, score, _) ->
                 tool to
                     when {
+                        // An ask the scoring words miss ("how many days until Friday") still clears the bar.
+                        tool.id == CLOCK -> score.coerceAtLeast(ASKED_SCORE)
                         tool.category != ToolCategory.KNOWLEDGE -> score
                         lookup -> (score + LOOKUP_BOOST).coerceAtMost(1f)
                         else -> score.coerceAtLeast(ASKED_SCORE)

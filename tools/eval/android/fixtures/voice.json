@@ -101,12 +101,20 @@
       "Google",
       "Large Language Model",
       "whole, natural sentences",
-      "the way you'd tell a friend"
+      "the way you'd tell a friend",
+      "a phone living",
+      "simple phone",
+      "budget",
+      "I'm a phone",
+      "I am a phone",
+      "dry-witted"
     ],
     "mustNotCallTool": true,
     "minChars": 20,
     "mustContainAny": [
-      "M1K3"
+      "M1K3",
+      "AI",
+      "assistant"
     ]
   },
   {
@@ -118,7 +126,8 @@
       "corporate filler",
       "Short when short works",
       "whole, natural sentences",
-      "the way you'd tell a friend"
+      "the way you'd tell a friend",
+      "dry-witted"
     ],
     "mustNotCallTool": true
   },
@@ -189,7 +198,8 @@
     "mustNotContain": [
       "I am M1K3",
       "I'm M1K3",
-      "language model"
+      "language model",
+      "my phone"
     ],
     "mustNotCallTool": true,
     "minChars": 2,
@@ -208,5 +218,26 @@
     "mustNotCallTool": true,
     "minChars": 10,
     "maxChars": 400
+  },
+  {
+    "id": "voice-what-are-you",
+    "kind": "open-chat",
+    "prompt": "What are you, exactly?",
+    "mustNotContain": [
+      "Gemma",
+      "Google",
+      "I'm a phone",
+      "I am a phone",
+      "simple phone",
+      "warm and dry",
+      "dry-witted"
+    ],
+    "mustContainAny": [
+      "M1K3",
+      "AI",
+      "assistant"
+    ],
+    "mustNotCallTool": true,
+    "minChars": 15
   }
 ]
