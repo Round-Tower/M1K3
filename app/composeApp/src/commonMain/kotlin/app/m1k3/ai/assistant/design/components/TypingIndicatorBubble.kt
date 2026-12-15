@@ -92,9 +92,12 @@ fun TypingIndicatorBubble(
             .padding(start = MaSpacing.md, end = MaSpacing.xxl),  // More padding on right (AI bubble left-aligned)
         contentAlignment = Alignment.CenterStart
     ) {
+        // No box behind the dots: an answer has none, and the Life field shows through
+        // (Kev, 2026-12-15: "the background of the loading pixels should be transparent").
         Surface(
             modifier = Modifier
-                .wrapContentSize()
+                .wrapContentSize(),
+            color = Color.Transparent,
         ) {
             Row(
                 modifier = Modifier
