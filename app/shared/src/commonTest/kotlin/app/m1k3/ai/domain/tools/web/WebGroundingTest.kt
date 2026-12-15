@@ -519,4 +519,39 @@ class WebGroundingTest {
         assertFalse(WebGrounding.isSearchDraft("search the web for cork events"))
         assertFalse(WebGrounding.isSearchDraft("Search the web for "))
     }
+
+    // ----- richer grounding from the same search (2026-12-15, after the challenger's read)
+
+    @Test
+    fun `a summary is kept at its own length, not a snippet's`() {
+        val summary = "Canberra is the capital. ".repeat(40).trim()
+        val found = WebGrounding.findings("q", mapOf("abstract" to summary, "heading" to "Canberra", "url" to "https://en.wikipedia.org/wiki/Canberra"))
+        assertEquals(summary.take(WebGrounding.ABSTRACT_MAX).trim(), found.sources.single().snippet)
+        assertTrue(found.sources.single().snippet.length > WebGrounding.SNIPPET_MAX * 3)
+    }
+
+    @Test
+    fun `a long summary and five results still fit the budget, summary first`() {
+        val data = results(5) + mapOf("abstract" to "S".repeat(3_000), "heading" to "Thing", "url" to "https://example.org/thing")
+        val block = WebGrounding.promptBlock(WebGrounding.findings("q", data))
+        assertTrue(block.length <= WebGrounding.PROMPT_BUDGET, "${block.length}")
+        assertTrue("1. Thing" in block, block.take(300))
+    }
+
+    @Test
+    fun `results are wanted beside a summary, but not beside a direct answer`() {
+        assertTrue(WebGrounding.wantsResults(instantAnswer = ""))
+        assertTrue(WebGrounding.wantsResults(instantAnswer = "  "))
+        assertFalse(WebGrounding.wantsResults(instantAnswer = "4"))
+    }
+
+    @Test
+    fun `characters nobody can see never reach the prompt`() {
+        // Two Unicode "tag" characters (U+E0049, U+E0067): invisible letters, as surrogate pairs.
+        val tag = "\uDB40\uDC49\uDB40\uDC67"
+        val hidden = "Jazz\u200B at\u200D the\u2060 Tri\u00ADskel\uFEFF \u202Eevil\u202C \u2066x\u2069$tag"
+        val found = WebGrounding.findings("q", mapOf("results" to listOf(mapOf("title" to hidden, "url" to "https://a.ie", "snippet" to hidden))))
+        assertEquals("Jazz at the Triskel evil x", found.sources.single().title)
+        assertEquals("Jazz at the Triskel evil x", found.sources.single().snippet)
+    }
 }

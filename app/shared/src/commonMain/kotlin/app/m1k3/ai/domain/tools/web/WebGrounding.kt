@@ -43,12 +43,21 @@ package app.m1k3.ai.domain.tools.web
  * Big seldom says it has no live data, it answers. [searchOffer] now also offers it under a plain
  * answer to a question about the world (ToolFilter.asksAboutTheWorld); [offerReason] is the log's
  * word for which, and [isSearchDraft] knows the chip's draft when it is sent. Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 (challenger's read of "page reading") — web answers were
+ * thin (34 to 74 tokens on Kev's Pixel) partly by our own hand: the search service's summary was cut
+ * to a snippet's 250 characters, and a search with a summary fetched no results beside it. The
+ * summary now keeps [ABSTRACT_MAX], [wantsResults] asks for results beside it, and [clean] drops
+ * characters nobody can see (zero-width, direction marks, tag letters). Confidence 0.75: the rules
+ * are tested; whether answers read better is a device check. The block's wording is unchanged.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
     const val PROMPT_BUDGET = 2_400
     const val MAX_RESULTS = 5
     const val SNIPPET_MAX = 250
+
+    /** The search service's own summary of a thing (often Wikipedia's first paragraph): half the budget. */
+    const val ABSTRACT_MAX = 1_200
     const val TITLE_MAX = 120
     const val QUERY_MAX = 200
     const val FOOTER_MAX = 3
@@ -330,7 +339,7 @@ object WebGrounding {
                 Source(
                     title = clean((data["heading"] as? String).orEmpty().ifBlank { "Summary" }, TITLE_MAX),
                     url = (data["url"] as? String).orEmpty().trim(),
-                    snippet = clean(abstract, SNIPPET_MAX),
+                    snippet = clean(abstract, ABSTRACT_MAX),
                 )
         }
         (data["results"] as? List<*>).orEmpty().forEach { entry ->
@@ -357,6 +366,13 @@ object WebGrounding {
             related = if (sources.isEmpty()) related else emptyList(),
         )
     }
+
+    /**
+     * Whether the organic results are fetched as well as the instant answer: always, unless the
+     * service gave a direct answer (a sum, a conversion), which needs nothing beside it. Before
+     * 2026-12-15 a summary also stopped them, so "what is X" was grounded on one cut-down paragraph.
+     */
+    fun wantsResults(instantAnswer: String): Boolean = instantAnswer.isBlank()
 
     /** What the model reads above the question. Results are dropped from the end until it fits [budget]. */
     fun promptBlock(
@@ -484,11 +500,35 @@ object WebGrounding {
             url.substringAfter("://").substringBefore('/').isNotEmpty()
 
     /** One line, no control characters, no angle brackets, at most [max] characters. */
+    /**
+     * [text] without Unicode "tag" letters (U+E0000 to U+E007F): invisible text a page can hide
+     * instructions in. Each is a surrogate pair, read here by its two halves (a regex reads the
+     * pair as one code point and the halves never match).
+     */
+    private fun withoutTagLetters(text: String): String {
+        if (TAG_HIGH !in text) return text
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            if (text[i] == TAG_HIGH && i + 1 < text.length && text[i + 1] in TAG_LOW) {
+                i += 2
+            } else {
+                out.append(text[i])
+                i += 1
+            }
+        }
+        return out.toString()
+    }
+
+    private const val TAG_HIGH = '\uDB40'
+    private val TAG_LOW = '\uDC00'..'\uDC7F'
+
     private fun clean(
         text: String,
         max: Int,
     ): String =
-        text
+        withoutTagLetters(text)
+            .filterNot { it.category == CharCategory.FORMAT }
             .map { ch ->
                 when {
                     ch == '<' -> '‹'
