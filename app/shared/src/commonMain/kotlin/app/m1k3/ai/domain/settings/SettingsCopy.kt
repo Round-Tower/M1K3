@@ -74,6 +74,9 @@ object SettingsCopy {
     const val ABOUT_YOU = "About you"
     const val ABOUT_YOU_DETAIL = "A few things M1K3 should know. They're your memories: add, change or delete them."
     const val THINK_FIRST = "Think before answering"
+
+    /** Beside the chat's waiting dots while Big thinks before its first word. */
+    const val THINKING_WAIT = "Thinking it through…"
     const val THINK_FIRST_DETAIL =
         "Big works the answer out before it writes. Much slower to start, and no better on our checks so far. Starts when M1K3 next opens."
 
@@ -114,6 +117,7 @@ object SettingsCopy {
                 ABOUT_YOU,
                 ABOUT_YOU_DETAIL,
                 THINK_FIRST,
+                THINKING_WAIT,
                 THINK_FIRST_DETAIL,
                 VERSION,
                 WEBSITE,

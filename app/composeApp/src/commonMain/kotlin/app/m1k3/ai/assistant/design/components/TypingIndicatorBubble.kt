@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,8 +37,23 @@ import app.m1k3.ai.assistant.design.tokens.MaSpacing
  */
 @Composable
 fun TypingIndicatorBubble(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * A few words beside the dots for a wait that is long on purpose ("Thinking it through…"),
+     * shown once the wait has lasted [LABEL_AFTER_MS] so a quick answer does not flash it.
+     * Kev + claude-opus-5.5, 2026-12-15: with "Think before answering" on, the first word took
+     * ten seconds on the emulator and three dots were all there was to see.
+     */
+    label: String? = null,
 ) {
+    var labelShown by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(label) {
+        if (label != null) {
+            kotlinx.coroutines.delay(LABEL_AFTER_MS)
+            labelShown = true
+        }
+    }
+
     // Create infinite animation for the dots
     val infiniteTransition = rememberInfiniteTransition()
 
@@ -115,10 +131,22 @@ fun TypingIndicatorBubble(
                             color = MaColors.textSecondary(),
                         )
                 )
+
+                if (label != null && labelShown) {
+                    androidx.compose.material3.Text(
+                        text = label,
+                        style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodySmall,
+                        color = MaColors.textSecondary(),
+                        modifier = Modifier.padding(start = MaSpacing.xs),
+                    )
+                }
             }
         }
     }
 }
+
+/** How long a wait lasts before its label shows. */
+private const val LABEL_AFTER_MS = 1_500L
 
 // ============================================================
 // Previews

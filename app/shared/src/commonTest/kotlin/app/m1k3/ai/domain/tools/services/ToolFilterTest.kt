@@ -957,6 +957,17 @@ class ToolFilterTest {
     // ----- the search chip's question (2026-12-15): what the chip may offer, never what is sent
 
     @Test
+    fun `a sum is not offered a search`() {
+        val filter = ToolFilter()
+        for (q in listOf("What is 17 times 23?", "whats 15 percent of 80", "how much is 144 divided by 12?", "what is the square root of 81")) {
+            assertFalse(filter.asksAboutTheWorld(q), q)
+        }
+        // A number in a question about the world is still a question about the world.
+        assertTrue(filter.asksAboutTheWorld("who won the all ireland in 2024"))
+        assertTrue(filter.asksAboutTheWorld("what happened in 1916?"))
+    }
+
+    @Test
     fun `a question about the public world may be offered a search`() {
         val filter = ToolFilter()
         for (q in listOf(

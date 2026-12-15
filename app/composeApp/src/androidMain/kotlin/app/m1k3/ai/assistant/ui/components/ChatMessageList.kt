@@ -55,6 +55,8 @@ fun ChatMessageList(
     webSearchOn: Boolean = false,
     /** Reads the tapped source and answers again from it; null hides the "Read <site>" chip. */
     onReadPage: ((String) -> Unit)? = null,
+    /** Said beside the dots while the first word is awaited, for a wait that is long on purpose; null says nothing. */
+    waitingLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // The one-tap search under the last answer, when it said it has no live data
@@ -169,6 +171,8 @@ fun ChatMessageList(
                             .fillMaxWidth()
                             .testTag("typing_indicator")
                             .padding(),
+                    // Only until the first word: once the answer is arriving it speaks for itself.
+                    label = waitingLabel.takeIf { generationState is app.m1k3.ai.assistant.chat.GenerationState.Thinking },
                 )
             }
         }

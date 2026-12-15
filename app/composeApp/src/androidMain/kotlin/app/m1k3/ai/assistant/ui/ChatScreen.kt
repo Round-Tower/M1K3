@@ -554,6 +554,7 @@ fun ChatScreen(
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
                             onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
+                            waitingLabel = app.m1k3.ai.domain.settings.SettingsCopy.THINKING_WAIT.takeIf { app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(uiState.currentModel) },
                         )
                     }
                     openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
