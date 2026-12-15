@@ -965,6 +965,7 @@ class ToolFilterTest {
         // A number in a question about the world is still a question about the world.
         assertTrue(filter.asksAboutTheWorld("who won the all ireland in 2024"))
         assertTrue(filter.asksAboutTheWorld("what happened in 1916?"))
+        assertTrue(filter.asksAboutTheWorld("what is 1984 about?"))
     }
 
     @Test

@@ -317,9 +317,10 @@ class ChatWithToolsUseCase(
      */
     fun resume(stored: List<Pair<String, String>>) {
         forgetLastTurn()
-        stored.takeLast(app.m1k3.ai.domain.chat.ChatHistory.EXCHANGES).forEach { (asked, answered) ->
-            if (wasPlain(asked, answered)) history.note(asked, answered, PLAIN)
-        }
+        stored
+            .filter { (asked, answered) -> wasPlain(asked, answered) }
+            .takeLast(app.m1k3.ai.domain.chat.ChatHistory.EXCHANGES)
+            .forEach { (asked, answered) -> history.note(asked, answered, PLAIN) }
     }
 
     private fun wasPlain(
@@ -328,6 +329,10 @@ class ChatWithToolsUseCase(
     ): Boolean =
         gateReader.webGate(asked) in SHUT_GATES &&
             !WebGrounding.isSearchDraft(asked) &&
+            // What was said of a picture or a sound came from outside, as a page does.
+            !app.m1k3.ai.domain.ai.MediaPrompts.isShown(asked) &&
+            // The app's own set replies are not M1K3's answers.
+            answered.trim() !in SET_REPLIES &&
             WebGrounding.withoutFooter(answered) == answered &&
             app.m1k3.ai.domain.memory.SaidToRemember.fact(asked) == null &&
             gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 1).isEmpty()
@@ -1193,6 +1198,9 @@ class ChatWithToolsUseCase(
 
         /** [ToolFilter.webGate]'s words for a question the web stays shut for. */
         val SHUT_GATES = setOf("about-someone", "not-asked")
+
+        /** Replies the app writes itself, never carried into a chat opened again. */
+        val SET_REPLIES = setOf(WebGrounding.READ_OFF_REPLY, WebGrounding.HELD_REPLY, WebGrounding.HELD_REPLY_SPOKEN)
     }
 
     private fun mapExceptionToError(e: Throwable): ChatError {

@@ -138,6 +138,8 @@ class ToolFilter {
                 "by", "over", "of", "percent", "squared", "cubed", "the", "square", "root", "and", "add", "subtract", "from", "to", "power", "x",
             )
 
+        private val SUM_DOINGS = setOf("times", "plus", "minus", "divided", "multiplied", "percent", "squared", "cubed", "root", "add", "subtract", "power", "x", "calculate")
+
         /** The clock tool, gated by [ClockAsk]. */
         private const val CLOCK = "get_current_time"
 
@@ -544,7 +546,8 @@ class ToolFilter {
                 .filter { it.isNotEmpty() }
         if (words.size < WORLD_MIN_WORDS) return false
         // A sum is worked out, not looked up: "What is 17 times 23?" had the chip under 391 (2026-12-15).
-        if (words.any { w -> w.all { it.isDigit() } } && words.all { w -> w.all { it.isDigit() } || w in SUM_WORDS }) return false
+        // It needs a word of working as well as numbers: "what is 1984" is a book.
+        if (words.any { it in SUM_DOINGS } && words.any { w -> w.all { it.isDigit() } } && words.all { w -> w.all { it.isDigit() } || w in SUM_WORDS }) return false
         if (isAboutSomeoneElse(question)) return false
         // The generic "you"/"I" is forgiven once; a second person word is someone ("how do i tell my boss").
         val howTo = GENERIC_YOU.find(words.joinToString(" "))?.takeIf { it.groupValues[1] !in OWN_DOINGS }

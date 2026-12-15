@@ -26,11 +26,15 @@ object ClockAsk {
     private fun normalise(message: String): String =
         message
             .lowercase()
-            .replace(Regex("['’‘]"), "")
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .split(Regex("\\s+"))
+            .replace(APOSTROPHES, "")
+            .replace(NOT_WORDS, " ")
+            .split(SPACES)
             .filter { it.isNotEmpty() }
             .joinToString(" ") { SLIPS[it] ?: it }
+
+    private val APOSTROPHES = Regex("['’‘]")
+    private val NOT_WORDS = Regex("[^a-z0-9 ]")
+    private val SPACES = Regex("\\s+")
 
     private val SLIPS =
         mapOf(
@@ -47,15 +51,15 @@ object ClockAsk {
         )
 
     private const val UNIT = "(time|date|day|year|month|week)"
-    private const val NOW = "(is it|it is|is today|today|now|are we|we are|currently|this is)"
+    private const val NOW = "(is it|it is|is today|is it today|are we|we are in)"
     private const val DAY =
         "(monday|tuesday|wednesday|thursday|friday|saturday|sunday|the weekend|a weekday|morning|afternoon|evening|night|" +
-            "midnight|noon|midday|lunchtime|am|pm|late|early|\\d)"
+            "midnight|noon|midday|lunchtime)"
 
     private val ASKS =
         listOf(
             // "what time is it", "what is the date today", "what day of the week is it", "what month are we in"
-            Regex("\\bwhat (is )?(the )?$UNIT\\b.*\\b$NOW\\b"),
+            Regex("\\bwhat (is )?(the )?$UNIT( of the (week|month|year))? $NOW\\b"),
             // "what is the time", "what is the date": nothing after the word
             Regex("\\bwhat (is )?the (time|date|day)( please)?$"),
             Regex("\\b(know|have|got|tell me|give me|show me) (what )?the (current )?(time|date)\\b"),
