@@ -31,9 +31,19 @@ data class OnboardingUiState(
     val face: FaceChoice = FaceChoice.default,
     /** M1K3's own voice: offered during setup, downloaded only when asked for. */
     val voice: VoicePackState = VoicePackState.NotInstalled,
+    /** "About you", typed at first run: the name as typed, one line about the person, and how long they like answers. */
+    val name: String = "",
+    val about: String = "",
+    val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.default,
     /** True once the person has said hello: the app can open the chat. */
     val isComplete: Boolean = false
 ) {
+    /**
+     * The picked brain's short name when it keeps what is typed about the person but does not
+     * answer with it ("Mini"), or null for one that does (MemoryRide: Big).
+     */
+    val aboutKeptButUnusedBy: String? get() = app.m1k3.ai.domain.memory.MemoryRide.unusedBy(selectedTier)
+
     /** The brain is on the phone: "Say hello" can be pressed. */
     val brainReady: Boolean get() = downloadState is OnboardingDownloadState.Complete
 

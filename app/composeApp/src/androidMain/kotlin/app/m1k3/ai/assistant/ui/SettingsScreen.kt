@@ -186,7 +186,7 @@ fun SettingsScreen(
             item { VoiceGroup(prefs = prefs) }
             item { SoundAndTouchGroup(prefs = prefs) }
             item { GroundingGroup(prefs = prefs) }
-            item { YouGroup(prefs = prefs) }
+            item { YouGroup(prefs = prefs, onNavigateToMemories = onNavigateToMemories) }
             item { LogsGroup(prefs = prefs) }
             item { AboutGroup(onNavigateToLicenses = onNavigateToLicenses) }
         }
@@ -528,6 +528,23 @@ private fun BrainGroup(
                     debugLine = if (devBuild) tier.answeredBy(miniBrain, bigEngine) else null,
                     onClick = { onSelectBrain(tier.model) },
                 )
+            }
+        }
+        // Big can think before it answers; the brains under it cannot (ThinkingPolicy). Off unless
+        // switched on, and the cost is said beside it. Kev + claude-opus-5.5, 2026-12-15.
+        // Not offered on llama.cpp, where thinking last leaked into answers and has not been run since.
+        if (currentModel == LlmModel.Gemma4_E2B && bigEngine != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP) {
+            var thinks by remember { mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.ai.ThinkingPolicy.PREF_KEY, false)) }
+            RowDivider()
+            SwitchRow(
+                icon = Icons.Default.Lightbulb,
+                title = SettingsCopy.THINK_FIRST,
+                detail = SettingsCopy.THINK_FIRST_DETAIL,
+                checked = thinks,
+                switchTag = "think_first_switch",
+            ) { on ->
+                thinks = on
+                prefs.setBoolean(app.m1k3.ai.domain.ai.ThinkingPolicy.PREF_KEY, on)
             }
         }
     }
@@ -890,10 +907,21 @@ private fun NotesSearchRow() {
 // ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun YouGroup(prefs: PreferencesStoreInterface) {
+private fun YouGroup(
+    prefs: PreferencesStoreInterface,
+    onNavigateToMemories: () -> Unit,
+) {
     var name by remember { mutableStateOf(prefs.getString(PreferenceKeys.USER_NAME, "") ?: "") }
+    // How long answers are, and a way to what M1K3 knows about the person (their memories).
+    // Kev + claude-opus-5.5, 2026-12-15 (Kev: "user name, a little about them, and chat output style").
+    var style by remember {
+        mutableStateOf(
+            app.m1k3.ai.domain.chat.AnswerStyle
+                .fromKey(prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)),
+        )
+    }
 
-    SettingsGroup(Section.You, footer = SettingsCopy.NAME_FOOTER) {
+    SettingsGroup(Section.You, footer = style.footer) {
         OutlinedTextField(
             value = name,
             onValueChange = {
@@ -901,10 +929,35 @@ private fun YouGroup(prefs: PreferencesStoreInterface) {
                 prefs.setString(PreferenceKeys.USER_NAME, it.trim())
             },
             label = { Text(SettingsCopy.NAME_LABEL) },
+            supportingText = { Text(SettingsCopy.NAME_FOOTER) },
             singleLine = true,
             shape = RoundedCornerShape(MaRadius.lg),
             modifier = Modifier.fillMaxWidth().padding(MaSpacing.md),
         )
+        RowDivider()
+        NavigationRow(Icons.Default.Lightbulb, SettingsCopy.ABOUT_YOU, SettingsCopy.ABOUT_YOU_DETAIL, onClick = onNavigateToMemories)
+        RowDivider()
+        Text(
+            text = SettingsCopy.ANSWER_LENGTH,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, top = MaSpacing.md).semantics { heading() },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(MaSpacing.md).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
+        ) {
+            app.m1k3.ai.domain.chat.AnswerStyle.picker().forEach { choice ->
+                ChoicePill(
+                    label = choice.displayName,
+                    selected = choice == style,
+                    tag = "answer_style_${choice.key}",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    style = choice
+                    prefs.setString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, choice.key)
+                }
+            }
+        }
     }
 }
 

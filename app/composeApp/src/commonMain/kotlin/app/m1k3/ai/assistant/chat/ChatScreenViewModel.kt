@@ -212,6 +212,9 @@ class ChatScreenViewModel(
                 // Here, not in init: a model switch rebuilds this use case (pre-push review).
                 spokenTurns = { voiceModeActive },
                 pageFetcher = pageFetcher,
+                answerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.picked(preferences.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)) },
+                // The same brain that carries memories follows a conversation (MemoryRide: Big).
+                carriesHistory = { app.m1k3.ai.domain.memory.MemoryRide.carries(BrainConfig.tierFor(_uiState.value.currentModel)) },
                 // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
                 memories =
                     memoryBook?.let { book ->

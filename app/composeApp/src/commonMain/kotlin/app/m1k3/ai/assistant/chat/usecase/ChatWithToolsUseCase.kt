@@ -13,6 +13,7 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.TurnTrace
 import app.m1k3.ai.domain.chat.TurnNotes
@@ -146,6 +147,13 @@ class ChatWithToolsUseCase(
      * of that day). Confidence 0.75: the turn is pinned in ChatWithToolsWebSearchTest.
      */
     private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
+    /**
+     * Whether the brain in use is given the chat so far as turns ([app.m1k3.ai.domain.chat.ChatHistory]).
+     * Only one measured to follow a conversation: Big (docs/evals/2026-12-15-multi-turn). Read each turn.
+     */
+    private val carriesHistory: () -> Boolean = { false },
+    /** The person's pick of how long answers are (Settings ▸ You), read when a turn starts. */
+    private val answerStyle: () -> app.m1k3.ai.domain.chat.AnswerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.BALANCED },
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -158,6 +166,12 @@ class ChatWithToolsUseCase(
     private val gateReader = ToolFilter()
     private var turns = 0
 
+    /** The chat so far, for a plain turn to be given as turns ([ChatHistory]): this sitting's plain exchanges. */
+    private val history = app.m1k3.ai.domain.chat.ChatHistory()
+
+    /** Counts the chats this use case has answered in: a turn begun in one is never noted in the next. */
+    private var chat = 0
+
     /** The turn before this one: its route, and why the search chip showed under it (null: it did not). */
     private var routeBefore: String? = null
     private var chipBefore: String? = null
@@ -168,19 +182,40 @@ class ChatWithToolsUseCase(
         /** The person's words, for the chip's reason only: never logged. */
         val question: String = "",
         var htmlStripped: Boolean = false,
+        /** The finished answer's words, for [history] only: never logged. */
+        var answered: String? = null,
+        /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
+        val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
     ) {
         val spoken: Boolean get() = trace.spoken
 
-        /** The question as the model reads it: with the spoken clause on a voice turn. */
-        fun asked(question: String): String = if (spoken) SpokenTurn.ask(question) else question
+        /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
+        val held: Boolean get() = spoken || style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT
 
-        /** The budget a voice turn was given ([capped]); the cut check reads this one, not a constant. */
+        /**
+         * The question as the model reads it: with the spoken clause on a voice turn, else the
+         * person's style pick. [styled] is false on a turn that offers a tool: nothing is added
+         * to a question a brain must answer with a tool call.
+         */
+        fun asked(
+            question: String,
+            styled: Boolean = true,
+        ): String =
+            when {
+                spoken -> SpokenTurn.ask(question)
+                styled -> style.ask(question)
+                else -> question
+            }
+
+        /** The budget a held turn was given ([capped]); the cut check reads this one, not a constant. */
         var cap: Int = SpokenTurn.MAX_TOKENS
 
-        /** The turn's config, capped on a voice turn. */
+        /** The turn's config, capped on a voice turn or a "Short" one. */
         fun capped(config: GenerationConfig): GenerationConfig {
-            if (!spoken) return config
-            cap = SpokenTurn.cap(config.maxTokens)
+            // An answer that is thought out first is not capped by the length pick: its budget
+            // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
+            if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
+            cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
         }
     }
@@ -222,10 +257,21 @@ class ChatWithToolsUseCase(
                     reached = TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore),
                 ),
                 question = prompt,
+                style = answerStyle(),
             )
+        val askedIn = chat
         return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
-            .onEach { event -> box.observe(event) }
+            .onEach { event ->
+                box.observe(event)
+                // Noted as the answer becomes whole, ahead of whoever collects it: noted when the
+                // flow ended, a quick next question was asked before this one was known (the first
+                // multi-turn runs), and a chat cleared mid-answer got the old chat's words.
+                // Only a plain turn is kept, and only its words ([ChatHistory.note] decides).
+                if (event is ChatEvent.Complete && askedIn == chat && box.trace.failure == null) {
+                    box.answered?.let { history.note(prompt, it, box.trace.route) }
+                }
+            }
             .onCompletion { cause ->
                 if (cause != null && box.trace.answer == null && box.trace.failure == null) {
                     box.trace = box.trace.failed(cause::class.simpleName ?: "stopped")
@@ -241,7 +287,7 @@ class ChatWithToolsUseCase(
      * never stops mid-word. An answer under the cap finished on its own and is left alone.
      */
     private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
-        if (!spoken || event !is ChatEvent.Complete) return event
+        if (!held || event !is ChatEvent.Complete) return event
         // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
         val text = event.response.text
         val body = WebGrounding.withoutFooter(text)
@@ -258,6 +304,8 @@ class ChatWithToolsUseCase(
     fun forgetLastTurn() {
         routeBefore = null
         chipBefore = null
+        chat++
+        history.clear()
     }
 
     private fun TraceBox.observe(event: ChatEvent) {
@@ -277,6 +325,7 @@ class ChatWithToolsUseCase(
 
             is ChatEvent.Complete -> {
                 val text = event.response.text
+                answered = text
                 // The same reading as the chip under the answer (ChatMessageList).
                 val chip =
                     WebGrounding.offerReason(
@@ -399,8 +448,15 @@ class ChatWithToolsUseCase(
 
                 // Memories ride here and nowhere above: the web turn and the native tool turn
                 // have both returned by now when they applied.
-                val plainContext = if (relevantTools.isEmpty()) withKeptMemories(context, prompt) else context
-                val fullPrompt = buildPromptWithTools(box.asked(prompt), plainContext, deviceContext, relevantTools)
+                // The chat so far rides here and nowhere else, for the same reason (an earlier
+                // answer may hold a remembered fact), and only for a brain measured to follow one.
+                val plainContext =
+                    if (relevantTools.isEmpty()) {
+                        withKeptMemories(context, prompt).let { if (promptBuilder != null && carriesHistory()) it.saidAsTurns(history.turns()) else it }
+                    } else {
+                        context
+                    }
+                val fullPrompt = buildPromptWithTools(box.asked(prompt, styled = relevantTools.isEmpty()), plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -779,7 +835,7 @@ class ChatWithToolsUseCase(
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
         box: TraceBox,
     ): Boolean {
-        val asked = box.asked(prompt)
+        val asked = box.asked(prompt, styled = false)
         val userContent =
             if (context.hasContext) {
                 "${context.context}\n\n$asked"

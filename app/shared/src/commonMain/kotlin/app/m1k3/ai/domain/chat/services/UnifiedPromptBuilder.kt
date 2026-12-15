@@ -75,7 +75,12 @@ class UnifiedPromptBuilder(
                 ChatMessage(role = MessageRole.ASSISTANT, content = MEMORY_ACK),
             )
         }.orEmpty()
-        val messages = earlier + ChatMessage(
+        // The chat so far comes first, as it happened ([ChatHistory]); the memories sit between it
+        // and the question, where the memory-turn runs measured them.
+        val said = context.historyTurns.map {
+            ChatMessage(role = if (it.fromUser) MessageRole.USER else MessageRole.ASSISTANT, content = it.text)
+        }
+        val messages = said + earlier + ChatMessage(
             role = MessageRole.USER,
             content = userMessage
         )

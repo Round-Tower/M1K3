@@ -17,6 +17,7 @@ import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
 import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -44,6 +45,7 @@ class ChatWithToolsUseCaseTest {
         private val shouldFail: Boolean = false,
     ) : BaseLlmEngine {
         var lastPrompt: String? = null
+        var lastConfig: GenerationConfig? = null
         var generateCalled = false
 
         override suspend fun initialize(): Result<Unit> = Result.success(Unit)
@@ -74,6 +76,7 @@ class ChatWithToolsUseCaseTest {
             config: GenerationConfig,
             onToken: (String) -> Unit,
         ): Result<Unit> {
+            lastConfig = config
             lastPrompt = prompt
             generateCalled = true
             if (shouldFail) {
@@ -228,6 +231,8 @@ class ChatWithToolsUseCaseTest {
         toolRegistry: ToolRegistry = MockToolRegistry(),
         contextRetrieval: ContextRetrievalUseCase = createMockContextRetrieval(),
         memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
+        carriesHistory: Boolean = false,
+        answerStyle: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
     ): ChatWithToolsUseCase {
         val parseUseCase = ParseToolCallUseCase(toolCallParser)
         val executeUseCase = ExecuteToolUseCase(toolRegistry)
@@ -239,6 +244,8 @@ class ChatWithToolsUseCaseTest {
             processLlmOutput = processLlmOutput,
             toolRegistry = toolRegistry,
             memories = memories,
+            carriesHistory = { carriesHistory },
+            answerStyle = { answerStyle },
             // The app's own builder: memories are a turn of their own only where there are turns.
             promptBuilder =
                 app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
@@ -875,5 +882,117 @@ class ChatWithToolsUseCaseTest {
 
             assertTrue(search.executedCalls.isEmpty(), "web_search ran though it was not offered")
             assertEquals(listOf("get_battery_level"), results.map { it.toolId })
+        }
+
+    // ===== Tests: the chat so far, as turns (2026-12-15) =====
+
+    @Test
+    fun `a plain turn is given the plain exchange before it - M1K3's answer included`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.execute("Give me three names for a black cat.").toList()
+            assertTrue("Midnight" !in engine.lastPrompt!!, "the first turn has nothing said before it")
+            useCase.execute("Which of those do you like best?").toList()
+
+            val prompt = engine.lastPrompt!!
+            val order = listOf("three names for a black cat", "Midnight, Shadow and Onyx.", "Which of those").map { prompt.indexOf(it) }
+            assertTrue(order.all { it >= 0 } && order == order.sorted(), "$order in: $prompt")
+        }
+
+    @Test
+    fun `a brain not measured to follow a conversation is given no earlier answer`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = false)
+
+            useCase.execute("Give me three names for a black cat.").toList()
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("Midnight, Shadow and Onyx." !in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a new chat is given nothing of the last one`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.execute("Give me three names for a black cat.").toList()
+            useCase.forgetLastTurn()
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("Midnight" !in engine.lastPrompt!!)
+        }
+
+    // Found reading the first multi-turn runs: the exchange was noted when the flow ended, so a
+    // next question asked the moment the answer showed did not have it.
+    @Test
+    fun `an answer is known to the next turn as soon as it is whole`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            // Stops collecting at the answer, as a chat that sends the next message at once does.
+            useCase.execute("Give me three names for a black cat.").first { it is ChatEvent.Complete }
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("Midnight, Shadow and Onyx." in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a chat cleared while M1K3 answers is given nothing of that answer`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Midnight, Shadow and Onyx.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            var cleared = false
+            useCase.execute("Give me three names for a black cat.").collect {
+                if (!cleared) {
+                    cleared = true
+                    useCase.forgetLastTurn()
+                }
+            }
+            useCase.execute("Which of those do you like best?").toList()
+
+            assertTrue("Midnight" !in engine.lastPrompt!!)
+        }
+
+    // ===== Tests: how long the person likes answers (2026-12-15) =====
+
+    @Test
+    fun `a short pick rides under the question and holds the answer's budget`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Blue light scatters most.")
+            val useCase = buildUseCase(llmEngine = engine, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+
+            useCase.execute("Why is the sky blue?").toList()
+
+            assertTrue(app.m1k3.ai.domain.chat.AnswerStyle.SHORT.ask("Why is the sky blue?") in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, engine.lastConfig!!.maxTokens)
+        }
+
+    @Test
+    fun `a balanced pick adds nothing to the question`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Blue light scatters most.")
+            val useCase = buildUseCase(llmEngine = engine)
+
+            useCase.execute("Why is the sky blue?").toList()
+
+            assertTrue("(Keep it short" !in engine.lastPrompt!! && "(Take the room" !in engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `the pick's words are not kept as part of what the person asked`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Blue light scatters most.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+
+            useCase.execute("Why is the sky blue?").toList()
+            useCase.execute("And at sunset?").toList()
+
+            assertEquals(1, Regex("Keep it short").findAll(engine.lastPrompt!!).count(), engine.lastPrompt!!)
         }
 }

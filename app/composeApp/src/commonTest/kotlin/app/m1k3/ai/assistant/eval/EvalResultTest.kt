@@ -90,4 +90,30 @@ class EvalResultTest {
 
         assertEquals("engine init failed: no model file", parsed.results.single().error)
     }
+
+    @Test
+    fun `a result keeps the turns before its question - asked and answered - to be read`() {
+        val report =
+            EvalRunReport(
+                run = EvalRunMeta("m", null, false, null, null, 1L),
+                results =
+                    listOf(
+                        EvalResult(
+                            fixtureId = "mt-why",
+                            kind = "multi-turn",
+                            passed = true,
+                            answer = "Because it has seeds.",
+                            chars = 21,
+                            tokens = 6,
+                            generateMs = 10,
+                            earlier = listOf(EvalExchange(asked = "Is a tomato a fruit?", answer = "A fruit.")),
+                        ),
+                    ),
+            )
+        val back = parseEvalRunReport(report.toJson())
+        assertEquals(listOf(EvalExchange("Is a tomato a fruit?", "A fruit.")), back.results.single().earlier)
+        // A file written before this field existed still reads.
+        val old = report.toJson().replace(Regex(""",?\s*"earlier"\s*:\s*\[[\s\S]*?\]\s*(?=[,}])"""), "")
+        assertEquals(emptyList(), parseEvalRunReport(old).results.single().earlier)
+    }
 }

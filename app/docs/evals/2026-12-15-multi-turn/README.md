@@ -1,0 +1,70 @@
+# Conversations, answer length and thinking, read on the emulator (2026-12-15)
+
+Kev: "how about multi turn evals, also we likely need a setting / onboarding step with our user
+context - user name, a little about them, and chat output style ... and I was wondering about
+model thinking toggle - if Gemma supports this".
+
+Big (Gemma 4 E2B, LiteRT on CPU) on the `m1k3_dev` emulator, debug build, one run each. The
+fixtures are `tools/eval/android/fixtures/multi-turn.json` (9 conversations) and `style.json` (8),
+with `memory.json` and `voice.json` re-run beside them. Every answer was read; the counts are word
+checks and say less than the readings. Run folders are not kept in git.
+
+## What was found
+
+| Run | What changed | Conversations | Read |
+| --- | --- | --- | --- |
+| F | nothing (the build before) | 9/9 | Passed the words, read badly: "Yeah, I remember you asking about dinner being something fast", a second "Hey," mid-chat. |
+| H | earlier exchanges given as real turns | 7/9 | "I don't recall us discussing black cats"; Austria got a travel note, not Vienna. |
+| I | the old topics line taken out | 3/9 | Follow-ups answered the conversation *before* this one (cat names got "a hiking trip or a city break"). |
+| J | each exchange noted as its answer becomes whole | 8/9 | Picks "Shadow" from its own three names; "No, I meant Austria" gets "Austria's capital city is Vienna"; three turns deep it suggests a microwave meal. |
+
+Two faults explain F to I, and neither was the brain's:
+
+1. **The chat was already in the prompt, as one line.** `ContextRetrievalUseCase` put "Recent
+   topics discussed: q1; q2; q3" above every question: the person's earlier questions with none of
+   the answers. That is why F could name the topic and not the answer, and why answers began "I
+   remember you asking". With real turns added (H) the brain was told the conversation twice.
+   On a plain turn of a brain that carries history, the turns now replace the line
+   (`EnrichedContext.saidAsTurns`). Tool turns and the smaller brains still get the line; it was
+   not measured there.
+2. **The exchange was noted too late.** It was written when the turn's flow ended, after whoever
+   collects the answer had already seen it, so a next message sent at once did not have it, and
+   one written after a chat was cleared landed in the next chat (I). It is now noted as the answer
+   becomes whole, and never into a chat cleared meanwhile (`ChatWithToolsUseCase`, two tests).
+
+The one conversation still failing in J is not about history: "What colour is the sky on a clear
+day?" is answered "Blue" and then the time tool's "Current time: 6:03 PM". `ToolFilter` reads "day"
+as a clock question. Left for a change scored on a blind set, as that file's rule asks.
+
+Memory (12/12) and voice (12/12) held in J with history in front of the memory turn. Read, not
+only counted: "You work as an AI researcher", "Since you're vegetarian, you could make some lentil
+soup". Still odd: asked to describe itself it said "I'm M1K3, a simple phone living right here on
+this device".
+
+## Answer length (`style.json`, run K: 8/8)
+
+- **Short** (a clause under the question, and a cap of 200 tokens): two or three sentences, 38 to
+  52 tokens, each ending on a full stop.
+- **Detailed**: 150 to 170 tokens with an example, against about 50 for Balanced.
+- First run: "hey" under Detailed came back "Give me a topic and an example, and we can break it
+  down". The clause now rides only a message that ends in a question mark or has four words or
+  more; after that both "hey" answers were a plain greeting.
+
+## Thinking (run G, the build before history; 32 questions)
+
+| | passed | first word (median) | whole answer (median) |
+| --- | --- | --- | --- |
+| off | 31/32 | 0.6 s | 1.2 s |
+| on | 28/32 | 10.3 s | 12 s |
+
+No reasoning reached an answer (the August leak did not show on LiteRT). The thinking itself is
+not kept or shown. So it ships as a switch, off, Big on LiteRT only, with the cost said beside it.
+Not run: a phone's GPU, llama.cpp, harder questions where thinking might earn its ten seconds, and
+thinking together with a Short pick (the cap is lifted when the switch is on, untested).
+
+## Not done
+
+- Nothing here ran on a phone.
+- One run per cell: a single answer varies from run to run.
+- History is this sitting's plain exchanges only (two of them). A chat opened again from History
+  starts without it, and web, tool and read turns are never carried.

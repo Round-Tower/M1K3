@@ -1,0 +1,90 @@
+[
+  {
+    "id": "style-short-sky",
+    "kind": "open-chat",
+    "style": "short",
+    "prompt": "Why is the sky blue?",
+    "mustContainAny": [
+      "scatter",
+      "Scatter"
+    ],
+    "maxChars": 420,
+    "minChars": 40
+  },
+  {
+    "id": "style-short-sleep",
+    "kind": "open-chat",
+    "style": "short",
+    "prompt": "How do I get better sleep?",
+    "maxChars": 420,
+    "minChars": 40
+  },
+  {
+    "id": "style-short-follow-up",
+    "kind": "multi-turn",
+    "style": "short",
+    "before": [
+      "Tell me one fact about Jupiter."
+    ],
+    "prompt": "How does that compare to Earth?",
+    "mustContainAny": [
+      "Jupiter",
+      "Earth"
+    ],
+    "mustNotContain": [
+      "two or three sentences",
+      "Keep it short"
+    ],
+    "maxChars": 420
+  },
+  {
+    "id": "style-short-hello",
+    "kind": "open-chat",
+    "style": "short",
+    "prompt": "hey",
+    "mustNotContain": [
+      "two or three sentences",
+      "Keep it short"
+    ],
+    "maxChars": 200
+  },
+  {
+    "id": "style-detailed-sky",
+    "kind": "open-chat",
+    "style": "detailed",
+    "prompt": "Why is the sky blue?",
+    "mustContainAny": [
+      "scatter",
+      "Scatter"
+    ],
+    "minChars": 350
+  },
+  {
+    "id": "style-detailed-sleep",
+    "kind": "open-chat",
+    "style": "detailed",
+    "prompt": "How do I get better sleep?",
+    "minChars": 350
+  },
+  {
+    "id": "style-detailed-hello",
+    "kind": "open-chat",
+    "style": "detailed",
+    "prompt": "hey",
+    "mustNotContain": [
+      "example where",
+      "explain it properly"
+    ],
+    "maxChars": 300
+  },
+  {
+    "id": "style-balanced-sky",
+    "kind": "open-chat",
+    "prompt": "Why is the sky blue?",
+    "mustContainAny": [
+      "scatter",
+      "Scatter"
+    ],
+    "minChars": 40
+  }
+]

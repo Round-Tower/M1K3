@@ -741,6 +741,8 @@ actual val platformModule =
             val deviceInfo = get<DeviceInfoProviderInterface>()
             val httpManager = get<ModelDownloadManager>() as HttpModelDownloadManager
             OnboardingViewModel(
+                // "About you" at first run is a memory in the chat's own book (encrypted, not backed up).
+                keepAboutYou = { said -> get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf("default") }.keep(said) },
                 getDeviceTier = {
                     val ramGB = deviceInfo.getDeviceRamGB()
                     when {

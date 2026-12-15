@@ -176,9 +176,20 @@ class ChatWithToolsWebSearchTest {
         memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
         realGate: Boolean = false,
         pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
+        carriesHistory: Boolean = false,
     ): ChatWithToolsUseCase {
         val registry = Registry(webSearch, executor, if (realGate) app.m1k3.ai.domain.tools.services.ToolFilter() else null)
         return ChatWithToolsUseCase(
+            carriesHistory = { carriesHistory },
+            promptBuilder =
+                if (carriesHistory) {
+                    app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
+                        app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
+                        app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                    )
+                } else {
+                    null
+                },
             pageFetcher = pageFetcher,
             memories = memories,
             aiEngine = engine,
@@ -754,5 +765,23 @@ class ChatWithToolsWebSearchTest {
         // And the tap is not answered as if "Read corkjazz.ie" were a question.
         assertTrue(engine.prompts.isEmpty())
         assertEquals(WebGrounding.READ_OFF_REPLY, events.filterIsInstance<ChatEvent.Complete>().single().response.text)
+    }
+
+    // ===== The chat so far never rides a web turn, and a web answer is never said back (2026-12-15) =====
+
+    @Test
+    fun `a web turn is given no earlier answer, and its own answer is not said back afterwards`() {
+        val engine = PlainEngine(response = "ZEBRACORN-ANSWER about Cork.")
+        val chat = useCase(engine, Executor(twoResults), realGate = true, carriesHistory = true)
+        kotlinx.coroutines.runBlocking {
+            chat.execute("why is the sky blue").toList()
+            chat.execute("Search the web for weather in Cork").toList()
+            assertFalse("ZEBRACORN-ANSWER" in engine.prompts.last(), "a web turn was given an earlier answer: ${engine.prompts.last()}")
+            chat.execute("why is grass green").toList()
+        }
+        // The plain turn after it has the first plain exchange, once, and nothing from the web turn.
+        val last = engine.prompts.last()
+        assertEquals(1, Regex("ZEBRACORN-ANSWER").findAll(last).count(), last)
+        assertFalse("Rain, 9 degrees." in last || "weather in Cork" in last.substringAfter("ZEBRACORN-ANSWER"), last)
     }
 }

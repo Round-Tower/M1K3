@@ -21,6 +21,15 @@ data class EvalResult(
     val firstTokenMs: Long? = null,
     /** Non-null when the turn errored (GenerationState.Failed) instead of scoring normally. */
     val error: String? = null,
+    /** The turns before the scored one, as they went ([EvalFixture.before]). */
+    val earlier: List<EvalExchange> = emptyList(),
+)
+
+/** One unscored turn of a multi-turn fixture: what was asked, and what M1K3 said. */
+@Serializable
+data class EvalExchange(
+    val asked: String,
+    val answer: String,
 )
 
 /** The matrix cell this run covers — one process launch = one cell (see

@@ -61,6 +61,12 @@ class OnboardingViewModel(
      * on that same pick). The download manager refuses a file with no yes on record.
      */
     private val acceptDownload: (LlmModel) -> Unit = {},
+    /**
+     * Keeps one line the person typed about themselves, as a memory (the book is encrypted and
+     * left out of backups; a settings field would be neither). Called once, on "Say hello".
+     * Kev + claude-opus-5.5, 2026-12-15 (Kev: "user name, a little about them, and chat output style").
+     */
+    private val keepAboutYou: (String) -> Unit = {},
 ) : ViewModel() {
 
     // First run opens on the brain pick, with this device's recommendation already in hand
@@ -71,6 +77,8 @@ class OnboardingViewModel(
                 recommendedTier = recommended,
                 selectedTier = recommended,
                 face = FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)),
+                name = prefs.getString(PreferenceKeys.USER_NAME, null).orEmpty(),
+                style = app.m1k3.ai.domain.chat.AnswerStyle.fromKey(prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)),
             )
         }
     )
@@ -106,8 +114,31 @@ class OnboardingViewModel(
 
     /** "Say hello": opens the chat. Only once the brain is in; a voice still downloading carries on behind it. */
     fun onSayHello() {
-        if (!_uiState.value.brainReady) return
+        if (!_uiState.value.brainReady || _uiState.value.isComplete) return
+        // A book that will not take the line must not stop the chat opening: it can be typed again in Memories.
+        _uiState.value.about.trim().takeIf { it.isNotEmpty() }?.let { line ->
+            runCatching { keepAboutYou(line) }.onFailure { co.touchlab.kermit.Logger.withTag("Onboarding").w { "about-you line not kept: ${it::class.simpleName}" } }
+        }
         _uiState.update { it.copy(isComplete = true) }
+    }
+
+    // ===== About you =====
+
+    /** Saved at once, trimmed, where Settings and the chat read it. */
+    fun onNameTyped(name: String) {
+        prefs.setString(PreferenceKeys.USER_NAME, name.trim())
+        _uiState.update { it.copy(name = name) }
+    }
+
+    /** One line about the person, held to a memory's length. Kept on [onSayHello], not while it is typed. */
+    fun onAboutTyped(about: String) {
+        _uiState.update { it.copy(about = about.take(app.m1k3.ai.domain.memory.KeptMemory.MAX_CHARS)) }
+    }
+
+    /** Saved at once, where the chat reads it. */
+    fun onStylePicked(style: app.m1k3.ai.domain.chat.AnswerStyle) {
+        prefs.setString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, style.key)
+        _uiState.update { it.copy(style = style) }
     }
 
     // ===== Step navigation =====

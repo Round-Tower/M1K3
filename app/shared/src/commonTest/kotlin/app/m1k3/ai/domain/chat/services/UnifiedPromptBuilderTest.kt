@@ -445,4 +445,27 @@ class UnifiedPromptBuilderTest {
         assertEquals(1, Regex("<start_of_turn>user").findAll(prompt).count(), prompt)
         assertFalse(UnifiedPromptBuilder.MEMORY_ACK in prompt)
     }
+
+    // ===== The chat so far, as turns (2026-12-15) =====
+
+    @Test
+    fun `earlier exchanges are turns of their own - then the memories - then the question`() {
+        val context =
+            EnrichedContext.empty().copy(
+                historyTurns =
+                    listOf(
+                        app.m1k3.ai.domain.chat.ChatHistory.Turn(fromUser = true, text = "Give me three names for a black cat."),
+                        app.m1k3.ai.domain.chat.ChatHistory.Turn(fromUser = false, text = "Midnight, Shadow and Onyx."),
+                    ),
+                memoryTurn = "A few things about me.\n- I'm vegetarian",
+                hasMemoryContext = true,
+            )
+
+        val prompt = createBuilder().build(userPrompt = "Which of those do you like best?", context = context)
+
+        val order = listOf("three names", "Midnight, Shadow and Onyx.", "I'm vegetarian", UnifiedPromptBuilder.MEMORY_ACK, "Which of those").map { prompt.indexOf(it) }
+        assertTrue(order.all { it >= 0 } && order == order.sorted(), "$order in: $prompt")
+        assertEquals(3, Regex("<start_of_turn>user").findAll(prompt).count(), prompt)
+        assertTrue("<start_of_turn>model\nMidnight, Shadow and Onyx.<end_of_turn>" in prompt, prompt)
+    }
 }

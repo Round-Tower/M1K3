@@ -86,6 +86,16 @@ Add a fixture: drop it into any file under `fixtures/`, or start a new file —
 `run.py --fixtures 'fixtures/*.json'` merges every match. Fixture ids must be
 globally unique across every file the run merges (checked, fails loudly).
 
+### Conversations (`before`)
+
+A fixture may carry `"before": ["Give me three names for a black cat."]`: what the person said
+earlier in the same chat. The runner asks each in turn, waits for its answer, then asks `prompt`.
+Only the answer to `prompt` is scored; the earlier exchanges are written to the result as
+`earlier` (what was asked, what came back) so they can be read beside it, and they must be read:
+a follow-up can pass its word check while answering a question nobody asked.
+`fixtures/multi-turn.json` holds the conversations (a follow-up, "why?", a correction, "which of
+those", a change of subject). The first reading of them is `app/docs/evals/2026-12-15-multi-turn`.
+
 ### Memories (`memories`, `--seed-memories`)
 
 A fixture may carry `"memories": ["my dog is called Biscuit"]`: what the person had asked M1K3 to

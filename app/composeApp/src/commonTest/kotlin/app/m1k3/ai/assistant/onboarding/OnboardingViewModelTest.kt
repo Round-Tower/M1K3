@@ -510,6 +510,89 @@ class OnboardingViewModelTest {
 
         assertTrue(vm.uiState.value.isComplete)
     }
+
+    // ===== About you (Kev, 2026-12-15: "user name, a little about them, and chat output style") =====
+
+    private fun aboutVm(
+        prefs: PreferencesStoreInterface = fakePrefs(),
+        kept: MutableList<String> = mutableListOf(),
+        download: Flow<OnboardingDownloadState> = flowOf(OnboardingDownloadState.Complete),
+    ) = OnboardingViewModel(
+        getDeviceTier = { DeviceTier.HIGH_END },
+        downloadModel = { download },
+        prefs = prefs,
+        keepAboutYou = { kept += it },
+    )
+
+    @Test
+    fun `a book that will not keep the line does not stop the chat opening`() {
+        val vm =
+            OnboardingViewModel(
+                getDeviceTier = { DeviceTier.HIGH_END },
+                downloadModel = { flowOf(OnboardingDownloadState.Complete) },
+                prefs = fakePrefs(),
+                keepAboutYou = { error("disk full") },
+            )
+        vm.onBrainPicked(M1K3Tier.Big)
+        vm.onAboutTyped("I'm a nurse and I work nights")
+        vm.onSayHello()
+        assertTrue(vm.uiState.value.isComplete)
+    }
+
+    @Test
+    fun `a name typed at first run is saved at once, where the chat reads it`() {
+        val prefs = fakePrefs()
+        val vm = aboutVm(prefs)
+        vm.onNameTyped("  Niamh ")
+        assertEquals("Niamh", prefs.getString(PreferenceKeys.USER_NAME, null))
+        assertEquals("  Niamh ", vm.uiState.value.name)
+    }
+
+    @Test
+    fun `the answer length picked at first run is saved at once`() {
+        val prefs = fakePrefs()
+        val vm = aboutVm(prefs)
+        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.BALANCED, vm.uiState.value.style)
+        vm.onStylePicked(app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+        assertEquals("short", prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null))
+        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT, vm.uiState.value.style)
+    }
+
+    @Test
+    fun `what the person says about themselves is kept as a memory, once, when they say hello`() = runTest {
+        val kept = mutableListOf<String>()
+        val vm = aboutVm(kept = kept)
+        vm.onBrainPicked(M1K3Tier.Big)
+        vm.onAboutTyped("I'm a nurse and I work nights")
+        assertTrue(kept.isEmpty(), "nothing is kept while it is still being typed")
+        vm.onSayHello()
+        vm.onSayHello()
+        assertEquals(listOf("I'm a nurse and I work nights"), kept)
+    }
+
+    @Test
+    fun `nothing typed is nothing kept, and a long line is held to a memory's length`() = runTest {
+        val kept = mutableListOf<String>()
+        val vm = aboutVm(kept = kept)
+        vm.onBrainPicked(M1K3Tier.Big)
+        vm.onAboutTyped("   ")
+        vm.onSayHello()
+        assertTrue(kept.isEmpty())
+
+        val long = aboutVm()
+        long.onAboutTyped("x".repeat(1_000))
+        assertEquals(app.m1k3.ai.domain.memory.KeptMemory.MAX_CHARS, long.uiState.value.about.length)
+    }
+
+    @Test
+    fun `only a brain that uses memories is said to use what is typed`() = runTest {
+        val vm = aboutVm()
+        vm.onTierSelected(M1K3Tier.Big)
+        assertEquals(null, vm.uiState.value.aboutKeptButUnusedBy)
+        vm.onTierSelected(M1K3Tier.Mini)
+        assertEquals("Mini", vm.uiState.value.aboutKeptButUnusedBy)
+    }
+
 }
 
 // ---------------------------------------------------------------------------
