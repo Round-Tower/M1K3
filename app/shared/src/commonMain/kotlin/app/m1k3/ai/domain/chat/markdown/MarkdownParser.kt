@@ -60,6 +60,26 @@ sealed class MarkdownNode {
  * Pure Kotlin — no regex where avoidable, no platform deps.
  */
 class MarkdownParser {
+    private companion object {
+        /**
+         * A bullet as a small model writes one: "- ", "* ", "+ " or a typed "•" or "–", up to eight
+         * spaces in, and any gap before the words ("*   **What it is:**"). The words are group 1.
+         * "*Note*" and "-5 degrees" are not bullets: the marker must be followed by a space.
+         *
+         * Signed: Kev + claude-opus-5.5, 2026-12-15, for [UNORDERED], [ORDERED] and the kept line
+         * breaks only. Prior: Unknown (the rest of this file is unsigned).
+         * Context: Kev: M1K3's output "reads oddly at times - doesn't read natural ... perhaps its
+         * a formatting thing, or new line removal". It was both: line breaks were joined with a
+         * space, and only an unindented "- " or "* " with one space was a bullet.
+         * Confidence: 0.75. Pinned in MarkdownParserTest; seen in one emulator screenshot, not yet
+         * on the Pixel. Lists are still flat: an indented item is drawn at the same depth.
+         */
+        val UNORDERED = Regex("""^\s{0,8}[-*+\u2022\u2013]\s+(\S.*)$""")
+
+        /** "1. " or "1) ", up to three digits ("2026. A year." is a sentence), indented or not. */
+        val ORDERED = Regex("""^\s{0,8}(\d{1,3})[.)]\s+(\S.*)$""")
+    }
+
     fun parse(text: String): List<MarkdownNode> {
         if (text.isBlank()) return emptyList()
         val blocks = splitBlocks(text)
@@ -109,15 +129,15 @@ class MarkdownParser {
                 continue
             }
 
-            // Unordered list item: - or *
-            if (line.matches(Regex("^[-*] .+"))) {
+            // Unordered list item: - * + or a typed bullet, indented or not
+            if (UNORDERED.matches(line)) {
                 blocks.add(BlockRaw.UnorderedListLine(line))
                 i++
                 continue
             }
 
-            // Ordered list item: 1. 2. etc.
-            if (line.matches(Regex("^\\d+\\. .+"))) {
+            // Ordered list item: 1. or 1), indented or not
+            if (ORDERED.matches(line)) {
                 blocks.add(BlockRaw.OrderedListLine(line))
                 i++
                 continue
@@ -127,15 +147,18 @@ class MarkdownParser {
             val paragraphLines = mutableListOf<String>()
             while (i < lines.size && lines[i].isNotBlank() &&
                 !lines[i].matches(Regex("^#{1,6} .+")) &&
-                !lines[i].matches(Regex("^[-*] .+")) &&
-                !lines[i].matches(Regex("^\\d+\\. .+")) &&
+                !UNORDERED.matches(lines[i]) &&
+                !ORDERED.matches(lines[i]) &&
                 !lines[i].trimStart().startsWith("```")
             ) {
                 paragraphLines.add(lines[i])
                 i++
             }
             if (paragraphLines.isNotEmpty()) {
-                blocks.add(BlockRaw.ParagraphLines(paragraphLines.joinToString(" ")))
+                // The model's own line breaks are kept: joined with a space, an answer written a
+                // line to a thought ("Short-term:" / "Dark room." / "No screens.") ran into one
+                // breathless paragraph (Kev, 2026-12-15).
+                blocks.add(BlockRaw.ParagraphLines(paragraphLines.joinToString("\n") { it.trim() }))
             }
         }
 
@@ -155,14 +178,14 @@ class MarkdownParser {
             }
 
             is BlockRaw.UnorderedListLine -> {
-                val content = block.line.drop(2) // "- " or "* "
+                val content = UNORDERED.matchEntire(block.line)?.groupValues?.get(1) ?: block.line.trim()
                 MarkdownNode.ListItem(parseInline(content), ordered = false)
             }
 
             is BlockRaw.OrderedListLine -> {
-                val dotIndex = block.line.indexOf(". ")
-                val index = block.line.substring(0, dotIndex).toIntOrNull()
-                val content = block.line.substring(dotIndex + 2)
+                val found = ORDERED.matchEntire(block.line)
+                val index = found?.groupValues?.get(1)?.toIntOrNull()
+                val content = found?.groupValues?.get(2) ?: block.line.trim()
                 MarkdownNode.ListItem(parseInline(content), ordered = true, index = index)
             }
 

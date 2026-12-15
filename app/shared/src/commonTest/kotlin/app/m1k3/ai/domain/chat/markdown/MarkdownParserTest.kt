@@ -373,4 +373,72 @@ Line three
         assertEquals(1, nodes.size)
         assertTrue(nodes[0] is MarkdownNode.Paragraph)
     }
+
+    // ===== How a small model really writes (Kev, 2026-12-15: "doesn't read natural ... perhaps
+    // its a formatting thing, or new line removal") =====
+
+    private fun text(node: MarkdownNode): String =
+        when (node) {
+            is MarkdownNode.Text -> node.content
+            is MarkdownNode.Bold -> node.children.joinToString("") { text(it) }
+            is MarkdownNode.Italic -> node.children.joinToString("") { text(it) }
+            is MarkdownNode.BoldItalic -> node.children.joinToString("") { text(it) }
+            is MarkdownNode.InlineCode -> node.code
+            is MarkdownNode.Paragraph -> node.children.joinToString("") { text(it) }
+            is MarkdownNode.ListItem -> node.children.joinToString("") { text(it) }
+            is MarkdownNode.Heading -> node.children.joinToString("") { text(it) }
+            else -> ""
+        }
+
+    @Test
+    fun `lines the model broke stay broken`() {
+        val nodes = parser.parse("Short-term:\nDark room, cool temp.\nNo screens before bed.")
+        assertEquals(1, nodes.size)
+        assertEquals("Short-term:\nDark room, cool temp.\nNo screens before bed.", text(nodes[0]))
+    }
+
+    @Test
+    fun `a broken line carries no stray spaces around the break`() {
+        val nodes = parser.parse("One.   \n   Two.")
+        assertEquals("One.\nTwo.", text(nodes[0]))
+    }
+
+    @Test
+    fun `the gap a model leaves after a bullet is not part of the item`() {
+        // Gemma writes "*   **What it is:** ..." with three spaces; it drew as a bullet and a hole.
+        val item = parser.parse("*   **What it is:** Sunlight enters the atmosphere.").single() as MarkdownNode.ListItem
+        assertTrue(item.children.first() is MarkdownNode.Bold, item.children.toString())
+        assertEquals("What it is: Sunlight enters the atmosphere.", text(item))
+    }
+
+    @Test
+    fun `an indented bullet is a bullet`() {
+        val nodes = parser.parse("Tips:\n  - Dark room\n  - Cool temp\n    * No screens")
+        assertEquals(4, nodes.size)
+        assertTrue(nodes[0] is MarkdownNode.Paragraph)
+        assertEquals(listOf("Dark room", "Cool temp", "No screens"), nodes.drop(1).map { text(it as MarkdownNode.ListItem) })
+    }
+
+    @Test
+    fun `plus signs and typed bullets are bullets too`() {
+        val nodes = parser.parse("+ One\n• Two\n– Three")
+        assertEquals(listOf("One", "Two", "Three"), nodes.map { text(it as MarkdownNode.ListItem) })
+        assertTrue(nodes.all { !(it as MarkdownNode.ListItem).ordered })
+    }
+
+    @Test
+    fun `a number with a bracket or an indent is a numbered item`() {
+        val nodes = parser.parse("1) First\n  2. Second\n3.  Third")
+        val items = nodes.map { it as MarkdownNode.ListItem }
+        assertEquals(listOf("First", "Second", "Third"), items.map { text(it) })
+        assertEquals(listOf<Int?>(1, 2, 3), items.map { it.index })
+        assertTrue(items.all { it.ordered })
+    }
+
+    @Test
+    fun `emphasis and a rule at the start of a line are not bullets`() {
+        assertTrue(parser.parse("*Note* this is italic").single() is MarkdownNode.Paragraph)
+        assertTrue(parser.parse("-5 degrees tonight").single() is MarkdownNode.Paragraph)
+        assertTrue(parser.parse("2026. A year.").none { it is MarkdownNode.ListItem && it.index == 2026 && text(it).isEmpty() })
+    }
 }
