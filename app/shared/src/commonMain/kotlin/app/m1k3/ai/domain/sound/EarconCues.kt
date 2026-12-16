@@ -41,7 +41,10 @@ object EarconCues {
         when {
             from == null -> Earcon.WAKE_CHIME
             to is VoiceLoopState.Ended -> if (from is VoiceLoopState.Ended) null else Earcon.VOICE_EXIT
-            to is VoiceLoopState.Listening && from !is VoiceLoopState.Listening -> if (listensSoFar > 0) Earcon.LISTEN_START else null
+            // The first listen is silent only when it follows the chime: after M1K3's welcome the mark says
+            // the microphone is open now.
+            to is VoiceLoopState.Listening && from !is VoiceLoopState.Listening ->
+                if (listensSoFar > 0 || from is VoiceLoopState.Speaking) Earcon.LISTEN_START else null
             to is VoiceLoopState.AwaitingAnswer && from is VoiceLoopState.Listening -> Earcon.ENDPOINT_HEARD
             else -> null
         }

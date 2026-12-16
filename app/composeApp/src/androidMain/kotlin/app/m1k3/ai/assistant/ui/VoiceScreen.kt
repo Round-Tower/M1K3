@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.m1k3.ai.assistant.avatar.LifeBackdrop
 import app.m1k3.ai.assistant.sound.EarconPlayer
 import app.m1k3.ai.domain.avatar.FaceChoice
@@ -172,6 +173,14 @@ fun VoiceScreen(
     brainReady: Boolean = false,
     /** The microphone's level while listening, 0 to 1 (SttEngine.level), for the bars drawn when the face is None. */
     micLevel: kotlinx.coroutines.flow.StateFlow<Float>? = null,
+    /**
+     * What M1K3 says as voice mode opens, before it listens (`Greeting.forVoice`); null to listen at once, as
+     * when the phone's assist trigger or the Talk shortcut opened it. Asked for only when it is about to be
+     * said, and said once: a later Talk just listens, and so does a turn of the phone.
+     */
+    welcome: (() -> String?)? = null,
+    /** The welcome is being said (it was not refused with the microphone, or skipped). */
+    onWelcomed: () -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -193,16 +202,24 @@ fun VoiceScreen(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // The welcome is for the way in, once: whichever of the two starts below runs first takes it, and a
+    // screen built again (the phone turned) does not say it a second time.
+    var welcomeTaken by rememberSaveable { mutableStateOf(false) }
+    val beginWithWelcome: () -> Unit = {
+        val words = if (welcomeTaken) null else welcome?.invoke()
+        welcomeTaken = true
+        if (controller.begin(words)) onWelcomed()
+    }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             hasMicPermission = granted
-            if (granted) controller.begin()
+            if (granted) beginWithWelcome()
         }
 
     LaunchedEffect(Unit) {
         if (!autoListen) return@LaunchedEffect
         if (hasMicPermission) {
-            controller.begin()
+            beginWithWelcome()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -252,7 +269,7 @@ fun VoiceScreen(
         remember(context, state) {
             !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
         }
-    val startListening = {
+    val startListening: () -> Unit = {
         // The mic is the retry path too: a denied permission re-asks
         // instead of driving the recogniser into a permission error.
         if (hasMicPermission) {

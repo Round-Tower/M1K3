@@ -10,6 +10,13 @@ sealed interface VoiceLoopState {
 
 sealed interface VoiceLoopEvent {
     data object Begin : VoiceLoopEvent
+
+    /**
+     * Voice mode opened by the person's own tap: [text] is said, then listening starts, as after an answer.
+     * Not sent when the phone's assist trigger opened voice mode to listen at once ([Begin] then).
+     * Android's own: the Mac's machine, which this file ports, has no welcome.
+     */
+    data class Welcome(val text: String) : VoiceLoopEvent
     data class Partial(val text: String) : VoiceLoopEvent
     data class Endpointed(val text: String) : VoiceLoopEvent
     /** Whole-answer path ≡ one chunk + completion. */
@@ -41,6 +48,10 @@ sealed interface VoiceLoopCommand {
  *
  * Signed: Kev + claude-fable-5, 2026-08-20, Confidence 0.9 (byte-for-byte the
  * Mac's transition semantics, test-pinned). Prior: Unknown.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-16. One event the Mac's machine does not have: [VoiceLoopEvent.Welcome]
+ * (Kev: "welcome on voice mode"). It is spoken like a one-chunk answer, so its end, a tap and an exit all take
+ * the branches an answer takes. Everything else is still the Mac's, transition for transition.
  */
 class VoiceLoopMachine {
     var state: VoiceLoopState = VoiceLoopState.Idle
@@ -57,6 +68,19 @@ class VoiceLoopMachine {
                 if (s !is VoiceLoopState.Idle) return emptyList()
                 state = VoiceLoopState.Listening("")
                 listOf(VoiceLoopCommand.StartListening(afterEchoGrace = false))
+            }
+            is VoiceLoopEvent.Welcome -> {
+                if (s !is VoiceLoopState.Idle) return emptyList()
+                val words = event.text.trim()
+                if (words.isEmpty()) {
+                    state = VoiceLoopState.Listening("")
+                    return listOf(VoiceLoopCommand.StartListening(afterEchoGrace = false))
+                }
+                // One chunk, with nothing more to come: its end drains the queue and opens the microphone.
+                unspokenChunks = 1
+                generationDone = true
+                state = VoiceLoopState.Speaking(words)
+                listOf(VoiceLoopCommand.Speak(words))
             }
             is VoiceLoopEvent.Partial -> {
                 if (s !is VoiceLoopState.Listening) return emptyList()

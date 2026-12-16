@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -80,6 +81,11 @@ class VoiceLoopControllerTest {
 
         override suspend fun stop() {
             stopCount++
+        }
+
+        /** Lets a held [speak] finish, as a voice does when it has said its words. */
+        fun finish() {
+            gate.trySend(Unit)
         }
     }
 
@@ -381,5 +387,143 @@ class VoiceLoopControllerTest {
 
         controller.exit()
         scope.advanceUntilIdle()
+    }
+
+    // Kev, 2026-12-16: "welcome on voice mode".
+    @Test
+    fun `a welcome is said on the way in, and the microphone opens only when it has been said`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        val controller = buildController(stt, speaker, scope) { Result.success("never") }
+
+        val said = controller.begin(welcome = "Morning, Kev. I'm listening.")
+        scope.runCurrent()
+
+        assertTrue(said)
+        assertEquals(listOf("Morning, Kev. I'm listening."), speaker.spoken)
+        assertEquals(0, stt.startCount) // M1K3 does not listen to itself say hello
+        assertEquals(VoiceLoopState.Speaking("Morning, Kev. I'm listening."), controller.state.value)
+
+        speaker.finish()
+        scope.runCurrent()
+
+        assertEquals(1, stt.startCount)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a tap during the welcome cuts it short and listens`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        val controller = buildController(stt, speaker, scope) { Result.success("never") }
+
+        controller.begin(welcome = "Go ahead.")
+        scope.runCurrent()
+        controller.interrupt()
+        scope.runCurrent()
+
+        assertEquals(1, speaker.stopCount)
+        assertEquals(1, stt.startCount)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a welcome that is slow to be said does not hold the microphone shut`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true } // a voice that never finishes
+        val controller = buildController(stt, speaker, scope) { Result.success("never") }
+
+        controller.begin(welcome = "Go ahead.")
+        scope.testScheduler.advanceTimeBy(4_900)
+        scope.runCurrent()
+        assertEquals(0, stt.startCount)
+
+        scope.testScheduler.advanceTimeBy(200)
+        scope.runCurrent()
+
+        assertEquals(1, speaker.stopCount)
+        assertEquals(1, stt.startCount)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a welcome offered to a loop already under way is not said, and is not reported as said`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val controller = buildController(stt, speaker, scope) { Result.success("never") }
+        controller.begin()
+        scope.runCurrent()
+
+        val said = controller.begin(welcome = "Go ahead.")
+        scope.testScheduler.advanceTimeBy(6_000)
+        scope.runCurrent()
+
+        assertFalse(said)
+        assertEquals(emptyList<String>(), speaker.spoken)
+        assertEquals(0, speaker.stopCount) // and nothing is waiting to cut a welcome short
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a welcome that was said in time is not cut into the answer after it`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        // The answer reads exactly as the welcome did, so the two speaking states are equal and not the same.
+        val controller = buildController(stt, speaker, scope) { Result.success("Go ahead.") }
+
+        controller.begin(welcome = "Go ahead.")
+        scope.runCurrent()
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        speaker.holdUntilReleased = true // the answer is a long time being said
+        stt.emit(SttState.Listening("say go ahead"))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+        assertEquals(VoiceLoopState.Speaking("Go ahead."), controller.state.value)
+
+        scope.testScheduler.advanceTimeBy(6_000) // well past the welcome's five seconds
+        scope.runCurrent()
+
+        assertEquals(0, speaker.stopCount)
+        assertEquals(VoiceLoopState.Speaking("Go ahead."), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `with no welcome, or a blank one, voice mode listens at once`() {
+        for (welcome in listOf(null, "", "   ")) {
+            val scope = TestScope(StandardTestDispatcher())
+            val stt = FakeSttEngine()
+            val speaker = FakeSpeaker()
+            val controller = buildController(stt, speaker, scope) { Result.success("never") }
+
+            controller.begin(welcome = welcome)
+            scope.runCurrent()
+
+            assertEquals(emptyList(), speaker.spoken)
+            assertEquals(1, stt.startCount)
+
+            controller.exit()
+            scope.advanceUntilIdle()
+        }
     }
 }

@@ -86,4 +86,57 @@ class VoiceLoopMachineTest {
         assertEquals(St.Ended, m.state)
         assertEquals(emptyList(), m.handle(Ev.Begin))
     }
+
+    // Kev, 2026-12-16: "welcome on voice mode". The Mac's machine has no such event; this one is Android's.
+    @Test
+    fun `a welcome is said first, and listening starts when it has been said`() {
+        val m = VoiceLoopMachine()
+        assertEquals(listOf(Cmd.Speak("Morning, Kev. I'm listening.")), m.handle(Ev.Welcome("Morning, Kev. I'm listening.")))
+        assertEquals(St.Speaking("Morning, Kev. I'm listening."), m.state)
+        assertEquals(listOf(Cmd.StartListening(afterEchoGrace = true)), m.handle(Ev.SpeechFinished))
+        assertEquals(St.Listening(""), m.state)
+    }
+
+    @Test
+    fun `a tap during the welcome cuts it short and listens`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Welcome("Go ahead."))
+        assertEquals(listOf(Cmd.StopSpeaking, Cmd.StartListening(afterEchoGrace = true)), m.handle(Ev.Interrupt))
+        assertEquals(St.Listening(""), m.state)
+        // The welcome's own end, arriving late, starts nothing twice.
+        assertEquals(emptyList(), m.handle(Ev.SpeechFinished))
+    }
+
+    @Test
+    fun `a welcome with nothing to say just listens`() {
+        val m = VoiceLoopMachine()
+        assertEquals(listOf(Cmd.StartListening(afterEchoGrace = false)), m.handle(Ev.Welcome("  ")))
+        assertEquals(St.Listening(""), m.state)
+    }
+
+    @Test
+    fun `a welcome is only for the way in`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        assertEquals(emptyList(), m.handle(Ev.Welcome("Go ahead.")))
+        assertEquals(St.Listening(""), m.state)
+    }
+
+    @Test
+    fun `leaving during the welcome stops it`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Welcome("Go ahead."))
+        assertEquals(listOf(Cmd.StopSpeaking, Cmd.StopListening), m.handle(Ev.Exit))
+        assertEquals(emptyList(), m.handle(Ev.SpeechFinished))
+    }
+
+    @Test
+    fun `an answer after a welcome still speaks and relistens as before`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Welcome("Go ahead."))
+        m.handle(Ev.SpeechFinished)
+        m.handle(Ev.Endpointed("what time is it"))
+        assertEquals(listOf(Cmd.Speak("Half nine.")), m.handle(Ev.AnswerReady("Half nine.")))
+        assertEquals(listOf(Cmd.StartListening(afterEchoGrace = true)), m.handle(Ev.SpeechFinished))
+    }
 }
