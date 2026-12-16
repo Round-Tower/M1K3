@@ -45,6 +45,13 @@ object SharedIn {
                 PROCESS_TEXT -> selected?.toString()
                 else -> null
             }
-        return text?.takeIf { it.isNotBlank() }?.let { if (it.length > MAX_CHARS) it.take(MAX_CHARS) + CUT_MARK else it }
+        return text?.takeIf { it.isNotBlank() }?.let(::cut)
+    }
+
+    private fun cut(text: String): String {
+        if (text.length <= MAX_CHARS) return text
+        // Not through the middle of an emoji (two units long): half of one is drawn as a broken character.
+        val end = if (text[MAX_CHARS - 1].isHighSurrogate()) MAX_CHARS - 1 else MAX_CHARS
+        return text.take(end) + CUT_MARK
     }
 }

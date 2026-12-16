@@ -66,6 +66,18 @@ class SharedInTest {
     }
 
     @Test
+    fun `the cut never falls through the middle of an emoji`() {
+        // An emoji is two units long. One letter first puts the limit exactly between an emoji's two halves.
+        val face = String(charArrayOf(Char(0xD83D), Char(0xDE00)))
+        val cut = SharedIn.text(SharedIn.PROCESS_TEXT, "text/plain", sent = null, selected = "a" + face.repeat(SharedIn.MAX_CHARS)).orEmpty()
+        val kept = cut.removeSuffix(SharedIn.CUT_MARK)
+        assertTrue(cut.endsWith(SharedIn.CUT_MARK))
+        assertEquals(SharedIn.MAX_CHARS - 1, kept.length)
+        assertTrue(kept.endsWith(face))
+        assertTrue(kept.none { it.isHighSurrogate() } || kept.last().isLowSurrogate())
+    }
+
+    @Test
     fun `a text within the limit is left exactly as it came`() {
         val page = "a".repeat(SharedIn.MAX_CHARS)
         assertEquals(page, SharedIn.text(SharedIn.SEND, "text/plain", sent = page, selected = null))
