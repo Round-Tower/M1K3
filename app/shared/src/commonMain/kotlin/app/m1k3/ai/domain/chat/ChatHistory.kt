@@ -48,6 +48,9 @@ class ChatHistory {
     /** The turns to put ahead of the question, oldest first. */
     fun turns(): List<Turn> = kept.flatMap { (asked, answered) -> listOf(Turn(fromUser = true, text = asked), Turn(fromUser = false, text = answered)) }
 
+    /** The person's last ask that rides as a turn, or null when nothing is kept. */
+    fun lastAsk(): String? = kept.lastOrNull()?.first
+
     /** Another chat is on screen: nothing of the last one is said in it. */
     fun clear() = kept.clear()
 

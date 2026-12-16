@@ -24,6 +24,17 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun `the last ask that rides is the newest kept - and there is none in a new chat`() {
+        val history = ChatHistory()
+        assertEquals(null, history.lastAsk())
+        history.note("What should I cook tonight?", "A chickpea curry.", route = "plain")
+        history.note("What's the weather", "Rain.", route = "web")
+        assertEquals("What should I cook tonight?", history.lastAsk())
+        history.clear()
+        assertEquals(null, history.lastAsk())
+    }
+
+    @Test
     fun `only the last two exchanges are kept, oldest first`() {
         val history = ChatHistory()
         for (n in 1..4) history.note("q$n", "a$n", route = "plain")

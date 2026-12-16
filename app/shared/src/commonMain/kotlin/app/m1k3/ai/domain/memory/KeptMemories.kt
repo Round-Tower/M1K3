@@ -258,20 +258,55 @@ object MemoryPick {
 
     private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
 
+    // A message that opens by carrying on ("and", "what about", "something", "why"), or points
+    // back at what was just said ("that", "it", "instead", "other").
+    private val carriesOn =
+        Regex(
+            """^\W*(?:(?:ok|okay|yeah|yes|no|hmm|right|sure|cool|nice)\b[\s,.!]*)?(?:and|or|but|so|then|also|maybe|why|any|anything|something|nothing|what\s+about|how\s+about|what\s+if|what\s+else)\b""" +
+                """|\b(?:it|that|those|these|them|ones?|instead|else|another|other|others|same|again|more|less)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** The most words a message with neither of those may have and still be read as a follow-up. */
+    private const val SHORT_WORDS = 3
+
+    /**
+     * Whether [question] leans on the ask before it: it opens by carrying on, points back, or is
+     * a few words that say little alone ("Something quicker?", "Vegetarian options?"). A whole
+     * question of its own ("What is the capital of Australia?") does not.
+     */
+    private fun leansOn(question: String): Boolean {
+        val said = question.replace('\u2019', '\'').trim()
+        return carriesOn.containsMatchIn(said) || said.split(Regex("\\s+")).count { it.isNotBlank() } <= SHORT_WORDS
+    }
+
     /**
      * [memories] in the order they should ride, or none when [question] is not one a memory could
      * bear on ([concerns]). The ones sharing a word with it go first, then the newest, taken
      * until [budgetChars] is used; one that does not fit is passed over for a smaller one. When
      * the person asks about themselves, a memory the question does not touch still rides:
      * "I'm vegetarian" shares no word with "what should I cook tonight?".
+     *
+     * [before] is the person's last ask that still rides as a turn of the chat, when there is one.
+     * A follow-up to an ask that carried memories carries them too ([leansOn]): the answer it
+     * follows was made with them, and without them "Something quicker?" after "What should I cook
+     * tonight?" offered a vegetarian "tofu or chicken" (Big, 2026-12-15). A question that stands
+     * on its own is judged on its own, whatever came before.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-16 — [before] and [leansOn]. Confidence 0.6: the
+     * rule is tested, and what it does to answers is the eval's
+     * (docs/evals/2026-12-15-multi-turn, the "follow-up memories" run).
      */
     fun forTurn(
         memories: List<KeptMemory>,
         question: String,
         budgetChars: Int = BUDGET_CHARS,
+        before: String? = null,
     ): List<KeptMemory> {
-        val asked = words(question)
-        if (!concerns(question, asked, memories)) return emptyList()
+        val own = words(question)
+        val follows = !concerns(question, own, memories) && before != null && leansOn(question) && concerns(before, words(before), memories)
+        if (!follows && !concerns(question, own, memories)) return emptyList()
+        val asked = if (follows) own + words(before.orEmpty()) else own
         val ranked = memories.sortedWith(compareByDescending<KeptMemory> { (words(it.text) intersect asked).size }.thenByDescending { it.savedAt })
         val picked = mutableListOf<KeptMemory>()
         var used = 0

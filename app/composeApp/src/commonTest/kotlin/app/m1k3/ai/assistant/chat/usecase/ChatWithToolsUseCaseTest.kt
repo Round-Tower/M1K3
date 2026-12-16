@@ -901,6 +901,34 @@ class ChatWithToolsUseCaseTest {
             assertTrue(order.all { it >= 0 } && order == order.sorted(), "$order in: $prompt")
         }
 
+    // Run Y, 2026-12-15: "Something quicker?" after "What should I cook tonight?" rode no memory
+    // and a vegetarian was offered "tofu or chicken".
+    @Test
+    fun `a follow-up carries the memories the ask before it carried`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A chickpea curry.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true, memories = { listOf(vegetarian) })
+
+            useCase.execute("What should I cook tonight?").toList()
+            useCase.execute("Something quicker?").toList()
+            assertTrue("I'm vegetarian" in engine.lastPrompt!!, engine.lastPrompt!!)
+
+            useCase.execute("What is the capital of Australia?").toList()
+            assertTrue("I'm vegetarian" !in engine.lastPrompt!!, "a question of its own is judged on its own")
+        }
+
+    @Test
+    fun `with no chat riding the turn a follow-up carries no memory`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A chickpea curry.")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = false, memories = { listOf(vegetarian) })
+
+            useCase.execute("What should I cook tonight?").toList()
+            useCase.execute("Something quicker?").toList()
+
+            assertTrue("I'm vegetarian" !in engine.lastPrompt!!)
+        }
+
     @Test
     fun `a brain not measured to follow a conversation is given no earlier answer`() =
         runTest {

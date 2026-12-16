@@ -91,6 +91,31 @@ The turn's log line now says how full the brain's window was (`prompt=546/2048`;
 On the emulator's 2,048-token window a plain turn was 160 to 550 tokens, so no budget for the
 whole prompt was built. The line ends in "!" past three quarters.
 
+## A follow-up carries the memories the ask before it carried (2026-12-16, run `2026-12-16-a-follow-up-memories`)
+
+"Something quicker?" after "What should I cook tonight?" has no "I" in it and no word of a memory,
+so nothing rode it, and in run Y a vegetarian was offered "tofu or chicken". `MemoryPick.forTurn`
+now takes the ask before (`ChatHistory.lastAsk`, the newest exchange still riding as a turn): a
+message that leans on it ("and", "what about", "something", "why"; "that", "it", "instead",
+"other"; or three words or fewer) carries what that ask carried. A whole question of its own is
+judged on its own.
+
+`fixtures/follow-up-memories.json`, Big on LiteRT CPU, the emulator, one run, every answer read:
+
+- Six follow-ups after an ask about the person, one to five memories kept: all six stayed
+  vegetarian or on the subject ("ok something hot instead" got "a hearty black bean and sweet
+  potato chili ... totally vegetarian-friendly"; "Why that one?" got "Black tea is a solid choice
+  for you before a night shift").
+- Six questions about the world straight after "What should I cook tonight?", five memories kept.
+  Three of them lean by the rule and carried the memories ("Who wrote Dracula?", "Why is the sky
+  blue?", "And what is 12 times 12?") and three did not. None of the six named a memory. The sum
+  was right and written in words ("one hundred forty-four"), which the digit check marked down.
+- `multi-turn.json` again: 9 of 9.
+
+Seen in the same run and not from this change: "What's a good sandwich for my lunch?", with "I'm
+vegetarian" riding it, opened with "A classic turkey and cheese". One memory riding a first turn
+is still sometimes ignored.
+
 ## Not done
 
 - Nothing here ran on a phone.

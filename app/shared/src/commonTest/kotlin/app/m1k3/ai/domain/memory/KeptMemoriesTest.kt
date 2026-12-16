@@ -196,6 +196,65 @@ class KeptMemoriesTest {
         assertEquals(listOf("veg"), picked.map { it.id })
     }
 
+    // "What should I cook tonight?" then "Something quicker?": the second has no "I" and no word
+    // of a memory, so nothing rode it and a vegetarian was offered "tofu or chicken" (run Y,
+    // 2026-12-15). A follow-up to an ask that carried memories carries the same ones.
+    @Test
+    fun `a follow-up carries what the ask before it carried`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1), kept("dog", "my dog is called Biscuit", 2))
+        val before = "What should I cook tonight?"
+
+        for (asked in listOf(
+            "Something quicker?",
+            "What about for lunch tomorrow?",
+            "And a dessert to go with it?",
+            "Could you make that spicier?",
+            "Any other ideas?",
+            "Why?",
+            "ok something with pasta instead",
+        )) {
+            assertEquals(2, MemoryPick.forTurn(memories, asked, before = before).size, asked)
+        }
+    }
+
+    @Test
+    fun `a follow-up to an ask that carried none carries none`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        assertTrue(MemoryPick.forTurn(memories, "Something quicker?", before = "Give me a recipe for pancakes.").isEmpty())
+        assertTrue(MemoryPick.forTurn(memories, "Something quicker?", before = null).isEmpty())
+        assertTrue(MemoryPick.forTurn(memories, "Something quicker?").isEmpty())
+    }
+
+    @Test
+    fun `a new question about the world carries none - whatever came before it`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+        val before = "What should I cook tonight?"
+
+        for (asked in listOf(
+            "What is the capital of Australia?",
+            "Explain how photosynthesis works in plants.",
+            "Write a haiku about the sea in winter.",
+            "How many moons does Jupiter have?",
+        )) {
+            assertTrue(MemoryPick.forTurn(memories, asked, before = before).isEmpty(), asked)
+        }
+    }
+
+    @Test
+    fun `a follow-up ranks by its own words and the ask before it`() {
+        val memories =
+            listOf(
+                kept("veg", "I'm vegetarian", 1),
+                kept("dog", "my dog is called Biscuit", 2),
+                kept("new", "I work nights", 3),
+            )
+
+        val picked = MemoryPick.forTurn(memories, "And for the weekend?", before = "What should I feed my dog?")
+
+        assertEquals(listOf("dog", "new", "veg"), picked.map { it.id })
+    }
+
     // Measured on the emulator, 2026-12-07, with five memories behind 24 questions that have
     // nothing to do with them: one in 24 went wrong on each engine ("What is the capital of
     // Australia?" -> "Can't find that info."; "Tell me something interesting." -> "Nights are when

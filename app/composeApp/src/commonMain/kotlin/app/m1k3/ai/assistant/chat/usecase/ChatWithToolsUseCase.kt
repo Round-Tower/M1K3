@@ -1252,7 +1252,9 @@ class ChatWithToolsUseCase(
                 logger.w { "Memories could not be read: ${e::class.simpleName}" }
                 emptyList()
             }
-        val picked = MemoryPick.forTurn(kept, question)
+        // A follow-up carries what the ask before it carried, when that ask rides this turn too.
+        val before = if (promptBuilder != null && carriesHistory()) history.lastAsk() else null
+        val picked = MemoryPick.forTurn(kept, question, before = before)
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
         // A turn of the person's own, not a block in the context (2026-12-15: the block's header
         // was said back, and "I" in it read as M1K3's). The legacy builder has no turns: the block.
