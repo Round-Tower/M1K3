@@ -6,6 +6,8 @@
 // Confidence: 0.85 (pure and pinned; that the WebView obeys it is for the instrumented canary, not yet run).
 // Review: Kev + claude-fable-5.2, 2026-12-16 — the canary ran on the emulator and a sealed page made two
 // connections through `<link rel="preconnect">`. [disarm] is the fourth layer; the canary names each channel.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (security review) — the CSP names form-action, base-uri and four more
+// that do not fall back to default-src; navigation is in-page or about:blank and nothing else; a NUL is taken out.
 package app.m1k3.ai.domain.chat.artifact
 
 /**
@@ -20,11 +22,16 @@ package app.m1k3.ai.domain.chat.artifact
  */
 object ArtifactSandboxPolicy {
     /**
-     * The Mac's CSP, word for word. `connect-src 'none'` is the directive that stops fetch, XHR, WebSocket and
+     * The Mac's CSP, and six more. `connect-src 'none'` is the directive that stops fetch, XHR, WebSocket and
      * EventSource; data: images, data: fonts and inline styles are allowed so a static page still draws.
+     *
+     * `form-action` and `base-uri` do not fall back to `default-src`, so the Mac's words alone left a form free to
+     * post (a POST is not offered to `shouldOverrideUrlLoading`) and a `<base>` free to stand. They are named
+     * here, with the frame, media, object and manifest sources named outright (security review, 2026-12-16).
      */
     const val CONTENT_SECURITY_POLICY =
-        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'"
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; " +
+            "form-action 'none'; base-uri 'none'; frame-src 'none'; media-src 'none'; object-src 'none'; manifest-src 'none'"
 
     /** The CSP as a `<meta>` element. */
     val cspMetaTag: String =
@@ -49,17 +56,15 @@ object ArtifactSandboxPolicy {
     }
 
     /**
-     * Whether a top-level navigation (a tapped link, a meta refresh, a script redirect) may go ahead: only
-     * `about:` or no scheme at all (an in-page anchor). Not `data:`: a followed data: link is a fresh document
-     * with none of our CSP. A protocol-relative address (`//host`, or with backslashes) has no scheme but names a host.
+     * Whether a top-level navigation (a tapped link, a meta refresh, a form) may go ahead: only within the page
+     * (`#section`, or nothing at all) and `about:blank`, which is what the page itself is loaded as. Not `data:`:
+     * a followed data: link is a fresh document with none of our CSP. Not any other `about:` address. A
+     * protocol-relative address (`//host`, or with backslashes) has no scheme but names a host, and a path
+     * (`/x`, `page.html`) has nowhere to resolve to and is refused with it.
      */
     fun allowsNavigation(url: String): Boolean {
         val clean = normalised(url)
-        return when (schemeOf(clean)) {
-            "about" -> true
-            null -> !clean.replace('\\', '/').startsWith("//")
-            else -> false
-        }
+        return clean.isEmpty() || clean.startsWith("#") || clean.equals("about:blank", ignoreCase = true) || clean.startsWith("about:blank#", ignoreCase = true)
     }
 
     /**
@@ -75,7 +80,9 @@ object ArtifactSandboxPolicy {
      * would read further (a `>` inside a quoted attribute) is cut short, and what is left of it is words.
      */
     fun disarm(html: String): String {
-        var page = html
+        // A NUL inside a tag's name is not that tag to the parser; taken out first, a parser that dropped it would
+        // find nothing this did not.
+        var page = html.replace("\u0000", "")
         while (true) {
             val cut = DISARMED.replace(page, " ")
             if (cut == page) return page

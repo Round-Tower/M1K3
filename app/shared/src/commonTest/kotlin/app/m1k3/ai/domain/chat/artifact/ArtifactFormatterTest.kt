@@ -170,4 +170,30 @@ class ArtifactFormatterTest {
         assertTrue("<link" !in out && "<iframe" !in out && "refresh" !in out, out)
         assertEquals(3, count(out, "<meta"), "only the seal's three")
     }
+
+    // Kev, 2026-12-16: "can we give the websites a style guide?" The look is the app's, put in every page.
+    @Test
+    fun `every page carries the house sheet - after the seal and ahead of anything the page brought`() {
+        val out = ArtifactFormatter.formatHTML("<html><head><style>h1 { color: red; }</style></head><body><h1>Rise</h1></body></html>")
+        val seal = out.indexOf(ArtifactSandboxPolicy.sealHead)
+        val house = out.indexOf(ArtifactHouseStyle.styleTag())
+        val own = out.indexOf("h1 { color: red; }")
+        assertTrue(seal >= 0 && house > seal && own > house, "seal $seal, house $house, the page's own $own")
+    }
+
+    @Test
+    fun `a page that is only what goes in a body is made whole and styled`() {
+        val out = ArtifactFormatter.formatHTML("<header><h1>Rise</h1><p>Bread, daily.</p></header>\n<section><h2>Menu</h2><p>Sourdough.</p></section>")
+        assertTrue(out.startsWith("<!DOCTYPE html>"))
+        assertTrue("<body>" in out && "</html>" in out)
+        assertEquals(1, count(out, "<style id=\"${ArtifactHouseStyle.ID}\">"))
+    }
+
+    @Test
+    fun `formatting a page twice leaves one sheet in it`() {
+        val once = ArtifactFormatter.formatHTML("<h1>Rise</h1>")
+        val twice = ArtifactFormatter.formatHTML(once)
+        assertEquals(1, count(twice, "<style id=\"${ArtifactHouseStyle.ID}\">"))
+        assertEquals(1, count(twice, ArtifactSandboxPolicy.cspMetaTag))
+    }
 }

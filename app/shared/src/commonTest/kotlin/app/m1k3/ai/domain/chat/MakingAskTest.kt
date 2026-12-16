@@ -50,11 +50,20 @@ class MakingAskTest {
     }
 
     @Test
-    fun `the brain is told how under the ask - and nothing is added to any other message`() {
-        val asked = MakingAsk.ask("Build me a website about my dog")
-        assertTrue(asked.startsWith("Build me a website about my dog\n\n("))
-        assertTrue("```html" in asked)
-        assertEquals("What is the capital of Australia?", MakingAsk.ask("What is the capital of Australia?"))
+    fun `the brief asks for a page's body in one block - and for no styling, picture or script`() {
+        assertTrue("```html" in MakingAsk.BRIEF)
+        for (told in listOf("No <html>, <head> or <style>", "no CSS", "no images", "no scripts", "<header>", "<section>", "<details>")) {
+            assertTrue(told in MakingAsk.BRIEF, told)
+        }
+    }
+
+    @Test
+    fun `a page written bare is put in a block - an answer with a block, or with no page, is left alone`() {
+        assertEquals("```html\n<header><h1>Rise</h1></header>\n<section><h2>Menu</h2></section>\n```", MakingAsk.fenced("<header><h1>Rise</h1></header>\n<section><h2>Menu</h2></section>\n"))
+        val blocked = "```html\n<h1>Rise</h1>\n```"
+        assertEquals(blocked, MakingAsk.fenced(blocked))
+        assertEquals("I can't make that.", MakingAsk.fenced("I can't make that."))
+        assertEquals("2 < 3 and 4 > 1", MakingAsk.fenced("2 < 3 and 4 > 1"))
     }
 
     // On the emulator a page ran to 92 lines and stopped at the tier's 768-token cap, half way down.

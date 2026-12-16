@@ -6,7 +6,8 @@
 // path, and the Mac's re-indentation (it rewrites whitespace inside pre and textarea; the Code tab here shows the
 // model's own source). Confidence: 0.85.
 // Review: Kev + claude-fable-5.2, 2026-12-16 — the page is disarmed before anything else ([ArtifactSandboxPolicy.disarm]):
-// the canary found a preconnect link reaching out from a sealed page.
+// the canary found a preconnect link reaching out from a sealed page. And every page now carries the house sheet
+// ([ArtifactHouseStyle]; Kev: "can we give the websites a style guide?"), which is the "not ported yet" above, written new.
 package app.m1k3.ai.domain.chat.artifact
 
 object ArtifactFormatter {
@@ -20,7 +21,18 @@ object ArtifactFormatter {
 
     /** The page the Preview loads: tags closed, a full document, and the seal first. */
     fun formatHTML(source: String): String =
-        injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(ArtifactSandboxPolicy.disarm(source))))
+        withHouseStyle(injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(ArtifactSandboxPolicy.disarm(ArtifactHouseStyle.without(source))))))
+
+    /**
+     * The house sheet right after the seal, ahead of every byte the page wrote: a page's own `<style>` comes later
+     * and wins, and a page with none (what the brain is asked for) is set by the sheet alone ([ArtifactHouseStyle]).
+     */
+    private fun withHouseStyle(sealed: String): String {
+        val at = sealed.indexOf(ArtifactSandboxPolicy.sealHead)
+        if (at < 0) return sealed
+        val after = at + ArtifactSandboxPolicy.sealHead.length
+        return sealed.substring(0, after) + "\n" + ArtifactHouseStyle.styleTag() + sealed.substring(after)
+    }
 
     fun ensureHTMLStructure(source: String): String {
         val trimmed = source.trim()

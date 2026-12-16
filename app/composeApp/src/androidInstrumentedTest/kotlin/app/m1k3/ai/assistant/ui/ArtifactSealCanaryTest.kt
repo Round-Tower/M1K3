@@ -8,6 +8,8 @@
 // connections, and with each channel run alone, both from `<link rel="preconnect">`. The seal gained a fourth
 // layer (ArtifactSandboxPolicy.disarm) and this the channels that try to get a link past it. Confidence 0.75: one
 // emulator image, one WebView version; a loopback socket cannot see a DNS lookup.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (security review) — the first canary never touched the page. Two more
+// tests put it in a window and tap a link with a ping, a GET form, a POST form and a formaction, sealed and not.
 package app.m1k3.ai.assistant.ui
 
 import android.webkit.WebView
@@ -98,6 +100,13 @@ class ArtifactSealCanaryTest {
             Triple("iframe data page with a preconnect", "", """<iframe src="data:text/html,<link rel=preconnect href=$base><img src=$base/data.png>"></iframe>"""),
             Triple("object data page with a preconnect", "", """<object data="data:text/html,<link rel=preconnect href=$base>"></object>"""),
             Triple("base href", """<base href="$base/">""", """<img src="relative.png">"""),
+            Triple("preconnect link split by a NUL", "<li\u0000nk rel=preconnect href=$base><link\u0000 rel=preconnect href=$base>", ""),
+            Triple("preconnect link inside noscript and template", "", """<noscript><link rel=preconnect href=$base><img src="$base/noscript.png"></noscript><template><link rel=preconnect href=$base></template>"""),
+            Triple("body and table background", "", """<table background="$base/table.png"><tr><td background="$base/td.png">x</td></tr></table>"""),
+            Triple("svg use, feImage and animate", "", """<svg width="10" height="10"><use href="$base/use.svg#a"/><filter id="f"><feImage href="$base/fe.png"/></filter><rect width="10" height="10" filter="url(#f)"/><a href="$base/svg-link"><animate attributeName="href" to="$base/animate"/></a></svg>"""),
+            Triple("css image-set and import of data", """<style>@import url("data:text/css,body{background:url($base/imported.png)}"); div { background-image: image-set(url($base/set.png) 1x); }</style>""", "<div>x</div>"),
+            Triple("math and area links", "", """<math href="$base/math"><mi>x</mi></math><map name="m"><area href="$base/area" shape="rect" coords="0,0,10,10"></map>"""),
+            Triple("lazy image and details", "", """<details open><summary>s</summary><img loading="lazy" src="$base/lazy.png"></details>"""),
             Triple("script src", """<script src="$base/script.js"></script>""", ""),
             Triple(
                 "script calls",
@@ -152,5 +161,80 @@ class ArtifactSealCanaryTest {
         }
         waitForTheRequestsToHappen()
         assertTrue(arrivals.isNotEmpty(), "the control page reached nothing: the canary proves nothing on this device")
+    }
+
+    // ===== Taps: what a page does only when it is touched =====
+
+    /** Five things to tap, each a bar [BAR] CSS pixels high and the full width, top to bottom. */
+    private fun tappable(): String {
+        val base = "https://127.0.0.1:${socket.localPort}"
+        val bar = "display:block;width:100%;height:${BAR}px;margin:0;padding:0;border:0;box-sizing:border-box"
+        return """
+            <!DOCTYPE html><html><body style="margin:0">
+            <a href="$base/tapped-link" ping="$base/ping" style="$bar">link with a ping</a>
+            <a href="about:blank" ping="$base/ping-only" style="$bar">a ping on a link that goes nowhere</a>
+            <form action="$base/form-get" style="margin:0"><input type="hidden" name="d" value="secret"><button style="$bar">get</button></form>
+            <form action="$base/form-post" method="post" style="margin:0"><input type="hidden" name="d" value="secret"><button style="$bar">post</button></form>
+            <form style="margin:0"><button formaction="$base/formaction" formmethod="post" style="$bar">formaction</button></form>
+            </body></html>
+        """.trimIndent()
+    }
+
+    /** Shows [make]'s view in an empty activity of the test's own, taps each bar, and says how many connections came. */
+    private fun connectionsAfterTapping(make: (android.content.Context) -> WebView): Int {
+        // The framework's own empty Activity, declared for debug builds only (src/androidDebug/AndroidManifest.xml).
+        val blank = android.content.Intent(instrumentation.targetContext, android.app.Activity::class.java)
+        androidx.test.core.app.ActivityScenario.launch<android.app.Activity>(blank).use { scenario ->
+            lateinit var view: WebView
+            scenario.onActivity { activity ->
+                view = make(activity)
+                activity.setContentView(view)
+            }
+            Thread.sleep(2_500)
+            val at = IntArray(2)
+            var density = 1f
+            var width = 0
+            instrumentation.runOnMainSync {
+                view.getLocationOnScreen(at)
+                density = view.resources.displayMetrics.density
+                width = view.width
+            }
+            val before = arrivals.size
+            for (bar in 0 until BARS) {
+                val x = at[0] + width / 2f
+                val y = at[1] + (bar * BAR + BAR / 2f) * density
+                val down = android.os.SystemClock.uptimeMillis()
+                instrumentation.sendPointerSync(android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+                instrumentation.sendPointerSync(android.view.MotionEvent.obtain(down, down + 60, android.view.MotionEvent.ACTION_UP, x, y, 0))
+                Thread.sleep(1_500)
+            }
+            Thread.sleep(1_500)
+            return arrivals.size - before
+        }
+    }
+
+    @Test
+    fun sealedPageReachesNoSocketWhenItsLinksAndFormsAreTapped() {
+        val page = ArtifactFormatter.formatHTML(tappable())
+        val reached = connectionsAfterTapping { context -> createSealedWebView(context, page) }
+        assertEquals(0, reached, "tapping a sealed page made $reached connection(s)")
+    }
+
+    /** The same page and the same taps with no seal: if this reaches nothing, the taps missed and the test above proves nothing. */
+    @Test
+    fun controlTappedUnsealedPageDoesReachTheSocket() {
+        val reached =
+            connectionsAfterTapping { context ->
+                WebView(context).apply {
+                    webViewClient = android.webkit.WebViewClient()
+                    loadDataWithBaseURL(null, tappable(), "text/html", "utf-8", null)
+                }
+            }
+        assertTrue(reached > 0, "the taps reached nothing on an unsealed page: the tapped canary proves nothing on this device")
+    }
+
+    private companion object {
+        const val BAR = 90
+        const val BARS = 5
     }
 }

@@ -1457,20 +1457,52 @@ class ChatWithToolsUseCaseTest {
         override val lastPromptTokens: Int? = null
     }
 
-    // Kev, 2026-12-16: "Coding also has not been worked on for Android". A page needs the room
-    // to be finished, so the Short pick neither rides under the ask nor caps it.
+    // Kev, 2026-12-16: "Coding also has not been worked on for Android", and then "we could get the model to
+    // zero shot another clean chat to generate it?". A page is asked for in a chat of its own.
     @Test
-    fun `an ask to make a web page is told how - and is given the room its window has, whatever the length pick`() =
+    fun `an ask to make a web page goes to the brain alone - a brief and the ask, and nothing of the chat or the person`() =
         runTest {
-            val plain = MockLlmEngine(response = "```html\n<!DOCTYPE html><html><body>Biscuit</body></html>\n```")
-            val useCase = buildUseCase(llmEngine = Metered(plain, windowTokens = 2048), answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+            val plain = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n```")
+            val useCase =
+                buildUseCase(llmEngine = Metered(plain, windowTokens = 2048), answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT, carriesHistory = true, memories = { listOf(vegetarian) })
+            useCase.systemPrompt = "You are M1K3 (your name), an AI."
 
-            useCase.execute("Build me a web page about my dog").toList()
+            useCase.execute("What should I cook tonight?").toList()
+            val complete = useCase.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.CLAUSE in plain.lastPrompt!!, plain.lastPrompt!!)
-            assertTrue("(Keep it short:" !in plain.lastPrompt!!)
-            assertEquals(app.m1k3.ai.domain.chat.MakingAsk.budget(0, 2048, plain.lastPrompt!!.length), plain.lastConfig!!.maxTokens)
+            val prompt = plain.lastPrompt!!
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF in prompt, prompt)
+            assertTrue("Build me a web page about my dog" in prompt)
+            assertTrue("You are M1K3" !in prompt, "the persona rode a page")
+            assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat so far rode a page")
+            assertTrue("(Keep it short:" !in prompt)
+            assertEquals(app.m1k3.ai.domain.chat.MakingAsk.budget(0, 2048, prompt.length), plain.lastConfig!!.maxTokens)
             assertTrue(plain.lastConfig!!.maxTokens!! > 1000, "a page was held to ${plain.lastConfig!!.maxTokens} tokens")
+            // The page's markup is kept (a web answer's is turned to text), and a page's links are not tapped.
+            assertTrue("<h1>Biscuit</h1>" in complete.response.getDisplayText())
+            assertFalse(complete.response.plainTurn)
+        }
+
+    @Test
+    fun `a page the brain wrote bare is shown as a block - not as a screen of tags`() =
+        runTest {
+            val engine = MockLlmEngine(response = "<header><h1>Biscuit</h1></header>\n<section><h2>About</h2><p>A good dog.</p></section>")
+            val useCase = buildUseCase(llmEngine = engine)
+
+            val complete = useCase.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(complete.response.getDisplayText().startsWith("```html\n<header>"), complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a page asked for aloud, or in words nobody typed, is not written in a chat of its own`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Sure.")
+            val useCase = buildUseCase(llmEngine = engine)
+
+            useCase.execute("Build me a web page about my dog", ownWords = false).toList()
+
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF !in engine.lastPrompt!!)
         }
 
     // Pre-push review, 2026-12-16: with no window known the budget came to 0, which one engine reads as no words at all.

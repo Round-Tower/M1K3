@@ -10,14 +10,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ArtifactSandboxPolicyTest {
-    // ===== The CSP, exactly the Mac's =====
+    // ===== The CSP: the Mac's, and what the Mac's leaves to default-src =====
 
     @Test
-    fun `the CSP is the Mac one word for word`() {
-        assertEquals(
-            "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'",
-            ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY,
-        )
+    fun `the CSP opens with the Mac one word for word - and only tightens after it`() {
+        val macs = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'"
+        assertTrue(ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY.startsWith("$macs; "))
+        val added = ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY.removePrefix("$macs; ").split("; ")
+        assertTrue(added.all { it.endsWith(" 'none'") }, "a directive added after the Mac's lets something in: $added")
     }
 
     @Test
@@ -176,5 +176,25 @@ class ArtifactSandboxPolicyTest {
     fun `the seal sizes the page to the phone - the page's own viewport went with its other metas`() {
         assertEquals("""<meta name="viewport" content="width=device-width, initial-scale=1">""", ArtifactSandboxPolicy.viewportMetaTag)
         assertTrue(ArtifactSandboxPolicy.sealHead.endsWith(ArtifactSandboxPolicy.viewportMetaTag))
+    }
+
+    // Security review, 2026-12-16: these do not fall back to default-src, and a POST form is not offered to the
+    // view's navigation check at all.
+    @Test
+    fun `the CSP names what default-src does not cover`() {
+        for (directive in listOf("form-action 'none'", "base-uri 'none'", "frame-src 'none'", "media-src 'none'", "object-src 'none'", "manifest-src 'none'")) {
+            assertTrue(directive in ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY, directive)
+        }
+    }
+
+    @Test
+    fun `navigation is within the page or to about blank - no other about address, no path`() {
+        for (url in listOf("#top", "", "about:blank", "ABOUT:BLANK", "about:blank#menu")) assertTrue(ArtifactSandboxPolicy.allowsNavigation(url), url)
+        for (url in listOf("about:srcdoc", "about:config", "about:blankx", "/x", "page.html", "?q=1", "x#y")) assertFalse(ArtifactSandboxPolicy.allowsNavigation(url), url)
+    }
+
+    @Test
+    fun `a NUL inside a tag's name does not hide the tag`() {
+        assertFalse("link" in ArtifactSandboxPolicy.disarm("<li\u0000nk rel=preconnect href=https://evil.example>").lowercase())
     }
 }

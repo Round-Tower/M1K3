@@ -13,6 +13,7 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.LinkOpenPolicy
@@ -223,13 +224,9 @@ class ChatWithToolsUseCase(
         fun asked(
             question: String,
             styled: Boolean = true,
-            /** False on a turn answered from a block of outside text (the web): its answer is read, never a page. */
-            page: Boolean = true,
         ): String =
             when {
                 spoken -> SpokenTurn.ask(question)
-                // A making ask is told how to write the page, in place of the length pick.
-                styled && making && page -> app.m1k3.ai.domain.chat.MakingAsk.ask(question)
                 styled -> style.ask(question)
                 else -> question
             }
@@ -545,6 +542,30 @@ class ChatWithToolsUseCase(
                 if (left != null) {
                     box.trace = box.trace.routed("left")
                     send(ChatEvent.Complete(ChatResponse(text = ToolAsk.leftToThePhone(left).orEmpty(), stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    return@channelFlow
+                }
+
+                // 1·make. An ask for a web page goes to the brain in a chat of its own: a page-writer's
+                // brief and the ask ([MakingAsk.BRIEF]). No persona, no chat so far, nothing kept or
+                // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
+                // turn (a page read aloud is a screen of tags), and not words nobody typed.
+                if (box.making && box.ownWords && !box.spoken) {
+                    box.trace = box.trace.routed("make")
+                    answerFromBlock(
+                        block = "",
+                        question = prompt,
+                        footer = "",
+                        toolResults = null,
+                        context = EnrichedContext.empty(),
+                        deviceContext = null,
+                        scope = this,
+                        box = box,
+                        startTime = Clock.System.now().toEpochMilliseconds(),
+                        message = prompt,
+                        system = MakingAsk.BRIEF,
+                        settle = { answer -> MakingAsk.fenced(answer) },
+                        markup = true,
+                    )
                     return@channelFlow
                 }
 
@@ -1013,17 +1034,19 @@ class ChatWithToolsUseCase(
         settle: (String) -> String = { it },
         /** What is shown if the brain fails; null fails the turn. */
         ifNoAnswer: String? = null,
+        /** True when the answer is meant to hold a page: its HTML is kept. A web answer's never is. */
+        markup: Boolean = false,
     ) {
         val fullPrompt =
             buildPromptWithTools(
-                message ?: WebGrounding.userMessage(block, box.asked(question, page = false)),
+                message ?: WebGrounding.userMessage(block, box.asked(question)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
                 system = system,
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
-        val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null))
+        val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null), promptChars = fullPrompt.length)
 
         scope.send(ChatEvent.Generating)
         var tokenCount = 0
@@ -1039,7 +1062,7 @@ class ChatWithToolsUseCase(
                         scope.trySend(
                             ChatEvent.Streaming(
                                 // A web answer is text: HTML the model writes is never shown as a page.
-                                partialText = WebGrounding.plainStreaming(PersonaLeakGuard.guarded(thinkParser.visibleText)),
+                                partialText = PersonaLeakGuard.guarded(thinkParser.visibleText).let { if (markup) it else WebGrounding.plainStreaming(it) },
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
@@ -1054,8 +1077,8 @@ class ChatWithToolsUseCase(
                 val duration = Clock.System.now().toEpochMilliseconds() - startTime
                 thinkParser.finalize()
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
-                val answer = settle(WebGrounding.plainAnswer(cleaned))
-                box.htmlStripped = WebGrounding.hasHtml(cleaned)
+                val answer = settle(if (markup) cleaned else WebGrounding.plainAnswer(cleaned))
+                box.htmlStripped = !markup && WebGrounding.hasHtml(cleaned)
                 scope.send(
                     ChatEvent.Complete(
                         ChatResponse(

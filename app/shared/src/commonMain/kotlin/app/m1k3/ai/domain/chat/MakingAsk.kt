@@ -6,8 +6,8 @@ package app.m1k3.ai.domain.chat
  * Told nothing, a phone brain answers such an ask with advice about website builders. On the Mac
  * the same ask went from 0 of 4 to 4 of 4 on its small brain once the prompt said "write the page:
  * one complete html block" (`M1K3Persona.swift`, the making bullet). The phone's persona is held
- * to 60 words and one sentence added to it shifts every answer, so the words ride under the ask
- * ([ask]), as the length pick does ([AnswerStyle]), and only under an ask this reads.
+ * to 60 words and one sentence added to it shifts every answer, so the persona is left out of it
+ * altogether: an ask this reads goes to the brain in a chat of its own, under [BRIEF].
  *
  * The page opens sealed: no script runs and nothing is loaded from the web
  * ([app.m1k3.ai.domain.chat.artifact]), so the brain is told to write neither.
@@ -17,13 +17,36 @@ package app.m1k3.ai.domain.chat
  * implementation on iOS to draw from here too - artifacts".
  * Confidence: 0.5. The rule is tested; whether a phone brain finishes a page inside its budget,
  * and what the words do to it, is the eval's (docs/evals/2026-12-16-pages). English only.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — the first cut put a clause under the ask on a plain
+ * turn (persona, memories and the chat all riding) and had the brain write its own CSS. Kev asked for
+ * a style guide and a clean chat: [BRIEF] is that chat, and the look is the app's.
  */
 object MakingAsk {
-    /** Under a making ask, in the person's voice. Change a word only with the eval run again. */
-    const val CLAUSE =
-        "(Write the page itself: one complete ```html block, from <!DOCTYPE html> to </html>, with its CSS in a <style> tag. " +
-            "No images, no JavaScript and nothing loaded from the web. Keep it small, about 40 lines, so it is finished. " +
-            "One line after the block saying what you made.)"
+    /**
+     * What the brain is told when it is asked for a page, in a chat of its own: this, then the ask, and nothing
+     * else. No persona, no chat so far, no memories or notes (Kev, 2026-12-16: "we could get the model to zero
+     * shot another clean chat to generate it?"). So a page is written to a page-writer's brief and not in M1K3's
+     * chat voice, and there is nothing private in the prompt for a page to carry.
+     *
+     * The page is styled by the app ([app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle]), so the brain writes
+     * what goes in the body and no CSS. Change a word only with the eval run again (docs/evals/2026-12-16-pages).
+     */
+    const val BRIEF =
+        "You write one small web page. Reply with one ```html block and nothing else.\n" +
+            "Write only what goes inside the body. No <html>, <head> or <style>, no CSS, classes or style attributes, no images and no scripts: the page is styled for you.\n" +
+            "Build it from these: a <header> holding an <h1> title and one <p> of tagline; two to four <section>s, each an <h2> and paragraphs or a list; " +
+            "<details><summary> for anything worth tucking away; a <footer> line. <blockquote>, <table> and <hr> are there if they suit.\n" +
+            "Write real, specific words for what was asked, never placeholder text. About 30 lines."
+
+    private val markup = Regex("<(?:h[1-6]|p|header|section|div|ul|ol|table|!doctype|html|body)\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * [answer] with its page in an html block: a brain told to write one block sometimes writes the page bare,
+     * and bare it would be shown as a screen of tags. An answer that already has a block, or has no page in it, is
+     * left as it is.
+     */
+    fun fenced(answer: String): String =
+        if ("```" in answer || !markup.containsMatchIn(answer)) answer else "```html\n${answer.trim()}\n```"
 
     // A doing word at the start, after manners: "how do I make" and "I built" are not asks.
     private val making =
@@ -105,6 +128,4 @@ object MakingAsk {
     /** [answer] as it is shown: a cut page has its block shut and [CUT_SHORT] under it; a whole one is left alone. */
     fun finished(answer: String): String = if (cutShort(answer)) answer.trimEnd() + "\n```\n\n" + CUT_SHORT else answer
 
-    /** [question] as the brain reads it: with [CLAUSE] under a making ask, and untouched otherwise. */
-    fun ask(question: String): String = if (page(question)) "$question\n\n$CLAUSE" else question
 }

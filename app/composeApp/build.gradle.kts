@@ -266,6 +266,9 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    // The debug build's own manifest: one blank screen for the sealed-page canary to put a page on and tap
+    // (ArtifactSealCanaryTest). Named here because the build does not look for one by itself in this layout.
+    sourceSets.getByName("debug").manifest.srcFile("src/androidDebug/AndroidManifest.xml")
     buildTypes {
         getByName("debug") {
             resValue("bool", "m1k3_dev_build", "true")

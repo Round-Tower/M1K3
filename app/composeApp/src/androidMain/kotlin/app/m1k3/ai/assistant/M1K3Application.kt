@@ -36,6 +36,13 @@ class M1K3Application : Application() {
         super.onCreate()
         if (isHomeProcess()) return
 
+        // The pixel face for the titles of pages M1K3 writes (ArtifactHouseStyle): a sealed page can load
+        // nothing, so the face goes into the page itself, and the app is what holds the file. 30 KB, read once.
+        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.pixelFontBase64 =
+            runCatching {
+                resources.openRawResource(R.font.silkscreen_bold).use { android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) }
+            }.getOrNull()
+
         // The person's "Think before answering" switch, read before any brain or chat is built:
         // both read the policy once, when they are made (ThinkingPolicy).
         // Only when Big answers through LiteRT: thinking was measured there, and on llama.cpp it

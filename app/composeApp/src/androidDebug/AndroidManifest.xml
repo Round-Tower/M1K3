@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug builds only. A blank screen for the sealed-page canary to put a page on and tap it
+  (ArtifactSealCanaryTest): a page's links and forms do nothing until they are touched, and a touch
+  needs a window. It is the framework's own empty Activity, not exported, and is in no release build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="android.app.Activity"
+            android:exported="false"
+            android:label="Seal canary" />
+    </application>
+</manifest>
