@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.setValue
@@ -21,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLinkStyles
@@ -93,8 +96,9 @@ fun MarkdownText(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(replyParagraphGap())
     ) {
-        for (node in nodes) {
-            RenderBlock(node, textColor, codeBlockBg, inlineCodeBg, open)
+        // Each block is keyed by its place, so state kept for one (a code card unfolded) never lands on another.
+        for ((index, node) in nodes.withIndex()) {
+            key(index) { RenderBlock(node, index, textColor, codeBlockBg, inlineCodeBg, open) }
         }
     }
 }
@@ -102,6 +106,7 @@ fun MarkdownText(
 @Composable
 private fun RenderBlock(
     node: MarkdownNode,
+    index: Int,
     textColor: Color,
     codeBlockBg: Color,
     inlineCodeBg: Color,
@@ -131,7 +136,7 @@ private fun RenderBlock(
             )
         }
 
-        is MarkdownNode.CodeBlock -> CodeCard(node, textColor, codeBlockBg)
+        is MarkdownNode.CodeBlock -> CodeCard(node, index, textColor, codeBlockBg)
 
         is MarkdownNode.ListItem -> {
             Row(
@@ -184,10 +189,13 @@ private fun RenderBlock(
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new function; the block was a bare box of text).
  * Context: Kev asked for pages and code to be something you can act on. Confidence: 0.7 (read in code, not yet on a device).
+ * Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — fold state is keyed by the block's place, not its language;
+ * the fold toggle says collapsed/expanded; the action icons no longer repeat their text to a screen reader.
  */
 @Composable
 private fun CodeCard(
     node: MarkdownNode.CodeBlock,
+    index: Int,
     textColor: Color,
     codeBlockBg: Color,
 ) {
@@ -224,7 +232,7 @@ private fun CodeCard(
             CodeCardAction(Icons.Outlined.ContentCopy, "Copy", "Copy code") { clipboard.setText(AnnotatedString(node.code)) }
         }
         // A long block is folded to its first lines: a page's source ran to three screens of the chat.
-        var expanded by rememberSaveable(node.language) { mutableStateOf(false) }
+        var expanded by rememberSaveable(index) { mutableStateOf(false) }
         val fold = remember(node.code, expanded) { CodeArtifact.fold(node.code, expanded) }
         val folds = fold.folded || expanded
         Text(
@@ -245,6 +253,7 @@ private fun CodeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .semantics { stateDescription = if (expanded) "expanded" else "collapsed" }
                     .clickableFelt(role = Role.Button, onClickLabel = says) { expanded = !expanded }
                     .padding(horizontal = MaSpacing.md),
                 contentAlignment = Alignment.CenterStart,
@@ -273,7 +282,8 @@ private fun CodeCardAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs, Alignment.CenterHorizontally),
     ) {
-        Icon(imageVector = icon, contentDescription = description, tint = MaColors.textSecondary(), modifier = Modifier.size(16.dp))
+        // The row's click label says what it does; an icon description as well was read twice ("Copy code, Copy").
+        Icon(imageVector = icon, contentDescription = null, tint = MaColors.textSecondary(), modifier = Modifier.size(16.dp))
         Text(text = text, style = MaTypography.labelLarge, color = MaColors.textSecondary())
     }
 }
