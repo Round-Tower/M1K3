@@ -1875,6 +1875,10 @@ class ChatScreenViewModel(
                                         text = event.partialText,
                                         // Show live thinking content during streaming
                                         thinkingContent = event.thinkingPartial,
+                                        // And how long it took, once it is over: the finished answer keeps its
+                                        // "Thought for 4s" and the reasoning under it can be opened again. Both
+                                        // come from the same pass, so a second pass with no thinking shows neither.
+                                        thinkingDurationMs = event.thinkingDurationMs,
                                     )
                             }
                             state.copy(

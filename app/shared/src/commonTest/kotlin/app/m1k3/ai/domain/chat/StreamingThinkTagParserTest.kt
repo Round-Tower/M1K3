@@ -236,4 +236,32 @@ class StreamingThinkTagParserTest {
             "startInThinking should seed thinkingStartMs at construction so durations come out right",
         )
     }
+
+    // The chat's "Thought for 4s" pill never showed: nothing on the path the app runs carried the time.
+    @Test
+    fun `thinking is timed from its opening tag to its closing one`() {
+        var clock = 1_000L
+        val parser = StreamingThinkTagParser(now = { clock })
+        assertNull(parser.thoughtForMs)
+
+        parser.feed("<think>")
+        clock += 1_500
+        parser.feed("weighing it up")
+        assertNull(parser.thoughtForMs) // still thinking
+
+        clock += 2_500
+        parser.feed("</think>")
+        parser.feed("Half nine.")
+
+        assertEquals(4_000L, parser.thoughtForMs)
+        assertEquals("weighing it up", parser.thinkingContent)
+    }
+
+    @Test
+    fun `an answer with no thinking has no time to show`() {
+        val parser = StreamingThinkTagParser(now = { 5L })
+        parser.feed("Half nine.")
+        parser.finalize()
+        assertNull(parser.thoughtForMs)
+    }
 }

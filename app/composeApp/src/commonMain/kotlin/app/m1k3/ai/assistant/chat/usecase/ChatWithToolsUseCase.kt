@@ -727,6 +727,7 @@ class ChatWithToolsUseCase(
                                         tokenCount = tokenCount,
                                         thinkingPartial = thinkParser.thinkingContent,
                                         isThinking = thinkParser.isThinking,
+                                        thinkingDurationMs = thinkParser.thoughtForMs,
                                     ),
                                 )
                             }
@@ -1087,6 +1088,7 @@ class ChatWithToolsUseCase(
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
+                                thinkingDurationMs = thinkParser.thoughtForMs,
                             ),
                         )
                     }
@@ -1189,6 +1191,7 @@ class ChatWithToolsUseCase(
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
+                                thinkingDurationMs = thinkParser.thoughtForMs,
                             ),
                         )
                     }

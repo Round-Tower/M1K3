@@ -21,6 +21,8 @@ import kotlin.time.Clock
  */
 class StreamingThinkTagParser(
     startInThinking: Boolean = false,
+    /** The clock thinking is timed by (a test hands in its own). */
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val visible = StringBuilder()
     private val thinking = StringBuilder()
@@ -30,11 +32,18 @@ class StreamingThinkTagParser(
         private set
 
     var thinkingStartMs: Long =
-        if (startInThinking) Clock.System.now().toEpochMilliseconds() else 0L
+        if (startInThinking) now() else 0L
         private set
 
     var thinkingDurationMs: Long = 0L
         private set
+
+    /**
+     * How long the thinking took, once it is over and there was some; null while it is still going on, and
+     * for an answer with none. What the chat's "Thought for 4s" is made from.
+     */
+    val thoughtForMs: Long?
+        get() = if (!isThinking && thinkingStartMs > 0L && thinking.isNotEmpty()) thinkingDurationMs else null
 
     val visibleText: String get() = visible.toString()
 
@@ -73,7 +82,7 @@ class StreamingThinkTagParser(
             // Everything before the tag is visible text
             visible.append(text.substring(0, match.range.first))
             isThinking = true
-            thinkingStartMs = Clock.System.now().toEpochMilliseconds()
+            thinkingStartMs = now()
             // Everything after the tag goes to thinking buffer
             val afterTag = text.substring(match.range.last + 1)
             pending.clear()
@@ -105,7 +114,7 @@ class StreamingThinkTagParser(
             // Everything before the closing tag is thinking content
             thinking.append(text.substring(0, match.range.first))
             isThinking = false
-            thinkingDurationMs = Clock.System.now().toEpochMilliseconds() - thinkingStartMs
+            thinkingDurationMs = now() - thinkingStartMs
             // Everything after goes back to visible
             val afterTag = text.substring(match.range.last + 1)
             pending.clear()
@@ -154,11 +163,11 @@ class StreamingThinkTagParser(
             thinking.clear()
             isThinking = false
             if (thinkingStartMs > 0L && thinkingDurationMs == 0L) {
-                thinkingDurationMs = Clock.System.now().toEpochMilliseconds() - thinkingStartMs
+                thinkingDurationMs = now() - thinkingStartMs
             }
         } else if (isThinking && thinkingStartMs > 0L && thinkingDurationMs == 0L) {
             // Closed thinking duration even if visible text exists
-            thinkingDurationMs = Clock.System.now().toEpochMilliseconds() - thinkingStartMs
+            thinkingDurationMs = now() - thinkingStartMs
         }
     }
 

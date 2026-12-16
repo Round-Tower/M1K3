@@ -44,7 +44,9 @@ sealed class ChatEvent {
         val partialText: String,
         val tokenCount: Int,
         val thinkingPartial: String? = null,
-        val isThinking: Boolean = false
+        val isThinking: Boolean = false,
+        /** How long the thinking took, once it is over (`StreamingThinkTagParser.thoughtForMs`); null until then. */
+        val thinkingDurationMs: Long? = null,
     ) : ChatEvent()
 
     /**
