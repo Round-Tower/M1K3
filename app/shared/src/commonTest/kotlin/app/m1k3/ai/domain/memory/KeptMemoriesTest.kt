@@ -196,6 +196,45 @@ class KeptMemoriesTest {
         assertEquals(listOf("veg"), picked.map { it.id })
     }
 
+    // "Suggest a dinner" has no "I" in it and no word of "I'm vegetarian", so nothing rode it.
+    // Asking for a suggestion, a plan or a pick is asking for oneself.
+    @Test
+    fun `asking for a suggestion is asking for oneself - though it never says I`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        for (asked in listOf(
+            "Suggest a dinner for tonight",
+            "recommend a film for a rainy sunday",
+            "Any ideas for a quick lunch?",
+            "what's a good breakfast before a long run",
+            "Plan a lazy Saturday",
+            "something nice to cook this weekend?",
+            "need a snack idea",
+            "Can you suggest a dessert?",
+            "give me some ideas for a picnic",
+            "what to cook tonight",
+            "pick a book for the beach",
+        )) {
+            assertEquals(1, MemoryPick.forTurn(memories, asked).size, asked)
+        }
+    }
+
+    @Test
+    fun `a suggestion asked for a piece of work or a story is not for the person's own life`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        for (asked in listOf(
+            "Suggest a name for a function that reverses a list",
+            "recommend a sorting algorithm for nearly-sorted data",
+            "Plan a database migration from MySQL to Postgres",
+            "what's a good opening line for a novel about a lighthouse",
+            "pick a colour palette for a bank's website",
+            "Suggest a title for an essay on tides",
+        )) {
+            assertTrue(MemoryPick.forTurn(memories, asked).isEmpty(), asked)
+        }
+    }
+
     // "What should I cook tonight?" then "Something quicker?": the second has no "I" and no word
     // of a memory, so nothing rode it and a vegetarian was offered "tofu or chicken" (run Y,
     // 2026-12-15). A follow-up to an ask that carried memories carries the same ones.

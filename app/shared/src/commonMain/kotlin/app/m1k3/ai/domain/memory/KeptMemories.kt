@@ -233,6 +233,40 @@ object MemoryPick {
             RegexOption.IGNORE_CASE,
         )
 
+    // Asking for a suggestion, a plan or a pick: "suggest a dinner", "any ideas for a quick lunch",
+    // "what's a good film for tonight", "something nice to cook this weekend". The manners in
+    // front ("can you", "please") are stepped over.
+    private val asksForOne =
+        Regex(
+            """^\W*(?:(?:hey|hi|ok|okay|so|right|please|m1k3|mike)\b[\s,]*)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:""" +
+                """suggest|recommend|plan|pick|choose|""" +
+                """(?:give|get|find|show)\s+(?:me\s+)?(?:some\s+|a\s+few\s+|an?\s+)?(?:\w+\s+)?(?:ideas?|suggestions?|recommendations?|options?)|""" +
+                """(?:any|got\s+any|some)\s+(?:\w+\s+)?(?:ideas?|suggestions?|recommendations?|tips)|(?:\w+\s+){0,3}ideas?\s+for|""" +
+                """any\s+(?:good|nice|decent|great|fun)\b|what(?:'s|s|\s+is)\s+for\s+(?:dinner|tea|lunch|breakfast|supper|dessert)|""" +
+                """need\s+(?:an?\s+|some\s+)?(?:\w+\s+){0,2}(?:ideas?|suggestions?|inspiration)|""" +
+                """what(?:'s|\s+is|\s+are|\s+would\s+be|s)\s+(?:an?\s+|some\s+)?(?:good|nice|great|decent|easy|quick|fun)|""" +
+                """what\s+(?:should|to)\b|where\s+(?:should|to)\b|""" +
+                """something\s+(?:\w+\s+)?(?:to|for)\b""" +
+                """)""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    // A suggestion for a piece of work or a story is not for the person's own life.
+    private val forAPieceOfWork =
+        Regex(
+            """\b(?:function|variable|class|method|algorithm|database|migration|schema|query|api|code|script|regex|repo|commit|branch|sprint|roadmap|backlog|release|""" +
+                """app|website|site|logo|palette|font|slide|deck|spreadsheet|essay|thesis|paper|report|headline|slogan|tagline|title|""" +
+                """novel|story|poem|song|lyrics?|character|plot|chapter|scene|villain|hero|company|startup|brand|product|business|client|customers?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * Whether [question] asks for a suggestion for the person's own life, without saying "I":
+     * "Suggest a dinner" carried nothing, and a vegetarian's dinner should know it. Scored on a
+     * set written without sight of this (docs/evals/2026-12-16-memory-asks).
+     */
+    private fun forThemselves(question: String): Boolean = asksForOne.containsMatchIn(question) && !forAPieceOfWork.containsMatchIn(question)
+
     /**
      * Whether [question] is one a memory could bear on: the person speaks of themselves in it, or
      * it shares a word with something kept. A question about the world carries none. Measured
@@ -254,6 +288,7 @@ object MemoryPick {
         memories: List<KeptMemory>,
     ): Boolean =
         ofThemselves.containsMatchIn(anybody.replace(question.replace('\u2019', '\''), " ")) ||
+            forThemselves(question.replace('\u2019', '\'')) ||
             memories.any { (words(it.text) intersect asked).isNotEmpty() }
 
     private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
