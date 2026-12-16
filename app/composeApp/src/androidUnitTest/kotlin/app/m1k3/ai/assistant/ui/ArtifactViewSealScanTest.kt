@@ -94,7 +94,7 @@ class ArtifactViewSealScanTest {
     @Test
     fun `the view is built from the formatted page, never from the raw source`() {
         assertTrue("val page = remember(source) { runCatching { ArtifactFormatter.formatHTML(source) }.getOrNull() }" in source)
-        assertTrue("createSealedWebView(context, page)" in source)
+        assertTrue("createSealedWebView(context, page, felt)" in source)
         assertFalse("createSealedWebView(context, source" in source)
         assertFalse("loadDataWithBaseURL(null, source" in source)
     }
@@ -110,5 +110,18 @@ class ArtifactViewSealScanTest {
     fun `play services makes no lookup of its own for a sealed page`() {
         assertTrue("safeBrowsingEnabled = false" in source)
         assertFalse("safeBrowsingEnabled = true" in source)
+    }
+
+    // Kev, 2026-12-16: pages "should feel alive". A tap in a page is felt through a signal the page's sheet raises
+    // (PageFeel), heard on the way past and answered like any other refused request: nothing new gets through.
+    @Test
+    fun `hearing a page's signal lets nothing more through - every answer is still the policy's`() {
+        assertTrue("signals.heard(url)" in source)
+        assertTrue("return SealedWebViewClient.answerFor(url)" in source, "a signal is answered by the same policy as anything else")
+        assertTrue("webViewClient = FeltSealedClient(signals)" in source)
+        // The page's touches are watched, never taken, and no script or bridge was added to carry a signal.
+        assertTrue("false\n        }\n        webViewClient" in source.replace("\r", ""), "the touch listener must not take the touch")
+        assertFalse("addJavascriptInterface" in source)
+        assertFalse("javaScriptEnabled = true" in source)
     }
 }

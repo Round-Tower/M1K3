@@ -14,7 +14,9 @@ class ArtifactSandboxPolicyTest {
 
     @Test
     fun `the CSP opens with the Mac one word for word - and only tightens after it`() {
-        val macs = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'"
+        // The Mac's, with one source more: a picture may be asked for at the app's own signal scheme ([PageFeel]),
+        // which is on no network and is answered empty by the view.
+        val macs = "default-src 'none'; img-src data: m1k3-felt:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'"
         assertTrue(ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY.startsWith("$macs; "))
         val added = ArtifactSandboxPolicy.CONTENT_SECURITY_POLICY.removePrefix("$macs; ").split("; ")
         assertTrue(added.all { it.endsWith(" 'none'") }, "a directive added after the Mac's lets something in: $added")

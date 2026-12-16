@@ -28,9 +28,12 @@ object ArtifactSandboxPolicy {
      * `form-action` and `base-uri` do not fall back to `default-src`, so the Mac's words alone left a form free to
      * post (a POST is not offered to `shouldOverrideUrlLoading`) and a `<base>` free to stand. They are named
      * here, with the frame, media, object and manifest sources named outright (security review, 2026-12-16).
+     *
+     * `img-src` also names the app's own signal scheme ([PageFeel]): a picture "asked for" there is how the sheet
+     * tells the app an answer was ticked. It is no address on any network: the view answers it empty itself.
      */
     const val CONTENT_SECURITY_POLICY =
-        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; " +
+        "default-src 'none'; img-src data: ${PageFeel.SCHEME}:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; " +
             "form-action 'none'; base-uri 'none'; frame-src 'none'; media-src 'none'; object-src 'none'; manifest-src 'none'"
 
     /** The CSP as a `<meta>` element. */

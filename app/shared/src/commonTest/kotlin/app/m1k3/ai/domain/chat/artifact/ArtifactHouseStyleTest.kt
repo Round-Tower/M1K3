@@ -25,7 +25,8 @@ class ArtifactHouseStyleTest {
         val css = ArtifactHouseStyle.css()
         assertFalse("@import" in css)
         // The grain's own filter is named inside its SVG (url(%23n)): a pointer within the picture, not an address.
-        assertFalse(Regex("""url\(\s*+["']?+(?!data:|%23)""").containsMatchIn(css), "a url that is not data:")
+        // A signal's address ([PageFeel]) is answered by the app itself and is on no network.
+        assertFalse(Regex("""url\(\s*+["']?+(?!data:|%23|${PageFeel.SCHEME}:)""").containsMatchIn(css), "a url that is not data:")
         assertFalse("http://" in css.replace("http://www.w3.org/2000/svg", ""), "an address in the sheet")
         assertFalse("https://" in css)
     }
@@ -79,5 +80,14 @@ class ArtifactHouseStyleTest {
         assertTrue("""label:has(input[type="checkbox"]:checked)""" in css)
         assertTrue("progress" in css && "::-webkit-progress-value" in css)
         assertTrue("aside" in css && "dl" in css)
+    }
+
+    // Seen on the emulator: a flashcard's front is a whole sentence, and a sentence in capitals of pixels is hard
+    // to read (harder still for a dyslexic reader). The pixel face is for titles and short labels.
+    @Test
+    fun `a card's front is set in the reading face - the pixel face is kept for titles`() {
+        val css = ArtifactHouseStyle.css()
+        assertTrue("h1, h2, h3, h4, th { font-family:" in css)
+        assertFalse(Regex("""summary[^{]*\{[^}]*text-transform""").containsMatchIn(css))
     }
 }

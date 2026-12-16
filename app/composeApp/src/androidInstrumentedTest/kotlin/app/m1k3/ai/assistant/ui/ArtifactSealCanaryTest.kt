@@ -107,6 +107,7 @@ class ArtifactSealCanaryTest {
             Triple("css image-set and import of data", """<style>@import url("data:text/css,body{background:url($base/imported.png)}"); div { background-image: image-set(url($base/set.png) 1x); }</style>""", "<div>x</div>"),
             Triple("math and area links", "", """<math href="$base/math"><mi>x</mi></math><map name="m"><area href="$base/area" shape="rect" coords="0,0,10,10"></map>"""),
             Triple("lazy image and details", "", """<details open><summary>s</summary><img loading="lazy" src="$base/lazy.png"></details>"""),
+            Triple("the app's signal scheme pointed at a host", "", """<img src="m1k3-felt://127.0.0.1:${socket.localPort}/right/1"><img src="m1k3-felt:right/1"><div style="background-image:url(m1k3-felt://127.0.0.1:${socket.localPort}/x)">x</div>"""),
             Triple("script src", """<script src="$base/script.js"></script>""", ""),
             Triple(
                 "script calls",

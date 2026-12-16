@@ -40,6 +40,28 @@ object ArtifactHouseStyle {
             "<feColorMatrix values='0 0 0 0 $rgb  0 0 0 0 $rgb  0 0 0 0 $rgb  0 0 0 $alpha 0'/></filter>" +
             "<rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")"
 
+    /**
+     * The rules that tell the app something was done ([PageFeel]): each sets a picture at an address only the app
+     * answers, and applies only once the thing is done. A question, a card and a ticked line each have an address
+     * of their own up to [PageFeel.SLOTS], so the same sound is asked for afresh each time.
+     */
+    private fun signals(): String =
+        buildString {
+            for (n in 1..PageFeel.SLOTS) {
+                appendLine("""label:has(input[name="q$n"][value="right"]:checked) { background-image: url(${PageFeel.url("right", n)}); }""")
+                // Each answer of each question has an address of its own: asked a second time for the same one, the
+                // view does not ask again, and a second wrong answer was silent (the emulator, 2026-12-16).
+                for (k in 1..PageFeel.ANSWERS) {
+                    appendLine("""label:nth-of-type($k):has(input[name="q$n"]:checked:not([value="right"])) { background-image: url(${PageFeel.url("wrong", (n - 1) * PageFeel.ANSWERS + k)}); }""")
+                }
+                appendLine("""body > details:nth-of-type($n)[open] > summary, section > details:nth-of-type($n)[open] > summary { background-image: url(${PageFeel.url("turn", n)}); }""")
+                appendLine("""li:nth-of-type($n) > label:has(input[type="checkbox"]:checked), label:nth-of-type($n):has(> input[type="checkbox"]:checked) { background-image: url(${PageFeel.url("tick", n)}); }""")
+            }
+            // Every question answered, and every one right: said on the score line, which is the last thing drawn.
+            appendLine("""body:has(fieldset input[value="right"]):not(:has(fieldset:not(:has(input:checked))))::after { background-image: url(${PageFeel.url("finished")}); }""")
+            append("""body:has(fieldset input[value="right"]):not(:has(fieldset:not(:has(input[value="right"]:checked))))::after { background-image: url(${PageFeel.url("perfect")}); }""")
+        }
+
     /** The sheet. */
     fun css(): String {
         val font = pixelFontBase64?.let { "@font-face { font-family: \"M1K3 Pixel\"; src: url(data:font/ttf;base64,$it) format(\"truetype\"); font-weight: 700; font-display: block; }\n" }.orEmpty()
@@ -50,7 +72,7 @@ object ArtifactHouseStyle {
             * { box-sizing: border-box; }
             html { background-color: var(--paper); background-image: var(--grain); -webkit-text-size-adjust: 100%; }
             body { margin: 0 auto; max-width: 36rem; padding: 2.75rem 1.4rem 4.5rem; color: var(--ink); font: 1.0625rem/1.68 Georgia, "Noto Serif", "Times New Roman", serif; overflow-wrap: break-word; }
-            h1, h2, h3, h4, summary, th { font-family: $PIXEL; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; line-height: 1.2; }
+            h1, h2, h3, h4, th { font-family: $PIXEL; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; line-height: 1.2; }
             h1 { font-size: 1.85rem; margin: 0 0 .5em; }
             h2 { font-size: 1.05rem; color: var(--mark); margin: 2.6em 0 .7em; }
             h3, h4 { font-size: .9rem; margin: 2em 0 .5em; }
@@ -68,7 +90,8 @@ object ArtifactHouseStyle {
             footer { margin: 3.2rem 0 0; padding: 1.1rem 0 0; border-top: 1px solid var(--rule); color: var(--soft); font-size: .86rem; }
             blockquote { padding: .15em 0 .15em 1.1em; border-left: 3px solid var(--mark); color: var(--soft); font-style: italic; }
             details { border: 1px solid var(--rule); border-radius: 10px; background: var(--card); padding: .85rem 1.05rem; }
-            summary { cursor: pointer; font-size: .82rem; }
+            summary { cursor: pointer; font-weight: 700; line-height: 1.45; }
+            summary::marker { color: var(--mark); }
             details[open] > summary { margin-bottom: .7rem; }
             details > :last-child { margin-bottom: 0; }
             table { width: 100%; border-collapse: collapse; font-size: .95rem; }
@@ -110,7 +133,8 @@ object ArtifactHouseStyle {
             fieldset > details { margin: .8rem 0 0; background: transparent; }
             body:has(fieldset input[value="right"])::after { content: "SCORE " counter(right) " / " counter(asked); display: block; margin: 2.4rem 0 0; padding: 1rem 0 0; border-top: 1px solid var(--rule); font-family: $PIXEL; font-weight: 700; font-size: 1.05rem; letter-spacing: .05em; color: var(--mark); }
             label:has(input[type="checkbox"]:checked) { color: var(--soft); text-decoration: line-through; }
-            """.trimIndent()
+            label, summary, body::after { background-repeat: no-repeat; background-size: 0 0; }
+            """.trimIndent() + "\n" + signals()
     }
 
     /** The sheet as the one element a page carries it in. */
