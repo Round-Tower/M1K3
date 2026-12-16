@@ -30,6 +30,17 @@ class SerialTest(unittest.TestCase):
         self.assertEqual(emu.port("emulator-5560"), "5560")
 
 
+class AdbPassThroughTest(unittest.TestCase):
+    def test_adbs_own_device_options_are_refused(self):
+        for args in (["-s", "59021JEBF12282", "install", "x.apk"], ["-d", "shell", "ls"], ["-e", "shell"], ["-t", "3", "shell"]):
+            self.assertTrue(emu.picks_a_device(args), args)
+
+    def test_a_commands_own_flags_are_its_own(self):
+        # `emu.py adb logcat -d` was refused for a day: -d there is logcat's "dump and stop".
+        for args in (["logcat", "-d"], ["shell", "ls", "-d", "/sdcard"], ["install", "-r", "-d", "x.apk"], ["logcat", "-s", "M1K3Turn"], []):
+            self.assertFalse(emu.picks_a_device(args), args)
+
+
 class InstrumentVerdictTest(unittest.TestCase):
     def test_ok_is_a_pass_with_its_count(self):
         self.assertEqual(emu.instrument_verdict("\nTime: 41.2\n\nOK (7 tests)\n"), (True, "7 of 7 passed"))

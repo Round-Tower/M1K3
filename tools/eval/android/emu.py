@@ -87,6 +87,17 @@ def busy():
         return None
 
 
+def picks_a_device(args):
+    """Whether adb's own device options lead [args]. `logcat -d` is logcat's flag, not adb's: only what comes
+    before the command counts, and adb takes the last -s it is given."""
+    for arg in args:
+        if arg in ("-s", "-d", "-e", "-t"):
+            return True
+        if not arg.startswith("-"):
+            return False
+    return False
+
+
 def adb(*args, capture=False):
     return subprocess.run([ADB, "-s", serial(), *args], capture_output=capture, text=True, check=False)
 
@@ -172,7 +183,7 @@ def main(argv):
     if what == "start":
         cmd_start()
     elif what == "adb":
-        if "-s" in rest or "-d" in rest or "-e" in rest:
+        if picks_a_device(rest):
             sys.exit("emu.py picks the device (the emulator, by serial): leave -s, -d and -e out")
         sys.exit(adb(*rest).returncode)
     elif what == "install":
