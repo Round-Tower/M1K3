@@ -154,6 +154,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!--
+              "Ask M1K3" in the menu over a text selection in any app (SharedIn). The selection is
+              asked as shared text is: answered, and nothing acts on it. Nothing is handed back, so
+              a selection in a text field is never replaced. Kev + claude-fable-5.2, 2026-12-16.
+            -->
+            <intent-filter android:label="@string/selection_ask">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- Talk and Ask on a long press of the icon (LaunchShortcut). -->
             <meta-data
                 android:name="android.app.shortcuts"

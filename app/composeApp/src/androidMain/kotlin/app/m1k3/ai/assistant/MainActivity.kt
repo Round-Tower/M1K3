@@ -71,6 +71,7 @@ import app.m1k3.ai.domain.ai.BrainConfig
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.home.HomeAsk
 import app.m1k3.ai.domain.launch.LaunchShortcut
+import app.m1k3.ai.domain.launch.SharedIn
 import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
@@ -218,11 +219,18 @@ class MainActivity : ComponentActivity() {
         // user accepting them").
         notesSearch.start()
 
-        // Handle share intent on cold start
-        handleShareIntent(intent)
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleHomeAsk(intent)
-        // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new shortcut.
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleShortcut(intent)
+        // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new share, a
+        // new ask or a new shortcut.
+        // Review: Kev + claude-fable-5.2, 2026-12-16 — the share is under the same guard now (it was read
+        // again on every recreation: text shared on a cold start was asked a second time when the phone
+        // was turned), and its text is read by SharedIn, which also takes a selection ("Ask M1K3").
+        // Confidence 0.8: asked once across two turns of the emulator's screen; on no phone.
+        val freshLaunch = savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        if (freshLaunch) {
+            handleShareIntent(intent)
+            handleHomeAsk(intent)
+            handleShortcut(intent)
+        }
 
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
@@ -301,17 +309,25 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /** Text from another app: Share, or "Ask M1K3" over a selection ([SharedIn]). */
     private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!text.isNullOrBlank()) {
-                logger.i { "Received shared text (${text.length} chars)" }
-                // A share from another app never carries a home ask's facts (pre-push review, 2026-12-06).
-                pendingFacts = null
-                pendingOwnWords = false
-                _sharedText.value = text
-            }
-        }
+        // Another app packed these extras, and one packed badly throws as it is opened: that is no text,
+        // not a crash on the way in.
+        val text =
+            runCatching {
+                SharedIn.text(
+                    action = intent?.action,
+                    mimeType = intent?.type,
+                    sent = intent?.getStringExtra(Intent.EXTRA_TEXT),
+                    selected = intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+                )
+            }.getOrNull() ?: return
+        logger.i { "Received text from another app (${text.length} chars)" }
+        // Another app's text never carries a home ask's facts (pre-push review, 2026-12-06), and is
+        // never the person's own words.
+        pendingFacts = null
+        pendingOwnWords = false
+        _sharedText.value = text
     }
 }
 
