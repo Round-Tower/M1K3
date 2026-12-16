@@ -80,11 +80,78 @@ page, with "Open in your browser" there. A link M1K3 writes is tappable only whe
 nothing from outside (no web, page, tool, note, memory, picture or Home fact), and not at all in
 a chat opened again from History (`LinkOpenPolicy`). `http://` is never a link.
 
+## 4. The style guide, a chat of its own, and pages that teach (the same afternoon)
+
+Kev: "can we give the websites a style guide? Like, a minimal, good looking template, pixel
+titles, with serif font, textured off white / black background, with good typography and spacing,
+and JavaScript for interaction? We could get the model to zero shot another clean chat to generate
+it?" Then: "this could be a really nice feature for interactive learning, visualization, and
+content summarisation", and "please don't forget ear cons, and haptics for these also - they
+should feel alive".
+
+**The look is the app's** (`ArtifactHouseStyle`): one classless stylesheet put into every page
+after the seal. Pixel titles (the app's own Silkscreen, set into the page as data, since a sealed
+page can load nothing), a serif body, grained off-white paper or black by the phone's light or
+dark. The brain writes what goes in the body and no CSS, so sections 1's wording is gone.
+
+**A chat of its own** (`MakingAsk`): an ask for a page goes to the brain with a brief and the ask
+and nothing else. No persona, no chat so far, no memories or notes. There is nothing private in
+the prompt for a page to carry.
+
+**No script, and still alive.** A script the brain wrote could add at run time the same
+preconnect link the leak test caught, and nothing the view can set would stop it. So the sheet
+does the doing with CSS alone: a tapped answer is marked right or not quite and the score counted
+(`:has`, `:checked`, counters), a card shows its back, a ticked line is struck, a list of dates
+is a timeline, a `<progress>` is a bar. And the sheet tells the app what was done (`PageFeel`): a
+rule that comes to apply asks for a picture at an address in a scheme only the app answers; the
+view reads which of six signals it was, plays its sound and haptic, and answers with nothing. A
+signal counts only just after a touch on the page.
+
+Four kinds of ask, each with a brief of its own and one small example of the shape: a page, a
+quiz ("quiz me on the planets"), flashcards ("flashcards for French verbs") and a guide ("make a
+cheat sheet for git", "a timeline of the space race"). A page that was asked for and came back
+whole opens by itself.
+
+`fixtures/making.json`, Big on LiteRT CPU, run `2026-12-16-h-kinds-2`, every page read by its
+shape and three opened on screen:
+
+| | |
+|---|---|
+| pages (5 asks, one with the Short pick) | 5 of 5: a header, sections, no CSS, image or script; 290 to 630 tokens |
+| quizzes (2) | both: five questions, one right answer each, a why under each; 540 and 680 tokens |
+| flashcards (2) | both: eight cards; 305 and 387 tokens |
+| guides (3) | all three: an aside, a timeline or bars, two check-yourself cards; 600 to 800 tokens |
+| not asks (3: a how-to, a code ask, "I failed my quiz today") | answered as chat |
+
+The first run of the briefs (`g-kinds`) had the quiz copy my example question as its first, so the
+examples are now off any likely subject ("How many days are in a week?") and the brief says they
+only show the shape. In the second run no example was copied.
+
+Seen on the emulator: "Quiz me on the planets" opened by itself as "Planets Quiz"; a wrong tap
+was marked NOT QUITE with the right answer outlined; the log line said `felt PAGE_NOT_QUITE`, then
+`felt PAGE_RIGHT`. A turned flashcard said `felt PAGE_TURN`. The emulator has no haptics and was
+not listened to: nothing has been felt or heard.
+
+Two things the emulator taught:
+
+- With the view's block on network images on, the engine never asks for a picture that is not
+  `data:`, so no signal arrived. It is off; a real picture is still refused by the CSP, the
+  view's answer and the block on network loads, and the leak test still counts none.
+- The view asks once for an address. A second wrong answer to the same question was silent, so
+  each answer of each question, and each card, has an address of its own.
+
+The leak test after all of this: 46 channels with the page untouched, and a link with a ping, a
+GET form, a POST form and a formaction tapped, none reaching the socket; both unsealed controls do.
+
 ## Not done
 
-- No script runs, so a page cannot be a timer, a calculator or a chart. The Mac's ADR 0012
-  (Proposed) is the plan for a "Run" button; nothing of it is built here.
-- No markdown documents as pages, and no house stylesheet (both on the Mac).
+- No script runs. What a page does when touched is what CSS can do: no timer that counts, no
+  calculator, no chart drawn from data. The Mac's ADR 0012 (Proposed) is the plan for a "Run"
+  button; nothing of it is built here.
+- No markdown documents as pages.
+- The light paper was not looked at (the emulator's app is dark), and nothing was looked at on a
+  phone's screen. Whether the facts in a quiz are right is the brain's: nobody checked them.
+- A page is written with no memory of the person, on purpose. "A quiz on my notes" is not built.
 - Mini and Lil were not asked for a page.
 - A page is not kept apart from its chat: it is found again from the answer's words.
 - Nothing ran on a phone.

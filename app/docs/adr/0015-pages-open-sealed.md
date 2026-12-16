@@ -26,19 +26,25 @@ picture that rode the turn. That view was a way out for whatever was in the prom
    `<base>`). The fourth layer is there because the test found a preconnect getting out.
 3. **The seal is proved on a device, not by its rules.** `ArtifactSealCanaryTest` must pass,
    with its control, before a change to the view, the policy or the formatter ships.
-4. **A page is asked for in words under the ask** (`MakingAsk`), not in the persona, and only
-   under an ask read as one. It is told to write no script and load nothing.
-5. **A page does not open by itself.** The chat shows a folded code card with Open.
-6. **A link in the person's own message can be tapped. One M1K3 wrote can be tapped only when
+4. **A page is asked for in a chat of its own** (`MakingAsk`): a brief and the ask, with no
+   persona, chat, memory or note riding. A page, a quiz, flashcards and a guide each have a brief.
+5. **The look, and what a page does when touched, are the app's** (`ArtifactHouseStyle`). The
+   brain writes plain elements and no CSS; the sheet sets them, marks a tapped answer, counts a
+   score. No script: one the brain wrote could add at run time what `disarm` takes out.
+6. **A tap in a page is felt through a signal the sheet raises** (`PageFeel`): a picture asked
+   for at an address only the view answers, read as one of six touches, only just after a touch.
+   The CSP names that scheme for pictures; the view's block on network images is off for it.
+7. **A page that was asked for opens by itself when it is whole.** One that turned up unasked
+   waits for a tap on its card.
+8. **A link in the person's own message can be tapped. One M1K3 wrote can be tapped only when
    its turn held nothing from outside** (`LinkOpenPolicy`): the address a brain writes after
    reading a note could carry the note. It opens in the private page (ADR 0006: a tap is the
    person's), never by itself.
-7. **"open bbc.co.uk" still opens the phone's browser.** The private page keeps no sign-in.
+9. **"open bbc.co.uk" still opens the phone's browser.** The private page keeps no sign-in.
 
 ## Consequences
 
-- A page cannot do anything: no timer, calculator or chart. CSS can animate and `<details>` can
-  fold, and that is all.
+- A page does what CSS can do and no more: no timer that counts, no calculator.
 - Two seals, the Mac's and the phone's, on two engines. They share rules and not proofs.
 - A page costs a long turn: 130 to 700 tokens on the emulator.
 - A link M1K3 writes is often not tappable, by design: most turns with a memory or a note in
@@ -46,16 +52,19 @@ picture that rode the turn. That view was a way out for whatever was in the prom
 
 ## For Kev
 
-1. **Open by itself?** The iPhone opens the first page of a finished answer in its sheet. Here
-   it waits for a tap (`ArtifactOpenPolicy.autoOpen` is written and not used).
-2. **Pages that run.** The Mac's ADR 0012 has the design (a Run button, proved sealed first).
-   Not started here.
-3. **Mini and Lil** are not told how to write a page, and were not tried.
+1. **Script.** You asked for JavaScript for interaction. I did not build it: on this WebView a
+   page with no script still got a connection out through one tag, and a script could add that
+   tag at run time. What is built gives quizzes, cards, tick-lists, bars and timelines with CSS
+   alone. A real "Run" button needs its own proof (the Mac's ADR 0012). Say if you want it tried.
+2. **The palette, the spacing and the six sounds are mine.** Change any of them.
+3. **Mini and Lil** go the same route and were not tried.
+4. **A page knows nothing of you**, on purpose. A quiz on your own notes would put notes in the
+   prompt, and is a decision of its own.
 
 ## Evidence
 
-`docs/evals/2026-12-16-pages`: six of six pages whole under the second wording; the canary's
-failing first run, and none of 35 channels after.
+`docs/evals/2026-12-16-pages`: twelve of twelve asks back in the right shape across the four
+kinds; the canary's failing first run, and none of 46 channels or four tapped ones after.
 
 Signed: Kev + claude-fable-5.2, 2026-12-16
 Prior: ADR 0004 (2026-04-06), whose parser's tags are still read.
