@@ -4,7 +4,6 @@ import app.m1k3.ai.assistant.config.GenerationConstants
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.memory.MemoryManager
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
-import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getMemoryTopK
 import app.m1k3.ai.assistant.utils.Logger
@@ -13,6 +12,7 @@ import app.m1k3.ai.domain.chat.services.ContextAssembler
 import app.m1k3.ai.domain.chat.services.ContextRetrieverInterface
 import app.m1k3.ai.domain.passages.Passage
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.rag.services.IntentClassifier
 
 private val logger = Logger.withTag("ContextRetrievalUseCase")

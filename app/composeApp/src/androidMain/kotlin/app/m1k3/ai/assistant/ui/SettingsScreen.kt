@@ -81,7 +81,6 @@ import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
-import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
@@ -93,6 +92,7 @@ import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.home.HomeNudge
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.settings.SettingsCopy
 import app.m1k3.ai.domain.settings.SettingsCopy.Section
 import app.m1k3.ai.domain.sound.Touch

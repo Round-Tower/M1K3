@@ -3,12 +3,12 @@ package app.m1k3.ai.assistant.chat.usecase
 import app.m1k3.ai.assistant.config.GenerationConstants
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
-import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.passages.Passage
 import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

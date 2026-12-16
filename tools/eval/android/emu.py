@@ -56,11 +56,11 @@ def port(name):
 
 def instrument_verdict(output):
     """(passed, words) from `am instrument -w` output. No verdict line is a failure, not a pass."""
-    ok = re.search(r"^OK \((\d+) tests?\)", output, re.M)
+    ok = re.search(r"^OK \((\d+) tests?\)", output, re.MULTILINE)
     if ok:
         n = int(ok.group(1))
         return (n > 0, f"{n} of {n} passed")
-    failed = re.search(r"^Tests run: (\d+),\s+Failures: (\d+)", output, re.M)
+    failed = re.search(r"^Tests run: (\d+),\s+Failures: (\d+)", output, re.MULTILINE)
     if failed:
         ran, bad = int(failed.group(1)), int(failed.group(2))
         return (False, f"{ran - bad} of {ran} passed")
@@ -68,17 +68,17 @@ def instrument_verdict(output):
 
 
 def build_failure_lines(log):
-    return [line for line in log.splitlines() if line.startswith("e: ") or line.startswith("BUILD FAILED") or line.endswith(" FAILED")]
+    return [line for line in log.splitlines() if line.startswith(("e: ", "BUILD FAILED")) or line.endswith(" FAILED")]
 
 
 def adb(*args, capture=False):
-    return subprocess.run([ADB, "-s", serial(), *args], capture_output=capture, text=True)
+    return subprocess.run([ADB, "-s", serial(), *args], capture_output=capture, text=True, check=False)
 
 
 def gradle(*tasks):
     """Run Gradle quietly. On failure print the compiler's lines and stop: the exit code alone is not read."""
     with open(BUILD_LOG, "w") as log:
-        done = subprocess.run(["./gradlew", "--console=plain", *tasks, "-Pm1k3.abis=arm64-v8a"], cwd=APP, stdout=log, stderr=subprocess.STDOUT)
+        done = subprocess.run(["./gradlew", "--console=plain", *tasks, "-Pm1k3.abis=arm64-v8a"], cwd=APP, stdout=log, stderr=subprocess.STDOUT, check=False)
     with open(BUILD_LOG) as log:
         text = log.read()
     if done.returncode != 0 or "BUILD SUCCESSFUL" not in text:
@@ -130,9 +130,9 @@ def cmd_eval(name, models, fixtures):
     env = dict(os.environ, PATH=os.path.join(SDK, "platform-tools") + os.pathsep + os.environ.get("PATH", ""))
     run = os.path.join("runs", name)
     done = subprocess.run(["./run.py", "--device", serial(), "--models", models, "--fixtures", *fixtures, "--out", run, "--cell-timeout", "2400"],
-                          cwd=HERE, env=env, capture_output=True, text=True)
+                          cwd=HERE, env=env, capture_output=True, text=True, check=False)
     print((done.stdout + done.stderr).strip().splitlines()[-1] if (done.stdout + done.stderr).strip() else "run.py printed nothing")
-    subprocess.run([sys.executable, "answers.py", run], cwd=HERE)
+    subprocess.run([sys.executable, "answers.py", run], cwd=HERE, check=False)
 
 
 def main(argv):

@@ -12,7 +12,6 @@ import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.memory.MemoryManager
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
-import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getDeviceTier
 import app.m1k3.ai.assistant.utils.Logger
@@ -24,7 +23,6 @@ import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
-import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.services.ContextAssembler
 import app.m1k3.ai.domain.chat.services.DefaultChatFormatter
@@ -33,6 +31,7 @@ import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
 import app.m1k3.ai.domain.history.UNTITLED_CONVERSATION_TITLE
 import app.m1k3.ai.domain.platform.DateTimeProviderInterface
 import app.m1k3.ai.domain.platform.DeviceContext
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.sound.Earcon
 import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.system.MaSystemPromptBuilder
@@ -88,8 +87,8 @@ class ChatScreenViewModel(
     /** Reads a tapped web source ("Read <site>"); null where there is no reader, and no chip then. */
     private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
     // Tool calling support (optional - when provided, enables agentic capabilities)
-    private val toolRegistry: ToolRegistry? = null,
-    private val processLlmOutput: LlmOutputProcessor? = null,
+    private val toolRegistry: ToolRegistry,
+    private val processLlmOutput: LlmOutputProcessor,
     // DateTime provider for context-aware prompts (optional for backwards compatibility)
     private val dateTimeProvider: DateTimeProviderInterface? = null,
     // Engine factory for runtime model switching (optional)
@@ -195,42 +194,36 @@ class ChatScreenViewModel(
      * Only created when tool dependencies are provided AND tools are enabled in preferences.
      * Rebuilt on model switch to use the updated engine and prompt builder.
      */
-    private var chatWithTools: ChatWithToolsUseCase? = createChatWithTools()
+    private var chatWithTools: ChatWithToolsUseCase = createChatWithTools()
 
-    private fun createChatWithTools(): ChatWithToolsUseCase? {
-        val toolsEnabled = preferences.getBoolean(PreferenceKeys.TOOLS_ENABLED, true)
-        return if (toolsEnabled && toolRegistry != null && processLlmOutput != null) {
-            ChatWithToolsUseCase(
-                aiEngine = aiEngine,
-                contextRetrieval = contextRetrieval,
-                processLlmOutput = processLlmOutput,
-                toolRegistry = toolRegistry,
-                configBuilder = configBuilder,
-                promptBuilder = promptBuilder,
-                webSearchEnabled = { preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true) },
-                // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
-                // Here, not in init: a model switch rebuilds this use case (pre-push review).
-                spokenTurns = { voiceModeActive },
-                pageFetcher = pageFetcher,
-                answerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.picked(preferences.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)) },
-                // The same brain that carries memories follows a conversation (MemoryRide: Big).
-                // Every brain: Big was measured first, then Mini (docs/evals/2026-12-15-multi-turn: with
-                // the turns its follow-ups stay on the subject, with the old topics line they ramble).
-                // Lil sits between the two and was not run.
-                carriesHistory = { true },
-                // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
-                memories =
-                    memoryBook?.let { book ->
-                        {
-                            app.m1k3.ai.domain.memory.MemoryRide
-                                .forBrain(BrainConfig.tierFor(_uiState.value.currentModel), book::all)
-                        }
-                    },
-            )
-        } else {
-            null
-        }
-    }
+    private fun createChatWithTools(): ChatWithToolsUseCase =
+        ChatWithToolsUseCase(
+            aiEngine = aiEngine,
+            contextRetrieval = contextRetrieval,
+            processLlmOutput = processLlmOutput,
+            toolRegistry = toolRegistry,
+            configBuilder = configBuilder,
+            promptBuilder = promptBuilder,
+            webSearchEnabled = { preferences.getBoolean(PreferenceKeys.WEB_SEARCH_ENABLED, true) },
+            // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
+            // Here, not in init: a model switch rebuilds this use case (pre-push review).
+            spokenTurns = { voiceModeActive },
+            pageFetcher = pageFetcher,
+            answerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.picked(preferences.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)) },
+            // The same brain that carries memories follows a conversation (MemoryRide: Big).
+            // Every brain: Big was measured first, then Mini (docs/evals/2026-12-15-multi-turn: with
+            // the turns its follow-ups stay on the subject, with the old topics line they ramble).
+            // Lil sits between the two and was not run.
+            carriesHistory = { true },
+            // Only a brain measured to carry them answers with them (MemoryRide, ADR 0012).
+            memories =
+                memoryBook?.let { book ->
+                    {
+                        app.m1k3.ai.domain.memory.MemoryRide
+                            .forBrain(BrainConfig.tierFor(_uiState.value.currentModel), book::all)
+                    }
+                },
+        )
 
     /**
      * Whether the brain that is loaded can be shown a picture or played a sound right now: the
@@ -238,10 +231,6 @@ class ChatScreenViewModel(
      * it for LiteRT, whose file is its own projector, so there is no download to watch instead.
      */
     fun brainSees(): Boolean = (aiEngine as? app.m1k3.ai.assistant.ai.MediaCapable)?.projectorReady() == true
-
-    /** Whether tool calling is enabled */
-    val isToolCallingEnabled: Boolean
-        get() = chatWithTools != null
 
     /** System prompt builder — builds tiered M1K3 personality prompts */
     private val systemPromptBuilder = MaSystemPromptBuilder()
@@ -522,10 +511,10 @@ class ChatScreenViewModel(
      * on, and this chat can read pages.
      */
     /** Whether this chat has a page reader at all (the chip is never drawn without one). */
-    val canReadPages: Boolean get() = pageFetcher != null && chatWithTools != null
+    val canReadPages: Boolean get() = pageFetcher != null
 
     fun readOffer(): String? {
-        if (pageFetcher == null || chatWithTools == null || _uiState.value.generationState.isGenerating) return null
+        if (pageFetcher == null || _uiState.value.generationState.isGenerating) return null
         val answer = _uiState.value.messages.lastOrNull()?.takeIf { !it.isUser } ?: return null
         return app.m1k3.ai.domain.tools.web.WebGrounding.readOffer(
             answer = answer.text,
@@ -1467,7 +1456,7 @@ class ChatScreenViewModel(
      * web answer is ([ChatWithToolsUseCase.resume] decides the rest).
      */
     private fun carryOnFrom(messages: List<ChatMessage>) {
-        chatWithTools?.resume(
+        chatWithTools.resume(
             messages
                 .zipWithNext()
                 .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
@@ -1657,16 +1646,11 @@ class ChatScreenViewModel(
                     deviceTierName = deviceTier.name.lowercase().replaceFirstChar { it.uppercase() },
                     contextWindowTokens = maxContextTokens,
                     teachesThinking = ThinkingPolicy.enabled(_uiState.value.currentModel),
-                    availableTools =
-                        if (chatWithTools != null) {
-                            toolRegistry?.getAllTools()?.map { it.id } ?: emptyList()
-                        } else {
-                            emptyList()
-                        },
+                    availableTools = toolRegistry.getAllTools().map { it.id },
                 )
             compactSystemPrompt = systemPromptBuilder.build(promptInput)
-            chatWithTools?.systemPrompt = compactSystemPrompt ?: ""
-            chatWithTools?.thinkingEnabled = ThinkingPolicy.enabled(_uiState.value.currentModel)
+            chatWithTools.systemPrompt = compactSystemPrompt ?: ""
+            chatWithTools.thinkingEnabled = ThinkingPolicy.enabled(_uiState.value.currentModel)
             logger.i { "System prompt primed (${compactSystemPrompt?.length ?: 0} chars)" }
         } catch (e: Exception) {
             logger.e(e) { "Failed to prime system prompt" }
@@ -1738,107 +1722,7 @@ class ChatScreenViewModel(
         // No turn runs unprimed, however the chat was reached (a share that woke on "ready"
         // before the load's own priming finished; a resumed chat).
         if (compactSystemPrompt == null) primeSystemPrompt()
-        // Use ChatWithToolsUseCase if available for agentic capabilities
-        // Facts go only with the tools path, the app's normal one; with tools switched
-        // off the turn is answered without them (M1K3 Home, 2026-12-06).
-        if (chatWithTools != null) {
-            generateResponseWithTools(prompt, turnFacts, ownWords = ownWords)
-            return
-        }
-
-        // Legacy path: direct AI generation without tool support
-        val placeholderMessage =
-            ChatMessage(
-                text = "",
-                isUser = false,
-                timestamp = Clock.System.now().toEpochMilliseconds(),
-            )
-
-        _uiState.update {
-            it.copy(messages = it.messages + placeholderMessage)
-        }
-
-        try {
-            // Use ContextRetrievalUseCase for context building
-            val context = contextRetrieval.retrieveContext(prompt)
-
-            // Update context window state for UI display
-            updateContextWindowState(context)
-
-            // Use GenerationConfigBuilder for device-adaptive config
-            val config = configBuilder.buildFromIntent(context.intentCategory)
-
-            // Build device context for context-aware prompts
-            val deviceTier = deviceInfo.getDeviceTier()
-            val deviceContext =
-                dateTimeProvider?.let { dtProvider ->
-                    DeviceContext.from(
-                        dateTimeProvider = dtProvider,
-                        deviceInfoProvider = deviceInfo,
-                        deviceTier = deviceTier,
-                    )
-                }
-
-            val thinkParser = StreamingThinkTagParser()
-            var tokenCount = 0
-            val startTime = Clock.System.now().toEpochMilliseconds()
-
-            // Build full prompt with context using UnifiedPromptBuilder
-            val fullPrompt =
-                promptBuilder.build(
-                    userPrompt = prompt,
-                    context = context,
-                    tools = emptyList(), // Legacy path has no tools
-                    systemPrompt = compactSystemPrompt ?: "",
-                    deviceContext = deviceContext,
-                )
-
-            val result =
-                aiEngine.generateStreaming(
-                    prompt = fullPrompt,
-                    config = config,
-                    onToken = { token ->
-                        if (token.isNotEmpty()) {
-                            thinkParser.feed(token)
-                            tokenCount++
-                            // #150: guard the growing visible answer here too — this
-                            // legacy path builds its own thinkParser rather than going
-                            // through ChatWithToolsUseCase, so it needs the same fix.
-                            val guardedText = PersonaLeakGuard.guarded(thinkParser.visibleText)
-
-                            _uiState.update { state ->
-                                val updatedMessages = state.messages.toMutableList()
-                                if (updatedMessages.isNotEmpty()) {
-                                    updatedMessages[updatedMessages.lastIndex] =
-                                        updatedMessages.last().copy(
-                                            text = guardedText,
-                                            thinkingContent = thinkParser.thinkingContent,
-                                        )
-                                }
-                                state.copy(
-                                    messages = updatedMessages,
-                                    generationState =
-                                        GenerationState.Streaming(
-                                            partialText = guardedText,
-                                            tokenCount = tokenCount,
-                                            thinkingPartial = thinkParser.thinkingContent,
-                                            isThinking = thinkParser.isThinking,
-                                        ),
-                                )
-                            }
-                        }
-                    },
-                )
-
-            result
-                .onSuccess {
-                    handleGenerationSuccess(thinkParser, tokenCount, startTime, context, ownWords)
-                }.onFailure { e ->
-                    handleGenerationFailure(e)
-                }
-        } catch (e: Exception) {
-            handleGenerationFailure(e)
-        }
+        generateResponseWithTools(prompt, turnFacts, ownWords = ownWords)
     }
 
     /**
@@ -1854,12 +1738,8 @@ class ChatScreenViewModel(
         ownWords: Boolean = true,
     ) {
         // No turn runs unprimed, by any way in (a read, a confirmed tool, a rebuilt use case).
-        if (chatWithTools?.systemPrompt.isNullOrBlank()) primeSystemPrompt()
-        val useCase =
-            chatWithTools ?: run {
-                logger.w { "ChatWithToolsUseCase not available, falling back to legacy path" }
-                return
-            }
+        if (chatWithTools.systemPrompt.isBlank()) primeSystemPrompt()
+        val useCase = chatWithTools
 
         // Build device context for context-aware prompts
         val deviceTier = deviceInfo.getDeviceTier()
@@ -2131,93 +2011,6 @@ class ChatScreenViewModel(
         response.composerDraft?.takeIf { _uiState.value.inputText.isBlank() }?.let(::updateInputText)
 
         logger.i { "Response with tools: ${stats.tokenCount} tokens in ${stats.durationMs}ms" }
-
-        answerLanded()
-    }
-
-    private fun handleGenerationSuccess(
-        thinkParser: StreamingThinkTagParser,
-        tokenCount: Int,
-        startTime: Long,
-        context: EnrichedContext,
-        /** False for text another app shared in: a link written under it is not tapped. */
-        ownWords: Boolean,
-    ) {
-        val duration = Clock.System.now().toEpochMilliseconds() - startTime
-        val stats =
-            GenerationStats(
-                tokenCount = tokenCount,
-                durationMs = duration,
-                tokensPerSecond = if (duration > 0) tokenCount * 1000f / duration else 0f,
-                ragInfo = context.ragInfo,
-                ragSources = context.ragSources,
-                ragConfidence = context.ragConfidence,
-            )
-
-        // Finalize parser — handles unclosed <think> tags
-        thinkParser.finalize()
-
-        // Legacy (tools-off) path — cover it with the same persona-leak guard
-        // the tool path applies in ChatWithToolsUseCase.cleanAnswer, so a user
-        // who turns tools off in Settings isn't left with an unguarded answer.
-        // And the same cut of a "Web sources" list the model typed: the chat makes that
-        // footer tappable, and with tools off there is no search for it to have come from.
-        val finalText =
-            app.m1k3.ai.domain.tools.web.WebGrounding
-                .withoutTypedSources(
-                    PersonaLeakGuard.guarded(
-                        // An artifact tag around plain words comes off, as on the tools path (2026-12-07).
-                        app.m1k3.ai.domain.chat.artifact.ArtifactParser
-                            .unwrapWords(cleanFormatTokens(thinkParser.visibleText)),
-                    ),
-                )
-
-        _uiState.update { state ->
-            val updatedMessages = state.messages.toMutableList()
-            if (updatedMessages.isNotEmpty()) {
-                // A page in the answer is not attached here: it is found from the text when the answer is drawn
-                // (CodeBlockDetector), so this path and the tools path, and a chat reloaded from History, show it alike.
-                updatedMessages[updatedMessages.lastIndex] =
-                    updatedMessages.last().copy(
-                        text = finalText,
-                        inferenceStats = stats.formatFull(),
-                        ragSources = context.ragSources,
-                        // No tool and no web on this path: plain when no notes or memories rode the context.
-                        plainTurn =
-                            app.m1k3.ai.domain.chat.LinkOpenPolicy.plainTurn(
-                                route = app.m1k3.ai.domain.chat.LinkOpenPolicy.PLAIN_ROUTE,
-                                ranTools = false,
-                                notes = context.hasRagContext,
-                                memories = context.hasMemoryContext || context.memoryTurn != null,
-                                homeFacts = context.hasTurnFacts,
-                                media = false,
-                                shared = !ownWords,
-                            ),
-                        thinkingContent = thinkParser.thinkingContent,
-                        thinkingDurationMs = if (thinkParser.thinkingContent != null) thinkParser.thinkingDurationMs else null,
-                    )
-            }
-            state.copy(
-                messages = updatedMessages,
-                generationState =
-                    GenerationState.Complete(
-                        finalText = finalText,
-                        stats = stats,
-                    ),
-                ragInfo = context.ragInfo,
-            )
-        }
-
-        recordMessage(
-            content = finalText,
-            role = "assistant",
-            tokens = tokenCount,
-            ragSources = context.ragSources,
-            ragConfidence = context.ragConfidence,
-            conversationId = turnConversationId,
-        )
-
-        logger.i { "Response generated: $tokenCount tokens in ${duration}ms (${stats.formatSpeed()})" }
 
         answerLanded()
     }

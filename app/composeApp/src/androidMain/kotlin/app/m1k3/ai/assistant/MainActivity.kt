@@ -318,7 +318,7 @@ private fun MaAppBody() {
     // step up until "Say hello", not re-read the pref and open the chat by itself.
     var onboardingComplete by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(
-            prefs.getBoolean(app.m1k3.ai.assistant.platform.PreferenceKeys.ONBOARDING_COMPLETE, false),
+            prefs.getBoolean(app.m1k3.ai.domain.platform.PreferenceKeys.ONBOARDING_COMPLETE, false),
         )
     }
 

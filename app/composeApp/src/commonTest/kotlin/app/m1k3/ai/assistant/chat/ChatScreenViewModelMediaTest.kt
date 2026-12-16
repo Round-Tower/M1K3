@@ -5,7 +5,9 @@ import app.m1k3.ai.assistant.ai.MediaCapable
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.MediaAnswer
 import app.m1k3.ai.domain.ai.MediaKind
@@ -82,6 +84,8 @@ class ChatScreenViewModelMediaTest {
     private fun viewModel(engine: BaseLlmEngine): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = engine,
             conversationRepo = ConversationRepository(database),
             database = database,

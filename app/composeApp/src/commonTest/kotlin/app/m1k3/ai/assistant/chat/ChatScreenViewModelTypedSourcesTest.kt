@@ -3,7 +3,9 @@ package app.m1k3.ai.assistant.chat
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,8 @@ class ChatScreenViewModelTypedSourcesTest {
             val database = TestDatabaseFactory.createInMemoryDatabase()
             val vm =
                 ChatScreenViewModel(
+                    toolRegistry = NoTools,
+                    processLlmOutput = WordsOnly,
                     aiEngine = engine,
                     conversationRepo = ConversationRepository(database),
                     database = database,

@@ -295,7 +295,7 @@ actual val platformModule =
                 voice = {
                     val voiceId =
                         prefs.getString(
-                            app.m1k3.ai.assistant.platform.PreferenceKeys.SELECTED_VOICE,
+                            app.m1k3.ai.domain.platform.PreferenceKeys.SELECTED_VOICE,
                             Voice.default.id,
                         ) ?: Voice.default.id
                     Voice.findById(voiceId) ?: Voice.default

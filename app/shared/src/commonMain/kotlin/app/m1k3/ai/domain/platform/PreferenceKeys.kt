@@ -1,41 +1,35 @@
 package app.m1k3.ai.domain.platform
 
 /**
- * Preference Keys - Common preference key constants.
- *
- * Centralized constants for preference keys used throughout the app.
- * These are duplicated in the domain layer to avoid app-layer dependencies.
- *
- * **Note:** Keep in sync with `app.m1k3.ai.assistant.platform.PreferenceKeys`
+ * The names the app's settings are kept under. The one list: the app kept a second copy until 2026-12-16, and
+ * the two had drifted. Five names nothing read went with it; the face's pick is [app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY].
  */
 object PreferenceKeys {
     /** RAG (Retrieval-Augmented Generation) enabled */
     const val RAG_ENABLED = "rag_enabled"
 
-    /** Tool calling (agentic capabilities) enabled */
-    const val TOOLS_ENABLED = "tools_enabled"
+    /** Web search in chat enabled — the only capability that sends chat-derived
+     *  queries off this device. Default ON. */
+    const val WEB_SEARCH_ENABLED = "web_search_enabled"
 
     /** Haptic feedback enabled */
     const val HAPTICS_ENABLED = "haptics_enabled"
 
-    /** Dark mode preference */
-    const val DARK_MODE = "dark_mode"
-
-    /** Voice output enabled */
-    const val VOICE_ENABLED = "voice_enabled"
-
     /** Auto voice reply - automatically speak AI responses */
     const val VOICE_AUTO_REPLY = "voice_auto_reply"
 
-    /** Selected avatar model ID */
-    const val SELECTED_AVATAR = "selected_avatar"
+    /** Selected Kokoro voice ID — matches Voice.id (e.g. "bm_daniel", "af_bella") */
+    const val SELECTED_VOICE = "selected_voice"
 
     /** User-set display name (overrides GET_ACCOUNTS detection) */
     const val USER_NAME = "user_name"
 
-    /** Debug mode enabled */
-    const val DEBUG_MODE = "debug_mode"
+    /** Whether the user has completed first-launch onboarding */
+    const val ONBOARDING_COMPLETE = "onboarding_complete"
 
-    /** Current project ID */
-    const val CURRENT_PROJECT_ID = "current_project_id"
+    /**
+     * The brain's tier ("mini" / "lil" / "big"): onboarding's pick, and since 2026-12-07 whichever
+     * brain last came up in the chat. Read and written through [app.m1k3.ai.domain.ai.BrainConfigStore].
+     */
+    const val SELECTED_M1K3_TIER = app.m1k3.ai.domain.ai.BrainConfig.TIER_KEY
 }

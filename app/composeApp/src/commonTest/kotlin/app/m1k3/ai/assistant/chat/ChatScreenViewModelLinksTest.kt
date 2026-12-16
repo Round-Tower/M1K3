@@ -9,14 +9,16 @@ package app.m1k3.ai.assistant.chat
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
-import app.m1k3.ai.assistant.platform.PreferenceKeys
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import app.m1k3.ai.domain.passages.Passage
 import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -47,6 +49,8 @@ class ChatScreenViewModelLinksTest {
 
     private fun viewModel(database: app.m1k3.ai.assistant.database.MaDatabase) =
         ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("See https://example.com/fox for more.")) },
             conversationRepo = ConversationRepository(database),
             database = database,
@@ -118,6 +122,8 @@ class ChatScreenViewModelLinksTest {
             val database = TestDatabaseFactory.createInMemoryDatabase()
             val vm =
                 ChatScreenViewModel(
+                    toolRegistry = NoTools,
+                    processLlmOutput = WordsOnly,
                     aiEngine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("See https://example.com/fox for more.")) },
                     conversationRepo = ConversationRepository(database),
                     database = database,
