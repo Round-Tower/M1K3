@@ -100,4 +100,14 @@ class ArtifactOpenPolicyTest {
         assertFalse("artifact" in app.m1k3.ai.domain.chat.AnswerText.displayed(stored), "the tag is hidden from the words")
         assertEquals(1, ArtifactOpenPolicy.pageCards(inAnswer = stored).size)
     }
+
+    // Big's budget can run out on the line after the page: the page is whole, and only the fence is not shut.
+    @Test
+    fun `a page written to its end is a page - though the answer stopped before the fence shut`() {
+        assertTrue(ArtifactOpenPolicy.whole("<!DOCTYPE html><html><body>x</body></html>", fenceClosed = false))
+        assertTrue(ArtifactOpenPolicy.whole("<html><body>x</body></HTML>\n", fenceClosed = false))
+        assertTrue(ArtifactOpenPolicy.whole("<p>half", fenceClosed = true))
+        assertFalse(ArtifactOpenPolicy.whole("<!DOCTYPE html><html><head><style>body { color:", fenceClosed = false))
+        assertFalse(ArtifactOpenPolicy.whole("the tag </html> ends a page, and then", fenceClosed = false))
+    }
 }

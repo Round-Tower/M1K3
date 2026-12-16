@@ -5,6 +5,8 @@
 // absent, hidden in a comment or come after a script. Not ported yet: the house stylesheet, the markdown-to-HTML
 // path, and the Mac's re-indentation (it rewrites whitespace inside pre and textarea; the Code tab here shows the
 // model's own source). Confidence: 0.85.
+// Review: Kev + claude-fable-5.2, 2026-12-16 — the page is disarmed before anything else ([ArtifactSandboxPolicy.disarm]):
+// the canary found a preconnect link reaching out from a sealed page.
 package app.m1k3.ai.domain.chat.artifact
 
 object ArtifactFormatter {
@@ -18,7 +20,7 @@ object ArtifactFormatter {
 
     /** The page the Preview loads: tags closed, a full document, and the seal first. */
     fun formatHTML(source: String): String =
-        injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(source)))
+        injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(ArtifactSandboxPolicy.disarm(source))))
 
     fun ensureHTMLStructure(source: String): String {
         val trimmed = source.trim()

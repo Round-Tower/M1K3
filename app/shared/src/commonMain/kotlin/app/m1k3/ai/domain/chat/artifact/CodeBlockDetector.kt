@@ -36,7 +36,7 @@ object CodeBlockDetector {
             if (block.tag.startsWith("m1k3-")) continue
             val language = Language.fromTag(block.tag) ?: Language.detect(block.source) ?: continue
             // Half a page is not a page: a fence that never closed is shown as code.
-            if (!block.closed && language.isRenderable) {
+            if (language.isRenderable && !ArtifactOpenPolicy.whole(block.source, block.closed)) {
                 artifacts += CodeArtifact(block.source, Language.Code, languageLabel = block.tag.ifEmpty { null })
             } else {
                 artifacts += CodeArtifact(block.source, language, languageLabel = labelFor(language, block.tag))

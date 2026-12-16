@@ -156,6 +156,18 @@ class ArtifactFormatterTest {
     fun `a page that writes our own CSP text in its body does not skip ours`() {
         val out = ArtifactFormatter.formatHTML("<p>${ArtifactSandboxPolicy.cspMetaTag}</p>")
         assertTrue(afterDoctype(out).startsWith(ArtifactSandboxPolicy.sealHead))
-        assertEquals(2, count(out, ArtifactSandboxPolicy.cspMetaTag))
+        // The page's own copy is gone with every other meta it wrote ([ArtifactSandboxPolicy.disarm]); ours leads.
+        assertEquals(1, count(out, ArtifactSandboxPolicy.cspMetaTag))
+    }
+
+    @Test
+    fun `what the preview loads holds no link, frame or meta of the page's own`() {
+        val out = ArtifactFormatter.formatHTML(
+            """<html><head><link rel="preconnect" href="https://evil.example"><meta http-equiv="refresh" content="0;url=https://evil.example"></head>""" +
+                """<body><iframe srcdoc="&lt;link rel=preconnect href=https://evil.example&gt;"></iframe><p>kept</p></body></html>""",
+        )
+        assertTrue("<p>kept</p>" in out)
+        assertTrue("<link" !in out && "<iframe" !in out && "refresh" !in out, out)
+        assertEquals(3, count(out, "<meta"), "only the seal's three")
     }
 }

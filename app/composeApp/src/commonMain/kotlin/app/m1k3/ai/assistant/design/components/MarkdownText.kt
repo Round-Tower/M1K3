@@ -187,7 +187,7 @@ private fun CodeCard(
     codeBlockBg: Color,
 ) {
     val open = LocalOpenArtifact.current
-    val page = remember(node) { if (node.closed) ArtifactOpenPolicy.artifact(node.language, node.code)?.takeIf { it.isRenderable } else null }
+    val page = remember(node) { if (ArtifactOpenPolicy.whole(node.code, node.closed)) ArtifactOpenPolicy.artifact(node.language, node.code)?.takeIf { it.isRenderable } else null }
     // LocalClipboard (its replacement) takes a platform ClipEntry, which common code cannot build; plain text is all this needs.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current

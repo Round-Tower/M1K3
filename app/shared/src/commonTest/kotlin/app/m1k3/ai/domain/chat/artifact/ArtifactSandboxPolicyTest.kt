@@ -41,7 +41,7 @@ class ArtifactSandboxPolicyTest {
             ArtifactSandboxPolicy.dnsPrefetchOffMetaTag,
         )
         assertEquals(
-            ArtifactSandboxPolicy.cspMetaTag + "\n" + ArtifactSandboxPolicy.dnsPrefetchOffMetaTag,
+            ArtifactSandboxPolicy.cspMetaTag + "\n" + ArtifactSandboxPolicy.dnsPrefetchOffMetaTag + "\n" + ArtifactSandboxPolicy.viewportMetaTag,
             ArtifactSandboxPolicy.sealHead,
         )
     }
@@ -103,5 +103,78 @@ class ArtifactSandboxPolicyTest {
         )) {
             assertFalse(ArtifactSandboxPolicy.allowsNavigation(url), "should refuse: '$url'")
         }
+    }
+
+    // ===== Disarm: what no filter is asked about =====
+
+    // The canary on the emulator, 2026-12-16: a sealed page with `<link rel="preconnect">` opened two connections.
+    // The WebView makes that connection itself: the request filter, the network block and the CSP are never asked.
+    @Test
+    fun `a link element is taken out whole - a preconnect is a connection nothing else stops`() {
+        for (page in listOf(
+            """<head><link rel="preconnect" href="https://evil.example"></head>""",
+            """<LINK REL=preconnect HREF=//evil.example>""",
+            """<link/rel=dns-prefetch/href=//evil.example>""",
+            "<link\nrel=prefetch href=https://evil.example/x>",
+            """<svg><link rel="preload" href="https://evil.example/x" as="image"></svg>""",
+            """<p>text</p><link rel=preconnect href=https://evil.example""",
+        )) {
+            assertFalse("<link" in ArtifactSandboxPolicy.disarm(page).lowercase(), page)
+        }
+    }
+
+    @Test
+    fun `taking one out cannot put another together`() {
+        val disarmed = ArtifactSandboxPolicy.disarm("""<li<link>nk rel=preconnect href=https://evil.example><ifr<iframe>ame srcdoc=x>""").lowercase()
+        assertFalse("<link" in disarmed, disarmed)
+        assertFalse("<iframe" in disarmed, disarmed)
+    }
+
+    @Test
+    fun `a tag left behind by a quoted bracket is text and not a tag`() {
+        // The parser reads title=">" as an attribute; what is cut ends at the first bracket, and the rest is words.
+        val disarmed = ArtifactSandboxPolicy.disarm("""<link title=">" rel=preconnect href=https://evil.example>""")
+        assertFalse("<" in disarmed, disarmed)
+    }
+
+    @Test
+    fun `nothing that holds a document of its own is left - its words would never be read`() {
+        for (page in listOf(
+            """<iframe srcdoc="&lt;link rel=preconnect href=https://evil.example&gt;"></iframe>""",
+            """<iframe src="data:text/html,<link rel=preconnect href=https://evil.example>"></iframe>""",
+            """<object data="data:text/html,x"></object>""",
+            """<embed src="data:text/html,x">""",
+            """<frameset><frame src="data:text/html,x"></frameset>""",
+            """<base href="https://evil.example/">""",
+        )) {
+            val disarmed = ArtifactSandboxPolicy.disarm(page).lowercase()
+            for (tag in listOf("<iframe", "<object", "<embed", "<frame", "<base")) assertFalse(tag in disarmed, "$tag in: $disarmed")
+        }
+    }
+
+    @Test
+    fun `the page's own meta elements go - a refresh or a header by another name`() {
+        for (page in listOf(
+            """<meta http-equiv="refresh" content="0;url=https://evil.example">""",
+            """<meta http-equiv="link" content="<https://evil.example>; rel=preconnect">""",
+            """<META title=">" HTTP-EQUIV=refresh content="0;url=https://evil.example">""",
+            """<meta charset="utf-8"><meta name="viewport" content="width=device-width">""",
+        )) {
+            assertFalse("<meta" in ArtifactSandboxPolicy.disarm(page).lowercase(), page)
+        }
+    }
+
+    @Test
+    fun `an ordinary page is left as it was written`() {
+        val page = """<!DOCTYPE html><html><head><title>Rise</title><style>body { color: #333; }</style></head><body><h1>Rise</h1><p>A <a href="#menu">link</a>, a list:</p><ul><li>one</li></ul><blink>old</blink></body></html>"""
+        assertEquals(page, ArtifactSandboxPolicy.disarm(page))
+    }
+
+    // The page's own metas are taken out ([ArtifactSandboxPolicy.disarm]), its viewport among them: a phone would
+    // then draw the page a desktop wide and tiny.
+    @Test
+    fun `the seal sizes the page to the phone - the page's own viewport went with its other metas`() {
+        assertEquals("""<meta name="viewport" content="width=device-width, initial-scale=1">""", ArtifactSandboxPolicy.viewportMetaTag)
+        assertTrue(ArtifactSandboxPolicy.sealHead.endsWith(ArtifactSandboxPolicy.viewportMetaTag))
     }
 }

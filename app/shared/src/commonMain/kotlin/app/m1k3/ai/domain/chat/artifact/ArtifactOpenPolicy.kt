@@ -22,6 +22,15 @@ object ArtifactOpenPolicy {
         return CodeBlockDetector.artifact(tag, source) ?: CodeArtifact(source, Language.Code)
     }
 
+    /**
+     * Whether a fenced block is all there: its fence shut, or, for a page, written through to its `</html>` (a
+     * budget that runs out on the next line leaves the fence open and the page whole). Half a page is code.
+     */
+    fun whole(
+        code: String,
+        fenceClosed: Boolean,
+    ): Boolean = fenceClosed || code.trimEnd().endsWith("</html>", ignoreCase = true)
+
     /** The first renderable artifact of a finished answer's text, else nothing. Not wired to the UI. */
     fun autoOpen(inAnswer: String): CodeArtifact? = autoOpen(CodeBlockDetector.detect(inAnswer))
 
