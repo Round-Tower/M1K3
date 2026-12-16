@@ -63,7 +63,7 @@ object ArtifactSandboxPolicy {
      * (`#section`, or nothing at all) and `about:blank`, which is what the page itself is loaded as. Not `data:`:
      * a followed data: link is a fresh document with none of our CSP. Not any other `about:` address. A
      * protocol-relative address (`//host`, or with backslashes) has no scheme but names a host, and a path
-     * (`/x`, `page.html`) has nowhere to resolve to and is refused with it.
+     * (`/x`, or a bare file name) has nowhere to resolve to and is refused with it.
      */
     fun allowsNavigation(url: String): Boolean {
         val clean = normalised(url)
