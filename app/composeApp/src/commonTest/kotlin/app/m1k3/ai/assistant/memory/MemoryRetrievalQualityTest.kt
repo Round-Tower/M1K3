@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.memory
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.database.MemoryMetadata
 import app.m1k3.ai.domain.memory.ConversationContext
 import app.m1k3.ai.domain.memory.ImportanceCalculator
@@ -42,7 +43,7 @@ import kotlin.test.*
  */
 class MemoryRetrievalQualityTest {
 
-    private lateinit var database: app.m1k3.ai.assistant.database.MaDatabase
+    private lateinit var database: MaDatabase
     private lateinit var repository: MemoryDataSource
     private lateinit var chunker: SemanticChunker
     private lateinit var importanceCalculator: ImportanceCalculator

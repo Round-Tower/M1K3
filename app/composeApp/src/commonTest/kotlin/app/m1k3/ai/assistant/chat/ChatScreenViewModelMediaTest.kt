@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.chat
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.ai.LookStopped
 import app.m1k3.ai.assistant.ai.MediaCapable
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
@@ -73,7 +74,7 @@ class ChatScreenViewModelMediaTest {
             calls++
             lastPrompt = prompt
             lastBytes = media.size
-            if (stopped) return Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
+            if (stopped) return Result.failure(LookStopped())
             if (fails) return Result.failure(RuntimeException("Could not take that in: media not understood"))
             onToken("A fox")
             onToken(" on a hill.")

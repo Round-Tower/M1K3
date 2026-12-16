@@ -9,6 +9,7 @@ import app.m1k3.ai.domain.home.AppEntry
 import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.BriefLine
 import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.PlaceHint
 import app.m1k3.ai.domain.home.Sense
 import app.m1k3.ai.domain.home.SenseState
 
@@ -129,7 +130,7 @@ sealed interface HomeSheet {
         val canLook: Boolean = false,
         val here: PlaceRow? = null,
         /** Here only: what to offer when the reading and the place differ in kind (Places.hint). */
-        val placeHint: app.m1k3.ai.domain.home.PlaceHint? = null,
+        val placeHint: PlaceHint? = null,
         /** Here only: whether this reading is sure enough to place a new spot (Places.canPlaceNewSpot). */
         val canPlaceNewSpot: Boolean = false,
         /** Here only: the place's street, or the offer to look it up (PlaceAddress); null when neither applies. */

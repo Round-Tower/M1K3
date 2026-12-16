@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import app.m1k3.ai.assistant.utils.DevBuild
 import app.m1k3.ai.domain.avatar.FoxSpin
 
 /**
@@ -141,7 +142,7 @@ object FoxForce {
     fun forced(context: Context): Boolean =
         applies(
             on,
-            app.m1k3.ai.assistant.utils.DevBuild
+            DevBuild
                 .isDev(context),
         )
 

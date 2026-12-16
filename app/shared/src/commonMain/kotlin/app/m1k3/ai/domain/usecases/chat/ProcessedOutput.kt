@@ -1,5 +1,6 @@
 package app.m1k3.ai.domain.usecases.chat
 
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.tools.ToolResult
 
 /**
@@ -87,7 +88,7 @@ sealed class ProcessedOutput {
                     }
                     is ToolResult.Failure -> {
                         // A plain sentence, not the error's own text (which names exceptions and tool ids).
-                        appendLine(app.m1k3.ai.domain.chat.TurnNotes.failedAnswer(result.toolId))
+                        appendLine(TurnNotes.failedAnswer(result.toolId))
                     }
                     is ToolResult.RequiresConfirmation -> {
                         appendLine(result.confirmationPrompt)

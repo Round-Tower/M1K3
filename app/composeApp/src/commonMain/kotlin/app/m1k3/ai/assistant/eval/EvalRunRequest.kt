@@ -1,5 +1,7 @@
 package app.m1k3.ai.assistant.eval
 
+import app.m1k3.ai.domain.ai.LlmModel
+
 /** The android model tier keys `tools/eval/android/run.py` sends via
  * `--es m1k3.eval.model`, and how they map onto [app.m1k3.ai.domain.ai.LlmModel].
  * Kept as plain strings (not the LlmModel sealed class) so this file has no
@@ -23,7 +25,7 @@ object EvalModelKey {
  */
 object EvalAudition {
     @Volatile
-    var model: app.m1k3.ai.domain.ai.LlmModel? = null
+    var model: LlmModel? = null
 
     /**
      * True for the length of an eval run. The debug engine switcher

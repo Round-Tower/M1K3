@@ -14,6 +14,8 @@ import app.m1k3.ai.domain.ai.MediaAnswer
 import app.m1k3.ai.domain.ai.MaMediaBackend
 import app.m1k3.ai.domain.ai.NativeDiagnostics
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.chat.LlmOutputSanitizer
+import app.m1k3.ai.domain.chat.format.ChatFormat
 import app.m1k3.ai.domain.chat.format.MessageRole
 import app.m1k3.ai.domain.chat.services.ChatFormatter
 import app.m1k3.ai.domain.chat.services.DefaultChatFormatter
@@ -571,7 +573,7 @@ class LlamaCppEngine(
                             // The sanitizer's own pattern (Kev + claude-fable-5.2, 2026-12-07; Prior:
                             // Unknown): the one that was here took an opener for a closer, so of two
                             // calls where the first had no closer, the second's body was shown.
-                            .let(app.m1k3.ai.domain.chat.LlmOutputSanitizer::stripGemmaToolCalls)
+                            .let(LlmOutputSanitizer::stripGemmaToolCalls)
                             .replace(Regex("<\\|channel\\|?>.*?<channel\\|>", RegexOption.DOT_MATCHES_ALL), "")
                 }
                 displayContent = stripNativeTemplatePrefix(displayContent)
@@ -748,14 +750,14 @@ class LlamaCppEngine(
 
     companion object {
         /** Format-specific prefix that opens the model's generation turn. */
-        fun assistantPrefix(format: app.m1k3.ai.domain.chat.format.ChatFormat): String =
+        fun assistantPrefix(format: ChatFormat): String =
             when (format) {
-                is app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3 -> "<start_of_turn>model\n"
-                is app.m1k3.ai.domain.chat.format.ChatFormat.Gemma4 -> "<|turn>model\n"
-                is app.m1k3.ai.domain.chat.format.ChatFormat.FalconH1 -> "<|start_header_id|>assistant<|end_header_id|>\n"
-                is app.m1k3.ai.domain.chat.format.ChatFormat.ChatML -> "<|im_start|>assistant\n"
-                is app.m1k3.ai.domain.chat.format.ChatFormat.Llama -> ""
-                is app.m1k3.ai.domain.chat.format.ChatFormat.Simple -> ""
+                is ChatFormat.Gemma3 -> "<start_of_turn>model\n"
+                is ChatFormat.Gemma4 -> "<|turn>model\n"
+                is ChatFormat.FalconH1 -> "<|start_header_id|>assistant<|end_header_id|>\n"
+                is ChatFormat.ChatML -> "<|im_start|>assistant\n"
+                is ChatFormat.Llama -> ""
+                is ChatFormat.Simple -> ""
                 else -> ""
             }
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.chat.markdown.MarkdownParser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -656,7 +657,7 @@ private fun MaChatBubbleConversationPreview() {
 //     --es composable app.m1k3.ai.assistant.design.components.MaChatBubbleKt.ReadingSpecimenBionicPreview
 
 @Composable
-private fun ReadingSpecimen(mode: app.m1k3.ai.domain.chat.ReadingMode) {
+private fun ReadingSpecimen(mode: ReadingMode) {
     MaTheme {
         androidx.compose.runtime.CompositionLocalProvider(LocalReadingMode provides mode) {
             Column(
@@ -708,16 +709,16 @@ private fun ReadingSpecimen(mode: app.m1k3.ai.domain.chat.ReadingMode) {
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ReadingSpecimenDefaultPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.STANDARD)
+fun ReadingSpecimenDefaultPreview() = ReadingSpecimen(ReadingMode.STANDARD)
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ReadingSpecimenSerifPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.SERIF)
+fun ReadingSpecimenSerifPreview() = ReadingSpecimen(ReadingMode.SERIF)
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ReadingSpecimenDyslexiaPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.DYSLEXIA)
+fun ReadingSpecimenDyslexiaPreview() = ReadingSpecimen(ReadingMode.DYSLEXIA)
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
-fun ReadingSpecimenBionicPreview() = ReadingSpecimen(app.m1k3.ai.domain.chat.ReadingMode.BIONIC)
+fun ReadingSpecimenBionicPreview() = ReadingSpecimen(ReadingMode.BIONIC)

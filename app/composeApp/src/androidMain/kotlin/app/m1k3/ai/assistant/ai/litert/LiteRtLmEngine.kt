@@ -2,11 +2,17 @@ package app.m1k3.ai.assistant.ai.litert
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.ai.GenerationResult
+import app.m1k3.ai.assistant.ai.LookStopped
+import app.m1k3.ai.assistant.ai.MediaCapable
 import app.m1k3.ai.assistant.ai.NoModelAvailableException
+import app.m1k3.ai.assistant.ai.NothingSaid
 import app.m1k3.ai.domain.ai.GemmaPromptSplit
 import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.ai.MediaAnswer
+import app.m1k3.ai.domain.ai.MediaKind
+import app.m1k3.ai.domain.ai.PromptMeter
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
@@ -122,8 +128,8 @@ class LiteRtLmEngine(
      */
     private val encodersAtLoad: Boolean = false,
 ) : BaseLlmEngine,
-    app.m1k3.ai.assistant.ai.MediaCapable,
-    app.m1k3.ai.domain.ai.PromptMeter {
+    MediaCapable,
+    PromptMeter {
     private val loadMutex = Mutex()
 
     /** One answer at a time. [sleep] takes it first, then [loadMutex]: the order a waking turn takes them. */
@@ -322,7 +328,7 @@ class LiteRtLmEngine(
         prompt: String,
         maxTokens: Int,
         onToken: (String) -> Unit,
-    ): Result<app.m1k3.ai.domain.ai.MediaAnswer.Said> {
+    ): Result<MediaAnswer.Said> {
         if (!projectorReady()) return Result.failure(UnsupportedOperationException("${model.displayName} reads text only here."))
         val kind = LiteRtMediaKinds.of(media) ?: return Result.failure(IllegalArgumentException("Not a picture or a sound M1K3 can take in."))
         return withContext(io) {
@@ -332,7 +338,7 @@ class LiteRtLmEngine(
                 val model = awake(looking = true)?.takeIf(::claim) ?: return@withLock Result.failure(notAwake())
                 try {
                     // A stop that arrived during the wake had no model to cancel: honour it here.
-                    if (stopAsked) return@withLock Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
+                    if (stopAsked) return@withLock Result.failure(LookStopped())
                     val said = StringBuilder()
                     lastBenchmark =
                         model.describe(media, kind, prompt, maxTokens) {
@@ -342,11 +348,11 @@ class LiteRtLmEngine(
                     lastBenchmark?.let { logger.i { "$backend look $it" } }
                     val text = said.toString().trim()
                     when {
-                        text.isNotEmpty() -> Result.success(app.m1k3.ai.domain.ai.MediaAnswer.Said(text, kind))
+                        text.isNotEmpty() -> Result.success(MediaAnswer.Said(text, kind))
                         // Stopped before a word: the person's own doing, not something that went wrong.
-                        stopAsked -> Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
+                        stopAsked -> Result.failure(LookStopped())
                         // Review 2026-12-09: a type of its own, so the recorder can read it as "no speech here".
-                        else -> Result.failure(app.m1k3.ai.assistant.ai.NothingSaid())
+                        else -> Result.failure(NothingSaid())
                     }
                 } catch (e: CancellationException) {
                     model.cancel()
@@ -539,7 +545,7 @@ interface LiteRtLoadedModel : AutoCloseable {
     /** Answers [prompt] about one picture or sound, as a turn that stands alone. A model loaded without its encoders cannot, and says so. */
     suspend fun describe(
         media: ByteArray,
-        kind: app.m1k3.ai.domain.ai.MediaKind,
+        kind: MediaKind,
         prompt: String,
         maxTokens: Int,
         onText: (String) -> Unit,
@@ -551,16 +557,16 @@ interface LiteRtLoadedModel : AutoCloseable {
 
 /** A picture or a sound, told by the file's first bytes; null for anything else. */
 object LiteRtMediaKinds {
-    fun of(media: ByteArray): app.m1k3.ai.domain.ai.MediaKind? {
+    fun of(media: ByteArray): MediaKind? {
         fun starts(vararg bytes: Int) = media.size >= bytes.size && bytes.indices.all { media[it] == bytes[it].toByte() }
         return when {
-            starts(0xFF, 0xD8, 0xFF) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // JPEG
-            starts(0x89, 0x50, 0x4E, 0x47) -> app.m1k3.ai.domain.ai.MediaKind.IMAGE // PNG
+            starts(0xFF, 0xD8, 0xFF) -> MediaKind.IMAGE // JPEG
+            starts(0x89, 0x50, 0x4E, 0x47) -> MediaKind.IMAGE // PNG
             // RIFF is a wrapper: WebP and AVI start with it too. Only its WAVE form is a sound.
             starts(0x52, 0x49, 0x46, 0x46) ->
-                if (media.size >= 12 && String(media, 8, 4, Charsets.US_ASCII) == "WAVE") app.m1k3.ai.domain.ai.MediaKind.AUDIO else null
-            starts(0x49, 0x44, 0x33) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // ID3 (MP3)
-            starts(0x66, 0x4C, 0x61, 0x43) -> app.m1k3.ai.domain.ai.MediaKind.AUDIO // fLaC
+                if (media.size >= 12 && String(media, 8, 4, Charsets.US_ASCII) == "WAVE") MediaKind.AUDIO else null
+            starts(0x49, 0x44, 0x33) -> MediaKind.AUDIO // ID3 (MP3)
+            starts(0x66, 0x4C, 0x61, 0x43) -> MediaKind.AUDIO // fLaC
             else -> null
         }
     }

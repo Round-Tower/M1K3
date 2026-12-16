@@ -1,12 +1,16 @@
 package app.m1k3.ai.assistant.chat.usecase
 
 import app.m1k3.ai.assistant.config.GenerationConstants
+import app.m1k3.ai.assistant.database.MaDatabase
+import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.passages.Passage
 import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
+import app.m1k3.ai.domain.passages.services.NoteLines
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import kotlinx.coroutines.test.runTest
@@ -106,9 +110,9 @@ class ContextRetrievalUseCaseTest {
     // Added 2026-12-07: chats are kept now, so a project holds more than one. A prompt may
     // remember its own chat's earlier turns and never another's.
 
-    private fun databaseWithTwoChats(): Triple<app.m1k3.ai.assistant.database.MaDatabase, Long, Long> {
-        val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
-        val repo = app.m1k3.ai.assistant.history.ConversationRepository(database)
+    private fun databaseWithTwoChats(): Triple<MaDatabase, Long, Long> {
+        val database = TestDatabaseFactory.createInMemoryDatabase()
+        val repo = ConversationRepository(database)
         val garden = repo.createConversation("p", "garden")
         val car = repo.createConversation("p", "car")
         listOf(garden to "when do I prune the roses", car to "what tyre pressure for the car").forEachIndexed { i, (chat, text) ->
@@ -122,7 +126,7 @@ class ContextRetrievalUseCaseTest {
     }
 
     private fun retrieverFor(
-        database: app.m1k3.ai.assistant.database.MaDatabase,
+        database: MaDatabase,
         chat: (() -> Long?)?,
     ) = ContextRetrievalUseCase(
         deviceInfo = MockDeviceInfoProvider.midRange(),
@@ -477,7 +481,7 @@ class ContextRetrievalUseCaseTest {
                 )
 
             val big = asked(true).retrieveContext("Where do the tomatoes go?")
-            assertTrue(big.context.startsWith(app.m1k3.ai.domain.passages.services.NoteLines.HEADER), big.context)
+            assertTrue(big.context.startsWith(NoteLines.HEADER), big.context)
             assertTrue(big.context.contains("- \"Tomatoes go on the south wall.\""))
 
             for (other in listOf(false, null)) {

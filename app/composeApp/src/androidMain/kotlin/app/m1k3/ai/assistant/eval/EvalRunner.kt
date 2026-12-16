@@ -6,6 +6,7 @@ import app.m1k3.ai.assistant.chat.EngineState
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.domain.ai.NativeDiagnostics
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.chat.AnswerStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,14 +84,14 @@ class EvalRunner(
                 waitForClear()
                 seedMemories(fixture.memories)
                 // Asked at the fixture's length, not the phone's own setting (AnswerStyle.override).
-                app.m1k3.ai.domain.chat.AnswerStyle.override = fixture.answerStyle
+                AnswerStyle.override = fixture.answerStyle
                 results += runFixture(fixture)
                 // Persist after every fixture so a killed process keeps its work.
                 onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = null))
             }
         } finally {
             // Whatever ended the run, the next chat is the person's, at their own length.
-            app.m1k3.ai.domain.chat.AnswerStyle.override = null
+            AnswerStyle.override = null
         }
         // Nothing of a run is kept: its book is left empty.
         seedMemories(emptyList())

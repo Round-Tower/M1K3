@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.m1k3.ai.domain.home.AppListLayout
 import app.m1k3.ai.domain.home.DayBand
+import app.m1k3.ai.domain.home.Habits
 import app.m1k3.ai.domain.home.HomeBackdrop
 import app.m1k3.ai.domain.home.Place
 import app.m1k3.ai.domain.home.PlaceTrail
 import app.m1k3.ai.domain.home.Places
+import app.m1k3.ai.domain.home.Sense
+import app.m1k3.ai.domain.home.StarterPins
 import app.m1k3.ai.domain.home.TurnFacts
 
 /**
@@ -99,15 +102,15 @@ class HomePrefs(
     fun lastOpened(key: String): Long? = prefs.getLong(LAST_PREFIX + key, 0L).takeIf { it > 0L }
 
     /** Whether [sense] is switched on in M1K3 (off until Kev switches it on; SenseConsent). */
-    fun senseOn(sense: app.m1k3.ai.domain.home.Sense): Boolean = prefs.getBoolean(SENSE_PREFIX + sense.name, false)
+    fun senseOn(sense: Sense): Boolean = prefs.getBoolean(SENSE_PREFIX + sense.name, false)
 
     fun setSense(
-        sense: app.m1k3.ai.domain.home.Sense,
+        sense: Sense,
         on: Boolean,
     ) {
         val edit = prefs.edit().putBoolean(SENSE_PREFIX + sense.name, on)
         // Switching the place sense off takes the day's trail with it.
-        if (sense == app.m1k3.ai.domain.home.Sense.PLACE && !on) edit.remove(TRAIL)
+        if (sense == Sense.PLACE && !on) edit.remove(TRAIL)
         edit.apply()
     }
 
@@ -340,7 +343,7 @@ class HomePrefs(
         private val trailLock = Any()
 
         /** Where habits are kept while the place sense is off. */
-        const val ANYWHERE = app.m1k3.ai.domain.home.Habits.ANYWHERE
+        const val ANYWHERE = Habits.ANYWHERE
         const val MAX_PLACE_NAME = 24
         private const val PLACES = "places"
         private const val PRECISE_DECLINED = "place_precise_declined"
@@ -353,7 +356,7 @@ class HomePrefs(
         private const val TAB = "\t"
         private const val SENSE_PREFIX = "sense:"
         const val FILE = "m1k3_home"
-        const val MAX_PINS = app.m1k3.ai.domain.home.StarterPins.MAX
+        const val MAX_PINS = StarterPins.MAX
         private const val STARTERS_DONE = "starters_done"
         private const val PINS = "pins"
         private const val LAUNCH_PREFIX = "launches:"

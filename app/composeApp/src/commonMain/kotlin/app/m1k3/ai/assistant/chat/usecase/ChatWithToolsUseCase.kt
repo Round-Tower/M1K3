@@ -2,10 +2,24 @@ package app.m1k3.ai.assistant.chat.usecase
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.ai.NativeChatCapable
+import app.m1k3.ai.assistant.ai.NativeToolCall
 import app.m1k3.ai.assistant.chat.GenerationConfigBuilder
 import app.m1k3.ai.assistant.chat.QueryType
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.MediaPrompts
+import app.m1k3.ai.domain.ai.PromptMeter
+import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.chat.ChatHistory
+import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
+import app.m1k3.ai.domain.memory.SaidToRemember
+import app.m1k3.ai.domain.tools.ToolError
+import app.m1k3.ai.domain.tools.services.ToolExecutor
+import app.m1k3.ai.domain.tools.web.PageAsk
+import app.m1k3.ai.domain.tools.web.PageFetch
+import app.m1k3.ai.domain.tools.web.PageFetcher
+import app.m1k3.ai.domain.tools.web.PageText
 import app.m1k3.ai.domain.voice.SpokenTurn
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
@@ -151,21 +165,21 @@ class ChatWithToolsUseCase(
      * reader, where the chip is never shown. Kev + claude-opus-5.5, 2026-12-15 (ADR 0006's addendum
      * of that day). Confidence 0.75: the turn is pinned in ChatWithToolsWebSearchTest.
      */
-    private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
+    private val pageFetcher: PageFetcher? = null,
     /**
      * Whether the brain in use is given the chat so far as turns ([app.m1k3.ai.domain.chat.ChatHistory]).
      * Only one measured to follow a conversation: Big (docs/evals/2026-12-15-multi-turn). Read each turn.
      */
     private val carriesHistory: () -> Boolean = { false },
     /** The person's pick of how long answers are (Settings ▸ You), read when a turn starts. */
-    private val answerStyle: () -> app.m1k3.ai.domain.chat.AnswerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.BALANCED },
+    private val answerStyle: () -> AnswerStyle = { AnswerStyle.BALANCED },
 ) {
     /** Reads the web gate's reason for the turn's log line (pure; the registry's filter decides). */
     private val gateReader = ToolFilter()
     private var turns = 0
 
     /** The chat so far, for a plain turn to be given as turns ([ChatHistory]): this sitting's plain exchanges. */
-    private val history = app.m1k3.ai.domain.chat.ChatHistory()
+    private val history = ChatHistory()
 
     /** Counts the chats this use case has answered in: a turn begun in one is never noted in the next. */
     private var chat = 0
@@ -189,7 +203,7 @@ class ChatWithToolsUseCase(
          */
         var plainContext: EnrichedContext? = null,
         /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
-        val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
+        val style: AnswerStyle = AnswerStyle.BALANCED,
     ) {
         val spoken: Boolean get() = trace.spoken
 
@@ -217,7 +231,7 @@ class ChatWithToolsUseCase(
         var carriedMemories: Boolean = false
 
         /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
-        val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !madeHere)
+        val held: Boolean get() = spoken || (style == AnswerStyle.SHORT && !madeHere)
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -254,11 +268,11 @@ class ChatWithToolsUseCase(
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
             if (madeHere) {
                 // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
-                val given = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
+                val given = MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
                 room = given
                 return config.copy(maxTokens = given)
             }
-            if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
+            if (!held || (!spoken && ThinkingPolicy.askedFor)) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
         }
@@ -286,7 +300,7 @@ class ChatWithToolsUseCase(
          */
         turnFacts: String? = null,
         /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
-        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
+        read: PageAsk? = null,
         /**
          * False for text another app shared into M1K3: nobody typed or said it to M1K3. Such a
          * turn is answered, and that is all: no tool is run from its words (a shared "open
@@ -310,7 +324,7 @@ class ChatWithToolsUseCase(
                 question = prompt,
                 style = answerStyle(),
             ).also {
-                it.window = (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.windowTokens
+                it.window = (aiEngine as? PromptMeter)?.windowTokens
                 it.ownWords = ownWords
             }
         val askedIn = chat
@@ -358,7 +372,7 @@ class ChatWithToolsUseCase(
                 notes = rode?.hasRagContext ?: true,
                 memories = rode?.let { it.hasMemoryContext || it.memoryTurn != null } ?: true,
                 homeFacts = rode?.hasTurnFacts ?: true,
-                media = app.m1k3.ai.domain.ai.MediaPrompts.isShown(question),
+                media = MediaPrompts.isShown(question),
                 shared = !ownWords,
             )
         return event.copy(response = event.response.copy(plainTurn = plain))
@@ -369,7 +383,7 @@ class ChatWithToolsUseCase(
         if (!madeHere || event !is ChatEvent.Complete) return event
         val said = MakingAsk.finished(event.response.text, tokens = event.response.stats.tokenCount.takeIf { room != null }, budget = room)
         // Asked for, written in its own chat, and whole: the app opens it by itself.
-        val made = trace.route == MAKE && !MakingAsk.saidCut(said) && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(said) != null
+        val made = trace.route == MAKE && !MakingAsk.saidCut(said) && ArtifactOpenPolicy.autoOpen(said) != null
         return event.copy(response = event.response.copy(text = said, madePage = made))
     }
 
@@ -410,7 +424,7 @@ class ChatWithToolsUseCase(
         forgetLastTurn()
         stored
             .filter { (asked, answered) -> wasPlain(asked, answered) }
-            .takeLast(app.m1k3.ai.domain.chat.ChatHistory.EXCHANGES)
+            .takeLast(ChatHistory.EXCHANGES)
             .forEach { (asked, answered) -> history.note(asked, answered, PLAIN) }
     }
 
@@ -421,21 +435,14 @@ class ChatWithToolsUseCase(
         gateReader.webGate(asked) in SHUT_GATES &&
             !WebGrounding.isSearchDraft(asked) &&
             // What was said of a picture or a sound came from outside, as a page does.
-            !app.m1k3.ai.domain.ai.MediaPrompts.isShown(asked) &&
+            !MediaPrompts.isShown(asked) &&
             // The app's own set replies are not M1K3's answers.
             answered.trim() !in SET_REPLIES &&
             WebGrounding.withoutFooter(answered) == answered &&
-            app.m1k3.ai.domain.memory.SaidToRemember.fact(asked) == null &&
+            SaidToRemember.fact(asked) == null &&
             // The tools a brain would be offered today: one read only from the person's own words, or only when
             // plainly asked for, does not make an exchange a tool's.
-            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 3).none { offeredToABrain(it.first) }
-
-    /**
-     * Whether a brain may be offered [tool] to call itself: not one that changes the phone (unless it asks the
-     * person first), and not a reading taken only when plainly asked for. ADR 0014.
-     */
-    private fun offeredToABrain(tool: app.m1k3.ai.domain.tools.Tool): Boolean =
-        !(tool.category.changesThePhone && !tool.requiresConfirmation) && !ToolAsk.onlyWhenAsked(tool.id)
+            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 3).none { ToolAsk.offeredToABrain(it.first) }
 
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
@@ -477,7 +484,7 @@ class ChatWithToolsUseCase(
                 // How full the brain's window was, when the engine counts ([PromptMeter]) and this
                 // turn was put to it: a command run from the person's own words asks no brain.
                 if (event.response.stats.tokenCount > 0) {
-                    (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.let { trace = trace.prompted(it.lastPromptTokens, it.windowTokens) }
+                    (aiEngine as? PromptMeter)?.let { trace = trace.prompted(it.lastPromptTokens, it.windowTokens) }
                 }
             }
 
@@ -492,7 +499,7 @@ class ChatWithToolsUseCase(
         deviceContext: DeviceContext?,
         box: TraceBox,
         turnFacts: String?,
-        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
+        read: PageAsk? = null,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -530,7 +537,7 @@ class ChatWithToolsUseCase(
                     if (pageFetcher == null || !webSearchEnabled()) {
                         // Switched off between the tap and the turn: said so, never answered as a
                         // plain message (code review, 2026-12-15).
-                        send(ChatEvent.Complete(ChatResponse(text = WebGrounding.READ_OFF_REPLY, stats = buildStats(0, 0, pageOnly), context = pageOnly, toolResults = null)))
+                        send(ChatEvent.Complete(ChatResponse(text = WebGrounding.READ_OFF_REPLY, stats = GenerationStats.of(0, 0, pageOnly), context = pageOnly, toolResults = null)))
                         return@channelFlow
                     }
                     runReadTurn(pageFetcher, read, pageOnly, deviceContext, scope = this, box = box)
@@ -555,7 +562,7 @@ class ChatWithToolsUseCase(
                         .firstOrNull { toolRegistry.findTool(it) == null && ToolAsk.leftToThePhone(it) != null }
                 if (left != null) {
                     box.trace = box.trace.routed("left")
-                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.leftToThePhone(left).orEmpty(), stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.leftToThePhone(left).orEmpty(), stats = GenerationStats.of(0, 0, context), context = context, toolResults = null)))
                     return@channelFlow
                 }
 
@@ -594,7 +601,7 @@ class ChatWithToolsUseCase(
                 // One the person is asked about before it runs has its second gate already. A
                 // reading taken only when plainly asked for was not, or it would have run above.
                 // Shared text is offered the web by its own gate and nothing else.
-                val relevantTools = matchedTools.filter { offeredToABrain(it) && (box.ownWords || it.id == WEB_SEARCH) }
+                val relevantTools = matchedTools.filter { ToolAsk.offeredToABrain(it) && (box.ownWords || it.id == WEB_SEARCH) }
                 // Something the phone can do was named and not read as a command: the brain is told
                 // nothing was done ([ToolAsk.UNREAD]).
                 val unread = matchedTools.any { it.category.changesThePhone && it !in relevantTools }
@@ -602,7 +609,7 @@ class ChatWithToolsUseCase(
                     // Plainly an order, and not one that could be made out: said so in a stock
                     // line. Put to the brain, one came back "I set a timer for six minutes."
                     box.trace = box.trace.copy(offered = matchedTools.map { it.id }).routed("unread")
-                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = GenerationStats.of(0, 0, context), context = context, toolResults = null)))
                     return@channelFlow
                 }
                 box.trace =
@@ -755,7 +762,7 @@ class ChatWithToolsUseCase(
                                         ),
                                     )
 
-                                    val stats = buildStats(tokenCount, duration, context)
+                                    val stats = GenerationStats.of(tokenCount, duration, context)
                                     val response =
                                         ChatResponse(
                                             text = cleanAnswer(processed.text),
@@ -768,7 +775,7 @@ class ChatWithToolsUseCase(
                                     send(ChatEvent.Complete(response))
                                 } else {
                                     // No KNOWLEDGE tools — just text response
-                                    val stats = buildStats(tokenCount, duration, context)
+                                    val stats = GenerationStats.of(tokenCount, duration, context)
                                     val words = cleanAnswer(processed.text)
                                     if (words.isBlank() && relevantTools.isNotEmpty()) {
                                         // The brain wrote a call that could not be read and nothing else:
@@ -798,7 +805,7 @@ class ChatWithToolsUseCase(
                                     ),
                                 )
 
-                                val stats = buildStats(tokenCount, duration, context)
+                                val stats = GenerationStats.of(tokenCount, duration, context)
                                 val response =
                                     ChatResponse(
                                         text = cleanAnswer(processed.plainText),
@@ -852,7 +859,7 @@ class ChatWithToolsUseCase(
      * is an eval and device check. Prior: Unknown (the rest of this file is unsigned).
      */
     private suspend fun runWebSearchTurn(
-        search: app.m1k3.ai.domain.tools.services.ToolExecutor,
+        search: ToolExecutor,
         prompt: String,
         context: EnrichedContext,
         deviceContext: DeviceContext?,
@@ -871,7 +878,7 @@ class ChatWithToolsUseCase(
                     ChatResponse(
                         // Voice mode has no message box in view: the search is said, not drafted.
                         text = if (box.spoken) WebGrounding.HELD_REPLY_SPOKEN else WebGrounding.HELD_REPLY,
-                        stats = buildStats(0, 0, context),
+                        stats = GenerationStats.of(0, 0, context),
                         context = context,
                         toolResults = null,
                         composerDraft = WebGrounding.searchDraft(borrowed).takeUnless { box.spoken },
@@ -894,7 +901,7 @@ class ChatWithToolsUseCase(
                     logger.w(e) { "web search threw" }
                     ToolResult.Failure(
                         toolId = WEB_SEARCH,
-                        error = app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(e),
+                        error = ToolError.ExecutionFailed(e),
                         executionTimeMs = Clock.System.now().toEpochMilliseconds() - startTime,
                     )
                 }
@@ -924,8 +931,8 @@ class ChatWithToolsUseCase(
      * bear on it. A page that cannot be read is said so in fixed words: no brain is asked.
      */
     private suspend fun runReadTurn(
-        fetcher: app.m1k3.ai.domain.tools.web.PageFetcher,
-        read: app.m1k3.ai.domain.tools.web.PageAsk,
+        fetcher: PageFetcher,
+        read: PageAsk,
         context: EnrichedContext,
         deviceContext: DeviceContext?,
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
@@ -933,11 +940,11 @@ class ChatWithToolsUseCase(
     ) {
         val startTime = Clock.System.now().toEpochMilliseconds()
         val got = fetcher.fetch(read.url)
-        val text = (got as? app.m1k3.ai.domain.tools.web.PageFetch.Read)?.let { app.m1k3.ai.domain.tools.web.PageText.readable(it.html) }.orEmpty()
-        val passages = app.m1k3.ai.domain.tools.web.PageText.passages(text, read.question, WebGrounding.PROMPT_BUDGET)
+        val text = (got as? PageFetch.Read)?.let { PageText.readable(it.html) }.orEmpty()
+        val passages = PageText.passages(text, read.question, WebGrounding.PROMPT_BUDGET)
         val why =
-            (got as? app.m1k3.ai.domain.tools.web.PageFetch.NotRead)?.why
-                ?: app.m1k3.ai.domain.tools.web.PageFetch.Why.EMPTY.takeIf { passages.isEmpty() }
+            (got as? PageFetch.NotRead)?.why
+                ?: PageFetch.Why.EMPTY.takeIf { passages.isEmpty() }
         val fetchMs = Clock.System.now().toEpochMilliseconds() - startTime
         box.trace = box.trace.ran(TurnTrace.ToolRun(READ_PAGE, ok = why == null, ms = fetchMs))
         logger.i { "read turn: ${passages.size} passage(s) of ${text.length} chars, fetch $fetchMs ms" }
@@ -946,7 +953,7 @@ class ChatWithToolsUseCase(
                 ChatEvent.Complete(
                     ChatResponse(
                         text = WebGrounding.pageNotRead(read.url, why),
-                        stats = buildStats(0, 0, context),
+                        stats = GenerationStats.of(0, 0, context),
                         context = context,
                         toolResults = null,
                     ),
@@ -980,7 +987,7 @@ class ChatWithToolsUseCase(
      */
     private suspend fun runAskedTurn(
         ask: ToolAsk.Read,
-        executor: app.m1k3.ai.domain.tools.services.ToolExecutor,
+        executor: ToolExecutor,
         prompt: String,
         deviceContext: DeviceContext?,
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
@@ -993,14 +1000,14 @@ class ChatWithToolsUseCase(
             try {
                 val refusal = executor.validateArguments(ask.arguments).exceptionOrNull()
                 when {
-                    refusal != null -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.InvalidArguments(refusal.message ?: "invalid arguments"), 0)
-                    !executor.isAvailable() -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.Unavailable("not available"), 0)
+                    refusal != null -> ToolResult.Failure(ask.toolId, ToolError.InvalidArguments(refusal.message ?: "invalid arguments"), 0)
+                    !executor.isAvailable() -> ToolResult.Failure(ask.toolId, ToolError.Unavailable("not available"), 0)
                     else -> executor.execute(ToolCall(ask.toolId, ask.arguments, rawText = ""))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(e), 0)
+                ToolResult.Failure(ask.toolId, ToolError.ExecutionFailed(e), 0)
             }
         val results = listOf(result)
         scope.send(ChatEvent.ToolsExecuted(results, hasPendingConfirmations = false))
@@ -1008,7 +1015,7 @@ class ChatWithToolsUseCase(
         val line = said(results).orEmpty()
         if (!ask.reads || result !is ToolResult.Success) {
             val duration = Clock.System.now().toEpochMilliseconds() - startTime
-            scope.send(ChatEvent.Complete(ChatResponse(text = line, stats = buildStats(0, duration, none), context = none, toolResults = results, toolResultsFormatted = null)))
+            scope.send(ChatEvent.Complete(ChatResponse(text = line, stats = GenerationStats.of(0, duration, none), context = none, toolResults = results, toolResultsFormatted = null)))
             return
         }
         answerFromBlock(
@@ -1097,7 +1104,7 @@ class ChatWithToolsUseCase(
                     ChatEvent.Complete(
                         ChatResponse(
                             text = answer + footer,
-                            stats = buildStats(tokenCount, duration, context),
+                            stats = GenerationStats.of(tokenCount, duration, context),
                             context = context,
                             toolResults = toolResults,
                             // Not the raw result list: the answer already read it.
@@ -1109,7 +1116,7 @@ class ChatWithToolsUseCase(
                 logger.e(e) { "Generation failed on a grounded turn" }
                 if (ifNoAnswer != null) {
                     val duration = Clock.System.now().toEpochMilliseconds() - startTime
-                    scope.send(ChatEvent.Complete(ChatResponse(text = ifNoAnswer, stats = buildStats(0, duration, context), context = context, toolResults = toolResults, toolResultsFormatted = null)))
+                    scope.send(ChatEvent.Complete(ChatResponse(text = ifNoAnswer, stats = GenerationStats.of(0, duration, context), context = context, toolResults = toolResults, toolResultsFormatted = null)))
                     return@onFailure
                 }
                 scope.send(ChatEvent.Failed(ChatError.fromException(e)))
@@ -1207,7 +1214,7 @@ class ChatWithToolsUseCase(
                         } else {
                             null
                         }
-                    val stats = buildStats(tokenCount, duration, context)
+                    val stats = GenerationStats.of(tokenCount, duration, context)
                     // Strip any leftover <think>/<tool_call> tags — common_chat_parse
                     // occasionally reports 0 tool calls while the raw stream still
                     // contains the XML scaffolding the model tried to emit.
@@ -1228,7 +1235,7 @@ class ChatWithToolsUseCase(
                     // Execute each native tool call
                     val toolResults = executeNativeToolCalls(output.toolCalls, offered = relevantTools.map { it.id }.toSet())
                     scope.send(ChatEvent.ToolsExecuted(results = toolResults, hasPendingConfirmations = false))
-                    val stats = buildStats(tokenCount, duration, context)
+                    val stats = GenerationStats.of(tokenCount, duration, context)
                     scope.send(
                         ChatEvent.Complete(
                             ChatResponse(
@@ -1262,7 +1269,7 @@ class ChatWithToolsUseCase(
      * Kev + claude-opus-5.5, 2026-12-06 (challenger pass). Confidence 0.85.
      */
     internal suspend fun executeNativeToolCalls(
-        calls: List<app.m1k3.ai.assistant.ai.NativeToolCall>,
+        calls: List<NativeToolCall>,
         offered: Set<String>,
     ): List<ToolResult> =
         withContext(Dispatchers.IO) {
@@ -1441,22 +1448,6 @@ class ChatWithToolsUseCase(
                 }
             },
         ).ifBlank { null }
-
-    private fun buildStats(
-        tokenCount: Int,
-        durationMs: Long,
-        context: EnrichedContext,
-    ): GenerationStats {
-        val tokensPerSecond = if (durationMs > 0) tokenCount * 1000f / durationMs else 0f
-        return GenerationStats(
-            tokenCount = tokenCount,
-            durationMs = durationMs,
-            tokensPerSecond = tokensPerSecond,
-            ragInfo = context.ragInfo,
-            ragSources = context.ragSources,
-            ragConfidence = context.ragConfidence,
-        )
-    }
 
     private companion object {
         const val WEB_SEARCH = "web_search"

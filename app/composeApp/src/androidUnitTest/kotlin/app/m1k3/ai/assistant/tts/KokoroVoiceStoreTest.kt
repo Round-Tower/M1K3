@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.tts
 
 import app.m1k3.ai.assistant.ai.download.DownloadProgress
+import app.m1k3.ai.domain.download.StoredDownloadConsent
 import app.m1k3.ai.domain.tts.KokoroVoicePack
 import app.m1k3.ai.domain.tts.VoicePackState
 import kotlinx.coroutines.flow.Flow
@@ -45,7 +46,7 @@ class KokoroVoiceStoreTest {
     )
 
     private var accepted = emptySet<String>()
-    private val consent = app.m1k3.ai.domain.download.StoredDownloadConsent({ accepted }, { accepted = it })
+    private val consent = StoredDownloadConsent({ accepted }, { accepted = it })
 
     private fun serve(
         file: KokoroVoicePack.PinnedFile,

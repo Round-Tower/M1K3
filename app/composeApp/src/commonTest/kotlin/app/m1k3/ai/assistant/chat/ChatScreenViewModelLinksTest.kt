@@ -6,6 +6,7 @@
 // of false cannot pass the plain test), and the open page sheet is the ViewModel's, so a rotation does not close it.
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
@@ -47,7 +48,7 @@ class ChatScreenViewModelLinksTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(database: app.m1k3.ai.assistant.database.MaDatabase) =
+    private fun viewModel(database: MaDatabase) =
         ChatScreenViewModel(
             toolRegistry = NoTools,
             processLlmOutput = WordsOnly,

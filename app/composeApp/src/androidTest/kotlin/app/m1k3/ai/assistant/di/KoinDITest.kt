@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.app.InitializationViewModel
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.embedding.EmbeddingEngine
+import app.m1k3.ai.assistant.history.HistoryViewModel
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
@@ -149,9 +151,9 @@ class KoinDITest : KoinTest {
         // Smoke test: Try to create all ViewModels
         val viewModels =
             listOf(
-                getKoin().get<app.m1k3.ai.assistant.app.InitializationViewModel>(),
+                getKoin().get<InitializationViewModel>(),
                 getKoin().get<ChatScreenViewModel>(),
-                getKoin().get<app.m1k3.ai.assistant.history.HistoryViewModel>(),
+                getKoin().get<HistoryViewModel>(),
             )
 
         viewModels.forEach { vm ->

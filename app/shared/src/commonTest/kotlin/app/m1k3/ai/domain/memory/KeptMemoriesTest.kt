@@ -1,5 +1,8 @@
 package app.m1k3.ai.domain.memory
 
+import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.rag.Intent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -525,8 +528,8 @@ class KeptMemoriesTest {
 
     @Test
     fun `small talk carries no memories - a greeting is not about them`() {
-        assertTrue(!MemoryPick.carries(app.m1k3.ai.domain.rag.Intent.CONVERSATIONAL.category))
-        assertTrue(MemoryPick.carries(app.m1k3.ai.domain.rag.Intent.GENERAL.category))
+        assertTrue(!MemoryPick.carries(Intent.CONVERSATIONAL.category))
+        assertTrue(MemoryPick.carries(Intent.GENERAL.category))
         assertTrue(MemoryPick.carries("Food Culture"))
     }
 
@@ -537,9 +540,9 @@ class KeptMemoriesTest {
 
     @Test
     fun `Big answers with what is kept - Mini does not - and a brain nobody measured does not`() {
-        assertTrue(MemoryRide.carries(app.m1k3.ai.domain.ai.M1K3Tier.Big))
-        assertTrue(!MemoryRide.carries(app.m1k3.ai.domain.ai.M1K3Tier.Mini))
-        assertTrue(!MemoryRide.carries(app.m1k3.ai.domain.ai.M1K3Tier.Lil))
+        assertTrue(MemoryRide.carries(M1K3Tier.Big))
+        assertTrue(!MemoryRide.carries(M1K3Tier.Mini))
+        assertTrue(!MemoryRide.carries(M1K3Tier.Lil))
         assertTrue(!MemoryRide.carries(null))
     }
 
@@ -551,17 +554,17 @@ class KeptMemoriesTest {
             listOf(kept("a", "I'm vegetarian", 1))
         }
 
-        assertTrue(MemoryRide.forBrain(app.m1k3.ai.domain.ai.M1K3Tier.Mini, all).isEmpty())
+        assertTrue(MemoryRide.forBrain(M1K3Tier.Mini, all).isEmpty())
         assertEquals(0, reads)
-        assertEquals(1, MemoryRide.forBrain(app.m1k3.ai.domain.ai.M1K3Tier.Big, all).size)
+        assertEquals(1, MemoryRide.forBrain(M1K3Tier.Big, all).size)
     }
 
     @Test
     fun `a brain that keeps but does not use is named by its short name`() {
-        assertEquals("Mini", MemoryRide.unusedBy(app.m1k3.ai.domain.ai.M1K3Tier.Mini))
-        assertEquals("Lil", MemoryRide.unusedBy(app.m1k3.ai.domain.ai.M1K3Tier.Lil))
+        assertEquals("Mini", MemoryRide.unusedBy(M1K3Tier.Mini))
+        assertEquals("Lil", MemoryRide.unusedBy(M1K3Tier.Lil))
         assertEquals("This brain", MemoryRide.unusedBy(null))
-        assertNull(MemoryRide.unusedBy(app.m1k3.ai.domain.ai.M1K3Tier.Big))
+        assertNull(MemoryRide.unusedBy(M1K3Tier.Big))
     }
 
     @Test
@@ -603,7 +606,7 @@ class KeptMemoriesTest {
 
     @Test
     fun `the turn is carried beside the context - not inside it`() {
-        val base = app.m1k3.ai.domain.chat.EnrichedContext.empty()
+        val base = EnrichedContext.empty()
         val with = base.withMemoryTurn("X")
         assertEquals("X", with.memoryTurn)
         assertEquals(base.context, with.context)

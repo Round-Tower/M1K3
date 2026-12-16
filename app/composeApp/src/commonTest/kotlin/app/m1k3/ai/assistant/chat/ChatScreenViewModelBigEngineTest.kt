@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.chat
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.eval.EvalAudition
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
@@ -1285,11 +1286,11 @@ class ChatScreenViewModelBigEngineTest {
                     },
                 )
             try {
-                app.m1k3.ai.assistant.eval.EvalAudition.running = true
+                EvalAudition.running = true
                 viewModel.initializeEngine()
                 advanceUntilIdle()
             } finally {
-                app.m1k3.ai.assistant.eval.EvalAudition.running = false
+                EvalAudition.running = false
             }
 
             assertEquals(BigEngineChoice.LITERT_GPU.key, prefs.getString(BigEngineChoice.PREF_KEY, null))

@@ -2,6 +2,9 @@ package app.m1k3.ai.assistant.onboarding
 
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.avatar.LifeMood
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.tts.VoicePackState
 
 /**
@@ -34,7 +37,7 @@ data class OnboardingUiState(
     /** "About you", typed at first run: the name as typed, one line about the person, and how long they like answers. */
     val name: String = "",
     val about: String = "",
-    val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.default,
+    val style: AnswerStyle = AnswerStyle.default,
     /** True once the person has said hello: the app can open the chat. */
     val isComplete: Boolean = false
 ) {
@@ -42,17 +45,17 @@ data class OnboardingUiState(
      * The picked brain's short name when it keeps what is typed about the person but does not
      * answer with it ("Mini"), or null for one that does (MemoryRide: Big).
      */
-    val aboutKeptButUnusedBy: String? get() = app.m1k3.ai.domain.memory.MemoryRide.unusedBy(selectedTier)
+    val aboutKeptButUnusedBy: String? get() = MemoryRide.unusedBy(selectedTier)
 
     /** The brain is on the phone: "Say hello" can be pressed. */
     val brainReady: Boolean get() = downloadState is OnboardingDownloadState.Complete
 
     /** How fast the Life field behind first run moves: quicker while the brain is on its way, at rest otherwise. */
-    val lifeMood: app.m1k3.ai.domain.avatar.LifeMood
+    val lifeMood: LifeMood
         get() =
             when (downloadState) {
-                OnboardingDownloadState.Starting, is OnboardingDownloadState.Downloading -> app.m1k3.ai.domain.avatar.LifeMood.THINKING
-                else -> app.m1k3.ai.domain.avatar.LifeMood.REST
+                OnboardingDownloadState.Starting, is OnboardingDownloadState.Downloading -> LifeMood.THINKING
+                else -> LifeMood.REST
             }
 }
 

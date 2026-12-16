@@ -10,6 +10,7 @@ import app.m1k3.ai.assistant.utils.LogTap
 import app.m1k3.ai.domain.applog.LogFormat
 import app.m1k3.ai.domain.applog.LogLevel
 import app.m1k3.ai.domain.applog.LogReport
+import app.m1k3.ai.domain.settings.VersionLabel
 import co.touchlab.kermit.Severity
 import java.io.File
 import java.time.Instant
@@ -141,7 +142,7 @@ object AppLog {
         val version =
             runCatching {
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                app.m1k3.ai.domain.settings.VersionLabel.of(
+                VersionLabel.of(
                     info.versionName,
                     androidx.core.content.pm.PackageInfoCompat
                         .getLongVersionCode(info),

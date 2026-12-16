@@ -45,6 +45,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.m1k3.ai.assistant.ai.download.ProjectorDownloads
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
+import app.m1k3.ai.assistant.design.components.DownloadArrival
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.LookGate
 import app.m1k3.ai.domain.ai.LookGates
@@ -52,6 +54,7 @@ import app.m1k3.ai.domain.ai.Loudness
 import app.m1k3.ai.domain.ai.MediaKind
 import app.m1k3.ai.domain.ai.Projectors
 import app.m1k3.ai.domain.ai.Wav
+import app.m1k3.ai.domain.download.DownloadKind
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
@@ -94,7 +97,7 @@ fun LookPanel(
     currentModel: LlmModel,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
-    bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
+    bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -230,8 +233,8 @@ fun LookPanel(
                 is LookGate.Downloading -> {
                     Text("Fetching the part of Big that sees and hears. You can close this, or leave M1K3; it carries on.")
                     // Its own picture, filling (Kev, 2026-12-11: an animation for each download).
-                    app.m1k3.ai.assistant.design.components.DownloadArrival(
-                        kind = app.m1k3.ai.domain.download.DownloadKind.EYES,
+                    DownloadArrival(
+                        kind = DownloadKind.EYES,
                         title = "EYES AND EARS",
                         line = "From Hugging Face, once",
                         count = "${gate.percent}%",

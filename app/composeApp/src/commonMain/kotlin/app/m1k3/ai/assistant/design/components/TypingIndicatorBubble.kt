@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.m1k3.ai.assistant.design.tokens.MaTypography
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
@@ -138,7 +139,7 @@ fun TypingIndicatorBubble(
                 if (label != null && labelShown) {
                     androidx.compose.material3.Text(
                         text = label,
-                        style = app.m1k3.ai.assistant.design.tokens.MaTypography.bodySmall,
+                        style = MaTypography.bodySmall,
                         color = MaColors.textSecondary(),
                         modifier = Modifier.padding(start = MaSpacing.xs),
                     )

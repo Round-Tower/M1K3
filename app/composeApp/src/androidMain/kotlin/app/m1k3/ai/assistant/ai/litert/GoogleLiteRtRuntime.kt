@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.ai.litert
 
+import app.m1k3.ai.domain.ai.MediaKind
 import co.touchlab.kermit.Logger
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -134,7 +135,7 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
         /** One picture or sound and a question, as a turn that stands alone (no persona, no history). */
         override suspend fun describe(
             media: ByteArray,
-            kind: app.m1k3.ai.domain.ai.MediaKind,
+            kind: MediaKind,
             prompt: String,
             maxTokens: Int,
             onText: (String) -> Unit,
@@ -150,8 +151,8 @@ object GoogleLiteRtRuntime : LiteRtRuntime {
                     Message.user(
                         Contents.of(
                             when (kind) {
-                                app.m1k3.ai.domain.ai.MediaKind.IMAGE -> Content.ImageBytes(media)
-                                app.m1k3.ai.domain.ai.MediaKind.AUDIO -> Content.AudioBytes(media)
+                                MediaKind.IMAGE -> Content.ImageBytes(media)
+                                MediaKind.AUDIO -> Content.AudioBytes(media)
                             },
                             Content.Text(prompt),
                         ),

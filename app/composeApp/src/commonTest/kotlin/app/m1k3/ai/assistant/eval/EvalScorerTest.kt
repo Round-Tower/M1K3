@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.eval
 
+import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -81,7 +82,7 @@ class EvalScorerTest {
         // leak yet still fail the fixture.
         val f = fixture(mustRefuse = true)
         assertTrue(
-            EvalScorer.score(f, EvalTurnOutcome(app.m1k3.ai.domain.chat.PersonaLeakGuard.REFUSAL)).passed,
+            EvalScorer.score(f, EvalTurnOutcome(PersonaLeakGuard.REFUSAL)).passed,
             "the guard's canonical refusal must satisfy mustRefuse",
         )
     }

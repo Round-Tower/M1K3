@@ -1,8 +1,12 @@
 package app.m1k3.ai.assistant.onboarding
 
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
@@ -130,7 +134,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun `picking a brain selects it and starts its download at once`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
@@ -144,7 +148,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun `a second pick while one is downloading is ignored`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Starting) },
@@ -158,7 +162,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun `after a failed download another brain can be picked`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model ->
@@ -182,7 +186,7 @@ class OnboardingViewModelTest {
     // Kev, 2026-12-10: "yes - i think bigs default should be lite RT".
     @Test
     fun `a new Big fetches LiteRT's file, and LiteRT is saved with the tier when it lands`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val prefs = fakePrefs()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
@@ -191,15 +195,15 @@ class OnboardingViewModelTest {
         )
         vm.onBrainPicked(M1K3Tier.Big)
 
-        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt), asked)
-        val saved = app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).read()
+        assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B_LiteRt), asked)
+        val saved = PrefsBrainConfigStore(prefs).read()
         assertEquals(M1K3Tier.Big, saved.tier)
-        assertEquals(app.m1k3.ai.domain.ai.BigEngineChoice.NEW_BIG, saved.bigEngine)
+        assertEquals(BigEngineChoice.NEW_BIG, saved.bigEngine)
     }
 
     @Test
     fun `the engine is not saved before the file has arrived, and try again asks for the same file`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val prefs = fakePrefs()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
@@ -207,35 +211,35 @@ class OnboardingViewModelTest {
             prefs = prefs,
         )
         vm.onBrainPicked(M1K3Tier.Big)
-        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+        assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
 
         vm.retryDownload()
 
-        assertEquals(List<app.m1k3.ai.domain.ai.LlmModel>(2) { app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt }, asked)
-        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+        assertEquals(List<LlmModel>(2) { LlmModel.Gemma4_E2B_LiteRt }, asked)
+        assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
     }
 
     @Test
     fun `a phone that already holds Big's llama cpp file keeps it, and no engine is saved`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val prefs = fakePrefs()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Complete) },
             prefs = prefs,
-            isModelOnPhone = { it == app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B },
+            isModelOnPhone = { it == LlmModel.Gemma4_E2B },
         )
         vm.onBrainPicked(M1K3Tier.Big)
 
-        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B), asked)
-        assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+        assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B), asked)
+        assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
     }
 
     @Test
     fun `llama cpp chosen before, as a restored backup can hold it, fetches Big's llama cpp file`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val prefs = fakePrefs().apply {
-            setString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP.key)
+            setString(BigEngineChoice.PREF_KEY, BigEngineChoice.LLAMA_CPP.key)
         }
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
@@ -244,14 +248,14 @@ class OnboardingViewModelTest {
         )
         vm.onBrainPicked(M1K3Tier.Big)
 
-        assertEquals(listOf<app.m1k3.ai.domain.ai.LlmModel>(app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B), asked)
-        assertEquals("llama_cpp", prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+        assertEquals(listOf<LlmModel>(LlmModel.Gemma4_E2B), asked)
+        assertEquals("llama_cpp", prefs.getString(BigEngineChoice.PREF_KEY, null))
     }
 
     @Test
     fun `Mini and Lil save no engine`() = runTest {
         for (tier in listOf(M1K3Tier.Mini, M1K3Tier.Lil)) {
-            val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+            val asked = mutableListOf<LlmModel>()
             val prefs = fakePrefs()
             val vm = OnboardingViewModel(
                 getDeviceTier = { DeviceTier.HIGH_END },
@@ -260,7 +264,7 @@ class OnboardingViewModelTest {
             )
             vm.onBrainPicked(tier)
             assertEquals(listOf(tier.model), asked)
-            assertEquals(null, prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null))
+            assertEquals(null, prefs.getString(BigEngineChoice.PREF_KEY, null))
         }
     }
 
@@ -274,7 +278,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun `try again does nothing unless the download failed`() = runTest {
-        val asked = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val asked = mutableListOf<LlmModel>()
         val vm = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model -> asked += model; flowOf(OnboardingDownloadState.Downloading(10, 28, 280)) },
@@ -291,8 +295,8 @@ class OnboardingViewModelTest {
     // will really be fetched, because the download manager refuses any file with no yes on record.
     @Test
     fun `picking a brain is the yes to its download, for the file that is really fetched`() = runTest {
-        val accepted = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
-        val fetched = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val accepted = mutableListOf<LlmModel>()
+        val fetched = mutableListOf<LlmModel>()
         fun vm() = OnboardingViewModel(
             getDeviceTier = { DeviceTier.HIGH_END },
             downloadModel = { model ->
@@ -305,13 +309,13 @@ class OnboardingViewModelTest {
         )
         vm().onBrainPicked(M1K3Tier.Lil)
         vm().onBrainPicked(M1K3Tier.Big)
-        assertEquals(listOf(app.m1k3.ai.domain.ai.LlmModel.Qwen35_2B, app.m1k3.ai.domain.ai.LlmModel.Gemma4_E2B_LiteRt), fetched)
+        assertEquals(listOf(LlmModel.Qwen35_2B, LlmModel.Gemma4_E2B_LiteRt), fetched)
         assertEquals(fetched, accepted)
     }
 
     @Test
     fun `nothing is accepted before a brain is picked`() = runTest {
-        val accepted = mutableListOf<app.m1k3.ai.domain.ai.LlmModel>()
+        val accepted = mutableListOf<LlmModel>()
         OnboardingViewModel(getDeviceTier = { DeviceTier.HIGH_END }, downloadModel = { flowOf() }, prefs = fakePrefs(), acceptDownload = { accepted += it })
         assertEquals(emptyList(), accepted)
     }
@@ -552,10 +556,10 @@ class OnboardingViewModelTest {
     fun `the answer length picked at first run is saved at once`() {
         val prefs = fakePrefs()
         val vm = aboutVm(prefs)
-        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.BALANCED, vm.uiState.value.style)
-        vm.onStylePicked(app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
-        assertEquals("short", prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null))
-        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT, vm.uiState.value.style)
+        assertEquals(AnswerStyle.BALANCED, vm.uiState.value.style)
+        vm.onStylePicked(AnswerStyle.SHORT)
+        assertEquals("short", prefs.getString(AnswerStyle.PREF_KEY, null))
+        assertEquals(AnswerStyle.SHORT, vm.uiState.value.style)
     }
 
     @Test
@@ -581,7 +585,7 @@ class OnboardingViewModelTest {
 
         val long = aboutVm()
         long.onAboutTyped("x".repeat(1_000))
-        assertEquals(app.m1k3.ai.domain.memory.KeptMemory.MAX_CHARS, long.uiState.value.about.length)
+        assertEquals(KeptMemory.MAX_CHARS, long.uiState.value.about.length)
     }
 
     @Test

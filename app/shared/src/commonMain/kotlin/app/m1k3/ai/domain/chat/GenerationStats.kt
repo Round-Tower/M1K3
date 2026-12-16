@@ -63,6 +63,26 @@ data class GenerationStats(
             tokensPerSecond >= 5f -> PerformanceTier.ACCEPTABLE
             else -> PerformanceTier.SLOW
         }
+
+    companion object {
+        /**
+         * A turn's numbers from its count and its time: the speed, and what the notes brought if a [context] is
+         * given. A turn that took no time has no speed. The one sum ([GenerationStatsTest]).
+         */
+        fun of(
+            tokenCount: Int,
+            durationMs: Long,
+            context: EnrichedContext? = null,
+        ): GenerationStats =
+            GenerationStats(
+                tokenCount = tokenCount,
+                durationMs = durationMs,
+                tokensPerSecond = if (durationMs > 0) tokenCount * 1000f / durationMs else 0f,
+                ragInfo = context?.ragInfo,
+                ragSources = context?.ragSources,
+                ragConfidence = context?.ragConfidence,
+            )
+    }
 }
 
 /**

@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.chat
 
+import app.m1k3.ai.domain.tools.web.AskedBefore
+
 /**
  * EnrichedContext - Combined context for AI generation.
  *
@@ -42,7 +44,7 @@ data class EnrichedContext(
      * current one may be last). A bare "search the web" searches the question before it from here.
      * Added 2026-12-05 (Kev + claude-opus-5.5); Prior: Unknown for the rest of this type.
      */
-    val recentUserMessages: List<app.m1k3.ai.domain.tools.web.AskedBefore> = emptyList(),
+    val recentUserMessages: List<AskedBefore> = emptyList(),
     /**
      * What M1K3 Home showed when this turn was asked from it (TurnFacts), already in
      * [context]. For this turn only: never saved, never part of a web query.

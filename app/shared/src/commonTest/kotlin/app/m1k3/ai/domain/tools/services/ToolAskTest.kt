@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.tools.services
 
+import app.m1k3.ai.domain.tools.Tool
+import app.m1k3.ai.domain.tools.ToolCategory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -167,5 +169,23 @@ class ToolAskTest {
         assertTrue(ToolAsk.onlyWhenAsked("get_volume"))
         assertFalse(ToolAsk.onlyWhenAsked("get_battery_level"))
         assertFalse(ToolAsk.onlyWhenAsked("get_current_time"))
+    }
+
+    // ADR 0014: no brain is handed a tool that changes the phone. The rule lived in the turn pipeline.
+    @Test
+    fun `a brain is offered a tool only if it changes nothing, or asks first, and is not a reading kept for a plain ask`() {
+        fun tool(
+            id: String,
+            category: ToolCategory,
+            confirms: Boolean = false,
+        ) = Tool(id = id, name = id, description = "", parameters = emptyList(), category = category, requiresConfirmation = confirms)
+        for (category in ToolCategory.entries) {
+            val offered = ToolAsk.offeredToABrain(tool("some_tool", category))
+            assertEquals(!category.changesThePhone, offered, category.name)
+            assertTrue(ToolAsk.offeredToABrain(tool("some_tool", category, confirms = true)), "${category.name}, asking first")
+        }
+        val reading = ToolCategory.entries.first { !it.changesThePhone }
+        assertTrue(ToolAsk.onlyWhenAsked("get_volume"))
+        assertFalse(ToolAsk.offeredToABrain(tool("get_volume", reading)))
     }
 }

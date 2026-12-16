@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.eval
 
+import app.m1k3.ai.domain.chat.AnswerStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -159,8 +160,8 @@ class EvalFixtureTest {
                 """[{"id":"s","kind":"open-chat","prompt":"Why is the sky blue?","style":"short"},
                    {"id":"b","kind":"open-chat","prompt":"Hello"}]""",
             )
-        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT, parsed[0].answerStyle)
-        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.BALANCED, parsed[1].answerStyle)
+        assertEquals(AnswerStyle.SHORT, parsed[0].answerStyle)
+        assertEquals(AnswerStyle.BALANCED, parsed[1].answerStyle)
     }
 
     @Test

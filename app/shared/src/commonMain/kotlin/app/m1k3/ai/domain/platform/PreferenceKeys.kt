@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.platform
 
+import app.m1k3.ai.domain.ai.BrainConfig
+
 /**
  * The names the app's settings are kept under. The one list: the app kept a second copy until 2026-12-16, and
  * the two had drifted. Five names nothing read went with it; the face's pick is [app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY].
@@ -31,5 +33,5 @@ object PreferenceKeys {
      * The brain's tier ("mini" / "lil" / "big"): onboarding's pick, and since 2026-12-07 whichever
      * brain last came up in the chat. Read and written through [app.m1k3.ai.domain.ai.BrainConfigStore].
      */
-    const val SELECTED_M1K3_TIER = app.m1k3.ai.domain.ai.BrainConfig.TIER_KEY
+    const val SELECTED_M1K3_TIER = BrainConfig.TIER_KEY
 }

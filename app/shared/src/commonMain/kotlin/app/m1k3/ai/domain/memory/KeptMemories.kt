@@ -1,6 +1,8 @@
 package app.m1k3.ai.domain.memory
 
+import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.rag.Intent
 
 /**
  * Memories the person asked for, on the phone.
@@ -169,16 +171,16 @@ object SaidToRemember {
  * Memories screen say when the one in use will not answer with it.
  */
 object MemoryRide {
-    fun carries(tier: app.m1k3.ai.domain.ai.M1K3Tier?): Boolean = tier == app.m1k3.ai.domain.ai.M1K3Tier.Big
+    fun carries(tier: M1K3Tier?): Boolean = tier == M1K3Tier.Big
 
     /** What [tier] answers with: [all] of the book, or nothing, without the book being read. */
     fun forBrain(
-        tier: app.m1k3.ai.domain.ai.M1K3Tier?,
+        tier: M1K3Tier?,
         all: () -> List<KeptMemory>,
     ): List<KeptMemory> = if (carries(tier)) all() else emptyList()
 
     /** The name to say for a brain that keeps but does not use ("Mini"), or null for one that uses. */
-    fun unusedBy(tier: app.m1k3.ai.domain.ai.M1K3Tier?): String? =
+    fun unusedBy(tier: M1K3Tier?): String? =
         if (carries(tier)) null else tier?.displayName?.removeSuffix(" M1K3") ?: "This brain"
 }
 
@@ -198,7 +200,7 @@ object MemoryPick {
      * [app.m1k3.ai.domain.rag.Intent] category, the same reading that keeps the person's documents
      * out of small talk.
      */
-    fun carries(intentCategory: String): Boolean = intentCategory != app.m1k3.ai.domain.rag.Intent.CONVERSATIONAL.category
+    fun carries(intentCategory: String): Boolean = intentCategory != Intent.CONVERSATIONAL.category
 
     private val notWord = Regex("[^a-z0-9]+")
 

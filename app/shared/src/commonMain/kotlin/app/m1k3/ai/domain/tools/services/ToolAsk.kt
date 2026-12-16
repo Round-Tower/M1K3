@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.tools.services
 
+import app.m1k3.ai.domain.tools.Tool
+
 /**
  * Reads a plain ask of the phone from the person's own words: which tool, and what it was asked
  * to do. "Set a timer for 5 minutes" is `set_timer` with `minutes=5`; "what's my battery at" is
@@ -91,6 +93,13 @@ object ToolAsk {
      * volume always louder than the show" came back "Couldn't check the volume.").
      */
     fun onlyWhenAsked(toolId: String): Boolean = toolId in ONLY_WHEN_ASKED
+
+    /**
+     * Whether a brain may be offered [tool] to call itself: not one that changes the phone (unless it asks the
+     * person first), and not a reading taken only when plainly asked for. ADR 0014.
+     */
+    fun offeredToABrain(tool: Tool): Boolean =
+        !(tool.category.changesThePhone && !tool.requiresConfirmation) && !onlyWhenAsked(tool.id)
 
     fun read(message: String): Read? {
         if (message.isBlank() || message.length > MAX_CHARS || QUOTES.containsMatchIn(message)) return null

@@ -3,6 +3,7 @@ package app.m1k3.ai.assistant.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import app.m1k3.ai.assistant.utils.DevBuild
 
 /*
  * Whether this is a debuggable build, for the rows that say more in Debug: the model behind each brain
@@ -22,5 +23,5 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 internal fun rememberDevBuild(): Boolean {
     val context = LocalContext.current
-    return remember(context) { app.m1k3.ai.assistant.utils.DevBuild.isDev(context) }
+    return remember(context) { DevBuild.isDev(context) }
 }

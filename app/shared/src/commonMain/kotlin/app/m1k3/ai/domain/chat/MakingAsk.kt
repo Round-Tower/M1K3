@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.chat
 
+import app.m1k3.ai.domain.voice.SpokenTurn
+
 /**
  * The person asking M1K3 to make a web page: "build me a website about my dog".
  *
@@ -410,7 +412,7 @@ object MakingAsk {
         val block = answer.substring(opened.range.last + 1)
         if (block.contains("```") || block.contains("</html>", ignoreCase = true)) return false
         if (block.lastIndexOf('<') > block.lastIndexOf('>')) return true
-        val ran = if (tokens != null && budget != null && budget > 0) app.m1k3.ai.domain.voice.SpokenTurn.ranIntoCap(tokens, block.length, budget) else null
+        val ran = if (tokens != null && budget != null && budget > 0) SpokenTurn.ranIntoCap(tokens, block.length, budget) else null
         val words = block.substringAfterLast('>').trim()
         if (words.isNotEmpty() && (ran == true || !endsASentence.containsMatchIn(words))) return true
         if (ran == false) return false

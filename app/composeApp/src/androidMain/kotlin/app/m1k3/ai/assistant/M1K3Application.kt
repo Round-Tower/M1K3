@@ -5,9 +5,16 @@ import android.os.Build
 import app.m1k3.ai.assistant.app.AppInitializationManager
 import app.m1k3.ai.assistant.app.InitializationResult
 import app.m1k3.ai.assistant.app.LoggerAdapter
+import app.m1k3.ai.assistant.applog.AppLog
 import app.m1k3.ai.assistant.di.allModules
 import app.m1k3.ai.assistant.home.MemorySignals
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.ai.BigEngineChoice
+import app.m1k3.ai.domain.ai.BrainConfig
+import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.applog.LogSettings
+import app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle
+import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import java.io.File
@@ -48,20 +55,20 @@ class M1K3Application : Application() {
             }.getOrNull()
         val pixel by lazy { face(R.font.silkscreen_regular) }
         val dyslexic by lazy { face(R.font.opendyslexic_regular) }
-        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.pixelFont = { pixel }
-        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.dyslexiaFont = { dyslexic }
+        ArtifactHouseStyle.pixelFont = { pixel }
+        ArtifactHouseStyle.dyslexiaFont = { dyslexic }
 
         // The person's "Think before answering" switch, read before any brain or chat is built:
         // both read the policy once, when they are made (ThinkingPolicy).
         // Only when Big answers through LiteRT: thinking was measured there, and on llama.cpp it
         // last leaked its reasoning into answers (August 2026).
         val saved = getSharedPreferences("ma_ai_prefs", MODE_PRIVATE)
-        app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor =
-            saved.getBoolean(app.m1k3.ai.domain.ai.ThinkingPolicy.PREF_KEY, false) &&
-            app.m1k3.ai.domain.ai.BigEngineChoice.effective(
-                saved.getString(app.m1k3.ai.domain.ai.BrainConfig.BIG_ENGINE_KEY, null),
+        ThinkingPolicy.askedFor =
+            saved.getBoolean(ThinkingPolicy.PREF_KEY, false) &&
+            BigEngineChoice.effective(
+                saved.getString(BrainConfig.BIG_ENGINE_KEY, null),
                 app.m1k3.ai.assistant.di.bigEngineMenu(this),
-            ) != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP
+            ) != BigEngineChoice.LLAMA_CPP
 
         val koin =
             AppInitializationManager(
@@ -77,14 +84,14 @@ class M1K3Application : Application() {
 
         // M1K3's log file (Settings > Logs). Whether to keep one is a saved choice, held in Koin's store.
         runCatching {
-            val prefs = org.koin.java.KoinJavaComponent.getKoin().get<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
-            val debug = app.m1k3.ai.assistant.applog.AppLog.isDebugBuild(this)
-            app.m1k3.ai.assistant.applog.AppLog.install(
+            val prefs = org.koin.java.KoinJavaComponent.getKoin().get<PreferencesStoreInterface>()
+            val debug = AppLog.isDebugBuild(this)
+            AppLog.install(
                 context = this,
                 keep =
                     prefs.getBoolean(
-                        app.m1k3.ai.domain.applog.LogSettings.PREF_KEY,
-                        app.m1k3.ai.domain.applog.LogSettings.defaultOn(debug),
+                        LogSettings.PREF_KEY,
+                        LogSettings.defaultOn(debug),
                     ),
             )
             logger.i { "M1K3 started" }

@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.chat
 
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.GenerationStats
+import app.m1k3.ai.domain.status.ChatStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -387,7 +388,7 @@ class ChatUiStateTest {
     @Test
     fun `ChatUiState can have chatStatus set`() {
         val chatStatus =
-            app.m1k3.ai.domain.status.ChatStatus(
+            ChatStatus(
                 greeting = "Good afternoon!",
                 engineReady = true,
                 memoryCount = 100,

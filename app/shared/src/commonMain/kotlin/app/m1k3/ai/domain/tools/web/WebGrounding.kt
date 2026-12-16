@@ -1,5 +1,8 @@
 package app.m1k3.ai.domain.tools.web
 
+import app.m1k3.ai.domain.ai.MediaPrompts
+import app.m1k3.ai.domain.memory.SaidToRemember
+
 /**
  * How a web search grounds an answer: the search runs FIRST, its results go
  * into the prompt as text to read, and the model then answers once. No brain
@@ -128,10 +131,10 @@ object WebGrounding {
         val before = history.lastOrNull() ?: return null
         val text = before.text.trim()
         // A picture's or a sound's line is about something the web was never shown (pre-push review, 2026-12-06).
-        if (app.m1k3.ai.domain.ai.MediaPrompts.isShown(text)) return null
+        if (MediaPrompts.isShown(text)) return null
         // Nor something the person asked M1K3 to keep: it was said to be remembered, not searched
         // (memories on the phone, 2026-12-07, Kev + claude-fable-5.2).
-        if (app.m1k3.ai.domain.memory.SaidToRemember.fact(text) != null) return null
+        if (SaidToRemember.fact(text) != null) return null
         if (text.isEmpty() || isBareAsk(text) || nowMs - before.atMs !in 0..FOLLOW_UP_WINDOW_MS) return null
         return before.text
     }

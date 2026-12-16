@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.memory
 
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.memory.KeptMemory
+import app.m1k3.ai.domain.memory.MemoryBook
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -89,10 +90,10 @@ class MemoriesViewModelTest {
     @Test
     fun `a book that cannot be read or written says so - and the screen stays up`() {
         val broken =
-            object : app.m1k3.ai.domain.memory.MemoryBook {
+            object : MemoryBook {
                 override fun all(): List<KeptMemory> = error("database closed")
 
-                override fun keep(text: String): app.m1k3.ai.domain.memory.MemoryBook.Kept? = error("disk full")
+                override fun keep(text: String): MemoryBook.Kept? = error("disk full")
 
                 override fun forget(id: String): Unit = error("database closed")
             }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.avatar.Companion3DDecision
 import app.m1k3.ai.domain.avatar.Companion3DInputs
 import app.m1k3.ai.domain.avatar.Companion3DPolicy
@@ -149,4 +150,4 @@ private fun readCompanion3DInputs(
     return inputs to systemLine
 }
 
-private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("PhosphorFoxHero")
+private val logger = Logger.withTag("PhosphorFoxHero")

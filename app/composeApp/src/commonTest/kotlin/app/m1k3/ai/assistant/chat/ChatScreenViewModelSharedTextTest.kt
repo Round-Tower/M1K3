@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
@@ -45,7 +46,7 @@ class ChatScreenViewModelSharedTextTest {
 
     private fun viewModel(
         engine: MockBaseLlmEngine,
-        database: app.m1k3.ai.assistant.database.MaDatabase = TestDatabaseFactory.createInMemoryDatabase(),
+        database: MaDatabase = TestDatabaseFactory.createInMemoryDatabase(),
     ): ChatScreenViewModel =
         ChatScreenViewModel(
             toolRegistry = NoTools,

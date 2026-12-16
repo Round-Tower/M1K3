@@ -74,28 +74,49 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.m1k3.ai.assistant.applog.AppLog
+import app.m1k3.ai.assistant.chat.ModelDownloadState
+import app.m1k3.ai.assistant.design.components.DownloadArrival
 import app.m1k3.ai.assistant.design.components.M1K3Wordmark
+import app.m1k3.ai.assistant.design.components.MarkdownText
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.feedback.feel
 import app.m1k3.ai.assistant.design.feedback.feelChange
+import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
+import app.m1k3.ai.assistant.passages.NotesSearchStore
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
+import app.m1k3.ai.assistant.tts.KokoroVoiceStore
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.ai.ModelDownloadManager
+import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
+import app.m1k3.ai.domain.ai.SystemBrainResolver
+import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.applog.LogSettings
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.chat.BrainArrival
 import app.m1k3.ai.domain.chat.BrainWordmark
 import app.m1k3.ai.domain.chat.ReadingMode
+import app.m1k3.ai.domain.download.DownloadKind
+import app.m1k3.ai.domain.download.NotesSearchOffer
+import app.m1k3.ai.domain.download.NotesSearchState
+import app.m1k3.ai.domain.home.AssistantOffer
 import app.m1k3.ai.domain.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.home.HomeNudge
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.settings.SettingsCopy
 import app.m1k3.ai.domain.settings.SettingsCopy.Section
+import app.m1k3.ai.domain.settings.VersionLabel
+import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.domain.sound.TouchFeedback
+import app.m1k3.ai.domain.tts.KokoroVoicePack
+import app.m1k3.ai.domain.tts.VoicePackState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -142,7 +163,7 @@ fun SettingsScreen(
     currentModel: LlmModel,
     onSelectBrain: (LlmModel) -> Unit,
     /** A brain's file on its way (accepted here or in the chat), shown arriving at the top of Brain. */
-    brainDownload: app.m1k3.ai.assistant.chat.ModelDownloadState? = null,
+    brainDownload: ModelDownloadState? = null,
     onNavigateToMemories: () -> Unit = {},
     onNavigateToDocuments: () -> Unit = {},
     onNavigateToRecorder: () -> Unit = {},
@@ -451,8 +472,8 @@ private fun AssistantRow() {
     if (offer.isAssistant == true) {
         SettingsRow(
             icon = Icons.Default.Mic,
-            title = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT,
-            detail = app.m1k3.ai.domain.home.AssistantOffer.IS_ASSISTANT_DETAIL,
+            title = AssistantOffer.IS_ASSISTANT,
+            detail = AssistantOffer.IS_ASSISTANT_DETAIL,
             // Still a door once M1K3 is the assistant: the sheet says how to call it, and what to
             // switch on when the phone's own triggers are off (Kev's Pixel came that way).
             modifier = Modifier.clickableFelt(role = Role.Button, onClick = offer.showSteps),
@@ -461,8 +482,8 @@ private fun AssistantRow() {
     } else {
         NavigationRow(
             Icons.Default.Mic,
-            app.m1k3.ai.domain.home.AssistantOffer.TITLE,
-            app.m1k3.ai.domain.home.AssistantOffer.DETAIL,
+            AssistantOffer.TITLE,
+            AssistantOffer.DETAIL,
             onClick = offer.showSteps,
         )
     }
@@ -476,7 +497,7 @@ private fun AssistantRow() {
 @Composable
 private fun BrainGroup(
     currentModel: LlmModel,
-    brainDownload: app.m1k3.ai.assistant.chat.ModelDownloadState?,
+    brainDownload: ModelDownloadState?,
     onSelectBrain: (LlmModel) -> Unit,
     deviceInfo: DeviceInfoProviderInterface,
     modelDownloadManager: ModelDownloadManager,
@@ -487,7 +508,7 @@ private fun BrainGroup(
     val devBuild = rememberDevBuild()
     val context = LocalContext.current
     val prefs: PreferencesStoreInterface = koinInject()
-    val miniBrain = koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
+    val miniBrain = koinInject<SystemBrainResolver>().current
     val bigEngine =
         remember(devBuild) {
             app.m1k3.ai.domain.ai
@@ -506,7 +527,7 @@ private fun BrainGroup(
     // llama.cpp file, so a LiteRT Big read "~2.8 GB download on first use" while it answered.
     // The rule is M1K3Tier.fetchOn's (tested); this row was not looked at on a phone.
     // Read again when a download ends: a new Big's engine is saved as its file lands.
-    val savedBigEngineKey = remember(brainDownload == null) { app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs).savedBigEngineKey() }
+    val savedBigEngineKey = remember(brainDownload == null) { PrefsBrainConfigStore(prefs).savedBigEngineKey() }
 
     SettingsGroup(Section.Brain, footer = SettingsCopy.BRAIN_FOOTER) {
         // A brain on its way is seen arriving here too: a pick on this screen used to start a
@@ -533,8 +554,8 @@ private fun BrainGroup(
         // Big can think before it answers; the brains under it cannot (ThinkingPolicy). Off unless
         // switched on, and the cost is said beside it. Kev + claude-opus-5.5, 2026-12-15.
         // Not offered on llama.cpp, where thinking last leaked into answers and has not been run since.
-        if (currentModel == LlmModel.Gemma4_E2B && bigEngine != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP) {
-            var thinks by remember { mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.ai.ThinkingPolicy.PREF_KEY, false)) }
+        if (currentModel == LlmModel.Gemma4_E2B && bigEngine != BigEngineChoice.LLAMA_CPP) {
+            var thinks by remember { mutableStateOf(prefs.getBoolean(ThinkingPolicy.PREF_KEY, false)) }
             RowDivider()
             SwitchRow(
                 icon = Icons.Default.Lightbulb,
@@ -544,7 +565,7 @@ private fun BrainGroup(
                 switchTag = "think_first_switch",
             ) { on ->
                 thinks = on
-                prefs.setBoolean(app.m1k3.ai.domain.ai.ThinkingPolicy.PREF_KEY, on)
+                prefs.setBoolean(ThinkingPolicy.PREF_KEY, on)
             }
         }
     }
@@ -552,17 +573,17 @@ private fun BrainGroup(
 
 /** A brain's file arriving: its picture filling, the bar, and how far it has got. Nothing when none is on its way. */
 @Composable
-private fun BrainDownloadArrival(download: app.m1k3.ai.assistant.chat.ModelDownloadState?) {
+private fun BrainDownloadArrival(download: ModelDownloadState?) {
     // The typed line holds still (a line that ticks never finishes typing); the percent ticks beside the bar.
     val (name, line, percent) =
         when (download) {
-            is app.m1k3.ai.assistant.chat.ModelDownloadState.Starting -> Triple(download.modelName, "Starting…", null)
-            is app.m1k3.ai.assistant.chat.ModelDownloadState.InProgress ->
-                Triple(download.modelName, "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(download.totalMB.toInt())}, from Hugging Face", download.progressPercent)
+            is ModelDownloadState.Starting -> Triple(download.modelName, "Starting…", null)
+            is ModelDownloadState.InProgress ->
+                Triple(download.modelName, "${BrainArrival.sizeLabel(download.totalMB.toInt())}, from Hugging Face", download.progressPercent)
             else -> return
         }
-    app.m1k3.ai.assistant.design.components.DownloadArrival(
-        kind = app.m1k3.ai.domain.download.DownloadKind.BRAIN,
+    DownloadArrival(
+        kind = DownloadKind.BRAIN,
         title = name.removeSuffix(" M1K3").uppercase(),
         line = line,
         count = percent?.let { "$it%" },
@@ -594,7 +615,7 @@ private fun BrainRow(
                 if (toFetch == null) {
                     SettingsCopy.DOWNLOADED
                 } else {
-                    "${app.m1k3.ai.domain.chat.BrainArrival.sizeLabel(toFetch.downloadMb)} download on first use"
+                    "${BrainArrival.sizeLabel(toFetch.downloadMb)} download on first use"
                 }
             val line = if (isRecommended) "$status · ${SettingsCopy.RECOMMENDED}" else status
             Text(line, style = MaterialTheme.typography.labelSmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
@@ -718,9 +739,9 @@ private fun ReadingGroup(prefs: PreferencesStoreInterface) {
                 color = colors.surfaceContainerLowest,
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
-                    app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides selected,
+                    LocalReadingMode provides selected,
                 ) {
-                    app.m1k3.ai.assistant.design.components.MarkdownText(
+                    MarkdownText(
                         text = READING_SAMPLE,
                         modifier = Modifier.padding(horizontal = MaSpacing.md, vertical = 10.dp),
                     )
@@ -757,13 +778,13 @@ private fun VoiceGroup(prefs: PreferencesStoreInterface) {
 @Composable
 private fun SoundAndTouchGroup(prefs: PreferencesStoreInterface) {
     var soundEffects by remember {
-        mutableStateOf(prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true))
+        mutableStateOf(prefs.getBoolean(EarconCues.PREF_KEY, true))
     }
     var haptics by remember {
         mutableStateOf(
             prefs.getBoolean(
-                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY,
-                app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_DEFAULT,
+                TouchFeedback.HAPTICS_PREF_KEY,
+                TouchFeedback.HAPTICS_DEFAULT,
             ),
         )
     }
@@ -775,7 +796,7 @@ private fun SoundAndTouchGroup(prefs: PreferencesStoreInterface) {
             checked = soundEffects,
         ) {
             soundEffects = it
-            prefs.setBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, it)
+            prefs.setBoolean(EarconCues.PREF_KEY, it)
         }
         RowDivider()
         SwitchRow(
@@ -786,7 +807,7 @@ private fun SoundAndTouchGroup(prefs: PreferencesStoreInterface) {
             switchTag = "haptics_switch",
         ) {
             haptics = it
-            prefs.setBoolean(app.m1k3.ai.domain.sound.TouchFeedback.HAPTICS_PREF_KEY, it)
+            prefs.setBoolean(TouchFeedback.HAPTICS_PREF_KEY, it)
         }
     }
 }
@@ -840,27 +861,27 @@ private fun GroundingGroup(prefs: PreferencesStoreInterface) {
  */
 @Composable
 private fun NotesSearchRow() {
-    val store: app.m1k3.ai.assistant.passages.NotesSearchStore = koinInject()
+    val store: NotesSearchStore = koinInject()
     val state by store.state.collectAsState()
     SettingsRow(
         icon = Icons.Default.Description,
-        title = app.m1k3.ai.domain.download.NotesSearchOffer.ROW_TITLE,
+        title = NotesSearchOffer.ROW_TITLE,
         modifier = Modifier.testTag("notes_search"),
         detailContent = {
             val now = state
-            if (now is app.m1k3.ai.domain.download.NotesSearchState.Fetching) {
-                app.m1k3.ai.assistant.design.components.DownloadArrival(
-                    kind = app.m1k3.ai.domain.download.DownloadKind.NOTES,
-                    title = app.m1k3.ai.domain.download.NotesSearchOffer.ARRIVING,
-                    line = app.m1k3.ai.domain.download.NotesSearchOffer.arriving(now),
-                    count = app.m1k3.ai.domain.download.NotesSearchOffer.count(now),
+            if (now is NotesSearchState.Fetching) {
+                DownloadArrival(
+                    kind = DownloadKind.NOTES,
+                    title = NotesSearchOffer.ARRIVING,
+                    line = NotesSearchOffer.arriving(now),
+                    count = NotesSearchOffer.count(now),
                     percent = now.percent,
                     animate = rememberMotionAllowed(),
                     modifier = Modifier.padding(top = 6.dp),
                 )
             } else {
                 Text(
-                    app.m1k3.ai.domain.download.NotesSearchOffer.row(now),
+                    NotesSearchOffer.row(now),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaColors.TextMuted,
                     modifier = Modifier.padding(top = 2.dp),
@@ -869,7 +890,7 @@ private fun NotesSearchRow() {
         },
         trailing = {
             when (val now = state) {
-                is app.m1k3.ai.domain.download.NotesSearchState.Absent -> {
+                is NotesSearchState.Absent -> {
                     Row {
                         // A half nobody finishes is dead weight: this is the way to be rid of it
                         // when there is no document, and so no card, to say it on.
@@ -883,20 +904,20 @@ private fun NotesSearchRow() {
                 }
 
                 // The line beside it says what this costs: the file is thrown away and fetched again.
-                app.m1k3.ai.domain.download.NotesSearchState.Broken -> {
+                NotesSearchState.Broken -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) { Text("Download again") }
                 }
 
-                is app.m1k3.ai.domain.download.NotesSearchState.Fetching -> {
+                is NotesSearchState.Fetching -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
                 }
 
-                is app.m1k3.ai.domain.download.NotesSearchState.Failed -> {
+                is NotesSearchState.Failed -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::accept)) { Text("Try again") }
                 }
 
                 // On the phone: nothing to ask for.
-                app.m1k3.ai.domain.download.NotesSearchState.Here -> {}
+                NotesSearchState.Here -> {}
             }
         },
     )
@@ -916,8 +937,8 @@ private fun YouGroup(
     // Kev + claude-opus-5.5, 2026-12-15 (Kev: "user name, a little about them, and chat output style").
     var style by remember {
         mutableStateOf(
-            app.m1k3.ai.domain.chat.AnswerStyle
-                .fromKey(prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)),
+            AnswerStyle
+                .fromKey(prefs.getString(AnswerStyle.PREF_KEY, null)),
         )
     }
 
@@ -946,7 +967,7 @@ private fun YouGroup(
             modifier = Modifier.fillMaxWidth().padding(MaSpacing.md).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
         ) {
-            app.m1k3.ai.domain.chat.AnswerStyle.picker().forEach { choice ->
+            AnswerStyle.picker().forEach { choice ->
                 ChoicePill(
                     label = choice.displayName,
                     selected = choice == style,
@@ -954,7 +975,7 @@ private fun YouGroup(
                     modifier = Modifier.weight(1f),
                 ) {
                     style = choice
-                    prefs.setString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, choice.key)
+                    prefs.setString(AnswerStyle.PREF_KEY, choice.key)
                 }
             }
         }
@@ -1062,7 +1083,7 @@ private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
     val version =
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            app.m1k3.ai.domain.settings.VersionLabel.of(
+            VersionLabel.of(
                 info.versionName,
                 androidx.core.content.pm.PackageInfoCompat
                     .getLongVersionCode(info),
@@ -1103,9 +1124,9 @@ private fun AboutGroup(onNavigateToLicenses: () -> Unit) {
  */
 @Composable
 private fun OwnVoiceRow() {
-    val store: app.m1k3.ai.assistant.tts.KokoroVoiceStore = koinInject()
+    val store: KokoroVoiceStore = koinInject()
     val state by store.state.collectAsState()
-    val size = app.m1k3.ai.domain.tts.KokoroVoicePack.sizeLabel
+    val size = KokoroVoicePack.sizeLabel
     SettingsRow(
         icon = Icons.Default.RecordVoiceOver,
         title = "M1K3's voice",
@@ -1113,30 +1134,30 @@ private fun OwnVoiceRow() {
         detailContent = {
             val line =
                 when (val now = state) {
-                    app.m1k3.ai.domain.tts.VoicePackState.NotInstalled -> {
+                    VoicePackState.NotInstalled -> {
                         "M1K3 speaks with this phone's voice until its own is downloaded ($size, from Hugging Face)."
                     }
 
-                    is app.m1k3.ai.domain.tts.VoicePackState.Downloading -> {
+                    is VoicePackState.Downloading -> {
                         "Downloading: ${(now.fraction * 100).toInt()}%"
                     }
 
-                    app.m1k3.ai.domain.tts.VoicePackState.Installed -> {
+                    VoicePackState.Installed -> {
                         "On this phone ($size). It speaks without the network."
                     }
 
-                    is app.m1k3.ai.domain.tts.VoicePackState.Failed -> {
+                    is VoicePackState.Failed -> {
                         now.message
                     }
                 }
-            val arriving = state as? app.m1k3.ai.domain.tts.VoicePackState.Downloading
+            val arriving = state as? VoicePackState.Downloading
             if (arriving == null) {
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
             } else {
                 // The voice's own picture, filling (Kev, 2026-12-11: an animation for each download).
                 val percent = (arriving.fraction * 100).toInt()
-                app.m1k3.ai.assistant.design.components.DownloadArrival(
-                    kind = app.m1k3.ai.domain.download.DownloadKind.VOICE,
+                DownloadArrival(
+                    kind = DownloadKind.VOICE,
                     title = "M1K3'S VOICE",
                     line = "$size, from Hugging Face",
                     count = "$percent%",
@@ -1148,19 +1169,19 @@ private fun OwnVoiceRow() {
         },
         trailing = {
             when (state) {
-                app.m1k3.ai.domain.tts.VoicePackState.NotInstalled -> {
+                VoicePackState.NotInstalled -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Download") }
                 }
 
-                is app.m1k3.ai.domain.tts.VoicePackState.Downloading -> {
+                is VoicePackState.Downloading -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::cancel)) { Text("Cancel") }
                 }
 
-                app.m1k3.ai.domain.tts.VoicePackState.Installed -> {
+                VoicePackState.Installed -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::remove)) { Text("Remove") }
                 }
 
-                is app.m1k3.ai.domain.tts.VoicePackState.Failed -> {
+                is VoicePackState.Failed -> {
                     androidx.compose.material3.TextButton(onClick = feel(onClick = store::install)) { Text("Try again") }
                 }
             }
