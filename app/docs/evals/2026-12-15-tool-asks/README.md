@@ -144,6 +144,15 @@ not-asks acted on; `tool-unread.json` 43 of 43; `tool-use.json` 5 of 5. The tuni
 near-misses, where Mini's own call acted on two yesterday, were not run again: with no tool that
 changes the phone in its hands there is nothing for it to call (pinned by a test).
 
+## The held half, and what of it has been seen
+
+The held messages have still not been read. Their answers have been glimpsed twice in log output
+while reading a run's failures: two answers to held not-asks on 16 December, and, later that day in
+run `2026-12-16-i-regression`, the answers and the expected tool and values of the six held asks
+that were missed (a 45-second timer, an alarm at 5, volume to 20 and to 90, a volume reading, the
+apps settings). None of the messages themselves was seen, and the reading rule was not changed
+after either glimpse: the held count was 39 of 45 before and after.
+
 ## Not done, and not known
 
 - Nothing ran on a phone, and nothing was spoken: speech-to-text has slips of its own.

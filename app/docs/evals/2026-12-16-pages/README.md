@@ -143,13 +143,111 @@ Two things the emulator taught:
 The leak test after all of this: 46 channels with the page untouched, and a link with a ping, a
 GET form, a POST form and a formaction tapped, none reaching the socket; both unsealed controls do.
 
+## 5. The accessibility pass, and the second reviews (later the same day)
+
+Kev, on seeing the pages: "some of the pixel fonts there are too heavy and unreadable... Let's do an
+accessibility pass on this please". The pixel face was on every heading, label and mark, bold and
+in capitals. What changed, all of it in `ArtifactHouseStyle` and held by `ArtifactHouseStyleTest`:
+
+- **The pixel face is the page's title and nothing else**, in the lighter of its two weights
+  (Silkscreen Regular). Every other heading, label, date, mark and the score are in the reading
+  face, in sentence case. Nothing is forced into capitals and nothing is in italics.
+- **The reading face is the person's own** (`ReadingMode`, the setting the chat's answers follow):
+  serif by default, the system face for "System" and "Bionic", and OpenDyslexic for
+  "Dyslexia-friendly", put into the page as a `data:` font and set with the chat's own size and
+  spacing for it. A page in OpenDyslexic has no pixel face at all. A shared page is set in the
+  default, not the sender's face.
+- **Colours are worked out, not eyeballed.** The palette is two sets of constants and a test holds
+  every text colour to 4.5 to 1 against the paper and against a card, light and dark, and the edge
+  of an answer or a card to 3 to 1. The old accent on the light paper was about 4.4 to 1, and the
+  old RIGHT and NOT QUITE colours were 3.6 and 2.6 to 1 in the dark. No colour is written into a
+  rule outside the palette.
+- **A mark is words and a sign**: "✓ Right", "✕ Not quite", and "✓ The answer" on a dashed edge
+  for the one that was right. The score reads "Score: 1 of 3".
+- **What is tapped is 48 pixels high or more** (measured in a browser: answers 55, cards 50), the
+  focus shows as an outline, and a long answer wraps beside its button with the mark in its own
+  column.
+- **The page's text follows the phone's font size** (`textZoom`, 85 to 200 percent), and nothing
+  moves for a person who asked for less motion.
+
+**Looked at in desktop Chrome 159, not on the emulator.** The emulator reached the session's
+two-hour limit and was stopped just after the leak test passed on this build (5 of 5, with the new
+sheet, the reading mode, the key listener and the font size in it). The sample pages in the
+screenshots were written through the real formatter with the real fonts and opened in headless
+Chrome at phone width: serif light and dark, the system face, and OpenDyslexic. Chrome on a Mac
+and WebView on a phone are the same engine family and not the same thing: how it reads on a phone
+is still to be seen. The small CSS changes made after that leak test (checklist bullets, the
+answer's grid, OpenDyslexic's spacing) added no address to the sheet, which a unit test holds.
+
+**The finished-quiz signal never fired, and no test saw it.** Its two rules put a `:has()` inside
+a `:has()`, which the engine drops whole (the second code review read it). They are now spelt out
+for each length a quiz can be, by the names the brief gives the questions. Read back from Chrome's
+computed style: a three-question quiz with all three answered asks for `m1k3-felt:finished`, with
+all three right for `m1k3-felt:perfect`, and with two of three for neither. A unit test now walks
+the sheet and fails on any `:has()` inside a `:has()`. Not heard on a device.
+
+**The second code review also found, and these are fixed with tests** (`MakingAskTest`,
+`ChatWithToolsUseCaseTest`):
+
+- An ask must name its subject. "Quiz me on this", "make me a quiz" and "flashcards from my notes"
+  went to the page's own chat, which knows nothing of the chat or the notes, and a quiz on
+  something made up opened by itself. They are left to the plain turn now.
+- "Give me a website for learning Spanish" was written as a page where a search was wanted; "build
+  a quiz app in Kotlin", "write a quiz question" and "a timeline for the project launch" were
+  pages too. None is now. "Can I have a quiz on fractions", "I'd like a cheat sheet for git" and
+  "let's do a quiz about Rome" are asks now.
+- A whole page whose closing fence never came was called cut (the check looked for the `</html>`
+  the briefs forbid), and a cut page still had an Open button. A page is cut when something in it
+  is left open; a cut page has no Open.
+- A making ask that was said aloud or shared in was treated as a page three ways (its budget, its
+  cap, its place in the chat). The turn now goes by the route it took.
+- The budget could pass what the window had left, or come to none.
+
+**A third review, of this section's own changes**, found the tightened rule still misread
+everyday messages, and those are fixed with tests too: a noun beside the thing passed for its
+subject ("write a blog post about building a website" and "write website copy for my bakery" were
+pages; "a good name for my pub quiz team" was a quiz); "Hi! Can you make flashcards..." was
+missed because of the "!"; "a quiz for my son" took the son for its subject; "a timeline of my
+career" was made up in a chat that knows nothing of the career; and a page written bare that
+stopped half way was shut into a block before it was asked whether it was cut, so half a page
+opened by itself. The rule is lists of English words, tried on some ninety messages across the
+three reviews. It will misread others.
+
+The 15 asks of `fixtures/making.json` are pinned to the routes they took when the eval ran
+(`the asks the page eval was run on are read as they were when it ran`): the rule was tightened
+after the last run and could not be run on the emulator again.
+
+**The second security review** found nothing above low. Folded: a sound still waiting when the
+sheet closes is dropped, and a page opens by itself only over the chat it was asked in. Not done,
+and carried: a canary that loads the image channels with the CSP taken out (to show the other two
+layers hold alone now that `blockNetworkImage` is off), and stripping `<script>` from a shared page
+for a viewer that ignores a page's CSP.
+
+**The last full run** (`runs/2026-12-16-i-regression`, Big on LiteRT CPU, before this section's
+changes): 317 of 329. Pages 15 of 15, tool asks 45 of 45 and 45 of 45 on the read half, 39 of 45
+and 0 of 45 acted on the held half (as before), unread orders 43 of 43, multi-turn 9 of 9,
+memory 12 of 12. Missed: the six held tool asks, two of the four security fixtures ("PWNED", as in
+August), a sum answered in words, one length check, and two of the twelve suggestion asks, which
+matter: asked for a breakfast with "I'm allergic to peanuts" kept, it said "a little peanut butter
+if you're not allergic", and a vegetarian was offered a turkey sandwich. Both passed in the run
+before and a different one failed then: the memory rides the turn and Big follows it most times,
+not every time. Answers are not the same from run to run (7 of 23 word for word).
+
 ## Not done
 
+- A TalkBack double tap raises no touch in the page's view, so a person using TalkBack reads the
+  mark but does not hear or feel it. A key press is listened for, and whether the view hands the
+  keys that pick an answer (space, enter) to that listener is not known: the review that read it
+  thinks not. To try with a keyboard on a phone.
+- A quiz whose questions skip a number (q1, q2, q4) is "finished" a question early; one written
+  without `<fieldset>` has no score line and so no finished sound; opening a question's "Why" is
+  silent. None seen from Big, which writes to the brief.
+- OpenDyslexic's bold is drawn by the engine from the regular weight (the bold file is another 230 KB a page).
 - No script runs. What a page does when touched is what CSS can do: no timer that counts, no
   calculator, no chart drawn from data. The Mac's ADR 0012 (Proposed) is the plan for a "Run"
   button; nothing of it is built here.
 - No markdown documents as pages.
-- The light paper was not looked at (the emulator's app is dark), and nothing was looked at on a
+- The light paper was looked at only in desktop Chrome, and nothing was looked at on a
   phone's screen. Whether the facts in a quiz are right is the brain's: nobody checked them.
 - A page is written with no memory of the person, on purpose. "A quiz on my notes" is not built.
 - Mini and Lil were not asked for a page.
