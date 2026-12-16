@@ -1,5 +1,6 @@
 package app.m1k3.ai.domain.chat.services
 
+import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.format.ChatFormat
 import app.m1k3.ai.domain.tools.Tool
@@ -454,8 +455,8 @@ class UnifiedPromptBuilderTest {
             EnrichedContext.empty().copy(
                 historyTurns =
                     listOf(
-                        app.m1k3.ai.domain.chat.ChatHistory.Turn(fromUser = true, text = "Give me three names for a black cat."),
-                        app.m1k3.ai.domain.chat.ChatHistory.Turn(fromUser = false, text = "Midnight, Shadow and Onyx."),
+                        ChatHistory.Turn(fromUser = true, text = "Give me three names for a black cat."),
+                        ChatHistory.Turn(fromUser = false, text = "Midnight, Shadow and Onyx."),
                     ),
                 memoryTurn = "A few things about me.\n- I'm vegetarian",
                 hasMemoryContext = true,

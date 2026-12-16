@@ -1,11 +1,14 @@
 package app.m1k3.ai.assistant.chat
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.ai.LookStopped
 import app.m1k3.ai.assistant.ai.MediaCapable
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.MediaAnswer
 import app.m1k3.ai.domain.ai.MediaKind
@@ -71,7 +74,7 @@ class ChatScreenViewModelMediaTest {
             calls++
             lastPrompt = prompt
             lastBytes = media.size
-            if (stopped) return Result.failure(app.m1k3.ai.assistant.ai.LookStopped())
+            if (stopped) return Result.failure(LookStopped())
             if (fails) return Result.failure(RuntimeException("Could not take that in: media not understood"))
             onToken("A fox")
             onToken(" on a hill.")
@@ -82,6 +85,8 @@ class ChatScreenViewModelMediaTest {
     private fun viewModel(engine: BaseLlmEngine): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = engine,
             conversationRepo = ConversationRepository(database),
             database = database,

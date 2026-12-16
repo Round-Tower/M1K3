@@ -32,7 +32,6 @@ object ClockAsk {
             .filter { it.isNotEmpty() }
             .joinToString(" ") { SLIPS[it] ?: it }
 
-    private val APOSTROPHES = Regex("['’‘]")
     private val NOT_WORDS = Regex("[^a-z0-9 ]")
     private val SPACES = Regex("\\s+")
 

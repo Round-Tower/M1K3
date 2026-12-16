@@ -7,7 +7,9 @@ Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.8 (the command shapes;
 what a phone does with them is seen only by running). Prior: none (new file).
 """
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import run
 
@@ -59,6 +61,51 @@ class FixtureIdTest(unittest.TestCase):
         self.assertEqual(run.known_id("a", mine), "a")
         self.assertIsNone(run.known_id("c;reboot", mine))
         self.assertIsNone(run.known_id(None, mine))
+
+
+class FixtureFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        for name in ("memory.json", "voice.json", "tool-asks-dev.json", "tool-asks-held.json", "tool-asks-tuning.json"):
+            (self.dir / name).write_text("[]")
+        self.notes = []
+
+    def names(self, patterns, held=False):
+        return [Path(f).name for f in run.fixture_files(patterns, fixtures_dir=self.dir, note=self.notes.append, held=held)]
+
+    def test_standing_is_every_file_but_the_held_out_and_the_tuning_ones(self):
+        self.assertEqual(self.names(["standing"]), ["memory.json", "tool-asks-dev.json", "voice.json"])
+
+    def test_a_wildcard_leaves_a_held_out_file_out_and_says_so(self):
+        names = self.names([str(self.dir / "*.json")])
+        self.assertNotIn("tool-asks-held.json", names)
+        self.assertIn("tool-asks-tuning.json", names)
+        self.assertEqual(len(self.notes), 1)
+        self.assertIn("held out", self.notes[0])
+
+    def test_a_wildcard_the_shell_expanded_leaves_it_out_too(self):
+        # `fixtures/*.json` unquoted reaches run.py as a list of paths: naming is not consent.
+        expanded = [str(p) for p in sorted(self.dir.glob("*.json"))]
+        self.assertNotIn("tool-asks-held.json", self.names(expanded))
+        self.assertEqual(len(self.notes), 1)
+
+    def test_a_held_out_file_runs_only_when_asked_for(self):
+        self.assertEqual(self.names([str(self.dir / "tool-asks-held.json")]), [])
+        self.assertEqual(self.names([str(self.dir / "tool-asks-held.json")], held=True), ["tool-asks-held.json"])
+        self.assertIn("tool-asks-held.json", self.names([str(self.dir / "*.json")], held=True))
+
+    def test_a_file_asked_for_twice_is_run_once_however_it_was_spelt(self):
+        dotted = str(self.dir / "." / "memory.json")
+        self.assertEqual(self.names([dotted, str(self.dir / "memory.json"), "standing"]), ["memory.json", "tool-asks-dev.json", "voice.json"])
+
+    def test_a_named_file_that_is_not_there_stops_the_run(self):
+        with self.assertRaises(SystemExit):
+            self.names([str(self.dir / "memory-limts.json")])
+
+    def test_the_real_standing_set_is_there_and_holds_no_held_out_file(self):
+        files = run.fixture_files(["standing"])
+        self.assertGreater(len(files), 10)
+        self.assertFalse([f for f in files if f.endswith(("-held.json", "-tuning.json"))])
 
 
 class SeededMemoriesTest(unittest.TestCase):
@@ -211,17 +258,23 @@ class CleanupLinesTest(unittest.TestCase):
     """2026-12-07: the cable came out mid-run, and the sweep in the finally reached nothing."""
 
     def test_the_lines_put_the_phone_back_as_it_was(self):
-        lines = run.cleanup_lines(run.Transport("outside"), "3")
-        self.assertIn("adb shell settings put global stay_on_while_plugged_in 3", lines)
-        self.assertIn(f"adb shell am stop-app {run.PACKAGE}", lines)
-        self.assertTrue(any(run.FIXTURES_NAME in line and line.startswith("adb shell rm -f") for line in lines))
-        self.assertEqual(lines[-1], f"adb shell rmdir {run.OUTSIDE_EVAL_DIR}")
+        lines = run.cleanup_lines(run.Transport("outside"), "3", "S1")
+        self.assertIn("adb -s S1 shell settings put global stay_on_while_plugged_in 3", lines)
+        self.assertIn(f"adb -s S1 shell am stop-app {run.PACKAGE}", lines)
+        self.assertTrue(any(run.FIXTURES_NAME in line and line.startswith("adb -s S1 shell rm -f") for line in lines))
+        self.assertEqual(lines[-1], f"adb -s S1 shell rmdir {run.OUTSIDE_EVAL_DIR}")
 
     def test_an_unreadable_setting_goes_back_to_off_and_run_as_leaves_the_folder(self):
-        lines = run.cleanup_lines(run.Transport("run-as"), "null")
-        self.assertIn("adb shell settings put global stay_on_while_plugged_in 0", lines)
+        lines = run.cleanup_lines(run.Transport("run-as"), "null", "S1")
+        self.assertIn("adb -s S1 shell settings put global stay_on_while_plugged_in 0", lines)
         self.assertFalse(any("rmdir" in line for line in lines))
-        self.assertTrue(any(line.startswith(f"adb shell run-as {run.PACKAGE} rm -f") for line in lines))
+        self.assertTrue(any(line.startswith(f"adb -s S1 shell run-as {run.PACKAGE} rm -f") for line in lines))
+
+    def test_every_line_names_its_device(self):
+        # The house rule for adb: always -s, never whichever device happens to be attached.
+        for kind in ("outside", "run-as"):
+            for line in run.cleanup_lines(run.Transport(kind), "0", "59021JEBF12282"):
+                self.assertTrue(line.startswith("adb -s 59021JEBF12282 "), line)
 
 
 class ReadingsTest(unittest.TestCase):

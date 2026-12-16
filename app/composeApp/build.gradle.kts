@@ -60,8 +60,8 @@ kotlin {
             implementation(libs.sqlcipher)
             implementation(libs.androidx.security.crypto)
 
-            // ONNX Runtime — used by MiniLmEmbeddingEngine, GemmaEmbeddingEngine,
-            // and KokoroTtsEngine. Not used for LLM inference (that's Ma/llama.cpp).
+            // ONNX Runtime — used by KokoroTtsEngine only (M1K3's voice). Not used for LLM
+            // inference (that's Ma/llama.cpp) or, since 2026-12-16, for embeddings.
             implementation(libs.onnxruntime.android)
 
             // WorkManager — background downloads survive screen lock
@@ -70,12 +70,6 @@ kotlin {
             // Koin Android
             implementation(libs.koin.android)
             implementation(libs.koin.androidx.compose)
-
-            // JVector HNSW graph, used by VectorSearchManager for memory
-            // semantic search (falls back to linear-scan when the graph is
-            // empty/stale). Personal-knowledge passage search is a separate
-            // path and uses LinearScanVectorIndex, not this dependency.
-            implementation(libs.jvector)
 
             // ML Kit GenAI Prompt API (Gemini Nano / AICore) — Mini M1K3's
             // system-model brain. Pulls in com.google.android.datatransport

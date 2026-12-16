@@ -2,6 +2,7 @@ package app.m1k3.ai.assistant.recorder
 
 import app.m1k3.ai.domain.ai.Wav
 import app.m1k3.ai.domain.recorder.RecordingFiles
+import app.m1k3.ai.domain.recorder.Waveform
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -85,7 +86,7 @@ class FileRecordingShelfTest {
         shelf.file(1_000).apply { parentFile?.mkdirs() }.writeBytes(Wav.pcm16(ShortArray(2 * rate) { 12_000 }, rate))
 
         val drawn = shelf.recordings().single().columns
-        assertEquals(app.m1k3.ai.domain.recorder.Waveform.COLUMNS, drawn.size)
+        assertEquals(Waveform.COLUMNS, drawn.size)
         assertTrue(drawn.all { it > 0.5f })
         // Kept beside the recording: the sound is not read again for it.
         assertTrue(File(dir, "1000.cols").isFile)

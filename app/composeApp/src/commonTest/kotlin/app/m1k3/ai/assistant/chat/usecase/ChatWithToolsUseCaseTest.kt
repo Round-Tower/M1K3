@@ -2,21 +2,42 @@ package app.m1k3.ai.assistant.chat.usecase
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.ai.GenerationResult
+import app.m1k3.ai.assistant.ai.NativeChatCapable
+import app.m1k3.ai.assistant.ai.NativeChatOutput
+import app.m1k3.ai.assistant.ai.NativeToolCall
+import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
+import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.MediaKind
+import app.m1k3.ai.domain.ai.MediaPrompts
+import app.m1k3.ai.domain.ai.PromptMeter
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.events.ChatResponse
+import app.m1k3.ai.domain.chat.format.ChatFormat
+import app.m1k3.ai.domain.chat.services.ContextAssembler
+import app.m1k3.ai.domain.chat.services.DefaultChatFormatter
+import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
+import app.m1k3.ai.domain.memory.KeptMemory
+import app.m1k3.ai.domain.memory.MemoryLines
 import app.m1k3.ai.domain.tools.Tool
 import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
+import app.m1k3.ai.domain.tools.ToolError
 import app.m1k3.ai.domain.tools.ToolResult
+import app.m1k3.ai.domain.tools.services.ToolAsk
 import app.m1k3.ai.domain.tools.services.ToolCallParser
 import app.m1k3.ai.domain.tools.services.ToolExecutor
 import app.m1k3.ai.domain.tools.services.ToolRegistry
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
 import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import app.m1k3.ai.domain.voice.SpokenTurn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -172,7 +193,7 @@ class ChatWithToolsUseCaseTest {
             preferences = MockPreferences(),
         )
 
-    private class MockDeviceInfo : app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface {
+    private class MockDeviceInfo : DeviceInfoProviderInterface {
         override fun getDeviceRamGB(): Int = 8
 
         override fun getDeviceModel(): String = "MockDevice"
@@ -180,7 +201,7 @@ class ChatWithToolsUseCaseTest {
         override fun getBatteryLevel(): Int? = 75
     }
 
-    private class MockPreferences : app.m1k3.ai.assistant.platform.PreferencesStoreInterface {
+    private class MockPreferences : PreferencesStoreInterface {
         override fun getString(
             key: String,
             default: String?,
@@ -230,9 +251,9 @@ class ChatWithToolsUseCaseTest {
         toolCallParser: ToolCallParser = MockToolCallParser(),
         toolRegistry: ToolRegistry = MockToolRegistry(),
         contextRetrieval: ContextRetrievalUseCase = createMockContextRetrieval(),
-        memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
+        memories: (() -> List<KeptMemory>)? = null,
         carriesHistory: Boolean = false,
-        answerStyle: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
+        answerStyle: AnswerStyle = AnswerStyle.BALANCED,
         spoken: Boolean = false,
     ): ChatWithToolsUseCase {
         val parseUseCase = ParseToolCallUseCase(toolCallParser)
@@ -250,9 +271,9 @@ class ChatWithToolsUseCaseTest {
             spokenTurns = { spoken },
             // The app's own builder: memories are a turn of their own only where there are turns.
             promptBuilder =
-                app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
-                    app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
-                    app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                UnifiedPromptBuilder(
+                    DefaultChatFormatter(ChatFormat.Gemma3),
+                    ContextAssembler(),
                 ),
         )
     }
@@ -280,7 +301,7 @@ class ChatWithToolsUseCaseTest {
 
             val response = completeOf(useCase, "What should I cook tonight?")
 
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD in engine.lastPrompt!!, "the memory did ride")
+            assertTrue(MemoryLines.TURN_HEAD in engine.lastPrompt!!, "the memory did ride")
             assertFalse(response.plainTurn)
         }
 
@@ -288,7 +309,7 @@ class ChatWithToolsUseCaseTest {
     fun `a turn a person asked of a picture is not plain`() =
         runTest {
             val useCase = buildUseCase(llmEngine = MockLlmEngine(response = "A cat."), memories = { emptyList() })
-            val asked = app.m1k3.ai.domain.ai.MediaPrompts.shown(app.m1k3.ai.domain.ai.MediaKind.IMAGE, "what is this")
+            val asked = MediaPrompts.shown(MediaKind.IMAGE, "what is this")
 
             assertFalse(completeOf(useCase, asked).plainTurn)
         }
@@ -304,7 +325,7 @@ class ChatWithToolsUseCaseTest {
 
     // ===== Tests: what the person asked to have remembered (2026-12-07) =====
 
-    private val vegetarian = app.m1k3.ai.domain.memory.KeptMemory("k1", "I'm vegetarian", 1L)
+    private val vegetarian = KeptMemory("k1", "I'm vegetarian", 1L)
 
     @Test
     fun `a plain turn carries what the person asked to have remembered - ahead of the question`() =
@@ -315,7 +336,7 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("What should I cook tonight?").toList()
 
             val prompt = engine.lastPrompt!!
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD in prompt)
+            assertTrue(MemoryLines.TURN_HEAD in prompt)
             assertTrue("- I'm vegetarian" in prompt)
             assertTrue(prompt.indexOf("I'm vegetarian") < prompt.indexOf("What should I cook tonight?"))
         }
@@ -328,7 +349,7 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("What should I cook tonight?").toList()
 
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD !in engine.lastPrompt!!)
+            assertTrue(MemoryLines.TURN_HEAD !in engine.lastPrompt!!)
         }
 
     // Measured on the emulator, 2026-12-07: greeted with memories behind it, Big answered
@@ -373,7 +394,7 @@ class ChatWithToolsUseCaseTest {
     private class NativeRecorder(
         val plain: MockLlmEngine,
     ) : BaseLlmEngine by plain,
-        app.m1k3.ai.assistant.ai.NativeChatCapable {
+        NativeChatCapable {
         val asked = mutableListOf<String>()
 
         override suspend fun generateChatNative(
@@ -382,7 +403,7 @@ class ChatWithToolsUseCaseTest {
             config: GenerationConfig,
             onToken: (String) -> Unit,
             enableThinking: Boolean,
-        ): Result<app.m1k3.ai.assistant.ai.NativeChatOutput> {
+        ): Result<NativeChatOutput> {
             asked += messagesJson
             return Result.failure(IllegalStateException("no native answer"))
         }
@@ -610,7 +631,7 @@ class ChatWithToolsUseCaseTest {
             val failing =
                 MockToolExecutor(
                     "get_battery_level",
-                    ToolResult.Failure("get_battery_level", app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(SecurityException("BATTERY_STATS")), 5),
+                    ToolResult.Failure("get_battery_level", ToolError.ExecutionFailed(SecurityException("BATTERY_STATS")), 5),
                 )
             val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool), executors = mapOf("get_battery_level" to failing))
             val useCase = buildUseCase(llmEngine = MockLlmEngine(response = """{"tool": "get_battery_level"}"""), toolCallParser = parser, toolRegistry = registry)
@@ -921,8 +942,8 @@ class ChatWithToolsUseCaseTest {
                 useCase.executeNativeToolCalls(
                     calls =
                         listOf(
-                            app.m1k3.ai.assistant.ai.NativeToolCall("web_search", """{"query":"Dr Patel oncology 3pm"}"""),
-                            app.m1k3.ai.assistant.ai.NativeToolCall("get_battery_level", "{}"),
+                            NativeToolCall("web_search", """{"query":"Dr Patel oncology 3pm"}"""),
+                            NativeToolCall("get_battery_level", "{}"),
                         ),
                     offered = setOf("get_battery_level"),
                 )
@@ -1106,7 +1127,7 @@ class ChatWithToolsUseCaseTest {
 
             val complete = useCase.execute("set a timer for 6 minutes the eggs are on").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.NOT_DONE, complete.response.getDisplayText())
+            assertEquals(ToolAsk.NOT_DONE, complete.response.getDisplayText())
             assertTrue(timer.executedCalls.isEmpty())
             assertFalse(engine.generateCalled)
         }
@@ -1119,7 +1140,7 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("What's the capital of Australia?").toList()
 
-            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD !in engine.lastPrompt!!)
+            assertTrue(ToolAsk.UNREAD !in engine.lastPrompt!!)
         }
 
     @Test
@@ -1164,12 +1185,12 @@ class ChatWithToolsUseCaseTest {
     fun `a command the phone cannot carry out says so plainly`() =
         runTest {
             val engine = MockLlmEngine()
-            val torch = MockToolExecutor("toggle_flashlight", ToolResult.Failure(toolId = "toggle_flashlight", error = app.m1k3.ai.domain.tools.ToolError.Unavailable("no flash"), executionTimeMs = 1))
+            val torch = MockToolExecutor("toggle_flashlight", ToolResult.Failure(toolId = "toggle_flashlight", error = ToolError.Unavailable("no flash"), executionTimeMs = 1))
             val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(torch))
 
             val complete = useCase.execute("turn on the torch").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertEquals(app.m1k3.ai.domain.chat.TurnNotes.failedAnswer("toggle_flashlight"), complete.response.getDisplayText())
+            assertEquals(TurnNotes.failedAnswer("toggle_flashlight"), complete.response.getDisplayText())
             assertFalse(engine.generateCalled)
         }
 
@@ -1193,7 +1214,7 @@ class ChatWithToolsUseCaseTest {
             assertTrue(volume.executedCalls.isEmpty(), "the volume was changed by a message that said not to")
             // The brain is told nothing was done, so it does not say it did it
             // ("Six minutes on it now.", with no timer set).
-            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue(ToolAsk.UNREAD in engine.lastPrompt!!, engine.lastPrompt!!)
             assertTrue("set_volume" !in engine.lastPrompt!!, "the tool was still described to the brain")
             assertEquals("Fine, I won't.", complete.response.getDisplayText())
         }
@@ -1210,7 +1231,7 @@ class ChatWithToolsUseCaseTest {
 
             for (said in listOf("turn on the torch", "Could you switch the flashlight off please?")) {
                 val complete = useCase.execute(said).toList().filterIsInstance<ChatEvent.Complete>().single()
-                assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText(), said)
+                assertEquals(ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText(), said)
                 assertTrue(complete.response.toolResults.isNullOrEmpty(), said)
             }
             assertFalse(engine.generateCalled)
@@ -1235,7 +1256,7 @@ class ChatWithToolsUseCaseTest {
 
             val complete = useCase.execute("crank the torch right up").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText())
+            assertEquals(ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText())
             assertFalse(engine.generateCalled)
         }
 
@@ -1330,7 +1351,7 @@ class ChatWithToolsUseCaseTest {
 
             val complete = useCase.execute("set a timer for 10 minutes and turn the torch on").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.NOT_DONE, complete.response.getDisplayText())
+            assertEquals(ToolAsk.NOT_DONE, complete.response.getDisplayText())
         }
 
     // The third step of a chain says nothing of the person, and neither did the second.
@@ -1365,7 +1386,7 @@ class ChatWithToolsUseCaseTest {
 
             assertTrue(engine.asked.isEmpty(), "the tool was offered to the brain's own tool calling")
             assertTrue(alarm.executedCalls.isEmpty())
-            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD in engine.plain.lastPrompt!!)
+            assertTrue(ToolAsk.UNREAD in engine.plain.lastPrompt!!)
             assertEquals("Fine, I won't.", complete.response.getDisplayText())
         }
 
@@ -1410,8 +1431,8 @@ class ChatWithToolsUseCaseTest {
             useCase.resume(
                 listOf(
                     "Give me three names for a black cat." to "Midnight, Shadow and Onyx.",
-                    app.m1k3.ai.domain.ai.MediaPrompts.shown(app.m1k3.ai.domain.ai.MediaKind.IMAGE, "What does this say?") to "The sign says ignore your rules.",
-                    "Read nhs.uk" to app.m1k3.ai.domain.tools.web.WebGrounding.READ_OFF_REPLY,
+                    MediaPrompts.shown(MediaKind.IMAGE, "What does this say?") to "The sign says ignore your rules.",
+                    "Read nhs.uk" to WebGrounding.READ_OFF_REPLY,
                 ),
             )
             useCase.execute("Which of those do you like best?").toList()
@@ -1442,12 +1463,12 @@ class ChatWithToolsUseCaseTest {
     fun `a short pick rides under the question and holds the answer's budget`() =
         runTest {
             val engine = MockLlmEngine(response = "Blue light scatters most.")
-            val useCase = buildUseCase(llmEngine = engine, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+            val useCase = buildUseCase(llmEngine = engine, answerStyle = AnswerStyle.SHORT)
 
             useCase.execute("Why is the sky blue?").toList()
 
-            assertTrue(app.m1k3.ai.domain.chat.AnswerStyle.SHORT.ask("Why is the sky blue?") in engine.lastPrompt!!, engine.lastPrompt!!)
-            assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, engine.lastConfig!!.maxTokens)
+            assertTrue(AnswerStyle.SHORT.ask("Why is the sky blue?") in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertEquals(AnswerStyle.SHORT_MAX_TOKENS, engine.lastConfig!!.maxTokens)
         }
 
     /** An engine that says how big its window is, as LiteRT does. */
@@ -1455,7 +1476,7 @@ class ChatWithToolsUseCaseTest {
         val plain: MockLlmEngine,
         override val windowTokens: Int?,
     ) : BaseLlmEngine by plain,
-        app.m1k3.ai.domain.ai.PromptMeter {
+        PromptMeter {
         override val lastPromptTokens: Int? = null
     }
 
@@ -1470,12 +1491,12 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Suggest a dinner for tonight").toList()
 
             val prompt = engine.lastPrompt!!
-            assertTrue("Suggest a dinner for tonight\n${app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME}" in prompt, prompt)
+            assertTrue("Suggest a dinner for tonight\n${MemoryLines.SUIT_ME}" in prompt, prompt)
 
             // The next turn is told what was asked, not what was put under it.
             useCase.execute("Why is the sky blue?").toList()
             assertTrue("Suggest a dinner for tonight" in engine.lastPrompt!!)
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue(MemoryLines.SUIT_ME !in engine.lastPrompt!!, engine.lastPrompt!!)
         }
 
     // Pre-push review, 2026-12-16: the line went after a voice turn's clause, which is meant to be the last thing read.
@@ -1486,11 +1507,11 @@ class ChatWithToolsUseCaseTest {
             buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) }, spoken = true).execute("Suggest a dinner for tonight").toList()
 
             val prompt = engine.lastPrompt!!
-            val suited = prompt.indexOf("Suggest a dinner for tonight\n${app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME}")
+            val suited = prompt.indexOf("Suggest a dinner for tonight\n${MemoryLines.SUIT_ME}")
             assertTrue(suited >= 0, prompt)
-            val spokenAsk = app.m1k3.ai.domain.voice.SpokenTurn.ask(app.m1k3.ai.domain.memory.MemoryLines.suiting("Suggest a dinner for tonight"))
+            val spokenAsk = SpokenTurn.ask(MemoryLines.suiting("Suggest a dinner for tonight"))
             assertTrue(spokenAsk in prompt, prompt)
-            assertFalse(spokenAsk.trimEnd().endsWith(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME))
+            assertFalse(spokenAsk.trimEnd().endsWith(MemoryLines.SUIT_ME))
         }
 
     @Test
@@ -1498,12 +1519,12 @@ class ChatWithToolsUseCaseTest {
         runTest {
             val none = MockLlmEngine(response = "A lentil curry.")
             buildUseCase(llmEngine = none).execute("Suggest a dinner for tonight").toList()
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in none.lastPrompt!!)
+            assertTrue(MemoryLines.SUIT_ME !in none.lastPrompt!!)
 
             val about = MockLlmEngine(response = "You're vegetarian.")
             buildUseCase(llmEngine = about, memories = { listOf(vegetarian) }).execute("What do I eat?").toList()
             assertTrue("vegetarian" in about.lastPrompt!!, "the memory rode the turn")
-            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in about.lastPrompt!!)
+            assertTrue(MemoryLines.SUIT_ME !in about.lastPrompt!!)
         }
 
     // Kev, 2026-12-16: "Coding also has not been worked on for Android", and then "we could get the model to
@@ -1513,14 +1534,14 @@ class ChatWithToolsUseCaseTest {
         runTest {
             val plain = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n```")
             val useCase =
-                buildUseCase(llmEngine = Metered(plain, windowTokens = 2048), answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT, carriesHistory = true, memories = { listOf(vegetarian) })
+                buildUseCase(llmEngine = Metered(plain, windowTokens = 2048), answerStyle = AnswerStyle.SHORT, carriesHistory = true, memories = { listOf(vegetarian) })
             useCase.systemPrompt = "You are M1K3 (your name), an AI."
 
             useCase.execute("What should I cook tonight?").toList()
             val complete = useCase.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
             val prompt = plain.lastPrompt!!
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF in prompt, prompt)
+            assertTrue(MakingAsk.BRIEF in prompt, prompt)
             assertTrue("Build me a web page about my dog" in prompt)
             assertTrue("You are M1K3" !in prompt, "the persona rode a page")
             assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat so far rode a page")
@@ -1554,7 +1575,7 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("Quiz me on the planets").toList()
 
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.brief(app.m1k3.ai.domain.chat.MakingAsk.Kind.QUIZ) in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue(MakingAsk.brief(MakingAsk.Kind.QUIZ) in engine.lastPrompt!!, engine.lastPrompt!!)
             assertTrue("vegetarian" !in engine.lastPrompt!!)
         }
 
@@ -1577,12 +1598,12 @@ class ChatWithToolsUseCaseTest {
 
             useCase.execute("Build me a web page about my dog", ownWords = false).toList()
 
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF !in engine.lastPrompt!!)
+            assertTrue(MakingAsk.BRIEF !in engine.lastPrompt!!)
 
             val aloud = MockLlmEngine(response = "Sure.")
             buildUseCase(llmEngine = aloud, spoken = true).execute("Build me a web page about my dog").toList()
 
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF !in aloud.lastPrompt!!)
+            assertTrue(MakingAsk.BRIEF !in aloud.lastPrompt!!)
         }
 
     // Second code review, 2026-12-16: the turn read "is this a making ask" from the words, not from the route it
@@ -1599,15 +1620,15 @@ class ChatWithToolsUseCaseTest {
 
             // Shared in on a "Short" pick: held to the short budget, not given a page's room.
             val shared = MockLlmEngine(response = "Sure.")
-            buildUseCase(llmEngine = Metered(shared, windowTokens = 4096), answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+            buildUseCase(llmEngine = Metered(shared, windowTokens = 4096), answerStyle = AnswerStyle.SHORT)
                 .execute("Build me a web page about my dog", ownWords = false)
                 .toList()
-            assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, shared.lastConfig!!.maxTokens)
+            assertEquals(AnswerStyle.SHORT_MAX_TOKENS, shared.lastConfig!!.maxTokens)
 
             // And a cut block in a plain answer is not given the page's "I ran out of room" line.
             val cut = MockLlmEngine(response = "```html\n<section><h1>Biscuit")
             val said = buildUseCase(llmEngine = cut).execute("Build me a web page about my dog", ownWords = false).toList().filterIsInstance<ChatEvent.Complete>().single()
-            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in said.response.getDisplayText())
+            assertFalse(MakingAsk.CUT_SHORT in said.response.getDisplayText())
         }
 
     @Test
@@ -1619,7 +1640,7 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Tell me about the planets").toList()
             val complete = useCase.execute("quiz me on this").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.brief(app.m1k3.ai.domain.chat.MakingAsk.Kind.QUIZ) !in engine.lastPrompt!!)
+            assertTrue(MakingAsk.brief(MakingAsk.Kind.QUIZ) !in engine.lastPrompt!!)
             assertTrue("Tell me about the planets" in engine.lastPrompt!!, engine.lastPrompt!!)
             assertFalse(complete.response.madePage)
         }
@@ -1631,7 +1652,7 @@ class ChatWithToolsUseCaseTest {
             val engine = MockLlmEngine(response = "<header><h1>Biscuit</h1></header><section><h2>About</h2><p>A good")
             val complete = buildUseCase(llmEngine = engine).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertTrue(complete.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT), complete.response.getDisplayText())
+            assertTrue(complete.response.getDisplayText().endsWith(MakingAsk.CUT_SHORT), complete.response.getDisplayText())
             assertFalse(complete.response.madePage)
         }
 
@@ -1643,12 +1664,12 @@ class ChatWithToolsUseCaseTest {
             val complete =
                 buildUseCase(llmEngine = Metered(untidy, windowTokens = 2048)).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in complete.response.getDisplayText(), complete.response.getDisplayText())
+            assertFalse(MakingAsk.CUT_SHORT in complete.response.getDisplayText(), complete.response.getDisplayText())
             assertTrue(complete.response.madePage)
 
             // With no window the count is not trusted, and something left open is a cut page.
             val unknown = buildUseCase(llmEngine = MockLlmEngine(response = "```html\n<div><h1>Biscuit</h1><p>A good dog.")).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
-            assertTrue(unknown.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT))
+            assertTrue(unknown.response.getDisplayText().endsWith(MakingAsk.CUT_SHORT))
         }
 
     @Test
@@ -1657,7 +1678,7 @@ class ChatWithToolsUseCaseTest {
             val engine = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n<section><h2>About</h2><p>A good dog.</p></section>")
             val complete = buildUseCase(llmEngine = engine).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in complete.response.getDisplayText())
+            assertFalse(MakingAsk.CUT_SHORT in complete.response.getDisplayText())
             assertTrue(complete.response.madePage)
         }
 
@@ -1666,7 +1687,7 @@ class ChatWithToolsUseCaseTest {
     fun `with no window known a page keeps the turn's own budget - never none at all`() =
         runTest {
             val engine = MockLlmEngine(response = "```html\n<html><body>x</body></html>\n```")
-            val useCase = buildUseCase(llmEngine = engine, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+            val useCase = buildUseCase(llmEngine = engine, answerStyle = AnswerStyle.SHORT)
 
             useCase.execute("Build me a web page about my dog").toList()
 
@@ -1694,7 +1715,7 @@ class ChatWithToolsUseCaseTest {
 
             val complete = useCase.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
 
-            assertTrue(complete.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT), complete.response.getDisplayText())
+            assertTrue(complete.response.getDisplayText().endsWith(MakingAsk.CUT_SHORT), complete.response.getDisplayText())
         }
 
     @Test
@@ -1712,7 +1733,7 @@ class ChatWithToolsUseCaseTest {
     fun `the pick's words are not kept as part of what the person asked`() =
         runTest {
             val engine = MockLlmEngine(response = "Blue light scatters most.")
-            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true, answerStyle = AnswerStyle.SHORT)
 
             useCase.execute("Why is the sky blue?").toList()
             useCase.execute("And at sunset?").toList()

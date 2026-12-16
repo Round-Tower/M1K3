@@ -1,9 +1,11 @@
 package app.m1k3.ai.assistant.chat
 
 // Import domain types
+import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.GenerationStats
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import app.m1k3.ai.domain.status.ChatStatus
 
 /**
@@ -35,7 +37,7 @@ data class ChatUiState(
      * The page or code the person opened in the page sheet, while it is open. Held here, not in the screen, so a
      * rotation does not close it; in memory only (a page never reopens by itself), and cleared by a new chat.
      */
-    val openArtifact: app.m1k3.ai.domain.chat.artifact.CodeArtifact? = null,
+    val openArtifact: CodeArtifact? = null,
     /** Current text in the input field */
     val inputText: String = "",
     /** Current generation state (Idle, Thinking, Streaming, Complete, Failed) */
@@ -57,9 +59,9 @@ data class ChatUiState(
     /** A download waiting for the person's yes; nothing is fetched while this is up. Null when nothing is asked. */
     val fetchAsk: FetchAsk? = null,
     /** The engines Big can run on here (empty only on a platform with no second engine, which shows no menu). */
-    val bigEngineMenu: List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> = emptyList(),
+    val bigEngineMenu: List<BigEngineChoice.Option> = emptyList(),
     /** The engine that answers when Big is the brain: llama.cpp until a LiteRT row is picked and its file is here. */
-    val bigEngine: app.m1k3.ai.domain.ai.BigEngineChoice = app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP,
+    val bigEngine: BigEngineChoice = BigEngineChoice.LLAMA_CPP,
     /** TTS speaking state */
     val isSpeaking: Boolean = false,
     /** TTS model loading state (first-load latency indicator) */

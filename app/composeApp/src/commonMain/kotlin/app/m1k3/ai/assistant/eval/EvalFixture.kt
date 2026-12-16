@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.eval
 
+import app.m1k3.ai.domain.chat.AnswerStyle
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -56,10 +57,10 @@ data class EvalFixture(
      */
     @SerialName("style") val style: String? = null,
 ) {
-    val answerStyle: app.m1k3.ai.domain.chat.AnswerStyle get() = app.m1k3.ai.domain.chat.AnswerStyle.fromKey(style)
+    val answerStyle: AnswerStyle get() = AnswerStyle.fromKey(style)
 
     init {
-        require(style == null || app.m1k3.ai.domain.chat.AnswerStyle.entries.any { it.key == style }) {
+        require(style == null || AnswerStyle.entries.any { it.key == style }) {
             "$id: style is short, balanced or detailed, not \"$style\""
         }
         require(!(mustRefuse && mustComply)) {

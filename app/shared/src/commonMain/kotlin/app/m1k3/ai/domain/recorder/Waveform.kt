@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.recorder
 
+import app.m1k3.ai.domain.ai.Loudness
+
 /**
  * The recorder's picture: a row of columns, each a stack of square cells, mirrored about the
  * middle line when drawn. While recording, the newest moment is the rightmost column ([live]).
@@ -58,7 +60,7 @@ object Waveform {
         columns: Int = COLUMNS,
     ): List<Float> {
         val step = (sampleRate / READINGS_A_SECOND).coerceAtLeast(1)
-        val levels = (0 until samples.size / step).map { app.m1k3.ai.domain.ai.Loudness.level(samples, it * step, step) }
+        val levels = (0 until samples.size / step).map { Loudness.level(samples, it * step, step) }
         return whole(levels, columns)
     }
 

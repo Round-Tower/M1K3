@@ -32,7 +32,6 @@ kotlinx-serialization = "1.13.0"
 kotlinx-datetime = "0.8.0"
 sqlcipher = "4.21.0"
 androidx-security = "1.1.0"
-jvector = "4.0.2"
 kermit = "2.2.0"
 koin-core = "4.2.2"
 koin-compose = "4.2.2"
@@ -78,7 +77,6 @@ sqlcipher = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidx-security" }
 
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
-jvector = { module = "io.github.jbellis:jvector", version.ref = "jvector" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
 
 filament-android = { module = "com.google.android.filament:filament-android", version.ref = "filament" }

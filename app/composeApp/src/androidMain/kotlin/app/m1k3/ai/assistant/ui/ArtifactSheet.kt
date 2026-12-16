@@ -48,6 +48,7 @@ import app.m1k3.ai.assistant.design.feedback.feel
 import app.m1k3.ai.assistant.design.tokens.MaFontFamilyMono
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.domain.chat.artifact.ArtifactFormatter
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 
 private const val PREVIEW = 0
@@ -88,7 +89,7 @@ fun ArtifactSheet(
                     }
                     // A page is shared as it looks: whole and styled, the face and the paper inside it, so it opens the
                     // same anywhere. Code is shared as written.
-                    IconButton(onClick = feel { shareSource(context, if (artifact.isRenderable) app.m1k3.ai.domain.chat.artifact.ArtifactFormatter.formatHTML(artifact.source) else artifact.source) }) {
+                    IconButton(onClick = feel { shareSource(context, if (artifact.isRenderable) ArtifactFormatter.formatHTML(artifact.source) else artifact.source) }) {
                         Icon(Icons.Outlined.Share, contentDescription = if (artifact.isRenderable) "Share page" else "Share code")
                     }
                     TextButton(onClick = feel(onClick = onClose)) { Text("Done") }

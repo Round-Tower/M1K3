@@ -4,6 +4,7 @@ import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.ai.LiveBrain
 import app.m1k3.ai.assistant.ai.LookStopped
 import app.m1k3.ai.assistant.ai.MediaCapable
+import app.m1k3.ai.assistant.ai.NothingSaid
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.MediaAnswer
@@ -128,7 +129,7 @@ class BrainListenerTest {
         runTest {
             // Loud, but nothing said in it (music, a kettle). Failed, every retry would stop at this
             // same window and the recording could never be written down.
-            val heard = BrainListener(LiveBrain(model, Hearing(answer = Result.failure(app.m1k3.ai.assistant.ai.NothingSaid())))).transcribe(ByteArray(64))
+            val heard = BrainListener(LiveBrain(model, Hearing(answer = Result.failure(NothingSaid())))).transcribe(ByteArray(64))
             assertEquals("", heard.getOrThrow())
         }
 }

@@ -223,23 +223,26 @@ class SystemPromptPersonalityTest {
         assertFalse(off.contains("reason", ignoreCase = true), "teachesThinking=false must drop the think instruction")
     }
 
-    // Artifacts are a Big-tier capability. On the 2026-08-22 emulator walk a
-    // 0.8B Mini answered "what can you help me with?" with a raw
-    // <artifact type="html"> checklist — taught the format, it reached for it
-    // on small talk. Small brains get markdown only.
+    // No persona teaches the `<artifact>` tag, on any tier or with everything else switched on. A 0.8B Mini taught
+    // it answered "what can you help me with?" as a raw checklist page (emulator, 2026-08-22); Big was told to wrap
+    // "charts, timers, calculators" in one, which need a script no sealed page runs (2026-12-16). A page that is
+    // asked for is written in a chat of its own, to a brief (MakingAsk). The parser still reads the tag.
     @Test
-    fun `prompts teach artifacts only when asked to`() {
+    fun `no prompt teaches the artifact tag`() {
         for (tier in SystemPromptTier.entries) {
-            val silent = builder.build(SystemPromptInput(userName = "Kev", tier = tier))
-            assertTrue(
-                !silent.contains("artifact", ignoreCase = true),
-                "$tier prompt must not teach artifacts by default",
-            )
-            val taught = builder.build(SystemPromptInput(userName = "Kev", tier = tier, teachesArtifacts = true))
-            assertTrue(
-                taught.contains("<artifact", ignoreCase = true),
-                "$tier prompt should teach artifacts when teachesArtifacts=true",
-            )
+            for (thinking in listOf(false, true)) {
+                val built =
+                    builder.build(
+                        SystemPromptInput(
+                            userName = "Kev",
+                            tier = tier,
+                            teachesThinking = thinking,
+                            availableTools = listOf("web_search", "get_battery_level"),
+                        ),
+                    )
+                assertTrue(!built.contains("artifact", ignoreCase = true), "$tier (thinking=$thinking) teaches the artifact tag")
+                assertTrue(!built.contains("calculators", ignoreCase = true), "$tier (thinking=$thinking) offers a page a seal cannot run")
+            }
         }
     }
 }

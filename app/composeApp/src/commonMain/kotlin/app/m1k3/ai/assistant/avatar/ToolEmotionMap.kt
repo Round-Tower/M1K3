@@ -22,7 +22,6 @@ import app.m1k3.ai.domain.tools.ToolCategory
 object ToolEmotionMap {
     private val specificToolEmotions: Map<String, AvatarEmotion> =
         mapOf(
-            "toggle_flashlight" to AvatarEmotion.EXCITED,
             "set_timer" to AvatarEmotion.EXCITED,
             "set_alarm" to AvatarEmotion.EXCITED,
             "web_search" to AvatarEmotion.THINKING,

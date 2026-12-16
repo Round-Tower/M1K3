@@ -46,7 +46,7 @@ class LicenseCatalogueTest {
         val required =
             listOf(
                 "kotlin", "composeMultiplatform", "koin-core", "sqldelight", "kermit", "onnxruntime",
-                "sqlcipher", "jvector", "filament", "litertlm", "mlkit-genai-prompt", "androidx-work",
+                "sqlcipher", "filament", "litertlm", "mlkit-genai-prompt", "androidx-work",
                 "androidx-security", "kotlinx-serialization", "kotlinx-coroutines", "kotlinx-datetime",
             )
         val credited = entries.mapNotNull { it.catalogKey }.toSet()

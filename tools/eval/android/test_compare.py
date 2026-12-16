@@ -53,5 +53,24 @@ class PairedTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("- broke `a`") for line in lines))
 
 
+
+class HeldOutTest(unittest.TestCase):
+    def test_a_held_out_ask_that_broke_or_mended_is_counted_and_not_shown(self):
+        base = [result("ta-held-ask-001", True), result("ta-held-ask-002", False, failed=["SECRET"]), result("ms-a", True)]
+        other = [result("ta-held-ask-001", False, answer="SECRET ANSWER", failed=["SECRET CHECK"]), result("ta-held-ask-002", True), result("ms-a", False, failed=["why"])]
+        text = "\n".join(compare.summary(compare.paired(base, other), "a", "b"))
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn("ta-held-", text)
+        self.assertIn("- broke 1 held out (not shown)", text)
+        self.assertIn("- mended 1 held out (not shown)", text)
+        self.assertIn("broke `ms-a`", text)
+
+    def test_a_held_out_ask_in_only_one_run_is_a_count(self):
+        pairs = compare.paired([result("ta-held-ask-001", True), result("ms-a", True)], [result("ms-a", True)])
+        text = "\n".join(compare.summary(pairs, "a", "b"))
+        self.assertNotIn("ta-held-", text)
+        self.assertIn("(1 held out)", text)
+
+
 if __name__ == "__main__":
     unittest.main()

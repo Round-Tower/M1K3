@@ -15,13 +15,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import app.m1k3.ai.assistant.MainActivity
+import app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.embedding.EmbeddingEngine
+import app.m1k3.ai.assistant.memory.SqlMemoryBook
+import app.m1k3.ai.assistant.passages.NotesSearchStore
+import app.m1k3.ai.assistant.utils.DevBuild
 import app.m1k3.ai.domain.ai.CpuVariantOverride
+import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.NativeDiagnostics
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.download.NotesSearchState
 import app.m1k3.ai.domain.embedding.EmbeddingTaskType
+import app.m1k3.ai.domain.platform.DeviceTier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
@@ -120,7 +129,7 @@ object EvalHarness {
         intent: Intent,
     ): Boolean {
         if (isDebuggable(activity)) return true
-        if (!app.m1k3.ai.assistant.utils.DevBuild.isDev(activity)) return false
+        if (!DevBuild.isDev(activity)) return false
         // What the launch reads: a fixtures file, or the look probe's picture, never both. The
         // embed probe reads no file, so on this build it has no gate to pass.
         val files =
@@ -161,9 +170,9 @@ object EvalHarness {
     private fun clearOverrides() {
         EvalAudition.model = null
         EvalAudition.running = false
-        app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
+        LiteRtBackendOverride.preferred = null
         ThinkingPolicy.override = null
-        app.m1k3.ai.domain.chat.AnswerStyle.override = null
+        AnswerStyle.override = null
         CpuVariantOverride.preferred = null
     }
 
@@ -290,13 +299,13 @@ object EvalHarness {
         activity.lifecycleScope.launch {
             val model = LlmModel.Gemma4_E2B_LiteRt
             val engine =
-                app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+                LiteRtLmEngine(
                     model = model,
                     modelsDir = java.io.File(activity.filesDir, "models"),
                     cacheDir = java.io.File(activity.cacheDir, "litertlm").apply { mkdirs() },
                     tuning =
-                        app.m1k3.ai.domain.ai.InferenceTuning.resolve(
-                            app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(app.m1k3.ai.assistant.di.deviceRamGb(activity)),
+                        InferenceTuning.resolve(
+                            DeviceTier.fromRamGB(app.m1k3.ai.assistant.di.deviceRamGb(activity)),
                             model,
                         ),
                     backend = backend,
@@ -330,7 +339,7 @@ object EvalHarness {
                                 engine.describeMedia(bytes, request.ask, onToken = onPiece)
                             } else {
                                 val prompt = "<start_of_turn>user\n${request.ask}<end_of_turn>\n<start_of_turn>model\n"
-                                engine.generateStreaming(prompt, app.m1k3.ai.domain.ai.GenerationConfig(), onPiece)
+                                engine.generateStreaming(prompt, GenerationConfig(), onPiece)
                             }
                         // Wrapped: a failure that is itself a cancellation would end this coroutine
                         // without a word, and the driver would wait out its whole timeout.
@@ -466,15 +475,15 @@ object EvalHarness {
      * this covers this function). Confidence 0.6: seen with the file present; the fetch path not run.
      */
     private suspend fun embedderForEval(activity: MainActivity): EmbeddingEngine {
-        val store = activity.getKoin().get<app.m1k3.ai.assistant.passages.NotesSearchStore>()
-        if (store.state.value !is app.m1k3.ai.domain.download.NotesSearchState.Here) {
+        val store = activity.getKoin().get<NotesSearchStore>()
+        if (store.state.value !is NotesSearchState.Here) {
             Log.i(TAG, "eval: the embedder's file is not here; fetching it for this run")
             store.accept()
             val ended =
                 store.state.first {
-                    it is app.m1k3.ai.domain.download.NotesSearchState.Here || it is app.m1k3.ai.domain.download.NotesSearchState.Failed
+                    it is NotesSearchState.Here || it is NotesSearchState.Failed
                 }
-            check(ended is app.m1k3.ai.domain.download.NotesSearchState.Here) { "the embedder's file could not be fetched: $ended" }
+            check(ended is NotesSearchState.Here) { "the embedder's file could not be fetched: $ended" }
         }
         val engine = activity.getKoin().get<EmbeddingEngine>()
         engine.loadModel().getOrThrow()
@@ -619,7 +628,7 @@ object EvalHarness {
         activity: MainActivity,
         memories: List<String>,
     ) {
-        val book = app.m1k3.ai.assistant.memory.SqlMemoryBook(activity.getKoin().get(), EVAL_PROJECT_ID)
+        val book = SqlMemoryBook(activity.getKoin().get(), EVAL_PROJECT_ID)
         book.forgetAll()
         memories.forEach { book.keep(it) }
     }

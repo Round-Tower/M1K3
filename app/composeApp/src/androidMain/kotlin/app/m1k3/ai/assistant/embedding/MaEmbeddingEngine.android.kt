@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 /**
  * MaEmbeddingEngine — EmbeddingGemma-300m through the Ma / llama.cpp bridge.
  *
- * Replaces [MiniLmEmbeddingEngine], whose ONNX model was never bundled in
+ * Replaces MiniLmEmbeddingEngine (deleted 2026-12-16), whose ONNX model was never bundled in
  * `assets/` — so on-device RAG was silently dead (every query degraded to
  * keyword LIKE). This engine runs Google's EmbeddingGemma as GGUF through the
  * SAME native engine and tokenizer the chat brains use: one runtime, one

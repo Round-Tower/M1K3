@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.privacy
 
+import app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
@@ -36,7 +37,7 @@ class BackupRulesTest {
             "database:.",
             "sharedpref:ma_secure_prefs.xml",
             // The downloads accepted on this phone and not yet landed: a restored phone asks again.
-            "sharedpref:${app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.FILE}.xml",
+            "sharedpref:${PhoneDownloadConsent.FILE}.xml",
         )
 
     @Test

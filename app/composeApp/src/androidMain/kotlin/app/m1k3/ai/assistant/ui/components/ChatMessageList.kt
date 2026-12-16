@@ -22,10 +22,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.chat.ChatMessage
+import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.design.components.TypingIndicatorBubble
 import app.m1k3.ai.assistant.design.preview.PreviewFixtures
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.ui.ChatBubble
+import app.m1k3.ai.domain.tools.services.ToolFilter
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
@@ -49,7 +51,7 @@ fun ChatMessageList(
     isGenerating: Boolean,
     listState: LazyListState,
     onSpeak: ((String) -> Unit)? = null,
-    generationState: app.m1k3.ai.assistant.chat.GenerationState = app.m1k3.ai.assistant.chat.GenerationState.Idle,
+    generationState: GenerationState = GenerationState.Idle,
     /** Puts a "Search the web for …" draft in the composer; null hides the chip. */
     onSearchWeb: ((String) -> Unit)? = null,
     webSearchOn: Boolean = false,
@@ -63,7 +65,7 @@ fun ChatMessageList(
     // (WebGrounding.searchOffer; Kev's Pixel, 2026-12-05, Kev + claude-opus-5.5), or when it
     // answered a question about the world from memory (2026-12-15: his log's three real searches
     // were each typed after such an answer). A draft either way; a tool's answer is offered none.
-    val worldReader = remember { app.m1k3.ai.domain.tools.services.ToolFilter() }
+    val worldReader = remember { ToolFilter() }
     val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
     val lastQuestion = messages.lastOrNull { it.isUser }?.text
     val canSearch = webSearchOn && onSearchWeb != null
@@ -116,7 +118,7 @@ fun ChatMessageList(
         val preConversation = messages.none { it.isUser }
         items(if (preConversation) messages.filter { !it.isStatusMessage } else messages) { message ->
             val isLastAiMessage = !message.isUser && message == messages.lastOrNull { !it.isUser }
-            val streamingState = generationState as? app.m1k3.ai.assistant.chat.GenerationState.Streaming
+            val streamingState = generationState as? GenerationState.Streaming
             // A message that has just been said eases in; one from before (or scrolled back to) is
             // simply there. Decided once, when the row is first drawn.
             // Signed (this entrance): Kev + claude-fable-5.2, 2026-12-06. Prior: Unknown.
@@ -172,7 +174,7 @@ fun ChatMessageList(
                             .testTag("typing_indicator")
                             .padding(),
                     // Only until the first word: once the answer is arriving it speaks for itself.
-                    label = waitingLabel.takeIf { generationState is app.m1k3.ai.assistant.chat.GenerationState.Thinking },
+                    label = waitingLabel.takeIf { generationState is GenerationState.Thinking },
                 )
             }
         }

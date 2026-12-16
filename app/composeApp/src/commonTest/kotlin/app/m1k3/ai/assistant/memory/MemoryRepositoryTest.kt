@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.memory
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import kotlin.test.*
 
@@ -10,7 +11,7 @@ import kotlin.test.*
  */
 class MemoryRepositoryTest {
 
-    private lateinit var database: app.m1k3.ai.assistant.database.MaDatabase
+    private lateinit var database: MaDatabase
     private lateinit var repository: MemoryDataSource
 
     @BeforeTest

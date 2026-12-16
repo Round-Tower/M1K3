@@ -72,11 +72,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.MainActivity
 import app.m1k3.ai.assistant.app.InitializationViewModel
+import app.m1k3.ai.assistant.avatar.AvatarActivity
+import app.m1k3.ai.assistant.avatar.ChatBackdrop
+import app.m1k3.ai.assistant.avatar.EmotionDetector
+import app.m1k3.ai.assistant.avatar.FoxForce
 import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
+import app.m1k3.ai.assistant.avatar.ToolEmotionMap
+import app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION
 import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.chat.ChatMessage
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.ContextWindowState
+import app.m1k3.ai.assistant.chat.EngineState
 import app.m1k3.ai.assistant.chat.GenerationState
 import app.m1k3.ai.assistant.chat.ModelDownloadState
 import app.m1k3.ai.assistant.chat.brainArrival
@@ -86,6 +93,10 @@ import app.m1k3.ai.assistant.chat.isInputEnabled
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.chat.toEmoji
 import app.m1k3.ai.assistant.chat.toUserMessage
+import app.m1k3.ai.assistant.design.components.BrainArrivalRow
+import app.m1k3.ai.assistant.design.components.LocalOpenArtifact
+import app.m1k3.ai.assistant.design.components.LocalOpenWebSource
+import app.m1k3.ai.assistant.design.components.M1K3Wordmark
 import app.m1k3.ai.assistant.design.components.MaChatBubbleAI
 import app.m1k3.ai.assistant.design.components.MaChatBubbleUser
 import app.m1k3.ai.assistant.design.components.ThinkingPill
@@ -110,9 +121,16 @@ import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.ai.SystemBrainResolver
+import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.chat.BrainArrival
+import app.m1k3.ai.domain.chat.BrainWordmark
 import app.m1k3.ai.domain.chat.ChatError
+import app.m1k3.ai.domain.chat.LinkOpenPolicy
+import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.recorder.RecorderCopy
+import app.m1k3.ai.domain.settings.SettingsCopy
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.stt.isListening
@@ -201,7 +219,7 @@ fun ChatScreen(
                 }
 
                 is GenerationState.Streaming -> {
-                    if (avatarVM.currentActivity != app.m1k3.ai.assistant.avatar.AvatarActivity.SPEAKING) {
+                    if (avatarVM.currentActivity != AvatarActivity.SPEAKING) {
                         avatarVM.startSpeaking()
                     }
                     // Real-time emotion detection from streaming text —
@@ -209,7 +227,7 @@ fun ChatScreen(
                     // Detect directly (not processMessage) to avoid polluting
                     // conversation history with cumulative partial fragments.
                     val detection =
-                        app.m1k3.ai.assistant.avatar.EmotionDetector
+                        EmotionDetector
                             .detectEmotion(genState.partialText)
                     if (detection.confidence > 0.3f) {
                         avatarVM.setEmotion(detection.emotion, detection.intensity)
@@ -260,7 +278,7 @@ fun ChatScreen(
             val latest = uiState.toolState.executedTools.lastOrNull() ?: return@LaunchedEffect
             kotlinx.coroutines.delay(2200) // let the Complete handler's returnToIdle settle
             val emotion =
-                app.m1k3.ai.assistant.avatar.ToolEmotionMap.emotionFor(
+                ToolEmotionMap.emotionFor(
                     toolId = latest.toolId,
                     category = null,
                     success = latest.isSuccess,
@@ -271,7 +289,7 @@ fun ChatScreen(
 
     // Engine failed overlay — shown when model is missing or corrupt
     val engineState = uiState.engineState
-    if (engineState is app.m1k3.ai.assistant.chat.EngineState.Failed) {
+    if (engineState is EngineState.Failed) {
         androidx.compose.foundation.layout.Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -458,7 +476,7 @@ fun ChatScreen(
     ) {
         // Read when the chat comes on screen: Settings is another destination, so a
         // new pick is seen on the way back.
-        val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+        val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
         // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
         var openPage by remember { mutableStateOf<String?>(null) }
         // The page or code a person tapped Open on lives in the ViewModel, so a rotation does not close its sheet and a
@@ -466,16 +484,16 @@ fun ChatScreen(
         val openArtifact = uiState.openArtifact
         val face =
             remember {
-                app.m1k3.ai.domain.avatar.FaceChoice
-                    .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
+                FaceChoice
+                    .fromKey(facePrefs.getString(FaceChoice.PREF_KEY, null))
             }
         // Debug builds: the brain chip's menu can force the fox on, to measure what it costs on this phone.
         // Held in memory only, never saved (FoxForce), and shared with voice mode. FoxForce.forced is the
         // one rule, a debuggable build only (Kev + claude-opus-5.5, 2026-12-05, #945's follow-ups).
-        var forceFox by app.m1k3.ai.assistant.avatar.FoxForce::on
-        app.m1k3.ai.assistant.avatar.ChatBackdrop(
+        var forceFox by FoxForce::on
+        ChatBackdrop(
             face = face,
-            forceFox = app.m1k3.ai.assistant.avatar.FoxForce.forced(context),
+            forceFox = FoxForce.forced(context),
             steer = foxSteer,
             state = avatarState,
             // "Resident", not "free to type": the input locks during every answer, and a
@@ -545,8 +563,8 @@ fun ChatScreen(
                     // Messages list
                     // A tapped web source opens in the private page viewer, over the chat.
                     androidx.compose.runtime.CompositionLocalProvider(
-                        app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
-                        app.m1k3.ai.assistant.design.components.LocalOpenArtifact provides { artifact -> viewModel.openArtifact(artifact) },
+                        LocalOpenWebSource provides { url -> openPage = url },
+                        LocalOpenArtifact provides { artifact -> viewModel.openArtifact(artifact) },
                     ) {
                         ChatMessageList(
                             messages = uiState.messages,
@@ -561,8 +579,8 @@ fun ChatScreen(
                             // Not while a search or a page is being fetched: nothing is thinking yet
                             // (review, 2026-12-15: Kev + claude-opus-5.5).
                             waitingLabel =
-                                app.m1k3.ai.domain.settings.SettingsCopy.THINKING_WAIT.takeIf {
-                                    app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(uiState.currentModel) && !uiState.toolState.isExecuting
+                                SettingsCopy.THINKING_WAIT.takeIf {
+                                    ThinkingPolicy.enabled(uiState.currentModel) && !uiState.toolState.isExecuting
                                 },
                         )
                     }
@@ -582,15 +600,15 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(MaSpacing.lg),
                 ) {
                     // Anchored from the top, so the wordmark does not move when the row under it comes and goes.
-                    Spacer(Modifier.fillMaxHeight(app.m1k3.ai.assistant.avatar.WORDMARK_HEIGHT_FRACTION - 0.07f))
+                    Spacer(Modifier.fillMaxHeight(WORDMARK_HEIGHT_FRACTION - 0.07f))
                     AnimatedVisibility(
                         visible = preConversation && !composing && !nudging && !offeringAssistant,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
-                        app.m1k3.ai.assistant.design.components.M1K3Wordmark(
+                        M1K3Wordmark(
                             tag =
-                                app.m1k3.ai.domain.chat.BrainWordmark
+                                BrainWordmark
                                     .tag(currentBrainCaption, elsewhere = false),
                         )
                     }
@@ -598,7 +616,7 @@ fun ChatScreen(
                     // there is a transcript it moves to one line beside the brain chip.
                     AnimatedVisibility(visible = arrival != null && preConversation, enter = fadeIn(), exit = fadeOut()) {
                         arrival?.let { status ->
-                            app.m1k3.ai.assistant.design.components.BrainArrivalRow(
+                            BrainArrivalRow(
                                 phase = status.phase,
                                 name = status.name,
                                 // Only a brain with a projector looks (Big, since #956); said of the brain arriving.
@@ -721,11 +739,11 @@ fun ChatScreen(
                         modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
                     )
                     // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
-                    val askFocus by app.m1k3.ai.assistant.MainActivity.askFocus
+                    val askFocus by MainActivity.askFocus
                         .collectAsState()
                     ChatInputBar(
                         focusNow = askFocus,
-                        onFocusTaken = app.m1k3.ai.assistant.MainActivity::consumeAskFocus,
+                        onFocusTaken = MainActivity::consumeAskFocus,
                         text = uiState.inputText,
                         onTextChange = { viewModel.updateInputText(it) },
                         onSend = {
@@ -833,7 +851,7 @@ fun ChatBubble(
                 isError = message.isError,
                 ragSources = message.ragSources,
                 // A link is tappable only when this answer's turn held nothing from outside (false when unknown).
-                linksTappable = app.m1k3.ai.domain.chat.LinkOpenPolicy.mayTap(fromPerson = false, plainTurn = message.plainTurn),
+                linksTappable = LinkOpenPolicy.mayTap(fromPerson = false, plainTurn = message.plainTurn),
                 onSpeak =
                     if (onSpeak != null) {
                         { onSpeak(message.text) }
@@ -896,7 +914,7 @@ private fun BrainChip(
     var open by remember { mutableStateOf(false) }
     // A Debug build names the model that answers for each tier in the menu (Kev, 2026-12-06).
     val devBuild = rememberDevBuild()
-    val miniBrain = org.koin.compose.koinInject<app.m1k3.ai.domain.ai.SystemBrainResolver>().current
+    val miniBrain = org.koin.compose.koinInject<SystemBrainResolver>().current
     // Changing brain starts a new chat (the one on screen is kept in the chats list), so
     // with a chat on screen the pick is confirmed first.
     var pending by remember { mutableStateOf<M1K3Tier?>(null) }

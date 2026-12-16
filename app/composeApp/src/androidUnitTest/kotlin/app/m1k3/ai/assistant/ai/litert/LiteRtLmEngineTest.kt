@@ -1,9 +1,12 @@
 package app.m1k3.ai.assistant.ai.litert
 
+import app.m1k3.ai.assistant.ai.LookStopped
 import app.m1k3.ai.assistant.ai.NoModelAvailableException
+import app.m1k3.ai.assistant.ai.NothingSaid
 import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.InferenceTuning
 import app.m1k3.ai.domain.ai.LlmModel
+import app.m1k3.ai.domain.ai.MediaKind
 import app.m1k3.ai.domain.platform.DeviceTier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -298,9 +301,9 @@ class LiteRtLmEngineTest {
             assertTrue(runtime.loadedWithMedia)
 
             assertEquals("A red bicycle.", said.text)
-            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, said.kind)
+            assertEquals(MediaKind.IMAGE, said.kind)
             assertEquals("A red bicycle.", heard.toString())
-            assertEquals(app.m1k3.ai.domain.ai.MediaKind.IMAGE, runtime.model.lastMediaKind)
+            assertEquals(MediaKind.IMAGE, runtime.model.lastMediaKind)
             assertEquals("What is this?", runtime.model.lastMediaPrompt)
         }
 
@@ -310,7 +313,7 @@ class LiteRtLmEngineTest {
             val engine = engine(media = true)
             engine.initialize()
             val wav = "RIFF".toByteArray() + ByteArray(4) + "WAVE".toByteArray() + ByteArray(32)
-            assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, engine.describeMedia(wav, "What is said?").getOrThrow().kind)
+            assertEquals(MediaKind.AUDIO, engine.describeMedia(wav, "What is said?").getOrThrow().kind)
             assertTrue(engine.describeMedia("plain words".toByteArray(), "What is this?").isFailure)
         }
 
@@ -467,7 +470,7 @@ class LiteRtLmEngineTest {
 
             val result = engine.describeMedia(jpeg, "What is this?")
 
-            assertIs<app.m1k3.ai.assistant.ai.LookStopped>(result.exceptionOrNull())
+            assertIs<LookStopped>(result.exceptionOrNull())
             assertNull(seeing.lastMedia)
             assertFalse(seeing.closed)
             // The stop does not outlive its look: the next one is answered, with no third load.
@@ -510,7 +513,7 @@ class LiteRtLmEngineTest {
 
             val result = engine.describeMedia(jpeg, "What is this?")
 
-            assertTrue(result.exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertTrue(result.exceptionOrNull() is LookStopped)
             assertEquals(null, runtime.model.lastMedia)
         }
 
@@ -527,7 +530,7 @@ class LiteRtLmEngineTest {
             engine.stopGeneration()
             runtime.model.hold?.complete(Unit)
 
-            assertTrue(looking.await().exceptionOrNull() is app.m1k3.ai.assistant.ai.LookStopped)
+            assertTrue(looking.await().exceptionOrNull() is LookStopped)
             assertEquals(1, runtime.model.cancels)
         }
 
@@ -541,7 +544,7 @@ class LiteRtLmEngineTest {
             val failure = engine.describeMedia(jpeg, "What is this?").exceptionOrNull()
 
             // A failure of its own kind: the recorder reads it as a window with no speech in it.
-            assertIs<app.m1k3.ai.assistant.ai.NothingSaid>(failure)
+            assertIs<NothingSaid>(failure)
         }
 
     @Test
@@ -586,7 +589,7 @@ class LiteRtLmEngineTest {
     @Test
     fun `a WebP or an AVI is not a sound, though it starts as a WAV does`() {
         fun riff(form: String) = "RIFF".toByteArray() + ByteArray(4) + form.toByteArray() + ByteArray(32)
-        assertEquals(app.m1k3.ai.domain.ai.MediaKind.AUDIO, LiteRtMediaKinds.of(riff("WAVE")))
+        assertEquals(MediaKind.AUDIO, LiteRtMediaKinds.of(riff("WAVE")))
         assertEquals(null, LiteRtMediaKinds.of(riff("WEBP")))
         assertEquals(null, LiteRtMediaKinds.of(riff("AVI ")))
         assertEquals(null, LiteRtMediaKinds.of("RIFF".toByteArray()))
@@ -810,7 +813,7 @@ private class FakeLoadedModel : LiteRtLoadedModel {
     }
 
     var lastMedia: ByteArray? = null
-    var lastMediaKind: app.m1k3.ai.domain.ai.MediaKind? = null
+    var lastMediaKind: MediaKind? = null
     var lastMediaPrompt: String? = null
 
     /** Whether the load that handed this model out asked for the encoders. Without them it cannot look, as the real one cannot. */
@@ -818,7 +821,7 @@ private class FakeLoadedModel : LiteRtLoadedModel {
 
     override suspend fun describe(
         media: ByteArray,
-        kind: app.m1k3.ai.domain.ai.MediaKind,
+        kind: MediaKind,
         prompt: String,
         maxTokens: Int,
         onText: (String) -> Unit,

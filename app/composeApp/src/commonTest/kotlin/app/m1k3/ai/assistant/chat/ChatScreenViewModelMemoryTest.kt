@@ -5,7 +5,9 @@ import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.memory.SqlMemoryBook
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
@@ -58,6 +60,8 @@ class ChatScreenViewModelMemoryTest {
         book: MemoryBook? = SqlMemoryBook(database, project),
         brain: LlmModel = M1K3Tier.Big.model,
     ) = ChatScreenViewModel(
+        toolRegistry = NoTools,
+        processLlmOutput = WordsOnly,
         initialModel = brain,
         aiEngine = engine,
         conversationRepo = ConversationRepository(database),

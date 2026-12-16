@@ -50,10 +50,12 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttErrorKind
 import app.m1k3.ai.domain.stt.SttErrorPolicy
 import app.m1k3.ai.domain.stt.SttState
+import app.m1k3.ai.domain.voice.VoiceBars
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,7 +73,7 @@ internal interface Recognizer {
     fun destroy()
 }
 
-private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("AndroidSttEngine")
+private val logger = Logger.withTag("AndroidSttEngine")
 
 private class PlatformRecognizer(
     private val recognizer: SpeechRecognizer,
@@ -185,7 +187,7 @@ class AndroidSttEngine internal constructor(
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            if (id == session) _level.value = app.m1k3.ai.domain.voice.VoiceBars.micLevel(rmsdB)
+            if (id == session) _level.value = VoiceBars.micLevel(rmsdB)
         }
 
         override fun onBufferReceived(buffer: ByteArray?) {}

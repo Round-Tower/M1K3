@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.chat
 
+import app.m1k3.ai.domain.chat.artifact.ArtifactParser
+
 /**
  * What a person sees of an answer: the model's text without its reasoning
  * block or its artifact markup. One function, so the screen, Copy and any
@@ -21,7 +23,7 @@ object AnswerText {
      * shown as nothing. Confidence unchanged.
      */
     fun displayed(raw: String): String =
-        app.m1k3.ai.domain.chat.artifact.ArtifactParser
+        ArtifactParser
             .unwrapWords(raw.replace(reasoning, ""))
             .replace(artifact, "")
             .trim()

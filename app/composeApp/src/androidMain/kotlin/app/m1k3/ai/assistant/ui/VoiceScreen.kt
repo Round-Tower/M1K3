@@ -1,5 +1,10 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.avatar.LifeBackdrop
+import app.m1k3.ai.assistant.sound.EarconPlayer
+import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.feedback.feel
@@ -169,11 +174,11 @@ fun VoiceScreen(
     micLevel: kotlinx.coroutines.flow.StateFlow<Float>? = null,
 ) {
     val state by controller.state.collectAsState()
-    val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
+    val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
     val face =
         remember {
-            app.m1k3.ai.domain.avatar.FaceChoice
-                .fromKey(facePrefs.getString(app.m1k3.ai.domain.avatar.FaceChoice.PREF_KEY, null))
+            FaceChoice
+                .fromKey(facePrefs.getString(FaceChoice.PREF_KEY, null))
         }
     val foxSteer = remember { FoxSteer() }
     val lastError by controller.lastError.collectAsState()
@@ -206,10 +211,10 @@ fun VoiceScreen(
     // M1K3's short sounds for voice mode (EarconCues): a chime on the way in, a
     // mark when the mic opens again and when the user's turn ends, one on the
     // way out. The player holds the setting and the never-over-speech rule.
-    val earcons: app.m1k3.ai.assistant.sound.EarconPlayer = org.koin.compose.koinInject()
+    val earcons: EarconPlayer = org.koin.compose.koinInject()
     val soundTrail = remember { VoiceSoundTrail() }
     LaunchedEffect(state) {
-        app.m1k3.ai.domain.sound.EarconCues
+        EarconCues
             .forVoice(from = soundTrail.last, to = state, listensSoFar = soundTrail.listens)
             ?.let(earcons::play)
         if (state is VoiceLoopState.Listening && soundTrail.last !is VoiceLoopState.Listening) soundTrail.listens += 1
@@ -219,7 +224,7 @@ fun VoiceScreen(
     DisposableEffect(Unit) {
         onDispose {
             // Closing the screen is how voice mode ends; the loop rarely shows Ended first.
-            app.m1k3.ai.domain.sound.EarconCues
+            EarconCues
                 .forVoice(from = soundTrail.last, to = VoiceLoopState.Ended, listensSoFar = soundTrail.listens)
                 ?.let(earcons::play)
             controller.exit()
@@ -264,7 +269,7 @@ fun VoiceScreen(
         brainReady = brainReady,
         wants3D = face.wants3D,
         // Face set to None: the sound is the picture (Kev, 2026-12-06).
-        bars = if (face == app.m1k3.ai.domain.avatar.FaceChoice.NONE) voiceBars(state, micLevel, motionAllowed) else null,
+        bars = if (face == FaceChoice.NONE) voiceBars(state, micLevel, motionAllowed) else null,
         forceFox = FoxForce.forced(context),
         foxSteer = foxSteer,
         onAction = { action ->
@@ -317,7 +322,7 @@ internal fun VoiceScreenContent(
         // thinks, in between while it speaks, still for reduce motion and
         // battery saver.
         var faceBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-        app.m1k3.ai.assistant.avatar.LifeBackdrop(
+        LifeBackdrop(
             mood = avatarState.activity.lifeMood(),
             animate = motionAllowed,
             keepClearOf = faceBounds,

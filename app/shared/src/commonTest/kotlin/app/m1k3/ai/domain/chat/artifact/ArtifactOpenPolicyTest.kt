@@ -2,6 +2,7 @@
 // ArtifactOpenPolicyTests). Context: which code opens in the page sheet. Confidence: 0.85.
 package app.m1k3.ai.domain.chat.artifact
 
+import app.m1k3.ai.domain.chat.AnswerText
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Language
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,7 +98,7 @@ class ArtifactOpenPolicyTest {
         // The legacy path used to attach `artifact` to the message; the tools path never did, and AnswerText hides the
         // tag. Both now read the same stored text, so one answer text means one page on either path.
         val stored = "Here you go.\n<artifact id=\"t\" type=\"html\"><div>00:00</div></artifact>"
-        assertFalse("artifact" in app.m1k3.ai.domain.chat.AnswerText.displayed(stored), "the tag is hidden from the words")
+        assertFalse("artifact" in AnswerText.displayed(stored), "the tag is hidden from the words")
         assertEquals(1, ArtifactOpenPolicy.pageCards(inAnswer = stored).size)
     }
 

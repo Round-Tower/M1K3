@@ -1,7 +1,5 @@
 package app.m1k3.ai.assistant.di
 
-import androidx.lifecycle.viewmodel.compose.viewModel
-import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.GenerationConfigBuilder
 import app.m1k3.ai.assistant.database.DatabaseFactory
 import app.m1k3.ai.assistant.database.MaDatabase
@@ -20,13 +18,13 @@ import app.m1k3.ai.domain.chat.services.DefaultChatFormatter
 import app.m1k3.ai.domain.chat.services.DeviceContextFormatter
 import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
 import app.m1k3.ai.domain.memory.ImportanceCalculator
+import app.m1k3.ai.domain.memory.MemoryBook
 import app.m1k3.ai.domain.memory.services.SemanticChunker
 import app.m1k3.ai.domain.rag.services.IntentClassifier
 import app.m1k3.ai.domain.tools.services.DefaultToolCallParser
 import app.m1k3.ai.domain.tools.services.ToolCallParser
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
-import app.m1k3.ai.domain.usecases.memory.SearchMemoriesUseCase
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
 import org.koin.core.module.Module
@@ -73,7 +71,7 @@ val appModule =
          * The book of what the person asked M1K3 to remember, one per project (the parameter;
          * "default" is the person's, an eval run names its own). Kev + claude-fable-5.2, 2026-12-07.
          */
-        factory<app.m1k3.ai.domain.memory.MemoryBook> { params ->
+        factory<MemoryBook> { params ->
             app.m1k3.ai.assistant.memory
                 .SqlMemoryBook(get(), params.getOrNull<String>() ?: "default")
         }
@@ -171,20 +169,6 @@ val appModule =
                 deviceTier = tier,
             )
         }
-
-        // ===== Domain Repository Implementations =====
-
-        // Note: MemoryRepository implementation will be registered in platform module
-        // (MemoryRepositoryImpl wraps SemanticMemoryManager which requires Android Context)
-
-        // ===== Domain Use Cases =====
-
-        // Note: SearchMemoriesUseCase NOT registered here because MemoryRepository
-        // requires projectId scoping. Create instances inline where needed:
-        // val useCase = SearchMemoriesUseCase(memoryRepository)
-
-        // Note: CreateMemoryUseCase will be registered in platform module
-        // (requires platform-specific EmbeddingRepository)
 
         // ===== Tool Calling Infrastructure =====
 

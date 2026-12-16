@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.avatar.CrtTreatment
 import kotlin.math.PI
 import kotlin.math.sin
@@ -241,7 +242,7 @@ private fun DrawScope.drawCrtBrushes(
     }
 }
 
-private val logger = app.m1k3.ai.assistant.utils.Logger.withTag("CrtOverlay")
+private val logger = Logger.withTag("CrtOverlay")
 
 /**
  * The tube in AGSL: the same terms as [drawCrtBrushes]. `lightPass` 0 returns

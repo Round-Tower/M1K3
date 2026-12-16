@@ -4,11 +4,23 @@ import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.ai.GenerationResult
 import app.m1k3.ai.assistant.ai.NativeChatCapable
 import app.m1k3.ai.assistant.ai.NativeChatOutput
+import app.m1k3.ai.assistant.chat.GenerationConfigBuilder
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.assistant.utils.LogTap
 import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.chat.events.ChatEvent
+import app.m1k3.ai.domain.chat.format.ChatFormat
+import app.m1k3.ai.domain.chat.services.ContextAssembler
+import app.m1k3.ai.domain.chat.services.DefaultChatFormatter
+import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
+import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.tools.Tool
+import app.m1k3.ai.domain.tools.services.ToolFilter
+import app.m1k3.ai.domain.tools.web.PageAsk
+import app.m1k3.ai.domain.tools.web.PageFetch
+import app.m1k3.ai.domain.tools.web.PageFetcher
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
@@ -20,6 +32,7 @@ import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import app.m1k3.ai.domain.voice.SpokenTurn
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -137,7 +150,7 @@ class ChatWithToolsWebSearchTest {
         private val tool: Tool,
         private val executor: ToolExecutor?,
         /** The app's own gate; null offers the tool for every message, as most tests here want. */
-        private val gate: app.m1k3.ai.domain.tools.services.ToolFilter? = null,
+        private val gate: ToolFilter? = null,
     ) : ToolRegistry {
         override fun getAllTools(): List<Tool> = listOf(tool)
 
@@ -175,20 +188,20 @@ class ChatWithToolsWebSearchTest {
         executor: Executor?,
         webSearchOn: Boolean = true,
         spoken: Boolean = false,
-        configBuilder: app.m1k3.ai.assistant.chat.GenerationConfigBuilder? = null,
-        memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
+        configBuilder: GenerationConfigBuilder? = null,
+        memories: (() -> List<KeptMemory>)? = null,
         realGate: Boolean = false,
-        pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
+        pageFetcher: PageFetcher? = null,
         carriesHistory: Boolean = false,
     ): ChatWithToolsUseCase {
-        val registry = Registry(webSearch, executor, if (realGate) app.m1k3.ai.domain.tools.services.ToolFilter() else null)
+        val registry = Registry(webSearch, executor, if (realGate) ToolFilter() else null)
         return ChatWithToolsUseCase(
             carriesHistory = { carriesHistory },
             promptBuilder =
                 if (carriesHistory) {
-                    app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
-                        app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
-                        app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                    UnifiedPromptBuilder(
+                        DefaultChatFormatter(ChatFormat.Gemma3),
+                        ContextAssembler(),
                     )
                 } else {
                     null
@@ -211,13 +224,13 @@ class ChatWithToolsWebSearchTest {
     fun `a chat's words never reach the shareable log`() =
         runTest {
             val logged = mutableListOf<String>()
-            val before = app.m1k3.ai.assistant.utils.LogTap.sink
-            app.m1k3.ai.assistant.utils.LogTap.sink = { _, _, message, _ -> synchronized(logged) { logged += message } }
+            val before = LogTap.sink
+            LogTap.sink = { _, _, message, _ -> synchronized(logged) { logged += message } }
             try {
                 useCase(PlainEngine(), Executor(twoResults)).execute("Search the web for zebracorn sightings").toList()
                 useCase(PlainEngine(), Executor(twoResults)).execute("tell me about zebracorn pastures").toList()
             } finally {
-                app.m1k3.ai.assistant.utils.LogTap.sink = before
+                LogTap.sink = before
             }
 
             val leaks = synchronized(logged) { logged.filter { "zebracorn" in it } }
@@ -230,7 +243,7 @@ class ChatWithToolsWebSearchTest {
     @Test
     fun `a bare search the web searches the question before it`() =
         runTest {
-            val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+            val database = TestDatabaseFactory.createInMemoryDatabase()
             listOf("what is Mariachi Rumble?", "search the web").forEachIndexed { i, text ->
                 database.messageQueries.insertMessage(
                     id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
@@ -284,7 +297,7 @@ class ChatWithToolsWebSearchTest {
         runTest {
             val engine = PlainEngine()
             val executor = Executor(twoResults)
-            val kept = listOf(app.m1k3.ai.domain.memory.KeptMemory("k1", "I live on Elm Street and I'm vegetarian", 1L))
+            val kept = listOf(KeptMemory("k1", "I live on Elm Street and I'm vegetarian", 1L))
 
             useCase(engine, executor, memories = { kept }).execute("Search the web for vegetarian restaurants").toList()
 
@@ -334,9 +347,10 @@ class ChatWithToolsWebSearchTest {
         }
 
     // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): Big, taught HTML artifacts, answered a
-    // search as a page and never summarised it.
+    // search as a page and never summarised it. No persona teaches the tag now (2026-12-16), and
+    // a web answer that comes back as a page anyway is still shown as its words.
     @Test
-    fun `a web turn is not taught artifacts and its answer is plain text`() =
+    fun `a web answer written as a page is shown as plain text`() =
         runTest {
             val engine =
                 PlainEngine(response = "Tonight: <artifact id=\"e\" type=\"html\"><ul><li>Jazz at the Triskel</li></ul></artifact>")
@@ -348,19 +362,17 @@ class ChatWithToolsWebSearchTest {
                     processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
                     toolRegistry = registry,
                     promptBuilder =
-                        app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
-                            app.m1k3.ai.domain.chat.services.DefaultChatFormatter(app.m1k3.ai.domain.chat.format.ChatFormat.Gemma3),
-                            app.m1k3.ai.domain.chat.services.ContextAssembler(),
+                        UnifiedPromptBuilder(
+                            DefaultChatFormatter(ChatFormat.Gemma3),
+                            ContextAssembler(),
                         ),
                 )
-            useCase.systemPrompt = "PERSONA. For interactive content, wrap in <artifact> tags."
-            useCase.webSystemPrompt = "PERSONA."
+            useCase.systemPrompt = "PERSONA."
 
             val events = useCase.execute("search the web for what's on in Cork").toList()
 
             val prompt = engine.prompts.single()
             assertTrue("PERSONA." in prompt, prompt)
-            assertFalse("<artifact> tags" in prompt, prompt)
             val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
             assertFalse("<" in text, text)
             assertTrue("Jazz at the Triskel" in text, text)
@@ -371,12 +383,12 @@ class ChatWithToolsWebSearchTest {
     fun `every turn logs one trace line with no words in it`() =
         runTest {
             val logged = mutableListOf<Pair<String, String>>()
-            val before = app.m1k3.ai.assistant.utils.LogTap.sink
-            app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+            val before = LogTap.sink
+            LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
             try {
                 useCase(PlainEngine(), Executor(twoResults)).execute("Search the web for zebracorn sightings").toList()
             } finally {
-                app.m1k3.ai.assistant.utils.LogTap.sink = before
+                LogTap.sink = before
             }
 
             val traces = synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
@@ -483,8 +495,8 @@ class ChatWithToolsWebSearchTest {
 
             uc.execute("tell me about Cork").toList()
 
-            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
-            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+            assertTrue(engine.prompts.last().contains(SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= SpokenTurn.MAX_TOKENS)
         }
 
     @Test
@@ -493,7 +505,7 @@ class ChatWithToolsWebSearchTest {
             val engine = PlainEngine()
             useCase(engine, null, webSearchOn = false).execute("tell me about Cork").toList()
 
-            assertFalse(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
+            assertFalse(engine.prompts.last().contains(SpokenTurn.CLAUSE))
         }
 
     @Test
@@ -518,8 +530,8 @@ class ChatWithToolsWebSearchTest {
 
             uc.execute("Search the web for Cork events").toList()
 
-            assertTrue(engine.prompts.last().contains(app.m1k3.ai.domain.voice.SpokenTurn.CLAUSE))
-            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS)
+            assertTrue(engine.prompts.last().contains(SpokenTurn.CLAUSE))
+            assertTrue((engine.configs.last().maxTokens ?: Int.MAX_VALUE) <= SpokenTurn.MAX_TOKENS)
         }
 
     /** A bare [ask] right after [before], with both in the chat's history, as the app has them. */
@@ -528,7 +540,7 @@ class ChatWithToolsWebSearchTest {
         ask: String,
         spoken: Boolean = false,
     ): Pair<Executor, List<ChatEvent>> {
-        val database = app.m1k3.ai.assistant.test.TestDatabaseFactory.createInMemoryDatabase()
+        val database = TestDatabaseFactory.createInMemoryDatabase()
         listOf(before, ask).forEachIndexed { i, text ->
             database.messageQueries.insertMessage(
                 id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
@@ -566,7 +578,7 @@ class ChatWithToolsWebSearchTest {
             assertTrue(executor.calls.isEmpty(), "sent: ${executor.calls}")
             val response = events.filterIsInstance<ChatEvent.Complete>().single().response
             assertEquals("Search the web for my ferritin was 12, is that low?", response.composerDraft)
-            assertEquals(app.m1k3.ai.domain.tools.web.WebGrounding.HELD_REPLY, response.text)
+            assertEquals(WebGrounding.HELD_REPLY, response.text)
         }
 
     @Test
@@ -596,7 +608,7 @@ class ChatWithToolsWebSearchTest {
             assertTrue(executor.calls.isEmpty())
             val response = events.filterIsInstance<ChatEvent.Complete>().single().response
             assertNull(response.composerDraft)
-            assertEquals(app.m1k3.ai.domain.tools.web.WebGrounding.HELD_REPLY_SPOKEN, response.text)
+            assertEquals(WebGrounding.HELD_REPLY_SPOKEN, response.text)
         }
 
     @Test
@@ -618,9 +630,9 @@ class ChatWithToolsWebSearchTest {
             val text = uc.execute("Search the web for Cork harbour").toList()
                 .filterIsInstance<ChatEvent.Complete>().single().response.text
 
-            val body = app.m1k3.ai.domain.tools.web.WebGrounding.withoutFooter(text)
+            val body = WebGrounding.withoutFooter(text)
             assertTrue(body.trimEnd().endsWith("harbour."), body.takeLast(40))
-            assertTrue(app.m1k3.ai.domain.tools.web.WebGrounding.split(text).sources.isNotEmpty(), text.takeLast(120))
+            assertTrue(WebGrounding.split(text).sources.isNotEmpty(), text.takeLast(120))
         }
 
     // Pre-push review: the app's config builder sends maxTokens = 0 ("engine decides"), and the cap
@@ -629,7 +641,7 @@ class ChatWithToolsWebSearchTest {
     fun `a spoken turn is capped with the app's own config builder`() =
         runTest {
             val engine = PlainEngine()
-            val builder = app.m1k3.ai.assistant.chat.GenerationConfigBuilder(MockDeviceInfoProvider.midRange())
+            val builder = GenerationConfigBuilder(MockDeviceInfoProvider.midRange())
             useCase(engine, null, webSearchOn = false, spoken = true, configBuilder = builder).execute("tell me about Cork").toList()
 
             assertTrue(engine.configs.last().maxTokens in 1..app.m1k3.ai.domain.voice.SpokenTurn.MAX_TOKENS, "${engine.configs.last().maxTokens}")
@@ -641,8 +653,8 @@ class ChatWithToolsWebSearchTest {
     fun `the trace says the chip showed and that the next search came from it`() =
         runTest {
             val logged = mutableListOf<Pair<String, String>>()
-            val before = app.m1k3.ai.assistant.utils.LogTap.sink
-            app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+            val before = LogTap.sink
+            LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
             try {
                 val chat = useCase(PlainEngine(), Executor(twoResults), realGate = true)
                 chat.execute("why is the sky blue").toList()
@@ -650,7 +662,7 @@ class ChatWithToolsWebSearchTest {
                 chat.execute("thanks so much").toList()
                 chat.execute("search the web for zebracorn sightings").toList()
             } finally {
-                app.m1k3.ai.assistant.utils.LogTap.sink = before
+                LogTap.sink = before
             }
 
             val lines = synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
@@ -678,31 +690,31 @@ class ChatWithToolsWebSearchTest {
     // ----- "Read <site>": one page the person tapped under a web answer (2026-12-15)
 
     private class Pages(
-        private val result: app.m1k3.ai.domain.tools.web.PageFetch,
-    ) : app.m1k3.ai.domain.tools.web.PageFetcher {
+        private val result: PageFetch,
+    ) : PageFetcher {
         val asked = mutableListOf<String>()
 
-        override suspend fun fetch(url: String): app.m1k3.ai.domain.tools.web.PageFetch {
+        override suspend fun fetch(url: String): PageFetch {
             asked += url
             return result
         }
     }
 
     private val jazzUrl = "https://www.corkjazz.ie/whats-on"
-    private val jazzAsk = app.m1k3.ai.domain.tools.web.PageAsk(url = jazzUrl, question = "what's on in Cork tonight")
+    private val jazzAsk = PageAsk(url = jazzUrl, question = "what's on in Cork tonight")
     private val jazzPage =
-        app.m1k3.ai.domain.tools.web.PageFetch.Read(
+        PageFetch.Read(
             "<html><body><nav>Menu</nav><p>Tonight in Cork: zebracorn quartet at the Triskel, 8pm.</p><script>x()</script></body></html>",
         )
 
     private fun traced(run: suspend () -> Unit): List<String> {
         val logged = mutableListOf<Pair<String, String>>()
-        val before = app.m1k3.ai.assistant.utils.LogTap.sink
-        app.m1k3.ai.assistant.utils.LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+        val before = LogTap.sink
+        LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
         try {
             kotlinx.coroutines.runBlocking { run() }
         } finally {
-            app.m1k3.ai.assistant.utils.LogTap.sink = before
+            LogTap.sink = before
         }
         return synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }
     }
@@ -735,7 +747,7 @@ class ChatWithToolsWebSearchTest {
     @Test
     fun `a page is never read beside the person's notes or memories`() {
         val engine = PlainEngine()
-        val kept = { listOf(app.m1k3.ai.domain.memory.KeptMemory(id = "1", text = "My door code is 4471", savedAt = 0)) }
+        val kept = { listOf(KeptMemory(id = "1", text = "My door code is 4471", savedAt = 0)) }
         kotlinx.coroutines.runBlocking {
             useCase(engine, null, pageFetcher = Pages(jazzPage), memories = kept).execute("Read corkjazz.ie", turnFacts = "HOME FACT: at the clinic", read = jazzAsk).toList()
         }
@@ -747,25 +759,25 @@ class ChatWithToolsWebSearchTest {
     @Test
     fun `a page that could not be read is said so, and no brain is asked`() {
         val engine = PlainEngine()
-        val pages = Pages(app.m1k3.ai.domain.tools.web.PageFetch.NotRead(app.m1k3.ai.domain.tools.web.PageFetch.Why.TOO_SLOW))
+        val pages = Pages(PageFetch.NotRead(PageFetch.Why.TOO_SLOW))
         var events = emptyList<ChatEvent>()
         val lines = traced { events = useCase(engine, null, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList() }
 
         assertTrue(engine.prompts.isEmpty())
         val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
-        assertEquals(WebGrounding.pageNotRead(jazzUrl, app.m1k3.ai.domain.tools.web.PageFetch.Why.TOO_SLOW), text)
+        assertEquals(WebGrounding.pageNotRead(jazzUrl, PageFetch.Why.TOO_SLOW), text)
         assertTrue("route=read" in lines.single() && "ran=[read_page failed" in lines.single(), lines.single())
     }
 
     @Test
     fun `a page with no words in it is said so`() {
         val engine = PlainEngine()
-        val pages = Pages(app.m1k3.ai.domain.tools.web.PageFetch.Read("<html><script>only()</script></html>"))
+        val pages = Pages(PageFetch.Read("<html><script>only()</script></html>"))
         val events = kotlinx.coroutines.runBlocking { useCase(engine, null, pageFetcher = pages).execute("Read corkjazz.ie", read = jazzAsk).toList() }
 
         assertTrue(engine.prompts.isEmpty())
         assertEquals(
-            WebGrounding.pageNotRead(jazzUrl, app.m1k3.ai.domain.tools.web.PageFetch.Why.EMPTY),
+            WebGrounding.pageNotRead(jazzUrl, PageFetch.Why.EMPTY),
             events.filterIsInstance<ChatEvent.Complete>().single().response.text,
         )
     }

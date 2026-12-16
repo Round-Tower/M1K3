@@ -2,9 +2,16 @@ package app.m1k3.ai.assistant.di
 
 import android.content.Context
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.ai.BrainIdleClock
+import app.m1k3.ai.assistant.ai.LiveBrain
 import app.m1k3.ai.assistant.ai.LlamaCppEngine
+import app.m1k3.ai.assistant.ai.download.DownloadProgress
 import app.m1k3.ai.assistant.ai.download.HttpModelDownloadManager
 import app.m1k3.ai.assistant.ai.download.ModelDownloadWorker
+import app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent
+import app.m1k3.ai.assistant.ai.litert.LiteRtBackend
+import app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride
+import app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine
 import app.m1k3.ai.assistant.ai.ondevice.AndroidSystemBrainProbe
 import app.m1k3.ai.assistant.ai.ondevice.GeminiNanoEngine
 import app.m1k3.ai.assistant.app.AndroidDatabaseInitializer
@@ -12,6 +19,7 @@ import app.m1k3.ai.assistant.app.IDatabaseInitializer
 import app.m1k3.ai.assistant.app.InitializationViewModel
 import app.m1k3.ai.assistant.app.LoggerAdapter
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
+import app.m1k3.ai.assistant.chat.ModelDownloadState
 import app.m1k3.ai.assistant.database.AndroidDatabaseFactory
 import app.m1k3.ai.assistant.database.DatabaseConfig
 import app.m1k3.ai.assistant.database.DatabaseFactory
@@ -20,24 +28,60 @@ import app.m1k3.ai.assistant.embedding.EmbeddingEngine
 import app.m1k3.ai.assistant.embedding.EmbeddingEngineManager
 import app.m1k3.ai.assistant.embedding.EmbeddingEngineManagerImpl
 import app.m1k3.ai.assistant.embedding.MaEmbeddingEngine
+import app.m1k3.ai.assistant.eval.EvalAudition
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.history.ExportManager
 import app.m1k3.ai.assistant.history.HistoryViewModel
 import app.m1k3.ai.assistant.history.SearchRepository
+import app.m1k3.ai.assistant.home.MemorySignals
+import app.m1k3.ai.assistant.hud.VoiceHudHub
+import app.m1k3.ai.assistant.memory.MemoryDataSource
 import app.m1k3.ai.assistant.memory.MemoryManager
-import app.m1k3.ai.assistant.onboarding.OnboardingDownloadState
+import app.m1k3.ai.assistant.memory.MemoryRanker
 import app.m1k3.ai.assistant.onboarding.OnboardingViewModel
+import app.m1k3.ai.assistant.passages.EngineBackedPassageEmbedder
+import app.m1k3.ai.assistant.passages.NotesSearchStore
+import app.m1k3.ai.assistant.passages.SqlDelightPassageRepository
 import app.m1k3.ai.assistant.platform.DateTimeProvider
 import app.m1k3.ai.assistant.platform.DeviceInfoProvider
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.assistant.platform.PreferencesStore
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
+import app.m1k3.ai.assistant.recorder.BrainListener
+import app.m1k3.ai.assistant.recorder.FileRecordingShelf
+import app.m1k3.ai.assistant.recorder.LibraryTranscripts
+import app.m1k3.ai.assistant.recorder.MicCapture
+import app.m1k3.ai.assistant.recorder.Recorder
+import app.m1k3.ai.assistant.recorder.RecorderService
+import app.m1k3.ai.assistant.sound.EarconPlayer
+import app.m1k3.ai.assistant.sound.MannerlySpeaker
+import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.tools.AndroidToolRegistry
+import app.m1k3.ai.assistant.tools.ToolExecutionDataSource
 import app.m1k3.ai.assistant.tts.AudioEffectsProcessor
 import app.m1k3.ai.assistant.tts.AudioPlayer
 import app.m1k3.ai.assistant.tts.KokoroTtsEngine
+import app.m1k3.ai.assistant.tts.KokoroVoiceStore
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.assistant.web.PageReader
+import app.m1k3.ai.domain.ai.BigEngineChoice
+import app.m1k3.ai.domain.ai.InferenceTuning
+import app.m1k3.ai.domain.ai.LlmRuntime
 import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
+import app.m1k3.ai.domain.home.BrainIdlePolicy
+import app.m1k3.ai.domain.home.BrainPresence
+import app.m1k3.ai.domain.memory.ImportanceCalculator
+import app.m1k3.ai.domain.memory.MemoryBook
+import app.m1k3.ai.domain.memory.services.SemanticChunker
+import app.m1k3.ai.domain.passages.repositories.PassageRepository
+import app.m1k3.ai.domain.passages.services.PassageEmbedder
+import app.m1k3.ai.domain.passages.services.VectorIndex
+import app.m1k3.ai.domain.passages.usecases.ImportTextUseCase
+import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
+import app.m1k3.ai.domain.platform.PreferenceKeys
+import app.m1k3.ai.domain.recorder.RecordingFiles
+import app.m1k3.ai.domain.sound.EarconCues
+import app.m1k3.ai.domain.tts.TtsEffect
 import kotlinx.coroutines.flow.map
 import app.m1k3.ai.assistant.voice.KokoroOrPlatformSpeaker
 import app.m1k3.ai.assistant.voice.Speaker
@@ -47,7 +91,6 @@ import app.m1k3.ai.domain.ai.MiniBrain
 import app.m1k3.ai.domain.ai.ModelDownloadManager
 import app.m1k3.ai.domain.ai.SystemBrainProbe
 import app.m1k3.ai.domain.ai.SystemBrainResolver
-import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
 import app.m1k3.ai.domain.platform.DateTimeProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.tools.services.ToolRegistry
@@ -177,10 +220,10 @@ actual val platformModule =
          */
         single {
             val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
-            app.m1k3.ai.assistant.passages.NotesSearchStore(
+            NotesSearchStore(
                 isHere = { downloads.isFileAvailable(EmbeddingModelSpec.FILENAME, EmbeddingModelSpec.MIN_FILE_SIZE_MB) },
                 partBytes = { downloads.partialBytes(EmbeddingModelSpec.FILENAME) },
-                consent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
+                consent = PhoneDownloadConsent.of(get<Context>()),
                 fetch = {
                     downloads
                         .download(
@@ -192,11 +235,11 @@ actual val platformModule =
                         )
                         .map { progress ->
                             when (progress) {
-                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Starting -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Percent(null)
-                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.InProgress ->
-                                    app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Percent(progress.progressPercent)
-                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Complete -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Done
-                                is app.m1k3.ai.assistant.ai.download.DownloadProgress.Failed -> app.m1k3.ai.assistant.passages.NotesSearchStore.Step.Stopped(progress.error)
+                                is DownloadProgress.Starting -> NotesSearchStore.Step.Percent(null)
+                                is DownloadProgress.InProgress ->
+                                    NotesSearchStore.Step.Percent(progress.progressPercent)
+                                is DownloadProgress.Complete -> NotesSearchStore.Step.Done
+                                is DownloadProgress.Failed -> NotesSearchStore.Step.Stopped(progress.error)
                             }
                         }
                 },
@@ -208,7 +251,7 @@ actual val platformModule =
                 onHere = {
                     get<EmbeddingEngineManager>().initialize().getOrThrow()
                     val given =
-                        (get<app.m1k3.ai.domain.passages.repositories.PassageRepository>() as? app.m1k3.ai.assistant.passages.SqlDelightPassageRepository)
+                        (get<PassageRepository>() as? SqlDelightPassageRepository)
                             ?.embedMissing() ?: 0
                     if (given > 0) Logger.withTag("NotesSearch").i { "Gave vectors to $given notes saved without one" }
                 },
@@ -243,7 +286,7 @@ actual val platformModule =
          * Note: Call loadModel() before first synthesis.
          */
         single<TtsEngine> {
-            KokoroTtsEngine(get<Context>(), get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>())
+            KokoroTtsEngine(get<Context>(), get<KokoroVoiceStore>())
         }
 
         /**
@@ -253,10 +296,10 @@ actual val platformModule =
          */
         single {
             val downloads = get<ModelDownloadManager>() as HttpModelDownloadManager
-            app.m1k3.ai.assistant.tts.KokoroVoiceStore(
+            KokoroVoiceStore(
                 modelsDir = java.io.File(get<Context>().filesDir, "models").also { it.mkdirs() },
-                download = { file -> downloads.download(app.m1k3.ai.assistant.tts.KokoroVoiceStore.downloadId(file), "M1K3's voice", file.url, file.localName) },
-                consent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
+                download = { file -> downloads.download(KokoroVoiceStore.downloadId(file), "M1K3's voice", file.url, file.localName) },
+                consent = PhoneDownloadConsent.of(get<Context>()),
             ).also { store -> store.onRemove = { get<TtsEngine>().release() } }
         }
 
@@ -268,12 +311,12 @@ actual val platformModule =
          * floor that never fails silently under it).
          */
         /** Whether M1K3 is speaking right now, and the sounds that must never play over it. */
-        single { app.m1k3.ai.assistant.sound.SpeakingState() }
+        single { SpeakingState() }
         single {
             val prefs = get<PreferencesStoreInterface>()
-            val speaking = get<app.m1k3.ai.assistant.sound.SpeakingState>()
-            app.m1k3.ai.assistant.sound.EarconPlayer(
-                enabled = { prefs.getBoolean(app.m1k3.ai.domain.sound.EarconCues.PREF_KEY, true) },
+            val speaking = get<SpeakingState>()
+            EarconPlayer(
+                enabled = { prefs.getBoolean(EarconCues.PREF_KEY, true) },
                 isSpeaking = { speaking.isSpeaking },
             )
         }
@@ -282,33 +325,33 @@ actual val platformModule =
         // (MannerlySpeaker: focus, ducking, a call, headphones out), and the HUD can stop it whole.
         single {
             val prefs = get<PreferencesStoreInterface>()
-            app.m1k3.ai.assistant.sound.MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
+            MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
                 platform = TextToSpeechSpeaker(get<Context>()),
                 playAudio = { audio ->
                     val warmed =
                         get<AudioEffectsProcessor>()
-                            .apply(audio, app.m1k3.ai.domain.tts.TtsEffect.Chain.M1K3_DEFAULT)
+                            .apply(audio, TtsEffect.Chain.M1K3_DEFAULT)
                     get<AudioPlayer>().playToCompletion(warmed)
                 },
                 stopAudio = { get<AudioPlayer>().stop() },
                 voice = {
                     val voiceId =
                         prefs.getString(
-                            app.m1k3.ai.assistant.platform.PreferenceKeys.SELECTED_VOICE,
+                            PreferenceKeys.SELECTED_VOICE,
                             Voice.default.id,
                         ) ?: Voice.default.id
                     Voice.findById(voiceId) ?: Voice.default
                 },
-                available = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().isInstalled },
+                available = { get<KokoroVoiceStore>().isInstalled },
             ))
         }
         single<Speaker> {
-            get<app.m1k3.ai.assistant.sound.SpeakingState>().tracking(get<app.m1k3.ai.assistant.sound.MannerlySpeaker>())
+            get<SpeakingState>().tracking(get<MannerlySpeaker>())
         }
 
         /** What the phone's card (the HUD) shows, and who answers its buttons. */
-        single { app.m1k3.ai.assistant.hud.VoiceHudHub() }
+        single { VoiceHudHub() }
 
         // ===== AI Engine Layer =====
 
@@ -342,43 +385,43 @@ actual val platformModule =
          * Used as fallback when ML Kit GenAI is not available.
          * Also used directly for fine-grained LLM control.
          */
-        single<app.m1k3.ai.assistant.ai.LiveBrain> {
+        single<LiveBrain> {
             // The brain this phone is set to, built once; a switch in the chat replaces it here
             // (LiveBrain), so a chat opened later in this process gets the brain that is loaded.
             val model = resolveSelectedModel(get<PreferencesStoreInterface>())
             val overridePath = get<ModelDownloadManager>().getModelPath(model.id)
-            app.m1k3.ai.assistant.ai.LiveBrain(
+            LiveBrain(
                 model,
                 engineForModel(get<Context>(), model, overridePath, get<SystemBrainResolver>().current, get<PreferencesStoreInterface>()),
             )
         }
 
         /** The engine that is loaded now: never a singleton of its own, which a switch would leave behind. */
-        factory<BaseLlmEngine> { get<app.m1k3.ai.assistant.ai.LiveBrain>().engine }
+        factory<BaseLlmEngine> { get<LiveBrain>().engine }
 
         // ===== The recorder (Kev, 2026-12-09) =====
         // Its files live where the phone's backup never reaches: a recording stays on this phone.
         single {
-            app.m1k3.ai.assistant.recorder.FileRecordingShelf(
-                java.io.File(get<Context>().noBackupFilesDir, app.m1k3.ai.domain.recorder.RecordingFiles.FOLDER),
+            FileRecordingShelf(
+                java.io.File(get<Context>().noBackupFilesDir, RecordingFiles.FOLDER),
             )
         }
         // One for the app: it outlives a turn of the phone. It holds the LiveBrain, never an engine.
         single {
-            val shelf = get<app.m1k3.ai.assistant.recorder.FileRecordingShelf>()
+            val shelf = get<FileRecordingShelf>()
             val whenFormat =
                 java.time.format.DateTimeFormatter
                     .ofPattern("d MMM, HH:mm")
-            app.m1k3.ai.assistant.recorder.Recorder(
-                microphone = app.m1k3.ai.assistant.recorder.MicCapture(get<Context>(), shelf),
+            Recorder(
+                microphone = MicCapture(get<Context>(), shelf),
                 shelf = shelf,
                 library =
-                    app.m1k3.ai.assistant.recorder.LibraryTranscripts(
+                    LibraryTranscripts(
                         passages = get(),
                         // Its own importer: the library's usual one drops a passage under twenty tokens
                         // when a longer one exists, which lost the last words of a long transcript.
                         import =
-                            app.m1k3.ai.domain.passages.usecases.ImportTextUseCase(
+                            ImportTextUseCase(
                                 chunker =
                                     app.m1k3.ai.domain.passages.services
                                         .PassageChunker(minChunkTokens = 1),
@@ -391,14 +434,14 @@ actual val platformModule =
                                 clock = { System.currentTimeMillis() },
                             ),
                     ),
-                listener = app.m1k3.ai.assistant.recorder.BrainListener(get<app.m1k3.ai.assistant.ai.LiveBrain>()),
+                listener = BrainListener(get<LiveBrain>()),
                 whenText = { moment ->
                     whenFormat.format(java.time.Instant.ofEpochMilli(moment).atZone(java.time.ZoneId.systemDefault()))
                 },
                 scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
                 io = kotlinx.coroutines.Dispatchers.IO,
                 // The card is up: Android lets the microphone run with the recorder out of sight.
-                keptGoing = { app.m1k3.ai.assistant.recorder.RecorderService.hold.holds },
+                keptGoing = { RecorderService.hold.holds },
             )
         }
 
@@ -440,8 +483,8 @@ actual val platformModule =
          * PassageEmbedder — semantic vectors for passage save + search.
          * Null-tolerant: if the engine fails to load, repo degrades to keyword LIKE.
          */
-        single<app.m1k3.ai.domain.passages.services.PassageEmbedder> {
-            app.m1k3.ai.assistant.passages.EngineBackedPassageEmbedder(
+        single<PassageEmbedder> {
+            EngineBackedPassageEmbedder(
                 engine = get<EmbeddingEngine>(),
             )
         }
@@ -458,16 +501,16 @@ actual val platformModule =
          * recreation but not process death (DB is the source of truth — a
          * rebuild on cold start is fine).
          */
-        single<app.m1k3.ai.domain.passages.services.VectorIndex> {
+        single<VectorIndex> {
             app.m1k3.ai.domain.passages.services
                 .LinearScanVectorIndex()
         }
 
-        single<app.m1k3.ai.domain.passages.repositories.PassageRepository> {
-            app.m1k3.ai.assistant.passages.SqlDelightPassageRepository(
+        single<PassageRepository> {
+            SqlDelightPassageRepository(
                 database = get<MaDatabase>(),
-                embedder = get<app.m1k3.ai.domain.passages.services.PassageEmbedder>(),
-                vectorIndex = get<app.m1k3.ai.domain.passages.services.VectorIndex>(),
+                embedder = get<PassageEmbedder>(),
+                vectorIndex = get<VectorIndex>(),
             )
         }
 
@@ -476,7 +519,7 @@ actual val platformModule =
          * Guards against blank queries / non-positive limits before hitting storage.
          */
         single {
-            app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase(
+            RetrievePassagesUseCase(
                 repository = get(),
             )
         }
@@ -495,7 +538,7 @@ actual val platformModule =
          * UUID ids and `System.currentTimeMillis()` clock are Android-native fine.
          */
         single {
-            app.m1k3.ai.domain.passages.usecases.ImportTextUseCase(
+            ImportTextUseCase(
                 chunker = get(),
                 repository = get(),
                 idProvider = {
@@ -562,18 +605,18 @@ actual val platformModule =
          */
         // M1K3 Home: when the brain sleeps. One per process, on the main thread, outliving any chat.
         single {
-            app.m1k3.ai.assistant.ai.BrainIdleClock(
+            BrainIdleClock(
                 scope =
                     kotlinx.coroutines.CoroutineScope(
                         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
                     ),
-                idleMs = app.m1k3.ai.domain.home.BrainIdlePolicy.IDLE_MS,
+                idleMs = BrainIdlePolicy.IDLE_MS,
                 wallClockMs = { System.currentTimeMillis() },
-                memorySignals = app.m1k3.ai.assistant.home.MemorySignals.flow,
+                memorySignals = MemorySignals.flow,
                 // M1K3 Home's "Brain" row: this process's id while the brain is in memory.
                 onAwake = { awake ->
                     get<PreferencesStoreInterface>().let { prefs ->
-                        val key = app.m1k3.ai.domain.home.BrainPresence.AWAKE_PID_KEY
+                        val key = BrainPresence.AWAKE_PID_KEY
                         if (awake) prefs.setString(key, android.os.Process.myPid().toString()) else prefs.remove(key)
                     }
                 },
@@ -587,10 +630,10 @@ actual val platformModule =
             // MemoryManager is scoped per project — created here with projectId
             val memoryManager =
                 MemoryManager(
-                    chunker = get<app.m1k3.ai.domain.memory.services.SemanticChunker>(),
-                    repository = get<app.m1k3.ai.assistant.memory.MemoryDataSource>(),
-                    importanceCalculator = get<app.m1k3.ai.domain.memory.ImportanceCalculator>(),
-                    memoryRanker = get<app.m1k3.ai.assistant.memory.MemoryRanker>(),
+                    chunker = get<SemanticChunker>(),
+                    repository = get<MemoryDataSource>(),
+                    importanceCalculator = get<ImportanceCalculator>(),
+                    memoryRanker = get<MemoryRanker>(),
                     projectId = projectId,
                     // embeddingRepository and vectorSearchRepository left null for now —
                     // basic ops (stats, recent, pin) work; create/retrieve need embeddings (Priority 6)
@@ -600,11 +643,11 @@ actual val platformModule =
             // view model) and gets an engine of its own: it never borrows the person's loaded brain,
             // and the brain it builds is never left behind as theirs. Everything else is handed the
             // brain that is loaded (LiveBrain).
-            val evalRun = app.m1k3.ai.assistant.eval.EvalAudition.running
-            val live = if (evalRun) null else get<app.m1k3.ai.assistant.ai.LiveBrain>()
+            val evalRun = EvalAudition.running
+            val live = if (evalRun) null else get<LiveBrain>()
             // A run that names no model measures the saved one, on an engine built for the run.
             val startModel =
-                live?.model ?: app.m1k3.ai.assistant.eval.EvalAudition.model ?: resolveSelectedModel(get<PreferencesStoreInterface>())
+                live?.model ?: EvalAudition.model ?: resolveSelectedModel(get<PreferencesStoreInterface>())
             val startEngine =
                 live?.engine
                     ?: engineForModel(
@@ -626,8 +669,8 @@ actual val platformModule =
                 // Nor the person's saved passages: the retriever is not scoped to a project, so an eval's
                 // questions drew on the owner's own library and its answers carried it off the phone.
                 // "Read <site>" under a web answer: one page, on a tap (ADR 0006, addendum 2026-12-15).
-                pageFetcher = app.m1k3.ai.assistant.web.PageReader(),
-                passageRetriever = app.m1k3.ai.assistant.eval.EvalAudition.personal { get<app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase>() },
+                pageFetcher = PageReader(),
+                passageRetriever = EvalAudition.personal { get<RetrievePassagesUseCase>() },
                 toolRegistry = get<ToolRegistry>(),
                 processLlmOutput = get<LlmOutputProcessor>(),
                 dateTimeProvider = get<DateTimeProviderInterface>(),
@@ -651,7 +694,7 @@ actual val platformModule =
                     get<ModelDownloadManager>().deleteModel(model.id)
                 },
                 // No brain's file is fetched without the person's yes (ChatScreenViewModel.askThenFetch).
-                fetchConsent = app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()),
+                fetchConsent = PhoneDownloadConsent.of(get<Context>()),
                 downloadModel = { model, onProgress ->
                     val httpManager = get<ModelDownloadManager>() as HttpModelDownloadManager
 
@@ -661,13 +704,13 @@ actual val platformModule =
                             httpManager.download(model).collect { progress ->
                                 val state =
                                     when (progress) {
-                                        is app.m1k3.ai.assistant.ai.download.DownloadProgress.Starting -> {
-                                            app.m1k3.ai.assistant.chat.ModelDownloadState
+                                        is DownloadProgress.Starting -> {
+                                            ModelDownloadState
                                                 .Starting(model.displayName)
                                         }
 
-                                        is app.m1k3.ai.assistant.ai.download.DownloadProgress.InProgress -> {
-                                            app.m1k3.ai.assistant.chat.ModelDownloadState.InProgress(
+                                        is DownloadProgress.InProgress -> {
+                                            ModelDownloadState.InProgress(
                                                 modelName = model.displayName,
                                                 progressPercent = progress.progressPercent,
                                                 downloadedMB = progress.bytesDownloaded / 1_000_000,
@@ -675,13 +718,13 @@ actual val platformModule =
                                             )
                                         }
 
-                                        is app.m1k3.ai.assistant.ai.download.DownloadProgress.Complete -> {
-                                            app.m1k3.ai.assistant.chat.ModelDownloadState
+                                        is DownloadProgress.Complete -> {
+                                            ModelDownloadState
                                                 .Complete(model.displayName)
                                         }
 
-                                        is app.m1k3.ai.assistant.ai.download.DownloadProgress.Failed -> {
-                                            app.m1k3.ai.assistant.chat.ModelDownloadState
+                                        is DownloadProgress.Failed -> {
+                                            ModelDownloadState
                                                 .Failed(model.displayName, progress.error)
                                         }
                                     }
@@ -699,29 +742,29 @@ actual val platformModule =
                 // Review: Kev + claude-opus-5.5, 2026-12-05 — the chat can stop an answer it is reading
                 // (Kev: "a way to stop the auto narration"). Confidence 0.8.
                 onStopSpeech = { get<Speaker>().stop() },
-                playEarcon = { earcon -> get<app.m1k3.ai.assistant.sound.EarconPlayer>().play(earcon) },
+                playEarcon = { earcon -> get<EarconPlayer>().play(earcon) },
                 // An eval run has no name (EvalAudition.personal): the answers leave the phone.
                 userNameProvider = {
-                    app.m1k3.ai.assistant.eval.EvalAudition.personal {
+                    EvalAudition.personal {
                         app.m1k3.ai.assistant.context
                             .UserNameProvider(context)
                             .getUserFirstName()
                     }
                 },
-                toolExecutionDataSource = get<app.m1k3.ai.assistant.tools.ToolExecutionDataSource>(),
+                toolExecutionDataSource = get<ToolExecutionDataSource>(),
                 // M1K3 Home (Kev, 2026-12-06): the brain sleeps after ten quiet minutes or on real
                 // memory pressure, and wakes on the next turn. App-scoped: it outlives the chat.
-                brainIdle = get<app.m1k3.ai.assistant.ai.BrainIdleClock>(),
+                brainIdle = get<BrainIdleClock>(),
                 // The brain that is loaded, which after a switch is not the one the app launched on.
                 initialModel = startModel,
                 onBrainBuilt = live?.let { it::becomes },
                 // This project's own book: the person's for the chat, an eval run's own for a run.
-                memoryBook = get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf(projectId) },
+                memoryBook = get<MemoryBook> { org.koin.core.parameter.parametersOf(projectId) },
                 // Titles of the person's own documents, for the line under an answer that read
                 // them. An eval run reads none of the person's library, so it is given no titles.
                 documentTitle =
-                    app.m1k3.ai.assistant.eval.EvalAudition.personal {
-                        val library = get<app.m1k3.ai.domain.passages.repositories.PassageRepository>()
+                    EvalAudition.personal {
+                        val library = get<PassageRepository>()
                         val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
                         title
                     },
@@ -739,7 +782,7 @@ actual val platformModule =
             val httpManager = get<ModelDownloadManager>() as HttpModelDownloadManager
             OnboardingViewModel(
                 // "About you" at first run is a memory in the chat's own book (encrypted, not backed up).
-                keepAboutYou = { said -> get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf("default") }.keep(said) },
+                keepAboutYou = { said -> get<MemoryBook> { org.koin.core.parameter.parametersOf("default") }.keep(said) },
                 getDeviceTier = {
                     val ramGB = deviceInfo.getDeviceRamGB()
                     when {
@@ -758,12 +801,12 @@ actual val platformModule =
                 },
                 prefs = get<PreferencesStoreInterface>(),
                 // M1K3's own voice, offered during setup and fetched only when asked for.
-                voiceState = get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().state,
-                installVoice = { get<app.m1k3.ai.assistant.tts.KokoroVoiceStore>().install() },
+                voiceState = get<KokoroVoiceStore>().state,
+                installVoice = { get<KokoroVoiceStore>().install() },
                 // What Big fetches depends on what is already here (BigEngineChoice.setUp).
                 isModelOnPhone = { model -> get<ModelDownloadManager>().isModelAvailable(model.id) },
                 // The pick of a brain is the yes to its download: the card names the size.
-                acceptDownload = { model -> app.m1k3.ai.assistant.ai.download.PhoneDownloadConsent.of(get<Context>()).accept(model.id) },
+                acceptDownload = { model -> PhoneDownloadConsent.of(get<Context>()).accept(model.id) },
             )
         }
 
@@ -832,11 +875,11 @@ private fun engineForModel(
     prefs: PreferencesStoreInterface,
 ): BaseLlmEngine {
     val picked =
-        if (app.m1k3.ai.assistant.eval.EvalAudition.running) {
-            app.m1k3.ai.domain.ai.BigEngineChoice
+        if (EvalAudition.running) {
+            BigEngineChoice
                 .Resolved(model, liteRtOnGpu = null)
         } else {
-            app.m1k3.ai.domain.ai.BigEngineChoice.resolve(
+            BigEngineChoice.resolve(
                 model = model,
                 choice =
                     app.m1k3.ai.domain.ai
@@ -848,23 +891,23 @@ private fun engineForModel(
         }
     return if (model == LlmModel.Qwen35_0B8 && miniBrain is MiniBrain.SystemModel) {
         GeminiNanoEngine(context)
-    } else if (picked.model.runtime == app.m1k3.ai.domain.ai.LlmRuntime.LITERT_LM) {
+    } else if (picked.model.runtime == LlmRuntime.LITERT_LM) {
         // A pick made in the engine menu names its backend; an eval audition
         // names it through LiteRtBackendOverride, and CPU is the default.
         val backend =
             when (picked.liteRtOnGpu) {
-                true -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.GPU
-                false -> app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
-                null -> app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred ?: app.m1k3.ai.assistant.ai.litert.LiteRtBackend.CPU
+                true -> LiteRtBackend.GPU
+                false -> LiteRtBackend.CPU
+                null -> LiteRtBackendOverride.preferred ?: LiteRtBackend.CPU
             }
-        app.m1k3.ai.assistant.ai.litert.LiteRtLmEngine(
+        LiteRtLmEngine(
             model = picked.model,
             modelsDir = java.io.File(context.filesDir, "models"),
             // Its own folder: the compiled-model caches it writes can be large.
             cacheDir = java.io.File(context.cacheDir, "litertlm").apply { mkdirs() },
             tuning =
-                app.m1k3.ai.domain.ai.InferenceTuning.resolve(
-                    app.m1k3.ai.domain.platform.DeviceTier.fromRamGB(deviceRamGb(context)),
+                InferenceTuning.resolve(
+                    DeviceTier.fromRamGB(deviceRamGb(context)),
                     picked.model,
                 ),
             backend = backend,
@@ -876,7 +919,7 @@ private fun engineForModel(
             // chat that never shows it anything runs as the text-only eval runs do (2026-12-09:
             // on the Pixel's GPU they cost a text answer about 1.5 s to a first word and
             // 500–635 MB). Never during an eval run: a run shows it nothing.
-            media = !app.m1k3.ai.assistant.eval.EvalAudition.running,
+            media = !EvalAudition.running,
         )
     } else {
         LlamaCppEngine(context, model, overrideModelPath = overrideModelPath)
@@ -897,8 +940,8 @@ private fun liteRtFileOnDevice(context: Context): Boolean =
  * 2026-12-06, reviewed 12-07: the rows were a developer's build's until LiteRT had answered under
  * R8), are gone. The chip under Big still names the engine that answers.
  */
-internal fun bigEngineMenu(context: Context): List<app.m1k3.ai.domain.ai.BigEngineChoice.Option> =
-    app.m1k3.ai.domain.ai.BigEngineChoice
+internal fun bigEngineMenu(context: Context): List<BigEngineChoice.Option> =
+    BigEngineChoice
         .menu(liteRtFileOnDevice = liteRtFileOnDevice(context))
 
 /** Whole gigabytes of RAM, counted the way [LlamaCppEngine] counts them. */

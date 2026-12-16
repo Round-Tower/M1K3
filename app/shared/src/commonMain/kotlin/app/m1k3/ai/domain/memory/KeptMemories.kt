@@ -1,6 +1,8 @@
 package app.m1k3.ai.domain.memory
 
+import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.rag.Intent
 
 /**
  * Memories the person asked for, on the phone.
@@ -169,16 +171,16 @@ object SaidToRemember {
  * Memories screen say when the one in use will not answer with it.
  */
 object MemoryRide {
-    fun carries(tier: app.m1k3.ai.domain.ai.M1K3Tier?): Boolean = tier == app.m1k3.ai.domain.ai.M1K3Tier.Big
+    fun carries(tier: M1K3Tier?): Boolean = tier == M1K3Tier.Big
 
     /** What [tier] answers with: [all] of the book, or nothing, without the book being read. */
     fun forBrain(
-        tier: app.m1k3.ai.domain.ai.M1K3Tier?,
+        tier: M1K3Tier?,
         all: () -> List<KeptMemory>,
     ): List<KeptMemory> = if (carries(tier)) all() else emptyList()
 
     /** The name to say for a brain that keeps but does not use ("Mini"), or null for one that uses. */
-    fun unusedBy(tier: app.m1k3.ai.domain.ai.M1K3Tier?): String? =
+    fun unusedBy(tier: M1K3Tier?): String? =
         if (carries(tier)) null else tier?.displayName?.removeSuffix(" M1K3") ?: "This brain"
 }
 
@@ -198,7 +200,7 @@ object MemoryPick {
      * [app.m1k3.ai.domain.rag.Intent] category, the same reading that keeps the person's documents
      * out of small talk.
      */
-    fun carries(intentCategory: String): Boolean = intentCategory != app.m1k3.ai.domain.rag.Intent.CONVERSATIONAL.category
+    fun carries(intentCategory: String): Boolean = intentCategory != Intent.CONVERSATIONAL.category
 
     private val notWord = Regex("[^a-z0-9]+")
 
@@ -437,11 +439,16 @@ object MemoryLines {
      * and a vegetarian a turkey sandwich. On twenty suggestion asks with a hard limit kept (an allergy, a diet, no
      * alcohol, no gluten: fixtures/memory-limits.json), read answer by answer, it broke the limit in 5 and then 4
      * or 5 of 20 (a beef Wellington and salmon for a vegetarian, wine for a non-drinker, wheat crackers for a
-     * coeliac). The memory was in the prompt each time, a turn back. With this line under the ask: 2 of 20, twice.
+     * coeliac). The memory was in the prompt each time, a turn back. With this line under the ask: 2 of 20 on each of three runs.
      * A sentence in [TURN_HEAD] instead ("anything you suggest for me has to fit them") gave 3 of 20, and both
      * together 2 of 20 with memories said back unasked ("Biscuit might like something crunchy"), so this alone.
      * Confidence: 0.6. One brain (Big, LiteRT CPU), an emulator, twenty asks, two runs an arm; two asks still miss.
      * Write-up: docs/evals/2026-12-16-memory-limits. Change a word only with that set run again and read.
+     * Review: Kev + claude-fable-5.2, 2026-12-16. The count under the ask corrected to the write-up's: three runs (2, 2, 2),
+     * not two. Nothing else changed.
+     * Review: Kev + claude-fable-5.2, 2026-12-16 (later). Six more runs: 1 to 4 of 20, not a steady 2. The hour in the
+     * prompt's context line moves single answers ("craft beer" for a non-drinker at 16:40 only), and two runs a second
+     * apart gave 1 and 3. Still better than without (5, 4 or 5). Confidence in "2 of 20" is gone; in "it helps", 0.6.
      */
     const val SUIT_ME = "(Whatever you suggest has to suit what I told you about me.)"
 

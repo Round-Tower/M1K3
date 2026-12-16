@@ -1,10 +1,13 @@
 package app.m1k3.ai.assistant.chat
 
 import app.m1k3.ai.assistant.ai.BaseLlmEngine
+import app.m1k3.ai.assistant.eval.EvalAudition
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
@@ -1283,11 +1286,11 @@ class ChatScreenViewModelBigEngineTest {
                     },
                 )
             try {
-                app.m1k3.ai.assistant.eval.EvalAudition.running = true
+                EvalAudition.running = true
                 viewModel.initializeEngine()
                 advanceUntilIdle()
             } finally {
-                app.m1k3.ai.assistant.eval.EvalAudition.running = false
+                EvalAudition.running = false
             }
 
             assertEquals(BigEngineChoice.LITERT_GPU.key, prefs.getString(BigEngineChoice.PREF_KEY, null))
@@ -1375,6 +1378,8 @@ class ChatScreenViewModelBigEngineTest {
     ): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = aiEngine,
             conversationRepo = ConversationRepository(database),
             database = database,

@@ -4,16 +4,19 @@ import app.m1k3.ai.assistant.config.GenerationConstants
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.memory.MemoryManager
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
-import app.m1k3.ai.assistant.platform.PreferenceKeys
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getMemoryTopK
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.services.ContextAssembler
 import app.m1k3.ai.domain.chat.services.ContextRetrieverInterface
 import app.m1k3.ai.domain.passages.Passage
+import app.m1k3.ai.domain.passages.services.NoteLines
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.rag.services.IntentClassifier
+import app.m1k3.ai.domain.tools.web.AskedBefore
 
 private val logger = Logger.withTag("ContextRetrievalUseCase")
 
@@ -95,7 +98,7 @@ class ContextRetrievalUseCase(
         var ragSources: String? = null
         var ragConfidence: Double? = null
         var memoryContext = ""
-        var recentUserMessages = emptyList<app.m1k3.ai.domain.tools.web.AskedBefore>()
+        var recentUserMessages = emptyList<AskedBefore>()
 
         // 1. Conversation history retrieval (for multi-turn context)
         if (database != null && projectId != null) {
@@ -201,7 +204,7 @@ class ContextRetrievalUseCase(
      * continues the refusal pattern. User topics are sufficient for follow-ups.
      */
     /** The history line for the prompt, and the user's recent messages as typed (oldest first). */
-    private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<app.m1k3.ai.domain.tools.web.AskedBefore>> {
+    private fun retrieveConversationHistory(errors: MutableList<String>): Pair<String, List<AskedBefore>> {
         return try {
             val limit = getConversationHistoryLimit()
             val chat = conversation
@@ -220,7 +223,7 @@ class ContextRetrievalUseCase(
             val typed =
                 userMessages
                     .filter { it.content.isNotBlank() }
-                    .map { app.m1k3.ai.domain.tools.web.AskedBefore(it.content.trim(), it.timestamp) }
+                    .map { AskedBefore(it.content.trim(), it.timestamp) }
 
             // The person's earlier questions are no longer said back as a line above this one
             // ("Recent topics discussed: q1; q2; q3"): with the questions and none of the answers,
@@ -281,12 +284,12 @@ class ContextRetrievalUseCase(
                     null
                 }
             }
-        return app.m1k3.ai.domain.chat.TurnNotes
+        return TurnNotes
             .documents(titles.filterNotNull(), untitled = titles.count { it == null })
     }
 
     private fun formatPassages(passages: List<Passage>): String =
-        app.m1k3.ai.domain.passages.services.NoteLines
+        NoteLines
             .block(passages.map(Passage::content), framed = framedNotes?.invoke() == true)
 
     private suspend fun retrieveMemoryContext(

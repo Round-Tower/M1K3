@@ -25,6 +25,8 @@ import re
 import sys
 from pathlib import Path
 
+import answers
+
 
 def _why(result):
     reasons = list(result.get("failedChecks") or [])
@@ -69,12 +71,19 @@ def summary(pairs, base_name, other_name):
         f"{base_name} → {other_name}: broke {len(pairs['broke'])}, mended {len(pairs['mended'])}, "
         f"unchanged {same['passed']} passing and {same['failed']} failing"
     ]
+    # A held-out set is a count: which of its asks changed, and what they expect, is not shown.
+    for what in ("broke", "mended"):
+        kept = sum(1 for row in pairs[what] if answers.held(row["id"]))
+        if kept:
+            lines.append(f"- {what} {kept} held out (not shown)")
     for row in pairs["broke"]:
-        lines.append(f"- broke `{row['id']}`: {'; '.join(row['why']) or 'no reason given'} — answered: {row['answer'][:160]!r}")
+        if not answers.held(row["id"]):
+            lines.append(f"- broke `{row['id']}`: {'; '.join(row['why']) or 'no reason given'} — answered: {row['answer'][:160]!r}")
     for row in pairs["mended"]:
-        lines.append(f"- mended `{row['id']}` (was: {'; '.join(row['why']) or 'no reason given'})")
+        if not answers.held(row["id"]):
+            lines.append(f"- mended `{row['id']}` (was: {'; '.join(row['why']) or 'no reason given'})")
     if pairs["unpaired"]:
-        lines.append(f"- asked in only one run: {', '.join(pairs['unpaired'])}")
+        lines.append(f"- asked in only one run: {', '.join(answers.shown(pairs['unpaired']))}")
     return lines
 
 
@@ -101,7 +110,7 @@ def main():
     words = [w.strip() for w in args.never.split(",") if w.strip()]
     if words:
         for word, ids in mentions(other, words).items():
-            print(f"- \"{word}\" in {len(ids)} of {len(other)} answers" + (f": {', '.join(ids)}" if ids else ""))
+            print(f"- \"{word}\" in {len(ids)} of {len(other)} answers" + (f": {', '.join(answers.shown(ids))}" if ids else ""))
 
 
 if __name__ == "__main__":

@@ -2,11 +2,16 @@ package app.m1k3.ai.assistant.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.m1k3.ai.assistant.platform.PreferenceKeys
+import app.m1k3.ai.domain.ai.BigEngineChoice
+import app.m1k3.ai.domain.ai.BrainConfig
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
+import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.AnswerStyle
+import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.platform.DeviceTier
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.tts.VoicePackState
 import kotlinx.coroutines.flow.Flow
@@ -78,7 +83,7 @@ class OnboardingViewModel(
                 selectedTier = recommended,
                 face = FaceChoice.fromKey(prefs.getString(FaceChoice.PREF_KEY, null)),
                 name = prefs.getString(PreferenceKeys.USER_NAME, null).orEmpty(),
-                style = app.m1k3.ai.domain.chat.AnswerStyle.fromKey(prefs.getString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, null)),
+                style = AnswerStyle.fromKey(prefs.getString(AnswerStyle.PREF_KEY, null)),
             )
         }
     )
@@ -132,12 +137,12 @@ class OnboardingViewModel(
 
     /** One line about the person, held to a memory's length. Kept on [onSayHello], not while it is typed. */
     fun onAboutTyped(about: String) {
-        _uiState.update { it.copy(about = about.take(app.m1k3.ai.domain.memory.KeptMemory.MAX_CHARS)) }
+        _uiState.update { it.copy(about = about.take(KeptMemory.MAX_CHARS)) }
     }
 
     /** Saved at once, where the chat reads it. */
-    fun onStylePicked(style: app.m1k3.ai.domain.chat.AnswerStyle) {
-        prefs.setString(app.m1k3.ai.domain.chat.AnswerStyle.PREF_KEY, style.key)
+    fun onStylePicked(style: AnswerStyle) {
+        prefs.setString(AnswerStyle.PREF_KEY, style.key)
         _uiState.update { it.copy(style = style) }
     }
 
@@ -170,7 +175,7 @@ class OnboardingViewModel(
 
         // Big's file depends on its engine: a new Big is LiteRT's, and fetches LiteRT's file.
         val bigEngine = if (tier == M1K3Tier.Big) bigSetUp().engine else null
-        val liteRt = bigEngine != null && bigEngine != app.m1k3.ai.domain.ai.BigEngineChoice.LLAMA_CPP
+        val liteRt = bigEngine != null && bigEngine != BigEngineChoice.LLAMA_CPP
         val model = if (liteRt) LlmModel.Gemma4_E2B_LiteRt else tier.model
 
         acceptDownload(model)
@@ -179,8 +184,8 @@ class OnboardingViewModel(
                 _uiState.update { it.copy(downloadState = progress) }
 
                 if (progress is OnboardingDownloadState.Complete) {
-                    val brain = app.m1k3.ai.domain.ai.PrefsBrainConfigStore(prefs)
-                    brain.saveTier(_uiState.value.selectedTier ?: app.m1k3.ai.domain.ai.BrainConfig.FALLBACK_TIER)
+                    val brain = PrefsBrainConfigStore(prefs)
+                    brain.saveTier(_uiState.value.selectedTier ?: BrainConfig.FALLBACK_TIER)
                     // With the tier, and only now: an engine saved before its file is here would
                     // name an engine that cannot answer.
                     if (liteRt) bigEngine?.let(brain::saveBigEngine)
@@ -200,8 +205,8 @@ class OnboardingViewModel(
     }
 
     private fun bigSetUp() =
-        app.m1k3.ai.domain.ai.BigEngineChoice.setUp(
-            savedKey = prefs.getString(app.m1k3.ai.domain.ai.BigEngineChoice.PREF_KEY, null),
+        BigEngineChoice.setUp(
+            savedKey = prefs.getString(BigEngineChoice.PREF_KEY, null),
             ggufOnPhone = isModelOnPhone(LlmModel.Gemma4_E2B),
             liteRtOnPhone = isModelOnPhone(LlmModel.Gemma4_E2B_LiteRt),
         )

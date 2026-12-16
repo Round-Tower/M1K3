@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.history
 
+import app.m1k3.ai.assistant.database.ConversationMetadata
 import app.m1k3.ai.assistant.database.MaDatabase
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
@@ -279,7 +280,7 @@ class ConversationRepository(private val database: MaDatabase) {
 /**
  * Convert database ConversationMetadata to ConversationInfo.
  */
-private fun app.m1k3.ai.assistant.database.ConversationMetadata.toConversationInfo(): ConversationInfo {
+private fun ConversationMetadata.toConversationInfo(): ConversationInfo {
     return ConversationInfo(
         id = id,
         projectId = project_id,

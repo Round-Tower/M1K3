@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import app.m1k3.ai.domain.home.HomeBackdrop
 
 /**
  * M1K3 Home: the launcher. It runs in its own `:home` process with no Koin, no
@@ -56,7 +57,7 @@ class HomeActivity : ComponentActivity() {
         // the wallpaper is not wanted. Made see-through later, the renderer went on treating it as
         // solid and left stale pixels behind every panel (seen on an emulator, 2026-12-06).
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        showWallpaper(prefs.backdrop() == app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER)
+        showWallpaper(prefs.backdrop() == HomeBackdrop.WALLPAPER)
         setContent { HomeScreen(catalog, prefs, homePressed, resumed, onShowWallpaper = ::showWallpaper) }
     }
 

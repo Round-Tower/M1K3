@@ -5,7 +5,9 @@ import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.assistant.ai.GenerationResult
@@ -77,6 +79,8 @@ class ChatScreenViewModelHistoryTest {
         initialModel: LlmModel = LlmModel.default,
         engine: BaseLlmEngine = MockBaseLlmEngine.withGreeting(),
     ) = ChatScreenViewModel(
+        toolRegistry = NoTools,
+        processLlmOutput = WordsOnly,
         aiEngine = engine,
         conversationRepo = ConversationRepository(database),
         database = database,

@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.eval
 
 import app.m1k3.ai.assistant.chat.GenerationState
+import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.GenerationStats
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +68,7 @@ class EvalTurnWaiterTest {
             runCurrent()
             states.value =
                 GenerationState.Failed(
-                    app.m1k3.ai.domain.chat.ChatError
+                    ChatError
                         .Timeout("too slow"),
                 )
 

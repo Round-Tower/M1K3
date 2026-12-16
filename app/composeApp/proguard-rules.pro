@@ -17,6 +17,9 @@
 # Review: Kev + claude-fable-5.2, 2026-12-06 — the pre-push review: the LiteRT keep named a package
 # no class is in (its classes are org.tensorflow.lite.*, covered by the library's own rules), so
 # it is gone; engines and exceptions keep their NAMES, because the turn log prints them.
+#
+# Review: Kev + claude-fable-5.2, 2026-12-16 — jvector's keep is gone with jvector: the memory
+# stack that used it (VectorSearchManager and eight files round it) had no caller left.
 
 # ---- Crash traces stay readable (mapping.txt maps the rest back) ----
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod
@@ -48,16 +51,6 @@
 -keepnames class * implements app.m1k3.ai.domain.ai.LlmEngine
 -keepnames class * extends java.lang.Throwable
 
-# ---- jvector (vector search) ----
-# Picks its vector provider by reflection and probes desktop-JDK classes Android lacks; the
-# probes sit behind checks that fail safely here.
--keep class io.github.jbellis.jvector.** { *; }
--dontwarn java.lang.Module
--dontwarn java.lang.ModuleLayer
--dontwarn java.lang.Runtime$Version
-# Its JMX monitoring backend is desktop-only and never bound on Android.
--dontwarn java.lang.management.**
--dontwarn javax.management.**
 
 # ---- ML Kit (the system brain, ADR 0007) ----
 # Its component registrars are named in the merged manifest and built by reflection through a

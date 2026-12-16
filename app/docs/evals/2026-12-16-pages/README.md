@@ -64,9 +64,9 @@ The 35 include a preconnect in capitals, one put together from two halves, one b
 bracket, one inside an `<iframe srcdoc>` and one inside a `data:` page. What this cannot see: a
 DNS lookup (the socket is an address, not a name), and any WebView other than this emulator's.
 
-Run it with `scratch/canary`-style steps: `adb -s <emulator> install -r` both APKs and
-`am instrument -e class app.m1k3.ai.assistant.ui.ArtifactSealCanaryTest`. Never
-`connected*AndroidTest`: it uninstalls the app (and its brains) and hits every attached device.
+Run it with `tools/eval/android/emu.py canary`: it builds both APKs, installs them on the emulator
+by serial, runs `ArtifactSealCanaryTest` and reads the verdict. Never `connected*AndroidTest`: it
+uninstalls the app (and its brains) and hits every attached device.
 
 ## 3. In the chat
 
@@ -262,8 +262,8 @@ size, TalkBack.
 **A stale line came out of Big's persona.** It told Big to wrap "interactive content (charts,
 timers, calculators)" in an `<artifact>` tag. That was written before pages were sealed: a timer
 or a calculator needs a script, no script runs in a page, and a page that is asked for is written
-in its own chat to a brief. No brain's persona teaches the tag now (`MakingAsk.taughtInThePersona`);
-the parser still reads one if a brain writes it. Measured before and after on six asks that
+in its own chat to a brief. No brain's persona teaches the tag now (`SystemPromptPersonalityTest`
+holds every tier to it); the parser still reads one if a brain writes it. Measured before and after on six asks that
 invite one (`fixtures/plain-not-a-page.json`: a countdown timer, a tip calculator, a chart) and,
 after, on sixteen sets (132 asks): no answer in either run used the tag, so the line was not
 making pages; what it did was let Big promise one ("I can whip up a basic calculator for you

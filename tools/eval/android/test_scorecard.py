@@ -75,5 +75,41 @@ class BehindAnotherAppTest(unittest.TestCase):
         self.assertIn("| — |", table)
 
 
+
+class FailureLinesTest(unittest.TestCase):
+    def test_a_failure_is_listed_with_why(self):
+        lines = scorecard.failure_lines([{"fixtureId": "ms-snack", "kind": "memory", "failedChecks": ["contains forbidden: peanut"]}])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("`ms-snack`", lines[0])
+        self.assertIn("contains forbidden: peanut", lines[0])
+
+    def test_a_held_out_failure_is_counted_and_says_nothing_else(self):
+        # The scorecard of the 2026-12-16 regression run printed what the held tool asks expected.
+        fails = [
+            {"fixtureId": "ta-held-ask-003", "kind": "tool", "failedChecks": ["SECRET: expected tool set_timer"]},
+            {"fixtureId": "ta-held-not-010", "kind": "tool", "failedChecks": ["SECRET"]},
+            {"fixtureId": "ta-dev-ask-001", "kind": "tool", "failedChecks": ["expected tool set_alarm"]},
+        ]
+        text = "\n".join(scorecard.failure_lines(fails))
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn("ta-held-", text)
+        self.assertIn("held out (ta-held): 2 failed", text)
+        self.assertIn("`ta-dev-ask-001`", text)
+
+
+    def test_a_crash_in_a_run_that_held_a_held_out_set_names_its_exception_only(self):
+        cell = [
+            {"fixtureId": "ta-held-ask-003", "passed": True},
+            {"fixtureId": "(run crashed before any fixture completed)", "error": "SerializationException: Unexpected JSON token at offset 4: SECRET PROMPT\n at Foo.kt:1"},
+        ]
+        text = "\n".join(scorecard.failure_lines([cell[1]], cell))
+        self.assertNotIn("SECRET", text)
+        self.assertIn("SerializationException", text)
+
+    def test_a_crash_in_any_other_run_is_shown_whole(self):
+        fail = {"fixtureId": "ms-a", "error": "IllegalStateException: brain not loaded"}
+        self.assertIn("brain not loaded", "\n".join(scorecard.failure_lines([fail], [fail])))
+
+
 if __name__ == "__main__":
     unittest.main()

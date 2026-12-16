@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.domain.avatar.ChatBackdropTreatment
 import app.m1k3.ai.domain.avatar.FaceChoice
 
@@ -146,14 +147,14 @@ fun ChatBackdrop(
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
 internal fun ChatBackdropFoxPreview() =
-    app.m1k3.ai.assistant.design.theme.MaTheme {
+    MaTheme {
         ChatBackdrop(state = AvatarState(), brainReady = true, isReading = false, isTyping = false, forceFox = true)
     }
 
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
 internal fun ChatBackdropFoxSpeakingPreview() =
-    app.m1k3.ai.assistant.design.theme.MaTheme {
+    MaTheme {
         ChatBackdrop(
             state = AvatarState(activity = AvatarActivity.SPEAKING),
             brainReady = true,
@@ -166,7 +167,7 @@ internal fun ChatBackdropFoxSpeakingPreview() =
 @androidx.compose.ui.tooling.preview.Preview
 @Composable
 internal fun ChatBackdropFoxRecededPreview() =
-    app.m1k3.ai.assistant.design.theme.MaTheme {
+    MaTheme {
         ChatBackdrop(state = AvatarState(), brainReady = true, isReading = true, isTyping = false, forceFox = true)
     }
 

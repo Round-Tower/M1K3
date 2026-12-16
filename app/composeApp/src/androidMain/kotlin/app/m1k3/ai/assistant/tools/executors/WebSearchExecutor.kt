@@ -143,8 +143,9 @@ class WebSearchExecutor : ToolExecutor {
                     executionTimeMs = System.currentTimeMillis() - startTime,
                 )
             } catch (e: Exception) {
-                println("DEBUG(WebSearch) FAILED: ${e::class.simpleName}: ${e.message}")
-                e.printStackTrace()
+                // The kind of failure only: a connection's message can hold the address asked for, and
+                // with it the words searched for. The log can be shared.
+                logger.w { "Web search failed: ${e::class.simpleName}" }
                 ToolResult.Failure(
                     toolId = toolId,
                     error = ToolError.ExecutionFailed(e),
@@ -186,7 +187,8 @@ class WebSearchExecutor : ToolExecutor {
                 results = DuckDuckGoHtmlParser.parse(body, maxResults = 5),
             )
         } catch (e: Exception) {
-            logger.w(e) { "HTML fallback failed (non-fatal)" }
+            // The kind only, as above: this request's address carries the words searched for.
+            logger.w { "HTML fallback failed (non-fatal): ${e::class.simpleName}" }
             null
         }
     }

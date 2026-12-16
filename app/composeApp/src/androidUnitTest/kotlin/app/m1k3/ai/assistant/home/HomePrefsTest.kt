@@ -1,6 +1,11 @@
 package app.m1k3.ai.assistant.home
 
 import androidx.test.core.app.ApplicationProvider
+import app.m1k3.ai.domain.home.AppListLayout
+import app.m1k3.ai.domain.home.DayBand
+import app.m1k3.ai.domain.home.HomeBackdrop
+import app.m1k3.ai.domain.home.Place
+import app.m1k3.ai.domain.home.Sense
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -59,34 +64,34 @@ class HomePrefsTest {
     @Test
     fun launchesCount() {
         assertEquals(0L, prefs.launches("a"))
-        prefs.recordLaunch("a")
-        prefs.recordLaunch("a")
+        prefs.recordOpen("a", "home", DayBand.MORNING)
+        prefs.recordOpen("a", "work", DayBand.EVENING)
         assertEquals(2L, prefs.launches("a"))
     }
 
     @Test
     fun everySenseStartsOffAndRemembersItsSwitch() {
-        app.m1k3.ai.domain.home.Sense.entries
+        Sense.entries
             .forEach { org.junit.Assert.assertFalse(prefs.senseOn(it)) }
-        prefs.setSense(app.m1k3.ai.domain.home.Sense.CALENDAR, true)
-        org.junit.Assert.assertTrue(prefs.senseOn(app.m1k3.ai.domain.home.Sense.CALENDAR))
-        org.junit.Assert.assertFalse(prefs.senseOn(app.m1k3.ai.domain.home.Sense.USAGE))
+        prefs.setSense(Sense.CALENDAR, true)
+        org.junit.Assert.assertTrue(prefs.senseOn(Sense.CALENDAR))
+        org.junit.Assert.assertFalse(prefs.senseOn(Sense.USAGE))
     }
 
     // The second pass (Kev + claude-fable-5.2, 2026-12-06): the backdrop, named places, habits.
     @Test
     fun theBackdropIsLifeUntilPicked() {
-        assertEquals(app.m1k3.ai.domain.home.HomeBackdrop.LIFE, prefs.backdrop())
-        prefs.setBackdrop(app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER)
-        assertEquals(app.m1k3.ai.domain.home.HomeBackdrop.WALLPAPER, prefs.backdrop())
+        assertEquals(HomeBackdrop.LIFE, prefs.backdrop())
+        prefs.setBackdrop(HomeBackdrop.WALLPAPER)
+        assertEquals(HomeBackdrop.WALLPAPER, prefs.backdrop())
     }
 
     // Kev + claude-fable-5.2, 2026-12-11: the app list's layout (Kev: "a grid view on the apps menu").
     @Test
     fun theAppListIsAGridUntilTheListIsPicked() {
-        assertEquals(app.m1k3.ai.domain.home.AppListLayout.GRID, prefs.appListLayout())
-        prefs.setAppListLayout(app.m1k3.ai.domain.home.AppListLayout.LIST)
-        assertEquals(app.m1k3.ai.domain.home.AppListLayout.LIST, prefs.appListLayout())
+        assertEquals(AppListLayout.GRID, prefs.appListLayout())
+        prefs.setAppListLayout(AppListLayout.LIST)
+        assertEquals(AppListLayout.LIST, prefs.appListLayout())
     }
 
     @Test
@@ -101,18 +106,18 @@ class HomePrefsTest {
         )
         prefs.namePlace("cell:1:2", "Flat", 1.0, 2.0)
         assertEquals(listOf("Flat"), prefs.places().map { it.name })
-        assertEquals(emptyList<app.m1k3.ai.domain.home.Place>(), prefs.namePlace("cell:1:2", "  ", 0.0, 0.0))
+        assertEquals(emptyList<Place>(), prefs.namePlace("cell:1:2", "  ", 0.0, 0.0))
     }
 
     @Test
     fun habitsCountByPlaceAndTimeOfDay() {
-        val morning = app.m1k3.ai.domain.home.DayBand.MORNING
-        val evening = app.m1k3.ai.domain.home.DayBand.EVENING
-        prefs.recordHabit("home", morning, "pkg/.Maps")
-        prefs.recordHabit("home", morning, "pkg/.Maps")
-        prefs.recordHabit("home", evening, "pkg/.Maps")
-        prefs.recordHabit("home", evening, "pkg/.Music")
-        prefs.recordHabit("work", morning, "pkg/.Mail")
+        val morning = DayBand.MORNING
+        val evening = DayBand.EVENING
+        prefs.recordOpen("pkg/.Maps", "home", morning)
+        prefs.recordOpen("pkg/.Maps", "home", morning)
+        prefs.recordOpen("pkg/.Maps", "home", evening)
+        prefs.recordOpen("pkg/.Music", "home", evening)
+        prefs.recordOpen("pkg/.Mail", "work", morning)
         val (hereNow, here) = prefs.habits("home", morning)
         assertEquals(mapOf("pkg/.Maps" to 2L), hereNow)
         assertEquals(mapOf("pkg/.Maps" to 3L, "pkg/.Music" to 1L), here)
@@ -121,7 +126,7 @@ class HomePrefsTest {
     // Pre-push review, 2026-12-06.
     @Test
     fun forgettingAPlaceForgetsWhatWasOpenedThere() {
-        val morning = app.m1k3.ai.domain.home.DayBand.MORNING
+        val morning = DayBand.MORNING
         prefs.namePlace("cell:1:2", "Home", 53.35, -6.26)
         prefs.recordOpen("pkg/.Maps", "cell:1:2", morning)
         prefs.recordOpen("pkg/.Maps", "anywhere", morning)
@@ -132,9 +137,9 @@ class HomePrefsTest {
 
     @Test
     fun anOpenCountsTheLaunchAndTheHabitTogether() {
-        prefs.recordOpen("pkg/.Maps", "anywhere", app.m1k3.ai.domain.home.DayBand.EVENING)
+        prefs.recordOpen("pkg/.Maps", "anywhere", DayBand.EVENING)
         assertEquals(1L, prefs.launches("pkg/.Maps"))
-        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", app.m1k3.ai.domain.home.DayBand.EVENING).first)
+        assertEquals(mapOf("pkg/.Maps" to 1L), prefs.habits("anywhere", DayBand.EVENING).first)
     }
 
     // Added 2026-12-07: precise places (Kev: "Yes on using precise location").
@@ -273,7 +278,7 @@ class HomePrefsTest {
     @Test
     fun pinningMovesARoughPlaceOntoThePreciseReadingAndKeepsItsNameAndItsHabits() {
         prefs.namePlace("cell:1:2", "Gym", 53.35, -6.26)
-        prefs.recordOpen("pkg/.Music", "cell:1:2", app.m1k3.ai.domain.home.DayBand.EVENING)
+        prefs.recordOpen("pkg/.Music", "cell:1:2", DayBand.EVENING)
 
         prefs.pinPlace("cell:1:2", 53.360612345, -6.2603, accuracyMetres = 12.0)
 
@@ -284,7 +289,7 @@ class HomePrefsTest {
             ),
             prefs.places(),
         )
-        assertEquals(mapOf("pkg/.Music" to 1L), prefs.habits("cell:1:2", app.m1k3.ai.domain.home.DayBand.EVENING).first)
+        assertEquals(mapOf("pkg/.Music" to 1L), prefs.habits("cell:1:2", DayBand.EVENING).first)
     }
 
     @Test

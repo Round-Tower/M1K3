@@ -78,13 +78,3 @@ fun cleanStreamingToken(token: String, isStartOfGeneration: Boolean): String {
     // Trim leading whitespace from first meaningful token
     return if (isStartOfGeneration) cleaned.trimStart() else cleaned
 }
-
-/**
- * Clean format tokens from accumulated text (handles split-token reassembly).
- *
- * Use this on the FULL accumulated string — catches tokens that were split
- * across multiple streaming callbacks (e.g., "</start_of" + "_turn>").
- */
-fun cleanAccumulatedText(text: String): String {
-    return CHAT_TEMPLATE_TOKEN_REGEX.replace(text, "").trim()
-}

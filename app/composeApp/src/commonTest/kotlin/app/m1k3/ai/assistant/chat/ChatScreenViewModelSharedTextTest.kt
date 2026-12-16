@@ -1,9 +1,12 @@
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,9 +46,11 @@ class ChatScreenViewModelSharedTextTest {
 
     private fun viewModel(
         engine: MockBaseLlmEngine,
-        database: app.m1k3.ai.assistant.database.MaDatabase = TestDatabaseFactory.createInMemoryDatabase(),
+        database: MaDatabase = TestDatabaseFactory.createInMemoryDatabase(),
     ): ChatScreenViewModel =
         ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = engine,
             conversationRepo = ConversationRepository(database),
             database = database,

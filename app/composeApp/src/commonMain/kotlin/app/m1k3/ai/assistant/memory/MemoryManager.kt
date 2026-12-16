@@ -107,7 +107,7 @@ class MemoryManager(
      * - Unit tests with mocked repository queries
      *
      * **Platform implementations:**
-     * - Android: VectorSearchManager (linear cosine similarity)
+     * - Android: a linear cosine scan (the JVector-backed VectorSearchManager is gone, 2026-12-16)
      * - iOS: Accelerate framework BNNS or Core ML (future)
      *   - Expected: HNSW via Accelerate vDSP or custom Swift implementation
      *   - Thread: Dispatch queues for background indexing
@@ -419,4 +419,3 @@ private data class ChunkWithImportance(
 
 // VectorSearchEngine interface removed - migrated to domain layer
 // See: app.m1k3.ai.domain.repositories.VectorSearchRepository
-// Implementation: AndroidVectorSearchEngine adapts VectorSearchManager to domain interface

@@ -6,17 +6,20 @@
 // of false cannot pass the plain test), and the open page sheet is the ViewModel's, so a rotation does not close it.
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
-import app.m1k3.ai.assistant.platform.PreferenceKeys
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import app.m1k3.ai.domain.passages.Passage
 import app.m1k3.ai.domain.passages.Source
 import app.m1k3.ai.domain.passages.repositories.PassageRepository
 import app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,8 +48,10 @@ class ChatScreenViewModelLinksTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(database: app.m1k3.ai.assistant.database.MaDatabase) =
+    private fun viewModel(database: MaDatabase) =
         ChatScreenViewModel(
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             aiEngine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("See https://example.com/fox for more.")) },
             conversationRepo = ConversationRepository(database),
             database = database,
@@ -58,7 +63,7 @@ class ChatScreenViewModelLinksTest {
         )
 
     @Test
-    fun `a plain answer with tools off is marked plain, so its link may be tapped`() =
+    fun `a plain answer on a phone with no tools is marked plain, so its link may be tapped`() =
         runTest(testDispatcher) {
             val vm = viewModel(TestDatabaseFactory.createInMemoryDatabase())
             vm.initializeEngine()
@@ -118,6 +123,8 @@ class ChatScreenViewModelLinksTest {
             val database = TestDatabaseFactory.createInMemoryDatabase()
             val vm =
                 ChatScreenViewModel(
+                    toolRegistry = NoTools,
+                    processLlmOutput = WordsOnly,
                     aiEngine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("See https://example.com/fox for more.")) },
                     conversationRepo = ConversationRepository(database),
                     database = database,

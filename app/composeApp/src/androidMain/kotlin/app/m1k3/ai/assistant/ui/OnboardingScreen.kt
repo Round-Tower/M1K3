@@ -1,5 +1,9 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.avatar.FoxPreviewImage
+import app.m1k3.ai.assistant.avatar.LifeBackdrop
+import app.m1k3.ai.domain.avatar.FirstRunFace
+import app.m1k3.ai.domain.memory.MemoriesCopy
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.feedback.feel
@@ -185,7 +189,7 @@ internal fun OnboardingContent(
         var faceBounds by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         }
-        app.m1k3.ai.assistant.avatar.LifeBackdrop(
+        LifeBackdrop(
             mood = state.lifeMood,
             animate = motionAllowed,
             dim = ONBOARDING_LIFE_DIM,
@@ -210,11 +214,11 @@ internal fun OnboardingContent(
                     .size(width = 208.dp, height = 176.dp)
                     .alpha(0.85f)
                     .onGloballyPositioned { faceBounds = it.boundsInRoot() }
-            when (app.m1k3.ai.domain.avatar.FirstRunFace.of(state.face)) {
-                app.m1k3.ai.domain.avatar.FirstRunFace.PIXEL_FACE -> PixelFaceAvatar(state = AvatarState(), modifier = faceBox)
-                app.m1k3.ai.domain.avatar.FirstRunFace.FOX_PICTURE ->
-                    app.m1k3.ai.assistant.avatar.FoxPreviewImage(modifier = faceBox.testTag("onboarding_fox_picture"), animate = motionAllowed)
-                app.m1k3.ai.domain.avatar.FirstRunFace.NOTHING -> Spacer(faceBox)
+            when (FirstRunFace.of(state.face)) {
+                FirstRunFace.PIXEL_FACE -> PixelFaceAvatar(state = AvatarState(), modifier = faceBox)
+                FirstRunFace.FOX_PICTURE ->
+                    FoxPreviewImage(modifier = faceBox.testTag("onboarding_fox_picture"), animate = motionAllowed)
+                FirstRunFace.NOTHING -> Spacer(faceBox)
             }
             Spacer(Modifier.height(20.dp))
             Text(
@@ -499,7 +503,7 @@ private fun AboutYou(
             placeholder = { Text("I'm a nurse and I work nights") },
             supportingText = {
                 Text(
-                    state.aboutKeptButUnusedBy?.let { app.m1k3.ai.domain.memory.MemoriesCopy.unusedBy(it) }
+                    state.aboutKeptButUnusedBy?.let { MemoriesCopy.unusedBy(it) }
                         ?: "Saved as a memory when you say hello. Settings has the list, to add to or delete.",
                 )
             },
@@ -661,7 +665,7 @@ internal fun OnboardingFoxAboutYouPreview() =
         previewBig.copy(
             step = OnboardingStep.Awakening,
             downloadState = OnboardingDownloadState.Downloading(progressPercent = 38, downloadedMb = 1064, totalMb = 2800),
-            face = FaceChoice.picker().first { app.m1k3.ai.domain.avatar.FirstRunFace.of(it) == app.m1k3.ai.domain.avatar.FirstRunFace.FOX_PICTURE },
+            face = FaceChoice.picker().first { FirstRunFace.of(it) == FirstRunFace.FOX_PICTURE },
             name = "Niamh",
             about = "I'm a nurse and I work nights",
             style = AnswerStyle.SHORT,

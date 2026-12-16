@@ -25,6 +25,16 @@ enum class DeviceTier {
     LOW_END,
     ;
 
+    /** How many tokens of context a phone of this tier is given. */
+    val contextWindowTokens: Int
+        get() =
+            when (this) {
+                FLAGSHIP -> 8192
+                HIGH_END -> 6144
+                MID_RANGE -> 4096
+                BUDGET, LOW_END -> 2048
+            }
+
     companion object {
         /**
          * Classify a device by its total RAM in gigabytes.

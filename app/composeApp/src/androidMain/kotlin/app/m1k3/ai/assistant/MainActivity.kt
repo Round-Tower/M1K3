@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.NavHost
@@ -40,21 +38,39 @@ import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.collectAsState
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.database.MaDatabase
+import app.m1k3.ai.assistant.design.haptics.ProvideTouchFeedback
 import app.m1k3.ai.assistant.design.theme.MaTheme
-import app.m1k3.ai.assistant.embedding.EmbeddingEngineManager
+import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
+import app.m1k3.ai.assistant.eval.EvalHarness
+import app.m1k3.ai.assistant.history.ChatShare
+import app.m1k3.ai.assistant.hud.VoiceHudHub
+import app.m1k3.ai.assistant.hud.VoiceHudService
 import app.m1k3.ai.assistant.navigation.Screen
+import app.m1k3.ai.assistant.passages.NotesSearchStore
+import app.m1k3.ai.assistant.sound.MannerlySpeaker
+import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.stt.AndroidSttEngine
+import app.m1k3.ai.assistant.ui.BrainFetchAsk
 import app.m1k3.ai.assistant.ui.ChatScreen
 import app.m1k3.ai.assistant.ui.DocumentsScreen
 import app.m1k3.ai.assistant.ui.HistoryScreen
 import app.m1k3.ai.assistant.ui.LicensesScreen
+import app.m1k3.ai.assistant.ui.LookMedia
 import app.m1k3.ai.assistant.ui.MemoriesScreen
+import app.m1k3.ai.assistant.ui.OnboardingScreen
+import app.m1k3.ai.assistant.ui.ScreenChange
 import app.m1k3.ai.assistant.ui.SettingsScreen
 import app.m1k3.ai.assistant.ui.VoiceScreen
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.assistant.voice.Speaker
 import app.m1k3.ai.assistant.voice.VoiceLoopController
 import app.m1k3.ai.assistant.voice.runVoiceTurn
+import app.m1k3.ai.domain.ai.BrainConfig
+import app.m1k3.ai.domain.chat.ReadingMode
+import app.m1k3.ai.domain.home.HomeAsk
+import app.m1k3.ai.domain.launch.LaunchShortcut
+import app.m1k3.ai.domain.memory.MemoryRide
+import app.m1k3.ai.domain.platform.PreferenceKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,12 +125,12 @@ class MainActivity : ComponentActivity() {
         // lines and the ones marked "shortcut" or "card" below; Prior: Unknown (this file is unsigned).
         // Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support, Launcher
         // Support". Confidence 0.7: the shortcut and the card are phone checks.
-        private val _shortcut = MutableStateFlow<app.m1k3.ai.domain.launch.LaunchShortcut?>(null)
+        private val _shortcut = MutableStateFlow<LaunchShortcut?>(null)
 
         /** A launcher shortcut that opened M1K3 and is not acted on yet. */
-        val shortcut: StateFlow<app.m1k3.ai.domain.launch.LaunchShortcut?> = _shortcut.asStateFlow()
+        val shortcut: StateFlow<LaunchShortcut?> = _shortcut.asStateFlow()
 
-        fun consumeShortcut(): app.m1k3.ai.domain.launch.LaunchShortcut? = _shortcut.value.also { _shortcut.value = null }
+        fun consumeShortcut(): LaunchShortcut? = _shortcut.value.also { _shortcut.value = null }
 
         /** Set when a Talk action came from somewhere other than the home screen: voice mode opens paused. */
         @Volatile
@@ -148,19 +164,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val notesSearch: app.m1k3.ai.assistant.passages.NotesSearchStore by inject()
-    private val hudHub: app.m1k3.ai.assistant.hud.VoiceHudHub by inject()
-    private val speakingState: app.m1k3.ai.assistant.sound.SpeakingState by inject()
+    private val notesSearch: NotesSearchStore by inject()
+    private val hudHub: VoiceHudHub by inject()
+    private val speakingState: SpeakingState by inject()
     private val logger = Logger.withTag("MainActivity")
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A photo left by a run that died mid-capture goes; a restored run may still be owed its own.
-        if (savedInstanceState == null) app.m1k3.ai.assistant.ui.LookMedia.clearLent(this)
+        if (savedInstanceState == null) LookMedia.clearLent(this)
         // A chat shared earlier left one unencrypted copy for the app that was picked: it does
         // not outlive the next fresh open of M1K3 (ChatShare, 2026-12-07).
-        if (savedInstanceState == null) app.m1k3.ai.assistant.history.ChatShare.clear(this)
+        if (savedInstanceState == null) ChatShare.clear(this)
 
         // Enable edge-to-edge with explicit dark system bar styles.
         //
@@ -199,15 +215,15 @@ class MainActivity : ComponentActivity() {
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
         lifecycleScope.launch {
-            app.m1k3.ai.assistant.hud.VoiceHudService
+            VoiceHudService
                 .cards(hudHub, speakingState)
-                .collect { card -> if (card != null) app.m1k3.ai.assistant.hud.VoiceHudService.startIfWanted(this@MainActivity) }
+                .collect { card -> if (card != null) VoiceHudService.startIfWanted(this@MainActivity) }
         }
 
         // tools/eval/android's launch contract — a strict no-op on an ordinary
         // launch (no m1k3.eval.* extras); see EvalHarness's KDoc for why this
         // must run BEFORE the normal setContent below, not alongside it.
-        if (app.m1k3.ai.assistant.eval.EvalHarness
+        if (EvalHarness
                 .installFromIntent(this, intent)
         ) {
             return
@@ -227,18 +243,18 @@ class MainActivity : ComponentActivity() {
 
     /** shortcut: Talk or Ask from the launcher. */
     private fun handleShortcut(intent: Intent?) {
-        val shortcut = app.m1k3.ai.domain.launch.LaunchShortcut.from(intent?.action, intent?.component?.className) ?: return
+        val shortcut = LaunchShortcut.from(intent?.action, intent?.component?.className) ?: return
         // MainActivity is exported, so any app in front can send Talk: only the private alias opens the mic at once.
-        val fromLauncher = app.m1k3.ai.domain.launch.LaunchShortcut.listensAtOnce(intent?.component?.className)
+        val fromLauncher = LaunchShortcut.listensAtOnce(intent?.component?.className)
         logger.i { "Opened from the $shortcut shortcut (through M1K3's own entry: $fromLauncher)" }
-        if (shortcut == app.m1k3.ai.domain.launch.LaunchShortcut.TALK) voicePaused = !fromLauncher
+        if (shortcut == LaunchShortcut.TALK) voicePaused = !fromLauncher
         _shortcut.value = shortcut
         // Acted on once: a rotation or a return from Recents must not open it again. The assist
         // entry is told by its component, not its action, so the component goes too, and with it
         // everything the system attached to the launch: M1K3 keeps nothing the trigger handed over.
         // Review: Kev + claude-fable-5.2, 2026-12-07 — the phone's assist trigger is Talk
         // (LaunchShortcut.ASSIST_ENTRY; ADR 0011). Confidence 0.75: seen on the emulator's Android 16.
-        val viaAssist = intent?.component?.className == app.m1k3.ai.domain.launch.LaunchShortcut.ASSIST_ENTRY
+        val viaAssist = intent?.component?.className == LaunchShortcut.ASSIST_ENTRY
         val acted = if (viaAssist) Intent(Intent.ACTION_MAIN) else Intent(intent).setAction(Intent.ACTION_MAIN)
         setIntent(acted.setClass(this, MainActivity::class.java))
     }
@@ -250,22 +266,22 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleHomeAsk(intent: Intent?) {
         val text =
-            app.m1k3.ai.domain.home.HomeAsk.textFrom(
+            HomeAsk.textFrom(
                 component = intent?.component?.className,
-                text = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT),
+                text = intent?.getStringExtra(HomeAsk.EXTRA_TEXT),
             ) ?: return
         logger.i { "Asked from M1K3 Home (${text.length} chars)" }
         pendingFacts =
-            app.m1k3.ai.domain.home.HomeAsk.factsFrom(
+            HomeAsk.factsFrom(
                 component = intent?.component?.className,
-                facts = intent?.getStringExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS),
+                facts = intent?.getStringExtra(HomeAsk.EXTRA_FACTS),
             )
         pendingOwnWords = true
         _sharedText.value = text
         setIntent(
             Intent(intent).setAction(Intent.ACTION_MAIN).apply {
-                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_TEXT)
-                removeExtra(app.m1k3.ai.domain.home.HomeAsk.EXTRA_FACTS)
+                removeExtra(HomeAsk.EXTRA_TEXT)
+                removeExtra(HomeAsk.EXTRA_FACTS)
             },
         )
     }
@@ -305,7 +321,7 @@ private fun MaApp() {
             color = MaterialTheme.colorScheme.background,
         ) {
             // Every button under here is felt and heard (design/feedback/TouchFeel.kt).
-            app.m1k3.ai.assistant.design.haptics.ProvideTouchFeedback { MaAppBody() }
+            ProvideTouchFeedback { MaAppBody() }
         }
     }
 }
@@ -318,12 +334,12 @@ private fun MaAppBody() {
     // step up until "Say hello", not re-read the pref and open the chat by itself.
     var onboardingComplete by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(
-            prefs.getBoolean(app.m1k3.ai.assistant.platform.PreferenceKeys.ONBOARDING_COMPLETE, false),
+            prefs.getBoolean(PreferenceKeys.ONBOARDING_COMPLETE, false),
         )
     }
 
     if (!onboardingComplete) {
-        app.m1k3.ai.assistant.ui.OnboardingScreen(
+        OnboardingScreen(
             onComplete = { onboardingComplete = true },
         )
         return
@@ -395,7 +411,7 @@ private fun MaAppContent() {
             val shortcut by MainActivity.shortcut.collectAsStateWithLifecycle()
             LaunchedEffect(shortcut) {
                 when (MainActivity.consumeShortcut()) {
-                    app.m1k3.ai.domain.launch.LaunchShortcut.TALK -> {
+                    LaunchShortcut.TALK -> {
                         if (navController.currentDestination?.route != Screen.VoiceMode.route) {
                             navController.navigate(Screen.VoiceMode.route) {
                                 popUpTo(Screen.Chat.route)
@@ -404,13 +420,13 @@ private fun MaAppContent() {
                         }
                     }
 
-                    app.m1k3.ai.domain.launch.LaunchShortcut.ASK -> {
+                    LaunchShortcut.ASK -> {
                         navController.popBackStack(Screen.Chat.route, inclusive = false)
                         MainActivity.requestAskFocus()
                     }
 
                     // M1K3 Home's gear: Settings over the chat, so Back returns to the chat.
-                    app.m1k3.ai.domain.launch.LaunchShortcut.SETTINGS -> {
+                    LaunchShortcut.SETTINGS -> {
                         if (navController.currentDestination?.route != Screen.Settings.route) {
                             navController.navigate(Screen.Settings.route) {
                                 popUpTo(Screen.Chat.route)
@@ -421,7 +437,7 @@ private fun MaAppContent() {
 
                     // M1K3 Home's dash and the recorder's card: the recorder over the chat, waiting. Record is
                     // still the person's to press. Signed: Kev + claude-fable-5.2, 2026-12-09. Prior: Unknown.
-                    app.m1k3.ai.domain.launch.LaunchShortcut.RECORD -> {
+                    LaunchShortcut.RECORD -> {
                         if (navController.currentDestination?.route != Screen.Recorder.route) {
                             navController.navigate(Screen.Recorder.route) {
                                 popUpTo(Screen.Chat.route)
@@ -431,7 +447,7 @@ private fun MaAppContent() {
                     }
 
                     // M1K3 Home's Look: the chat, with its Look panel open. The person still picks the picture.
-                    app.m1k3.ai.domain.launch.LaunchShortcut.LOOK -> {
+                    LaunchShortcut.LOOK -> {
                         navController.popBackStack(Screen.Chat.route, inclusive = false)
                         MainActivity.requestLook()
                     }
@@ -446,10 +462,10 @@ private fun MaAppContent() {
                 // wait. Ours is short: the new screen comes forward a little, the old one goes.
                 // Signed (these four lines and micLevel below): Kev + claude-fable-5.2, 2026-12-06.
                 // Prior: Unknown. Confidence 0.6 (ScreenChange.kt).
-                enterTransition = { app.m1k3.ai.assistant.ui.ScreenChange.enter(forward = true) },
-                exitTransition = { app.m1k3.ai.assistant.ui.ScreenChange.exit() },
-                popEnterTransition = { app.m1k3.ai.assistant.ui.ScreenChange.enter(forward = false) },
-                popExitTransition = { app.m1k3.ai.assistant.ui.ScreenChange.exit() },
+                enterTransition = { ScreenChange.enter(forward = true) },
+                exitTransition = { ScreenChange.exit() },
+                popEnterTransition = { ScreenChange.enter(forward = false) },
+                popExitTransition = { ScreenChange.exit() },
             ) {
                 composable(Screen.Chat.route) {
                     // Read when the chat comes on screen, like the face: Settings is another
@@ -457,11 +473,11 @@ private fun MaAppContent() {
                     val readingPrefs = koinInject<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
                     val readingMode =
                         remember {
-                            app.m1k3.ai.domain.chat.ReadingMode.fromKey(
-                                readingPrefs.getString(app.m1k3.ai.domain.chat.ReadingMode.PREF_KEY, null),
+                            ReadingMode.fromKey(
+                                readingPrefs.getString(ReadingMode.PREF_KEY, null),
                             )
                         }
-                    CompositionLocalProvider(app.m1k3.ai.assistant.design.tokens.LocalReadingMode provides readingMode) {
+                    CompositionLocalProvider(LocalReadingMode provides readingMode) {
                         ChatScreen(
                             onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                             onNavigateToVoiceMode = { navController.navigate(Screen.VoiceMode.route) },
@@ -508,14 +524,14 @@ private fun MaAppContent() {
                         }
                     }
                     // card: the phone's card follows this loop and its buttons drive it.
-                    val hud = koinInject<app.m1k3.ai.assistant.hud.VoiceHudHub>()
+                    val hud = koinInject<VoiceHudHub>()
                     LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
                     // A call or headphones out stopped M1K3: pause, rather than reopen the mic as if it had been heard.
-                    val mannerly = koinInject<app.m1k3.ai.assistant.sound.MannerlySpeaker>()
+                    val mannerly = koinInject<MannerlySpeaker>()
                     LaunchedEffect(controller) { mannerly.interruptions.collect { controller.mute() } }
                     DisposableEffect(controller) {
                         hud.controls =
-                            object : app.m1k3.ai.assistant.hud.VoiceHudHub.VoiceControls {
+                            object : VoiceHudHub.VoiceControls {
                                 override fun stop() = controller.interrupt()
 
                                 override fun talk() = controller.begin()
@@ -555,7 +571,7 @@ private fun MaAppContent() {
                     val chatUiState by chatViewModel.collectAsState()
                     // A pick here that needs a file asks first, on this screen (the chat's own ask
                     // is under Settings and would not be seen).
-                    app.m1k3.ai.assistant.ui.BrainFetchAsk(
+                    BrainFetchAsk(
                         ask = chatUiState.fetchAsk,
                         onYes = chatViewModel::acceptFetch,
                         onNo = chatViewModel::declineFetch,
@@ -583,8 +599,8 @@ private fun MaAppContent() {
                     MemoriesScreen(
                         onBack = { navController.navigateUp() },
                         unusedBy =
-                            app.m1k3.ai.domain.memory.MemoryRide.unusedBy(
-                                app.m1k3.ai.domain.ai.BrainConfig
+                            MemoryRide.unusedBy(
+                                BrainConfig
                                     .tierFor(chatUiState.currentModel),
                             ),
                     )

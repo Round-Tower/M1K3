@@ -4,18 +4,11 @@ import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
+import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
-import app.m1k3.ai.assistant.platform.PreferenceKeys
+import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.ai.LlmModel
-import app.m1k3.ai.domain.tools.Tool
-import app.m1k3.ai.domain.tools.ToolCall
-import app.m1k3.ai.domain.tools.ToolCategory
-import app.m1k3.ai.domain.tools.ToolResult
-import app.m1k3.ai.domain.tools.services.ToolExecutor
-import app.m1k3.ai.domain.tools.services.ToolRegistry
-import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
-import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,15 +26,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Tests for ChatScreenViewModel tool calling preference behavior.
- *
- * Verifies that:
- * - Tools can be enabled/disabled via preferences
- * - Tool calling respects the TOOLS_ENABLED preference
- * - Legacy path is used when tools are disabled
+ * Switching brains, retrying a load that failed, and reading an answer aloud. (This file was the "tools" test:
+ * it also held the tests of a tools on/off switch that nothing in the app could flip. That switch and the older
+ * chat path behind it went on 2026-12-16; the chat always runs the turn pipeline now.)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatScreenViewModelToolsTest {
+class ChatScreenViewModelBrainSwitchTest {
     private val testDispatcher = StandardTestDispatcher()
     private val testScope = TestScope()
 
@@ -53,83 +43,6 @@ class ChatScreenViewModelToolsTest {
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    // ===== isToolCallingEnabled Tests =====
-
-    @Test
-    fun `isToolCallingEnabled returns false when TOOLS_ENABLED preference is false`() {
-        val prefs = TestPreferencesStore()
-        prefs.setBoolean(PreferenceKeys.TOOLS_ENABLED, false)
-
-        val viewModel =
-            createViewModel(
-                preferences = prefs,
-                toolRegistry = FakeToolRegistry(),
-                processLlmOutput = FakeLlmOutputProcessor(),
-            )
-
-        assertFalse(viewModel.isToolCallingEnabled)
-    }
-
-    @Test
-    fun `isToolCallingEnabled returns true when TOOLS_ENABLED is true and registry provided`() {
-        val prefs = TestPreferencesStore()
-        prefs.setBoolean(PreferenceKeys.TOOLS_ENABLED, true)
-
-        val viewModel =
-            createViewModel(
-                preferences = prefs,
-                toolRegistry = FakeToolRegistry(),
-                processLlmOutput = FakeLlmOutputProcessor(),
-            )
-
-        assertTrue(viewModel.isToolCallingEnabled)
-    }
-
-    @Test
-    fun `isToolCallingEnabled returns true by default when registry provided`() {
-        // Default should be true (opt-out model)
-        val prefs = TestPreferencesStore()
-
-        val viewModel =
-            createViewModel(
-                preferences = prefs,
-                toolRegistry = FakeToolRegistry(),
-                processLlmOutput = FakeLlmOutputProcessor(),
-            )
-
-        assertTrue(viewModel.isToolCallingEnabled)
-    }
-
-    @Test
-    fun `isToolCallingEnabled returns false when toolRegistry is null`() {
-        val prefs = TestPreferencesStore()
-        prefs.setBoolean(PreferenceKeys.TOOLS_ENABLED, true)
-
-        val viewModel =
-            createViewModel(
-                preferences = prefs,
-                toolRegistry = null,
-                processLlmOutput = FakeLlmOutputProcessor(),
-            )
-
-        assertFalse(viewModel.isToolCallingEnabled)
-    }
-
-    @Test
-    fun `isToolCallingEnabled returns false when processLlmOutput is null`() {
-        val prefs = TestPreferencesStore()
-        prefs.setBoolean(PreferenceKeys.TOOLS_ENABLED, true)
-
-        val viewModel =
-            createViewModel(
-                preferences = prefs,
-                toolRegistry = FakeToolRegistry(),
-                processLlmOutput = null,
-            )
-
-        assertFalse(viewModel.isToolCallingEnabled)
     }
 
     // ===== Model Switch Tests =====
@@ -344,8 +257,6 @@ class ChatScreenViewModelToolsTest {
 
     private fun createViewModel(
         preferences: TestPreferencesStore,
-        toolRegistry: ToolRegistry? = null,
-        processLlmOutput: LlmOutputProcessor? = null,
         aiEngine: MockBaseLlmEngine = MockBaseLlmEngine(),
         engineFactory: ((LlmModel) -> BaseLlmEngine)? = null,
         onSpeakText: (suspend (String) -> Unit)? = null,
@@ -362,56 +273,13 @@ class ChatScreenViewModelToolsTest {
             preferences = preferences,
             projectId = "test_project",
             memoryManager = null,
-            toolRegistry = toolRegistry,
-            processLlmOutput = processLlmOutput,
+            toolRegistry = NoTools,
+            processLlmOutput = WordsOnly,
             engineFactory = engineFactory,
             onSpeakText = onSpeakText,
             downloadModel = downloadModel,
             deleteModel = deleteModel,
             isModelDownloaded = isModelDownloaded,
         )
-    }
-
-    // ===== Test Doubles =====
-
-    private class FakeToolRegistry : ToolRegistry {
-        override fun getAllTools(): List<Tool> = emptyList()
-
-        override fun getToolsByCategory(category: ToolCategory): List<Tool> = emptyList()
-
-        override suspend fun getAvailableTools(): List<Tool> = emptyList()
-
-        override suspend fun getRelevantTools(
-            query: String,
-            maxTools: Int,
-        ): List<Tool> = emptyList()
-
-        override fun findTool(toolId: String): Tool? = null
-
-        override suspend fun isToolAvailable(toolId: String): Boolean = false
-
-        override fun registerTool(
-            tool: Tool,
-            executor: ToolExecutor,
-        ) {}
-
-        override fun getExecutor(toolId: String): ToolExecutor? = null
-    }
-
-    private class FakeLlmOutputProcessor : LlmOutputProcessor {
-        override suspend fun execute(
-            llmOutput: String,
-            confirmedToolIds: Set<String>,
-        ): ProcessedOutput = ProcessedOutput.TextOnly(llmOutput)
-
-        override suspend fun execute(
-            llmOutput: String,
-            confirmedToolIds: Set<String>,
-            offeredToolIds: Set<String>,
-        ): ProcessedOutput = ProcessedOutput.TextOnly(llmOutput)
-
-        override fun hasToolCalls(llmOutput: String): Boolean = false
-
-        override fun extractPlainText(llmOutput: String): String = llmOutput
     }
 }

@@ -83,4 +83,14 @@ class DeviceTierTest {
     fun `fromRamGB clamps negative RAM to LOW_END`() {
         assertEquals(DeviceTier.LOW_END, DeviceTier.fromRamGB(-1))
     }
+
+    // The chat worked this out twice, in two places, with the same numbers.
+    @Test
+    fun `the context window grows with the phone`() {
+        assertEquals(8192, DeviceTier.FLAGSHIP.contextWindowTokens)
+        assertEquals(6144, DeviceTier.HIGH_END.contextWindowTokens)
+        assertEquals(4096, DeviceTier.MID_RANGE.contextWindowTokens)
+        assertEquals(2048, DeviceTier.BUDGET.contextWindowTokens)
+        assertEquals(2048, DeviceTier.LOW_END.contextWindowTokens)
+    }
 }

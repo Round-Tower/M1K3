@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextOverflow
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import androidx.compose.ui.Alignment
@@ -87,7 +88,7 @@ fun MarkdownText(
     val parser = remember { MarkdownParser() }
     val nodes = remember(cleanText) { parser.parse(cleanText) }
     // An answer that says its page was cut had the page's fence shut for it: that page is half a page, and gets no Open.
-    val saidCut = remember(cleanText) { app.m1k3.ai.domain.chat.MakingAsk.saidCut(cleanText) }
+    val saidCut = remember(cleanText) { MakingAsk.saidCut(cleanText) }
     val textColor = if (isError) MaColors.Error else MaColors.textPrimary()
     val codeBlockBg = MaColors.bgHighElevated()
     val inlineCodeBg = MaColors.bgElevated()
