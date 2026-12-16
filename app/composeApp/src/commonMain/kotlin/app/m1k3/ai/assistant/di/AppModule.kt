@@ -1,7 +1,5 @@
 package app.m1k3.ai.assistant.di
 
-import androidx.lifecycle.viewmodel.compose.viewModel
-import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.GenerationConfigBuilder
 import app.m1k3.ai.assistant.database.DatabaseFactory
 import app.m1k3.ai.assistant.database.MaDatabase
@@ -26,7 +24,6 @@ import app.m1k3.ai.domain.tools.services.DefaultToolCallParser
 import app.m1k3.ai.domain.tools.services.ToolCallParser
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
-import app.m1k3.ai.domain.usecases.memory.SearchMemoriesUseCase
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
 import org.koin.core.module.Module
@@ -171,20 +168,6 @@ val appModule =
                 deviceTier = tier,
             )
         }
-
-        // ===== Domain Repository Implementations =====
-
-        // Note: MemoryRepository implementation will be registered in platform module
-        // (MemoryRepositoryImpl wraps SemanticMemoryManager which requires Android Context)
-
-        // ===== Domain Use Cases =====
-
-        // Note: SearchMemoriesUseCase NOT registered here because MemoryRepository
-        // requires projectId scoping. Create instances inline where needed:
-        // val useCase = SearchMemoriesUseCase(memoryRepository)
-
-        // Note: CreateMemoryUseCase will be registered in platform module
-        // (requires platform-specific EmbeddingRepository)
 
         // ===== Tool Calling Infrastructure =====
 

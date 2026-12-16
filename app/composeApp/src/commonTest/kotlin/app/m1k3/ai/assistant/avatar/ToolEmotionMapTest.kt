@@ -6,8 +6,8 @@ import kotlin.test.assertEquals
 
 class ToolEmotionMapTest {
     @Test
-    fun `flashlight toggle is EXCITED on success`() {
-        val emotion = ToolEmotionMap.emotionFor("toggle_flashlight", ToolCategory.SYSTEM, success = true)
+    fun `a timer set is EXCITED on success`() {
+        val emotion = ToolEmotionMap.emotionFor("set_timer", ToolCategory.SYSTEM, success = true)
         assertEquals(AvatarEmotion.EXCITED, emotion)
     }
 

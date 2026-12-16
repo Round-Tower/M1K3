@@ -98,10 +98,6 @@ class HomePrefs(
     /** When [key] was last opened from home (wall-clock ms), or null: not since this was first recorded. */
     fun lastOpened(key: String): Long? = prefs.getLong(LAST_PREFIX + key, 0L).takeIf { it > 0L }
 
-    fun recordLaunch(key: String) {
-        prefs.edit().putLong(LAUNCH_PREFIX + key, launches(key) + 1).apply()
-    }
-
     /** Whether [sense] is switched on in M1K3 (off until Kev switches it on; SenseConsent). */
     fun senseOn(sense: app.m1k3.ai.domain.home.Sense): Boolean = prefs.getBoolean(SENSE_PREFIX + sense.name, false)
 
@@ -308,16 +304,6 @@ class HomePrefs(
             .putLong(LAST_PREFIX + appKey, System.currentTimeMillis())
             .putLong(habit, prefs.getLong(habit, 0L) + 1)
             .apply()
-    }
-
-    /** One more launch of [appKey] from home at [placeId] in [band]. */
-    fun recordHabit(
-        placeId: String,
-        band: DayBand,
-        appKey: String,
-    ) {
-        val key = habitKey(placeId, band, appKey)
-        prefs.edit().putLong(key, prefs.getLong(key, 0L) + 1).apply()
     }
 
     /** Launch counts at [placeId]: in [band], and at any time of day. */

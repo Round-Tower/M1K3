@@ -25,7 +25,6 @@ import app.m1k3.ai.assistant.history.ExportManager
 import app.m1k3.ai.assistant.history.HistoryViewModel
 import app.m1k3.ai.assistant.history.SearchRepository
 import app.m1k3.ai.assistant.memory.MemoryManager
-import app.m1k3.ai.assistant.onboarding.OnboardingDownloadState
 import app.m1k3.ai.assistant.onboarding.OnboardingViewModel
 import app.m1k3.ai.assistant.platform.DateTimeProvider
 import app.m1k3.ai.assistant.platform.DeviceInfoProvider
@@ -47,7 +46,6 @@ import app.m1k3.ai.domain.ai.MiniBrain
 import app.m1k3.ai.domain.ai.ModelDownloadManager
 import app.m1k3.ai.domain.ai.SystemBrainProbe
 import app.m1k3.ai.domain.ai.SystemBrainResolver
-import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
 import app.m1k3.ai.domain.platform.DateTimeProviderInterface
 import app.m1k3.ai.domain.platform.DeviceTier
 import app.m1k3.ai.domain.tools.services.ToolRegistry

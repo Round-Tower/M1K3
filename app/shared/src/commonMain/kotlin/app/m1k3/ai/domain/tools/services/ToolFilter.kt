@@ -156,12 +156,6 @@ class ToolFilter {
 
         /** The longest message a bare ask may send unseen ([sendsOnItsOwn]). */
         const val BORROWED_MAX_WORDS = 8
-        private val APOSTROPHE_REGEX = Regex("[''']")
-
-        // Category trigger regexes (word boundaries)
-        private val APPS_TRIGGER_REGEX = Regex("\\b(open|launch|start)\\b")
-        private val DEVICE_INFO_TRIGGER_REGEX = Regex("\\b(what|current|get|show|tell)\\b")
-        private val SYSTEM_TRIGGER_REGEX = Regex("\\b(set|change|turn|toggle|enable|disable|don|dont)\\b")
 
         /** A capitalised word of two or more characters, with no possessive: "Ozempic", "RSV", "R1". */
         private const val CAP = """[A-Z][A-Za-z0-9&.+\-]+"""
@@ -541,7 +535,7 @@ class ToolFilter {
         val words =
             question
                 .lowercase()
-                .replace(APOSTROPHE_REGEX, "")
+                .replace(APOSTROPHES, "")
                 .split(WORD_SPLIT_REGEX)
                 .filter { it.isNotEmpty() }
         if (words.size < WORLD_MIN_WORDS) return false
@@ -680,7 +674,7 @@ class ToolFilter {
         // Strip apostrophes BEFORE splitting to handle contractions properly
         // "What's the time" → "Whats the time" → ["whats", "the", "time"]
         // "don't disturb" → "dont disturb" → ["dont", "disturb"]
-        val queryWithoutApostrophes = normalizedQuery.replace(APOSTROPHE_REGEX, "")
+        val queryWithoutApostrophes = normalizedQuery.replace(APOSTROPHES, "")
         val queryWords =
             queryWithoutApostrophes
                 .split(WORD_SPLIT_REGEX)

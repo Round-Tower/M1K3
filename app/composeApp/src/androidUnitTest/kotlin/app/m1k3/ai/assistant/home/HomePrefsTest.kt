@@ -59,8 +59,8 @@ class HomePrefsTest {
     @Test
     fun launchesCount() {
         assertEquals(0L, prefs.launches("a"))
-        prefs.recordLaunch("a")
-        prefs.recordLaunch("a")
+        prefs.recordOpen("a", "home", app.m1k3.ai.domain.home.DayBand.MORNING)
+        prefs.recordOpen("a", "work", app.m1k3.ai.domain.home.DayBand.EVENING)
         assertEquals(2L, prefs.launches("a"))
     }
 
@@ -108,11 +108,11 @@ class HomePrefsTest {
     fun habitsCountByPlaceAndTimeOfDay() {
         val morning = app.m1k3.ai.domain.home.DayBand.MORNING
         val evening = app.m1k3.ai.domain.home.DayBand.EVENING
-        prefs.recordHabit("home", morning, "pkg/.Maps")
-        prefs.recordHabit("home", morning, "pkg/.Maps")
-        prefs.recordHabit("home", evening, "pkg/.Maps")
-        prefs.recordHabit("home", evening, "pkg/.Music")
-        prefs.recordHabit("work", morning, "pkg/.Mail")
+        prefs.recordOpen("pkg/.Maps", "home", morning)
+        prefs.recordOpen("pkg/.Maps", "home", morning)
+        prefs.recordOpen("pkg/.Maps", "home", evening)
+        prefs.recordOpen("pkg/.Music", "home", evening)
+        prefs.recordOpen("pkg/.Mail", "work", morning)
         val (hereNow, here) = prefs.habits("home", morning)
         assertEquals(mapOf("pkg/.Maps" to 2L), hereNow)
         assertEquals(mapOf("pkg/.Maps" to 3L, "pkg/.Music" to 1L), here)

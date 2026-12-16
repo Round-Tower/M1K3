@@ -32,6 +32,9 @@ package app.m1k3.ai.assistant.ui
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (fox clips) — the fox's entry says what M1K3 changed
  * (two animations of its own, Sit and Lie), as CC BY 4.0 asks. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — JVector's entry is gone with the library: the memory stack that
+ * used it had no caller left, and the build no longer declares it.
  */
 
 internal enum class LicenseType { CC0, CCBY, APACHE, MIT, BSD, OFL, TERMS }
@@ -119,7 +122,6 @@ internal object LicenseCatalogue {
                             description = "A second way to run the Big brain. On trial in debug builds.",
                         ),
                         apache("Filament", "Google", "1.81.1", "filament", description = "Draws the 3D fox."),
-                        apache("JVector", "Jonathan Ellis", "4.0.2", "jvector", description = "Search over what M1K3 remembers."),
                         // Signed: Kev + claude-fable-5.2, 2026-12-04, for these two entries only (M1K3's voice). Prior: Unknown.
                         LicenseEntry(
                             "Kokoro-82M",

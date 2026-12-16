@@ -1031,4 +1031,24 @@ class ToolFilterTest {
             assertFalse(filter.asksAboutTheWorld(q), q)
         }
     }
+
+    // A phone's keyboard often types a curly apostrophe. The pattern that takes apostrophes out had been
+    // flattened to three straight ones, so "what\u2019s" split into "what" and "s" and was read differently.
+    @Test
+    fun `a curly apostrophe is read as a straight one`() {
+        val questions =
+            listOf(
+                "what's the capital of Peru?",
+                "who's the president of France?",
+                "where's the tallest building in the world?",
+                "what's 17 times 23?",
+                "what's my bus time?",
+            )
+        for (q in questions) {
+            val curly = q.replace('\'', '\u2019')
+            assertEquals(filter.asksAboutTheWorld(q), filter.asksAboutTheWorld(curly), curly)
+            assertEquals(filter.webGate(q), filter.webGate(curly), curly)
+        }
+        assertTrue(filter.asksAboutTheWorld("what\u2019s the capital of Peru?"))
+    }
 }

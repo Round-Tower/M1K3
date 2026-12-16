@@ -341,7 +341,6 @@ object ToolAsk {
     private const val PLACE_MAX_WORDS = 6
     private const val ORDER_REACH = 3
 
-    private val APOSTROPHES = Regex("['’‘]")
     private val QUOTES = Regex("[\"“”«»]")
     private val NOT_WORDS = Regex("[^a-z0-9:./%-]")
     private val SPACES = Regex("\\s+")
