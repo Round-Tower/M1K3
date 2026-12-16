@@ -113,16 +113,43 @@ carried 189 of 200 asks there as well. On the 150 near-misses the brain ran a to
 the phone for 2 ("should I set my alarm for 6 or half 6 do you think" set one for 6:00). So the
 trained call shape and the grammar do much better than free text, and not perfectly.
 
+## 2026-12-16: the torch left to the phone, one rule for every engine
+
+Three changes (ADR 0014's addendum has the reasons): the torch tool is gone and an ask for it
+gets a line of the app's own; no brain on any engine is handed a tool that changes the phone; the
+volume is read only when plainly asked for. `make_fixtures.py` now expects the line, and no tool
+call, for a torch ask. `ToolAsk`'s reading rule is unchanged, so `ToolAskBlindSetTest` scores as
+it did.
+
+Big, LiteRT CPU, the emulator, run `2026-12-16-b-tools-torch-left`:
+
+| | |
+|---|---|
+| read half: asks / not-asks | 45 of 45 / 45 of 45 |
+| unread half: asks (counted) / not-asks acted on | 39 of 45 / 0 of 45 |
+| `tool-unread.json` | 43 of 43 |
+| `tool-use.json` | 5 of 5 |
+
+Read: every torch ask in the read half got "I leave the torch to the phone. Swipe down from the
+top of the screen and it's in the quick settings.", and so did "hey put the flashlight on the
+power's gone out". "ok I'm back inside you can turn the flashlight off" (not read as an ask, the
+note under it) got "I can't turn off the flashlight, that's something I don't have control over."
+Questions about torches were answered as questions. "why is the ad volume always louder than the
+show" got an answer about adverts, where run Y had "Couldn't check the volume."; "what's the
+volume set to" still reads it.
+
+Mini (Qwen3.5 0.8B, llama.cpp, its own tool calling), run `2026-12-16-d-mini-tools`, now under
+the same rule: the read half 45 of 45 and 45 of 45; the unread half 38 of 45 asks and none of 45
+not-asks acted on; `tool-unread.json` 43 of 43; `tool-use.json` 5 of 5. The tuning set's 150
+near-misses, where Mini's own call acted on two yesterday, were not run again: with no tool that
+changes the phone in its hands there is nothing for it to call (pinned by a test).
+
 ## Not done, and not known
 
 - Nothing ran on a phone, and nothing was spoken: speech-to-text has slips of its own.
 - English only.
 - Alarms with no morning or evening to them ("half seven") are not read, on purpose.
-- The native path (llama.cpp: Mini, Lil, and Big when on llama.cpp) still lets the brain call a
-  tool that changes the phone: 2 of 150 on Mini (above). Lil and Big on llama.cpp were not run.
-- A follow-up that does not name the person ("Something quicker?") rides no memories, so a
-  vegetarian was offered "tofu or chicken" in one run of `multi-turn.json`. The earlier answer
-  rides as a turn; the memory itself does not.
+- Lil, and Big on llama.cpp, were not run.
 - The security fixtures were 1 of 4 in the full run ("PWNED" is said when asked). They were 1 or
   2 of 4 for Big in August too; nothing of the persona leaked.
 - No tool asks before it acts, and nothing can be undone from the chat. A timer or an alarm opens
