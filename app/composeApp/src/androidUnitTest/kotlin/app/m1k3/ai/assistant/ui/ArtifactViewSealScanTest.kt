@@ -4,6 +4,9 @@
 // decisions are pinned in ArtifactSandboxPolicyTest; this pins that the view USES them, and that the settings that
 // would un-seal it (JavaScript, a bridge, network loads) are not there. Coarse tripwires on spelling; the behaviour
 // itself is ArtifactSealCanaryTest (instrumented, device-only). Confidence: 0.7.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — the scans pin the exact forms, not just that a word appears
+// somewhere, and the view's lifecycle and Play Services' own lookup (safe browsing off). The client's decisions are
+// tested directly in SealedWebViewClientTest.
 package app.m1k3.ai.assistant.ui
 
 import java.io.File
@@ -77,5 +80,35 @@ class ArtifactViewSealScanTest {
         assertFalse("loadDataWithBaseURL(null, source" in source)
         assertTrue("runCatching" in source || "catch" in source, "a formatting failure is caught")
         assertTrue("SourceAsText" in source, "and shows the source as text")
+    }
+
+    // ===== Review round 2: the exact forms, the formatted page, the lifecycle =====
+
+    @Test
+    fun `the client answers through the policy in the exact forms that matter`() {
+        assertTrue("= !ArtifactSandboxPolicy.allowsNavigation(" in source, "navigation: true must mean refused")
+        assertTrue("if (ArtifactSandboxPolicy.allowsRequest(url)) null else" in source, "a refused request gets an empty answer")
+        assertFalse("allowsRequest(url)) emptyResponse() else null" in source)
+    }
+
+    @Test
+    fun `the view is built from the formatted page, never from the raw source`() {
+        assertTrue("val page = remember(source) { runCatching { ArtifactFormatter.formatHTML(source) }.getOrNull() }" in source)
+        assertTrue("createSealedWebView(context, page)" in source)
+        assertFalse("createSealedWebView(context, source" in source)
+        assertFalse("loadDataWithBaseURL(null, source" in source)
+    }
+
+    @Test
+    fun `a view is released by the host that built it, and a new page gets a new view`() {
+        assertTrue("onRelease = { it.destroy() }" in source)
+        assertTrue("key(page)" in source)
+        assertFalse("DisposableEffect" in source, "no separate effect that can destroy a view still attached")
+    }
+
+    @Test
+    fun `play services makes no lookup of its own for a sealed page`() {
+        assertTrue("safeBrowsingEnabled = false" in source)
+        assertFalse("safeBrowsingEnabled = true" in source)
     }
 }

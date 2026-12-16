@@ -5,6 +5,8 @@
 // seal first in the document. Mac twin: macos/M1K3App/ArtifactView.swift (makeSealedWebView).
 // Confidence: 0.8 (the rules are pinned by ArtifactSandboxPolicyTest and the source scan; that this WebView obeys
 // them is ArtifactSealCanaryTest, instrumented and not run in the worktree that wrote it).
+// Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — the host releases the view (onRelease) and `key(page)` makes a
+// new page a new view; safe browsing off for a sealed page; the client's decisions are public to the module for tests.
 package app.m1k3.ai.assistant.ui
 
 import android.content.Context
@@ -23,11 +25,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import app.m1k3.ai.assistant.design.tokens.MaColors
@@ -59,17 +58,15 @@ fun ArtifactView(
         return
     }
 
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    DisposableEffect(page) {
-        onDispose {
-            webView?.destroy()
-            webView = null
-        }
+    // The host releases the view when it leaves the composition (after it is detached), and a new page is a new view:
+    // `key` rebuilds it, where a view built once would keep showing the old page.
+    key(page) {
+        AndroidView(
+            factory = { context -> createSealedWebView(context, page) },
+            onRelease = { it.destroy() },
+            modifier = modifier,
+        )
     }
-    AndroidView(
-        factory = { context -> createSealedWebView(context, page).also { webView = it } },
-        modifier = modifier,
-    )
 }
 
 /** What a page that could not be sealed shows: its source, as words. */
@@ -112,6 +109,8 @@ fun createSealedWebView(
             javaScriptCanOpenWindowsAutomatically = false
             mediaPlaybackRequiresUserGesture = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Play Services would look the page up with Google on its own; a sealed page makes no lookup.
+            safeBrowsingEnabled = false
         }
         // No link preview or context menu: a long press on a link would offer to open or copy an address the page chose.
         isLongClickable = false
@@ -124,20 +123,22 @@ fun createSealedWebView(
     }
 
 /** Every sub-resource goes past the policy, every navigation too. Stateless, so one instance serves every view. */
-private object SealedWebViewClient : WebViewClient() {
+internal object SealedWebViewClient : WebViewClient() {
     override fun shouldInterceptRequest(
         view: WebView?,
         request: WebResourceRequest?,
-    ): WebResourceResponse? {
-        val url = request?.url?.toString().orEmpty()
-        return if (ArtifactSandboxPolicy.allowsRequest(url)) null else emptyResponse()
-    }
+    ): WebResourceResponse? = answerFor(request?.url?.toString().orEmpty())
+
+    /** null lets a request through (only `about:` and `data:`); anything else gets an empty answer and never reaches the network. */
+    fun answerFor(url: String): WebResourceResponse? = if (ArtifactSandboxPolicy.allowsRequest(url)) null else emptyResponse()
 
     /** true = the view does NOT follow it. */
+    fun refusesNavigation(url: String): Boolean = !ArtifactSandboxPolicy.allowsNavigation(url)
+
     override fun shouldOverrideUrlLoading(
         view: WebView?,
         request: WebResourceRequest?,
-    ): Boolean = !ArtifactSandboxPolicy.allowsNavigation(request?.url?.toString().orEmpty())
+    ): Boolean = refusesNavigation(request?.url?.toString().orEmpty())
 
     /** A dead renderer must not take the app with it; the sheet just shows nothing. */
     override fun onRenderProcessGone(
