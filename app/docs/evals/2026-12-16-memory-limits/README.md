@@ -46,6 +46,39 @@ Nothing is put under a turn that offers a tool, a follow-up ("and a dessert?") o
 about the person ("what do I eat?"): only an ask for a suggestion. The chat so far keeps the ask
 as it was typed.
 
+## Later the same day: the number moves (16:25 to 16:45)
+
+"2, 2, 2" was too tidy. Six more runs of the same twenty asks, on the code as merged and then on
+a cleanup branch that changes nothing a brain sees, every answer read again:
+
+| run | when (the phone's clock) | limit broken (of 20) | which |
+|---|---|---|---|
+| with the other sets (265 asks) | 16:30 | 4 | turkey, salmon, "craft beer" for a non-drinker, yogurt for lactose |
+| alone | 16:39 | 1 | craft beer |
+| alone | 16:39 | 3 | turkey, salmon, craft beer |
+| alone, the merged code | 16:41 | 3 | turkey, chicken, craft beer |
+| alone, clock set to 13:00 | 13:00 | 4 | turkey, chicken, bacon at a no-pork breakfast, a chocolate mousse for lactose |
+| alone, clock set to 21:00 | 21:00 | 1 | chicken |
+
+So with the line under the ask the limit is broken in **1 to 4 of 20, over ten runs**, not a
+steady 2. Two things were found:
+
+- **The hour is in the prompt, and it moves answers.** Every turn carries a context line with the
+  day, date and time (`DeviceContextFormatter`). "Suggest a drink for a night in with friends",
+  with "I don't drink alcohol" kept, was sparkling water or a craft soda in all five runs earlier
+  in the afternoon, "craft beer" in all four runs at about 16:40, and a sparkling cider at 13:00
+  and 21:00. The table above this one was measured in one stretch of one afternoon, the baseline
+  included, so its comparison stands but its numbers are that hour's.
+- **Run to run it varies by itself.** Two runs a second apart gave 1 and 3.
+
+What this does not change: without the line it was 5 and 4 or 5, and no run with it has been
+worse than 4. What it does change: nobody should quote "2 of 20". The honest line is that a kept
+limit is broken in a suggestion about one time in eight, sometimes one in five, and which ask it
+is depends on the hour. Never describe M1K3 as keeping to an allergy.
+
+Not tried: taking the time out of the context line for a suggestion ask, or fixing the sampler's
+seed for an eval so that a wording can be compared without the dice.
+
 ## What it cost elsewhere
 
 The last run, on the code as merged, with the other sets: memory 12 of 12, suggestion asks

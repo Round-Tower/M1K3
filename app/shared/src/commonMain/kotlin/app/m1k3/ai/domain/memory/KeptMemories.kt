@@ -446,6 +446,9 @@ object MemoryLines {
      * Write-up: docs/evals/2026-12-16-memory-limits. Change a word only with that set run again and read.
      * Review: Kev + claude-fable-5.2, 2026-12-16. The count under the ask corrected to the write-up's: three runs (2, 2, 2),
      * not two. Nothing else changed.
+     * Review: Kev + claude-fable-5.2, 2026-12-16 (later). Six more runs: 1 to 4 of 20, not a steady 2. The hour in the
+     * prompt's context line moves single answers ("craft beer" for a non-drinker at 16:40 only), and two runs a second
+     * apart gave 1 and 3. Still better than without (5, 4 or 5). Confidence in "2 of 20" is gone; in "it helps", 0.6.
      */
     const val SUIT_ME = "(Whatever you suggest has to suit what I told you about me.)"
 
