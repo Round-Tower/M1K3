@@ -1476,7 +1476,17 @@ class ChatScreenViewModel(
     }
 
     /** A new chat. The one it leaves is kept, and is in the history from its first message on. */
+    /** Opens the page sheet on [artifact]; it stays open through a rotation, and goes with the chat it was opened in. */
+    fun openArtifact(artifact: app.m1k3.ai.domain.chat.artifact.CodeArtifact) {
+        _uiState.update { it.copy(openArtifact = artifact) }
+    }
+
+    fun closeArtifact() {
+        _uiState.update { it.copy(openArtifact = null) }
+    }
+
     fun startNewChat() {
+        _uiState.update { it.copy(openArtifact = null) }
         viewModelScope.launch {
             currentConversationId = null
             showMessagesOf(null)
@@ -1493,6 +1503,7 @@ class ChatScreenViewModel(
         if (_uiState.value.generationState.isGenerating) return false
         val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
         currentConversationId = chat.id
+        _uiState.update { it.copy(openArtifact = null) }
         showMessagesOf(chat.id)
         viewModelScope.launch { primeSystemPrompt() }
         return true

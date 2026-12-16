@@ -31,6 +31,11 @@ import app.m1k3.ai.domain.status.ChatStatus
 data class ChatUiState(
     /** All messages in the conversation */
     val messages: List<ChatMessage> = emptyList(),
+    /**
+     * The page or code the person opened in the page sheet, while it is open. Held here, not in the screen, so a
+     * rotation does not close it; in memory only (a page never reopens by itself), and cleared by a new chat.
+     */
+    val openArtifact: app.m1k3.ai.domain.chat.artifact.CodeArtifact? = null,
     /** Current text in the input field */
     val inputText: String = "",
     /** Current generation state (Idle, Thinking, Streaming, Complete, Failed) */
