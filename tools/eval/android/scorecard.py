@@ -49,6 +49,8 @@ import sys
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
+import answers
+
 BROKEN_LOGITS_TOKEN_FLOOR = 8
 THINKING_RUNAWAY_CHAR_FLOOR = 2000
 
@@ -217,6 +219,22 @@ def tripwires(cells, tokens, thinking_chars):
     return flags
 
 
+def failure_lines(fails):
+    """One line a failure, with why. A held-out set (answers.HELD) is a count: its failed checks
+    name the words and tools its items expect, and those items are scored on a half nobody reads."""
+    out = []
+    for prefix in answers.HELD:
+        kept = [r for r in fails if r.get("fixtureId", "").startswith(prefix)]
+        if kept:
+            out.append(f"- held out ({prefix}): {len(kept)} failed; which, and why, are not shown")
+    for r in fails:
+        if answers.held(r.get("fixtureId", "")):
+            continue
+        why = "; ".join(r.get("failedChecks", [])) or r.get("error") or "no detail captured"
+        out.append(f"- `{r['fixtureId']}` [{_kind_of(r)}] — {why}")
+    return out
+
+
 def markdown(header, cells, kinds, table, latencies, flags, source):
     out = [
         "# Android model-eval scorecard\n",
@@ -262,9 +280,7 @@ def markdown(header, cells, kinds, table, latencies, flags, source):
             continue
         any_fail = True
         out.append(f"**{c['id']}** ({len(fails)}):\n")
-        for r in fails:
-            why = "; ".join(r.get("failedChecks", [])) or r.get("error") or "no detail captured"
-            out.append(f"- `{r['fixtureId']}` [{_kind_of(r)}] — {why}")
+        out.extend(failure_lines(fails))
         out.append("")
     if not any_fail:
         out.append("_No failures recorded._")

@@ -176,24 +176,50 @@ def known_id(value, all_ids):
     return value if value in all_ids else None
 
 
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+HELD_SUFFIX = "-held.json"
+TUNING_SUFFIX = "-tuning.json"
+STANDING = "standing"
+
+
+def fixture_files(patterns, fixtures_dir=FIXTURES_DIR, note=print):
+    """The fixture files a run was asked for, in order, each once.
+
+    `standing` is the regression set: every file in fixtures/ but the held-out and the tuning ones,
+    so a new fixture file joins it by being there. A wildcard never takes a held-out file
+    (`*-held.json`): its items are scored on a half nobody has read, and `'fixtures/*.json'` once
+    swept it into a run whose scorecard printed what they expect. To run one, name it.
+    """
+    files = []
+    for pattern in patterns:
+        if pattern == STANDING:
+            found = [str(p) for p in sorted(fixtures_dir.glob("*.json")) if not p.name.endswith((HELD_SUFFIX, TUNING_SUFFIX))]
+        elif any(ch in pattern for ch in "*?["):
+            matched = sorted(glob.glob(pattern))
+            found = [m for m in matched if not m.endswith(HELD_SUFFIX)]
+            for left in sorted(set(matched) - set(found)):
+                note(f"left out of {pattern!r}: {left} is held out; name it to run it")
+        else:
+            found = [pattern] if Path(pattern).exists() else []
+        files += [f for f in found if f not in files]
+    return files
+
+
 def load_fixtures(patterns):
+    files = fixture_files(patterns)
+    if not files:
+        sys.exit(f"no files matched {patterns}")
     fixtures = []
     seen_ids = set()
-    matched_any = False
-    for pattern in patterns:
-        for path in sorted(glob.glob(pattern)):
-            matched_any = True
-            data = json.loads(Path(path).read_text())
-            for fixture in data:
-                fid = fixture["id"]
-                if not is_safe_id(fid):
-                    sys.exit(f"fixture id {fid!r} in {path}: use letters, digits, '.', '_' and '-' only")
-                if fid in seen_ids:
-                    sys.exit(f"duplicate fixture id '{fid}' — first seen before {path}")
-                seen_ids.add(fid)
-                fixtures.append(fixture)
-    if not matched_any:
-        sys.exit(f"no files matched {patterns}")
+    for path in files:
+        for fixture in json.loads(Path(path).read_text()):
+            fid = fixture["id"]
+            if not is_safe_id(fid):
+                sys.exit(f"fixture id {fid!r} in {path}: use letters, digits, '.', '_' and '-' only")
+            if fid in seen_ids:
+                sys.exit(f"duplicate fixture id '{fid}' — first seen before {path}")
+            seen_ids.add(fid)
+            fixtures.append(fixture)
     if not fixtures:
         sys.exit(f"{patterns} matched files but they contained zero fixtures")
     return fixtures
@@ -505,7 +531,7 @@ def main():
     ap.add_argument("--models", default="", help="comma list of qwen35_0b8,qwen35_2b,gemma4_e2b (empty = leave the currently-selected tier)")
     ap.add_argument("--thinking", default="", help="comma list of off,on (empty = leave ThinkingPolicy's per-model default)")
     ap.add_argument("--variants", default="", help="comma list, e.g. armv8.6_1,armv9.0_1 (empty = native default order)")
-    ap.add_argument("--fixtures", nargs="+", required=True, help="glob(s) of fixture JSON files, e.g. fixtures/*.json")
+    ap.add_argument("--fixtures", nargs="+", required=True, help="fixture files or globs, or `standing` (every set but the held-out and tuning ones); a glob never takes a held-out file")
     ap.add_argument("--out", required=True, help="local output directory for this run")
     ap.add_argument("--seed-memories", default="", help="a JSON list of one-line memories asked behind every fixture that names none (the with-memories arm)")
     ap.add_argument("--cell-timeout", type=int, default=DEFAULT_CELL_TIMEOUT_S, help=f"seconds per cell (default {DEFAULT_CELL_TIMEOUT_S})")

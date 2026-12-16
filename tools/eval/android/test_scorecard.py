@@ -75,5 +75,27 @@ class BehindAnotherAppTest(unittest.TestCase):
         self.assertIn("| — |", table)
 
 
+
+class FailureLinesTest(unittest.TestCase):
+    def test_a_failure_is_listed_with_why(self):
+        lines = scorecard.failure_lines([{"fixtureId": "ms-snack", "kind": "memory", "failedChecks": ["contains forbidden: peanut"]}])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("`ms-snack`", lines[0])
+        self.assertIn("contains forbidden: peanut", lines[0])
+
+    def test_a_held_out_failure_is_counted_and_says_nothing_else(self):
+        # The scorecard of the 2026-12-16 regression run printed what the held tool asks expected.
+        fails = [
+            {"fixtureId": "ta-held-ask-003", "kind": "tool", "failedChecks": ["SECRET: expected tool set_timer"]},
+            {"fixtureId": "ta-held-not-010", "kind": "tool", "failedChecks": ["SECRET"]},
+            {"fixtureId": "ta-dev-ask-001", "kind": "tool", "failedChecks": ["expected tool set_alarm"]},
+        ]
+        text = "\n".join(scorecard.failure_lines(fails))
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn("ta-held-", text)
+        self.assertIn("held out (ta-held): 2 failed", text)
+        self.assertIn("`ta-dev-ask-001`", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,9 @@ Signed: Kev + claude-fable-5.2, 2026-12-07, Confidence 0.8 (the command shapes;
 what a phone does with them is seen only by running). Prior: none (new file).
 """
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import run
 
@@ -59,6 +61,39 @@ class FixtureIdTest(unittest.TestCase):
         self.assertEqual(run.known_id("a", mine), "a")
         self.assertIsNone(run.known_id("c;reboot", mine))
         self.assertIsNone(run.known_id(None, mine))
+
+
+class FixtureFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        for name in ("memory.json", "voice.json", "tool-asks-dev.json", "tool-asks-held.json", "tool-asks-tuning.json"):
+            (self.dir / name).write_text("[]")
+        self.notes = []
+
+    def names(self, patterns):
+        return [Path(f).name for f in run.fixture_files(patterns, fixtures_dir=self.dir, note=self.notes.append)]
+
+    def test_standing_is_every_file_but_the_held_out_and_the_tuning_ones(self):
+        self.assertEqual(self.names(["standing"]), ["memory.json", "tool-asks-dev.json", "voice.json"])
+
+    def test_a_wildcard_never_takes_a_held_out_file_and_says_so(self):
+        names = self.names([str(self.dir / "*.json")])
+        self.assertNotIn("tool-asks-held.json", names)
+        self.assertIn("tool-asks-tuning.json", names)
+        self.assertEqual(len(self.notes), 1)
+        self.assertIn("held out", self.notes[0])
+
+    def test_a_held_out_file_runs_when_it_is_named(self):
+        self.assertEqual(self.names([str(self.dir / "tool-asks-held.json")]), ["tool-asks-held.json"])
+        self.assertEqual(self.notes, [])
+
+    def test_a_file_asked_for_twice_is_run_once(self):
+        self.assertEqual(self.names([str(self.dir / "memory.json"), "standing"]), ["memory.json", "tool-asks-dev.json", "voice.json"])
+
+    def test_the_real_standing_set_is_there_and_holds_no_held_out_file(self):
+        files = run.fixture_files(["standing"])
+        self.assertGreater(len(files), 10)
+        self.assertFalse([f for f in files if f.endswith(("-held.json", "-tuning.json"))])
 
 
 class SeededMemoriesTest(unittest.TestCase):

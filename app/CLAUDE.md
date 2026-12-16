@@ -27,7 +27,9 @@ The applicationId is `app.m1k3`; the namespace and Kotlin package are `app.m1k3.
 
 # Test
 ./gradlew :composeApp:testDebugUnitTest           # Unit tests
-./gradlew :composeApp:connectedDebugAndroidTest   # Instrumented
+# Instrumented tests: never connected*AndroidTest (it uninstalls the app and its brains, on every
+# attached device). On the emulator: ../tools/eval/android/emu.py canary, or install both APKs by
+# serial and `am instrument` the class.
 
 # Single test class
 ./gradlew :composeApp:testDebugUnitTest --tests "*.MemoryRepositoryTest"
@@ -39,8 +41,9 @@ The applicationId is `app.m1k3`; the namespace and Kotlin package are `app.m1k3.
 
 # Android on-device model eval (best model for the hardware, evaled, not
 # assumed — see tools/eval/android/README.md)
-cd tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
-  --fixtures 'fixtures/*.json' --out runs/<name> && ./scorecard.py runs/<name>
+cd ../tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
+  --fixtures standing --out runs/<name> && ./scorecard.py runs/<name>
+# On the dev emulator: ./emu.py eval <name> <models> standing   (and ./emu.py canary)
 ```
 
 ## Test Performance
@@ -148,11 +151,14 @@ This is as important as TDD:
 
 ### Domain Structure
 ```
-domain/
-├── entities/        # Data classes (Tool, Intent, MemoryChunk)
-├── services/        # Interfaces + pure implementations
-├── repositories/    # Data access interfaces
-└── usecases/        # Business logic orchestration
+domain/                 # shared/src/commonMain/kotlin/app/m1k3/ai/domain, by subject
+├── chat/            # a turn: MakingAsk, ChatHistory, LinkOpenPolicy, artifact/ (pages)
+├── memory/          # KeptMemories: what is kept, picked and said back
+├── tools/           # services/ (ToolAsk, ToolFilter: what an ask is), web/ (WebGrounding)
+├── home/, launch/   # M1K3 Home and the ways in
+├── ai/, system/     # brains, their config, the persona
+├── repositories/    # data access interfaces
+└── usecases/        # orchestration that needs more than one of the above
 ```
 
 ### When to Use Domain Layer

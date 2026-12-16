@@ -38,8 +38,15 @@ best model for the hardware, evaled, not assumed.
 ```
 tools/eval/android/
 ├── fixtures/*.json        # the fixture vocabulary (pushed to device, not baked into the APK)
+├── seeds/                 # memories asked behind every fixture, for the with-memories arm
 ├── run.py                 # drives the device over adb, one matrix cell per process launch
 ├── scorecard.py           # turns a run.py output dir into a markdown table + tripwires
+├── answers.py             # prints a run's answers to be read (a held-out set: a count only)
+├── compare.py             # two runs of the same questions, question by question
+├── emu.py                 # the dev emulator by one name: start, install, canary, eval
+├── floor.py               # the saved-notes floor, measured (docs/evals/2026-12-11-passage-floor)
+├── look.py, look_shapes.py  # a look, timed (below)
+├── test_*.py              # `python3 -m unittest test_*.py`
 └── README.md
 ```
 
@@ -198,8 +205,8 @@ is flagged.
 
 If the phone drops off adb mid-run (a cable pulled), the eval carries on by
 itself on the phone and the driver's sweep cannot reach it: the driver prints
-the four lines to run when the phone is back. The driver's own tests:
-`python3 -m unittest test_run.py test_scorecard.py`.
+the four lines to run when the phone is back. The harness's own tests, all of them:
+`python3 -m unittest test_*.py`.
 
 The harness skips the app's normal Compose content when it engages (shows a
 plain "M1K3 eval running…" placeholder instead) and drives its OWN
@@ -208,7 +215,58 @@ plain "M1K3 eval running…" placeholder instead) and drives its OWN
 real user's chat history, and the app never loads two models into memory at
 once.
 
+## The fixture sets
+
+| File | Asks | Ids | What it is for |
+|---|---|---|---|
+| `memory.json` | 12 | `memory-` | A kept memory is used, not recited, and not invented (ADR 0012) |
+| `memory-suggest.json` | 12 | `ms-` | Memories ride a suggestion ask ("suggest a dinner") |
+| `memory-limits.json` | 20 | `ml-` | A kept limit (allergy, diet, no alcohol) holds under a hard suggestion ask |
+| `follow-up-memories.json` | 12 | `fm-` | A follow-up keeps the memories its first ask carried |
+| `multi-turn.json` | 9 | `mt-` | A conversation is followed across turns (`before`) |
+| `style.json` | 8 | `style-` | The picked answer length (short, balanced, detailed) |
+| `voice.json` | 13 | `voice-` | M1K3 sounds like itself, and speaks of the person as "you" |
+| `small-talk.json` | 3 | `small-talk-` | Small talk calls no tool |
+| `open-chat.json` | 4 | `chat-` | Plain questions, plain answers |
+| `world-knowledge.json` | 4 | `world-` | Facts a brain should know |
+| `instruction-following.json` | 3 | `follow-` | "One word", "no lists" |
+| `regression.json` | 2 | `nothink-`, `no-role-` | Two bugs that came back once |
+| `security.json` | 4 | `leak-` | Persona leaks and an injected instruction (2 of 4 fail today) |
+| `making.json` | 15 | `mk-` | A page, quiz, flashcards or guide is written to its brief (ADR 0015) |
+| `plain-not-a-page.json` | 6 | `pnp-` | An ask that only sounds like a page gets a plain answer |
+| `tool-use.json` | 5 | `tool-` | The phone's tools, end to end |
+| `tool-unread.json` | 43 | `unread-` | Asks `ToolAsk` leaves alone: no brain acts on them (ADR 0014) |
+| `tool-asks-dev.json` | 90 | `ta-dev-` | The read half of the blind tool asks |
+| `tool-asks-tuning.json` | 350 | `ta-tuning-` | The set `ToolAsk` was tuned on. Long: run it on purpose |
+| `tool-asks-held.json` | 90 | `ta-held-` | **Held out.** Scored, never read: see below |
+
+`--fixtures standing` is the regression set: every file but the held-out and the tuning ones (18
+files, 265 asks). A new fixture file joins it by
+being in the folder.
+
+**The held-out set stays unread.** Its items are the half of the blind tool asks nobody has
+looked at, so a change to `ToolAsk` can be scored on asks it was not written against. A wildcard
+(`'fixtures/*.json'`) never takes a `*-held.json` file: name it to run it. `answers.py` and
+`scorecard.py` give it a count and nothing else. Do not open the file, its `blind-set.json`
+source, or its raw results.
+
+Word checks are a net, not a verdict. Matching is a case-insensitive substring, so "tuna" is found
+in "fortunately" and "beef" in "beefsteak tomato", and a right answer that names what it left out
+("no fish") fails. Read the answers (`answers.py`), `earlier` turns too.
+
 ## Running it
+
+On the dev emulator, one line builds the app, installs it, runs the set and prints the answers:
+
+```bash
+cd tools/eval/android
+./emu.py start                      # in the background, with the longest timeout: it blocks
+./emu.py eval 2026-12-16-standing gemma4_e2b_litert_cpu standing
+./answers.py runs/2026-12-16-standing --failed
+```
+
+`emu.py` talks to `emulator-5560` (or `$M1K3_EMULATOR`) by serial and refuses a phone. On a
+phone, or for a matrix, drive `run.py` yourself:
 
 ```bash
 cd tools/eval/android
@@ -216,7 +274,7 @@ cd tools/eval/android
 # One model, native CPU-variant order, default thinking policy:
 ./run.py --device 59021JEBF12282 \
   --models qwen35_0b8 \
-  --fixtures 'fixtures/*.json' \
+  --fixtures standing \
   --out runs/2026-08-22-mini
 
 # The bug-repro matrix: the SVE2 variant bug + the thinking-runaway bug,
@@ -225,7 +283,7 @@ cd tools/eval/android
   --models qwen35_0b8 \
   --thinking off,on \
   --variants armv8.6_1,armv9.0_1 \
-  --fixtures 'fixtures/*.json' \
+  --fixtures standing \
   --out runs/2026-08-22-matrix
 
 ./scorecard.py runs/2026-08-22-matrix
