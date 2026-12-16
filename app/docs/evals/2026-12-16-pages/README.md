@@ -237,14 +237,17 @@ not every time. Answers are not the same from run to run (7 of 23 word for word)
 
 The same evening, on master's merged commit (9be1b662), the emulator started again:
 
-- **The leak test passed on the merged code, 7 of 7**, twice. Five are the tests above.
+- **The leak test passed on the merged code, 7 of 7**, three times. Five are the tests above.
 - **Two are new, the one the reviews asked for.** The view's own picture block is off (a page's
   signals are picture requests), so every picture channel had only ever run with the CSP in
   place, which could have hidden a hole behind it. `sealedViewLetsNoPictureOutWithTheCspTakenOut`
-  loads each of eleven picture channels raw, not through the formatter: no CSP, nothing disarmed,
+  loads each of ten picture channels raw, not through the formatter: no CSP, nothing disarmed,
   no sheet. None reached the socket, so the app's empty answer and the view's network block hold
-  alone. `controlUnsealedPicturesDoReachTheSocket` loads the same pictures in a plain view, and
-  they do reach it.
+  alone. `controlEachPictureChannelDoesReachTheSocketUnsealed` loads the same pictures in a plain
+  view one at a time, and each of the ten reaches it. The first cut of that control took them
+  all in one page and passed on any one hit, and counted the app's own signal scheme, which no
+  plain view can open a connection for; a review before the push caught both. Both tests now
+  wait for the page to say it has loaded, and the sealed one counts late arrivals at its end.
 - **The accessibility pass was seen in the app.** "Quiz me on the planets" opened by itself with
   the title in the lighter pixel face and everything else in the reading face (the system face
   there: the emulator's reply typeface is set to Bionic). Every answer of its five questions was

@@ -1478,6 +1478,21 @@ class ChatWithToolsUseCaseTest {
             assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in engine.lastPrompt!!, engine.lastPrompt!!)
         }
 
+    // Pre-push review, 2026-12-16: the line went after a voice turn's clause, which is meant to be the last thing read.
+    @Test
+    fun `on a voice turn the limit goes right under the ask - the spoken clause still comes last`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A lentil curry.")
+            buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) }, spoken = true).execute("Suggest a dinner for tonight").toList()
+
+            val prompt = engine.lastPrompt!!
+            val suited = prompt.indexOf("Suggest a dinner for tonight\n${app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME}")
+            assertTrue(suited >= 0, prompt)
+            val spokenAsk = app.m1k3.ai.domain.voice.SpokenTurn.ask(app.m1k3.ai.domain.memory.MemoryLines.suiting("Suggest a dinner for tonight"))
+            assertTrue(spokenAsk in prompt, prompt)
+            assertFalse(spokenAsk.trimEnd().endsWith(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME))
+        }
+
     @Test
     fun `nothing is put under an ask that carries no memory - or that is not for a suggestion`() =
         runTest {

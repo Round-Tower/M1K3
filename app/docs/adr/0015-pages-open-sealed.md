@@ -55,7 +55,7 @@ picture that rode the turn. That view was a way out for whatever was in the prom
   so a picture's way out is shut by three layers (the CSP, the app's empty answer, the view's
   network block) where it was four. The leak test loaded its picture channels with the CSP in
   place; it now also loads them with the CSP taken out, and the other two layers hold alone
-  (11 channels, none out, with a control that does get out; the emulator, 2026-12-16).
+  (ten channels, none out, each shown to get out of a plain view; the emulator, 2026-12-16).
 
 ## For Kev
 
