@@ -203,6 +203,9 @@ class ChatWithToolsUseCase(
         /** An ask to make a web page ([app.m1k3.ai.domain.chat.MakingAsk]): a page needs the room to be finished. */
         val making: Boolean = app.m1k3.ai.domain.chat.MakingAsk.page(question)
 
+        /** The brain's window in tokens, where the engine says ([app.m1k3.ai.domain.ai.PromptMeter]). */
+        var window: Int? = null
+
         /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
         val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !making)
 
@@ -230,6 +233,8 @@ class ChatWithToolsUseCase(
         fun capped(config: GenerationConfig): GenerationConfig {
             // An answer that is thought out first is not capped by the length pick: its budget
             // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
+            // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
+            if (making && !spoken) return config.copy(maxTokens = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window))
             if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
@@ -274,11 +279,12 @@ class ChatWithToolsUseCase(
                 ),
                 question = prompt,
                 style = answerStyle(),
-            )
+            ).also { it.window = (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.windowTokens }
         val askedIn = chat
         return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
             .map { event -> box.markPlain(event) }
+            .map { event -> box.saysWhenCut(event) }
             .onEach { event ->
                 box.observe(event)
                 // Noted as the answer becomes whole, ahead of whoever collects it: noted when the
@@ -317,6 +323,13 @@ class ChatWithToolsUseCase(
                 media = app.m1k3.ai.domain.ai.MediaPrompts.isShown(question),
             )
         return event.copy(response = event.response.copy(plainTurn = plain))
+    }
+
+    /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
+    private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
+        if (!making || event !is ChatEvent.Complete) return event
+        val said = app.m1k3.ai.domain.chat.MakingAsk.finished(event.response.text)
+        return if (said == event.response.text) event else event.copy(response = event.response.copy(text = said))
     }
 
     /**

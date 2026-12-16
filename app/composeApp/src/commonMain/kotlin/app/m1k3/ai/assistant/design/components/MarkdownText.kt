@@ -13,6 +13,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -218,8 +223,12 @@ private fun CodeCard(
             }
             CodeCardAction(Icons.Outlined.ContentCopy, "Copy", "Copy code") { clipboard.setText(AnnotatedString(node.code)) }
         }
+        // A long block is folded to its first lines: a page's source ran to three screens of the chat.
+        var expanded by rememberSaveable(node.language) { mutableStateOf(false) }
+        val fold = remember(node.code, expanded) { CodeArtifact.fold(node.code, expanded) }
+        val folds = fold.folded || expanded
         Text(
-            text = node.code,
+            text = fold.shown,
             style = MaTypography.bodySmall.copy(
                 fontFamily = MaFontFamilyMono,
                 fontSize = 13.sp,
@@ -228,8 +237,21 @@ private fun CodeCard(
             color = textColor,
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.md),
+                .padding(start = MaSpacing.md, end = MaSpacing.md, bottom = if (folds) 0.dp else MaSpacing.md),
         )
+        if (folds) {
+            val says = if (expanded) "Show less" else "Show all ${fold.lines} lines"
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickableFelt(role = Role.Button, onClickLabel = says) { expanded = !expanded }
+                    .padding(horizontal = MaSpacing.md),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(text = says, style = MaTypography.labelLarge, color = MaColors.textSecondary())
+            }
+        }
     }
 }
 

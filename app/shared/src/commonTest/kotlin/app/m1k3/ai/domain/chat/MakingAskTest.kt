@@ -56,4 +56,32 @@ class MakingAskTest {
         assertTrue("```html" in asked)
         assertEquals("What is the capital of Australia?", MakingAsk.ask("What is the capital of Australia?"))
     }
+
+    // On the emulator a page ran to 92 lines and stopped at the tier's 768-token cap, half way down.
+    @Test
+    fun `a page is given the room its window has - and never less than the turn already had`() {
+        assertEquals(1536, MakingAsk.budget(maxTokens = 768, windowTokens = 2048))
+        assertEquals(1024, MakingAsk.budget(maxTokens = 768, windowTokens = 1536))
+        assertEquals(2048, MakingAsk.budget(maxTokens = 2048, windowTokens = 4096))
+        assertEquals(768, MakingAsk.budget(maxTokens = 768, windowTokens = null))
+        assertEquals(768, MakingAsk.budget(maxTokens = 768, windowTokens = 900))
+    }
+
+    @Test
+    fun `an answer that stopped before its page did is known for it`() {
+        assertTrue(MakingAsk.cutShort("```html\n<!DOCTYPE html>\n<html><head><style>\nbody { color:"))
+        assertTrue(MakingAsk.cutShort("Here you go:\n```html\n<html><body><h1>Rise</h1>"))
+        assertFalse(MakingAsk.cutShort("```html\n<html><body>x</body></html>\n```\nThat's the page."))
+        assertFalse(MakingAsk.cutShort("```html\n<html><body>x</body></html>"))
+        assertFalse(MakingAsk.cutShort("I can't make that."))
+        assertFalse(MakingAsk.cutShort("```python\nprint('hi')"))
+    }
+
+    @Test
+    fun `a cut page is said to be cut - with its block shut so the words sit under it`() {
+        val said = MakingAsk.finished("```html\n<html><body><h1>Rise</h1>")
+        assertEquals("```html\n<html><body><h1>Rise</h1>\n```\n\n${MakingAsk.CUT_SHORT}", said)
+        val whole = "```html\n<html><body>x</body></html>\n```\nThat's the page."
+        assertEquals(whole, MakingAsk.finished(whole))
+    }
 }

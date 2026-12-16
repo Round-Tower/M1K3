@@ -52,4 +52,31 @@ class CodeArtifactTest {
         assertEquals("Code", CodeArtifact("x", CodeArtifact.Language.Code).displayTitle)
         assertEquals("css", CodeArtifact("x", CodeArtifact.Language.Css).displayTitle)
     }
+
+    // Seen on the emulator, 2026-12-16: a page Big wrote filled three screens of the chat with its source.
+    @Test
+    fun `a long block is folded to its first lines - a short one is shown whole`() {
+        val long = (1..54).joinToString("\n") { "line $it" }
+        val folded = CodeArtifact.fold(long, expanded = false)
+        assertEquals((1..CodeArtifact.FOLDED_LINES).joinToString("\n") { "line $it" }, folded.shown)
+        assertEquals(54, folded.lines)
+        assertTrue(folded.folded)
+
+        assertEquals(long, CodeArtifact.fold(long, expanded = true).shown)
+        assertFalse(CodeArtifact.fold(long, expanded = true).folded)
+
+        val short = (1..CodeArtifact.FOLD_OVER).joinToString("\n") { "line $it" }
+        assertEquals(short, CodeArtifact.fold(short, expanded = false).shown)
+        assertFalse(CodeArtifact.fold(short, expanded = false).folded)
+    }
+
+    @Test
+    fun `a page is named by its own title - cut to a line, and Page when it has none`() {
+        assertEquals("Biscuit the Best", CodeArtifact("<html><head><title>Biscuit the Best</title></head></html>", CodeArtifact.Language.Html).displayTitle)
+        assertEquals("Rise & Shine", CodeArtifact("<TITLE>\n  Rise &amp; Shine \n</TITLE>", CodeArtifact.Language.Html).displayTitle)
+        assertEquals("Page", CodeArtifact("<html><body>x</body></html>", CodeArtifact.Language.Html).displayTitle)
+        assertEquals("Page", CodeArtifact("<title>   </title>", CodeArtifact.Language.Html).displayTitle)
+        assertEquals(CodeArtifact.TITLE_MAX, CodeArtifact("<title>${"a".repeat(200)}</title>", CodeArtifact.Language.Html).displayTitle.length)
+        assertEquals("Mine", CodeArtifact("<title>Theirs</title>", CodeArtifact.Language.Html, title = "Mine").displayTitle)
+    }
 }

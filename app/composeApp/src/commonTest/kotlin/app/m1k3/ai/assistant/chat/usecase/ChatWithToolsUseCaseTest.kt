@@ -1397,6 +1397,17 @@ class ChatWithToolsUseCaseTest {
         }
 
     @Test
+    fun `a page that was cut short is said to be - in the app's own words`() =
+        runTest {
+            val engine = MockLlmEngine(response = "```html\n<!DOCTYPE html>\n<html><head><style>\nbody { color:")
+            val useCase = buildUseCase(llmEngine = engine)
+
+            val complete = useCase.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(complete.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT), complete.response.getDisplayText())
+        }
+
+    @Test
     fun `a balanced pick adds nothing to the question`() =
         runTest {
             val engine = MockLlmEngine(response = "Blue light scatters most.")

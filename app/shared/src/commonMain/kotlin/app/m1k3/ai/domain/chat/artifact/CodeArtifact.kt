@@ -27,10 +27,46 @@ data class CodeArtifact(
     /** A short name for a card or a sheet. */
     val displayTitle: String
         get() = title ?: when (language) {
-            Language.Html -> "Page"
+            Language.Html -> pageTitle() ?: "Page"
             Language.Code -> languageLabel ?: "Code"
             else -> language.label
         }
+
+    /** The page's own `<title>`, as one clean line of at most [TITLE_MAX]; null when it has none. Shown as text, never as markup. */
+    private fun pageTitle(): String? =
+        TITLE.find(source)?.groupValues?.get(1)
+            ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&#39;", "'")
+            ?.replace(Regex("\\s+"), " ")?.trim()?.take(TITLE_MAX)?.trim()?.ifEmpty { null }
+
+    /** A block as a chat shows it: [shown], how many [lines] it has in all, and whether some are [folded] away. */
+    data class Fold(
+        val shown: String,
+        val lines: Int,
+        val folded: Boolean,
+    )
+
+    companion object {
+        /** A block of more lines than this is folded in the chat. */
+        const val FOLD_OVER = 14
+
+        /** How many lines of a folded block are shown. */
+        const val FOLDED_LINES = 10
+        const val TITLE_MAX = 60
+        private val TITLE = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE)
+
+        /**
+         * [code] as a chat shows it. A page's source is fifty lines and more, and in full it pushed the chat off
+         * a phone's screen three times over: past [FOLD_OVER] lines only the first [FOLDED_LINES] are shown until
+         * the person asks for the rest. Copy and Open always take the whole block.
+         */
+        fun fold(
+            code: String,
+            expanded: Boolean,
+        ): Fold {
+            val lines = code.lines()
+            return if (expanded || lines.size <= FOLD_OVER) Fold(code, lines.size, folded = false) else Fold(lines.take(FOLDED_LINES).joinToString("\n"), lines.size, folded = true)
+        }
+    }
 
     enum class Language(val label: String) {
         Html("html"),
