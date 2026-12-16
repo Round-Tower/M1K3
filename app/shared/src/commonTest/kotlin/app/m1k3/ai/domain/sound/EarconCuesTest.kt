@@ -54,4 +54,14 @@ class EarconCuesTest {
         assertEquals(Earcon.VOICE_EXIT, EarconCues.forVoice(from = VoiceLoopState.Listening(""), to = VoiceLoopState.Ended, listensSoFar = 1))
         assertNull(EarconCues.forVoice(from = VoiceLoopState.Ended, to = VoiceLoopState.Ended, listensSoFar = 1))
     }
+
+    // Kev, 2026-12-16: "welcome on voice mode". The words come between the chime and the first listen.
+    @Test
+    fun `after a spoken welcome the first listen is marked - the microphone is open now`() {
+        assertNull(EarconCues.forVoice(from = VoiceLoopState.Idle, to = VoiceLoopState.Speaking("Go ahead."), listensSoFar = 0))
+        assertEquals(
+            Earcon.LISTEN_START,
+            EarconCues.forVoice(from = VoiceLoopState.Speaking("Go ahead."), to = VoiceLoopState.Listening(""), listensSoFar = 0),
+        )
+    }
 }

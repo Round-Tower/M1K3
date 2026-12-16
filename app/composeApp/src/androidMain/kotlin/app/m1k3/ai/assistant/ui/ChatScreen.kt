@@ -55,6 +55,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,6 +121,7 @@ import app.m1k3.ai.assistant.ui.components.ChatInputBar
 import app.m1k3.ai.assistant.ui.components.ChatInputBarContainer
 import app.m1k3.ai.assistant.ui.components.ChatMessageList
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
+import app.m1k3.ai.assistant.ui.components.GreetingLine
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.LlmModel
 import app.m1k3.ai.domain.ai.M1K3Tier
@@ -191,6 +195,12 @@ fun ChatScreen(
     // Back on screen, by any way back (the arrow, the gesture, a chat picked in the history): if
     // the chat that was open was deleted there meanwhile, an empty new one takes its place.
     LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
+
+    // In front again: an empty chat left open since yesterday says today's hello.
+    LifecycleResumeEffect(Unit) {
+        viewModel.helloForToday()
+        onPauseOrDispose { }
+    }
 
     // When STT produces a result, populate the input field
     LaunchedEffect(sttState) {
@@ -610,6 +620,37 @@ fun ChatScreen(
                             tag =
                                 BrainWordmark
                                     .tag(currentBrainCaption, elsewhere = false),
+                        )
+                    }
+                    // M1K3's hello, under its name, on the same quiet, empty chat the wordmark shows on. A brain
+                    // on its way in has this space first; the hello waits for it. Behind the keyboard, an offer
+                    // or dictation it stays composed and clear (so nothing under it jumps), and waits to be
+                    // typed; it waits too while M1K3 is not in front (Home pressed mid-line), so a line is
+                    // never finished, felt and counted where nobody saw it.
+                    uiState.hello?.takeIf { arrival == null }?.let { hello ->
+                        val inFront =
+                            androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+                                .currentStateAsState()
+                                .value
+                                .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                        val helloShown = !composing && !nudging && !offeringAssistant && !sttState.isListening
+                        val helloAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (helloShown) 1f else 0f,
+                            label = "hello",
+                        )
+                        val touch = app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback.current
+                        val helloView = androidx.compose.ui.platform.LocalView.current
+                        GreetingLine(
+                            text = hello,
+                            modifier = Modifier.graphicsLayer { alpha = helloAlpha },
+                            landed = uiState.greetingLanded,
+                            active = helloShown && inFront,
+                            // As the last letter lands, once: felt, read out by a screen reader, and counted.
+                            onLanded = {
+                                touch(Touch.HELLO)
+                                app.m1k3.ai.assistant.ui.components.announceHello(helloView, hello)
+                                viewModel.helloLanded()
+                            },
                         )
                     }
                     // Before a conversation the arrival has the space under the face. Once

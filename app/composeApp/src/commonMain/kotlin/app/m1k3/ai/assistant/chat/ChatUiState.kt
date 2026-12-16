@@ -72,7 +72,25 @@ data class ChatUiState(
     val autoVoiceReply: Boolean = false,
     /** User's first name for the welcome greeting (null until loaded) */
     val userName: String? = null,
-)
+    /**
+     * The line this chat was opened with when it was empty (`Greeting`), or null for a chat that had something
+     * in it. Draw [hello], not this: it outlives the first message, so that asking for a new chat while this
+     * one is still empty does not say hello twice.
+     */
+    val greeting: String? = null,
+    /**
+     * Whether [greeting] has been typed in, all of it, in front of the person. A line that has landed is not
+     * typed, felt or read out a second time (back from Settings, a turn of the phone), and only a line that
+     * landed is counted as said.
+     */
+    val greetingLanded: Boolean = false,
+) {
+    /**
+     * What M1K3 says in a chat nothing has been said in yet: the empty chat's furniture. Never a message,
+     * never stored, never sent to a brain, and gone with the first thing said.
+     */
+    val hello: String? get() = greeting?.takeIf { messages.isEmpty() }
+}
 
 /**
  * AI generation state machine.

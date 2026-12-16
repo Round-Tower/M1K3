@@ -74,6 +74,8 @@ class VoiceLoopController(
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val tickMs: Long = 100L,
     private val echoGraceMs: Long = 350L,
+    /** The longest a welcome may keep the microphone waiting ([begin]). */
+    private val welcomeCapMs: Long = 5_000L,
 ) {
     private val machine = VoiceLoopMachine()
     private val endpointer = SilenceEndpointer(cadence)
@@ -93,9 +95,31 @@ class VoiceLoopController(
 
     // ===== User intents =====
 
-    fun begin() {
+    /**
+     * Voice mode starts. With a [welcome] M1K3 says it first and listens when it has been said (a tap cuts it
+     * short); with none it listens at once, which is what the phone's assist trigger asks for. True when the
+     * welcome is being said: the caller counts a hello only when there was one.
+     */
+    fun begin(welcome: String? = null): Boolean {
         _lastError.value = null
-        dispatch(VoiceLoopEvent.Begin)
+        if (welcome.isNullOrBlank()) {
+            dispatch(VoiceLoopEvent.Begin)
+            return false
+        }
+        val before = machine.state
+        dispatch(VoiceLoopEvent.Welcome(welcome))
+        // The welcome is said only from rest: a loop already under way ignores it, and then there is
+        // nothing to report and nothing to cut short.
+        val saying = machine.state
+        if (saying === before || saying !is VoiceLoopState.Speaking) return false
+        // A voice that is slow to start (a cold engine) must not hold the microphone shut: if this welcome is
+        // still being said after [welcomeCapMs], it is cut short and M1K3 listens. This one: the very state
+        // it began, not a later answer that happens to read the same.
+        scope.launch {
+            delay(welcomeCapMs)
+            if (machine.state === saying) dispatch(VoiceLoopEvent.Interrupt)
+        }
+        return true
     }
 
     fun interrupt() = dispatch(VoiceLoopEvent.Interrupt)

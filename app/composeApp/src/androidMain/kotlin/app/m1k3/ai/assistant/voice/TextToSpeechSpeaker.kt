@@ -4,7 +4,10 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import app.m1k3.ai.assistant.utils.Logger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 private val logger = Logger.withTag("TextToSpeechSpeaker")
@@ -28,11 +31,18 @@ class TextToSpeechSpeaker(
     context: Context,
 ) : Speaker {
     private val ledger = UtteranceLedger()
+
+    /** Whether the engine connected: known a moment after it is made, when Android calls back. */
+    private val connected = CompletableDeferred<Boolean>()
+
+    /** How many times [stop] has been asked for: words still waiting for the engine when it was are dropped. */
+    private val stops = AtomicInteger(0)
     private val engine: TextToSpeech =
         TextToSpeech(context.applicationContext) { status ->
             if (status != TextToSpeech.SUCCESS) {
                 logger.w { "platform TTS init failed: status=$status" }
             }
+            connected.complete(status == TextToSpeech.SUCCESS)
         }.also { tts ->
             tts.setOnUtteranceProgressListener(
                 object : UtteranceProgressListener() {
@@ -59,6 +69,16 @@ class TextToSpeechSpeaker(
 
     override suspend fun speak(text: String) {
         if (text.isBlank()) return
+        // The engine connects a moment after it is made, and words handed to it before then are refused
+        // ("not bound to TTS engine"). Voice mode's welcome is said in that moment: wait for the connection,
+        // but not for ever, and say nothing through an engine that did not start.
+        val stopsBefore = stops.get()
+        if (withTimeoutOrNull(CONNECT_WAIT_MS) { connected.await() } != true) {
+            logger.w { "platform TTS is not connected: nothing said" }
+            return
+        }
+        // Stopped while they waited (a tap during the welcome's first moment): they stay unsaid.
+        if (stops.get() != stopsBefore) return
         suspendCancellableCoroutine { cont ->
             val id = ledger.begin { if (cont.isActive) cont.resume(Unit) }
             cont.invokeOnCancellation { engine.stop() }
@@ -71,11 +91,17 @@ class TextToSpeechSpeaker(
     }
 
     override suspend fun stop() {
+        stops.incrementAndGet()
         engine.stop()
     }
 
     /** Frees the engine's own resources — call once, when voice mode is torn down for good. */
     fun release() {
         engine.shutdown()
+    }
+
+    companion object {
+        /** The longest the first words wait for the engine to connect. */
+        const val CONNECT_WAIT_MS = 3_000L
     }
 }

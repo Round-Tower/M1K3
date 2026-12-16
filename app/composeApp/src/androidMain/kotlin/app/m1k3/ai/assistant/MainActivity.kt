@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.rememberAvatarViewModel
 import app.m1k3.ai.assistant.chat.ChatScreenViewModel
 import app.m1k3.ai.assistant.chat.collectAsState
+import app.m1k3.ai.assistant.chat.greeterOnThisPhone
 import app.m1k3.ai.assistant.chat.isReady
 import app.m1k3.ai.assistant.database.MaDatabase
 import app.m1k3.ai.assistant.design.haptics.ProvideTouchFeedback
@@ -71,6 +73,7 @@ import app.m1k3.ai.domain.home.HomeAsk
 import app.m1k3.ai.domain.launch.LaunchShortcut
 import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.platform.PreferenceKeys
+import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -137,6 +140,15 @@ class MainActivity : ComponentActivity() {
         private var voicePaused = false
 
         fun consumeVoicePaused(): Boolean = voicePaused.also { voicePaused = false }
+
+        /**
+         * Set when voice mode was opened by the Talk shortcut or the phone's assist trigger, not by a tap inside
+         * M1K3: the person has asked to be heard now, so M1K3 does not say hello first (ADR 0011).
+         */
+        @Volatile
+        private var voiceByShortcut = false
+
+        fun consumeVoiceByShortcut(): Boolean = voiceByShortcut.also { voiceByShortcut = false }
 
         private val _askFocus = MutableStateFlow(false)
 
@@ -247,7 +259,10 @@ class MainActivity : ComponentActivity() {
         // MainActivity is exported, so any app in front can send Talk: only the private alias opens the mic at once.
         val fromLauncher = LaunchShortcut.listensAtOnce(intent?.component?.className)
         logger.i { "Opened from the $shortcut shortcut (through M1K3's own entry: $fromLauncher)" }
-        if (shortcut == LaunchShortcut.TALK) voicePaused = !fromLauncher
+        if (shortcut == LaunchShortcut.TALK) {
+            voicePaused = !fromLauncher
+            voiceByShortcut = true
+        }
         _shortcut.value = shortcut
         // Acted on once: a rotation or a return from Recents must not open it again. The assist
         // entry is told by its component, not its action, so the component goes too, and with it
@@ -417,6 +432,12 @@ private fun MaAppContent() {
                                 popUpTo(Screen.Chat.route)
                                 launchSingleTop = true
                             }
+                        } else {
+                            // Voice mode is open already and nothing new opens to read these: left set, they
+                            // would be read by the next opening, from inside the app, which would then start
+                            // paused or without its welcome.
+                            MainActivity.consumeVoicePaused()
+                            MainActivity.consumeVoiceByShortcut()
                         }
                     }
 
@@ -534,7 +555,9 @@ private fun MaAppContent() {
                             object : VoiceHudHub.VoiceControls {
                                 override fun stop() = controller.interrupt()
 
-                                override fun talk() = controller.begin()
+                                override fun talk() {
+                                    controller.begin()
+                                }
 
                                 override fun mute() = controller.mute()
 
@@ -548,7 +571,14 @@ private fun MaAppContent() {
                             hud.voice.value = null
                         }
                     }
-                    val autoListen = remember { !MainActivity.consumeVoicePaused() }
+                    // How this opening of voice mode came about is read once and kept through a turn of the
+                    // phone: a paused opening does not start listening because the screen was rebuilt.
+                    val autoListen = rememberSaveable { !MainActivity.consumeVoicePaused() }
+                    val byShortcut = rememberSaveable { MainActivity.consumeVoiceByShortcut() }
+                    // M1K3 says a few words as voice mode opens from inside the app (Greeting), then listens.
+                    // Only the name the person gave is said, and the hello is counted when it was spoken.
+                    val helloPrefs: PreferencesStoreInterface = koinInject()
+                    val voiceGreeter = remember(helloPrefs) { greeterOnThisPhone(helloPrefs) }
                     val chatState by chatViewModel.collectAsState()
                     VoiceScreen(
                         controller = controller,
@@ -556,6 +586,13 @@ private fun MaAppContent() {
                         autoListen = autoListen,
                         brainReady = chatState.engineState.isReady,
                         micLevel = sttEngine.level,
+                        welcome =
+                            if (byShortcut) {
+                                null
+                            } else {
+                                { voiceGreeter.voice(helloPrefs.getString(PreferenceKeys.USER_NAME, null)) }
+                            },
+                        onWelcomed = voiceGreeter::said,
                     )
                 }
 

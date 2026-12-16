@@ -11,7 +11,7 @@ package app.m1k3.ai.domain.repositories
  * ```
  * Domain Layer:     VectorSearchRepository (this) <- Use cases
  *                           |
- * Application Layer: VectorSearchManager        <- Lifecycle/caching
+ * Application Layer: MemoryManager              <- Lifecycle/caching
  *                           |
  * Platform Layer:    HnswIndex / LinearSearch  <- Actual implementation
  * ```
@@ -30,7 +30,7 @@ package app.m1k3.ai.domain.repositories
  * - Report index statistics
  *
  * **Platform Implementations:**
- * - Android: VectorSearchManager (linear cosine similarity, <10ms @ 1K vectors)
+ * - Android: a linear cosine scan (<10ms @ 1K vectors); the JVector-backed manager went on 2026-12-16
  * - iOS: Accelerate vDSP or custom HNSW (future)
  *
  * **Similarity Metric:** Cosine similarity (normalized dot product)

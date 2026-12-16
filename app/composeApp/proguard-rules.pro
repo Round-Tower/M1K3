@@ -51,7 +51,6 @@
 -keepnames class * implements app.m1k3.ai.domain.ai.LlmEngine
 -keepnames class * extends java.lang.Throwable
 
-
 # ---- ML Kit (the system brain, ADR 0007) ----
 # Its component registrars are named in the merged manifest and built by reflection through a
 # no-argument constructor, which R8 otherwise removes ("Could not instantiate
