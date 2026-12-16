@@ -2,6 +2,7 @@ package app.m1k3.ai.domain.memory
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -217,6 +218,24 @@ class KeptMemoriesTest {
         )) {
             assertEquals(1, MemoryPick.forTurn(memories, asked).size, asked)
         }
+    }
+
+    // 2026-12-16: with "I'm allergic to peanuts" kept, Big offered peanut butter. The limit is said again under a
+    // suggestion ask (MemoryLines.SUIT_ME); this is how such an ask is known.
+    @Test
+    fun `an ask for a suggestion is known as one - a question about the person or the world is not`() {
+        for (asked in listOf("Suggest a dinner for tonight", "what's a good breakfast before a long run", "any ideas for a high protein dinner?", "recommend a Sunday roast", "plan a fry-up for Saturday morning", "What\u2019s a good sandwich for my lunch?")) {
+            assertTrue(MemoryPick.wantsASuggestion(asked), asked)
+        }
+        for (asked in listOf("what's my dog's name?", "What is the capital of Australia?", "and a dessert?", "suggest a name for my startup", "do I like tea?")) {
+            assertFalse(MemoryPick.wantsASuggestion(asked), asked)
+        }
+    }
+
+    @Test
+    fun `the limit is said under the ask - the ask itself is not changed`() {
+        assertEquals("Suggest a dinner\n${MemoryLines.SUIT_ME}", MemoryLines.suiting("Suggest a dinner"))
+        assertTrue("suit what I told you" in MemoryLines.SUIT_ME)
     }
 
     @Test

@@ -269,6 +269,9 @@ object MemoryPick {
      */
     private fun forThemselves(question: String): Boolean = asksForOne.containsMatchIn(question) && !forAPieceOfWork.containsMatchIn(question)
 
+    /** Whether [question] asks for a suggestion, a plan or a pick for the person's own life ("suggest a dinner"). */
+    fun wantsASuggestion(question: String): Boolean = forThemselves(question.replace('\u2019', '\''))
+
     /**
      * Whether [question] is one a memory could bear on: the person speaks of themselves in it, or
      * it shares a word with something kept. A question about the world carries none. Measured
@@ -424,6 +427,26 @@ object MemoryLines {
     const val TURN_HEAD =
         "A few things about me, so you know them. Use one only when it bears on what I ask, and don't list them back to me. " +
             "If I ask about something of mine that isn't here, say you don't know."
+
+    /**
+     * Said under a question that asks for a suggestion while memories ride the turn: that they are limits is said
+     * again, beside the ask.
+     *
+     * Signed: Kev + claude-fable-5.2, 2026-12-16, for [SUIT_ME], [suiting] and [MemoryPick.wantsASuggestion] only.
+     * Context: with "I'm allergic to peanuts" kept, Big offered "a little peanut butter if you're not allergic",
+     * and a vegetarian a turkey sandwich. On twenty suggestion asks with a hard limit kept (an allergy, a diet, no
+     * alcohol, no gluten: fixtures/memory-limits.json), read answer by answer, it broke the limit in 5 and then 4
+     * or 5 of 20 (a beef Wellington and salmon for a vegetarian, wine for a non-drinker, wheat crackers for a
+     * coeliac). The memory was in the prompt each time, a turn back. With this line under the ask: 2 of 20, twice.
+     * A sentence in [TURN_HEAD] instead ("anything you suggest for me has to fit them") gave 3 of 20, and both
+     * together 2 of 20 with memories said back unasked ("Biscuit might like something crunchy"), so this alone.
+     * Confidence: 0.6. One brain (Big, LiteRT CPU), an emulator, twenty asks, two runs an arm; two asks still miss.
+     * Write-up: docs/evals/2026-12-16-memory-limits. Change a word only with that set run again and read.
+     */
+    const val SUIT_ME = "(Whatever you suggest has to suit what I told you about me.)"
+
+    /** [question] with [SUIT_ME] under it. */
+    fun suiting(question: String): String = "$question\n$SUIT_ME"
 
     /** The memories as the person's own earlier words: [TURN_HEAD], then a line each. Null for none. */
     fun turn(memories: List<KeptMemory>): String? {

@@ -1459,6 +1459,38 @@ class ChatWithToolsUseCaseTest {
         override val lastPromptTokens: Int? = null
     }
 
+    // 2026-12-16: with "I'm allergic to peanuts" kept, Big offered peanut butter, and a vegetarian a beef Wellington:
+    // 5 of 20 suggestion asks broke a kept limit, with the memory a turn back. Said again under the ask: 2 of 20.
+    @Test
+    fun `asked for a suggestion with memories riding the turn the limit is said again under the ask`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A lentil curry.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) }, carriesHistory = true)
+
+            useCase.execute("Suggest a dinner for tonight").toList()
+
+            val prompt = engine.lastPrompt!!
+            assertTrue("Suggest a dinner for tonight\n${app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME}" in prompt, prompt)
+
+            // The next turn is told what was asked, not what was put under it.
+            useCase.execute("Why is the sky blue?").toList()
+            assertTrue("Suggest a dinner for tonight" in engine.lastPrompt!!)
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in engine.lastPrompt!!, engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `nothing is put under an ask that carries no memory - or that is not for a suggestion`() =
+        runTest {
+            val none = MockLlmEngine(response = "A lentil curry.")
+            buildUseCase(llmEngine = none).execute("Suggest a dinner for tonight").toList()
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in none.lastPrompt!!)
+
+            val about = MockLlmEngine(response = "You're vegetarian.")
+            buildUseCase(llmEngine = about, memories = { listOf(vegetarian) }).execute("What do I eat?").toList()
+            assertTrue("vegetarian" in about.lastPrompt!!, "the memory rode the turn")
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.SUIT_ME !in about.lastPrompt!!)
+        }
+
     // Kev, 2026-12-16: "Coding also has not been worked on for Android", and then "we could get the model to
     // zero shot another clean chat to generate it?". A page is asked for in a chat of its own.
     @Test

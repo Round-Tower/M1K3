@@ -235,12 +235,18 @@ class ChatWithToolsUseCase(
         fun asked(
             question: String,
             styled: Boolean = true,
-        ): String =
-            when {
-                spoken -> SpokenTurn.ask(question)
-                styled -> style.ask(question)
-                else -> question
-            }
+        ): String {
+            val worded =
+                when {
+                    spoken -> SpokenTurn.ask(question)
+                    styled -> style.ask(question)
+                    // A turn that offers a tool: nothing is added.
+                    else -> return question
+                }
+            // Asked for a suggestion with memories riding the turn, the brain is told again, beside the ask, that
+            // they are limits ([MemoryLines.SUIT_ME]: a vegetarian was offered a beef Wellington with the memory a turn back).
+            return if (carriedMemories && MemoryPick.wantsASuggestion(question)) MemoryLines.suiting(worded) else worded
+        }
 
         /** The budget a held turn was given ([capped]); the cut check reads this one, not a constant. */
         var cap: Int = SpokenTurn.MAX_TOKENS
