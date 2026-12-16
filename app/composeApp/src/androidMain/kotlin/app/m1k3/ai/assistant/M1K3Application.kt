@@ -28,6 +28,8 @@ import java.io.File
  * Review: Kev + claude-opus-5.5, 2026-12-15 — the person's "Think before answering" switch is read
  * here, before any brain or chat is built, and only counts when Big answers through LiteRT.
  * Confidence 0.6: the rule is tested (ThinkingPolicyTest); this read was not run on a phone.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — the faces of M1K3's own pages are handed to the page style here
+ * (the app holds the font files): the lighter pixel face for a title, and OpenDyslexic for a person who reads in it.
  */
 class M1K3Application : Application() {
     private val logger = Logger.withTag("M1K3Application")
@@ -36,12 +38,18 @@ class M1K3Application : Application() {
         super.onCreate()
         if (isHomeProcess()) return
 
-        // The pixel face for the titles of pages M1K3 writes (ArtifactHouseStyle): a sealed page can load
-        // nothing, so the face goes into the page itself, and the app is what holds the file. 30 KB, read once.
-        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.pixelFontBase64 =
+        // The faces of the pages M1K3 writes (ArtifactHouseStyle): a sealed page can load nothing, so a face goes
+        // into the page itself, and the app is what holds the files. Each is read once, when a page first wants it:
+        // the pixel face for a title (the lighter weight, 32 KB), and OpenDyslexic (216 KB) only for a person who
+        // reads in it.
+        fun face(font: Int): String? =
             runCatching {
-                resources.openRawResource(R.font.silkscreen_bold).use { android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) }
+                resources.openRawResource(font).use { android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) }
             }.getOrNull()
+        val pixel by lazy { face(R.font.silkscreen_regular) }
+        val dyslexic by lazy { face(R.font.opendyslexic_regular) }
+        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.pixelFont = { pixel }
+        app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle.dyslexiaFont = { dyslexic }
 
         // The person's "Think before answering" switch, read before any brain or chat is built:
         // both read the policy once, when they are made (ThinkingPolicy).

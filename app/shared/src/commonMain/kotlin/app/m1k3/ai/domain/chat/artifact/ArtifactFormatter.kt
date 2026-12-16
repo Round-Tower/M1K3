@@ -10,7 +10,11 @@
 // ([ArtifactHouseStyle]; Kev: "can we give the websites a style guide?"), which is the "not ported yet" above, written new.
 // Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — closeUnclosedTags: `<` before a non-letter is text, \r ends a
 // tag name, and p/li/td/tr/th/option/dt/dd get no closer (each `</p>` after `</html>` was an empty paragraph).
+// Review: Kev + claude-fable-5.2, 2026-12-16 (accessibility pass) — the sheet is the reader's: formatHTML takes their
+// reading mode. A page shared with someone else is set in the default.
 package app.m1k3.ai.domain.chat.artifact
+
+import app.m1k3.ai.domain.chat.ReadingMode
 
 object ArtifactFormatter {
     private val VOID_ELEMENTS = setOf(
@@ -24,19 +28,27 @@ object ArtifactFormatter {
     /** Elements whose content is text, not markup: a `<` inside one is not a tag. */
     private val RAW_TEXT_ELEMENTS = setOf("script", "style")
 
-    /** The page the Preview loads: tags closed, a full document, and the seal first. */
-    fun formatHTML(source: String): String =
-        withHouseStyle(injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(ArtifactSandboxPolicy.disarm(ArtifactHouseStyle.without(source))))))
+    /**
+     * The page the Preview loads: tags closed, a full document, and the seal first. It is set for a person who reads
+     * in [mode] ([ArtifactHouseStyle.css]); a page that is sent to someone else is set in the default, not the sender's.
+     */
+    fun formatHTML(
+        source: String,
+        mode: ReadingMode = ReadingMode.default,
+    ): String = withHouseStyle(injectCSPMeta(ensureHTMLStructure(closeUnclosedTags(ArtifactSandboxPolicy.disarm(ArtifactHouseStyle.without(source))))), mode)
 
     /**
      * The house sheet right after the seal, ahead of every byte the page wrote: a page's own `<style>` comes later
      * and wins, and a page with none (what the brain is asked for) is set by the sheet alone ([ArtifactHouseStyle]).
      */
-    private fun withHouseStyle(sealed: String): String {
+    private fun withHouseStyle(
+        sealed: String,
+        mode: ReadingMode,
+    ): String {
         val at = sealed.indexOf(ArtifactSandboxPolicy.sealHead)
         if (at < 0) return sealed
         val after = at + ArtifactSandboxPolicy.sealHead.length
-        return sealed.substring(0, after) + "\n" + ArtifactHouseStyle.styleTag() + sealed.substring(after)
+        return sealed.substring(0, after) + "\n" + ArtifactHouseStyle.styleTag(mode) + sealed.substring(after)
     }
 
     fun ensureHTMLStructure(source: String): String {

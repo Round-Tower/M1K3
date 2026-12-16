@@ -93,10 +93,29 @@ class ArtifactViewSealScanTest {
 
     @Test
     fun `the view is built from the formatted page, never from the raw source`() {
-        assertTrue("val page = remember(source) { runCatching { ArtifactFormatter.formatHTML(source) }.getOrNull() }" in source)
+        assertTrue("val page = remember(source, mode) { runCatching { ArtifactFormatter.formatHTML(source, mode) }.getOrNull() }" in source)
         assertTrue("createSealedWebView(context, page, felt)" in source)
         assertFalse("createSealedWebView(context, source" in source)
         assertFalse("loadDataWithBaseURL(null, source" in source)
+    }
+
+    // Accessibility pass, 2026-12-16: the page is the reader's, set in their face and at their size.
+    @Test
+    fun `the page is set in the person's reading mode and at the phone's font size`() {
+        assertTrue("val mode = LocalReadingMode.current" in source)
+        assertTrue("textZoom = ArtifactHouseStyle.textZoom(context.resources.configuration.fontScale)" in source)
+    }
+
+    @Test
+    fun `a key press counts as a touch for the page's sounds - and neither it nor a touch is taken from the page`() {
+        assertTrue("setOnKeyListener" in source)
+        assertEquals(2, Regex("""signals\.touched\(\)\n\s+false\n""").findAll(source).count(), "both listeners pass the event on")
+    }
+
+    @Test
+    fun `a sound still waiting when the view goes is dropped`() {
+        assertTrue("override fun onViewDetachedFromWindow(v: View) = signals.quiet()" in source)
+        assertTrue("main.removeCallbacksAndMessages(null)" in source)
     }
 
     @Test
@@ -120,7 +139,7 @@ class ArtifactViewSealScanTest {
         assertTrue("return SealedWebViewClient.answerFor(url)" in source, "a signal is answered by the same policy as anything else")
         assertTrue("webViewClient = FeltSealedClient(signals)" in source)
         // The page's touches are watched, never taken, and no script or bridge was added to carry a signal.
-        assertTrue("false\n        }\n        webViewClient" in source.replace("\r", ""), "the touch listener must not take the touch")
+        assertTrue(Regex("""setOnTouchListener \{ _, event ->\n[^\n]*signals\.touched\(\)\n\s+false\n\s+\}""").containsMatchIn(source.replace("\r", "")), "the touch listener must not take the touch")
         assertFalse("addJavascriptInterface" in source)
         assertFalse("javaScriptEnabled = true" in source)
     }

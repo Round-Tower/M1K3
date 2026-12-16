@@ -10,6 +10,10 @@
 // Review: Kev + claude-fable-5.2, 2026-12-16 — a tap in a page is felt and heard (Kev: "they should feel alive").
 // The page's sheet raises a signal at an address only this view answers (PageFeel); FeltSealedClient hears it on the
 // way to the same policy answer as before. No script, no bridge, nothing more let through.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (accessibility pass; Kev: "some of the pixel fonts there are too heavy and
+// unreadable") — the page is set in the person's reading mode, its text follows the phone's font size, a key press
+// counts as a touch for the page's sounds, and a sound still waiting when the view goes is dropped. Not done: a
+// TalkBack double tap raises no touch here, so a person using it reads the mark but does not hear it.
 package app.m1k3.ai.assistant.ui
 
 import android.content.Context
@@ -32,11 +36,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaFontFamilyMono
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.domain.chat.artifact.ArtifactFormatter
+import app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle
 import app.m1k3.ai.domain.sound.Touch
 import app.m1k3.ai.domain.chat.artifact.PageFeel
 import app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback
@@ -58,7 +64,9 @@ fun ArtifactView(
     source: String,
     modifier: Modifier = Modifier,
 ) {
-    val page = remember(source) { runCatching { ArtifactFormatter.formatHTML(source) }.getOrNull() }
+    // Set for the person who is reading: their reading mode is the page's face, as it is the chat's.
+    val mode = LocalReadingMode.current
+    val page = remember(source, mode) { runCatching { ArtifactFormatter.formatHTML(source, mode) }.getOrNull() }
     if (page == null) {
         SourceAsText(source, modifier)
         return
@@ -125,6 +133,8 @@ fun createSealedWebView(
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             // Play Services would look the page up with Google on its own; a sealed page makes no lookup.
             safeBrowsingEnabled = false
+            // The page's words follow the phone's font size, as the chat's do.
+            textZoom = ArtifactHouseStyle.textZoom(context.resources.configuration.fontScale)
         }
         // No link preview or context menu: a long press on a link would offer to open or copy an address the page chose.
         isLongClickable = false
@@ -137,6 +147,19 @@ fun createSealedWebView(
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN || event.actionMasked == android.view.MotionEvent.ACTION_UP) signals.touched()
             false
         }
+        // An answer picked from a keyboard or a switch is a touch too. The key is not taken.
+        setOnKeyListener { _, _, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) signals.touched()
+            false
+        }
+        // A sound gathered but not yet played is dropped when the view leaves the screen (the sheet was closed).
+        addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+
+                override fun onViewDetachedFromWindow(v: View) = signals.quiet()
+            },
+        )
         webViewClient = FeltSealedClient(signals)
         loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
     }
@@ -157,6 +180,12 @@ internal class PageSignals(
 
     /** Main thread: the page was touched. */
     fun touched() = gate.touched(now())
+
+    /** Main thread: the view has gone. Nothing still waiting is played. */
+    fun quiet() {
+        main.removeCallbacksAndMessages(null)
+        gathered.clear()
+    }
 
     /** Any thread: the page asked for [url]. Returns whether it was one of the sheet's signals. */
     fun heard(url: String): Boolean {
