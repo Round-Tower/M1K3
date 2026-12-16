@@ -90,13 +90,26 @@ class MarkdownParser {
          * space, and only an unindented "- " or "* " with one space was a bullet.
          * Confidence: 0.75. Pinned in MarkdownParserTest; seen in one emulator screenshot, not yet
          * on the Pixel. Lists are still flat: an indented item is drawn at the same depth.
+         *
+         * Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — fences close on a matching backtick run (Fences); an
+         * address over 2048 characters, or a link whose words name another host than its destination, is not a link;
+         * the heading regex is built once.
          */
         val UNORDERED = Regex("""^\s{0,8}[-*+\u2022\u2013]\s+(\S.*)$""")
 
         /** "1. " or "1) ", up to three digits ("2026. A year." is a sentence), indented or not. */
         val ORDERED = Regex("""^\s{0,8}(\d{1,3})[.)]\s+(\S.*)$""")
 
+        /** A heading line: one to six hashes, a space, words. Built once, not per line per parse. */
+        val HEADING = Regex("^#{1,6} .+")
+
         const val HTTPS = "https://"
+
+        /** An address longer than this is not a link (a tap would hand a page that much of the chat). */
+        const val ADDRESS_MAX = 2048
+
+        /** A host or address with no scheme: dotted, ending in letters ("good.example", "www.a.example/login"). */
+        val HOSTLIKE = Regex("""^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#].*)?$""", RegexOption.IGNORE_CASE)
 
         /** What ends a bare address: a blank, an angle bracket, a quote, a backtick. */
         val ADDRESS_END = charArrayOf('<', '>', '"', '`')
@@ -148,7 +161,7 @@ class MarkdownParser {
             }
 
             // Heading: # with space
-            if (line.matches(Regex("^#{1,6} .+"))) {
+            if (HEADING.matches(line)) {
                 blocks.add(BlockRaw.HeadingLine(line))
                 i++
                 continue
@@ -171,7 +184,7 @@ class MarkdownParser {
             // Paragraph: collect consecutive non-blank, non-special lines
             val paragraphLines = mutableListOf<String>()
             while (i < lines.size && lines[i].isNotBlank() &&
-                !lines[i].matches(Regex("^#{1,6} .+")) &&
+                !HEADING.matches(lines[i]) &&
                 !UNORDERED.matches(lines[i]) &&
                 !ORDERED.matches(lines[i]) &&
                 Fences.opening(lines[i]) == null
@@ -360,7 +373,7 @@ class MarkdownParser {
     private fun readMarkdownLink(
         text: String,
         start: Int,
-    ): Pair<MarkdownNode.Link, Int>? {
+    ): Pair<MarkdownNode, Int>? {
         val close = text.indexOf(']', start + 1)
         if (close == -1 || close + 1 >= text.length || text[close + 1] != '(') return null
         var depth = 1
@@ -374,6 +387,9 @@ class MarkdownParser {
         val url = inside.removePrefix("<").substringBefore(' ').substringBefore('\t').removeSuffix(">")
         if (!isAddress(url)) return null
         val words = text.substring(start + 1, close)
+        // Words that are themselves an address, or a host, must be the host the link goes to: `[good.example](https://evil.example)`
+        // is not offered as a link at all, and is drawn as written.
+        if (claimsAnotherHost(words, url)) return MarkdownNode.Text(text.substring(start, j + 1)) to j + 1
         val children = if (words.isBlank()) listOf<MarkdownNode>(MarkdownNode.Text(url)) else parseInline(words)
         return MarkdownNode.Link(children, url, text.substring(start, j + 1)) to j + 1
     }
@@ -400,10 +416,25 @@ class MarkdownParser {
         }
     }
 
+    /** Whether [words] look like an address or a host that is not the one [url] goes to. */
+    private fun claimsAnotherHost(
+        words: String,
+        url: String,
+    ): Boolean {
+        val label = words.trim()
+        if (label.any { it.isWhitespace() } || !(("://" in label) || HOSTLIKE.matches(label))) return false
+        return hostOf(label) != hostOf(url)
+    }
+
+    private fun hostOf(address: String): String =
+        address.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+            .lowercase().removePrefix("www.")
+
     /** https, then a host that starts with a letter or digit: "https://" alone and "https:// not" are not addresses. */
     private fun isAddress(candidate: String): Boolean =
         candidate.startsWith(HTTPS, ignoreCase = true) &&
             candidate.length > HTTPS.length &&
+            candidate.length <= ADDRESS_MAX &&
             candidate[HTTPS.length].isLetterOrDigit() &&
             candidate.none { it.isWhitespace() }
 
@@ -431,7 +462,7 @@ class MarkdownParser {
             if (c == '[') {
                 val link = readMarkdownLink(text, i)
                 if (link != null) {
-                    spans.add(LinkSpan(i, link.second, link.first.url))
+                    (link.first as? MarkdownNode.Link)?.let { spans.add(LinkSpan(i, link.second, it.url)) }
                     i = link.second
                     continue
                 }

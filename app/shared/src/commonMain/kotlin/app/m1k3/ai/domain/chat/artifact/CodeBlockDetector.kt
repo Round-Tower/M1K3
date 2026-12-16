@@ -2,6 +2,8 @@
 // Context: finds pages and code in an answer's text. One difference from the Mac, on purpose: a fence that never
 // closes (an answer still streaming, or a brain that forgot) is a code block and NEVER a page, so half a document
 // is not drawn as a page. Confidence: 0.85.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — a document page is the span from its doctype/html line to the last
+// </html> (not the prose around it), fences close on a matching run (markdown/Fences), and a cut-off <artifact> is no page.
 package app.m1k3.ai.domain.chat.artifact
 
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Language

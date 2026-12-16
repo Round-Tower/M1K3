@@ -608,4 +608,37 @@ Line three
     fun `a closing fence may have trailing spaces and be longer`() {
         assertTrue((parser.parse("```\nx\n````  ").single() as MarkdownNode.CodeBlock).closed)
     }
+
+    // ===== Links hardening (review round 2) =====
+
+    @Test
+    fun `an address over 2048 characters is not a link`() {
+        val long = "https://example.com/" + "a".repeat(2048)
+        assertTrue(links("see $long now").isEmpty())
+        assertTrue(links("[x]($long)").isEmpty())
+        assertTrue(parser.linksIn("see $long now").isEmpty())
+        val fits = "https://example.com/" + "a".repeat(2048 - "https://example.com/".length)
+        assertEquals(1, links("see $fits now").size)
+    }
+
+    @Test
+    fun `a label that names another host than its destination is not a link, and is drawn as written`() {
+        for (text in listOf(
+            "[https://good.example](https://evil.example)", "[good.example](https://evil.example/x)",
+            "[www.good.example/login](https://evil.example/x)", "[HTTPS://good.example](https://evil.example)",
+        )) {
+            val nodes = parser.parseInline("see $text now")
+            assertTrue(nodes.none { it is MarkdownNode.Link }, "should not link: $text -> $nodes")
+            assertEquals("see $text now", nodes.joinToString("") { (it as MarkdownNode.Text).content }, text)
+            assertTrue(parser.linksIn(text).isEmpty(), text)
+        }
+    }
+
+    @Test
+    fun `a label that is plain words, or names the same host, stays a link`() {
+        assertEquals("https://example.com/menu", links("[the menu](https://example.com/menu)").single().url)
+        assertEquals("https://example.com/x", links("[example.com](https://example.com/x)").single().url)
+        assertEquals("https://example.com/x", links("[https://www.example.com/y](https://example.com/x)").single().url)
+        assertEquals("https://example.com/x", links("[v2 notes. Really](https://example.com/x)").single().url)
+    }
 }
