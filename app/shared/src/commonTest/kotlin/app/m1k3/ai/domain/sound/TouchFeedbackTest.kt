@@ -78,4 +78,9 @@ class TouchFeedbackTest {
         assertEquals("haptics_enabled", TouchFeedback.HAPTICS_PREF_KEY)
         assertTrue(TouchFeedback.HAPTICS_DEFAULT)
     }
+
+    @Test
+    fun `the hello in an empty chat is felt lightly and makes no sound`() {
+        assertEquals(TouchCue(Haptic.LIGHT, null), TouchFeedback.cue(Touch.HELLO))
+    }
 }

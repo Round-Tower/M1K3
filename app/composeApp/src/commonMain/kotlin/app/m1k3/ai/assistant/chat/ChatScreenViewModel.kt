@@ -32,6 +32,7 @@ import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.GenerationStats
+import app.m1k3.ai.domain.chat.Greeter
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
@@ -135,6 +136,8 @@ class ChatScreenViewModel(
     private val onStopSpeech: (suspend () -> Unit)? = null,
     // User's first name for a personalised welcome (platform-injected, optional)
     private val userNameProvider: (() -> String?)? = null,
+    /** M1K3's hello for an empty chat; null is this phone's own ([greeterOnThisPhone]). A test hands in a fixed morning. */
+    greeter: Greeter? = null,
     // Tool execution history (optional — logs every tool call for analytics)
     private val toolExecutionDataSource: ToolExecutionDataSource? = null,
     // The brain actually loaded into [aiEngine] (platform-injected). Without
@@ -285,6 +288,13 @@ class ChatScreenViewModel(
 
     // Session tracking
     private var currentConversationId: Long? = null
+
+    // Above init, and it has to be: the last chat can be opened inside the constructor (the main dispatcher
+    // runs it at once), and a property declared further down is still null then.
+    private val hello: Greeter = greeter ?: greeterOnThisPhone(preferences)
+
+    /** The day [ChatUiState.greeting] was worked out for (`Greeter.day`). */
+    private var greetingDay: Long? = null
 
     init {
         resumeLastChat()
@@ -1446,6 +1456,43 @@ class ChatScreenViewModel(
         }
     }
 
+    /**
+     * The name the hello uses: the one the person gave M1K3 (onboarding, or Settings), and no other. The
+     * persona is also given a guess from the phone's account when none was given; a guess is not said to
+     * someone's face ("Morning, Kpmmmurphy.").
+     */
+    private fun nameForHello(): String? = preferences.getString(PreferenceKeys.USER_NAME, null)
+
+    private fun greetToday(): String {
+        greetingDay = hello.day()
+        return hello.chat(nameForHello())
+    }
+
+    /**
+     * The hello has been typed in, all of it, where the person could see it. Now it counts as said: the next
+     * one is a different line. A line worked out and never seen (a question asked before it arrived, an
+     * eval's chat, a brain's arrival in its place) used nothing up.
+     */
+    fun helloLanded() {
+        val state = _uiState.value
+        if (state.hello == null || state.greetingLanded) return
+        _uiState.update { it.copy(greetingLanded = true) }
+        hello.said()
+    }
+
+    /**
+     * The chat screen is in front again. An empty chat left open since yesterday says today's hello, not
+     * last night's "How did the day go?"; and a line that never landed is worked out again, because M1K3 may
+     * have said good morning aloud since (voice mode), and does not say it twice.
+     */
+    fun helloForToday() {
+        val state = _uiState.value
+        if (state.hello == null) return
+        if (state.greetingLanded && greetingDay == hello.day()) return
+        val greeting = greetToday()
+        _uiState.update { it.copy(greeting = greeting, greetingLanded = false) }
+    }
+
     /** Puts [conversationId]'s messages on screen; none for a chat nothing has been said in. */
     private fun showMessagesOf(conversationId: Long?) {
         val chatMessages =
@@ -1462,7 +1509,27 @@ class ChatScreenViewModel(
                         ragSources = msg.rag_sources,
                     )
                 }
-        _uiState.update { it.copy(messages = chatMessages, error = null, toolState = ToolState()) }
+        // An empty chat is greeted, once: showing the same empty chat again (a second tap on New chat, a brain
+        // switch) says nothing new, and a chat with anything in it is not talked over.
+        val before = _uiState.value
+        // Only a line that landed is kept as it is. One still waiting has not been counted, so it is worked
+        // out again: the same words, unless a hello was said somewhere else meanwhile (voice mode).
+        val sameEmptyChat = chatMessages.isEmpty() && before.hello != null && before.greetingLanded && greetingDay == hello.day()
+        val greeting =
+            when {
+                chatMessages.isNotEmpty() -> null
+                sameEmptyChat -> before.greeting
+                else -> greetToday()
+            }
+        _uiState.update {
+            it.copy(
+                messages = chatMessages,
+                greeting = greeting,
+                greetingLanded = sameEmptyChat && it.greetingLanded,
+                error = null,
+                toolState = ToolState(),
+            )
+        }
         carryOnFrom(chatMessages)
         confirmedToolIds.clear()
         logger.i { "Showing ${chatMessages.size} messages" }

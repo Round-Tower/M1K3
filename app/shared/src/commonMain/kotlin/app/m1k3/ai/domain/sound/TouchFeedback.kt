@@ -45,6 +45,12 @@ enum class Touch {
 
     /** In a page: every question answered right. */
     PAGE_PERFECT,
+
+    /**
+     * M1K3's hello landing in an empty chat ([app.m1k3.ai.domain.chat.Greeting]). Felt, lightly, and silent:
+     * a chat is opened many times a day, and nobody wants a chime for each.
+     */
+    HELLO,
 }
 
 /** How strong a touch feels. The phone maps these onto its own haptic constants. */
@@ -74,6 +80,8 @@ data class TouchCue(
  * Review: Kev + claude-fable-5.2, 2026-12-16 — six touches inside a page M1K3 wrote
  * (Kev: "please don't forget ear cons, and haptics for these also - they should feel
  * alive"). A wrong answer is a soft tick down, never the error buzz.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 (later) — the hello in an empty chat is felt as it lands, and
+ * is silent. Whether it wants a sound is for Kev's ear.
  */
 object TouchFeedback {
     const val HAPTICS_PREF_KEY = PreferenceKeys.HAPTICS_ENABLED
@@ -95,6 +103,7 @@ object TouchFeedback {
             Touch.PAGE_TICK -> TouchCue(Haptic.LIGHT, Earcon.SELECTION_TICK)
             Touch.PAGE_FINISHED -> TouchCue(Haptic.MEDIUM, Earcon.ANSWER_LANDED)
             Touch.PAGE_PERFECT -> TouchCue(Haptic.SUCCESS, Earcon.DONE_CHORD)
+            Touch.HELLO -> TouchCue(Haptic.LIGHT, null)
         }
 }
 
