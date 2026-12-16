@@ -235,6 +235,30 @@ class KeptMemoriesTest {
         }
     }
 
+    // Pre-push review, 2026-12-16: the asking words had no end to them ("fun" read "fungi"), and "what should"
+    // and "what to" took in questions about anything.
+    @Test
+    fun `a question that only starts like an ask for a suggestion carries none`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        for (asked in listOf(
+            "What are fungi?",
+            "What is quicksort?",
+            "Plants need sunlight, why?",
+            "Recommended daily iron intake?",
+            "what to do when a div won't centre",
+            "What should the timeout be for a TCP socket?",
+            "Where should the semicolon go in a for loop?",
+            "Planets in order from the sun",
+            "Pickled onions: how long do they keep",
+        )) {
+            assertTrue(MemoryPick.forTurn(memories, asked).isEmpty(), asked)
+        }
+        for (asked in listOf("what to cook tonight", "where to go this weekend", "what to do this weekend?", "What's a fun thing for a rainy day")) {
+            assertEquals(1, MemoryPick.forTurn(memories, asked).size, asked)
+        }
+    }
+
     // "What should I cook tonight?" then "Something quicker?": the second has no "I" and no word
     // of a memory, so nothing rode it and a vegetarian was offered "tofu or chicken" (run Y,
     // 2026-12-15). A follow-up to an ask that carried memories carries the same ones.
@@ -252,7 +276,7 @@ class KeptMemoriesTest {
             "Why?",
             "ok something with pasta instead",
         )) {
-            assertEquals(2, MemoryPick.forTurn(memories, asked, before = before).size, asked)
+            assertEquals(2, MemoryPick.forTurn(memories, asked, before = MemoryPick.Before(before, carried = true)).size, asked)
         }
     }
 
@@ -260,24 +284,41 @@ class KeptMemoriesTest {
     fun `a follow-up to an ask that carried none carries none`() {
         val memories = listOf(kept("veg", "I'm vegetarian", 1))
 
-        assertTrue(MemoryPick.forTurn(memories, "Something quicker?", before = "Give me a recipe for pancakes.").isEmpty())
+        assertTrue(MemoryPick.forTurn(memories, "Something quicker?", before = MemoryPick.Before("Give me a recipe for pancakes.", carried = false)).isEmpty())
         assertTrue(MemoryPick.forTurn(memories, "Something quicker?", before = null).isEmpty())
         assertTrue(MemoryPick.forTurn(memories, "Something quicker?").isEmpty())
     }
 
+    // Pre-push review, 2026-12-16: the first cut read any three words, and "it" or "that" anywhere, as a
+    // follow-up, so "Explain photosynthesis." after a dinner question carried a vegetarian's memories:
+    // the failure ADR 0012 measured.
     @Test
     fun `a new question about the world carries none - whatever came before it`() {
         val memories = listOf(kept("veg", "I'm vegetarian", 1))
-        val before = "What should I cook tonight?"
+        val before = MemoryPick.Before("What should I cook tonight?", carried = true)
 
         for (asked in listOf(
             "What is the capital of Australia?",
             "Explain how photosynthesis works in plants.",
+            "Explain photosynthesis.",
+            "Who wrote Hamlet?",
+            "Is it true that Pluto is a planet?",
+            "Why is the sky blue?",
             "Write a haiku about the sea in winter.",
             "How many moons does Jupiter have?",
+            "Define entropy.",
+            "What is 12 times 12?",
         )) {
             assertTrue(MemoryPick.forTurn(memories, asked, before = before).isEmpty(), asked)
         }
+    }
+
+    // The third step of a chain: "Something quicker?" says nothing of the person, but it carried.
+    @Test
+    fun `a follow-up to a follow-up still carries - what the ask before it carried is what counts`() {
+        val memories = listOf(kept("veg", "I'm vegetarian", 1))
+
+        assertEquals(1, MemoryPick.forTurn(memories, "Any with pasta?", before = MemoryPick.Before("Something quicker?", carried = true)).size)
     }
 
     @Test
@@ -289,7 +330,7 @@ class KeptMemoriesTest {
                 kept("new", "I work nights", 3),
             )
 
-        val picked = MemoryPick.forTurn(memories, "And for the weekend?", before = "What should I feed my dog?")
+        val picked = MemoryPick.forTurn(memories, "And for the weekend?", before = MemoryPick.Before("What should I feed my dog?", carried = true))
 
         assertEquals(listOf("dog", "new", "veg"), picked.map { it.id })
     }

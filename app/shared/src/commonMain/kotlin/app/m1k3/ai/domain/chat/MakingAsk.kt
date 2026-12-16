@@ -43,48 +43,67 @@ object MakingAsk {
     /** The page must be the thing asked for: within this many words of the doing word. */
     private const val REACH = 8
 
+    // Between the doing word and the page, one of these means something else is being made or done:
+    // "write a function that parses html", "make sure the html validates", "a script that scrapes a website".
+    private val SOMETHING_ELSE =
+        setOf(
+            "that", "which", "who", "to", "so", "sure", "if", "when", "how", "function", "script", "regex", "parser", "scraper", "test", "tests", "email",
+            "program", "class", "api", "bot", "tool", "library", "query", "essay", "poem", "story", "summary", "review",
+        )
+
+    // The page is one the person has already: "make my website load faster".
+    private val THEIRS = setOf("my", "our", "your", "this", "that", "his", "her", "their", "the")
+
     /** Whether [message] asks for a web page to be made. */
     fun page(message: String): Boolean {
         val said = message.trim()
         val verb = making.find(said) ?: return false
         val after = said.substring(verb.range.last + 1).trim().split(Regex("\\s+")).take(REACH).joinToString(" ")
-        return page.containsMatchIn(after)
+        val named = page.find(after) ?: return false
+        val between = after.substring(0, named.range.first).lowercase().split(Regex("[^a-z0-9-]+")).filter { it.isNotEmpty() }
+        return between.none { it in SOMETHING_ELSE } && between.lastOrNull() !in THEIRS
     }
 
     /** The most a page is given to be written in, in tokens. */
     const val ROOM = 1536
 
-    /** What is left of the window for the ask itself and what rides with it. */
-    const val PROMPT_ROOM = 512
+    /** Kept clear at the end of the window. */
+    private const val MARGIN = 64
+
+    /** About how many characters of a prompt make one token: low, so a prompt is counted long and a page's room short. */
+    private const val CHARS_A_TOKEN = 3
 
     /**
-     * A making turn's budget: the room its window has, up to [ROOM], and never less than the turn already had.
-     * A small phone's turn is held to 768 tokens, and a page that ran to 92 lines stopped there half way down
-     * (the emulator, 2026-12-16). With no window known the turn's own budget stands.
+     * A making turn's budget: what its window has left after the prompt, up to [ROOM], and never less than the
+     * turn already had. A small phone's turn is held to 768 tokens, and a page that ran to 92 lines stopped there
+     * half way down (the emulator, 2026-12-16). Null when the window is not known: the turn's own budget stands.
      */
     fun budget(
         maxTokens: Int,
         windowTokens: Int?,
-    ): Int = maxOf(maxTokens, minOf(ROOM, (windowTokens ?: 0) - PROMPT_ROOM))
+        promptChars: Int = 0,
+    ): Int? {
+        val window = windowTokens ?: return null
+        return maxOf(maxTokens, minOf(ROOM, window - promptChars / CHARS_A_TOKEN - MARGIN))
+    }
 
     /** Said under a page that was not finished. */
     const val CUT_SHORT = "I ran out of room before that page was finished, so it won't open as one. Ask me for a smaller page and I'll write it again."
 
     private val htmlFence = Regex("```html\\b", RegexOption.IGNORE_CASE)
 
-    /** Whether [answer] opened an html block and stopped before the page's own end. */
+    /**
+     * Whether [answer] opened an html block and stopped before it was done: the fence never shut and the page
+     * never reached its own end. A block that was shut is the brain's finished word, whatever is in it.
+     */
     fun cutShort(answer: String): Boolean {
         val opened = htmlFence.findAll(answer).lastOrNull() ?: return false
-        return !answer.substring(opened.range.last + 1).contains("</html>", ignoreCase = true)
+        val block = answer.substring(opened.range.last + 1)
+        return !block.contains("```") && !block.contains("</html>", ignoreCase = true)
     }
 
     /** [answer] as it is shown: a cut page has its block shut and [CUT_SHORT] under it; a whole one is left alone. */
-    fun finished(answer: String): String {
-        if (!cutShort(answer)) return answer
-        val opened = htmlFence.findAll(answer).last()
-        val shut = answer.substring(opened.range.last + 1).contains("```")
-        return answer.trimEnd() + (if (shut) "" else "\n```") + "\n\n" + CUT_SHORT
-    }
+    fun finished(answer: String): String = if (cutShort(answer)) answer.trimEnd() + "\n```\n\n" + CUT_SHORT else answer
 
     /** [question] as the brain reads it: with [CLAUSE] under a making ask, and untouched otherwise. */
     fun ask(question: String): String = if (page(question)) "$question\n\n$CLAUSE" else question

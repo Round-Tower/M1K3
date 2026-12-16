@@ -188,7 +188,7 @@ Decision 6 is wider by two rules, both in `MemoryPick.forTurn` and both scored:
   question of its own is judged on its own (`docs/evals/2026-12-15-multi-turn`).
 - **Asking for a suggestion is asking for oneself.** "Suggest a dinner" carried nothing. A message
   that asks for a suggestion, a plan or a pick now carries memories, unless it names a piece of
-  work or a story. On the unread half of a blind set: 28 of 30 such asks carry and 1 of 40
+  work or a story. On the unread half of a blind set: 27 of 30 such asks carry and 1 of 40
   messages about the world does (`docs/evals/2026-12-16-memory-asks`).
 
 Decision 8 stands, now on a measurement and not only on the size of the download: the phone's

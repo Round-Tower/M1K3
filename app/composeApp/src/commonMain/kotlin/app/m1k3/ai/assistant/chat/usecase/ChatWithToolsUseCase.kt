@@ -206,6 +206,12 @@ class ChatWithToolsUseCase(
         /** The brain's window in tokens, where the engine says ([app.m1k3.ai.domain.ai.PromptMeter]). */
         var window: Int? = null
 
+        /** False for text another app shared in: see [execute]. */
+        var ownWords: Boolean = true
+
+        /** Whether what the person asked M1K3 to remember rode this turn ([ChatHistory.lastCarried]). */
+        var carriedMemories: Boolean = false
+
         /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
         val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !making)
 
@@ -217,11 +223,13 @@ class ChatWithToolsUseCase(
         fun asked(
             question: String,
             styled: Boolean = true,
+            /** False on a turn answered from a block of outside text (the web): its answer is read, never a page. */
+            page: Boolean = true,
         ): String =
             when {
                 spoken -> SpokenTurn.ask(question)
                 // A making ask is told how to write the page, in place of the length pick.
-                styled && making -> app.m1k3.ai.domain.chat.MakingAsk.ask(question)
+                styled && making && page -> app.m1k3.ai.domain.chat.MakingAsk.ask(question)
                 styled -> style.ask(question)
                 else -> question
             }
@@ -230,11 +238,19 @@ class ChatWithToolsUseCase(
         var cap: Int = SpokenTurn.MAX_TOKENS
 
         /** The turn's config, capped on a voice turn or a "Short" one. */
-        fun capped(config: GenerationConfig): GenerationConfig {
+        fun capped(
+            config: GenerationConfig,
+            /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
+            promptChars: Int = 0,
+        ): GenerationConfig {
             // An answer that is thought out first is not capped by the length pick: its budget
             // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
-            if (making && !spoken) return config.copy(maxTokens = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window))
+            if (making && !spoken) {
+                // With no window known the turn's own budget stands (a 0 would reach an engine as "none at all").
+                val room = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
+                return config.copy(maxTokens = room)
+            }
             if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
@@ -264,6 +280,13 @@ class ChatWithToolsUseCase(
         turnFacts: String? = null,
         /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
         read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
+        /**
+         * False for text another app shared into M1K3: nobody typed or said it to M1K3. Such a
+         * turn is answered, and that is all: no tool is run from its words (a shared "open
+         * https://..." opened the browser, and a shared "set an alarm for 7am" set one: security
+         * review, 2026-12-16), its links are not tapped and it is not said back in later turns.
+         */
+        ownWords: Boolean = true,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val gate = gateReader.webGate(prompt)
@@ -279,7 +302,10 @@ class ChatWithToolsUseCase(
                 ),
                 question = prompt,
                 style = answerStyle(),
-            ).also { it.window = (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.windowTokens }
+            ).also {
+                it.window = (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.windowTokens
+                it.ownWords = ownWords
+            }
         val askedIn = chat
         return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
@@ -292,7 +318,10 @@ class ChatWithToolsUseCase(
                 // multi-turn runs), and a chat cleared mid-answer got the old chat's words.
                 // Only a plain turn is kept, and only its words ([ChatHistory.note] decides).
                 if (event is ChatEvent.Complete && askedIn == chat && box.trace.failure == null) {
-                    box.answered?.let { history.note(prompt, it, box.trace.route) }
+                    // Not a page M1K3 wrote (said back, a slice of its source pulls the next answer
+                    // towards HTML), and not a turn nobody typed: shared text said back as "the
+                    // person's ask" would ride later turns as if it were theirs.
+                    if (!box.making && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
                 }
             }
             .onCompletion { cause ->
@@ -321,6 +350,7 @@ class ChatWithToolsUseCase(
                 memories = rode?.let { it.hasMemoryContext || it.memoryTurn != null } ?: true,
                 homeFacts = rode?.hasTurnFacts ?: true,
                 media = app.m1k3.ai.domain.ai.MediaPrompts.isShown(question),
+                shared = !ownWords,
             )
         return event.copy(response = event.response.copy(plainTurn = plain))
     }
@@ -385,7 +415,16 @@ class ChatWithToolsUseCase(
             answered.trim() !in SET_REPLIES &&
             WebGrounding.withoutFooter(answered) == answered &&
             app.m1k3.ai.domain.memory.SaidToRemember.fact(asked) == null &&
-            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 1).isEmpty()
+            // The tools a brain would be offered today: one read only from the person's own words, or only when
+            // plainly asked for, does not make an exchange a tool's.
+            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 3).none { offeredToABrain(it.first) }
+
+    /**
+     * Whether a brain may be offered [tool] to call itself: not one that changes the phone (unless it asks the
+     * person first), and not a reading taken only when plainly asked for. ADR 0014.
+     */
+    private fun offeredToABrain(tool: app.m1k3.ai.domain.tools.Tool): Boolean =
+        !(tool.category.changesThePhone && !tool.requiresConfirmation) && !ToolAsk.onlyWhenAsked(tool.id)
 
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
@@ -490,7 +529,8 @@ class ChatWithToolsUseCase(
                 // 1·ask. A plain ask of the phone, read from the person's own words ([ToolAsk]; the
                 // clock by its own rule): the tool runs first, on what was said. No brain writes
                 // the call, so it cannot be written wrong, refused, or answered before it is run.
-                val ask = ToolAsk.read(prompt) ?: if (ClockAsk.asks(prompt)) ToolAsk.Read(CLOCK, reads = true) else null
+                // Only from words the person typed or said to M1K3: text another app shared runs nothing.
+                val ask = if (!box.ownWords) null else ToolAsk.read(prompt) ?: if (ClockAsk.asks(prompt)) ToolAsk.Read(CLOCK, reads = true) else null
                 // One that asks before it runs keeps the path that asks.
                 val asked = ask?.takeIf { toolRegistry.findTool(it.toolId)?.requiresConfirmation != true }?.let { toolRegistry.getExecutor(it.toolId) }
                 if (ask != null && asked != null) {
@@ -500,7 +540,7 @@ class ChatWithToolsUseCase(
                 // Something M1K3 leaves to the phone (the torch), asked for plainly or ordered in
                 // words that could not be made out: a line of the app's own, and no brain is asked.
                 val left =
-                    (listOfNotNull(ask?.toolId) + if (ToolAsk.unreadOrder(prompt)) ToolAsk.leftThings(prompt) else emptyList())
+                    (listOfNotNull(ask?.toolId) + if (box.ownWords && ToolAsk.unreadOrder(prompt)) ToolAsk.leftThings(prompt, alone = true) else emptyList())
                         .firstOrNull { toolRegistry.findTool(it) == null && ToolAsk.leftToThePhone(it) != null }
                 if (left != null) {
                     box.trace = box.trace.routed("left")
@@ -517,11 +557,12 @@ class ChatWithToolsUseCase(
                 val matchedTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
                 // One the person is asked about before it runs has its second gate already. A
                 // reading taken only when plainly asked for was not, or it would have run above.
-                val relevantTools = matchedTools.filterNot { (it.category.changesThePhone && !it.requiresConfirmation) || ToolAsk.onlyWhenAsked(it.id) }
+                // Shared text is offered the web by its own gate and nothing else.
+                val relevantTools = matchedTools.filter { offeredToABrain(it) && (box.ownWords || it.id == WEB_SEARCH) }
                 // Something the phone can do was named and not read as a command: the brain is told
                 // nothing was done ([ToolAsk.UNREAD]).
                 val unread = matchedTools.any { it.category.changesThePhone && it !in relevantTools }
-                if (unread && ToolAsk.unreadOrder(prompt)) {
+                if (unread && box.ownWords && ToolAsk.unreadOrder(prompt)) {
                     // Plainly an order, and not one that could be made out: said so in a stock
                     // line. Put to the brain, one came back "I set a timer for six minutes."
                     box.trace = box.trace.copy(offered = matchedTools.map { it.id }).routed("unread")
@@ -575,7 +616,7 @@ class ChatWithToolsUseCase(
                 // answer may hold a remembered fact), and only for a brain measured to follow one.
                 val plainContext =
                     if (relevantTools.isEmpty()) {
-                        withKeptMemories(context, prompt).let { if (promptBuilder != null && carriesHistory()) it.saidAsTurns(history.turns()) else it }
+                        withKeptMemories(context, prompt, box).let { if (promptBuilder != null && carriesHistory()) it.saidAsTurns(history.turns()) else it }
                     } else {
                         context
                     }
@@ -613,7 +654,7 @@ class ChatWithToolsUseCase(
                     } else {
                         configBuilder?.build(queryType = queryType) ?: GenerationConfig()
                     }.copy(grammar = toolGrammar)
-                        .let(box::capped)
+                        .let { box.capped(it, promptChars = fullPrompt.length) }
 
                 // 4. Generate response with streaming
                 send(ChatEvent.Generating)
@@ -975,7 +1016,7 @@ class ChatWithToolsUseCase(
     ) {
         val fullPrompt =
             buildPromptWithTools(
-                message ?: WebGrounding.userMessage(block, box.asked(question)),
+                message ?: WebGrounding.userMessage(block, box.asked(question, page = false)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
@@ -1311,6 +1352,7 @@ class ChatWithToolsUseCase(
     private fun withKeptMemories(
         context: EnrichedContext,
         question: String,
+        box: TraceBox,
     ): EnrichedContext {
         // Small talk carries none, and the book is not read for it: a greeting is not about
         // them (measured, ADR 0012).
@@ -1323,8 +1365,9 @@ class ChatWithToolsUseCase(
                 emptyList()
             }
         // A follow-up carries what the ask before it carried, when that ask rides this turn too.
-        val before = if (promptBuilder != null && carriesHistory()) history.lastAsk() else null
+        val before = if (promptBuilder != null && carriesHistory()) history.lastAsk()?.let { MemoryPick.Before(it, history.lastCarried()) } else null
         val picked = MemoryPick.forTurn(kept, question, before = before)
+        box.carriedMemories = picked.isNotEmpty()
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
         // A turn of the person's own, not a block in the context (2026-12-15: the block's header
         // was said back, and "I" in it read as M1K3's). The legacy builder has no turns: the block.

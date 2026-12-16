@@ -59,12 +59,36 @@ class MakingAskTest {
 
     // On the emulator a page ran to 92 lines and stopped at the tier's 768-token cap, half way down.
     @Test
-    fun `a page is given the room its window has - and never less than the turn already had`() {
-        assertEquals(1536, MakingAsk.budget(maxTokens = 768, windowTokens = 2048))
-        assertEquals(1024, MakingAsk.budget(maxTokens = 768, windowTokens = 1536))
-        assertEquals(2048, MakingAsk.budget(maxTokens = 2048, windowTokens = 4096))
-        assertEquals(768, MakingAsk.budget(maxTokens = 768, windowTokens = null))
-        assertEquals(768, MakingAsk.budget(maxTokens = 768, windowTokens = 900))
+    fun `a page is given the room its window has left - and never less than the turn already had`() {
+        assertEquals(1536, MakingAsk.budget(maxTokens = 768, windowTokens = 2048, promptChars = 900))
+        assertEquals(984, MakingAsk.budget(maxTokens = 768, windowTokens = 2048, promptChars = 3000))
+        assertEquals(1536, MakingAsk.budget(maxTokens = 0, windowTokens = 4096, promptChars = 900))
+        assertEquals(2048, MakingAsk.budget(maxTokens = 2048, windowTokens = 4096, promptChars = 900))
+        assertEquals(836, MakingAsk.budget(maxTokens = 768, windowTokens = 900))
+        assertEquals(768, MakingAsk.budget(maxTokens = 768, windowTokens = 900, promptChars = 900))
+    }
+
+    // Pre-push review, 2026-12-16: with no window known the sum came to 0, which one engine reads as "no words at all".
+    @Test
+    fun `with no window known there is no budget to give - the turn keeps its own`() {
+        assertEquals(null, MakingAsk.budget(maxTokens = 768, windowTokens = null))
+        assertEquals(null, MakingAsk.budget(maxTokens = 0, windowTokens = null))
+    }
+
+    // Pre-push review, 2026-12-16: these were all read as asks for a page.
+    @Test
+    fun `making something else with a page in it - or changing a page that exists - is not an ask for a page`() {
+        for (said in listOf(
+            "write a function that parses html",
+            "make sure the html validates",
+            "write a python script that scrapes a website",
+            "make my website load faster",
+            "write a test for the landing page",
+            "create a regex to match html tags",
+            "write an email about the new website",
+        )) {
+            assertFalse(MakingAsk.page(said), said)
+        }
     }
 
     @Test
@@ -75,6 +99,9 @@ class MakingAskTest {
         assertFalse(MakingAsk.cutShort("```html\n<html><body>x</body></html>"))
         assertFalse(MakingAsk.cutShort("I can't make that."))
         assertFalse(MakingAsk.cutShort("```python\nprint('hi')"))
+        // A block that was shut is finished, with or without a closing html tag, and so is a page with a snippet after it.
+        assertFalse(MakingAsk.cutShort("```html\n<h1>Rise</h1>\n<p>Bread.</p>\n```\nThat's the page."))
+        assertFalse(MakingAsk.cutShort("```html\n<html><body>x</body></html>\n```\nTo change the colour:\n```html\n<h1 style=\"color:red\">\n```"))
     }
 
     @Test

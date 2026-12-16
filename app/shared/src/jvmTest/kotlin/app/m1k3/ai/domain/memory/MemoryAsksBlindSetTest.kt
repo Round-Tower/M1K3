@@ -19,6 +19,9 @@ import kotlin.test.assertTrue
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file). Confidence 0.6: invented
  * messages, and two of them were named in the set-writer's report before the halves were split.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 (pre-push review) — the rule was made narrower ("what
+ * should" took in "What should the timeout be for a TCP socket?"), at the cost of one ask on each
+ * half ("what should be done with a free afternoon tomorrow" on the read half): 29 of 30 and 27 of 30.
  */
 class MemoryAsksBlindSetTest {
     private val set = Json.parseToJsonElement(File("../docs/evals/2026-12-16-memory-asks/blind-set.json").readText()).jsonObject
@@ -52,9 +55,9 @@ class MemoryAsksBlindSetTest {
     private companion object {
         const val DEV = 0
         const val HELD = 1
-        const val DEV_MISSED_MAX = 0
+        const val DEV_MISSED_MAX = 1
         const val DEV_CARRIED_MAX = 0
-        const val HELD_MISSED_MAX = 2
+        const val HELD_MISSED_MAX = 3
         const val HELD_CARRIED_MAX = 1
     }
 }

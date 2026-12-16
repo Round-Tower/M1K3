@@ -146,6 +146,15 @@ class ToolAskTest {
         assertEquals(emptyList(), ToolAsk.leftThings("a torchlight procession tonight"))
     }
 
+    // Pre-push review, 2026-12-16: two commands in one message were answered with the torch's line alone.
+    @Test
+    fun `a message that also names something M1K3 does is not the torch's alone`() {
+        assertEquals(emptyList(), ToolAsk.leftThings("set a timer for 10 minutes and turn the torch on", alone = true))
+        assertEquals(emptyList(), ToolAsk.leftThings("open the camera so I can use the torch", alone = true))
+        assertEquals(listOf("toggle_flashlight"), ToolAsk.leftThings("crank the torch right up", alone = true))
+        assertEquals(listOf("toggle_flashlight"), ToolAsk.leftThings("set a timer for 10 minutes and turn the torch on"))
+    }
+
     @Test
     fun `the brain is told what it cannot do when a message names it - and nothing for a tool M1K3 has`() {
         val noted = ToolAsk.leftNote("ok I'm back inside you can turn the flashlight off", "toggle_flashlight")

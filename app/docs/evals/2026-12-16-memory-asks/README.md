@@ -55,6 +55,13 @@ words. Even-numbered items were read and tuned on; odd-numbered ones are counted
 |---|---|---|
 | first cut: asks that carried / world that carried | 26 of 30 / 1 of 40 | 26 of 30 / 1 of 40 |
 | after tuning on the read half | 30 of 30 / 0 of 40 | 28 of 30 / 1 of 40 |
+| after the pre-push review made it narrower | 29 of 30 / 0 of 40 | 27 of 30 / 1 of 40 |
+
+The review found the asking words too wide in ways the set did not hold: they had no end to them
+("fun" read "What are fungi?", "plan" read "Plants need sunlight, why?"), and "what should" and
+"what to" took in "What should the timeout be for a TCP socket?" and "what to do when a div won't
+centre". Each is now a test. The narrower rule loses one ask on each half ("what should be done
+with a free afternoon tomorrow" on the read half).
 
 The set's writer named two of its messages in the report back ("whats for tea tonight", "how do
 you boil an egg") before the halves were split, so two items were seen by me early.

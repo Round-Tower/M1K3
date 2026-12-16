@@ -33,7 +33,8 @@ class LinkOpenPolicyTest {
         memories: Boolean = false,
         homeFacts: Boolean = false,
         media: Boolean = false,
-    ) = LinkOpenPolicy.plainTurn(route, ranTools, notes, memories, homeFacts, media)
+        shared: Boolean = false,
+    ) = LinkOpenPolicy.plainTurn(route, ranTools, notes, memories, homeFacts, media, shared)
 
     @Test
     fun `a plain route with nothing riding is a plain turn`() {
@@ -47,6 +48,7 @@ class LinkOpenPolicyTest {
         assertFalse(plain(memories = true), "remembered facts rode")
         assertFalse(plain(homeFacts = true), "what Home showed rode")
         assertFalse(plain(media = true), "a picture or a recording")
+        assertFalse(plain(shared = true), "words another app shared in")
     }
 
     @Test

@@ -35,6 +35,19 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun `whether memories rode the newest exchange is kept with it - and goes with the chat`() {
+        val history = ChatHistory()
+        assertFalse(history.lastCarried())
+        history.note("What should I cook tonight?", "A chickpea curry.", route = "plain", carriedMemories = true)
+        assertTrue(history.lastCarried())
+        history.note("Who wrote Hamlet?", "Shakespeare.", route = "plain")
+        assertFalse(history.lastCarried())
+        history.note("What should I cook tonight?", "A chickpea curry.", route = "plain", carriedMemories = true)
+        history.clear()
+        assertFalse(history.lastCarried())
+    }
+
+    @Test
     fun `only the last two exchanges are kept, oldest first`() {
         val history = ChatHistory()
         for (n in 1..4) history.note("q$n", "a$n", route = "plain")

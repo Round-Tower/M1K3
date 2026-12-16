@@ -31,17 +31,23 @@ class ChatHistory {
 
     private val kept = ArrayDeque<Pair<String, String>>()
 
+    /** Whether memories rode the newest kept exchange ([lastCarried]). */
+    private var carried = false
+
     /** A finished turn: kept only when it was answered plainly ([route] is the turn's log word). */
     fun note(
         asked: String,
         answered: String,
         route: String,
+        /** Whether what the person asked M1K3 to remember rode this turn: a follow-up to it carries the same. */
+        carriedMemories: Boolean = false,
     ) {
         if (route != PLAIN) return
         val ask = defang(asked).trim().take(ASK_MAX).trim()
         val answer = toSentence(defang(answered).trim())
         if (ask.isEmpty() || answer.isEmpty() || answered.trim() == PersonaLeakGuard.REFUSAL) return
         kept.addLast(ask to answer)
+        carried = carriedMemories
         while (kept.size > EXCHANGES) kept.removeFirst()
     }
 
@@ -51,8 +57,14 @@ class ChatHistory {
     /** The person's last ask that rides as a turn, or null when nothing is kept. */
     fun lastAsk(): String? = kept.lastOrNull()?.first
 
+    /** Whether memories rode that ask. Not read back from its words: "Something quicker?" says nothing of the person, and carried. */
+    fun lastCarried(): Boolean = kept.isNotEmpty() && carried
+
     /** Another chat is on screen: nothing of the last one is said in it. */
-    fun clear() = kept.clear()
+    fun clear() {
+        kept.clear()
+        carried = false
+    }
 
     private fun defang(text: String): String = text.replace('<', '‹').replace('>', '›')
 

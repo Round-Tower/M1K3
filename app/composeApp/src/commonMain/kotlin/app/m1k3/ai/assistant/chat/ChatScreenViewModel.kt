@@ -1737,7 +1737,7 @@ class ChatScreenViewModel(
         // Facts go only with the tools path, the app's normal one; with tools switched
         // off the turn is answered without them (M1K3 Home, 2026-12-06).
         if (chatWithTools != null) {
-            generateResponseWithTools(prompt, turnFacts)
+            generateResponseWithTools(prompt, turnFacts, ownWords = ownWords)
             return
         }
 
@@ -1827,7 +1827,7 @@ class ChatScreenViewModel(
 
             result
                 .onSuccess {
-                    handleGenerationSuccess(thinkParser, tokenCount, startTime, context)
+                    handleGenerationSuccess(thinkParser, tokenCount, startTime, context, ownWords)
                 }.onFailure { e ->
                     handleGenerationFailure(e)
                 }
@@ -1845,6 +1845,8 @@ class ChatScreenViewModel(
         turnFacts: String? = null,
         /** A tap on "Read <site>" ([readSource]); [prompt] is then the chat's line for it. */
         read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
+        /** False for text another app shared in: no tool runs from it and its links are not tapped (the use case's rule). */
+        ownWords: Boolean = true,
     ) {
         // No turn runs unprimed, by any way in (a read, a confirmed tool, a rebuilt use case).
         if (chatWithTools?.systemPrompt.isNullOrBlank()) primeSystemPrompt()
@@ -1883,7 +1885,7 @@ class ChatScreenViewModel(
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, ownWords = ownWords).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }
@@ -2127,6 +2129,8 @@ class ChatScreenViewModel(
         tokenCount: Int,
         startTime: Long,
         context: EnrichedContext,
+        /** False for text another app shared in: a link written under it is not tapped. */
+        ownWords: Boolean,
     ) {
         val duration = Clock.System.now().toEpochMilliseconds() - startTime
         val stats =
@@ -2176,6 +2180,7 @@ class ChatScreenViewModel(
                                 memories = context.hasMemoryContext || context.memoryTurn != null,
                                 homeFacts = context.hasTurnFacts,
                                 media = false,
+                                shared = !ownWords,
                             ),
                         thinkingContent = thinkParser.thinkingContent,
                         thinkingDurationMs = if (thinkParser.thinkingContent != null) thinkParser.thinkingDurationMs else null,

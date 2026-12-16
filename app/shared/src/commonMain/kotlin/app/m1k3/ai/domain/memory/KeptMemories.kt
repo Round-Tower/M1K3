@@ -242,12 +242,14 @@ object MemoryPick {
                 """suggest|recommend|plan|pick|choose|""" +
                 """(?:give|get|find|show)\s+(?:me\s+)?(?:some\s+|a\s+few\s+|an?\s+)?(?:\w+\s+)?(?:ideas?|suggestions?|recommendations?|options?)|""" +
                 """(?:any|got\s+any|some)\s+(?:\w+\s+)?(?:ideas?|suggestions?|recommendations?|tips)|(?:\w+\s+){0,3}ideas?\s+for|""" +
-                """any\s+(?:good|nice|decent|great|fun)\b|what(?:'s|s|\s+is)\s+for\s+(?:dinner|tea|lunch|breakfast|supper|dessert)|""" +
+                """any\s+(?:good|nice|decent|great|fun)|what(?:'s|s|\s+is)\s+for\s+(?:dinner|tea|lunch|breakfast|supper|dessert)|""" +
                 """need\s+(?:an?\s+|some\s+)?(?:\w+\s+){0,2}(?:ideas?|suggestions?|inspiration)|""" +
                 """what(?:'s|\s+is|\s+are|\s+would\s+be|s)\s+(?:an?\s+|some\s+)?(?:good|nice|great|decent|easy|quick|fun)|""" +
-                """what\s+(?:should|to)\b|where\s+(?:should|to)\b|""" +
-                """something\s+(?:\w+\s+)?(?:to|for)\b""" +
-                """)""",
+                // "what to cook", "where to go": the doings of a day. Not "what to do when a div won't centre".
+                """(?:what|where)\s+to\s+(?:cook|eat|make|have|drink|watch|read|wear|buy|get|go|visit|do\s+(?:this|at|on|in|for|tonight|today|tomorrow))|""" +
+                """something\s+(?:\w+\s+)?(?:to|for)""" +
+                // The asking word ends there: "fun" is not "fungi", "plan" is not "plants".
+                """)\b""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -293,27 +295,51 @@ object MemoryPick {
 
     private fun words(text: String): Set<String> = text.lowercase().split(notWord).filter { it.length >= 3 && it !in little }.toSet()
 
-    // A message that opens by carrying on ("and", "what about", "something", "why"), or points
-    // back at what was just said ("that", "it", "instead", "other").
+    // A message that opens by carrying on: "and a dessert?", "what about lunch", "something quicker?".
     private val carriesOn =
         Regex(
-            """^\W*(?:(?:ok|okay|yeah|yes|no|hmm|right|sure|cool|nice)\b[\s,.!]*)?(?:and|or|but|so|then|also|maybe|why|any|anything|something|nothing|what\s+about|how\s+about|what\s+if|what\s+else)\b""" +
-                """|\b(?:it|that|those|these|them|ones?|instead|else|another|other|others|same|again|more|less)\b""",
+            """^\W*(?:(?:ok|okay|yeah|yes|no|hmm|right|sure|cool|nice)\b[\s,.!]*)?(?:and|or|but|so|then|also|maybe|any|anything|something|nothing|what\s+about|how\s+about|what\s+if|what\s+else)\b""",
             RegexOption.IGNORE_CASE,
         )
 
-    /** The most words a message with neither of those may have and still be read as a follow-up. */
+    // A word that points back at what was just said.
+    private val pointsBack = Regex("""\b(?:it|that|those|these|them|ones?|instead|else|another|other|others|same|again|more|less)\b""", RegexOption.IGNORE_CASE)
+
+    // A message that opens like this asks something of its own: "Who wrote Hamlet?", "Explain photosynthesis."
+    private val asksAnew =
+        Regex(
+            """^\W*(?:who|whom|whose|what|when|where|which|how|explain|define|describe|tell|write|translate|convert|calculate|is|are|was|were|does|do|did|can|could|should|will|would)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** The most words a message may have and be read as a follow-up for pointing back ("could you make that spicier?"). */
+    private const val POINTING_WORDS = 6
+
+    /** The most words a message with neither may have and still be one ("Vegetarian options?", "Why not?"). */
     private const val SHORT_WORDS = 3
 
     /**
-     * Whether [question] leans on the ask before it: it opens by carrying on, points back, or is
-     * a few words that say little alone ("Something quicker?", "Vegetarian options?"). A whole
-     * question of its own ("What is the capital of Australia?") does not.
+     * Whether [question] leans on the ask before it: it opens by carrying on; or it is a few words
+     * that point back; or it is two or three words that ask nothing of their own. A whole question
+     * ("Who wrote Hamlet?", "Is it true that Pluto is a planet?") does not: the first cut took
+     * both for follow-ups (pre-push review, 2026-12-16).
      */
     private fun leansOn(question: String): Boolean {
         val said = question.replace('\u2019', '\'').trim()
-        return carriesOn.containsMatchIn(said) || said.split(Regex("\\s+")).count { it.isNotBlank() } <= SHORT_WORDS
+        val count = said.split(Regex("\\s+")).count { it.isNotBlank() }
+        if (carriesOn.containsMatchIn(said)) return true
+        if (count <= SHORT_WORDS && (!asksAnew.containsMatchIn(said) || said.startsWith("why", ignoreCase = true))) return true
+        // "Could you make that spicier?" is asked as a favour: the favour is stepped over.
+        return count <= POINTING_WORDS && pointsBack.containsMatchIn(said) && !asksAnew.containsMatchIn(favour.replace(said, ""))
     }
+
+    private val favour = Regex("""^\W*(?:can|could|would|will)\s+you\s+(?:please\s+)?""", RegexOption.IGNORE_CASE)
+
+    /** The ask before this one, where it still rides as a turn of the chat, and whether memories rode it. */
+    data class Before(
+        val ask: String,
+        val carried: Boolean,
+    )
 
     /**
      * [memories] in the order they should ride, or none when [question] is not one a memory could
@@ -331,17 +357,22 @@ object MemoryPick {
      * Review: Kev + claude-fable-5.2, 2026-12-16 — [before] and [leansOn]. Confidence 0.6: the
      * rule is tested, and what it does to answers is the eval's
      * (docs/evals/2026-12-15-multi-turn, the "follow-up memories" run).
+     * Review: Kev + claude-fable-5.2, 2026-12-16 (pre-push review) — the asking words end on a word
+     * ("fun" read "fungi"); "what should" and a bare "what to" are gone; a follow-up is narrower
+     * and goes by whether the ask before CARRIED, not by reading it again, so a chain of
+     * follow-ups holds past its second step.
      */
     fun forTurn(
         memories: List<KeptMemory>,
         question: String,
         budgetChars: Int = BUDGET_CHARS,
-        before: String? = null,
+        before: Before? = null,
     ): List<KeptMemory> {
         val own = words(question)
-        val follows = !concerns(question, own, memories) && before != null && leansOn(question) && concerns(before, words(before), memories)
-        if (!follows && !concerns(question, own, memories)) return emptyList()
-        val asked = if (follows) own + words(before.orEmpty()) else own
+        val alone = concerns(question, own, memories)
+        val follows = !alone && before != null && before.carried && leansOn(question)
+        if (!alone && !follows) return emptyList()
+        val asked = if (follows) own + words(before?.ask.orEmpty()) else own
         val ranked = memories.sortedWith(compareByDescending<KeptMemory> { (words(it.text) intersect asked).size }.thenByDescending { it.savedAt })
         val picked = mutableListOf<KeptMemory>()
         var used = 0

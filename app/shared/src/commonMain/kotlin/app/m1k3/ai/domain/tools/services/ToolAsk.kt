@@ -70,10 +70,19 @@ object ToolAsk {
         toolId: String,
     ): String = LEFT_NOTES[toolId]?.let { "$question\n\n$it" } ?: question
 
-    /** The tools left to the phone that [message] names, by the thing's own word ("torch", "flashlight"). */
-    fun leftThings(message: String): List<String> {
+    /**
+     * The tools left to the phone that [message] names, by the thing's own word ("torch", "flashlight").
+     * With [alone], none when the message also names something M1K3 does do: "set a timer for 10 minutes
+     * and turn the torch on" is not answered with the torch's line and no word of the timer.
+     */
+    fun leftThings(
+        message: String,
+        alone: Boolean = false,
+    ): List<String> {
         val tokens = tidy(message.lowercase().replace(APOSTROPHES, "")).split(" ")
-        return LEFT_THINGS.filter { (_, words) -> tokens.any { it in words } }.map { it.first }
+        val left = LEFT_THINGS.filter { (_, words) -> tokens.any { it in words } }
+        if (alone && tokens.any { token -> token in THINGS && left.none { (_, words) -> token in words } }) return emptyList()
+        return left.map { it.first }
     }
 
     /**
