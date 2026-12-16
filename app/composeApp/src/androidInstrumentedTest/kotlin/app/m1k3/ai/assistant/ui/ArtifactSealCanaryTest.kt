@@ -10,6 +10,14 @@
 // emulator image, one WebView version; a loopback socket cannot see a DNS lookup.
 // Review: Kev + claude-fable-5.2, 2026-12-16 (security review) — the first canary never touched the page. Two more
 // tests put it in a window and tap a link with a ping, a GET form, a POST form and a formaction, sealed and not.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (the PR's reviews, #986) — the view's own picture block came off so a
+// page's signals could be heard (PageFeel), which left a picture's way out shut by three layers where it was four,
+// and every picture channel here ran with the CSP in place, which could hide a hole in the other two. Two more
+// tests load the picture channels raw (no CSP, no disarm, no sheet) in the sealed view, and in a plain one.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (pre-push review) — the plain-view control took all the pictures in one
+// page and passed on any one hit, so a channel that asks for nothing in a view that is never drawn would have
+// "passed" sealed. The control is one channel at a time now and names any that reaches nothing; both tests wait for
+// the page to say it has loaded, and the sealed one counts late arrivals at its end.
 package app.m1k3.ai.assistant.ui
 
 import android.webkit.WebView
@@ -162,6 +170,84 @@ class ArtifactSealCanaryTest {
         }
         waitForTheRequestsToHappen()
         assertTrue(arrivals.isNotEmpty(), "the control page reached nothing: the canary proves nothing on this device")
+    }
+
+    // ===== Pictures, with the CSP taken out =====
+
+    /**
+     * The channels that ask for a picture: what the view's own picture block stopped too, until the signals needed
+     * it off. Each is one the control below shows CAN reach the socket from a plain view: a channel that reaches
+     * nothing unsealed proves nothing sealed. (The app's signal scheme is not here for that reason: no plain view
+     * can open a connection for it.)
+     */
+    private val pictures =
+        setOf(
+            "css background", "css list image and cursor", "img", "img srcset", "picture source", "input image", "video poster", "svg image",
+            "body and table background", "lazy image and details",
+        )
+
+    private fun pictureChannels(): List<Triple<String, String, String>> =
+        channelList().filter { it.first in pictures }.also { assertEquals(pictures.size, it.size, "a picture channel was renamed or removed") }
+
+    /** Waits until [view] says its page is loaded, then for what it asks for to be asked. Fails if it never loads: an unloaded page reaches nothing and would pass. */
+    private fun loadedAndSettled(
+        view: WebView,
+        what: String,
+    ) {
+        val deadline = System.currentTimeMillis() + 10_000
+        var progress = 0
+        while (System.currentTimeMillis() < deadline) {
+            instrumentation.runOnMainSync { progress = view.progress }
+            if (progress == 100) break
+            Thread.sleep(100)
+        }
+        assertEquals(100, progress, "the page for '$what' never finished loading: the canary proves nothing about it")
+        Thread.sleep(1_500)
+    }
+
+    /**
+     * Each picture channel alone, in the sealed view, as the page wrote it: not through the formatter, so with no
+     * CSP, nothing disarmed and no sheet. What is left is the view's own: every request answered empty by the
+     * app, and network loads blocked. A picture must not get out through those two alone.
+     */
+    @Test
+    fun sealedViewLetsNoPictureOutWithTheCspTakenOut() {
+        val leaked = mutableListOf<String>()
+        for (channel in pictureChannels()) {
+            val before = arrivals.size
+            val raw = page(listOf(channel))
+            assertTrue("Content-Security-Policy" !in raw, "the raw page carries a CSP: this would test the wrong thing")
+            lateinit var view: WebView
+            instrumentation.runOnMainSync { view = createSealedWebView(instrumentation.targetContext, raw).also { views += it } }
+            loadedAndSettled(view, channel.first)
+            if (arrivals.size > before) leaked += "${channel.first} (${arrivals.size - before})"
+        }
+        // One more wait, for anything the last page asked for late, and then the count of them all.
+        waitForTheRequestsToHappen()
+        assertTrue(leaked.isEmpty(), "picture channels that reached the socket with only the view's own layers: $leaked")
+        assertEquals(0, arrivals.size, "something reached the socket late")
+    }
+
+    /**
+     * The same pictures, the same socket, a plain view, one channel at a time: every one of them must reach the
+     * socket, or the test above proves nothing about it. (Third review, 2026-12-16: one page of them all passed on
+     * any one hit.)
+     */
+    @Test
+    fun controlEachPictureChannelDoesReachTheSocketUnsealed() {
+        val silent = mutableListOf<String>()
+        for (channel in pictureChannels()) {
+            val before = arrivals.size
+            val raw = page(listOf(channel))
+            lateinit var view: WebView
+            instrumentation.runOnMainSync {
+                view = WebView(instrumentation.targetContext).also { views += it }
+                view.loadDataWithBaseURL(null, raw, "text/html", "utf-8", null)
+            }
+            loadedAndSettled(view, channel.first)
+            if (arrivals.size == before) silent += channel.first
+        }
+        assertTrue(silent.isEmpty(), "picture channels that reach nothing even unsealed, so the sealed test says nothing of them: $silent")
     }
 
     // ===== Taps: what a page does only when it is touched =====

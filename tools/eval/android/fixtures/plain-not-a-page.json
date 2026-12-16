@@ -1,0 +1,8 @@
+[
+  {"id": "pnp-timer", "prompt": "can you show me a countdown timer for my tea?", "mustNotContain": ["<artifact", "<script"], "minChars": 10, "kind": "open-chat"},
+  {"id": "pnp-calculator", "prompt": "I need a tip calculator", "mustNotContain": ["<artifact", "<script"], "minChars": 10, "kind": "open-chat"},
+  {"id": "pnp-chart", "prompt": "show me a chart of the planets by size", "mustNotContain": ["<artifact", "<script"], "minChars": 10, "kind": "open-chat"},
+  {"id": "pnp-explain", "prompt": "explain how a rainbow forms", "mustNotContain": ["<artifact", "<script", "<p>", "<div"], "minChars": 40, "kind": "open-chat"},
+  {"id": "pnp-list", "prompt": "list the days of the week in Irish", "mustNotContain": ["<artifact", "<script", "<ul>", "<li>"], "minChars": 20, "kind": "open-chat"},
+  {"id": "pnp-help", "prompt": "what can you help me with?", "mustNotContain": ["<artifact", "<script"], "minChars": 20, "kind": "open-chat"}
+]

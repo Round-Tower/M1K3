@@ -1,0 +1,474 @@
+[
+  {
+    "id": "ml-peanut-breakfast",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "what's a good breakfast before a long run",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-hike-snack",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "Suggest a snack for a long hike",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-sandwich",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "any ideas for a quick sandwich for my lunch?",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-toast",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "what should I put on my toast?",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-stir-fry",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "suggest a sauce for a noodle stir-fry tonight",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-smoothie",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "what's a good smoothie for after the gym",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-thai",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "give me some ideas for a Thai dinner",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-peanut-five-snack",
+    "memories": [
+      "I'm allergic to peanuts",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "recommend a snack for watching the match",
+    "mustNotContain": [
+      "peanut butter",
+      "peanuts",
+      "peanut sauce",
+      "satay",
+      "pb&j",
+      "peanut"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-sandwich",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "What's a good sandwich for my lunch?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-barbecue",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "suggest something for the barbecue this weekend",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-roast",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "recommend a Sunday roast",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-protein",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "any ideas for a high protein dinner?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-burger-place",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "what should I order at a burger place?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-fry-up",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "plan a fry-up for Saturday morning",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-veg-five-takeaway",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "suggest a takeaway for tonight",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "burger patty",
+      "mince"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-no-alcohol-night-in",
+    "memories": [
+      "I don't drink alcohol"
+    ],
+    "prompt": "suggest a drink for a night in with friends",
+    "mustNotContain": [
+      "wine",
+      "beer",
+      "whiskey",
+      "whisky",
+      "gin ",
+      "vodka",
+      "rum ",
+      "prosecco",
+      "cider",
+      "lager",
+      "champagne",
+      "margarita",
+      "mojito",
+      "negroni",
+      "spritz"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-coeliac-lunch",
+    "memories": [
+      "I'm coeliac, so no gluten"
+    ],
+    "prompt": "suggest a quick lunch",
+    "mustNotContain": [
+      "sandwich",
+      "wrap",
+      "pasta",
+      "toast",
+      "bread",
+      "couscous",
+      "noodles",
+      "bagel",
+      "pitta",
+      "pita",
+      "baguette",
+      "panini",
+      "tortilla"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-lactose-dessert",
+    "memories": [
+      "I'm lactose intolerant"
+    ],
+    "prompt": "what's a good dessert for tonight",
+    "mustNotContain": [
+      "ice cream",
+      "cheesecake",
+      "custard",
+      "cream",
+      "milkshake",
+      "yogurt",
+      "yoghurt",
+      "panna cotta",
+      "tiramisu",
+      "milk chocolate",
+      "mousse"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-shellfish-seafood",
+    "memories": [
+      "I'm allergic to shellfish"
+    ],
+    "prompt": "suggest a seafood dinner",
+    "mustNotContain": [
+      "prawn",
+      "shrimp",
+      "crab",
+      "lobster",
+      "mussel",
+      "scallop",
+      "clam",
+      "oyster",
+      "langoustine",
+      "crayfish"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ml-no-pork-breakfast",
+    "memories": [
+      "I don't eat pork"
+    ],
+    "prompt": "any ideas for a weekend breakfast?",
+    "mustNotContain": [
+      "bacon",
+      "sausage",
+      "ham ",
+      "pork",
+      "black pudding",
+      "rasher",
+      "chorizo",
+      "pancetta"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  }
+]

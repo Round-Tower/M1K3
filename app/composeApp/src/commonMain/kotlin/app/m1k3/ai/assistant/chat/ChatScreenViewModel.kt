@@ -1656,8 +1656,9 @@ class ChatScreenViewModel(
                     currentDate = currentDate,
                     deviceTierName = deviceTier.name.lowercase().replaceFirstChar { it.uppercase() },
                     contextWindowTokens = maxContextTokens,
-                    // Artifacts are a Big-tier capability (see SystemPromptInput.teachesArtifacts).
-                    teachesArtifacts = _uiState.value.currentModel == LlmModel.Gemma4_E2B,
+                    // No brain's persona teaches the artifact tag now: a page is asked for in a chat of its own
+                    // (MakingAsk), and the "charts, timers, calculators" Big was told to write need a script no sealed page runs.
+                    teachesArtifacts = app.m1k3.ai.domain.chat.MakingAsk.taughtInThePersona(_uiState.value.currentModel),
                     teachesThinking = ThinkingPolicy.enabled(_uiState.value.currentModel),
                     availableTools =
                         if (chatWithTools != null) {

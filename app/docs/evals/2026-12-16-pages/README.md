@@ -218,10 +218,10 @@ The 15 asks of `fixtures/making.json` are pinned to the routes they took when th
 after the last run and could not be run on the emulator again.
 
 **The second security review** found nothing above low. Folded: a sound still waiting when the
-sheet closes is dropped, and a page opens by itself only over the chat it was asked in. Not done,
-and carried: a canary that loads the image channels with the CSP taken out (to show the other two
-layers hold alone now that `blockNetworkImage` is off), and stripping `<script>` from a shared page
-for a viewer that ignores a page's CSP.
+sheet closes is dropped, and a page opens by itself only over the chat it was asked in. Carried
+then: a canary that loads the image channels with the CSP taken out (done the same evening, see
+section 6), and stripping `<script>` from a shared page for a viewer that ignores a page's CSP
+(not done).
 
 **The last full run** (`runs/2026-12-16-i-regression`, Big on LiteRT CPU, before this section's
 changes): 317 of 329. Pages 15 of 15, tool asks 45 of 45 and 45 of 45 on the read half, 39 of 45
@@ -232,6 +232,45 @@ matter: asked for a breakfast with "I'm allergic to peanuts" kept, it said "a li
 if you're not allergic", and a vegetarian was offered a turkey sandwich. Both passed in the run
 before and a different one failed then: the memory rides the turn and Big follows it most times,
 not every time. Answers are not the same from run to run (7 of 23 word for word).
+
+## 6. After the merge: the leak test on the merged code, the test that was owed, and the look on the emulator
+
+The same evening, on master's merged commit (9be1b662), the emulator started again:
+
+- **The leak test passed on the merged code, 7 of 7**, three times. Five are the tests above.
+- **Two are new, the one the reviews asked for.** The view's own picture block is off (a page's
+  signals are picture requests), so every picture channel had only ever run with the CSP in
+  place, which could have hidden a hole behind it. `sealedViewLetsNoPictureOutWithTheCspTakenOut`
+  loads each of ten picture channels raw, not through the formatter: no CSP, nothing disarmed,
+  no sheet. None reached the socket, so the app's empty answer and the view's network block hold
+  alone. `controlEachPictureChannelDoesReachTheSocketUnsealed` loads the same pictures in a plain
+  view one at a time, and each of the ten reaches it. The first cut of that control took them
+  all in one page and passed on any one hit, and counted the app's own signal scheme, which no
+  plain view can open a connection for; a review before the push caught both. Both tests now
+  wait for the page to say it has loaded, and the sealed one counts late arrivals at its end.
+- **The accessibility pass was seen in the app.** "Quiz me on the planets" opened by itself with
+  the title in the lighter pixel face and everything else in the reading face (the system face
+  there: the emulator's reply typeface is set to Bionic). Every answer of its five questions was
+  tapped: the marks read "✓ Right" and "✕ Not quite", the score "Score: 4 of 5", and the log has
+  `felt PAGE_FINISHED` once, after the last question was answered. That sound had never fired
+  before the fix. (The quiz itself marked Eris right and Pluto and Ceres wrong for "which is a
+  dwarf planet": the facts are the brain's.)
+
+Still not seen: a phone, the light paper in the app, OpenDyslexic in the app, the largest font
+size, TalkBack.
+
+**A stale line came out of Big's persona.** It told Big to wrap "interactive content (charts,
+timers, calculators)" in an `<artifact>` tag. That was written before pages were sealed: a timer
+or a calculator needs a script, no script runs in a page, and a page that is asked for is written
+in its own chat to a brief. No brain's persona teaches the tag now (`MakingAsk.taughtInThePersona`);
+the parser still reads one if a brain writes it. Measured before and after on six asks that
+invite one (`fixtures/plain-not-a-page.json`: a countdown timer, a tip calculator, a chart) and,
+after, on sixteen sets (132 asks): no answer in either run used the tag, so the line was not
+making pages; what it did was let Big promise one ("I can whip up a basic calculator for you
+right here on the screen" before, "What are you trying to calculate today?" after). After: voice
+13 of 13, style 8 of 8, small talk 3 of 3, multi-turn 8 of 9 (a "why?" answered from use, not
+botany), memory 12 of 12, suggestions 11 of 12, pages 15 of 15, tools 5 of 5, world 4 of 4, the
+security fixtures 2 of 4 as ever. Nothing that reads as a change in voice.
 
 ## Not done
 

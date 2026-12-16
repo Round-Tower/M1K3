@@ -197,6 +197,17 @@ inference from one about the world (0.155 to 0.509 against 0.066 to 0.301; no fl
 them). It ranks well (the right memory in the nearest three for 24 of 25), which would matter
 only past the budget. The same write-up reads what the Mac and the iPhone do.
 
+## Addendum, 2026-12-16 (evening): a memory that is a limit
+
+Asked for a suggestion, Big broke a kept limit in about one answer in four (a beef Wellington for
+a vegetarian, wine for a non-drinker, peanut butter "if you're not allergic"), with the memory in
+the prompt a turn back. One line under the ask, only on an ask for a suggestion with memories
+riding the turn, took that to one in ten on a set of twenty hard asks: "(Whatever you suggest has
+to suit what I told you about me.)" (`MemoryLines.SUIT_ME`). The memories' own opening is
+unchanged: a sentence added there did less, and with both M1K3 said memories back unasked. Runs
+and every answer's reading: `docs/evals/2026-12-16-memory-limits`. One in ten is not a promise:
+nothing in the app or its listing should say M1K3 keeps to an allergy.
+
 ## Not decided here (Kev's)
 
 - Whether M1K3 should ever suggest keeping something ("want me to remember that?").
