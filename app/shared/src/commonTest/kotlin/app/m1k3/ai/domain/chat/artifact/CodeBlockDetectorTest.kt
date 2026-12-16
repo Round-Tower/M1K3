@@ -170,7 +170,10 @@ class CodeBlockDetectorTest {
     @Test
     fun `an unfenced document with css inside is html, not css`() {
         val text = "Here's your page:\n\n<!DOCTYPE html>\n<html>\n<head>\n<style>\nbody { background-color: #f4f4f9; }\nh1 { margin: 0; font-size: 2.5em; }\n</style>\n</head>\n<body>\n<header><h1>Hello</h1></header>\n</body>\n</html>"
-        assertEquals(Language.Html, detect(text).single().language)
+        val page = detect(text).single()
+        assertEquals(Language.Html, page.language)
+        assertTrue(page.source.startsWith("<!DOCTYPE html>") && page.source.endsWith("</html>"), page.source)
+        assertFalse("Here's your page" in page.source)
     }
 
     @Test
@@ -185,5 +188,69 @@ class CodeBlockDetectorTest {
         assertTrue(detect("Just a normal answer about coffee shops and their history.").isEmpty())
         assertTrue(detect("").isEmpty())
         assertNull(detect("Hello, how can I help?").firstOrNull())
+    }
+
+    // ===== Review round 2 (2026-12-16): a document page is the document and nothing else =====
+
+    private val doc = "<!DOCTYPE html>\n<html>\n<body><p>Hi</p></body>\n</html>"
+
+    @Test
+    fun `a document page is only the document, not the prose around it`() {
+        val found = detect("Here's your page:\n\n$doc\nEnjoy!").single()
+        assertEquals(Origin.Document, found.origin)
+        assertEquals(doc, found.source)
+    }
+
+    @Test
+    fun `an html line that starts the document is found whichever tag leads`() {
+        val html = "<html>\n<body>x</body>\n</html>"
+        assertEquals(html, detect("Sure.\n$html\nDone.").single().source)
+    }
+
+    @Test
+    fun `a fence the detector skips is not swallowed into a document page`() {
+        val text = "```\n<head>\n<title>x</title>\n</head>\n<body>\nhi\n</body>\n```"
+        assertTrue(detect(text).none { it.origin == Origin.Document })
+        assertTrue(detect("```\n<!-- a note -->\n<meta charset=\"utf-8\">\n```\n$doc").single().source == doc)
+    }
+
+    @Test
+    fun `half a document is not a page`() {
+        assertTrue(detect("<!DOCTYPE html>\n<html>\n<body><p>Hi</p>").none { it.isRenderable })
+    }
+
+    @Test
+    fun `an artifact tag that never closed is half a page, never a card`() {
+        assertTrue(detect("Here:\n<artifact id=\"a\" type=\"html\">\n<!DOCTYPE html>\n<html>\n<body>x</body>\n</html>").isEmpty())
+        assertTrue(detect("<artifact><p>half").isEmpty())
+    }
+
+    @Test
+    fun `without document takes the document out and keeps the prose either side`() {
+        assertEquals("Here's your page:\n\nEnjoy!", CodeBlockDetector.withoutDocument("Here's your page:\n\n$doc\nEnjoy!").replace("\n\n\n", "\n\n"))
+        assertEquals("Just words.", CodeBlockDetector.withoutDocument("Just words."))
+        val fenced = "Look:\n```html\n$doc\n```"
+        assertEquals(fenced, CodeBlockDetector.withoutDocument(fenced))
+    }
+
+    // ===== Fences close on a matching run only =====
+
+    @Test
+    fun `a four-backtick fence is read by its tag and a js fence line inside a page does not close it`() {
+        val page = "<pre>\n```js\nx()\n```\n</pre>"
+        val found = detect("````html\n$page\n````").single()
+        assertEquals(Language.Html, found.language)
+        assertEquals(page, found.source)
+        val three = detect("```html\n<pre>\n```js\nx\n</pre>\n```").single()
+        assertEquals("<pre>\n```js\nx\n</pre>", three.source)
+    }
+
+    @Test
+    fun `a fence closes on a line of at least as many backticks and nothing else`() {
+        assertEquals("a", detect("```python\na\n```   \nafter").single().source)
+        assertEquals("a", detect("```python\na\n`````\nafter").single().source)
+        val open = detect("````python\na\n```\nb")
+        assertEquals("a\n```\nb", open.single().source)
+        assertEquals("python", open.single().languageLabel)
     }
 }

@@ -122,14 +122,14 @@ class MarkdownParser {
             val line = lines[i]
 
             // Fenced code block
-            if (line.trimStart().startsWith("```")) {
-                val fence = line.trimStart()
-                val lang = fence.removePrefix("```").trim().ifEmpty { null }
+            val opening = Fences.opening(line)
+            if (opening != null) {
+                val lang = opening.tag.ifEmpty { null }
                 val codeLines = mutableListOf<String>()
                 i++
                 var closed = false
                 while (i < lines.size) {
-                    if (lines[i].trimStart().startsWith("```")) {
+                    if (Fences.closes(lines[i], opening.ticks)) {
                         closed = true
                         i++
                         break
@@ -174,7 +174,7 @@ class MarkdownParser {
                 !lines[i].matches(Regex("^#{1,6} .+")) &&
                 !UNORDERED.matches(lines[i]) &&
                 !ORDERED.matches(lines[i]) &&
-                !lines[i].trimStart().startsWith("```")
+                Fences.opening(lines[i]) == null
             ) {
                 paragraphLines.add(lines[i])
                 i++

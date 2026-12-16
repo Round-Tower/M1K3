@@ -583,4 +583,29 @@ Line three
         assertTrue(parser.linksIn("http://a.example and [x](ftp://b.example) and words").isEmpty())
         assertTrue(parser.linksIn("").isEmpty())
     }
+
+    // ===== Fences close on a matching run only (review round 2) =====
+
+    @Test
+    fun `a js fence line inside a three-backtick block does not close it`() {
+        val block = parser.parse("```html\n<pre>\n```js\nx\n</pre>\n```\nafter").first() as MarkdownNode.CodeBlock
+        assertEquals("<pre>\n```js\nx\n</pre>", block.code)
+        assertTrue(block.closed)
+        assertEquals("html", block.language)
+    }
+
+    @Test
+    fun `a four-backtick fence is tagged by its word and closes on four`() {
+        val nodes = parser.parse("````html\n<p>```</p>\n```\n````\nafter")
+        val block = nodes.first() as MarkdownNode.CodeBlock
+        assertEquals("html", block.language)
+        assertEquals("<p>```</p>\n```", block.code)
+        assertTrue(block.closed)
+        assertEquals(2, nodes.size)
+    }
+
+    @Test
+    fun `a closing fence may have trailing spaces and be longer`() {
+        assertTrue((parser.parse("```\nx\n````  ").single() as MarkdownNode.CodeBlock).closed)
+    }
 }

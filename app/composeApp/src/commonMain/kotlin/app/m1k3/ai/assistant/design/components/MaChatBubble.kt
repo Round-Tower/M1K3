@@ -54,6 +54,7 @@ import app.m1k3.ai.domain.chat.AnswerText
 import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact
+import app.m1k3.ai.domain.chat.artifact.CodeBlockDetector
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
@@ -223,14 +224,20 @@ fun MaChatBubbleAI(
                         // is hidden from it (so hiding a tag cannot assemble a footer), and never
                         // while the answer is still streaming: a finished answer has had any list
                         // the model typed cut from it, a streaming one has not yet.
-                        val answer = if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text)
-                        val displayText = AnswerText.displayed(text)
-                        val bodyText = AnswerText.displayed(answer.body)
+                        val answer = remember(text, isStreaming) { if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text) }
+                        val displayText = remember(text) { AnswerText.displayed(text) }
                         // A page the answer carries outside a code block (an <artifact> tag, hidden from the words
                         // above) is a compact card that opens the page sheet. Found from the text each time, so
                         // every path, and a chat reloaded from History, shows it; none while streaming or on an error.
                         val pages =
                             if (isStreaming || isError) emptyList() else remember(text) { ArtifactOpenPolicy.pageCards(AnswerText.withoutReasoning(text)) }
+                        // An answer that IS a document is drawn as its card: the page's markup comes out of the words
+                        // (prose before and after stays), or the chat showed a wall of raw tags beside the card.
+                        val bodyText =
+                            remember(answer, pages) {
+                                val words = AnswerText.displayed(answer.body)
+                                if (pages.any { it.origin == CodeArtifact.Origin.Document }) CodeBlockDetector.withoutDocument(words) else words
+                            }
                         // Live markdown even while streaming — the parser treats unclosed
                         // markers as literal and self-corrects as tokens arrive, and
                         // on-device decode makes per-token parse cost negligible (iOS

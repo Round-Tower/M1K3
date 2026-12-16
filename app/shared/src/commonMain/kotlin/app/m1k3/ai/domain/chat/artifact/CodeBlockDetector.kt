@@ -6,11 +6,13 @@ package app.m1k3.ai.domain.chat.artifact
 
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Language
 import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Origin
+import app.m1k3.ai.domain.chat.markdown.Fences
 
 object CodeBlockDetector {
     private val ARTIFACT_TAG = Regex("<artifact([^>]*)>([\\s\\S]*?)</artifact>", RegexOption.IGNORE_CASE)
     private val TITLE_ATTR = Regex("title\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE)
-    private const val FENCE = "```"
+    private val UNCLOSED_ARTIFACT = Regex("<artifact[^>]*>[\\s\\S]*$", RegexOption.IGNORE_CASE)
+    private val BLANKS = Regex("\\s+")
 
     /**
      * Everything in [text] worth a card, in order: `<artifact>` tags (as html pages), then fenced blocks (the tag
@@ -22,14 +24,14 @@ object CodeBlockDetector {
 
         // The tag's span comes out of the text, so the fence scan does not also pick up fences inside its body.
         val remaining =
-            ARTIFACT_TAG.replace(ArtifactParser.unwrapWords(text)) { match ->
+            UNCLOSED_ARTIFACT.replace(ARTIFACT_TAG.replace(ArtifactParser.unwrapWords(text)) { match ->
                 val source = match.groupValues[2].trim()
                 if (source.isNotEmpty()) {
                     val title = TITLE_ATTR.find(match.groupValues[1])?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
                     artifacts += CodeArtifact(source, Language.Html, title = title, origin = Origin.Tag)
                 }
                 ""
-            }
+            }, "")
 
         for (block in fencedBlocks(remaining)) {
             // A typed answer block (`m1k3-steps`, `m1k3-choices`) is a card of its own; its raw JSON is never offered.
@@ -43,10 +45,84 @@ object CodeBlockDetector {
             }
         }
 
-        if (artifacts.isEmpty() && looksLikeFullDocument(remaining)) {
-            artifacts += CodeArtifact(remaining.trim(), Language.Html, origin = Origin.Document)
+        if (artifacts.isEmpty()) {
+            documentSpan(mask(ArtifactParser.unwrapWords(text)))?.let { span ->
+                val source = ArtifactParser.unwrapWords(text).substring(span.first, span.last + 1)
+                // Half a document is not a page (a budget that ran out before its </html>).
+                if (ArtifactOpenPolicy.whole(source, fenceClosed = false)) artifacts += CodeArtifact(source, Language.Html, origin = Origin.Document)
+            }
         }
         return artifacts
+    }
+
+    /**
+     * [text] with the page card's document taken out, prose before and after kept: the card stands for it, and drawn
+     * as words it was a wall of raw markup. Unchanged when the text holds no whole document of its own.
+     */
+    fun withoutDocument(text: String): String {
+        val words = ArtifactParser.unwrapWords(text)
+        if (detect(words).none { it.origin == Origin.Document }) return text
+        val span = documentSpan(mask(words)) ?: return text
+        return (words.substring(0, span.first).trimEnd() + "\n\n" + words.substring(span.last + 1).trimStart()).trim()
+    }
+
+    /**
+     * [text] with every `<artifact>` tag (closed, or cut off before its end tag) and every fenced block blanked to
+     * spaces of the same length, newlines kept: what is left is the answer's own markup, at the offsets it had.
+     */
+    private fun mask(text: String): String {
+        var masked = ARTIFACT_TAG.replace(text) { blank(it.value) }
+        masked = UNCLOSED_ARTIFACT.replace(masked) { blank(it.value) }
+        val lines = masked.split("\n").toMutableList()
+        var i = 0
+        while (i < lines.size) {
+            val opening = Fences.opening(lines[i])
+            if (opening == null) {
+                i++
+                continue
+            }
+            var j = i
+            while (true) {
+                lines[j] = blank(lines[j])
+                j++
+                if (j >= lines.size || (j > i && Fences.closes(lines[j], opening.ticks))) break
+            }
+            if (j < lines.size) lines[j] = blank(lines[j])
+            i = j + 1
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun blank(text: String) = text.map { if (it == '\n') '\n' else ' ' }.joinToString("")
+
+    /** Where the whole document sits in [masked]: from the line that opens it through the last `</html>`, or to the end when it never gets there. */
+    private fun documentSpan(masked: String): IntRange? {
+        if (!looksLikeFullDocument(masked)) return null
+        var offset = 0
+        var start = -1
+        val lines = masked.split("\n")
+        for (line in lines) {
+            val head = line.trim().lowercase()
+            if (head.startsWith("<!doctype") || head.startsWith("<html")) {
+                start = offset + (line.length - line.trimStart().length)
+                break
+            }
+            offset += line.length + 1
+        }
+        if (start < 0) {
+            offset = 0
+            for (line in lines) {
+                if (line.trim().lowercase().startsWith("<head")) {
+                    start = offset + (line.length - line.trimStart().length)
+                    break
+                }
+                offset += line.length + 1
+            }
+        }
+        if (start < 0) return null
+        val close = masked.lowercase().lastIndexOf("</html>")
+        val end = if (close >= start) close + "</html>".length else masked.trimEnd().length
+        return start until end
     }
 
     /**
@@ -62,7 +138,7 @@ object CodeBlockDetector {
     }
 
     /** A fence line's tag: its first word, lower-cased ("```HTML title=x" is "html"). */
-    fun normalisedTag(raw: String): String = raw.trim().lowercase().split(Regex("\\s+")).first()
+    fun normalisedTag(raw: String): String = raw.trim().lowercase().split(BLANKS).first()
 
     private fun labelFor(
         language: Language,
@@ -76,14 +152,14 @@ object CodeBlockDetector {
         val lines = text.lines()
         var i = 0
         while (i < lines.size) {
-            val opener = lines[i].trim()
-            if (opener.startsWith(FENCE)) {
-                val tag = normalisedTag(opener.removePrefix(FENCE))
+            val opening = Fences.opening(lines[i])
+            if (opening != null) {
+                val tag = normalisedTag(opening.tag)
                 i++
                 val body = mutableListOf<String>()
                 var closed = false
                 while (i < lines.size) {
-                    if (lines[i].trim().startsWith(FENCE)) {
+                    if (Fences.closes(lines[i], opening.ticks)) {
                         closed = true
                         break
                     }
