@@ -233,6 +233,7 @@ class ChatWithToolsUseCaseTest {
         memories: (() -> List<app.m1k3.ai.domain.memory.KeptMemory>)? = null,
         carriesHistory: Boolean = false,
         answerStyle: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
+        spoken: Boolean = false,
     ): ChatWithToolsUseCase {
         val parseUseCase = ParseToolCallUseCase(toolCallParser)
         val executeUseCase = ExecuteToolUseCase(toolRegistry)
@@ -246,6 +247,7 @@ class ChatWithToolsUseCaseTest {
             memories = memories,
             carriesHistory = { carriesHistory },
             answerStyle = { answerStyle },
+            spokenTurns = { spoken },
             // The app's own builder: memories are a turn of their own only where there are turns.
             promptBuilder =
                 app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder(
@@ -1476,8 +1478,9 @@ class ChatWithToolsUseCaseTest {
             assertTrue("You are M1K3" !in prompt, "the persona rode a page")
             assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat so far rode a page")
             assertTrue("(Keep it short:" !in prompt)
-            assertEquals(app.m1k3.ai.domain.chat.MakingAsk.budget(0, 2048, prompt.length), plain.lastConfig!!.maxTokens)
-            assertTrue(plain.lastConfig!!.maxTokens!! > 1000, "a page was held to ${plain.lastConfig!!.maxTokens} tokens")
+            // What a 2048-token window has left after a prompt of a few hundred characters, up to a page's 1536.
+            // (Second code review: this was read back from the function under test.)
+            assertEquals(1536, plain.lastConfig!!.maxTokens, "prompt of ${prompt.length} characters")
             // The page's markup is kept (a web answer's is turned to text), and a page's links are not tapped.
             assertTrue("<h1>Biscuit</h1>" in complete.response.getDisplayText())
             assertFalse(complete.response.plainTurn)
@@ -1528,6 +1531,87 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Build me a web page about my dog", ownWords = false).toList()
 
             assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF !in engine.lastPrompt!!)
+
+            val aloud = MockLlmEngine(response = "Sure.")
+            buildUseCase(llmEngine = aloud, spoken = true).execute("Build me a web page about my dog").toList()
+
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.BRIEF !in aloud.lastPrompt!!)
+        }
+
+    // Second code review, 2026-12-16: the turn read "is this a making ask" from the words, not from the route it
+    // took, so a making ask that was answered plainly (said aloud, or shared in) was treated as a page three ways.
+    @Test
+    fun `a making ask answered as a plain turn is a plain turn - its budget, its cap and its place in the chat`() =
+        runTest {
+            // Said aloud: the question is kept for the next turn, as any spoken question is.
+            val aloud = MockLlmEngine(response = "Mercury is closest to the Sun.")
+            val spoken = buildUseCase(llmEngine = aloud, spoken = true, carriesHistory = true)
+            spoken.execute("Quiz me on the planets").toList()
+            spoken.execute("Jupiter?").toList()
+            assertTrue("Quiz me on the planets" in aloud.lastPrompt!!, aloud.lastPrompt!!)
+
+            // Shared in on a "Short" pick: held to the short budget, not given a page's room.
+            val shared = MockLlmEngine(response = "Sure.")
+            buildUseCase(llmEngine = Metered(shared, windowTokens = 4096), answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+                .execute("Build me a web page about my dog", ownWords = false)
+                .toList()
+            assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, shared.lastConfig!!.maxTokens)
+
+            // And a cut block in a plain answer is not given the page's "I ran out of room" line.
+            val cut = MockLlmEngine(response = "```html\n<section><h1>Biscuit")
+            val said = buildUseCase(llmEngine = cut).execute("Build me a web page about my dog", ownWords = false).toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in said.response.getDisplayText())
+        }
+
+    @Test
+    fun `an ask that points back at the chat is answered in the chat - not in a page's chat that knows nothing of it`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Which planet is closest to the Sun?")
+            val useCase = buildUseCase(llmEngine = engine, carriesHistory = true)
+
+            useCase.execute("Tell me about the planets").toList()
+            val complete = useCase.execute("quiz me on this").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.brief(app.m1k3.ai.domain.chat.MakingAsk.Kind.QUIZ) !in engine.lastPrompt!!)
+            assertTrue("Tell me about the planets" in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertFalse(complete.response.madePage)
+        }
+
+    // Third code review, 2026-12-16: a bare page was shut into a block before it was asked whether it was cut.
+    @Test
+    fun `a page written bare that stops half way is said to be cut - and does not open by itself`() =
+        runTest {
+            val engine = MockLlmEngine(response = "<header><h1>Biscuit</h1></header><section><h2>About</h2><p>A good")
+            val complete = buildUseCase(llmEngine = engine).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(complete.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT), complete.response.getDisplayText())
+            assertFalse(complete.response.madePage)
+        }
+
+    @Test
+    fun `with the window known an untidy page that ended inside its room is whole - the engine's count is what says so`() =
+        runTest {
+            // Seven "tokens" of a room of 1536, ended on a sentence, with a div never shut.
+            val untidy = MockLlmEngine(response = "```html\n<div><h1>Biscuit</h1><p>A good dog.")
+            val complete =
+                buildUseCase(llmEngine = Metered(untidy, windowTokens = 2048)).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in complete.response.getDisplayText(), complete.response.getDisplayText())
+            assertTrue(complete.response.madePage)
+
+            // With no window the count is not trusted, and something left open is a cut page.
+            val unknown = buildUseCase(llmEngine = MockLlmEngine(response = "```html\n<div><h1>Biscuit</h1><p>A good dog.")).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertTrue(unknown.response.getDisplayText().endsWith(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT))
+        }
+
+    @Test
+    fun `a page written as a body whose closing fence never came is whole - it opens and is not called cut`() =
+        runTest {
+            val engine = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n<section><h2>About</h2><p>A good dog.</p></section>")
+            val complete = buildUseCase(llmEngine = engine).execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertFalse(app.m1k3.ai.domain.chat.MakingAsk.CUT_SHORT in complete.response.getDisplayText())
+            assertTrue(complete.response.madePage)
         }
 
     // Pre-push review, 2026-12-16: with no window known the budget came to 0, which one engine reads as no words at all.

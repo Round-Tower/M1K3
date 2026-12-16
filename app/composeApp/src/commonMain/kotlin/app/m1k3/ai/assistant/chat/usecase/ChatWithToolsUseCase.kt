@@ -201,9 +201,19 @@ class ChatWithToolsUseCase(
     ) {
         val spoken: Boolean get() = trace.spoken
 
-        /** An ask to make a web page ([app.m1k3.ai.domain.chat.MakingAsk]): a page needs the room to be finished. */
+        /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
         val kind: MakingAsk.Kind? = MakingAsk.kind(question)
         val making: Boolean = kind != null
+
+        /**
+         * Whether this turn is the page's own chat (route `make`). A making ask said aloud, or shared in from
+         * another app, is answered as a plain turn: it keeps a plain turn's budget, its cap and its place in the
+         * chat so far (second code review, 2026-12-16: all three read [making], the words, not the route).
+         */
+        var madeHere: Boolean = false
+
+        /** The room a page was given to be written in ([capped]), where the window is known: the cut check reads it. */
+        var room: Int? = null
 
         /** The brain's window in tokens, where the engine says ([app.m1k3.ai.domain.ai.PromptMeter]). */
         var window: Int? = null
@@ -215,7 +225,7 @@ class ChatWithToolsUseCase(
         var carriedMemories: Boolean = false
 
         /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
-        val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !making)
+        val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !madeHere)
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -244,10 +254,11 @@ class ChatWithToolsUseCase(
             // An answer that is thought out first is not capped by the length pick: its budget
             // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
-            if (making && !spoken) {
-                // With no window known the turn's own budget stands (a 0 would reach an engine as "none at all").
-                val room = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
-                return config.copy(maxTokens = room)
+            if (madeHere) {
+                // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
+                val given = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
+                room = given
+                return config.copy(maxTokens = given)
             }
             if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
@@ -319,7 +330,7 @@ class ChatWithToolsUseCase(
                     // Not a page M1K3 wrote (said back, a slice of its source pulls the next answer
                     // towards HTML), and not a turn nobody typed: shared text said back as "the
                     // person's ask" would ride later turns as if it were theirs.
-                    if (!box.making && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
+                    if (!box.madeHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
                 }
             }
             .onCompletion { cause ->
@@ -355,10 +366,10 @@ class ChatWithToolsUseCase(
 
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
     private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
-        if (!making || event !is ChatEvent.Complete) return event
-        val said = MakingAsk.finished(event.response.text)
+        if (!madeHere || event !is ChatEvent.Complete) return event
+        val said = MakingAsk.finished(event.response.text, tokens = event.response.stats.tokenCount.takeIf { room != null }, budget = room)
         // Asked for, written in its own chat, and whole: the app opens it by itself.
-        val made = trace.route == MAKE && said == event.response.text && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(said) != null
+        val made = trace.route == MAKE && !MakingAsk.saidCut(said) && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(said) != null
         return event.copy(response = event.response.copy(text = said, madePage = made))
     }
 
@@ -553,6 +564,7 @@ class ChatWithToolsUseCase(
                 // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
                 // turn (a page read aloud is a screen of tags), and not words nobody typed.
                 if (box.making && box.ownWords && !box.spoken) {
+                    box.madeHere = true
                     box.trace = box.trace.routed(MAKE)
                     answerFromBlock(
                         block = "",

@@ -2126,8 +2126,11 @@ class ChatScreenViewModel(
             conversationId = turnConversationId,
         )
 
-        // A page the person asked for opens by itself when it is whole (ChatResponse.madePage).
-        if (response.madePage) app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(displayText)?.let(::openArtifact)
+        // A page the person asked for opens by itself when it is whole (ChatResponse.madePage), and only over the
+        // chat it was asked in: a person who moved to another chat while it was written finds it there, unopened.
+        if (response.madePage && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.opensOver(askedIn = turnConversationId, showing = currentConversationId)) {
+            app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(displayText)?.let(::openArtifact)
+        }
 
         // A held web search waits in the composer for the person to read and send (#945's review),
         // unless they have typed something meanwhile: that is never overwritten (security read).

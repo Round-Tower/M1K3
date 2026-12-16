@@ -81,5 +81,15 @@ class CodeArtifactTest {
         // A page written to the app's brief is a body with no title of its own: its first heading names it.
         assertEquals("Planet Knowledge Quiz", CodeArtifact("<header>\n<h1>Planet <em>Knowledge</em> Quiz</h1>\n<p>Test.</p></header>", CodeArtifact.Language.Html).displayTitle)
         assertEquals("Rise Bakery", CodeArtifact("<title>Rise Bakery</title><h1>Welcome</h1>", CodeArtifact.Language.Html).displayTitle)
+        // Each entity is read once: "&amp;lt;" is the text "&lt;", not a "<" (second code review, 2026-12-16).
+        assertEquals("Using &lt;b&gt; & friends", CodeArtifact("<h1>Using &amp;lt;b&amp;gt; &amp; friends</h1>", CodeArtifact.Language.Html).displayTitle)
+    }
+
+    // Second code review, 2026-12-16: a set of cards written bare starts with <details>, a quiz with <fieldset>.
+    @Test
+    fun `what a quiz, a set of cards and a guide are made of is read as a page`() {
+        for (start in listOf("<details><summary>Front</summary><p>Back</p></details>", "<fieldset><legend>Q</legend></fieldset>", "<aside><p>Remember.</p></aside>", "<dl><dt>a</dt><dd>b</dd></dl>", "<ol><li>one</li></ol>")) {
+            assertEquals(CodeArtifact.Language.Html, CodeArtifact.Language.detect(start), start)
+        }
     }
 }

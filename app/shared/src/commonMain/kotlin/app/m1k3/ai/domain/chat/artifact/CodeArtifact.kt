@@ -35,7 +35,7 @@ data class CodeArtifact(
     /** The page's own `<title>`, as one clean line of at most [TITLE_MAX]; null when it has none. Shown as text, never as markup. */
     private fun pageTitle(): String? =
         (TITLE.find(source)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: HEADING.find(source)?.groupValues?.get(1)?.replace(TAG, ""))
-            ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&#39;", "'")
+            ?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&#39;", "'")?.replace("&amp;", "&")
             ?.replace(Regex("\\s+"), " ")?.trim()?.take(TITLE_MAX)?.trim()?.ifEmpty { null }
 
     /** A block as a chat shows it: [shown], how many [lines] it has in all, and whether some are [folded] away. */
@@ -107,6 +107,8 @@ data class CodeArtifact(
 
             private val HTML_STARTS = listOf(
                 "<!doctype html", "<html", "<div", "<p", "<h1", "<h2", "<span", "<section", "<header", "<nav", "<main", "<footer",
+                // What a quiz, a set of cards and a guide are made of (MakingAsk's briefs).
+                "<details", "<fieldset", "<aside", "<article", "<dl", "<ol", "<ul", "<table", "<blockquote",
             )
             private val CSS_SIGNS = listOf("color:", "display:", "margin:", "padding:", "font-")
             private val JS_STARTS = listOf("function ", "const ", "let ", "var ", "class ", "import ")

@@ -110,4 +110,22 @@ class ArtifactOpenPolicyTest {
         assertFalse(ArtifactOpenPolicy.whole("<!DOCTYPE html><html><head><style>body { color:", fenceClosed = false))
         assertFalse(ArtifactOpenPolicy.whole("the tag </html> ends a page, and then", fenceClosed = false))
     }
+
+    // Second code review, 2026-12-16: a cut page has its fence shut for it so the words can sit under it, and a shut
+    // fence read as a whole page: "it won't open as one" sat under an Open button.
+    @Test
+    fun `half a page that was said to be cut is not whole - though its fence was shut for it`() {
+        assertFalse(ArtifactOpenPolicy.whole("<section><h1>Rise</h1>", fenceClosed = true, saidCut = true))
+        assertTrue(ArtifactOpenPolicy.whole("<section><h1>Rise</h1></section>", fenceClosed = true, saidCut = false))
+        assertTrue(ArtifactOpenPolicy.whole("<section><h1>Rise</h1></section>", fenceClosed = true))
+    }
+
+    @Test
+    fun `a page opens by itself only over the chat it was asked in`() {
+        assertTrue(ArtifactOpenPolicy.opensOver(askedIn = 7, showing = 7))
+        assertFalse(ArtifactOpenPolicy.opensOver(askedIn = 7, showing = 8))
+        assertFalse(ArtifactOpenPolicy.opensOver(askedIn = 7, showing = null))
+        // A first turn, before its chat has been saved, is asked in no chat and shown over none.
+        assertTrue(ArtifactOpenPolicy.opensOver(askedIn = null, showing = null))
+    }
 }

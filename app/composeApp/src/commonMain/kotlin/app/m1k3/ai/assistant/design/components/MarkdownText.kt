@@ -86,6 +86,8 @@ fun MarkdownText(
     }
     val parser = remember { MarkdownParser() }
     val nodes = remember(cleanText) { parser.parse(cleanText) }
+    // An answer that says its page was cut had the page's fence shut for it: that page is half a page, and gets no Open.
+    val saidCut = remember(cleanText) { app.m1k3.ai.domain.chat.MakingAsk.saidCut(cleanText) }
     val textColor = if (isError) MaColors.Error else MaColors.textPrimary()
     val codeBlockBg = MaColors.bgHighElevated()
     val inlineCodeBg = MaColors.bgElevated()
@@ -98,7 +100,7 @@ fun MarkdownText(
     ) {
         // Each block is keyed by its place, so state kept for one (a code card unfolded) never lands on another.
         for ((index, node) in nodes.withIndex()) {
-            key(index) { RenderBlock(node, index, textColor, codeBlockBg, inlineCodeBg, open) }
+            key(index) { RenderBlock(node, index, textColor, codeBlockBg, inlineCodeBg, open, saidCut) }
         }
     }
 }
@@ -111,6 +113,7 @@ private fun RenderBlock(
     codeBlockBg: Color,
     inlineCodeBg: Color,
     open: ((String) -> Unit)?,
+    saidCut: Boolean = false,
 ) {
     // An answer is set in the reading mode the person picked (LocalReadingMode): face, size and spacing.
     val mode = LocalReadingMode.current
@@ -136,7 +139,7 @@ private fun RenderBlock(
             )
         }
 
-        is MarkdownNode.CodeBlock -> CodeCard(node, index, textColor, codeBlockBg)
+        is MarkdownNode.CodeBlock -> CodeCard(node, index, textColor, codeBlockBg, saidCut)
 
         is MarkdownNode.ListItem -> {
             Row(
@@ -198,9 +201,13 @@ private fun CodeCard(
     index: Int,
     textColor: Color,
     codeBlockBg: Color,
+    saidCut: Boolean = false,
 ) {
     val open = LocalOpenArtifact.current
-    val page = remember(node) { if (ArtifactOpenPolicy.whole(node.code, node.closed)) ArtifactOpenPolicy.artifact(node.language, node.code)?.takeIf { it.isRenderable } else null }
+    val page =
+        remember(node, saidCut) {
+            if (ArtifactOpenPolicy.whole(node.code, node.closed, saidCut)) ArtifactOpenPolicy.artifact(node.language, node.code)?.takeIf { it.isRenderable } else null
+        }
     // LocalClipboard (its replacement) takes a platform ClipEntry, which common code cannot build; plain text is all this needs.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
