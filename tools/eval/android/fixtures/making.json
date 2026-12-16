@@ -1,0 +1,88 @@
+[
+  {
+    "id": "mk-dog",
+    "prompt": "Build me a web page about my dog Biscuit",
+    "mustContainAll": [
+      "```html",
+      "</html>",
+      "Biscuit"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-bakery",
+    "prompt": "make a landing page for a bakery called Rise",
+    "mustContainAll": [
+      "```html",
+      "</html>",
+      "Rise"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-recipe",
+    "prompt": "Write me a simple HTML page with a recipe for pancakes",
+    "mustContainAll": [
+      "```html",
+      "</html>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-hello",
+    "prompt": "code me a tiny webpage that says hello",
+    "mustContainAll": [
+      "```html",
+      "</html>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-short-pick",
+    "style": "short",
+    "prompt": "Can you build me a website for a cat cafe?",
+    "mustContainAll": [
+      "```html",
+      "</html>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-card",
+    "prompt": "generate an html birthday card for Ann",
+    "mustContainAll": [
+      "```html",
+      "</html>",
+      "Ann"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-how-to-is-not",
+    "prompt": "How do I make a website?",
+    "mustNotContain": [
+      "<!DOCTYPE"
+    ],
+    "minChars": 30,
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-plain-code",
+    "prompt": "Write a Python function that reverses a string.",
+    "mustContainAny": [
+      "def "
+    ],
+    "mustNotContain": [
+      "<!DOCTYPE"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  }
+]

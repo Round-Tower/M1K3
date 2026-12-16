@@ -1336,6 +1336,21 @@ class ChatWithToolsUseCaseTest {
             assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, engine.lastConfig!!.maxTokens)
         }
 
+    // Kev, 2026-12-16: "Coding also has not been worked on for Android". A page needs the room
+    // to be finished, so the Short pick neither rides under the ask nor caps it.
+    @Test
+    fun `an ask to make a web page is told how - and a short pick does not cut the page off`() =
+        runTest {
+            val engine = MockLlmEngine(response = "```html\n<!DOCTYPE html><html><body>Biscuit</body></html>\n```")
+            val useCase = buildUseCase(llmEngine = engine, answerStyle = app.m1k3.ai.domain.chat.AnswerStyle.SHORT)
+
+            useCase.execute("Build me a web page about my dog").toList()
+
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.CLAUSE in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue("(Keep it short:" !in engine.lastPrompt!!)
+            assertTrue(engine.lastConfig!!.maxTokens != app.m1k3.ai.domain.chat.AnswerStyle.SHORT_MAX_TOKENS, "the page was held to a short answer's budget")
+        }
+
     @Test
     fun `a balanced pick adds nothing to the question`() =
         runTest {

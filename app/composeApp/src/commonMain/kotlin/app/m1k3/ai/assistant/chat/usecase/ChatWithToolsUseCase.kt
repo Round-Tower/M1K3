@@ -192,8 +192,11 @@ class ChatWithToolsUseCase(
     ) {
         val spoken: Boolean get() = trace.spoken
 
+        /** An ask to make a web page ([app.m1k3.ai.domain.chat.MakingAsk]): a page needs the room to be finished. */
+        val making: Boolean = app.m1k3.ai.domain.chat.MakingAsk.page(question)
+
         /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
-        val held: Boolean get() = spoken || style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT
+        val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !making)
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -206,6 +209,8 @@ class ChatWithToolsUseCase(
         ): String =
             when {
                 spoken -> SpokenTurn.ask(question)
+                // A making ask is told how to write the page, in place of the length pick.
+                styled && making -> app.m1k3.ai.domain.chat.MakingAsk.ask(question)
                 styled -> style.ask(question)
                 else -> question
             }
