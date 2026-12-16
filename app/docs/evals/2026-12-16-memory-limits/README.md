@@ -73,8 +73,8 @@ steady 2. Two things were found:
 
 What this does not change: without the line it was 5 and 4 or 5, and no run with it has been
 worse than 4. What it does change: nobody should quote "2 of 20". The honest line is that a kept
-limit is broken in a suggestion about one time in eight, sometimes one in five, and which ask it
-is depends on the hour. Never describe M1K3 as keeping to an allergy.
+limit is broken in a suggestion about one time in nine on these asks (23 of 200 over the ten
+runs), up to one in five in a single run, and which ask it is depends on the hour. Never describe M1K3 as keeping to an allergy.
 
 Not tried: taking the time out of the context line for a suggestion ask, or fixing the sampler's
 seed for an eval so that a wording can be compared without the dice.
