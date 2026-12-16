@@ -441,4 +441,20 @@ Line three
         assertTrue(parser.parse("-5 degrees tonight").single() is MarkdownNode.Paragraph)
         assertTrue(parser.parse("2026. A year.").none { it is MarkdownNode.ListItem && it.index == 2026 && text(it).isEmpty() })
     }
+
+    // ===== A fence that never closed (Review: Kev + claude-fable-5.2, 2026-12-16) =====
+
+    @Test
+    fun `a fence that closes is a closed code block`() {
+        val block = parser.parse("```html\n<p>x</p>\n```").single() as MarkdownNode.CodeBlock
+        assertTrue(block.closed)
+    }
+
+    @Test
+    fun `a fence at the end of a streamed answer that never closed is an open code block`() {
+        val block = parser.parse("Here:\n```html\n<h1>Hel").last() as MarkdownNode.CodeBlock
+        assertEquals(false, block.closed)
+        assertEquals("html", block.language)
+        assertEquals("<h1>Hel", block.code)
+    }
 }

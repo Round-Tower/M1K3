@@ -30,6 +30,8 @@ sealed class MarkdownNode {
     data class CodeBlock(
         val code: String,
         val language: String?,
+        /** False for a fence that never closed (an answer still streaming): code, never offered as a page. */
+        val closed: Boolean = true,
     ) : MarkdownNode()
 
     data class Heading(
@@ -112,7 +114,7 @@ class MarkdownParser {
                     codeLines.add(lines[i])
                     i++
                 }
-                blocks.add(BlockRaw.Code(codeLines.joinToString("\n"), lang))
+                blocks.add(BlockRaw.Code(codeLines.joinToString("\n"), lang, closed))
                 continue
             }
 
@@ -168,7 +170,7 @@ class MarkdownParser {
     private fun parseBlock(block: BlockRaw): MarkdownNode? =
         when (block) {
             is BlockRaw.Code -> {
-                MarkdownNode.CodeBlock(block.code, block.language)
+                MarkdownNode.CodeBlock(block.code, block.language, block.closed)
             }
 
             is BlockRaw.HeadingLine -> {
@@ -343,6 +345,7 @@ class MarkdownParser {
         data class Code(
             val code: String,
             val language: String?,
+            val closed: Boolean,
         ) : BlockRaw()
 
         data class HeadingLine(

@@ -36,4 +36,13 @@ class AnswerTextTest {
     fun `an answer that is only reasoning shows nothing`() {
         assertEquals("", AnswerText.displayed("<think>all of it</think>"))
     }
+
+    // Review: Kev + claude-fable-5.2, 2026-12-16 — the page cards read the answer's markup, minus its reasoning.
+    @Test
+    fun `without reasoning keeps an artifact tag and drops the thinking`() {
+        assertEquals(
+            "Here.\n<artifact id=\"t\"><p>x</p></artifact>",
+            AnswerText.withoutReasoning("<think>```html\n<p>no</p>\n```</think>Here.\n<artifact id=\"t\"><p>x</p></artifact>"),
+        )
+    }
 }

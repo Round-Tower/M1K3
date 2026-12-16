@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -462,6 +461,8 @@ fun ChatScreen(
         val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
         // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
         var openPage by remember { mutableStateOf<String?>(null) }
+        // The page or code a person tapped Open on, while its sheet is open. Not saved, like openPage.
+        var openArtifact by remember { mutableStateOf<app.m1k3.ai.domain.chat.artifact.CodeArtifact?>(null) }
         val face =
             remember {
                 app.m1k3.ai.domain.avatar.FaceChoice
@@ -544,6 +545,7 @@ fun ChatScreen(
                     // A tapped web source opens in the private page viewer, over the chat.
                     androidx.compose.runtime.CompositionLocalProvider(
                         app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
+                        app.m1k3.ai.assistant.design.components.LocalOpenArtifact provides { artifact -> openArtifact = artifact },
                     ) {
                         ChatMessageList(
                             messages = uiState.messages,
@@ -564,6 +566,7 @@ fun ChatScreen(
                         )
                     }
                     openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
+                    openArtifact?.let { artifact -> ArtifactSheet(artifact = artifact, onClose = { openArtifact = null }) }
                 }
 
                 // Under the face, at the iPhone app's 66.5%: the wordmark on an empty
@@ -833,10 +836,6 @@ fun ChatBubble(
                         { onSpeak(message.text) }
                     } else {
                         null
-                    },
-                artifactContent =
-                    message.artifact?.let { artifact ->
-                        { ArtifactView(source = artifact.html, modifier = Modifier.fillMaxWidth().height(320.dp)) }
                     },
                 thinkingPill =
                     if (!message.thinkingContent.isNullOrEmpty() || isThinking) {

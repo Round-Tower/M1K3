@@ -18,6 +18,7 @@ import app.m1k3.ai.domain.chat.StreamingThinkTagParser
 import app.m1k3.ai.domain.chat.TurnTrace
 import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
+import app.m1k3.ai.domain.chat.artifact.CodeBlockDetector
 import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryLines
 import app.m1k3.ai.domain.memory.MemoryPick
@@ -377,7 +378,7 @@ class ChatWithToolsUseCase(
                         chars = text.length,
                         tokens = event.response.stats.tokenCount,
                         ms = event.response.stats.durationMs,
-                        artifacts = ArtifactParser.parse(text).artifacts.size,
+                        artifacts = CodeBlockDetector.detect(text).count { it.isRenderable },
                         htmlStripped = htmlStripped,
                         offersSearch = chip != null,
                         chip = chip,

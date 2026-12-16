@@ -1,0 +1,36 @@
+// Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file; ports the Mac's ArtifactOpenPolicy.swift).
+// Context: which code opens in the page sheet. [autoOpen] is here, tested, and deliberately NOT used by the UI yet:
+// a page does not open by itself when an answer finishes. Confidence: 0.85.
+package app.m1k3.ai.domain.chat.artifact
+
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Language
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact.Origin
+
+object ArtifactOpenPolicy {
+    /**
+     * The artifact behind one code block's Open button. [language] is the fence tag (null or empty when untagged).
+     * A blank block opens nothing; anything else opens as the language its tag names, sniffed from its source when
+     * untagged, else as generic code.
+     */
+    fun artifact(
+        language: String?,
+        code: String,
+    ): CodeArtifact? {
+        val source = code.trim()
+        if (source.isEmpty()) return null
+        val tag = CodeBlockDetector.normalisedTag(language.orEmpty())
+        return CodeBlockDetector.artifact(tag, source) ?: CodeArtifact(source, Language.Code)
+    }
+
+    /** The first renderable artifact of a finished answer's text, else nothing. Not wired to the UI. */
+    fun autoOpen(inAnswer: String): CodeArtifact? = autoOpen(CodeBlockDetector.detect(inAnswer))
+
+    fun autoOpen(from: List<CodeArtifact>): CodeArtifact? = from.firstOrNull { it.isRenderable }
+
+    /**
+     * The pages in an answer that have no code block of their own to carry an Open button: an `<artifact>` tag
+     * (hidden from the words) and an unfenced whole-text document. The answer shows each as a page card.
+     */
+    fun pageCards(inAnswer: String): List<CodeArtifact> =
+        CodeBlockDetector.detect(inAnswer).filter { it.isRenderable && it.origin != Origin.Fence }
+}

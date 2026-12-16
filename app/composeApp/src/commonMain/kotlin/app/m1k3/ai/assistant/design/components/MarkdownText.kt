@@ -5,9 +5,23 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -24,6 +38,12 @@ import app.m1k3.ai.domain.chat.markdown.MarkdownNode
 import app.m1k3.ai.domain.chat.markdown.MarkdownParser
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import app.m1k3.ai.assistant.design.theme.MaTheme
+
+/**
+ * How a code block or page card opens in the page sheet. The chat screen provides it (Android's sheet); with none,
+ * a block has Copy and no Open button.
+ */
+val LocalOpenArtifact = staticCompositionLocalOf<((CodeArtifact) -> Unit)?> { null }
 
 /**
  * Renders markdown-formatted text in chat bubbles.
@@ -93,26 +113,7 @@ private fun RenderBlock(
             )
         }
 
-        is MarkdownNode.CodeBlock -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MaRadius.sm))
-                    .background(codeBlockBg)
-                    .padding(MaSpacing.md)
-            ) {
-                Text(
-                    text = node.code,
-                    style = MaTypography.bodySmall.copy(
-                        fontFamily = MaFontFamilyMono,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    ),
-                    color = textColor,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                )
-            }
-        }
+        is MarkdownNode.CodeBlock -> CodeCard(node, textColor, codeBlockBg)
 
         is MarkdownNode.ListItem -> {
             Row(
@@ -154,6 +155,90 @@ private fun RenderBlock(
                 style = body,
             )
         }
+    }
+}
+
+/**
+ * A fenced block as a card: a small header row (the language, when the fence gave one; Copy; and Open for a block
+ * that is a page and has closed), then the code. A fence that has not closed yet (an answer still streaming) is
+ * code only: it is never offered as a page.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new function; the block was a bare box of text).
+ * Context: Kev asked for pages and code to be something you can act on. Confidence: 0.7 (read in code, not yet on a device).
+ */
+@Composable
+private fun CodeCard(
+    node: MarkdownNode.CodeBlock,
+    textColor: Color,
+    codeBlockBg: Color,
+) {
+    val open = LocalOpenArtifact.current
+    val page = remember(node) { if (node.closed) ArtifactOpenPolicy.artifact(node.language, node.code)?.takeIf { it.isRenderable } else null }
+    // LocalClipboard (its replacement) takes a platform ClipEntry, which common code cannot build; plain text is all this needs.
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val label = node.language?.trim()?.takeIf { it.isNotEmpty() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MaRadius.sm))
+            .background(codeBlockBg),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = MaSpacing.md, end = MaSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label.orEmpty(),
+                style = MaTypography.labelMedium,
+                color = MaColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (page != null && open != null) {
+                CodeCardAction(Icons.AutoMirrored.Outlined.OpenInNew, "Open", "Open page") { open(page) }
+            }
+            CodeCardAction(Icons.Outlined.ContentCopy, "Copy", "Copy code") { clipboard.setText(AnnotatedString(node.code)) }
+        }
+        Text(
+            text = node.code,
+            style = MaTypography.bodySmall.copy(
+                fontFamily = MaFontFamilyMono,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            ),
+            color = textColor,
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.md),
+        )
+    }
+}
+
+/** A small labelled action in a code card's header, at a full 48 dp touch target (Android's floor). */
+@Composable
+private fun CodeCardAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickableFelt(role = Role.Button, onClickLabel = description, onClick = onClick)
+            .padding(horizontal = MaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaSpacing.xs, Alignment.CenterHorizontally),
+    ) {
+        Icon(imageVector = icon, contentDescription = description, tint = MaColors.textSecondary(), modifier = Modifier.size(16.dp))
+        Text(text = text, style = MaTypography.labelLarge, color = MaColors.textSecondary())
     }
 }
 

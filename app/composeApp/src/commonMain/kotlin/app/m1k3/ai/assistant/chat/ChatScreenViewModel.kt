@@ -2159,16 +2159,13 @@ class ChatScreenViewModel(
         _uiState.update { state ->
             val updatedMessages = state.messages.toMutableList()
             if (updatedMessages.isNotEmpty()) {
-                val parseResult =
-                    app.m1k3.ai.domain.chat.artifact.ArtifactParser
-                        .parse(finalText)
-                val artifact = parseResult.artifacts.firstOrNull()
+                // A page in the answer is not attached here: it is found from the text when the answer is drawn
+                // (CodeBlockDetector), so this path and the tools path, and a chat reloaded from History, show it alike.
                 updatedMessages[updatedMessages.lastIndex] =
                     updatedMessages.last().copy(
                         text = finalText,
                         inferenceStats = stats.formatFull(),
                         ragSources = context.ragSources,
-                        artifact = artifact,
                         thinkingContent = thinkParser.thinkingContent,
                         thinkingDurationMs = if (thinkParser.thinkingContent != null) thinkParser.thinkingDurationMs else null,
                     )

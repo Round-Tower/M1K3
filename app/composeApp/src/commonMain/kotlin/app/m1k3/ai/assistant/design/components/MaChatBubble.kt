@@ -46,6 +46,8 @@ import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.chat.AnswerText
 import app.m1k3.ai.domain.chat.TurnNotes
+import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
@@ -132,8 +134,6 @@ fun MaChatBubbleAI(
     isError: Boolean = false,
     ragSources: String? = null,
     onSpeak: (() -> Unit)? = null,
-    /** Renders an artifact (e.g. ArtifactView) — null for plain text responses */
-    artifactContent: (@Composable () -> Unit)? = null,
     /** Renders the ThinkingPill above the bubble — passed as slot from androidMain ChatScreen */
     thinkingPill: (@Composable () -> Unit)? = null,
     /** Renders the ToolCallPill below thinking, above bubble — shows tool execution results */
@@ -194,15 +194,20 @@ fun MaChatBubbleAI(
                         val answer = if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text)
                         val displayText = AnswerText.displayed(text)
                         val bodyText = AnswerText.displayed(answer.body)
+                        // A page the answer carries outside a code block (an <artifact> tag, hidden from the words
+                        // above) is a compact card that opens the page sheet. Found from the text each time, so
+                        // every path, and a chat reloaded from History, shows it; none while streaming or on an error.
+                        val pages =
+                            if (isStreaming || isError) emptyList() else remember(text) { ArtifactOpenPolicy.pageCards(AnswerText.withoutReasoning(text)) }
                         // Live markdown even while streaming — the parser treats unclosed
                         // markers as literal and self-corrects as tokens arrive, and
                         // on-device decode makes per-token parse cost negligible (iOS
                         // renders live the same way).
-                        if (bodyText.isNotEmpty() || artifactContent == null) {
+                        if (bodyText.isNotEmpty() || pages.isEmpty()) {
                             MarkdownText(text = bodyText, isError = isError)
                         }
                         if (answer.sources.isNotEmpty()) WebSources(answer.sources)
-                        artifactContent?.invoke()
+                        pages.forEach { PageCard(it) }
 
                         // Under a finished answer: speak and copy, at a full 48 dp touch
                         // target each (the iPhone app's action row; share, keep and
@@ -246,6 +251,45 @@ fun MaChatBubbleAI(
         } // close outer Column (widthIn)
     } // close Row
 } // close MaChatBubbleAI
+
+/**
+ * A page in an answer, as a compact card ("Page", Open) that opens the page sheet: no WebView is made inside the
+ * scrolling chat list. With no sheet to open it into ([LocalOpenArtifact] is null) it is not tappable.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new function; a fixed 320 dp WebView sat here before).
+ * Confidence: 0.7 (read in code, not yet on a device).
+ */
+@Composable
+private fun PageCard(page: CodeArtifact) {
+    val open = LocalOpenArtifact.current
+    val shape = RoundedCornerShape(MaRadius.sm)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, MaColors.BorderSubtle, shape)
+                .then(
+                    if (open != null) Modifier.clickableFelt(role = Role.Button, onClickLabel = "Open ${page.displayTitle}") { open(page) } else Modifier,
+                )
+                .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
+    ) {
+        Icon(imageVector = Icons.Outlined.Description, contentDescription = null, tint = MaColors.TextSecondary, modifier = Modifier.size(20.dp))
+        Text(
+            text = page.displayTitle,
+            style = MaTypography.labelLarge,
+            color = MaColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (open != null) Text(text = "Open", style = MaTypography.labelLarge, color = MaColors.accent())
+    }
+}
 
 /** One quiet icon under an answer, with a 48 dp touch target (Android's floor; the iPhone's is 44). */
 /**
