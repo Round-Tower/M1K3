@@ -88,12 +88,6 @@ class MakingAskTest {
         }
     }
 
-    // Big's persona told it to wrap "interactive content (charts, timers, calculators)" in an artifact tag. Those
-    // need a script, and no script runs in a sealed page: the line asked for pages that could do nothing.
-    @Test
-    fun `no brain's persona teaches the artifact tag - a page is asked for in a chat of its own`() {
-        for (model in app.m1k3.ai.domain.ai.LlmModel.all()) assertFalse(MakingAsk.taughtInThePersona(model), model.toString())
-    }
 
     @Test
     fun `every brief asks for a page's body in one block - and for no styling, picture or script`() {

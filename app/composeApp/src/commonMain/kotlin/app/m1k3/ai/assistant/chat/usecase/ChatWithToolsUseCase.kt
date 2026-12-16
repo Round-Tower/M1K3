@@ -161,13 +161,6 @@ class ChatWithToolsUseCase(
     /** The person's pick of how long answers are (Settings ▸ You), read when a turn starts. */
     private val answerStyle: () -> app.m1k3.ai.domain.chat.AnswerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.BALANCED },
 ) {
-    /**
-     * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
-     * answer is read and spoken; Big, taught artifacts, answered one as a page (Kev's Pixel,
-     * 2026-12-05). Blank means [systemPrompt].
-     */
-    var webSystemPrompt: String = ""
-
     /** Reads the web gate's reason for the turn's log line (pure; the registry's filter decides). */
     private val gateReader = ToolFilter()
     private var turns = 0
@@ -335,7 +328,9 @@ class ChatWithToolsUseCase(
                 if (event is ChatEvent.Complete && askedIn == chat && box.trace.failure == null) {
                     // Not a page M1K3 wrote (said back, a slice of its source pulls the next answer
                     // towards HTML), and not a turn nobody typed: shared text said back as "the
-                    // person's ask" would ride later turns as if it were theirs.
+                    // person's ask" would ride later turns as if it were theirs. What is noted is
+                    // `prompt`, the words as typed: never the ask as sent, which may carry a
+                    // style clause or `MemoryLines.SUIT_ME` (a test pins this).
                     if (!box.madeHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
                 }
             }
@@ -744,7 +739,6 @@ class ChatWithToolsUseCase(
 
                         val processed = processLlmOutput.execute(rawResponse, confirmedToolIds, offeredToolIds = relevantTools.map { it.id }.toSet())
                         logger.d { "Processed output type: ${processed::class.simpleName}" }
-                        println("DEBUG(ChatWithTools) Processed: ${processed::class.simpleName}")
 
                         when (processed) {
                             is ProcessedOutput.TextOnly -> {
@@ -752,7 +746,7 @@ class ChatWithToolsUseCase(
                                 val knowledgeTools = relevantTools.filter { it.category == ToolCategory.KNOWLEDGE }
                                 if (knowledgeTools.isNotEmpty()) {
                                     // Force-execute: the model didn't call the tool, but we know it should
-                                    println("DEBUG(ChatWithTools) Force-executing ${knowledgeTools.size} KNOWLEDGE tools the model ignored")
+                                    logger.i { "Force-executing ${knowledgeTools.size} knowledge tools the brain passed over" }
                                     val forceResults = forceExecuteTools(knowledgeTools, prompt)
 
                                     send(
@@ -819,11 +813,11 @@ class ChatWithToolsUseCase(
                         }
                     }.onFailure { e ->
                         logger.e(e) { "Generation failed" }
-                        send(ChatEvent.Failed(mapExceptionToError(e)))
+                        send(ChatEvent.Failed(ChatError.fromException(e)))
                     }
             } catch (e: Exception) {
                 logger.e(e) { "Chat flow error" }
-                send(ChatEvent.Failed(mapExceptionToError(e)))
+                send(ChatEvent.Failed(ChatError.fromException(e)))
             }
         }
 
@@ -849,8 +843,8 @@ class ChatWithToolsUseCase(
  * own ("and tomorrow?") still searches for those words. Confidence 0.75.
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 — Big answered a web turn on Kev's Pixel as an HTML
- * page, not a summary. A web turn now gets [webSystemPrompt] (no artifact teaching), the results
- * ask for plain sentences, and the streamed and final answer go through WebGrounding.plainAnswer.
+ * page, not a summary. A web turn got a persona of its own with no artifact teaching (gone
+ * 2026-12-16: no persona teaches the tag now), the results ask for plain sentences, and the streamed and final answer go through WebGrounding.plainAnswer.
  * Every turn (not only web) logs one [TurnTrace] line under the tag M1K3Turn: engine, route,
  * gate reason, tools offered and run, answer shape. Ids and counts only. Confidence 0.8.
      *
@@ -1050,7 +1044,7 @@ class ChatWithToolsUseCase(
         startTime: Long,
         /** The whole user message, when it is not a web block over the question. */
         message: String? = null,
-        system: String = webSystemPrompt.ifBlank { systemPrompt },
+        system: String = systemPrompt,
         /** The last word on the answer before it is shown ([Readings.settle]). */
         settle: (String) -> String = { it },
         /** What is shown if the brain fails; null fails the turn. */
@@ -1119,7 +1113,7 @@ class ChatWithToolsUseCase(
                     scope.send(ChatEvent.Complete(ChatResponse(text = ifNoAnswer, stats = buildStats(0, duration, context), context = context, toolResults = toolResults, toolResultsFormatted = null)))
                     return@onFailure
                 }
-                scope.send(ChatEvent.Failed(mapExceptionToError(e)))
+                scope.send(ChatEvent.Failed(ChatError.fromException(e)))
             }
     }
 
@@ -1152,7 +1146,6 @@ class ChatWithToolsUseCase(
         val toolsJson = OaiChatSerializer.toolsJson(relevantTools)
 
         logger.i { "Native chat: ${relevantTools.size} tools, ${messagesJson.length}c msgs, ${toolsJson.length}c tools" }
-        println("DEBUG(ChatWithTools) NATIVE path: tools=${relevantTools.map { it.id }}")
 
         scope.send(ChatEvent.Generating)
 
@@ -1203,7 +1196,6 @@ class ChatWithToolsUseCase(
                     "Native chat done: ${output.content.length}c content, " +
                         "${output.toolCalls.size} tool calls, ${duration}ms"
                 }
-                println("DEBUG(ChatWithTools) NATIVE result: tools=${output.toolCalls.map { it.name }}")
 
                 if (output.toolCalls.isEmpty()) {
                     // Model answered without tools — hand to the ignored-KNOWLEDGE fallback.
@@ -1487,16 +1479,6 @@ class ChatWithToolsUseCase(
 
         /** Replies the app writes itself, never carried into a chat opened again. */
         val SET_REPLIES = setOf(WebGrounding.READ_OFF_REPLY, WebGrounding.HELD_REPLY, WebGrounding.HELD_REPLY_SPOKEN)
-    }
-
-    private fun mapExceptionToError(e: Throwable): ChatError {
-        val message = e.message ?: "Unknown error"
-        return when {
-            message.contains("OutOfMemory", ignoreCase = true) -> ChatError.OutOfMemory(message)
-            message.contains("timeout", ignoreCase = true) -> ChatError.Timeout(message)
-            message.contains("model", ignoreCase = true) -> ChatError.ModelError(message)
-            else -> ChatError.Unknown(message)
-        }
     }
 }
 

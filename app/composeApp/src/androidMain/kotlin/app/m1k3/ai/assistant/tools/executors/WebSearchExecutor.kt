@@ -143,8 +143,9 @@ class WebSearchExecutor : ToolExecutor {
                     executionTimeMs = System.currentTimeMillis() - startTime,
                 )
             } catch (e: Exception) {
-                println("DEBUG(WebSearch) FAILED: ${e::class.simpleName}: ${e.message}")
-                e.printStackTrace()
+                // The kind of failure only: a connection's message can hold the address asked for, and
+                // with it the words searched for. The log can be shared.
+                logger.w { "Web search failed: ${e::class.simpleName}" }
                 ToolResult.Failure(
                     toolId = toolId,
                     error = ToolError.ExecutionFailed(e),

@@ -482,7 +482,7 @@ class ChatScreenViewModel(
                     }
             } catch (e: Exception) {
                 logger.e(e) { "Failed to initialize AI engine" }
-                val error = mapExceptionToError(e)
+                val error = ChatError.fromException(e)
                 _uiState.update { it.copy(engineState = EngineState.Failed(error)) }
             } finally {
                 engineInitInFlight = false
@@ -568,7 +568,7 @@ class ChatScreenViewModel(
                 generateResponseWithTools(line, read = app.m1k3.ai.domain.tools.web.PageAsk(url = url, question = question))
             } catch (e: Exception) {
                 logger.e(e) { "Failed to read a page" }
-                val error = mapExceptionToError(e)
+                val error = ChatError.fromException(e)
                 _uiState.update { it.copy(generationState = GenerationState.Failed(error), error = error) }
             }
         }
@@ -610,7 +610,7 @@ class ChatScreenViewModel(
                 generateResponse(inputText)
             } catch (e: Exception) {
                 logger.e(e) { "Failed to send message" }
-                val error = mapExceptionToError(e)
+                val error = ChatError.fromException(e)
                 _uiState.update {
                     it.copy(
                         generationState = GenerationState.Failed(error),
@@ -1116,8 +1116,8 @@ class ChatScreenViewModel(
                 logger.e(e) { "Model switch error" }
                 _uiState.update {
                     it.copy(
-                        engineState = EngineState.Failed(mapExceptionToError(e)),
-                        error = mapExceptionToError(e),
+                        engineState = EngineState.Failed(ChatError.fromException(e)),
+                        error = ChatError.fromException(e),
                     )
                 }
             }
@@ -1656,9 +1656,6 @@ class ChatScreenViewModel(
                     currentDate = currentDate,
                     deviceTierName = deviceTier.name.lowercase().replaceFirstChar { it.uppercase() },
                     contextWindowTokens = maxContextTokens,
-                    // No brain's persona teaches the artifact tag now: a page is asked for in a chat of its own
-                    // (MakingAsk), and the "charts, timers, calculators" Big was told to write need a script no sealed page runs.
-                    teachesArtifacts = app.m1k3.ai.domain.chat.MakingAsk.taughtInThePersona(_uiState.value.currentModel),
                     teachesThinking = ThinkingPolicy.enabled(_uiState.value.currentModel),
                     availableTools =
                         if (chatWithTools != null) {
@@ -1669,10 +1666,6 @@ class ChatScreenViewModel(
                 )
             compactSystemPrompt = systemPromptBuilder.build(promptInput)
             chatWithTools?.systemPrompt = compactSystemPrompt ?: ""
-            // A web answer is read and spoken, never a page: its turn is not taught artifacts
-            // (Kev's Pixel, 2026-12-05: Big answered a search as HTML). Kev + claude-opus-5.5.
-            chatWithTools?.webSystemPrompt =
-                if (promptInput.teachesArtifacts) systemPromptBuilder.build(promptInput.copy(teachesArtifacts = false)) else ""
             chatWithTools?.thinkingEnabled = ThinkingPolicy.enabled(_uiState.value.currentModel)
             logger.i { "System prompt primed (${compactSystemPrompt?.length ?: 0} chars)" }
         } catch (e: Exception) {
@@ -2232,7 +2225,7 @@ class ChatScreenViewModel(
     private fun handleGenerationFailure(e: Throwable) {
         logger.e(e as? Exception ?: RuntimeException(e)) { "Generation failed" }
         cue(Earcon.ERROR)
-        val chatError = mapExceptionToError(e as? Exception ?: RuntimeException(e))
+        val chatError = ChatError.fromException(e as? Exception ?: RuntimeException(e))
         _uiState.update { state ->
             val updatedMessages = state.messages.dropLast(1)
             state.copy(
@@ -2349,16 +2342,6 @@ class ChatScreenViewModel(
                         deviceTier = deviceTier,
                     ),
             )
-        }
-    }
-
-    private fun mapExceptionToError(e: Exception): ChatError {
-        val message = e.message ?: "Unknown error"
-        return when {
-            message.contains("OutOfMemory", ignoreCase = true) -> ChatError.OutOfMemory(message)
-            message.contains("timeout", ignoreCase = true) -> ChatError.Timeout(message)
-            message.contains("model", ignoreCase = true) -> ChatError.ModelError(message)
-            else -> ChatError.Unknown(message)
         }
     }
 

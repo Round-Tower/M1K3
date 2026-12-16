@@ -334,9 +334,10 @@ class ChatWithToolsWebSearchTest {
         }
 
     // Kev's Pixel, 2026-12-05 (Kev + claude-opus-5.5): Big, taught HTML artifacts, answered a
-    // search as a page and never summarised it.
+    // search as a page and never summarised it. No persona teaches the tag now (2026-12-16), and
+    // a web answer that comes back as a page anyway is still shown as its words.
     @Test
-    fun `a web turn is not taught artifacts and its answer is plain text`() =
+    fun `a web answer written as a page is shown as plain text`() =
         runTest {
             val engine =
                 PlainEngine(response = "Tonight: <artifact id=\"e\" type=\"html\"><ul><li>Jazz at the Triskel</li></ul></artifact>")
@@ -353,14 +354,12 @@ class ChatWithToolsWebSearchTest {
                             app.m1k3.ai.domain.chat.services.ContextAssembler(),
                         ),
                 )
-            useCase.systemPrompt = "PERSONA. For interactive content, wrap in <artifact> tags."
-            useCase.webSystemPrompt = "PERSONA."
+            useCase.systemPrompt = "PERSONA."
 
             val events = useCase.execute("search the web for what's on in Cork").toList()
 
             val prompt = engine.prompts.single()
             assertTrue("PERSONA." in prompt, prompt)
-            assertFalse("<artifact> tags" in prompt, prompt)
             val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
             assertFalse("<" in text, text)
             assertTrue("Jazz at the Triskel" in text, text)

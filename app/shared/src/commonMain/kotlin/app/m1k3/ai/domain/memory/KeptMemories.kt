@@ -437,11 +437,13 @@ object MemoryLines {
      * and a vegetarian a turkey sandwich. On twenty suggestion asks with a hard limit kept (an allergy, a diet, no
      * alcohol, no gluten: fixtures/memory-limits.json), read answer by answer, it broke the limit in 5 and then 4
      * or 5 of 20 (a beef Wellington and salmon for a vegetarian, wine for a non-drinker, wheat crackers for a
-     * coeliac). The memory was in the prompt each time, a turn back. With this line under the ask: 2 of 20, twice.
+     * coeliac). The memory was in the prompt each time, a turn back. With this line under the ask: 2 of 20 on each of three runs.
      * A sentence in [TURN_HEAD] instead ("anything you suggest for me has to fit them") gave 3 of 20, and both
      * together 2 of 20 with memories said back unasked ("Biscuit might like something crunchy"), so this alone.
      * Confidence: 0.6. One brain (Big, LiteRT CPU), an emulator, twenty asks, two runs an arm; two asks still miss.
      * Write-up: docs/evals/2026-12-16-memory-limits. Change a word only with that set run again and read.
+     * Review: Kev + claude-fable-5.2, 2026-12-16. The count under the ask corrected to the write-up's: three runs (2, 2, 2),
+     * not two. Nothing else changed.
      */
     const val SUIT_ME = "(Whatever you suggest has to suit what I told you about me.)"
 

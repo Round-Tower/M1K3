@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.embedding
 
 import android.content.Context
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,6 +49,7 @@ class EmbeddingEngineManagerImpl(
 
     companion object {
         private const val TAG = "EmbeddingEngineManager"
+        private val logger = Logger.withTag(TAG)
 
         @Volatile
         private var INSTANCE: EmbeddingEngineManagerImpl? = null
@@ -105,7 +107,7 @@ class EmbeddingEngineManagerImpl(
 
             try {
                 currentStatus = EmbeddingLoadStatus(LoadState.LOADING)
-                println("🔄 [$TAG] Initializing embedding engine...")
+                logger.i { "Initializing embedding engine" }
 
                 val startTime = System.currentTimeMillis()
 
@@ -126,7 +128,7 @@ class EmbeddingEngineManagerImpl(
                         dimensions = engine.embeddingDimensions
                     )
 
-                    println("✅ [$TAG] Loaded ${engine.modelName} in ${loadTime}ms (${engine.embeddingDimensions}-dim)")
+                    logger.i { "Loaded ${engine.modelName} in ${loadTime}ms (${engine.embeddingDimensions}-dim)" }
                     Result.success(engine)
                 } else {
                     val error = loadResult.exceptionOrNull()?.message ?: "Unknown error"
@@ -135,7 +137,7 @@ class EmbeddingEngineManagerImpl(
                         error = error
                     )
 
-                    println("❌ [$TAG] Failed to load embedding model: $error")
+                    logger.e { "Failed to load embedding model: $error" }
                     Result.failure(loadResult.exceptionOrNull() ?: Exception(error))
                 }
             } catch (e: Exception) {
@@ -144,7 +146,7 @@ class EmbeddingEngineManagerImpl(
                     error = e.message ?: "Initialization failed"
                 )
 
-                println("❌ [$TAG] Initialization exception: ${e.message}")
+                logger.e(e) { "Embedding engine failed to initialize" }
                 e.printStackTrace()
                 Result.failure(e)
             }
@@ -178,11 +180,11 @@ class EmbeddingEngineManagerImpl(
     override suspend fun release(): Unit = withContext(Dispatchers.IO) {
         initMutex.withLock {
             cachedEngine?.let { engine ->
-                println("🔄 [$TAG] Releasing ${engine.modelName}...")
+                logger.i { "Releasing ${engine.modelName}" }
                 engine.unloadModel()
                 cachedEngine = null
                 currentStatus = EmbeddingLoadStatus(LoadState.IDLE)
-                println("✅ [$TAG] Resources released")
+                logger.i { "Resources released" }
             }
         }
     }
