@@ -2,6 +2,7 @@ package app.m1k3.ai.domain.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -84,5 +85,55 @@ class TurnTraceTest {
         assertEquals("off", TurnTrace.gate("asked", webOffered = false, webOn = false))
         assertEquals("about-someone", TurnTrace.gate("about-someone", webOffered = false, webOn = true))
         assertEquals("not-asked", TurnTrace.gate("not-asked", webOffered = false, webOn = true))
+    }
+
+    // ----- did the chip help? (2026-12-15) Counts only: which chip showed, and how a search was reached.
+
+    @Test
+    fun `the line says why the chip showed`() {
+        val base = TurnTrace(turn = 1, engine = "E", gate = "not-asked", offered = emptyList(), route = "plain")
+        val world = base.answered(10, 3, 100, artifacts = 0, htmlStripped = false, offersSearch = true, chip = "world").line()
+        assertTrue("chip=search:world" in world, world)
+        val noData = base.answered(10, 3, 100, artifacts = 0, htmlStripped = false, offersSearch = true, chip = "no-live-data").line()
+        assertTrue("chip=search ·" in noData, noData)
+        val none = base.answered(10, 3, 100, artifacts = 0, htmlStripped = false, offersSearch = false).line()
+        assertFalse("chip=" in none, none)
+    }
+
+    @Test
+    fun `the line says how a search was reached`() {
+        val base = TurnTrace(turn = 2, engine = "E", gate = "asked", offered = listOf("web_search"), route = "web")
+        assertTrue("from=chip" in base.reached("chip").line())
+        assertTrue("after=plain" in base.reached("plain").line())
+        assertFalse("from=" in base.line() || "after=" in base.line())
+    }
+
+    @Test
+    fun `how a search was reached is read from the turn before it`() {
+        // The chip showed and the next message is its draft: a tap. Edited drafts still count.
+        assertEquals("chip", TurnTrace.reachedBy(gate = "asked", isChipDraft = true, chipShownBefore = true, routeBefore = "plain"))
+        // No chip was showing: the same words were typed.
+        assertEquals("plain", TurnTrace.reachedBy(gate = "asked", isChipDraft = true, chipShownBefore = false, routeBefore = "plain"))
+        assertEquals("plain", TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = true, routeBefore = "plain"))
+        // The app was reopened on a chat (no turn before in this sitting): the draft's exact words are the chip's.
+        assertEquals("chip", TurnTrace.reachedBy(gate = "asked", isChipDraft = true, chipShownBefore = false, routeBefore = null))
+        // A search that follows a search, or opens a chat, was reached by nothing.
+        assertEquals(null, TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = false, routeBefore = "web"))
+        assertEquals(null, TurnTrace.reachedBy(gate = "asked", isChipDraft = false, chipShownBefore = false, routeBefore = null))
+        assertEquals(null, TurnTrace.reachedBy(gate = "not-asked", isChipDraft = false, chipShownBefore = true, routeBefore = "plain"))
+    }
+
+    // 2026-12-15 (context): nothing budgets the whole prompt, so the line says how full the
+    // brain's window was, as the runtime counted it. Numbers only.
+    @Test
+    fun `the line says how much of the window the prompt took, when the engine counted it`() {
+        val base = TurnTrace(turn = 1, engine = "LiteRtLmEngine", gate = "not-asked", offered = emptyList()).routed("plain")
+        val counted = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false).prompted(tokens = 812, window = 3072)
+        assertTrue("prompt=812/3072" in counted.line(), counted.line())
+        // Most of the window gone before the answer starts is worth seeing at a glance.
+        val full = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false).prompted(tokens = 2500, window = 3072)
+        assertTrue("prompt=2500/3072!" in full.line(), full.line())
+        val uncounted = base.answered(chars = 90, tokens = 20, ms = 900, artifacts = 0, htmlStripped = false, offersSearch = false)
+        assertTrue("prompt=" !in uncounted.line())
     }
 }

@@ -11,7 +11,6 @@ import app.m1k3.ai.assistant.tools.executors.OpenSettingsExecutor
 import app.m1k3.ai.assistant.tools.executors.SetAlarmExecutor
 import app.m1k3.ai.assistant.tools.executors.SetTimerExecutor
 import app.m1k3.ai.assistant.tools.executors.SetVolumeExecutor
-import app.m1k3.ai.assistant.tools.executors.ToggleFlashlightExecutor
 import app.m1k3.ai.assistant.tools.executors.WebSearchExecutor
 import app.m1k3.ai.domain.tools.ParameterType
 import app.m1k3.ai.domain.tools.Tool
@@ -24,12 +23,14 @@ import app.m1k3.ai.domain.tools.ToolParameter
  * Registers all platform-specific tool executors that use Android APIs
  * like Intents, system services, and ContentProviders.
  *
- * **Available Tools (11 total):**
- * - Device Info: battery level, current time, volume
- * - System Controls: flashlight, set volume, set alarm, set timer
- * - App Launchers: camera, browser, settings, maps
- * - Context Intelligence: notifications, health, screen time
+ * **The tools (11):**
+ * - Readings: battery level, the time, the volume (the volume only when plainly asked for)
+ * - Changes: set volume, set alarm, set timer
+ * - Opens: camera, browser, settings, maps
  * - Web: search (DuckDuckGo, no API key)
+ *
+ * The torch is not one (Kev, 2026-12-16: "the light on/off ... isn't a real use case for an app
+ * like this"). An ask for it is answered by `ToolAsk.leftToThePhone`.
  *
  * @param context Android application context
  */
@@ -106,26 +107,6 @@ class AndroidToolRegistry(
     }
 
     private fun registerSystemTools() {
-        // Flashlight
-        registerTool(
-            Tool(
-                id = "toggle_flashlight",
-                name = "Toggle Flashlight",
-                description = "Turns the device flashlight on or off",
-                parameters =
-                    listOf(
-                        ToolParameter(
-                            name = "enable",
-                            type = ParameterType.BOOLEAN,
-                            description = "true to turn on, false to turn off",
-                            required = true,
-                        ),
-                    ),
-                category = ToolCategory.SYSTEM,
-            ),
-            ToggleFlashlightExecutor(context),
-        )
-
         // Set Volume
         registerTool(
             Tool(

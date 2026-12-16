@@ -73,17 +73,24 @@ class EvalRunner(
         val meta = buildMeta(request).copy(loadMs = Clock.System.now().toEpochMilliseconds() - loadStarted)
         val toRun = fixtures.filter { it.id !in request.skip }
         val results = mutableListOf<EvalResult>()
-        for ((index, fixture) in toRun.withIndex()) {
-            Log.i(TAG, "[$index/${toRun.size}] ${fixture.id}")
-            // Mark this fixture in-flight BEFORE running it. If it hangs
-            // natively (uncancellable), the driver sees inProgress stuck here
-            // while results doesn't grow, and steps over it.
-            onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = fixture.id))
-            waitForClear()
-            seedMemories(fixture.memories)
-            results += runFixture(fixture)
-            // Persist after every fixture so a killed process keeps its work.
-            onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = null))
+        try {
+            for ((index, fixture) in toRun.withIndex()) {
+                Log.i(TAG, "[$index/${toRun.size}] ${fixture.id}")
+                // Mark this fixture in-flight BEFORE running it. If it hangs
+                // natively (uncancellable), the driver sees inProgress stuck here
+                // while results doesn't grow, and steps over it.
+                onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = fixture.id))
+                waitForClear()
+                seedMemories(fixture.memories)
+                // Asked at the fixture's length, not the phone's own setting (AnswerStyle.override).
+                app.m1k3.ai.domain.chat.AnswerStyle.override = fixture.answerStyle
+                results += runFixture(fixture)
+                // Persist after every fixture so a killed process keeps its work.
+                onReport(EvalRunReport(run = meta, results = results.toList(), inProgress = null))
+            }
+        } finally {
+            // Whatever ended the run, the next chat is the person's, at their own length.
+            app.m1k3.ai.domain.chat.AnswerStyle.override = null
         }
         // Nothing of a run is kept: its book is left empty.
         seedMemories(emptyList())
@@ -116,13 +123,41 @@ class EvalRunner(
 
     private suspend fun waitForClear() {
         // The eval's own project: each question starts from nothing, and nothing of it is kept.
-        viewModel.forgetAllChats()
+        // Joined, not only waited on: with nothing on screen yet the wait below is over at once,
+        // and the clear then ran over the first question's turn when that turn was a quick one
+        // (a tool run from the person's own words takes a millisecond; 2026-12-15).
+        withTimeoutOrNull(CLEAR_TIMEOUT_MS) { viewModel.forgetAllChats().join() }
         withTimeoutOrNull(CLEAR_TIMEOUT_MS) {
             viewModel.uiState.first { it.messages.isEmpty() }
         }
     }
 
     private suspend fun runFixture(fixture: EvalFixture): EvalResult {
+        // The turns before the question, each asked and answered in the same chat. One that
+        // does not finish ends the fixture: the question would be asked of a different chat.
+        val earlier = mutableListOf<EvalExchange>()
+        for (said in fixture.before) {
+            val started = Clock.System.now().toEpochMilliseconds()
+            viewModel.updateInputText(said)
+            viewModel.sendMessage()
+            val gen =
+                waitForTurnCompletion(
+                    states = viewModel.uiState.map { it.generationState },
+                    turnStartTimeoutMs = TURN_START_TIMEOUT_MS,
+                    fixtureTimeoutMs = FIXTURE_TIMEOUT_MS,
+                    onStreaming = {},
+                )
+            if (gen !is GenerationState.Complete) {
+                val elapsed = Clock.System.now().toEpochMilliseconds() - started
+                return errorResult(fixture, "an earlier turn did not finish (${earlier.size + 1} of ${fixture.before.size}): $gen", generateMs = elapsed)
+                    .copy(earlier = earlier.toList())
+            }
+            earlier += EvalExchange(asked = said, answer = viewModel.uiState.value.messages.lastOrNull()?.text ?: gen.finalText)
+        }
+        return runQuestion(fixture).copy(earlier = earlier.toList())
+    }
+
+    private suspend fun runQuestion(fixture: EvalFixture): EvalResult {
         val turnStart = Clock.System.now().toEpochMilliseconds()
         var firstTokenMs: Long? = null
 

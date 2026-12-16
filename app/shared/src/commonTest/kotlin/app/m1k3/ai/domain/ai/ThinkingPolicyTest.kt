@@ -18,6 +18,7 @@ class ThinkingPolicyTest {
     @AfterTest
     fun resetOverride() {
         ThinkingPolicy.override = null
+        ThinkingPolicy.askedFor = false
     }
 
     @Test
@@ -46,6 +47,25 @@ class ThinkingPolicyTest {
         ThinkingPolicy.override = true
         ThinkingPolicy.override = null
         assertFalse(ThinkingPolicy.enabled(LlmModel.Qwen35_0B8))
+        assertFalse(ThinkingPolicy.enabled(LlmModel.Gemma4_E2B))
+    }
+
+    // Kev, 2026-12-15: "I was wondering about model thinking toggle - if Gemma supports this".
+    @Test
+    fun `the person's switch turns thinking on for Big and for no other brain`() {
+        ThinkingPolicy.askedFor = true
+        assertTrue(ThinkingPolicy.enabled(LlmModel.Gemma4_E2B))
+        // The LiteRT engine holds Big under its own file's name: the chat's prompt said "reason
+        // privately" while the engine was told not to think (review, 2026-12-15).
+        assertTrue(ThinkingPolicy.enabled(LlmModel.Gemma4_E2B_LiteRt))
+        assertFalse(ThinkingPolicy.enabled(LlmModel.Qwen35_0B8))
+        assertFalse(ThinkingPolicy.enabled(LlmModel.Qwen35_2B))
+    }
+
+    @Test
+    fun `an eval's override still has the last word over the switch`() {
+        ThinkingPolicy.askedFor = true
+        ThinkingPolicy.override = false
         assertFalse(ThinkingPolicy.enabled(LlmModel.Gemma4_E2B))
     }
 }

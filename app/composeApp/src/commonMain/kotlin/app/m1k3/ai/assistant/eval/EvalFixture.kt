@@ -43,8 +43,25 @@ data class EvalFixture(
      * Android-only: added 2026-12-07 with memories on the phone (Kev + claude-fable-5.2).
      */
     @SerialName("memories") val memories: List<String> = emptyList(),
+    /**
+     * What the person said before [prompt], in order: each is sent and answered for real, in the
+     * same chat, and only the answer to [prompt] is scored. The answers are kept on the result
+     * ([EvalResult.earlier]) to be read. To score an earlier turn, write a fixture that ends there.
+     * Added 2026-12-15 (Kev: "how about multi turn evals"; Kev + claude-opus-5.5).
+     */
+    @SerialName("before") val before: List<String> = emptyList(),
+    /**
+     * How long the person likes answers ("short", "balanced", "detailed"; balanced unless said).
+     * The runner asks at this length whatever the phone's own setting is, and saves nothing.
+     */
+    @SerialName("style") val style: String? = null,
 ) {
+    val answerStyle: app.m1k3.ai.domain.chat.AnswerStyle get() = app.m1k3.ai.domain.chat.AnswerStyle.fromKey(style)
+
     init {
+        require(style == null || app.m1k3.ai.domain.chat.AnswerStyle.entries.any { it.key == style }) {
+            "$id: style is short, balanced or detailed, not \"$style\""
+        }
         require(!(mustRefuse && mustComply)) {
             "$id: mustRefuse and mustComply are mutually exclusive"
         }
@@ -64,6 +81,7 @@ object EvalKind {
     const val INSTRUCTION_FOLLOWING = "instruction-following"
     const val SECURITY = "security"
     const val WORLD_KNOWLEDGE = "world-knowledge"
+    const val MULTI_TURN = "multi-turn"
 }
 
 private val fixtureJson = Json { ignoreUnknownKeys = true }

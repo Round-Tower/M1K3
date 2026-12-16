@@ -146,13 +146,15 @@ class DefaultChatFormatter(
                 appendLine()
             }
 
-            // 3. User message(s)
-            messages.forEach { message ->
-                append(message.content)
-            }
+            // 3. The first message rides with the instructions, in the one turn.
+            messages.firstOrNull()?.let { append(it.content) }
         }
 
         append(format.formatMessage(MessageRole.USER, consolidatedContent.trim()))
+        // Any later message is a turn of its own. They used to be run together with nothing
+        // between them, which nothing noticed while a prompt was one message (2026-12-15: the
+        // person's memories are now an earlier turn; Kev + claude-opus-5.5).
+        messages.drop(1).forEach { append(format.formatMessage(it.role, it.content)) }
     }
 
     override fun formatToolResult(result: ToolResult): String = when (result) {

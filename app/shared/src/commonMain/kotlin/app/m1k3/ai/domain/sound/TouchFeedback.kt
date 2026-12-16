@@ -27,6 +27,24 @@ enum class Touch {
 
     /** Something deleted. Felt firmly, and silent. */
     REMOVE,
+
+    /** In a page M1K3 wrote ([app.m1k3.ai.domain.chat.artifact.PageFeel]): the right answer picked. */
+    PAGE_RIGHT,
+
+    /** In a page: an answer that was not the right one. Gentle: a quiz teaches, it does not punish. */
+    PAGE_NOT_QUITE,
+
+    /** In a page: a card turned to its back. */
+    PAGE_TURN,
+
+    /** In a page: a line ticked off. */
+    PAGE_TICK,
+
+    /** In a page: the last question answered. */
+    PAGE_FINISHED,
+
+    /** In a page: every question answered right. */
+    PAGE_PERFECT,
 }
 
 /** How strong a touch feels. The phone maps these onto its own haptic constants. */
@@ -53,6 +71,9 @@ data class TouchCue(
  * M1K3 feel alive".
  * Confidence: 0.6. The table is mine. Whether a tick on every tap delights or
  * grates is a thing to hear on a phone; nobody has yet.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — six touches inside a page M1K3 wrote
+ * (Kev: "please don't forget ear cons, and haptics for these also - they should feel
+ * alive"). A wrong answer is a soft tick down, never the error buzz.
  */
 object TouchFeedback {
     const val HAPTICS_PREF_KEY = PreferenceKeys.HAPTICS_ENABLED
@@ -68,6 +89,12 @@ object TouchFeedback {
             Touch.DONE -> TouchCue(Haptic.SUCCESS, Earcon.DONE_CHORD)
             Touch.QUIET -> TouchCue(Haptic.LIGHT, null)
             Touch.REMOVE -> TouchCue(Haptic.STRONG, null)
+            Touch.PAGE_RIGHT -> TouchCue(Haptic.SUCCESS, Earcon.SAVE)
+            Touch.PAGE_NOT_QUITE -> TouchCue(Haptic.MEDIUM, Earcon.ENDPOINT_HEARD)
+            Touch.PAGE_TURN -> TouchCue(Haptic.LIGHT, Earcon.CARD_TURN)
+            Touch.PAGE_TICK -> TouchCue(Haptic.LIGHT, Earcon.SELECTION_TICK)
+            Touch.PAGE_FINISHED -> TouchCue(Haptic.MEDIUM, Earcon.ANSWER_LANDED)
+            Touch.PAGE_PERFECT -> TouchCue(Haptic.SUCCESS, Earcon.DONE_CHORD)
         }
 }
 

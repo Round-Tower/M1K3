@@ -32,7 +32,28 @@ package app.m1k3.ai.domain.ai
 object ThinkingPolicy {
     var override: Boolean? = null
 
-    fun enabled(model: LlmModel): Boolean = override ?: DEFAULT_THINKING
+    /**
+     * The person's own switch (Settings ▸ Brain, "Think before answering"), read from their
+     * settings when the app starts. Big only: the brains under it burned their whole budget
+     * thinking and answered nothing. Off unless asked for.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-15, for [askedFor] only.
+     * Context: Kev: "I was wondering about model thinking toggle - if Gemma supports this". It
+     * does, and LiteRT has the switch. Measured the same day on the emulator (LiteRT · CPU, 32
+     * questions, one run): with thinking on the first word came after 10.3 s against 0.6 s, 28
+     * passed against 31, and none of the reasoning reached an answer (the August leak is gone).
+     * So it is offered, off, with the cost said beside it.
+     * Confidence: 0.6. One run on an emulator's CPU; not timed on a phone's GPU.
+     */
+    var askedFor: Boolean = false
+
+    /** Big under both its names: the tier's, which the chat holds, and the LiteRT file's, which that engine holds. */
+    private val BIG = setOf(LlmModel.Gemma4_E2B, LlmModel.Gemma4_E2B_LiteRt)
+
+    /** What [askedFor] is saved under. */
+    const val PREF_KEY = "think_before_answering"
+
+    fun enabled(model: LlmModel): Boolean = override ?: (DEFAULT_THINKING || (askedFor && model in BIG))
 
     /**
      * No tier reasons on-device by default (2026-08-23). Left as a named

@@ -100,6 +100,8 @@ import kotlin.time.Clock
  * wider than it was: a picture left there by adb starts a probe for any app that asks, which can
  * neither supply the picture nor read what was said. The log line carries the numbers and never
  * the words. Confidence 0.7 until the Pixel has run it.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — a run's own answer length (AnswerStyle.override) is
+ * put back with the other overrides. Confidence unchanged.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
@@ -161,6 +163,7 @@ object EvalHarness {
         EvalAudition.running = false
         app.m1k3.ai.assistant.ai.litert.LiteRtBackendOverride.preferred = null
         ThinkingPolicy.override = null
+        app.m1k3.ai.domain.chat.AnswerStyle.override = null
         CpuVariantOverride.preferred = null
     }
 

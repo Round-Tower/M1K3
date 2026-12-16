@@ -25,6 +25,10 @@ import app.m1k3.ai.domain.tools.services.ToolExecutor
  * Open: a run's flag is cleared when the run's screen closes, a little before its chat is torn
  * down. A turn still going past the in-app time limit on the last question could run a tool for
  * real in that gap.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — a rehearsed tool now says what it was asked to do
+ * ([said]: "Asked: minutes=5; total_seconds=300;"), so a run scores the arguments and not only
+ * which tool was called. That closes the first Open above in part: the line is still not the
+ * tool's own words. [changesThePhone] is now [ToolCategory.changesThePhone]. Confidence 0.85.
  */
 object EvalRehearsal {
     /**
@@ -35,20 +39,36 @@ object EvalRehearsal {
     const val OUTPUT = "Done (rehearsed: an eval run changes nothing on the phone)."
 
     /**
+     * [OUTPUT], then what the tool was asked to do, so a run can score the arguments and not only
+     * which tool was called: "Asked: hours=1; minutes=30;". Names in order, each value as said
+     * (a whole number without its ".0", text in lower case), each closed by ";" so "minutes=5;"
+     * is not found in "minutes=50;". Kev + claude-opus-5.5, 2026-12-15 (Kev: "tool calling").
+     */
+    fun said(arguments: Map<String, String>): String =
+        if (arguments.isEmpty()) {
+            OUTPUT
+        } else {
+            OUTPUT + " Asked: " + arguments.toSortedMap().entries.joinToString(" ") { (name, value) -> "$name=${plain(value)};" } + total(arguments)
+        }
+
+    /** A length of time said in parts is also said whole, so "90 seconds" and "1 minute 30" score alike. */
+    private fun total(arguments: Map<String, String>): String {
+        val parts = listOf("hours" to 3600L, "minutes" to 60L, "seconds" to 1L).mapNotNull { (name, each) -> arguments[name]?.trim()?.toDoubleOrNull()?.let { (it * each).toLong() } }
+        return if (parts.isEmpty()) "" else " total_seconds=${parts.sum()};"
+    }
+
+    private fun plain(value: String): String {
+        val trimmed = value.trim().trim('"').trim().lowercase()
+        val number = trimmed.toDoubleOrNull()
+        return if (number != null && number == kotlin.math.floor(number) && kotlin.math.abs(number) < 1e9) number.toLong().toString() else trimmed
+    }
+
+    /**
      * True when a tool of this category would leave something changed: a setting, another app in
      * front, a file, something playing, a message sent. Written without an `else` so that a new
      * category has to be placed here before the code compiles.
      */
-    fun changesThePhone(category: ToolCategory): Boolean =
-        when (category) {
-            ToolCategory.DEVICE_INFO, ToolCategory.KNOWLEDGE -> false
-            ToolCategory.SYSTEM,
-            ToolCategory.APPS,
-            ToolCategory.FILES,
-            ToolCategory.MEDIA,
-            ToolCategory.COMMUNICATION,
-            -> true
-        }
+    fun changesThePhone(category: ToolCategory): Boolean = category.changesThePhone
 
     /**
      * [real] itself for a tool that only reads. For one that changes the phone, an executor that
@@ -83,7 +103,7 @@ private class RehearsedInEval(
                 executionTimeMs = 0,
             )
         } else {
-            ToolResult.Success(toolId = toolId, output = EvalRehearsal.OUTPUT, executionTimeMs = 0)
+            ToolResult.Success(toolId = toolId, output = EvalRehearsal.said(call.arguments), executionTimeMs = 0)
         }
     }
 }

@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /*
  * Signed: Kev + claude-fable-5.2, 2026-12-07
@@ -69,7 +70,7 @@ class EvalRehearsalTest {
             assertEquals(0, torch.ran, "the torch was really switched")
             val success = assertIs<ToolResult.Success>(result)
             assertEquals("toggle_flashlight", success.toolId)
-            assertEquals(EvalRehearsal.OUTPUT, success.output)
+            assertEquals(EvalRehearsal.said(mapOf("enable" to "true")), success.output)
         }
 
     @Test
@@ -178,4 +179,16 @@ class EvalRehearsalTest {
                 EvalAudition.running = wasRunning
             }
         }
+
+    // 2026-12-15: a run scores the arguments too, read from the rehearsed line.
+    @Test
+    fun `a rehearsed tool says what it was asked to do, in a form a check can find`() {
+        assertEquals(EvalRehearsal.OUTPUT, EvalRehearsal.said(emptyMap()))
+        val said = EvalRehearsal.said(mapOf("minutes" to "30.0", "hours" to "1", "message" to " \"Pasta\" "))
+        assertEquals(EvalRehearsal.OUTPUT + " Asked: hours=1; message=pasta; minutes=30; total_seconds=5400;", said)
+        assertTrue("total_seconds=90;" in EvalRehearsal.said(mapOf("seconds" to "90")))
+        assertTrue("total_seconds=90;" in EvalRehearsal.said(mapOf("minutes" to "1", "seconds" to "30")))
+        assertTrue("minutes=5;" !in EvalRehearsal.said(mapOf("minutes" to "50")))
+        assertTrue("enable=true;" in EvalRehearsal.said(mapOf("enable" to "True")))
+    }
 }

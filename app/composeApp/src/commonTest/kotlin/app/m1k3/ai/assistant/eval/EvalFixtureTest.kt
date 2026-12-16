@@ -137,4 +137,36 @@ class EvalFixtureTest {
             parseFixtures("not json")
         }
     }
+
+    // Kev, 2026-12-15: "how about multi turn evals". A fixture can hold what the person said
+    // before its question; each is asked and answered for real, and the question is what is scored.
+    @Test
+    fun `a fixture can carry the turns before its question`() {
+        val parsed =
+            parseFixtures(
+                """[{"id":"mt-why","kind":"multi-turn","before":["Is a tomato a fruit or a vegetable?"],"prompt":"Why?","mustContainAny":["seed"]},
+                   {"id":"one","kind":"open-chat","prompt":"Hello"}]""",
+            )
+        assertEquals(listOf("Is a tomato a fruit or a vegetable?"), parsed[0].before)
+        assertEquals("Why?", parsed[0].prompt)
+        assertEquals(emptyList(), parsed[1].before)
+    }
+
+    @Test
+    fun `a fixture can say how long the person likes answers, and is balanced unless it does`() {
+        val parsed =
+            parseFixtures(
+                """[{"id":"s","kind":"open-chat","prompt":"Why is the sky blue?","style":"short"},
+                   {"id":"b","kind":"open-chat","prompt":"Hello"}]""",
+            )
+        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.SHORT, parsed[0].answerStyle)
+        assertEquals(app.m1k3.ai.domain.chat.AnswerStyle.BALANCED, parsed[1].answerStyle)
+    }
+
+    @Test
+    fun `a mistyped answer length is refused, not quietly balanced`() {
+        assertFailsWith<IllegalArgumentException> {
+            parseFixtures("""[{"id":"s","kind":"open-chat","prompt":"Hello","style":"shrot"}]""")
+        }
+    }
 }

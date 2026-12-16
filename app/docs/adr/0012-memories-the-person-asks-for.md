@@ -162,6 +162,41 @@ questions in `fixtures/memory.json`. Read per question (`compare.py`), not by to
   not enforce. A kept memory has no message behind it and relies on that; if foreign keys are
   ever switched on, kept memories need a table of their own.
 
+## Addendum, 2026-12-15: memories are an earlier turn of the person's
+
+Wording 3 scored 11 of 11 and still read badly on Kev's Pixel: M1K3 called itself an AI researcher
+(his memory). On the emulator it answered "They told me ... they are an AI researcher" and "I don't
+know what they told me about themselves earlier". The cases check for a word, not for whose voice
+it is in, and nobody had read the answers for that.
+
+Wording 4 is not a block. The memories are a turn the person said earlier ("A few things about me,
+so you know them..." and a line each, unquoted), M1K3 answers "Got it.", and the question follows
+in a turn of its own (`MemoryLines.turn`). Which memories ride, and on which turns, is as above.
+Runs, answers and what is still wrong: `docs/evals/2026-12-15-memory-turn`. The legacy prompt
+path, which has no turns, still uses the block.
+
+Signed: Kev + claude-opus-5.5, 2026-12-15 (this addendum only). Confidence 0.7: five runs on the
+emulator, both engines in the last, single samples; not yet heard on the Pixel.
+
+## Addendum, 2026-12-16: follow-ups, suggestions, and the embedder
+
+Decision 6 is wider by two rules, both in `MemoryPick.forTurn` and both scored:
+
+- **A follow-up carries what the ask before it carried.** "Something quicker?" after "What should
+  I cook tonight?" offered a vegetarian "tofu or chicken". A message that leans on the ask before
+  it (the newest plain exchange still riding as a turn) now carries the same memories; a whole
+  question of its own is judged on its own (`docs/evals/2026-12-15-multi-turn`).
+- **Asking for a suggestion is asking for oneself.** "Suggest a dinner" carried nothing. A message
+  that asks for a suggestion, a plan or a pick now carries memories, unless it names a piece of
+  work or a story. On the unread half of a blind set: 27 of 30 such asks carry and 1 of 40
+  messages about the world does (`docs/evals/2026-12-16-memory-asks`).
+
+Decision 8 stands, now on a measurement and not only on the size of the download: the phone's
+embedder was run over memories and questions, and it cannot tell a question a memory bears on by
+inference from one about the world (0.155 to 0.509 against 0.066 to 0.301; no floor between
+them). It ranks well (the right memory in the nearest three for 24 of 25), which would matter
+only past the budget. The same write-up reads what the Mac and the iPhone do.
+
 ## Not decided here (Kev's)
 
 - Whether M1K3 should ever suggest keeping something ("want me to remember that?").

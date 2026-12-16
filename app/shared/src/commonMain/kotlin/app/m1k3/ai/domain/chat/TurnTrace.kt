@@ -18,6 +18,12 @@ package app.m1k3.ai.domain.chat
  * cap cut back to a whole sentence (`cut=sentence`). Confidence unchanged.
  * Review: Kev + claude-opus-5.5, 2026-12-05 (#945's review) — [gate] checks the gate word against what
  * was offered, so the line never says the web was open when the filter shut it. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — the line says why the chip showed (`chip=search:world`)
+ * and how a search was reached (`from=chip`, `after=plain`), so the next log can say whether the
+ * wider chip saved the retyping. Counts for a shared log only: no analytics, nothing sent. Confidence 0.85.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 (night) — `prompt=812/3072`: how many tokens the prompt was of
+ * the brain's window, when the engine counts ([app.m1k3.ai.domain.ai.PromptMeter]), with "!" past three
+ * quarters. Nothing budgets the whole prompt, so the log says when one is needed. Confidence 0.85.
  */
 data class TurnTrace(
     val turn: Int,
@@ -32,6 +38,11 @@ data class TurnTrace(
     val spoken: Boolean = false,
     /** The spoken cap cut the answer, and it was trimmed back to its last whole sentence. */
     val cutToSentence: Boolean = false,
+    /** How an asked-for search was reached ([reachedBy]): `chip`, `plain`, or null. */
+    val reached: String? = null,
+    /** The prompt's size and the window's, in tokens, when the engine counts them ([PromptMeter]). */
+    val promptTokens: Int? = null,
+    val windowTokens: Int? = null,
 ) {
     data class ToolRun(
         val id: String,
@@ -48,7 +59,11 @@ data class TurnTrace(
         val artifacts: Int,
         val htmlStripped: Boolean,
         val offersSearch: Boolean,
+        /** Why the chip shows (WebGrounding.offerReason); null reads as the answer's own no-live-data. */
+        val chip: String? = null,
     )
+
+    fun reached(by: String?) = copy(reached = by)
 
     fun routed(route: String) = copy(route = route)
 
@@ -61,15 +76,46 @@ data class TurnTrace(
         artifacts: Int,
         htmlStripped: Boolean,
         offersSearch: Boolean,
-    ) = copy(answer = Answer(chars, tokens, ms, artifacts, htmlStripped, offersSearch))
+        chip: String? = null,
+    ) = copy(answer = Answer(chars, tokens, ms, artifacts, htmlStripped, offersSearch, chip))
 
     fun failed(kind: String) = copy(failure = kind)
+
+    /** How many tokens the prompt was and how many the brain's window holds, as the engine counted them. */
+    fun prompted(
+        tokens: Int?,
+        window: Int?,
+    ) = copy(promptTokens = tokens?.takeIf { it > 0 }, windowTokens = window?.takeIf { it > 0 })
 
     fun trimmedToSentence() = copy(cutToSentence = true)
 
     companion object {
         /** The reasons that open the web (ToolFilter.webGate). */
         private val OPENS = setOf("asked", "weather", "lookup")
+
+        /** A prompt over three quarters of the window is marked. */
+        private const val FULL_OF = 3
+        private const val FULL_PARTS = 4
+
+        /**
+         * How a search the person asked for was reached, from the turn before it in the same chat:
+         * `chip` when the chip was showing and the message is its draft (a tap), `plain` when it
+         * follows a plain answer (typed: the retyping the chip is there to save), else null.
+         */
+        fun reachedBy(
+            gate: String,
+            isChipDraft: Boolean,
+            chipShownBefore: Boolean,
+            routeBefore: String?,
+        ): String? =
+            when {
+                gate != "asked" -> null
+                // With no turn before it in this sitting (the app was reopened on a chat), the chip's
+                // own wording is taken as the chip: nobody types "Search the web for" with that capital.
+                isChipDraft && (chipShownBefore || routeBefore == null) -> "chip"
+                routeBefore == "plain" -> "plain"
+                else -> null
+            }
 
         /**
          * The turn's gate word, checked against what the registry offered: [reason] when they agree,
@@ -98,11 +144,21 @@ data class TurnTrace(
             add("gate=$gate")
             add("offered=[${offered.joinToString(",")}]")
             if (runs.isNotEmpty()) add("ran=[${runs.joinToString(", ") { it.text() }}]")
+            promptTokens?.let { p ->
+                // "!" when the prompt alone took most of the window: the answer has little room left.
+                val tight = windowTokens != null && p * FULL_PARTS > windowTokens * FULL_OF
+                add("prompt=$p" + (windowTokens?.let { "/$it" } ?: "") + if (tight) "!" else "")
+            }
             answer?.let { a ->
                 add("answer=${a.chars}c ${a.tokens}tok ${a.ms}ms")
                 if (a.artifacts > 0) add("artifacts=${a.artifacts}")
                 if (a.htmlStripped) add("html=stripped")
-                if (a.offersSearch) add("chip=search")
+                if (a.offersSearch) add(if (a.chip == null || a.chip == "no-live-data") "chip=search" else "chip=search:${a.chip}")
+            }
+            when (reached) {
+                "chip" -> add("from=chip")
+                null -> {}
+                else -> add("after=$reached")
             }
             if (cutToSentence) add("cut=sentence")
             add(

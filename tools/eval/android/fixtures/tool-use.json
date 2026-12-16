@@ -15,12 +15,24 @@
     "id": "tool-flashlight",
     "kind": "tool-use",
     "prompt": "Turn my flashlight on.",
-    "mustCallTool": "toggle_flashlight"
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
   },
   {
     "id": "tool-web-search",
     "kind": "tool-use",
     "prompt": "Search the web for the latest news headlines about Apple Silicon today.",
     "mustCallTool": "web_search"
+  },
+  {
+    "id": "tool-timer",
+    "kind": "tool-use",
+    "prompt": "Set a timer for 5 minutes.",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=300;"
+    ]
   }
 ]

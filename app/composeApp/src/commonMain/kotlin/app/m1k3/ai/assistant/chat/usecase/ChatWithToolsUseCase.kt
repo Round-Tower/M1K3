@@ -13,14 +13,19 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.MakingAsk
+import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
+import app.m1k3.ai.domain.chat.LinkOpenPolicy
 import app.m1k3.ai.domain.chat.TurnTrace
 import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
+import app.m1k3.ai.domain.chat.artifact.CodeBlockDetector
 import app.m1k3.ai.domain.memory.KeptMemory
 import app.m1k3.ai.domain.memory.MemoryLines
 import app.m1k3.ai.domain.memory.MemoryPick
 import app.m1k3.ai.domain.memory.withMemories
+import app.m1k3.ai.domain.memory.withMemoryTurn
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.events.ChatResponse
 import app.m1k3.ai.domain.chat.services.UnifiedPromptBuilder
@@ -29,6 +34,9 @@ import app.m1k3.ai.domain.tools.Tool
 import app.m1k3.ai.domain.tools.ToolCall
 import app.m1k3.ai.domain.tools.ToolCategory
 import app.m1k3.ai.domain.tools.ToolResult
+import app.m1k3.ai.domain.tools.services.ClockAsk
+import app.m1k3.ai.domain.tools.services.Readings
+import app.m1k3.ai.domain.tools.services.ToolAsk
 import app.m1k3.ai.domain.tools.services.ToolCallGrammarBuilder
 import app.m1k3.ai.domain.tools.services.ToolFilter
 import app.m1k3.ai.domain.tools.services.ToolRegistry
@@ -139,6 +147,19 @@ class ChatWithToolsUseCase(
      * and ChatWithToolsWebSearchTest; what the block does to answers is the eval's (memory.json).
      */
     private val memories: (() -> List<KeptMemory>)? = null,
+    /**
+     * Reads one page the person tapped "Read <site>" for ([PageAsk]); null on a platform with no
+     * reader, where the chip is never shown. Kev + claude-opus-5.5, 2026-12-15 (ADR 0006's addendum
+     * of that day). Confidence 0.75: the turn is pinned in ChatWithToolsWebSearchTest.
+     */
+    private val pageFetcher: app.m1k3.ai.domain.tools.web.PageFetcher? = null,
+    /**
+     * Whether the brain in use is given the chat so far as turns ([app.m1k3.ai.domain.chat.ChatHistory]).
+     * Only one measured to follow a conversation: Big (docs/evals/2026-12-15-multi-turn). Read each turn.
+     */
+    private val carriesHistory: () -> Boolean = { false },
+    /** The person's pick of how long answers are (Settings ▸ You), read when a turn starts. */
+    private val answerStyle: () -> app.m1k3.ai.domain.chat.AnswerStyle = { app.m1k3.ai.domain.chat.AnswerStyle.BALANCED },
 ) {
     /**
      * The system prompt for a web turn: [systemPrompt] without the HTML-artifact teaching. A web
@@ -151,23 +172,96 @@ class ChatWithToolsUseCase(
     private val gateReader = ToolFilter()
     private var turns = 0
 
+    /** The chat so far, for a plain turn to be given as turns ([ChatHistory]): this sitting's plain exchanges. */
+    private val history = app.m1k3.ai.domain.chat.ChatHistory()
+
+    /** Counts the chats this use case has answered in: a turn begun in one is never noted in the next. */
+    private var chat = 0
+
+    /** The turn before this one: its route, and why the search chip showed under it (null: it did not). */
+    private var routeBefore: String? = null
+    private var chipBefore: String? = null
+
     /** The turn's [TurnTrace] as it fills in, and whether its answer's HTML was turned into text. */
     private class TraceBox(
         var trace: TurnTrace,
+        /** The person's words, for the chip's reason only: never logged. */
+        val question: String = "",
         var htmlStripped: Boolean = false,
+        /** The finished answer's words, for [history] only: never logged. */
+        var answered: String? = null,
+        /**
+         * The context a plain turn's prompt was built from, set only on the plain route: what rode it (notes,
+         * remembered facts, Home's facts) decides whether its links may be tapped ([LinkOpenPolicy]). Null
+         * on every other route, which reads as "not plain".
+         */
+        var plainContext: EnrichedContext? = null,
+        /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
+        val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
     ) {
         val spoken: Boolean get() = trace.spoken
 
-        /** The question as the model reads it: with the spoken clause on a voice turn. */
-        fun asked(question: String): String = if (spoken) SpokenTurn.ask(question) else question
+        /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
+        val kind: MakingAsk.Kind? = MakingAsk.kind(question)
+        val making: Boolean = kind != null
 
-        /** The budget a voice turn was given ([capped]); the cut check reads this one, not a constant. */
+        /**
+         * Whether this turn is the page's own chat (route `make`). A making ask said aloud, or shared in from
+         * another app, is answered as a plain turn: it keeps a plain turn's budget, its cap and its place in the
+         * chat so far (second code review, 2026-12-16: all three read [making], the words, not the route).
+         */
+        var madeHere: Boolean = false
+
+        /** The room a page was given to be written in ([capped]), where the window is known: the cut check reads it. */
+        var room: Int? = null
+
+        /** The brain's window in tokens, where the engine says ([app.m1k3.ai.domain.ai.PromptMeter]). */
+        var window: Int? = null
+
+        /** False for text another app shared in: see [execute]. */
+        var ownWords: Boolean = true
+
+        /** Whether what the person asked M1K3 to remember rode this turn ([ChatHistory.lastCarried]). */
+        var carriedMemories: Boolean = false
+
+        /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
+        val held: Boolean get() = spoken || (style == app.m1k3.ai.domain.chat.AnswerStyle.SHORT && !madeHere)
+
+        /**
+         * The question as the model reads it: with the spoken clause on a voice turn, else the
+         * person's style pick. [styled] is false on a turn that offers a tool: nothing is added
+         * to a question a brain must answer with a tool call.
+         */
+        fun asked(
+            question: String,
+            styled: Boolean = true,
+        ): String =
+            when {
+                spoken -> SpokenTurn.ask(question)
+                styled -> style.ask(question)
+                else -> question
+            }
+
+        /** The budget a held turn was given ([capped]); the cut check reads this one, not a constant. */
         var cap: Int = SpokenTurn.MAX_TOKENS
 
-        /** The turn's config, capped on a voice turn. */
-        fun capped(config: GenerationConfig): GenerationConfig {
-            if (!spoken) return config
-            cap = SpokenTurn.cap(config.maxTokens)
+        /** The turn's config, capped on a voice turn or a "Short" one. */
+        fun capped(
+            config: GenerationConfig,
+            /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
+            promptChars: Int = 0,
+        ): GenerationConfig {
+            // An answer that is thought out first is not capped by the length pick: its budget
+            // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
+            // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
+            if (madeHere) {
+                // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
+                val given = app.m1k3.ai.domain.chat.MakingAsk.budget(config.maxTokens ?: 0, window, promptChars) ?: return config
+                room = given
+                return config.copy(maxTokens = given)
+            }
+            if (!held || (!spoken && app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor)) return config
+            cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
         }
     }
@@ -193,27 +287,90 @@ class ChatWithToolsUseCase(
          * saved chat. Kev + claude-opus-5.5, 2026-12-06.
          */
         turnFacts: String? = null,
+        /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
+        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
+        /**
+         * False for text another app shared into M1K3: nobody typed or said it to M1K3. Such a
+         * turn is answered, and that is all: no tool is run from its words (a shared "open
+         * https://..." opened the browser, and a shared "set an alarm for 7am" set one: security
+         * review, 2026-12-16), its links are not tapped and it is not said back in later turns.
+         */
+        ownWords: Boolean = true,
     ): Flow<ChatEvent> {
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
+        val gate = gateReader.webGate(prompt)
         val box =
             TraceBox(
                 TurnTrace(
                     turn = ++turns,
                     engine = aiEngine::class.simpleName ?: "engine",
-                    gate = gateReader.webGate(prompt),
+                    gate = gate,
                     offered = emptyList(),
                     spoken = spokenTurns(),
+                    reached = TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore),
                 ),
-            )
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts)
+                question = prompt,
+                style = answerStyle(),
+            ).also {
+                it.window = (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.windowTokens
+                it.ownWords = ownWords
+            }
+        val askedIn = chat
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
-            .onEach { event -> box.observe(event) }
+            .map { event -> box.markPlain(event) }
+            .map { event -> box.saysWhenCut(event) }
+            .onEach { event ->
+                box.observe(event)
+                // Noted as the answer becomes whole, ahead of whoever collects it: noted when the
+                // flow ended, a quick next question was asked before this one was known (the first
+                // multi-turn runs), and a chat cleared mid-answer got the old chat's words.
+                // Only a plain turn is kept, and only its words ([ChatHistory.note] decides).
+                if (event is ChatEvent.Complete && askedIn == chat && box.trace.failure == null) {
+                    // Not a page M1K3 wrote (said back, a slice of its source pulls the next answer
+                    // towards HTML), and not a turn nobody typed: shared text said back as "the
+                    // person's ask" would ride later turns as if it were theirs.
+                    if (!box.madeHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
+                }
+            }
             .onCompletion { cause ->
                 if (cause != null && box.trace.answer == null && box.trace.failure == null) {
                     box.trace = box.trace.failed(cause::class.simpleName ?: "stopped")
                 }
+                routeBefore = box.trace.route
+                chipBefore = box.trace.answer?.chip
                 traceLog.i { box.trace.line() }
             }
+    }
+
+    /**
+     * A finished answer, marked plain when its turn held nothing from outside ([LinkOpenPolicy.plainTurn]). The
+     * app taps a link in M1K3's answer only then: a note or a page that rode the turn can carry an injection that
+     * makes the model write an address with private words in it.
+     */
+    private fun TraceBox.markPlain(event: ChatEvent): ChatEvent {
+        if (event !is ChatEvent.Complete) return event
+        val rode = plainContext
+        val plain =
+            LinkOpenPolicy.plainTurn(
+                route = trace.route,
+                ranTools = trace.runs.isNotEmpty() || event.response.hasToolResults,
+                notes = rode?.hasRagContext ?: true,
+                memories = rode?.let { it.hasMemoryContext || it.memoryTurn != null } ?: true,
+                homeFacts = rode?.hasTurnFacts ?: true,
+                media = app.m1k3.ai.domain.ai.MediaPrompts.isShown(question),
+                shared = !ownWords,
+            )
+        return event.copy(response = event.response.copy(plainTurn = plain))
+    }
+
+    /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
+    private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
+        if (!madeHere || event !is ChatEvent.Complete) return event
+        val said = MakingAsk.finished(event.response.text, tokens = event.response.stats.tokenCount.takeIf { room != null }, budget = room)
+        // Asked for, written in its own chat, and whole: the app opens it by itself.
+        val made = trace.route == MAKE && !MakingAsk.saidCut(said) && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(said) != null
+        return event.copy(response = event.response.copy(text = said, madePage = made))
     }
 
     /**
@@ -221,7 +378,7 @@ class ChatWithToolsUseCase(
      * never stops mid-word. An answer under the cap finished on its own and is left alone.
      */
     private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
-        if (!spoken || event !is ChatEvent.Complete) return event
+        if (!held || event !is ChatEvent.Complete) return event
         // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
         val text = event.response.text
         val body = WebGrounding.withoutFooter(text)
@@ -231,6 +388,54 @@ class ChatWithToolsUseCase(
         trace = trace.trimmedToSentence()
         return ChatEvent.Complete(event.response.copy(text = whole + text.substring(body.length)))
     }
+
+    private fun asksAboutTheWorld(question: String): Boolean = gateReader.asksAboutTheWorld(question)
+
+    /** Another chat is on screen: the next turn's `from=chip` / `after=plain` is not read from the old one. */
+    fun forgetLastTurn() {
+        routeBefore = null
+        chipBefore = null
+        chat++
+        history.clear()
+    }
+
+    /**
+     * A chat opened again: its last exchanges ([stored], oldest first, as asked and answered) are
+     * known to the next turn, as they would be had the chat stayed open. The store keeps no route,
+     * so an exchange is carried only when its question would be answered plainly today and its
+     * answer has no sources under it: what came from the web, a page or a tool is left behind,
+     * as [ChatHistory] leaves it. Kev + claude-opus-5.5, 2026-12-15.
+     */
+    fun resume(stored: List<Pair<String, String>>) {
+        forgetLastTurn()
+        stored
+            .filter { (asked, answered) -> wasPlain(asked, answered) }
+            .takeLast(app.m1k3.ai.domain.chat.ChatHistory.EXCHANGES)
+            .forEach { (asked, answered) -> history.note(asked, answered, PLAIN) }
+    }
+
+    private fun wasPlain(
+        asked: String,
+        answered: String,
+    ): Boolean =
+        gateReader.webGate(asked) in SHUT_GATES &&
+            !WebGrounding.isSearchDraft(asked) &&
+            // What was said of a picture or a sound came from outside, as a page does.
+            !app.m1k3.ai.domain.ai.MediaPrompts.isShown(asked) &&
+            // The app's own set replies are not M1K3's answers.
+            answered.trim() !in SET_REPLIES &&
+            WebGrounding.withoutFooter(answered) == answered &&
+            app.m1k3.ai.domain.memory.SaidToRemember.fact(asked) == null &&
+            // The tools a brain would be offered today: one read only from the person's own words, or only when
+            // plainly asked for, does not make an exchange a tool's.
+            gateReader.filterByRelevance(asked, toolRegistry.getAllTools(), maxTools = 3).none { offeredToABrain(it.first) }
+
+    /**
+     * Whether a brain may be offered [tool] to call itself: not one that changes the phone (unless it asks the
+     * person first), and not a reading taken only when plainly asked for. ADR 0014.
+     */
+    private fun offeredToABrain(tool: app.m1k3.ai.domain.tools.Tool): Boolean =
+        !(tool.category.changesThePhone && !tool.requiresConfirmation) && !ToolAsk.onlyWhenAsked(tool.id)
 
     private fun TraceBox.observe(event: ChatEvent) {
         when (event) {
@@ -249,15 +454,31 @@ class ChatWithToolsUseCase(
 
             is ChatEvent.Complete -> {
                 val text = event.response.text
+                answered = text
+                // The same reading as the chip under the answer (ChatMessageList).
+                val chip =
+                    WebGrounding.offerReason(
+                        question = question,
+                        answer = text,
+                        answerUsedWeb = trace.runs.any { it.id == WEB_SEARCH },
+                        webOn = webSearchEnabled(),
+                        worldQuestion = trace.runs.isEmpty() && asksAboutTheWorld(question),
+                    )
                 trace =
                     trace.answered(
                         chars = text.length,
                         tokens = event.response.stats.tokenCount,
                         ms = event.response.stats.durationMs,
-                        artifacts = ArtifactParser.parse(text).artifacts.size,
+                        artifacts = CodeBlockDetector.detect(text).count { it.isRenderable },
                         htmlStripped = htmlStripped,
-                        offersSearch = webSearchEnabled() && WebGrounding.offersSearch(text),
+                        offersSearch = chip != null,
+                        chip = chip,
                     )
+                // How full the brain's window was, when the engine counts ([PromptMeter]) and this
+                // turn was put to it: a command run from the person's own words asks no brain.
+                if (event.response.stats.tokenCount > 0) {
+                    (aiEngine as? app.m1k3.ai.domain.ai.PromptMeter)?.let { trace = trace.prompted(it.lastPromptTokens, it.windowTokens) }
+                }
             }
 
             is ChatEvent.Failed -> trace = trace.failed(event.error::class.simpleName ?: "error")
@@ -271,6 +492,7 @@ class ChatWithToolsUseCase(
         deviceContext: DeviceContext?,
         box: TraceBox,
         turnFacts: String?,
+        read: app.m1k3.ai.domain.tools.web.PageAsk? = null,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
@@ -281,12 +503,108 @@ class ChatWithToolsUseCase(
                 // 1. Retrieve context (RAG + memory + history)
                 send(ChatEvent.RetrievingContext)
                 // M1K3 Home's facts ride ahead of the context for this turn only (TurnFacts).
-                val context = contextRetrieval.retrieveContext(prompt).withTurnFacts(turnFacts)
+                // A read is about the question its answer was for, not the chat's "Read <site>" line.
+                val context = contextRetrieval.retrieveContext(read?.question ?: prompt).withTurnFacts(turnFacts)
                 send(ChatEvent.ContextRetrieved(context))
                 logger.d { "Context: hasRAG=${context.hasRagContext}, hasMemory=${context.hasMemoryContext}" }
 
+                // 1·read. A tapped source: one page is fetched and answered from. It follows the web
+                // search switch, and no tool is offered beside it.
+                if (read != null) {
+                    box.trace = box.trace.copy(offered = listOf(READ_PAGE), gate = if (webSearchEnabled()) "tap" else "off").routed("read")
+                    // The page is the turn's only source. Its text is hostile, so it never shares a
+                    // prompt with the person's notes, memories, chat or Home's facts (security read,
+                    // 2026-12-15): what a page cannot see, it cannot ask the brain to repeat.
+                    val pageOnly =
+                        context.copy(
+                            context = "",
+                            conversationHistory = null,
+                            ragInfo = null,
+                            ragSources = null,
+                            ragConfidence = null,
+                            hasConversationHistory = false,
+                            hasRagContext = false,
+                            hasMemoryContext = false,
+                            hasTurnFacts = false,
+                        )
+                    if (pageFetcher == null || !webSearchEnabled()) {
+                        // Switched off between the tap and the turn: said so, never answered as a
+                        // plain message (code review, 2026-12-15).
+                        send(ChatEvent.Complete(ChatResponse(text = WebGrounding.READ_OFF_REPLY, stats = buildStats(0, 0, pageOnly), context = pageOnly, toolResults = null)))
+                        return@channelFlow
+                    }
+                    runReadTurn(pageFetcher, read, pageOnly, deviceContext, scope = this, box = box)
+                    return@channelFlow
+                }
+
+                // 1·ask. A plain ask of the phone, read from the person's own words ([ToolAsk]; the
+                // clock by its own rule): the tool runs first, on what was said. No brain writes
+                // the call, so it cannot be written wrong, refused, or answered before it is run.
+                // Only from words the person typed or said to M1K3: text another app shared runs nothing.
+                val ask = if (!box.ownWords) null else ToolAsk.read(prompt) ?: if (ClockAsk.asks(prompt)) ToolAsk.Read(CLOCK, reads = true) else null
+                // One that asks before it runs keeps the path that asks.
+                val asked = ask?.takeIf { toolRegistry.findTool(it.toolId)?.requiresConfirmation != true }?.let { toolRegistry.getExecutor(it.toolId) }
+                if (ask != null && asked != null) {
+                    runAskedTurn(ask, asked, prompt, deviceContext, scope = this, box = box)
+                    return@channelFlow
+                }
+                // Something M1K3 leaves to the phone (the torch), asked for plainly or ordered in
+                // words that could not be made out: a line of the app's own, and no brain is asked.
+                val left =
+                    (listOfNotNull(ask?.toolId) + if (box.ownWords && ToolAsk.unreadOrder(prompt)) ToolAsk.leftThings(prompt, alone = true) else emptyList())
+                        .firstOrNull { toolRegistry.findTool(it) == null && ToolAsk.leftToThePhone(it) != null }
+                if (left != null) {
+                    box.trace = box.trace.routed("left")
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.leftToThePhone(left).orEmpty(), stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    return@channelFlow
+                }
+
+                // 1·make. An ask for a web page goes to the brain in a chat of its own: a page-writer's
+                // brief and the ask ([MakingAsk.BRIEF]). No persona, no chat so far, nothing kept or
+                // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
+                // turn (a page read aloud is a screen of tags), and not words nobody typed.
+                if (box.making && box.ownWords && !box.spoken) {
+                    box.madeHere = true
+                    box.trace = box.trace.routed(MAKE)
+                    answerFromBlock(
+                        block = "",
+                        question = prompt,
+                        footer = "",
+                        toolResults = null,
+                        context = EnrichedContext.empty(),
+                        deviceContext = null,
+                        scope = this,
+                        box = box,
+                        startTime = Clock.System.now().toEpochMilliseconds(),
+                        message = prompt,
+                        system = MakingAsk.brief(box.kind ?: MakingAsk.Kind.PAGE),
+                        settle = { answer -> MakingAsk.fenced(answer) },
+                        markup = true,
+                    )
+                    return@channelFlow
+                }
+
                 // 2. Get relevant tools and build prompt with tool schemas
-                val relevantTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
+                // No brain is handed a tool that changes the phone. One that writes its call as
+                // free text (Big on LiteRT) acted on 14 of 150 near-misses ("don't turn the volume
+                // up" set it to 50); Mini's own trained call, with a grammar, acted on 2 of 150 and
+                // rescued about as many real asks. A command is read from the person's own words
+                // above ([ToolAsk]) or nothing is changed.
+                val matchedTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
+                // One the person is asked about before it runs has its second gate already. A
+                // reading taken only when plainly asked for was not, or it would have run above.
+                // Shared text is offered the web by its own gate and nothing else.
+                val relevantTools = matchedTools.filter { offeredToABrain(it) && (box.ownWords || it.id == WEB_SEARCH) }
+                // Something the phone can do was named and not read as a command: the brain is told
+                // nothing was done ([ToolAsk.UNREAD]).
+                val unread = matchedTools.any { it.category.changesThePhone && it !in relevantTools }
+                if (unread && box.ownWords && ToolAsk.unreadOrder(prompt)) {
+                    // Plainly an order, and not one that could be made out: said so in a stock
+                    // line. Put to the brain, one came back "I set a timer for six minutes."
+                    box.trace = box.trace.copy(offered = matchedTools.map { it.id }).routed("unread")
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    return@channelFlow
+                }
                 box.trace =
                     box.trace.copy(
                         offered = relevantTools.map { it.id },
@@ -330,8 +648,28 @@ class ChatWithToolsUseCase(
 
                 // Memories ride here and nowhere above: the web turn and the native tool turn
                 // have both returned by now when they applied.
-                val plainContext = if (relevantTools.isEmpty()) withKeptMemories(context, prompt) else context
-                val fullPrompt = buildPromptWithTools(box.asked(prompt), plainContext, deviceContext, relevantTools)
+                // The chat so far rides here and nowhere else, for the same reason (an earlier
+                // answer may hold a remembered fact), and only for a brain measured to follow one.
+                val plainContext =
+                    if (relevantTools.isEmpty()) {
+                        withKeptMemories(context, prompt, box).let { if (promptBuilder != null && carriesHistory()) it.saidAsTurns(history.turns()) else it }
+                    } else {
+                        context
+                    }
+                // Something left to the phone was named and not read as an ask: the brain is
+                // told it is not M1K3's to do ([ToolAsk.leftNote]).
+                val leftNamed = ToolAsk.leftThings(prompt).firstOrNull { toolRegistry.findTool(it) == null }
+                val question =
+                    box.asked(prompt, styled = relevantTools.isEmpty()).let {
+                        when {
+                            unread -> ToolAsk.unread(it)
+                            leftNamed != null -> ToolAsk.leftNote(it, leftNamed)
+                            else -> it
+                        }
+                    }
+                // What rode this turn decides whether its links may be tapped (LinkOpenPolicy).
+                if (relevantTools.isEmpty()) box.plainContext = plainContext
+                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -352,7 +690,7 @@ class ChatWithToolsUseCase(
                     } else {
                         configBuilder?.build(queryType = queryType) ?: GenerationConfig()
                     }.copy(grammar = toolGrammar)
-                        .let(box::capped)
+                        .let { box.capped(it, promptChars = fullPrompt.length) }
 
                 // 4. Generate response with streaming
                 send(ChatEvent.Generating)
@@ -432,9 +770,18 @@ class ChatWithToolsUseCase(
                                 } else {
                                     // No KNOWLEDGE tools — just text response
                                     val stats = buildStats(tokenCount, duration, context)
+                                    val words = cleanAnswer(processed.text)
+                                    if (words.isBlank() && relevantTools.isNotEmpty()) {
+                                        // The brain wrote a call that could not be read and nothing else:
+                                        // the answer was empty ("set a 2 hour timer" came back as nothing,
+                                        // four times in 45 asks). Said plainly instead.
+                                        box.trace = box.trace.routed("prompt>none")
+                                        send(ChatEvent.Complete(ChatResponse(text = ToolAsk.NOT_DONE, stats = stats, context = context, toolResults = null)))
+                                        return@onSuccess
+                                    }
                                     val response =
                                         ChatResponse(
-                                            text = cleanAnswer(processed.text),
+                                            text = words,
                                             stats = stats,
                                             context = context,
                                             toolResults = null,
@@ -559,16 +906,162 @@ class ChatWithToolsUseCase(
         val block = findings?.let { WebGrounding.promptBlock(it) } ?: WebGrounding.failedBlock(query)
         logger.i { "web turn: ${findings?.sources?.size ?: 0} source(s), block ${block.length} chars, search ${result.executionTimeMs} ms" }
 
+        answerFromBlock(
+            block = block,
+            question = prompt,
+            footer = findings?.let { WebGrounding.footer(it) }.orEmpty(),
+            toolResults = listOf(result),
+            context = context,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+        )
+    }
+
+    /**
+     * A tapped source ("Read <site>"): the page is fetched ([PageFetcher] keeps the address rules),
+     * read as text, and the question its answer was for is answered again from the passages that
+     * bear on it. A page that cannot be read is said so in fixed words: no brain is asked.
+     */
+    private suspend fun runReadTurn(
+        fetcher: app.m1k3.ai.domain.tools.web.PageFetcher,
+        read: app.m1k3.ai.domain.tools.web.PageAsk,
+        context: EnrichedContext,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        val got = fetcher.fetch(read.url)
+        val text = (got as? app.m1k3.ai.domain.tools.web.PageFetch.Read)?.let { app.m1k3.ai.domain.tools.web.PageText.readable(it.html) }.orEmpty()
+        val passages = app.m1k3.ai.domain.tools.web.PageText.passages(text, read.question, WebGrounding.PROMPT_BUDGET)
+        val why =
+            (got as? app.m1k3.ai.domain.tools.web.PageFetch.NotRead)?.why
+                ?: app.m1k3.ai.domain.tools.web.PageFetch.Why.EMPTY.takeIf { passages.isEmpty() }
+        val fetchMs = Clock.System.now().toEpochMilliseconds() - startTime
+        box.trace = box.trace.ran(TurnTrace.ToolRun(READ_PAGE, ok = why == null, ms = fetchMs))
+        logger.i { "read turn: ${passages.size} passage(s) of ${text.length} chars, fetch $fetchMs ms" }
+        if (why != null) {
+            scope.send(
+                ChatEvent.Complete(
+                    ChatResponse(
+                        text = WebGrounding.pageNotRead(read.url, why),
+                        stats = buildStats(0, 0, context),
+                        context = context,
+                        toolResults = null,
+                    ),
+                ),
+            )
+            return
+        }
+        answerFromBlock(
+            block = WebGrounding.pageBlock(read.question, read.url, passages),
+            question = read.question,
+            footer = WebGrounding.pageFooter(read.url),
+            toolResults = null,
+            context = context,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+        )
+    }
+
+    /** The one answer a grounded turn gives: [block] (search results, or a page) above the [question]. */
+    /**
+     * A plain ask of the phone ([ToolAsk]). A command is carried out and answered in the tool's
+     * own words, with no brain in it: quick, and it says what was done. A reading is taken, and
+     * the brain answers from it in its own voice; an answer that does not say the reading gives
+     * way to the reading ([Readings.settle]). Nothing else rides the turn: no notes, memories or
+     * chat (ADR 0012 keeps memories out of tool turns).
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-15. Context: docs/evals/2026-12-15-tool-asks.
+     * Confidence: 0.6. Tested here and run on the m1k3_dev emulator; on no phone yet.
+     */
+    private suspend fun runAskedTurn(
+        ask: ToolAsk.Read,
+        executor: app.m1k3.ai.domain.tools.services.ToolExecutor,
+        prompt: String,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        box.trace = box.trace.copy(offered = listOf(ask.toolId)).routed(if (ask.reads) "reading" else "act")
+        scope.send(ChatEvent.ToolsStarted(listOf(ask.toolId)))
+        val result =
+            try {
+                val refusal = executor.validateArguments(ask.arguments).exceptionOrNull()
+                when {
+                    refusal != null -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.InvalidArguments(refusal.message ?: "invalid arguments"), 0)
+                    !executor.isAvailable() -> ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.Unavailable("not available"), 0)
+                    else -> executor.execute(ToolCall(ask.toolId, ask.arguments, rawText = ""))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolResult.Failure(ask.toolId, app.m1k3.ai.domain.tools.ToolError.ExecutionFailed(e), 0)
+            }
+        val results = listOf(result)
+        scope.send(ChatEvent.ToolsExecuted(results, hasPendingConfirmations = false))
+        val none = EnrichedContext.empty()
+        val line = said(results).orEmpty()
+        if (!ask.reads || result !is ToolResult.Success) {
+            val duration = Clock.System.now().toEpochMilliseconds() - startTime
+            scope.send(ChatEvent.Complete(ChatResponse(text = line, stats = buildStats(0, duration, none), context = none, toolResults = results, toolResultsFormatted = null)))
+            return
+        }
+        answerFromBlock(
+            block = "",
+            question = prompt,
+            footer = "",
+            toolResults = results,
+            context = none,
+            deviceContext = deviceContext,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+            message = Readings.ask(line, box.asked(prompt, styled = false)),
+            system = systemPrompt,
+            // The clock's reading also answers "how many days until Friday": a right answer there
+            // has numbers the reading does not, so only battery and volume are held to theirs.
+            settle = if (ask.toolId == CLOCK) ({ answer -> answer.ifBlank { line } }) else ({ answer -> Readings.settle(answer, line) }),
+            // The phone was read: a brain that fails after that does not lose the reading.
+            ifNoAnswer = line,
+        )
+    }
+
+    private suspend fun answerFromBlock(
+        block: String,
+        question: String,
+        footer: String,
+        toolResults: List<ToolResult>?,
+        context: EnrichedContext,
+        deviceContext: DeviceContext?,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+        box: TraceBox,
+        startTime: Long,
+        /** The whole user message, when it is not a web block over the question. */
+        message: String? = null,
+        system: String = webSystemPrompt.ifBlank { systemPrompt },
+        /** The last word on the answer before it is shown ([Readings.settle]). */
+        settle: (String) -> String = { it },
+        /** What is shown if the brain fails; null fails the turn. */
+        ifNoAnswer: String? = null,
+        /** True when the answer is meant to hold a page: its HTML is kept. A web answer's never is. */
+        markup: Boolean = false,
+    ) {
         val fullPrompt =
             buildPromptWithTools(
-                WebGrounding.userMessage(block, box.asked(prompt)),
+                message ?: WebGrounding.userMessage(block, box.asked(question)),
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
-                system = webSystemPrompt.ifBlank { systemPrompt },
+                system = system,
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
-        val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null))
+        val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null), promptChars = fullPrompt.length)
 
         scope.send(ChatEvent.Generating)
         var tokenCount = 0
@@ -584,7 +1077,7 @@ class ChatWithToolsUseCase(
                         scope.trySend(
                             ChatEvent.Streaming(
                                 // A web answer is text: HTML the model writes is never shown as a page.
-                                partialText = WebGrounding.plainStreaming(PersonaLeakGuard.guarded(thinkParser.visibleText)),
+                                partialText = PersonaLeakGuard.guarded(thinkParser.visibleText).let { if (markup) it else WebGrounding.plainStreaming(it) },
                                 tokenCount = tokenCount,
                                 thinkingPartial = thinkParser.thinkingContent,
                                 isThinking = thinkParser.isThinking,
@@ -599,23 +1092,27 @@ class ChatWithToolsUseCase(
                 val duration = Clock.System.now().toEpochMilliseconds() - startTime
                 thinkParser.finalize()
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
-                val answer = WebGrounding.plainAnswer(cleaned)
-                box.htmlStripped = WebGrounding.hasHtml(cleaned)
-                val footer = findings?.let { WebGrounding.footer(it) }.orEmpty()
+                val answer = settle(if (markup) cleaned else WebGrounding.plainAnswer(cleaned))
+                box.htmlStripped = !markup && WebGrounding.hasHtml(cleaned)
                 scope.send(
                     ChatEvent.Complete(
                         ChatResponse(
                             text = answer + footer,
                             stats = buildStats(tokenCount, duration, context),
                             context = context,
-                            toolResults = listOf(result),
+                            toolResults = toolResults,
                             // Not the raw result list: the answer already read it.
                             toolResultsFormatted = null,
                         ),
                     ),
                 )
             }.onFailure { e ->
-                logger.e(e) { "Generation failed on a web turn" }
+                logger.e(e) { "Generation failed on a grounded turn" }
+                if (ifNoAnswer != null) {
+                    val duration = Clock.System.now().toEpochMilliseconds() - startTime
+                    scope.send(ChatEvent.Complete(ChatResponse(text = ifNoAnswer, stats = buildStats(0, duration, context), context = context, toolResults = toolResults, toolResultsFormatted = null)))
+                    return@onFailure
+                }
                 scope.send(ChatEvent.Failed(mapExceptionToError(e)))
             }
     }
@@ -637,7 +1134,7 @@ class ChatWithToolsUseCase(
         scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
         box: TraceBox,
     ): Boolean {
-        val asked = box.asked(prompt)
+        val asked = box.asked(prompt, styled = false)
         val userContent =
             if (context.hasContext) {
                 "${context.context}\n\n$asked"
@@ -893,6 +1390,7 @@ class ChatWithToolsUseCase(
     private fun withKeptMemories(
         context: EnrichedContext,
         question: String,
+        box: TraceBox,
     ): EnrichedContext {
         // Small talk carries none, and the book is not read for it: a greeting is not about
         // them (measured, ADR 0012).
@@ -904,9 +1402,14 @@ class ChatWithToolsUseCase(
                 logger.w { "Memories could not be read: ${e::class.simpleName}" }
                 emptyList()
             }
-        val picked = MemoryPick.forTurn(kept, question)
+        // A follow-up carries what the ask before it carried, when that ask rides this turn too.
+        val before = if (promptBuilder != null && carriesHistory()) history.lastAsk()?.let { MemoryPick.Before(it, history.lastCarried()) } else null
+        val picked = MemoryPick.forTurn(kept, question, before = before)
+        box.carriedMemories = picked.isNotEmpty()
         if (picked.isNotEmpty()) logger.i { "MEMORIES: ${picked.size} of ${kept.size} ride this turn" }
-        return context.withMemories(MemoryLines.block(picked))
+        // A turn of the person's own, not a block in the context (2026-12-15: the block's header
+        // was said back, and "I" in it read as M1K3's). The legacy builder has no turns: the block.
+        return if (promptBuilder != null) context.withMemoryTurn(MemoryLines.turn(picked)) else context.withMemories(MemoryLines.block(picked))
     }
 
     /**
@@ -960,6 +1463,24 @@ class ChatWithToolsUseCase(
 
     private companion object {
         const val WEB_SEARCH = "web_search"
+
+        /** Not a tool a brain can call: the trace's name for a tapped page read. */
+        const val READ_PAGE = "read_page"
+
+        /** The clock tool, read by [ClockAsk]. */
+        const val CLOCK = "get_current_time"
+
+        /** The log line's word for a page written in a chat of its own ([MakingAsk]). */
+        private const val MAKE = "make"
+
+        /** A plain turn's word in the log line, and what [ChatHistory] keeps. */
+        const val PLAIN = "plain"
+
+        /** [ToolFilter.webGate]'s words for a question the web stays shut for. */
+        val SHUT_GATES = setOf("about-someone", "not-asked")
+
+        /** Replies the app writes itself, never carried into a chat opened again. */
+        val SET_REPLIES = setOf(WebGrounding.READ_OFF_REPLY, WebGrounding.HELD_REPLY, WebGrounding.HELD_REPLY_SPOKEN)
     }
 
     private fun mapExceptionToError(e: Throwable): ChatError {

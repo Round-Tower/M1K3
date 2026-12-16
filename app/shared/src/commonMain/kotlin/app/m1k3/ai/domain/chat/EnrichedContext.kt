@@ -49,6 +49,17 @@ data class EnrichedContext(
      * Added 2026-12-06 (Kev + claude-opus-5.5).
      */
     val hasTurnFacts: Boolean = false,
+    /**
+     * What the person asked to have remembered, worded as something they said earlier in the chat
+     * (MemoryLines.turn): the prompt gives it a turn of its own ahead of the question, and it is
+     * never part of [context]. Added 2026-12-15 (Kev + claude-opus-5.5).
+     */
+    val memoryTurn: String? = null,
+    /**
+     * The chat so far, as the turns the prompt puts ahead of everything else ([ChatHistory]).
+     * Only a plain turn is given any. Added 2026-12-15 (Kev + claude-opus-5.5).
+     */
+    val historyTurns: List<ChatHistory.Turn> = emptyList(),
 ) {
     /**
      * Whether any retrieval source failed. Generation may still succeed —

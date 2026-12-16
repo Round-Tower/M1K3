@@ -17,7 +17,7 @@ WHAT I DO
 • Know your notes: add text and Markdown files, or paste a note, and I answer from them and show which one I used.
 • Record (with Big): record a voice note of up to 10 minutes and I write down what was said.
 • Search the web when you ask, or for things like the weather, and show my sources. One switch turns it off.
-• Small jobs: set a timer or an alarm, turn on the torch, open the camera or maps.
+• Small jobs: set a timer or an alarm, open the camera or maps.
 
 A FACE, NOT A TEXT BOX
 • A pixel face that listens, thinks and talks back, or a 3D fox when your phone has the memory to spare.

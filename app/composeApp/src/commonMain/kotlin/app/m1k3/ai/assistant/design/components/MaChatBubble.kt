@@ -17,6 +17,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import app.m1k3.ai.domain.chat.markdown.MarkdownParser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -46,6 +52,9 @@ import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.chat.AnswerText
 import app.m1k3.ai.domain.chat.TurnNotes
+import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
+import app.m1k3.ai.domain.chat.artifact.CodeArtifact
+import app.m1k3.ai.domain.chat.artifact.CodeBlockDetector
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.assistant.design.tokens.MaRadius
 import app.m1k3.ai.assistant.design.tokens.MaSpacing
@@ -88,6 +97,30 @@ fun MaChatBubbleUser(
     modifier: Modifier = Modifier,
 ) {
     val bubbleShape = RoundedCornerShape(18.dp)
+    // A link in the person's own message is theirs: always tappable (LinkOpenPolicy). The words stay as typed.
+    val open = LocalOpenWebSource.current
+    val linkColor = MaColors.accent()
+    val typed =
+        remember(text, open != null, linkColor) {
+            if (open == null) {
+                AnnotatedString(text)
+            } else {
+                buildAnnotatedString {
+                    append(text)
+                    for (span in MarkdownParser().linksIn(text)) {
+                        addLink(
+                            LinkAnnotation.Clickable(
+                                tag = span.url,
+                                styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+                                linkInteractionListener = { open(span.url) },
+                            ),
+                            span.start,
+                            span.end,
+                        )
+                    }
+                }
+            }
+        }
 
     Row(
         modifier =
@@ -97,7 +130,7 @@ fun MaChatBubbleUser(
         horizontalArrangement = Arrangement.End,
     ) {
         Text(
-            text = text,
+            text = typed,
             style = chatBodyStyle(),
             color = MaColors.textPrimary(),
             modifier =
@@ -132,8 +165,8 @@ fun MaChatBubbleAI(
     isError: Boolean = false,
     ragSources: String? = null,
     onSpeak: (() -> Unit)? = null,
-    /** Renders an artifact (e.g. ArtifactView) — null for plain text responses */
-    artifactContent: (@Composable () -> Unit)? = null,
+    /** A link in this answer may be tapped: its turn held nothing from outside ([app.m1k3.ai.domain.chat.LinkOpenPolicy]). */
+    linksTappable: Boolean = false,
     /** Renders the ThinkingPill above the bubble — passed as slot from androidMain ChatScreen */
     thinkingPill: (@Composable () -> Unit)? = null,
     /** Renders the ToolCallPill below thinking, above bubble — shows tool execution results */
@@ -191,18 +224,29 @@ fun MaChatBubbleAI(
                         // is hidden from it (so hiding a tag cannot assemble a footer), and never
                         // while the answer is still streaming: a finished answer has had any list
                         // the model typed cut from it, a streaming one has not yet.
-                        val answer = if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text)
-                        val displayText = AnswerText.displayed(text)
-                        val bodyText = AnswerText.displayed(answer.body)
+                        val answer = remember(text, isStreaming) { if (isStreaming) WebGrounding.Answer(text, emptyList()) else WebGrounding.split(text) }
+                        val displayText = remember(text) { AnswerText.displayed(text) }
+                        // A page the answer carries outside a code block (an <artifact> tag, hidden from the words
+                        // above) is a compact card that opens the page sheet. Found from the text each time, so
+                        // every path, and a chat reloaded from History, shows it; none while streaming or on an error.
+                        val pages =
+                            if (isStreaming || isError) emptyList() else remember(text) { ArtifactOpenPolicy.pageCards(AnswerText.withoutReasoning(text)) }
+                        // An answer that IS a document is drawn as its card: the page's markup comes out of the words
+                        // (prose before and after stays), or the chat showed a wall of raw tags beside the card.
+                        val bodyText =
+                            remember(answer, pages) {
+                                val words = AnswerText.displayed(answer.body)
+                                if (pages.any { it.origin == CodeArtifact.Origin.Document }) CodeBlockDetector.withoutDocument(words) else words
+                            }
                         // Live markdown even while streaming — the parser treats unclosed
                         // markers as literal and self-corrects as tokens arrive, and
                         // on-device decode makes per-token parse cost negligible (iOS
                         // renders live the same way).
-                        if (bodyText.isNotEmpty() || artifactContent == null) {
-                            MarkdownText(text = bodyText, isError = isError)
+                        if (bodyText.isNotEmpty() || pages.isEmpty()) {
+                            MarkdownText(text = bodyText, isError = isError, linksTappable = linksTappable)
                         }
                         if (answer.sources.isNotEmpty()) WebSources(answer.sources)
-                        artifactContent?.invoke()
+                        pages.forEach { PageCard(it) }
 
                         // Under a finished answer: speak and copy, at a full 48 dp touch
                         // target each (the iPhone app's action row; share, keep and
@@ -246,6 +290,45 @@ fun MaChatBubbleAI(
         } // close outer Column (widthIn)
     } // close Row
 } // close MaChatBubbleAI
+
+/**
+ * A page in an answer, as a compact card ("Page", Open) that opens the page sheet: no WebView is made inside the
+ * scrolling chat list. With no sheet to open it into ([LocalOpenArtifact] is null) it is not tappable.
+ *
+ * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new function; a fixed 320 dp WebView sat here before).
+ * Confidence: 0.7 (read in code, not yet on a device).
+ */
+@Composable
+private fun PageCard(page: CodeArtifact) {
+    val open = LocalOpenArtifact.current
+    val shape = RoundedCornerShape(MaRadius.sm)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, MaColors.BorderSubtle, shape)
+                .then(
+                    if (open != null) Modifier.clickableFelt(role = Role.Button, onClickLabel = "Open ${page.displayTitle}") { open(page) } else Modifier,
+                )
+                .padding(horizontal = MaSpacing.md, vertical = MaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaSpacing.sm),
+    ) {
+        Icon(imageVector = Icons.Outlined.Description, contentDescription = null, tint = MaColors.TextSecondary, modifier = Modifier.size(20.dp))
+        Text(
+            text = page.displayTitle,
+            style = MaTypography.labelLarge,
+            color = MaColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (open != null) Text(text = "Open", style = MaTypography.labelLarge, color = MaColors.accent())
+    }
+}
 
 /** One quiet icon under an answer, with a 48 dp touch target (Android's floor; the iPhone's is 44). */
 /**

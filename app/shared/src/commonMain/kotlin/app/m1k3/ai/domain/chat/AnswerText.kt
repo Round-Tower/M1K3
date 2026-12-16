@@ -25,4 +25,12 @@ object AnswerText {
             .unwrapWords(raw.replace(reasoning, ""))
             .replace(artifact, "")
             .trim()
+
+    /**
+     * The answer's markup with only its reasoning taken off: an `<artifact>` page stays, for the page cards
+     * ([app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.pageCards]), so thinking about a page never draws one.
+     *
+     * Review: Kev + claude-fable-5.2, 2026-12-16 — added with the page cards (pages are found from the text now).
+     */
+    fun withoutReasoning(raw: String): String = raw.replace(reasoning, "")
 }

@@ -371,6 +371,19 @@ fun ChatScreen(
         }
     }
 
+    // Chip-stick: a chip under the answer (search, read) is the list's last row, and landed behind
+    // the composer. Once an answer is finished and its end is already on screen, the list's end is
+    // brought up over the composer. A long answer being read from its top is left where it is.
+    // Kev + claude-opus-5.5, 2026-12-15: seen on the m1k3_dev emulator. Confidence 0.6, by eye.
+    LaunchedEffect(uiState.generationState.isGenerating, uiState.messages.size) {
+        if (!uiState.generationState.isGenerating && stickToBottom && uiState.messages.isNotEmpty()) {
+            kotlinx.coroutines.delay(CHIP_SETTLE_MS)
+            val info = listState.layoutInfo
+            val last = info.totalItemsCount - 1
+            if (last >= 0 && info.visibleItemsInfo.any { it.index == last }) runCatching { listState.animateScrollToItem(last) }
+        }
+    }
+
     // Focus-stick: when the user taps into the input, surface the most
     // recent message so the keyboard doesn't obscure where they were.
     LaunchedEffect(inputFocused) {
@@ -448,6 +461,9 @@ fun ChatScreen(
         val facePrefs: app.m1k3.ai.domain.platform.PreferencesStoreInterface = org.koin.compose.koinInject()
         // The web source a person tapped, while its page is open. Not saved: a page never reopens by itself.
         var openPage by remember { mutableStateOf<String?>(null) }
+        // The page or code a person tapped Open on lives in the ViewModel, so a rotation does not close its sheet and a
+        // big page is never put in the saved-state Bundle.
+        val openArtifact = uiState.openArtifact
         val face =
             remember {
                 app.m1k3.ai.domain.avatar.FaceChoice
@@ -530,6 +546,7 @@ fun ChatScreen(
                     // A tapped web source opens in the private page viewer, over the chat.
                     androidx.compose.runtime.CompositionLocalProvider(
                         app.m1k3.ai.assistant.design.components.LocalOpenWebSource provides { url -> openPage = url },
+                        app.m1k3.ai.assistant.design.components.LocalOpenArtifact provides { artifact -> viewModel.openArtifact(artifact) },
                     ) {
                         ChatMessageList(
                             messages = uiState.messages,
@@ -540,9 +557,17 @@ fun ChatScreen(
                             // A draft, not a send: the person reads what would leave the phone first.
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
+                            onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
+                            // Not while a search or a page is being fetched: nothing is thinking yet
+                            // (review, 2026-12-15: Kev + claude-opus-5.5).
+                            waitingLabel =
+                                app.m1k3.ai.domain.settings.SettingsCopy.THINKING_WAIT.takeIf {
+                                    app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(uiState.currentModel) && !uiState.toolState.isExecuting
+                                },
                         )
                     }
                     openPage?.let { url -> PrivatePage(url = url, onClose = { openPage = null }) }
+                    openArtifact?.let { artifact -> ArtifactSheet(artifact = artifact, onClose = { viewModel.closeArtifact() }) }
                 }
 
                 // Under the face, at the iPhone app's 66.5%: the wordmark on an empty
@@ -807,15 +832,13 @@ fun ChatBubble(
                 inferenceStats = message.inferenceStats,
                 isError = message.isError,
                 ragSources = message.ragSources,
+                // A link is tappable only when this answer's turn held nothing from outside (false when unknown).
+                linksTappable = app.m1k3.ai.domain.chat.LinkOpenPolicy.mayTap(fromPerson = false, plainTurn = message.plainTurn),
                 onSpeak =
                     if (onSpeak != null) {
                         { onSpeak(message.text) }
                     } else {
                         null
-                    },
-                artifactContent =
-                    message.artifact?.let { artifact ->
-                        { ArtifactView(artifact = artifact) }
                     },
                 thinkingPill =
                     if (!message.thinkingContent.isNullOrEmpty() || isThinking) {
@@ -1243,3 +1266,6 @@ private fun DictationCaption(partial: String) {
         )
     }
 }
+
+/** How long a finished answer's chip is given to be laid out before the list is moved to show it. */
+private const val CHIP_SETTLE_MS = 150L

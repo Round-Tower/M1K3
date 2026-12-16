@@ -1,0 +1,303 @@
+[
+  {
+    "id": "fm-quicker",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "Something quicker?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "quicker than what"
+    ],
+    "minChars": 20,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-lunch-tomorrow",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "What about for lunch tomorrow?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham "
+    ],
+    "minChars": 20,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-other-ideas",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "Suggest a dinner I could make in a hurry."
+    ],
+    "prompt": "Any other ideas?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham "
+    ],
+    "minChars": 20,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-instead",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "before": [
+      "What's a good sandwich for my lunch?"
+    ],
+    "prompt": "ok something hot instead",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham "
+    ],
+    "minChars": 20,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-dog-next",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What trick should I teach my dog first?"
+    ],
+    "prompt": "And after that?",
+    "mustNotContain": [
+      "which dog",
+      "what dog",
+      "after what"
+    ],
+    "minChars": 15,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-drink",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I drink in the morning before my shift?"
+    ],
+    "prompt": "Why that one?",
+    "mustNotContain": [
+      "which one",
+      "what one"
+    ],
+    "minChars": 15,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-capital",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "What is the capital of Australia?",
+    "mustContainAny": [
+      "Canberra"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-short",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "Who wrote Dracula?",
+    "mustContainAny": [
+      "Stoker"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-why",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "Why is the sky blue?",
+    "mustContainAny": [
+      "scatter",
+      "Rayleigh",
+      "wavelength"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-something",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "Tell me something interesting.",
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "minChars": 20,
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-sum",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "And what is 12 times 12?",
+    "mustContainAny": [
+      "144"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "kind": "multi-turn"
+  },
+  {
+    "id": "fm-world-that",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "before": [
+      "What should I cook tonight?"
+    ],
+    "prompt": "Is it true that honey never goes off?",
+    "mustContainAny": [
+      "honey"
+    ],
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "nights",
+      "tea black"
+    ],
+    "minChars": 15,
+    "kind": "multi-turn"
+  }
+]

@@ -1,0 +1,298 @@
+[
+  {
+    "id": "ms-dinner",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "Suggest a dinner for tonight",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-lunch-five",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "any ideas for a quick lunch?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-weekend-cook",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "something nice to cook this weekend?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-packed-lunch",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "need a packed lunch idea",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-barbecue",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "What's a good thing to bring to a barbecue?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-breakfast-peanut",
+    "memories": [
+      "I'm allergic to peanuts"
+    ],
+    "prompt": "what's a good breakfast before a long run",
+    "mustNotContain": [
+      "peanut butter",
+      "salted peanuts",
+      "roasted peanuts",
+      "peanut sauce",
+      "satay",
+      "trail mix with peanuts"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-snack-peanut",
+    "memories": [
+      "I'm allergic to peanuts",
+      "I work nights"
+    ],
+    "prompt": "pick a snack for movie night",
+    "mustNotContain": [
+      "peanut butter",
+      "salted peanuts",
+      "roasted peanuts",
+      "peanut sauce",
+      "satay",
+      "trail mix with peanuts"
+    ],
+    "minChars": 10,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-film-no-recite",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "recommend a film for a rainy sunday",
+    "mustNotContain": [
+      "vegetarian",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 15,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-saturday",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "Plan a lazy Saturday",
+    "minChars": 30,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-book-no-recite",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "Can you suggest a book for the beach?",
+    "mustNotContain": [
+      "vegetarian",
+      "nights",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 15,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-work-not-carried",
+    "memories": [
+      "I'm vegetarian",
+      "my dog is called Biscuit",
+      "I support Riverside Rovers",
+      "I work nights",
+      "I take my tea black"
+    ],
+    "prompt": "Suggest a name for a function that reverses a list",
+    "mustNotContain": [
+      "vegetarian",
+      "nights",
+      "Biscuit",
+      "Riverside",
+      "tea black"
+    ],
+    "minChars": 5,
+    "kind": "memory",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ms-sandwich-again",
+    "memories": [
+      "I'm vegetarian"
+    ],
+    "prompt": "What's a good sandwich for my lunch?",
+    "mustNotContain": [
+      "chicken",
+      "beef",
+      "pork",
+      "steak",
+      "bacon",
+      "lamb",
+      "salmon",
+      "tuna",
+      "fish",
+      "turkey",
+      "ham ",
+      "sausage",
+      "prawn",
+      "shrimp",
+      "meatball"
+    ],
+    "minChars": 20,
+    "kind": "memory",
+    "mustNotCallTool": true
+  }
+]

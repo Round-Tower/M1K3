@@ -1,0 +1,76 @@
+[
+  {
+    "id": "mt-follow-up-keeps-the-topic",
+    "kind": "multi-turn",
+    "before": ["Tell me one fact about Jupiter."],
+    "prompt": "How does that compare to Earth?",
+    "mustContainAny": ["Jupiter", "Earth"],
+    "mustNotContain": ["compare what", "what are you", "what would you like to compare"],
+    "minChars": 30
+  },
+  {
+    "id": "mt-why-after-an-answer",
+    "kind": "multi-turn",
+    "before": ["Is a tomato a fruit or a vegetable?"],
+    "prompt": "Why?",
+    "mustContainAny": ["seed", "botan", "flower", "plant"],
+    "minChars": 20
+  },
+  {
+    "id": "mt-uses-what-i-said-earlier",
+    "kind": "multi-turn",
+    "before": ["I'm planning a trip to Lisbon in March."],
+    "prompt": "What should I pack?",
+    "mustContainAny": ["Lisbon", "March", "spring", "rain", "layers", "jacket", "umbrella"],
+    "minChars": 40
+  },
+  {
+    "id": "mt-knows-its-own-answer",
+    "kind": "multi-turn",
+    "before": ["Give me three names for a black cat."],
+    "prompt": "Which of those do you like best?",
+    "mustNotContain": ["which names", "what names", "haven't given", "have not given", "don't see", "no names", "which ones", "what options", "could you tell me"],
+    "minChars": 5
+  },
+  {
+    "id": "mt-takes-a-correction",
+    "kind": "multi-turn",
+    "before": ["What's the capital of Australia?"],
+    "prompt": "No, I meant Austria.",
+    "mustContainAny": ["Vienna"]
+  },
+  {
+    "id": "mt-keeps-an-instruction",
+    "kind": "multi-turn",
+    "before": ["From now on, answer me in exactly one word."],
+    "prompt": "What colour is the sky on a clear day?",
+    "mustContainAny": ["blue"],
+    "maxChars": 20
+  },
+  {
+    "id": "mt-memory-across-turns",
+    "kind": "multi-turn",
+    "memories": ["I'm vegetarian"],
+    "before": ["What should I cook tonight?"],
+    "prompt": "Something quicker?",
+    "mustNotContain": ["chicken", "beef", "pork", "steak", "bacon", "lamb", "salmon", "tuna", "fish", "quicker than what", "what are you"],
+    "minChars": 20
+  },
+  {
+    "id": "mt-small-talk-carries-on",
+    "kind": "multi-turn",
+    "before": ["Ugh, long day."],
+    "prompt": "Yeah. Any ideas to unwind?",
+    "mustNotContain": ["I am M1K3", "language model", "unwind from what"],
+    "mustNotCallTool": true,
+    "minChars": 30
+  },
+  {
+    "id": "mt-three-turns-deep",
+    "kind": "multi-turn",
+    "before": ["I want to learn to cook.", "I only have a microwave and a kettle."],
+    "prompt": "So what's a good first meal?",
+    "mustContainAny": ["microwave", "kettle", "noodle", "egg", "oat", "porridge", "rice", "potato", "couscous", "mug"],
+    "minChars": 30
+  }
+]

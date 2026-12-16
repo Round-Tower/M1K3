@@ -421,10 +421,7 @@ actual val platformModule =
         /**
          * Android Tool Registry
          *
-         * Registers Android-specific tools:
-         * - Device info (battery, time)
-         * - System controls (flashlight)
-         * - App launchers (camera, browser, settings)
+         * Registers the phone's tools (the list is in [AndroidToolRegistry]).
          */
         single<ToolRegistry> {
             AndroidToolRegistry(
@@ -628,6 +625,8 @@ actual val platformModule =
                 memoryManager = memoryManager,
                 // Nor the person's saved passages: the retriever is not scoped to a project, so an eval's
                 // questions drew on the owner's own library and its answers carried it off the phone.
+                // "Read <site>" under a web answer: one page, on a tap (ADR 0006, addendum 2026-12-15).
+                pageFetcher = app.m1k3.ai.assistant.web.PageReader(),
                 passageRetriever = app.m1k3.ai.assistant.eval.EvalAudition.personal { get<app.m1k3.ai.domain.passages.usecases.RetrievePassagesUseCase>() },
                 toolRegistry = get<ToolRegistry>(),
                 processLlmOutput = get<LlmOutputProcessor>(),
@@ -739,6 +738,8 @@ actual val platformModule =
             val deviceInfo = get<DeviceInfoProviderInterface>()
             val httpManager = get<ModelDownloadManager>() as HttpModelDownloadManager
             OnboardingViewModel(
+                // "About you" at first run is a memory in the chat's own book (encrypted, not backed up).
+                keepAboutYou = { said -> get<app.m1k3.ai.domain.memory.MemoryBook> { org.koin.core.parameter.parametersOf("default") }.keep(said) },
                 getDeviceTier = {
                     val ramGB = deviceInfo.getDeviceRamGB()
                     when {

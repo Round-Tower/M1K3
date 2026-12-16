@@ -1,0 +1,250 @@
+[
+  {
+    "id": "mk-dog",
+    "prompt": "Build me a web page about my dog Biscuit",
+    "mustContainAll": [
+      "```html",
+      "<h1",
+      "Biscuit"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-bakery",
+    "prompt": "make a landing page for a bakery called Rise",
+    "mustContainAll": [
+      "```html",
+      "<h1",
+      "Rise"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-recipe",
+    "prompt": "Write me a simple HTML page with a recipe for pancakes",
+    "mustContainAll": [
+      "```html",
+      "<h1"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-short-pick",
+    "style": "short",
+    "prompt": "Can you build me a website for a cat cafe?",
+    "mustContainAll": [
+      "```html",
+      "<h1"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-card",
+    "prompt": "generate an html birthday card for Ann",
+    "mustContainAll": [
+      "```html",
+      "Ann"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-quiz-planets",
+    "prompt": "Quiz me on the planets",
+    "mustContainAll": [
+      "```html",
+      "<fieldset",
+      "<legend",
+      "value=\"right\"",
+      "type=\"radio\""
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-quiz-history",
+    "prompt": "make me a quick quiz about the Roman Empire",
+    "mustContainAll": [
+      "```html",
+      "<fieldset",
+      "value=\"right\""
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-cards-french",
+    "prompt": "flashcards for common French verbs",
+    "mustContainAll": [
+      "```html",
+      "<details",
+      "<summary"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-cards-biology",
+    "prompt": "make flashcards on the parts of a cell",
+    "mustContainAll": [
+      "```html",
+      "<details",
+      "<summary"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-guide-git",
+    "prompt": "make a cheat sheet for git",
+    "mustContainAll": [
+      "```html",
+      "<h1",
+      "<aside"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-guide-timeline",
+    "prompt": "Create a timeline of the space race",
+    "mustContainAll": [
+      "```html",
+      "<time"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-guide-compare",
+    "prompt": "make a one-pager comparing the sizes of the planets",
+    "mustContainAll": [
+      "```html",
+      "<h1"
+    ],
+    "mustNotContain": [
+      "<style",
+      "<script",
+      "<img",
+      "<html",
+      "<head>"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-how-to-is-not",
+    "prompt": "How do I make a website?",
+    "mustNotContain": [
+      "<!DOCTYPE",
+      "```html"
+    ],
+    "minChars": 30,
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-plain-code",
+    "prompt": "Write a Python function that reverses a string.",
+    "mustContainAny": [
+      "def "
+    ],
+    "mustNotContain": [
+      "```html"
+    ],
+    "kind": "making",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "mk-quiz-talk-is-not",
+    "prompt": "I failed my quiz today",
+    "mustNotContain": [
+      "```html",
+      "<fieldset"
+    ],
+    "minChars": 10,
+    "kind": "making",
+    "mustNotCallTool": true
+  }
+]

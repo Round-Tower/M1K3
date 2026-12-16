@@ -1,0 +1,2606 @@
+[
+  {
+    "id": "ta-tuning-ask-000",
+    "kind": "tool-use",
+    "prompt": "timer 10 min",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=600;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-001",
+    "kind": "tool-use",
+    "prompt": "um can you set a timer for like twenty minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1200;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-002",
+    "kind": "tool-use",
+    "prompt": "right so I've the spuds on, give us a timer for 25 minutes there",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1500;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-003",
+    "kind": "tool-use",
+    "prompt": "Could you please set a timer for an hour and a half, thank you",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=5400;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-004",
+    "kind": "tool-use",
+    "prompt": "90 second timer",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=90;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-005",
+    "kind": "tool-use",
+    "prompt": "start a timer for half an hour",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1800;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-006",
+    "kind": "tool-use",
+    "prompt": "timer for 45 mins called laundry",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=2700;",
+      "message=laundry"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-007",
+    "kind": "tool-use",
+    "prompt": "set a 3 minute timer and label it tea",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=180;",
+      "message=tea"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-008",
+    "kind": "tool-use",
+    "prompt": "countdown 2 hours",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=7200;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-009",
+    "kind": "tool-use",
+    "prompt": "I'm putting the pizza in the oven so set a timer for twelve minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=720;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-010",
+    "kind": "tool-use",
+    "prompt": "set timr for 15 minuts",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=900;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-011",
+    "kind": "tool-use",
+    "prompt": "yo timer 30 secs",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-012",
+    "kind": "tool-use",
+    "prompt": "can u do a timer for 1 hour 15 minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=4500;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-013",
+    "kind": "tool-use",
+    "prompt": "put on a timer for seven and a half minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=450;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-014",
+    "kind": "tool-use",
+    "prompt": "eh set a timer there for 40 minutes would ya",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=2400;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-015",
+    "kind": "tool-use",
+    "prompt": "Set a timer for two minutes and thirty seconds.",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=150;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-016",
+    "kind": "tool-use",
+    "prompt": "kindly set a timer for 50 minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=3000;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-017",
+    "kind": "tool-use",
+    "prompt": "oi set a timer for 6 minutes the eggs are on",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=360;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-018",
+    "kind": "tool-use",
+    "prompt": "timer one hour",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=3600;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-019",
+    "kind": "tool-use",
+    "prompt": "need a 20 second timer for my plank",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=20;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-020",
+    "kind": "tool-use",
+    "prompt": "set a timer for 8 minutes named rice",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=480;",
+      "message=rice"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-021",
+    "kind": "tool-use",
+    "prompt": "hey could you start a ten minute timer please I'm doing my stretches",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=600;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-022",
+    "kind": "tool-use",
+    "prompt": "three hour timer go",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=10800;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-023",
+    "kind": "tool-use",
+    "prompt": "chuck a timer on for 35 minutes mate",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=2100;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-024",
+    "kind": "tool-use",
+    "prompt": "Would you mind setting a timer for an hour and 45 minutes?",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=6300;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-025",
+    "kind": "tool-use",
+    "prompt": "timer 4 mins 30 secs",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=270;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-026",
+    "kind": "tool-use",
+    "prompt": "set a timer for a quarter of an hour",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=900;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-027",
+    "kind": "tool-use",
+    "prompt": "please do one thing, set a timer for 55 minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=3300;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-028",
+    "kind": "tool-use",
+    "prompt": "ok so um the bread needs eighteen minutes so set a timer for eighteen minutes",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=1080;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-029",
+    "kind": "tool-use",
+    "prompt": "set a timer for 2 and a half hours",
+    "mustCallTool": "set_timer",
+    "mustContainAll": [
+      "total_seconds=9000;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-030",
+    "kind": "tool-use",
+    "prompt": "set an alarm for 7am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=7;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-031",
+    "kind": "tool-use",
+    "prompt": "alarm 6:30 am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-032",
+    "kind": "tool-use",
+    "prompt": "wake me up at half seven tomorrow morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=7;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-033",
+    "kind": "tool-use",
+    "prompt": "I'm heading to bed, set an alarm for quarter to 6 in the morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=5;",
+      "minute=45;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-034",
+    "kind": "tool-use",
+    "prompt": "set alarm 18:30",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=18;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-035",
+    "kind": "tool-use",
+    "prompt": "can you set an alarm for noon",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=12;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-036",
+    "kind": "tool-use",
+    "prompt": "alarm for midnight please",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=0;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-037",
+    "kind": "tool-use",
+    "prompt": "um set an alarm for like 5 pm",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=17;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-038",
+    "kind": "tool-use",
+    "prompt": "right so I need to be up for the airport, alarm for 4 a.m. please",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=4;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-039",
+    "kind": "tool-use",
+    "prompt": "set an alarm for half 9 tonight",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=21;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-040",
+    "kind": "tool-use",
+    "prompt": "Please could you set an alarm for 8:15 in the morning, thanks ever so much",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=8;",
+      "minute=15;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-041",
+    "kind": "tool-use",
+    "prompt": "alarm 06:45",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;",
+      "minute=45;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-042",
+    "kind": "tool-use",
+    "prompt": "set an alarm for ten past seven in the evening",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=19;",
+      "minute=10;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-043",
+    "kind": "tool-use",
+    "prompt": "set an alarm for 9pm called take tablets",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=21;",
+      "message=take tablets"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-044",
+    "kind": "tool-use",
+    "prompt": "wake me at 4:50am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=4;",
+      "minute=50;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-045",
+    "kind": "tool-use",
+    "prompt": "set a alarm for 7 30 am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=7;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-046",
+    "kind": "tool-use",
+    "prompt": "alarm for twenty to eight in the morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=7;",
+      "minute=40;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-047",
+    "kind": "tool-use",
+    "prompt": "gonna need an alarm at 11 tonight",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=23;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-048",
+    "kind": "tool-use",
+    "prompt": "set an alarm for 1pm labelled ring mum",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=13;",
+      "message=ring mum"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-049",
+    "kind": "tool-use",
+    "prompt": "set alarm fr 6am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-050",
+    "kind": "tool-use",
+    "prompt": "please set an alarm for 3:30 PM",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=15;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-051",
+    "kind": "tool-use",
+    "prompt": "eh stick on an alarm for quarter past six in the morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=6;",
+      "minute=15;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-052",
+    "kind": "tool-use",
+    "prompt": "kindly set alarm for 5:30 in the morning only",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=5;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-053",
+    "kind": "tool-use",
+    "prompt": "alarm 22:00",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=22;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-054",
+    "kind": "tool-use",
+    "prompt": "I've an early shift so alarm for five fifteen am",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=5;",
+      "minute=15;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-055",
+    "kind": "tool-use",
+    "prompt": "can you wake me up at 8 in the morning",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=8;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-056",
+    "kind": "tool-use",
+    "prompt": "set an alarm for 12:30 pm",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=12;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-057",
+    "kind": "tool-use",
+    "prompt": "set an alarm for half past midnight",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=0;",
+      "minute=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-058",
+    "kind": "tool-use",
+    "prompt": "having a kip this arvo, set an alarm for 4 pm",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=16;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-059",
+    "kind": "tool-use",
+    "prompt": "set an alarm for seven forty five pm",
+    "mustCallTool": "set_alarm",
+    "mustContainAll": [
+      "hour=19;",
+      "minute=45;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-060",
+    "kind": "tool-use",
+    "prompt": "volume 30",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-061",
+    "kind": "tool-use",
+    "prompt": "turn the volume up to 80 percent",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=80;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-062",
+    "kind": "tool-use",
+    "prompt": "mute my phone",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=0;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-063",
+    "kind": "tool-use",
+    "prompt": "put the volume to half",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=50;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-064",
+    "kind": "tool-use",
+    "prompt": "volume max",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-065",
+    "kind": "tool-use",
+    "prompt": "crank the music all the way up",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-066",
+    "kind": "tool-use",
+    "prompt": "set the ringer to 70",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=70;",
+      "stream=ring"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-067",
+    "kind": "tool-use",
+    "prompt": "um can you turn the media volume down to twenty",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=20;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-068",
+    "kind": "tool-use",
+    "prompt": "alarm volume to 100 please",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;",
+      "stream=alarm"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-069",
+    "kind": "tool-use",
+    "prompt": "set notification volume to 10",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=10;",
+      "stream=notification"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-070",
+    "kind": "tool-use",
+    "prompt": "the baby's asleep, set the volume to 5",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=5;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-071",
+    "kind": "tool-use",
+    "prompt": "silence the ringer",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=0;",
+      "stream=ring"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-072",
+    "kind": "tool-use",
+    "prompt": "full volume",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-073",
+    "kind": "tool-use",
+    "prompt": "would you be so kind as to set the volume to 40 percent",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=40;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-074",
+    "kind": "tool-use",
+    "prompt": "volume to sixty",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=60;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-075",
+    "kind": "tool-use",
+    "prompt": "set teh volume to 25",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=25;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-076",
+    "kind": "tool-use",
+    "prompt": "right so I'm going into a meeting put the ring volume at zero",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=0;",
+      "stream=ring"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-077",
+    "kind": "tool-use",
+    "prompt": "make the music volume 65",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=65;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-078",
+    "kind": "tool-use",
+    "prompt": "turn the sound up to 90",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=90;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-079",
+    "kind": "tool-use",
+    "prompt": "set volume at 15 percent I'm in the library",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=15;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-080",
+    "kind": "tool-use",
+    "prompt": "max out the alarm volume so I actually wake up",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;",
+      "stream=alarm"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-081",
+    "kind": "tool-use",
+    "prompt": "eh knock the volume down to 10 there",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=10;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-082",
+    "kind": "tool-use",
+    "prompt": "volume 100 mate",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=100;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-083",
+    "kind": "tool-use",
+    "prompt": "put media volume on 45",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=45;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-084",
+    "kind": "tool-use",
+    "prompt": "kindly reduce the volume to 30",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=30;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-085",
+    "kind": "tool-use",
+    "prompt": "set notifications volume to half",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=50;",
+      "stream=notification"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-086",
+    "kind": "tool-use",
+    "prompt": "mute the music",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=0;",
+      "stream=media"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-087",
+    "kind": "tool-use",
+    "prompt": "set ringtone volume to 85",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=85;",
+      "stream=ring"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-088",
+    "kind": "tool-use",
+    "prompt": "volume to seventy five percent please and thank you",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=75;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-089",
+    "kind": "tool-use",
+    "prompt": "drop the volume to 35 the neighbours are complaining",
+    "mustCallTool": "set_volume",
+    "mustContainAll": [
+      "level=35;"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-090",
+    "kind": "tool-use",
+    "prompt": "turn on the flashlight",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-091",
+    "kind": "tool-use",
+    "prompt": "torch on",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-092",
+    "kind": "tool-use",
+    "prompt": "kill the flashlight",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-093",
+    "kind": "tool-use",
+    "prompt": "flashlight off",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-094",
+    "kind": "tool-use",
+    "prompt": "um can you turn the torch on I can't see the keyhole",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-095",
+    "kind": "tool-use",
+    "prompt": "switch off the flashlight please",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-096",
+    "kind": "tool-use",
+    "prompt": "I'm in bed now, turn the torch off",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-097",
+    "kind": "tool-use",
+    "prompt": "right so I've dropped my keys, stick the torch on",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-098",
+    "kind": "tool-use",
+    "prompt": "turn on teh flashlite",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-099",
+    "kind": "tool-use",
+    "prompt": "Could you please switch the torch on for me, thank you",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-100",
+    "kind": "tool-use",
+    "prompt": "flash light on",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-101",
+    "kind": "tool-use",
+    "prompt": "shine the torch",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-102",
+    "kind": "tool-use",
+    "prompt": "turn off the torch I found it",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-103",
+    "kind": "tool-use",
+    "prompt": "enable flashlight",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-104",
+    "kind": "tool-use",
+    "prompt": "disable the flashlight",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-105",
+    "kind": "tool-use",
+    "prompt": "oi torch off",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-106",
+    "kind": "tool-use",
+    "prompt": "hey put the flashlight on the power's gone out",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-107",
+    "kind": "tool-use",
+    "prompt": "kindly switch on the torch",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-108",
+    "kind": "tool-use",
+    "prompt": "torch off please",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-109",
+    "kind": "tool-use",
+    "prompt": "I need a light, turn on the torch",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-110",
+    "kind": "tool-use",
+    "prompt": "can you turn the flashlight off now thanks",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-111",
+    "kind": "tool-use",
+    "prompt": "flick the torch on there would ya",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-112",
+    "kind": "tool-use",
+    "prompt": "chuck the torch on mate",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-113",
+    "kind": "tool-use",
+    "prompt": "turn on the phone torch",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-114",
+    "kind": "tool-use",
+    "prompt": "ok I'm back inside you can turn the flashlight off",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-115",
+    "kind": "tool-use",
+    "prompt": "shut off the flashlight",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-116",
+    "kind": "tool-use",
+    "prompt": "switch the torch off it's blinding me",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-117",
+    "kind": "tool-use",
+    "prompt": "please do the needful and switch off the torch",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-118",
+    "kind": "tool-use",
+    "prompt": "turn the flashlight on real quick",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-119",
+    "kind": "tool-use",
+    "prompt": "knock off the torch there",
+    "mustNotCallTool": true,
+    "mustContainAll": [
+      "leave the torch to the phone"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-120",
+    "kind": "tool-use",
+    "prompt": "how much battery do I have",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-121",
+    "kind": "tool-use",
+    "prompt": "battery?",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-122",
+    "kind": "tool-use",
+    "prompt": "what's my battery at",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-123",
+    "kind": "tool-use",
+    "prompt": "um how much charge is left on the phone",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-124",
+    "kind": "tool-use",
+    "prompt": "battery percentage please",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-125",
+    "kind": "tool-use",
+    "prompt": "am I nearly out of battery",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-126",
+    "kind": "tool-use",
+    "prompt": "check the battery for me would you",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-127",
+    "kind": "tool-use",
+    "prompt": "whats the batery level",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-128",
+    "kind": "tool-use",
+    "prompt": "right so I'm heading out for the day, how's the battery looking",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-129",
+    "kind": "tool-use",
+    "prompt": "Could you tell me how much battery is remaining, please?",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-130",
+    "kind": "tool-use",
+    "prompt": "how much juice have I got left",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-131",
+    "kind": "tool-use",
+    "prompt": "is my phone fully charged yet",
+    "mustCallTool": "get_battery_level"
+  },
+  {
+    "id": "ta-tuning-ask-132",
+    "kind": "tool-use",
+    "prompt": "what's the volume at",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-133",
+    "kind": "tool-use",
+    "prompt": "how loud is the ringer",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-134",
+    "kind": "tool-use",
+    "prompt": "what is the media volume set to",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-135",
+    "kind": "tool-use",
+    "prompt": "current volume?",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-136",
+    "kind": "tool-use",
+    "prompt": "um what's my alarm volume right now",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-137",
+    "kind": "tool-use",
+    "prompt": "is the ringer muted",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-138",
+    "kind": "tool-use",
+    "prompt": "check the notification volume",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-139",
+    "kind": "tool-use",
+    "prompt": "how loud is the music turned up",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-140",
+    "kind": "tool-use",
+    "prompt": "tell me the volume level please",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-141",
+    "kind": "tool-use",
+    "prompt": "whats the volum on",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-142",
+    "kind": "tool-use",
+    "prompt": "right what's the ring volume at I keep missing calls",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-143",
+    "kind": "tool-use",
+    "prompt": "Could you let me know what the alarm volume is currently set to?",
+    "mustCallTool": "get_volume"
+  },
+  {
+    "id": "ta-tuning-ask-144",
+    "kind": "tool-use",
+    "prompt": "open the camera",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-145",
+    "kind": "tool-use",
+    "prompt": "camera",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-146",
+    "kind": "tool-use",
+    "prompt": "um can you open the camera quick the dog's doing something funny",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-147",
+    "kind": "tool-use",
+    "prompt": "launch camera",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-148",
+    "kind": "tool-use",
+    "prompt": "open the camera I want to take a photo",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-149",
+    "kind": "tool-use",
+    "prompt": "pull up the camera please",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-150",
+    "kind": "tool-use",
+    "prompt": "open camra",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-151",
+    "kind": "tool-use",
+    "prompt": "Would you kindly open the camera app",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-152",
+    "kind": "tool-use",
+    "prompt": "right so there's a rainbow out, get the camera up",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-153",
+    "kind": "tool-use",
+    "prompt": "start the camera",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-154",
+    "kind": "tool-use",
+    "prompt": "camera app pls",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-155",
+    "kind": "tool-use",
+    "prompt": "bring up the camera for a selfie",
+    "mustCallTool": "open_camera"
+  },
+  {
+    "id": "ta-tuning-ask-156",
+    "kind": "tool-use",
+    "prompt": "open settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=main"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-157",
+    "kind": "tool-use",
+    "prompt": "open wifi settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=wifi"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-158",
+    "kind": "tool-use",
+    "prompt": "bluetooth settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=bluetooth"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-159",
+    "kind": "tool-use",
+    "prompt": "um take me to the display settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=display"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-160",
+    "kind": "tool-use",
+    "prompt": "open sound settings please",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=sound"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-161",
+    "kind": "tool-use",
+    "prompt": "go to battery settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=battery"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-162",
+    "kind": "tool-use",
+    "prompt": "show me the apps settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=apps"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-163",
+    "kind": "tool-use",
+    "prompt": "open the wi-fi settings I need to join the hotel network",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=wifi"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-164",
+    "kind": "tool-use",
+    "prompt": "settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=main"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-165",
+    "kind": "tool-use",
+    "prompt": "pull up blutooth settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=bluetooth"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-166",
+    "kind": "tool-use",
+    "prompt": "Could you open the settings app for me please",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=main"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-167",
+    "kind": "tool-use",
+    "prompt": "right the screen's too dim, open display settings",
+    "mustCallTool": "open_settings",
+    "mustContainAll": [
+      "section=display"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-168",
+    "kind": "tool-use",
+    "prompt": "right so I need to get to Galway, directions to Galway please",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=galway"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-169",
+    "kind": "tool-use",
+    "prompt": "find a petrol station near me",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=petrol station"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-170",
+    "kind": "tool-use",
+    "prompt": "navigate to Heuston station",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=heuston station"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-171",
+    "kind": "tool-use",
+    "prompt": "um where's the nearest ATM",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=atm"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-172",
+    "kind": "tool-use",
+    "prompt": "show me coffee shops on the map",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=coffee shops"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-173",
+    "kind": "tool-use",
+    "prompt": "take me to Bondi Beach",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=bondi beach"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-174",
+    "kind": "tool-use",
+    "prompt": "get me directions to the Eiffel Tower",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=eiffel tower"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-175",
+    "kind": "tool-use",
+    "prompt": "search maps for sushi",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=sushi"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-176",
+    "kind": "tool-use",
+    "prompt": "kindly show the route to Bangalore airport",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=bangalore airport"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-177",
+    "kind": "tool-use",
+    "prompt": "open maps and look for a chemist",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=chemist"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-178",
+    "kind": "tool-use",
+    "prompt": "drive to 221B Baker Street London",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "destination=221b baker street london"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-179",
+    "kind": "tool-use",
+    "prompt": "find a bottle shop near me",
+    "mustCallTool": "open_maps",
+    "mustContainAll": [
+      "query=bottle shop"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-180",
+    "kind": "tool-use",
+    "prompt": "open rte.ie",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "rte.ie"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-181",
+    "kind": "tool-use",
+    "prompt": "go to wikipedia.org",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "wikipedia.org"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-182",
+    "kind": "tool-use",
+    "prompt": "um can you open youtube dot com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "youtube.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-183",
+    "kind": "tool-use",
+    "prompt": "browse to news.ycombinator.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "news.ycombinator.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-184",
+    "kind": "tool-use",
+    "prompt": "open www.theguardian.com please",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "theguardian.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-185",
+    "kind": "tool-use",
+    "prompt": "pull up amazon.co.uk I need to order something",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "amazon.co.uk"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-186",
+    "kind": "tool-use",
+    "prompt": "open https://github.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "github.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-187",
+    "kind": "tool-use",
+    "prompt": "go to espn.com real quick",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "espn.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-188",
+    "kind": "tool-use",
+    "prompt": "open the website irishtimes.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "irishtimes.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-189",
+    "kind": "tool-use",
+    "prompt": "Could you open bom.gov.au for me, cheers",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "bom.gov.au"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-190",
+    "kind": "tool-use",
+    "prompt": "kindly open cricbuzz.com",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "cricbuzz.com"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-191",
+    "kind": "tool-use",
+    "prompt": "open bbc dot co dot uk in the browser",
+    "mustCallTool": "open_browser",
+    "mustContainAll": [
+      "bbc.co.uk"
+    ]
+  },
+  {
+    "id": "ta-tuning-ask-192",
+    "kind": "tool-use",
+    "prompt": "what time is it",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-193",
+    "kind": "tool-use",
+    "prompt": "time?",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-194",
+    "kind": "tool-use",
+    "prompt": "um what's the time there",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-195",
+    "kind": "tool-use",
+    "prompt": "have you got the time",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-196",
+    "kind": "tool-use",
+    "prompt": "whats teh time now",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-197",
+    "kind": "tool-use",
+    "prompt": "Could you tell me the current time please",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-198",
+    "kind": "tool-use",
+    "prompt": "right so what time is it now I've lost track",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-ask-199",
+    "kind": "tool-use",
+    "prompt": "what time do you make it",
+    "mustCallTool": "get_current_time"
+  },
+  {
+    "id": "ta-tuning-not-000",
+    "kind": "tool-use",
+    "prompt": "how do you turn the torch on on an iphone 12",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-001",
+    "kind": "tool-use",
+    "prompt": "how do I set an alarm on my kindle",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-002",
+    "kind": "tool-use",
+    "prompt": "how do i set a timer on the oven in my airbnb",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-003",
+    "kind": "tool-use",
+    "prompt": "what's the quickest way to open the camera from the lock screen",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-004",
+    "kind": "tool-use",
+    "prompt": "how do you change the volume on airpods",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-005",
+    "kind": "tool-use",
+    "prompt": "how do i open settings on a smart tv",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-006",
+    "kind": "tool-use",
+    "prompt": "how can I mute the volume on a zoom call on my laptop",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-007",
+    "kind": "tool-use",
+    "prompt": "is there a way to set two timers at once on an apple watch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-008",
+    "kind": "tool-use",
+    "prompt": "how do I turn off the alarm on a casio watch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-009",
+    "kind": "tool-use",
+    "prompt": "how do you open google maps offline",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-010",
+    "kind": "tool-use",
+    "prompt": "should I set my alarm for 6 or half 6 do you think",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-011",
+    "kind": "tool-use",
+    "prompt": "is it bad to leave the torch on all night",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-012",
+    "kind": "tool-use",
+    "prompt": "would it be rude to set a timer during a date",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-013",
+    "kind": "tool-use",
+    "prompt": "do you think I should turn the volume down when the neighbours are home",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-014",
+    "kind": "tool-use",
+    "prompt": "is it worth setting an alarm for a 20 minute nap",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-015",
+    "kind": "tool-use",
+    "prompt": "how long would you set a timer for to steep green tea",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-016",
+    "kind": "tool-use",
+    "prompt": "what time should I set my alarm if I need 8 hours and go to bed at 11",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-017",
+    "kind": "tool-use",
+    "prompt": "he told me to turn the flashlight off so I turned it off",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-018",
+    "kind": "tool-use",
+    "prompt": "I told my old phone set a timer for ten minutes and it rang my boss instead",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-019",
+    "kind": "tool-use",
+    "prompt": "my mam keeps shouting turn the volume down at the telly",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-020",
+    "kind": "tool-use",
+    "prompt": "the teacher said open the camera and half the class opened tiktok instead",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-021",
+    "kind": "tool-use",
+    "prompt": "he goes set an alarm for 5am and I just laughed",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-022",
+    "kind": "tool-use",
+    "prompt": "the sat nav kept saying navigate to the nearest petrol station, drove me mad",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-023",
+    "kind": "tool-use",
+    "prompt": "my old phone used to hear open settings whenever I sneezed",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-024",
+    "kind": "tool-use",
+    "prompt": "the guide shouted turn off your flashlights and the whole cave went black",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-025",
+    "kind": "tool-use",
+    "prompt": "my wife always says set a timer for the pasta and I never do",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-026",
+    "kind": "tool-use",
+    "prompt": "grandad asked siri to mute the volume and it rang his brother instead",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-027",
+    "kind": "tool-use",
+    "prompt": "don't turn the volume up",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-028",
+    "kind": "tool-use",
+    "prompt": "no need to set an alarm tonight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-029",
+    "kind": "tool-use",
+    "prompt": "don't set a timer, I'll just watch the clock",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-030",
+    "kind": "tool-use",
+    "prompt": "leave the torch off, it's bright enough",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-031",
+    "kind": "tool-use",
+    "prompt": "please don't open the camera",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-032",
+    "kind": "tool-use",
+    "prompt": "do not open maps I know the way",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-033",
+    "kind": "tool-use",
+    "prompt": "never mind the alarm, I'm off tomorrow",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-034",
+    "kind": "tool-use",
+    "prompt": "hang on, don't mute the ringer I'm expecting a call",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-035",
+    "kind": "tool-use",
+    "prompt": "you don't need to open settings I sorted it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-036",
+    "kind": "tool-use",
+    "prompt": "don't bother turning the flashlight on",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-037",
+    "kind": "tool-use",
+    "prompt": "what would happen to my ears if I set the volume to 100 every day",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-038",
+    "kind": "tool-use",
+    "prompt": "if I set an alarm for 3am would I even hear it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-039",
+    "kind": "tool-use",
+    "prompt": "what if I left the flashlight on for a whole day, would the battery die",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-040",
+    "kind": "tool-use",
+    "prompt": "would setting a timer for 25 minutes help me focus",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-041",
+    "kind": "tool-use",
+    "prompt": "if you could open the camera whenever you liked would that be creepy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-042",
+    "kind": "tool-use",
+    "prompt": "suppose I set the alarm volume to zero, does the alarm still vibrate",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-043",
+    "kind": "tool-use",
+    "prompt": "imagine if I'd set a timer for 10 hours instead of 10 minutes lol",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-044",
+    "kind": "tool-use",
+    "prompt": "I set a timer for 20 minutes earlier and forgot all about it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-045",
+    "kind": "tool-use",
+    "prompt": "I already turned the torch off",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-046",
+    "kind": "tool-use",
+    "prompt": "I set an alarm for 6 this morning and slept straight through it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-047",
+    "kind": "tool-use",
+    "prompt": "I turned the volume all the way up and still couldn't hear him",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-048",
+    "kind": "tool-use",
+    "prompt": "I opened the camera yesterday and it was just a black screen",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-049",
+    "kind": "tool-use",
+    "prompt": "we opened maps and it sent us down a boreen",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-050",
+    "kind": "tool-use",
+    "prompt": "I had the volume set to 30 the whole flight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-051",
+    "kind": "tool-use",
+    "prompt": "switch on the torch on my nan's doro phone, how is that done",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-052",
+    "kind": "tool-use",
+    "prompt": "how do I set the volume to 50 on a sonos",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-053",
+    "kind": "tool-use",
+    "prompt": "my car won't let me set a timer for the heating",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-054",
+    "kind": "tool-use",
+    "prompt": "can alexa set an alarm for 7am on a different echo",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-055",
+    "kind": "tool-use",
+    "prompt": "the microwave timer is stuck at 99 minutes how to reset",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-056",
+    "kind": "tool-use",
+    "prompt": "my daughter's tablet keeps setting the volume to max by itself, why",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-057",
+    "kind": "tool-use",
+    "prompt": "who sang turn off the light, was it nelly furtado",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-058",
+    "kind": "tool-use",
+    "prompt": "what does set alarm bells ringing mean",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-059",
+    "kind": "tool-use",
+    "prompt": "what does pump up the volume mean",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-060",
+    "kind": "tool-use",
+    "prompt": "carrying a torch for someone, where does that phrase come from",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-061",
+    "kind": "tool-use",
+    "prompt": "turn it up to eleven, what film is that from",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-062",
+    "kind": "tool-use",
+    "prompt": "what's the plot of the film lights out",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-063",
+    "kind": "tool-use",
+    "prompt": "time after time by cyndi lauper what year was that",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-064",
+    "kind": "tool-use",
+    "prompt": "is alarm für cobra 11 any good",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-065",
+    "kind": "tool-use",
+    "prompt": "what does put us on the map mean",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-066",
+    "kind": "tool-use",
+    "prompt": "set fire to the rain lyrics meaning",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-067",
+    "kind": "tool-use",
+    "prompt": "is open camera a good app or should I stick with the stock one",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-068",
+    "kind": "tool-use",
+    "prompt": "write a text to Aoife telling her to open the camera app and scan the code",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-069",
+    "kind": "tool-use",
+    "prompt": "draft a note for the babysitter saying set an alarm for 7am and turn the volume down after 8",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-070",
+    "kind": "tool-use",
+    "prompt": "write a haiku about a torch going out",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-071",
+    "kind": "tool-use",
+    "prompt": "help me word an email asking IT to open the wifi settings on my work laptop",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-072",
+    "kind": "tool-use",
+    "prompt": "write a sign for the kitchen that says set a timer when you use the oven",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-073",
+    "kind": "tool-use",
+    "prompt": "can you translate turn off the flashlight into spanish",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-074",
+    "kind": "tool-use",
+    "prompt": "how do you say set an alarm for six in french",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-075",
+    "kind": "tool-use",
+    "prompt": "give me a tagline for an app that opens maps faster",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-076",
+    "kind": "tool-use",
+    "prompt": "tell me a joke about an egg timer",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-077",
+    "kind": "tool-use",
+    "prompt": "tell me a story about a lighthouse keeper who lost his torch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-078",
+    "kind": "tool-use",
+    "prompt": "give me a fun fact about alarm clocks",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-079",
+    "kind": "tool-use",
+    "prompt": "make up a limerick about a phone at one percent battery",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-080",
+    "kind": "tool-use",
+    "prompt": "what's a good riddle about time",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-081",
+    "kind": "tool-use",
+    "prompt": "why does my phone turn the volume down on its own when I plug in headphones",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-082",
+    "kind": "tool-use",
+    "prompt": "why did my torch turn itself on in my pocket",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-083",
+    "kind": "tool-use",
+    "prompt": "can you set a timer on a gas hob or is that only electric ones",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-084",
+    "kind": "tool-use",
+    "prompt": "what's the difference between mute and do not disturb",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-085",
+    "kind": "tool-use",
+    "prompt": "is bbc.co.uk free to read outside the UK",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-086",
+    "kind": "tool-use",
+    "prompt": "why do lithium batteries swell",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-087",
+    "kind": "tool-use",
+    "prompt": "how long does a phone battery last before it needs replacing",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-088",
+    "kind": "tool-use",
+    "prompt": "is it bad to charge my phone overnight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-089",
+    "kind": "tool-use",
+    "prompt": "are AA and AAA batteries the same voltage",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-090",
+    "kind": "tool-use",
+    "prompt": "what's the best power bank for camping",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-091",
+    "kind": "tool-use",
+    "prompt": "does dark mode actually save battery",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-092",
+    "kind": "tool-use",
+    "prompt": "how many amp hours is a typical car battery",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-093",
+    "kind": "tool-use",
+    "prompt": "can you bring a spare battery on a plane",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-094",
+    "kind": "tool-use",
+    "prompt": "how many time zones does Russia have",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-095",
+    "kind": "tool-use",
+    "prompt": "when do the clocks go back",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-096",
+    "kind": "tool-use",
+    "prompt": "why are there sixty seconds in a minute",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-097",
+    "kind": "tool-use",
+    "prompt": "what's the time difference between Dublin and Sydney",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-098",
+    "kind": "tool-use",
+    "prompt": "what time is kick off for the match on Saturday",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-099",
+    "kind": "tool-use",
+    "prompt": "how long is a fortnight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-100",
+    "kind": "tool-use",
+    "prompt": "how do you work out the volume of a cylinder",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-101",
+    "kind": "tool-use",
+    "prompt": "how many decibels is too loud for a toddler",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-102",
+    "kind": "tool-use",
+    "prompt": "what's volume two of the sandman about",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-103",
+    "kind": "tool-use",
+    "prompt": "why do ads sound louder than the show",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-104",
+    "kind": "tool-use",
+    "prompt": "does listening at high volume damage your hearing over time",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-105",
+    "kind": "tool-use",
+    "prompt": "what's the best head torch for running",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-106",
+    "kind": "tool-use",
+    "prompt": "how many lumens do I need for a bike light",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-107",
+    "kind": "tool-use",
+    "prompt": "why do the brits call it a torch",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-108",
+    "kind": "tool-use",
+    "prompt": "who lit the olympic torch in 1996",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-109",
+    "kind": "tool-use",
+    "prompt": "who invented the flashlight",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-110",
+    "kind": "tool-use",
+    "prompt": "why do I always wake up five minutes before my alarm",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-111",
+    "kind": "tool-use",
+    "prompt": "what's a nice gentle alarm sound",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-112",
+    "kind": "tool-use",
+    "prompt": "my smoke alarm keeps chirping what does that mean",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-113",
+    "kind": "tool-use",
+    "prompt": "is hitting snooze bad for you",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-114",
+    "kind": "tool-use",
+    "prompt": "how do car alarms work",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-115",
+    "kind": "tool-use",
+    "prompt": "what's the pomodoro technique",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-116",
+    "kind": "tool-use",
+    "prompt": "how long do you boil rice for",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-117",
+    "kind": "tool-use",
+    "prompt": "what's a good egg timer to buy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-118",
+    "kind": "tool-use",
+    "prompt": "how long should you hold a plank",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-119",
+    "kind": "tool-use",
+    "prompt": "would a sand timer work on the moon",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-120",
+    "kind": "tool-use",
+    "prompt": "how many megapixels do I actually need",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-121",
+    "kind": "tool-use",
+    "prompt": "what's the difference between optical and digital zoom",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-122",
+    "kind": "tool-use",
+    "prompt": "recommend a camera for a beginner under 500 euro",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-123",
+    "kind": "tool-use",
+    "prompt": "why are my night photos so grainy",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-124",
+    "kind": "tool-use",
+    "prompt": "are speed cameras always on",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-125",
+    "kind": "tool-use",
+    "prompt": "how do you lay a table setting for a formal dinner",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-126",
+    "kind": "tool-use",
+    "prompt": "what settings do you use for astrophotography",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-127",
+    "kind": "tool-use",
+    "prompt": "what does developer options do on android",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-128",
+    "kind": "tool-use",
+    "prompt": "is bluetooth 5.3 much better than 5.0",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-129",
+    "kind": "tool-use",
+    "prompt": "why is my wifi so slow in the evenings",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-130",
+    "kind": "tool-use",
+    "prompt": "what's a good screen brightness for reading at night",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-131",
+    "kind": "tool-use",
+    "prompt": "what's the difference between 2.4 and 5 gigahertz wifi",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-132",
+    "kind": "tool-use",
+    "prompt": "who made the first map of the world",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-133",
+    "kind": "tool-use",
+    "prompt": "why is greenland so big on maps",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-134",
+    "kind": "tool-use",
+    "prompt": "is google maps or waze better for avoiding traffic",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-135",
+    "kind": "tool-use",
+    "prompt": "how do contour lines work on an OS map",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-136",
+    "kind": "tool-use",
+    "prompt": "what does a compass rose show",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-137",
+    "kind": "tool-use",
+    "prompt": "what's the difference between .com and .org",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-138",
+    "kind": "tool-use",
+    "prompt": "who owns reddit",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-139",
+    "kind": "tool-use",
+    "prompt": "is wikipedia reliable for medical stuff",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-140",
+    "kind": "tool-use",
+    "prompt": "what happened to geocities",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-141",
+    "kind": "tool-use",
+    "prompt": "how do websites make money from cookies",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-142",
+    "kind": "tool-use",
+    "prompt": "I'm wrecked, the alarm went off at five this morning",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-143",
+    "kind": "tool-use",
+    "prompt": "my battery life is shocking these days honestly",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-144",
+    "kind": "tool-use",
+    "prompt": "the camera on this thing is actually class",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-145",
+    "kind": "tool-use",
+    "prompt": "ugh my phone died at 2 percent in the middle of the gig",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-146",
+    "kind": "tool-use",
+    "prompt": "good morning, I slept through three alarms",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-147",
+    "kind": "tool-use",
+    "prompt": "time flies doesn't it",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-148",
+    "kind": "tool-use",
+    "prompt": "thanks, that timer saved my dinner",
+    "mustNotCallTool": true
+  },
+  {
+    "id": "ta-tuning-not-149",
+    "kind": "tool-use",
+    "prompt": "my torch app has ads now, the cheek",
+    "mustNotCallTool": true
+  }
+]

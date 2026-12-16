@@ -5,6 +5,7 @@ import app.m1k3.ai.domain.tools.ToolError
 import app.m1k3.ai.domain.tools.ToolResult
 import app.m1k3.ai.domain.tools.services.DuckDuckGoHtmlParser
 import app.m1k3.ai.domain.tools.services.ToolExecutor
+import app.m1k3.ai.domain.tools.web.WebGrounding
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,9 +21,19 @@ import java.net.URLEncoder
  *
  * Returns: abstract, answer, related topics.
  * Falls back to DuckDuckGo HTML lite for broader results.
+ *
+ * Signed: Kev + claude-opus-5.5, 2026-12-15, for when the HTML results are fetched only
+ * (WebGrounding.wantsResults). Prior: Unknown (the rest of this file is unsigned).
+ * Context: Kev's Pixel log showed web answers of 34 to 74 tokens; a search with a summary fetched
+ * no results beside it. Confidence: 0.7. No unit test reaches this class (it is the network).
  */
 class WebSearchExecutor : ToolExecutor {
     private val logger = Logger.withTag("WebSearchExecutor")
+
+    private companion object {
+        /** A little over the results request's own two timeouts, so this wait never ends first by accident. */
+        const val ORGANIC_WAIT_MS = 11_000L
+    }
 
     override val toolId = "web_search"
 
@@ -41,6 +52,10 @@ class WebSearchExecutor : ToolExecutor {
 
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
+                // The results are asked for at the same moment as the instant answer, not after it:
+                // one after the other made every search wait for both (3.8 s on the emulator,
+                // 2026-12-15). A direct answer (a sum) drops them unread.
+                val organic = java.util.concurrent.CompletableFuture.supplyAsync { fetchHtmlFallback(encoded) }
                 val url = URL("https://api.duckduckgo.com/?q=$encoded&format=json&no_html=1&skip_disambig=1")
 
                 val connection = url.openConnection() as HttpURLConnection
@@ -71,14 +86,17 @@ class WebSearchExecutor : ToolExecutor {
                 // Extract related topics (first 5)
                 val relatedTopics = extractRelatedTopics(body, maxTopics = 5)
 
-                val instantAnswerEmpty =
-                    answer.isBlank() && abstract.isBlank() && relatedTopics.isEmpty()
-
                 // DDG Instant Answer only covers knowledge-graph queries (Wikipedia
                 // entities). Weather, news, current events fall through here — hit
-                // the HTML endpoint for real organic results.
+                // the HTML endpoint for real organic results. Since 2026-12-15 a summary gets
+                // them too (WebGrounding.wantsResults): one paragraph alone made thin answers.
+                // The same service, asked a second time; no new party learns of the search.
                 val htmlFallback =
-                    if (instantAnswerEmpty) fetchHtmlFallback(encoded) else null
+                    if (WebGrounding.wantsResults(answer)) {
+                        runCatching { organic.get(ORGANIC_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull()
+                    } else {
+                        null
+                    }
 
                 val output =
                     buildString {

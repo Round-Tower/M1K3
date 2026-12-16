@@ -73,6 +73,7 @@ import app.m1k3.ai.assistant.onboarding.OnboardingViewModel
 import app.m1k3.ai.assistant.onboarding.OnboardingVoiceOffer
 import app.m1k3.ai.domain.ai.M1K3Tier
 import app.m1k3.ai.domain.avatar.FaceChoice
+import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.BrainArrival
 import app.m1k3.ai.domain.tts.KokoroVoicePack
 import app.m1k3.ai.domain.tts.VoicePackState
@@ -116,6 +117,13 @@ import org.koin.androidx.compose.koinViewModel
  * Review: Kev + claude-opus-5.5, 2026-12-05 (fox pass) — the Life field keeps clear
  * of the face's box (Kev: "it seems the pixelation draws over the avatar too").
  * Confidence unchanged.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — Kev: "a setting / onboarding step with our user
+ * context - user name, a little about them, and chat output style" and "adding the fox to the
+ * onboarding - it doesn't switch when I selected it". While the brain downloads there is now
+ * "About you" (a name, one line kept as a memory, how long answers are), all optional, and the
+ * face at the top is the one picked: a picture of the fox, since the 3D one needs a loaded brain.
+ * Seen on an emulator; not on a phone.
  */
 @Composable
 fun OnboardingScreen(
@@ -137,6 +145,9 @@ fun OnboardingScreen(
         onFace = viewModel::onFacePicked,
         onVoice = viewModel::onVoiceWanted,
         onHello = viewModel::onSayHello,
+        onName = viewModel::onNameTyped,
+        onAbout = viewModel::onAboutTyped,
+        onStyle = viewModel::onStylePicked,
     )
 }
 
@@ -153,6 +164,9 @@ internal fun OnboardingContent(
     onFace: (FaceChoice) -> Unit,
     onVoice: () -> Unit,
     onHello: () -> Unit,
+    onName: (String) -> Unit = {},
+    onAbout: (String) -> Unit = {},
+    onStyle: (AnswerStyle) -> Unit = {},
 ) {
     Box(
         modifier =
@@ -188,14 +202,20 @@ internal fun OnboardingContent(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(40.dp))
-            PixelFaceAvatar(
-                state = AvatarState(),
-                modifier =
-                    Modifier
-                        .size(width = 208.dp, height = 176.dp)
-                        .alpha(0.85f)
-                        .onGloballyPositioned { faceBounds = it.boundsInRoot() },
-            )
+            // The face that was picked, not always the pixel face: picking the fox here changed
+            // nothing on screen (Kev, 2026-12-15). The fox is a picture of it (FoxPreview); the 3D
+            // one needs a loaded brain, and first run has none yet.
+            val faceBox =
+                Modifier
+                    .size(width = 208.dp, height = 176.dp)
+                    .alpha(0.85f)
+                    .onGloballyPositioned { faceBounds = it.boundsInRoot() }
+            when (app.m1k3.ai.domain.avatar.FirstRunFace.of(state.face)) {
+                app.m1k3.ai.domain.avatar.FirstRunFace.PIXEL_FACE -> PixelFaceAvatar(state = AvatarState(), modifier = faceBox)
+                app.m1k3.ai.domain.avatar.FirstRunFace.FOX_PICTURE ->
+                    app.m1k3.ai.assistant.avatar.FoxPreviewImage(modifier = faceBox.testTag("onboarding_fox_picture"), animate = motionAllowed)
+                app.m1k3.ai.domain.avatar.FirstRunFace.NOTHING -> Spacer(faceBox)
+            }
             Spacer(Modifier.height(20.dp))
             Text(
                 text = "M1K3",
@@ -222,6 +242,9 @@ internal fun OnboardingContent(
                                     onFace = onFace,
                                     onVoice = onVoice,
                                     onHello = onHello,
+                                    onName = onName,
+                                    onAbout = onAbout,
+                                    onStyle = onStyle,
                                 )
                             }
                         }
@@ -360,6 +383,9 @@ private fun SetUpWhileWaiting(
     onFace: (FaceChoice) -> Unit,
     onVoice: () -> Unit,
     onHello: () -> Unit,
+    onName: (String) -> Unit,
+    onAbout: (String) -> Unit,
+    onStyle: (AnswerStyle) -> Unit,
 ) {
     val name = state.selectedTier?.displayName?.removeSuffix(" M1K3") ?: "M1K3"
     Column(
@@ -410,6 +436,8 @@ private fun SetUpWhileWaiting(
         )
 
         Spacer(Modifier.height(4.dp))
+        AboutYou(state = state, onName = onName, onAbout = onAbout, onStyle = onStyle)
+        Spacer(Modifier.height(4.dp))
         VoiceOfferCard(state.voice, onVoice)
         Spacer(Modifier.height(4.dp))
 
@@ -425,6 +453,96 @@ private fun SetUpWhileWaiting(
                 color = MaColors.textMuted(),
             )
         }
+    }
+}
+
+/**
+ * Who M1K3 is talking to: a name, one line about them, and how long they like answers. All three
+ * can be left alone, and all three can be changed later in Settings.
+ */
+@Composable
+private fun AboutYou(
+    state: OnboardingUiState,
+    onName: (String) -> Unit,
+    onAbout: (String) -> Unit,
+    onStyle: (AnswerStyle) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("onboarding_about_you"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "About you.",
+            style = MaTypography.titleLarge,
+            color = MaColors.textPrimary(),
+            modifier = Modifier.padding(bottom = 2.dp).semantics { heading() },
+        )
+        Text(
+            text = "Skip any of this. You can change it in Settings.",
+            style = MaTypography.bodySmall,
+            color = MaColors.textMuted(),
+            textAlign = TextAlign.Center,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = state.name,
+            onValueChange = onName,
+            label = { Text("Your name") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_name"),
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = state.about,
+            onValueChange = onAbout,
+            label = { Text("One thing M1K3 should know") },
+            placeholder = { Text("I'm a nurse and I work nights") },
+            supportingText = {
+                Text(
+                    state.aboutKeptButUnusedBy?.let { app.m1k3.ai.domain.memory.MemoriesCopy.unusedBy(it) }
+                        ?: "Saved as a memory when you say hello. Settings has the list, to add to or delete.",
+                )
+            },
+            maxLines = 3,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_about"),
+        )
+        Text(
+            text = "How long should answers be?",
+            style = MaTypography.labelLarge,
+            color = MaColors.textPrimary(),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AnswerStyle.picker().forEach { choice ->
+                val selected = choice == state.style
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clip(shape)
+                            .background(Color.White.copy(alpha = if (selected) 0.16f else 0.07f))
+                            .border(if (selected) 2.dp else 1.dp, Color.White.copy(alpha = if (selected) 0.7f else 0.14f), shape)
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = feel(Touch.PICK) { onStyle(choice) })
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                            .testTag("onboarding_style_${choice.key}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(choice.displayName, style = MaTypography.labelLarge, color = MaColors.textPrimary(), textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Text(
+            text = state.style.footer,
+            style = MaTypography.bodySmall,
+            color = MaColors.textMuted(),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -533,6 +651,20 @@ internal fun OnboardingReadyPreview() =
             step = OnboardingStep.Awakening,
             downloadState = OnboardingDownloadState.Complete,
             voice = VoicePackState.Installed,
+        ),
+    )
+
+@Preview
+@Composable
+internal fun OnboardingFoxAboutYouPreview() =
+    OnboardingPreview(
+        previewBig.copy(
+            step = OnboardingStep.Awakening,
+            downloadState = OnboardingDownloadState.Downloading(progressPercent = 38, downloadedMb = 1064, totalMb = 2800),
+            face = FaceChoice.picker().first { app.m1k3.ai.domain.avatar.FirstRunFace.of(it) == app.m1k3.ai.domain.avatar.FirstRunFace.FOX_PICTURE },
+            name = "Niamh",
+            about = "I'm a nurse and I work nights",
+            style = AnswerStyle.SHORT,
         ),
     )
 

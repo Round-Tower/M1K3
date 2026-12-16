@@ -15,6 +15,9 @@ package app.m1k3.ai.domain.settings
  * that can. Confidence 0.8.
  * Review: Kev + claude-fable-5.2, 2026-12-09 — RECORDER and its line, for the Workspace row that opens the
  * recorder (Kev: "would love a recorder"). Confidence 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-15 — ANSWER_LENGTH, ABOUT_YOU and THINK_FIRST with their lines
+ * (Kev: "user name, a little about them, and chat output style", "model thinking toggle"). The
+ * thinking line says what was measured: slower to start, no better on our checks. Confidence 0.7.
  */
 object SettingsCopy {
     /** The page's sections, top to bottom: what you use most first, what you rarely touch last. */
@@ -67,6 +70,15 @@ object SettingsCopy {
 
     const val NAME_LABEL = "Your name"
     const val NAME_FOOTER = "What M1K3 calls you."
+    const val ANSWER_LENGTH = "How long answers are"
+    const val ABOUT_YOU = "About you"
+    const val ABOUT_YOU_DETAIL = "A few things M1K3 should know. They're your memories: add, change or delete them."
+    const val THINK_FIRST = "Think before answering"
+
+    /** Beside the chat's waiting dots while Big thinks before its first word. */
+    const val THINKING_WAIT = "Thinking it through…"
+    const val THINK_FIRST_DETAIL =
+        "Big works the answer out before it writes. Much slower to start, and no better on our checks so far. Starts when M1K3 next opens."
 
     const val VERSION = "Version"
     const val WEBSITE = "m1k3.app"
@@ -101,6 +113,12 @@ object SettingsCopy {
                 DOCUMENT_ANSWERS_DETAIL,
                 NAME_LABEL,
                 NAME_FOOTER,
+                ANSWER_LENGTH,
+                ABOUT_YOU,
+                ABOUT_YOU_DETAIL,
+                THINK_FIRST,
+                THINKING_WAIT,
+                THINK_FIRST_DETAIL,
                 VERSION,
                 WEBSITE,
                 LICENSES,

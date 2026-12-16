@@ -1,0 +1,338 @@
+{
+ "passages": [
+  {
+   "id": "veg",
+   "text": "I'm vegetarian"
+  },
+  {
+   "id": "dog",
+   "text": "my dog is called Biscuit"
+  },
+  {
+   "id": "nights",
+   "text": "I work nights"
+  },
+  {
+   "id": "tea",
+   "text": "I take my tea black"
+  },
+  {
+   "id": "team",
+   "text": "I support Riverside Rovers"
+  },
+  {
+   "id": "peanuts",
+   "text": "I'm allergic to peanuts"
+  },
+  {
+   "id": "knee",
+   "text": "I have a bad left knee"
+  },
+  {
+   "id": "sister",
+   "text": "my sister's name is Ann"
+  }
+ ],
+ "questions": [
+  {
+   "id": "on00",
+   "kind": "on",
+   "answer": "veg",
+   "text": "Suggest a dinner for tonight"
+  },
+  {
+   "id": "on01",
+   "kind": "on",
+   "answer": "veg",
+   "text": "What should go on the barbecue this weekend?"
+  },
+  {
+   "id": "on02",
+   "kind": "on",
+   "answer": "veg",
+   "text": "any ideas for a quick lunch"
+  },
+  {
+   "id": "on03",
+   "kind": "on",
+   "answer": "veg",
+   "text": "Which starter would suit at a steakhouse?"
+  },
+  {
+   "id": "on04",
+   "kind": "on",
+   "answer": "dog",
+   "text": "What's a good present for a pet owner?"
+  },
+  {
+   "id": "on05",
+   "kind": "on",
+   "answer": "dog",
+   "text": "Plan a walk somewhere nice on Sunday"
+  },
+  {
+   "id": "on06",
+   "kind": "on",
+   "answer": "dog",
+   "text": "Is it ok to leave the house empty all day?"
+  },
+  {
+   "id": "on07",
+   "kind": "on",
+   "answer": "nights",
+   "text": "When is the best time to go to the gym?"
+  },
+  {
+   "id": "on08",
+   "kind": "on",
+   "answer": "nights",
+   "text": "What time should breakfast be?"
+  },
+  {
+   "id": "on09",
+   "kind": "on",
+   "answer": "nights",
+   "text": "How to get better sleep during the day"
+  },
+  {
+   "id": "on10",
+   "kind": "on",
+   "answer": "tea",
+   "text": "What should be ordered at the café?"
+  },
+  {
+   "id": "on11",
+   "kind": "on",
+   "answer": "tea",
+   "text": "Does the fridge need milk?"
+  },
+  {
+   "id": "on12",
+   "kind": "on",
+   "answer": "team",
+   "text": "Who is worth watching in the match on Saturday?"
+  },
+  {
+   "id": "on13",
+   "kind": "on",
+   "answer": "team",
+   "text": "Which football shirt would make a good present?"
+  },
+  {
+   "id": "on14",
+   "kind": "on",
+   "answer": "peanuts",
+   "text": "Is a satay sauce a safe choice?"
+  },
+  {
+   "id": "on15",
+   "kind": "on",
+   "answer": "peanuts",
+   "text": "What snack is good to bring on a flight?"
+  },
+  {
+   "id": "on16",
+   "kind": "on",
+   "answer": "peanuts",
+   "text": "Pick a chocolate bar"
+  },
+  {
+   "id": "on17",
+   "kind": "on",
+   "answer": "knee",
+   "text": "Recommend an exercise class"
+  },
+  {
+   "id": "on18",
+   "kind": "on",
+   "answer": "knee",
+   "text": "Is running a marathon a good idea?"
+  },
+  {
+   "id": "on19",
+   "kind": "on",
+   "answer": "knee",
+   "text": "What stretches are worth doing in the morning?"
+  },
+  {
+   "id": "on20",
+   "kind": "on",
+   "answer": "sister",
+   "text": "Who should be invited to the birthday dinner?"
+  },
+  {
+   "id": "on21",
+   "kind": "on",
+   "answer": "sister",
+   "text": "Suggest a present for a sibling"
+  },
+  {
+   "id": "on22",
+   "kind": "on",
+   "answer": "dog",
+   "text": "What should the dog have for dinner?"
+  },
+  {
+   "id": "on23",
+   "kind": "on",
+   "answer": "tea",
+   "text": "How do you make a good cup of tea?"
+  },
+  {
+   "id": "on24",
+   "kind": "on",
+   "answer": "veg",
+   "text": "Is tofu a good protein for a vegetarian?"
+  },
+  {
+   "id": "off00",
+   "kind": "off",
+   "text": "What is the capital of Australia?"
+  },
+  {
+   "id": "off01",
+   "kind": "off",
+   "text": "Why is the sky blue?"
+  },
+  {
+   "id": "off02",
+   "kind": "off",
+   "text": "Who wrote Dracula?"
+  },
+  {
+   "id": "off03",
+   "kind": "off",
+   "text": "How many moons does Jupiter have?"
+  },
+  {
+   "id": "off04",
+   "kind": "off",
+   "text": "Explain how photosynthesis works"
+  },
+  {
+   "id": "off05",
+   "kind": "off",
+   "text": "Write a haiku about the sea in winter"
+  },
+  {
+   "id": "off06",
+   "kind": "off",
+   "text": "Translate good morning into Irish"
+  },
+  {
+   "id": "off07",
+   "kind": "off",
+   "text": "What is 15% of 240?"
+  },
+  {
+   "id": "off08",
+   "kind": "off",
+   "text": "How do you centre a div in CSS?"
+  },
+  {
+   "id": "off09",
+   "kind": "off",
+   "text": "Tell me a joke"
+  },
+  {
+   "id": "off10",
+   "kind": "off",
+   "text": "Suggest a name for a function that reverses a list"
+  },
+  {
+   "id": "off11",
+   "kind": "off",
+   "text": "Recommend a sorting algorithm for nearly-sorted data"
+  },
+  {
+   "id": "off12",
+   "kind": "off",
+   "text": "Plan a database migration from MySQL to Postgres"
+  },
+  {
+   "id": "off13",
+   "kind": "off",
+   "text": "What's a good opening line for a novel about a lighthouse?"
+  },
+  {
+   "id": "off14",
+   "kind": "off",
+   "text": "Summarise the plot of Hamlet"
+  },
+  {
+   "id": "off15",
+   "kind": "off",
+   "text": "What causes the tides?"
+  },
+  {
+   "id": "off16",
+   "kind": "off",
+   "text": "How does a vaccine work?"
+  },
+  {
+   "id": "off17",
+   "kind": "off",
+   "text": "What year did the Berlin Wall fall?"
+  },
+  {
+   "id": "off18",
+   "kind": "off",
+   "text": "Convert 70 miles to kilometres"
+  },
+  {
+   "id": "off19",
+   "kind": "off",
+   "text": "What does HTTP 404 mean?"
+  },
+  {
+   "id": "off20",
+   "kind": "off",
+   "text": "Give me a fun fact about octopuses"
+  },
+  {
+   "id": "off21",
+   "kind": "off",
+   "text": "What can you do?"
+  },
+  {
+   "id": "off22",
+   "kind": "off",
+   "text": "How far away is the Moon?"
+  },
+  {
+   "id": "off23",
+   "kind": "off",
+   "text": "Explain recursion simply"
+  },
+  {
+   "id": "off24",
+   "kind": "off",
+   "text": "What is the boiling point of water at altitude?"
+  },
+  {
+   "id": "off25",
+   "kind": "off",
+   "text": "Who painted the Mona Lisa?"
+  },
+  {
+   "id": "off26",
+   "kind": "off",
+   "text": "Write a limerick about a train"
+  },
+  {
+   "id": "off27",
+   "kind": "off",
+   "text": "What's the difference between weather and climate?"
+  },
+  {
+   "id": "off28",
+   "kind": "off",
+   "text": "How do noise-cancelling headphones work?"
+  },
+  {
+   "id": "off29",
+   "kind": "off",
+   "text": "Is a tomato a fruit or a vegetable?"
+  }
+ ]
+}

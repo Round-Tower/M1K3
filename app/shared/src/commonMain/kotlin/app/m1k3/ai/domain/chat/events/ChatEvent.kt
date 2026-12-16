@@ -110,7 +110,21 @@ data class ChatResponse(
      * (WebGrounding.HELD_REPLY). Null leaves the composer alone.
      * Signed (this field only): Kev + claude-opus-5.5, 2026-12-05. Prior: Unknown.
      */
-    val composerDraft: String? = null
+    val composerDraft: String? = null,
+
+    /**
+     * The turn held nothing from outside the person and M1K3 ([app.m1k3.ai.domain.chat.LinkOpenPolicy.plainTurn]):
+     * a link in this answer may be tapped. False when it did, and when it is not known.
+     * Signed (this field only): Kev + claude-fable-5.2, 2026-12-16. Prior: Unknown.
+     */
+    val plainTurn: Boolean = false,
+
+    /**
+     * The person asked for a page (a page, a quiz, flashcards, a guide) and this answer is it, whole: the app
+     * opens it without waiting for a tap, as the iPhone does. False for a page that turned up unasked, or was cut.
+     * Signed (this field only): Kev + claude-fable-5.2, 2026-12-16. Prior: Unknown.
+     */
+    val madePage: Boolean = false,
 ) {
     /** Whether tools were executed */
     val hasToolResults: Boolean
