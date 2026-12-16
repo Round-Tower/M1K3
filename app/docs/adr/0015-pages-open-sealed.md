@@ -53,8 +53,9 @@ picture that rode the turn. That view was a way out for whatever was in the prom
   make a sound without a real touch, but just after one it can choose which of the six plays, up
   to three; and since those signals are picture requests, the view's own picture block is off,
   so a picture's way out is shut by three layers (the CSP, the app's empty answer, the view's
-  network block) where it was four. The leak test loads its picture channels with the CSP in
-  place: one with the CSP taken out, to show the other two hold alone, is owed.
+  network block) where it was four. The leak test loaded its picture channels with the CSP in
+  place; it now also loads them with the CSP taken out, and the other two layers hold alone
+  (11 channels, none out, with a control that does get out; the emulator, 2026-12-16).
 
 ## For Kev
 
@@ -76,4 +77,4 @@ Signed: Kev + claude-fable-5.2, 2026-12-16
 Prior: ADR 0004 (2026-04-06), whose parser's tags are still read.
 Confidence: 0.7. Emulator only. The seal is tested against the channels we thought of.
 Review: Kev + claude-fable-5.2, 2026-12-16 (the PR's bot reviews, #986) — the accepted limits of the page's sounds are
-written into Consequences, with the test that is owed for the picture channels.
+written into Consequences, with the test that was owed for the picture channels (written and passed the same day).

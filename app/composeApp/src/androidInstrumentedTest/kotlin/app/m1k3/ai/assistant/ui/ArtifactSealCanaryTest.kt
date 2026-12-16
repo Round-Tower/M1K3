@@ -10,6 +10,10 @@
 // emulator image, one WebView version; a loopback socket cannot see a DNS lookup.
 // Review: Kev + claude-fable-5.2, 2026-12-16 (security review) — the first canary never touched the page. Two more
 // tests put it in a window and tap a link with a ping, a GET form, a POST form and a formaction, sealed and not.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (the PR's reviews, #986) — the view's own picture block came off so a
+// page's signals could be heard (PageFeel), which left a picture's way out shut by three layers where it was four,
+// and every picture channel here ran with the CSP in place, which could hide a hole in the other two. Two more
+// tests load the picture channels raw (no CSP, no disarm, no sheet) in the sealed view, and in a plain one.
 package app.m1k3.ai.assistant.ui
 
 import android.webkit.WebView
@@ -162,6 +166,50 @@ class ArtifactSealCanaryTest {
         }
         waitForTheRequestsToHappen()
         assertTrue(arrivals.isNotEmpty(), "the control page reached nothing: the canary proves nothing on this device")
+    }
+
+    // ===== Pictures, with the CSP taken out =====
+
+    /** The channels that ask for a picture: what the view's own picture block stopped too, until the signals needed it off. */
+    private val pictures =
+        setOf(
+            "css background", "css list image and cursor", "img", "img srcset", "picture source", "input image", "video poster", "svg image",
+            "body and table background", "lazy image and details", "the app's signal scheme pointed at a host",
+        )
+
+    private fun pictureChannels(): List<Triple<String, String, String>> =
+        channelList().filter { it.first in pictures }.also { assertEquals(pictures.size, it.size, "a picture channel was renamed or removed") }
+
+    /**
+     * Each picture channel alone, in the sealed view, as the page wrote it: not through the formatter, so with no
+     * CSP, nothing disarmed and no sheet. What is left is the view's own: every request answered empty by the
+     * app, and network loads blocked. A picture must not get out through those two alone.
+     */
+    @Test
+    fun sealedViewLetsNoPictureOutWithTheCspTakenOut() {
+        val leaked = mutableListOf<String>()
+        for (channel in pictureChannels()) {
+            val before = arrivals.size
+            val raw = page(listOf(channel))
+            assertTrue("Content-Security-Policy" !in raw, "the raw page carries a CSP: this would test the wrong thing")
+            instrumentation.runOnMainSync { views += createSealedWebView(instrumentation.targetContext, raw) }
+            Thread.sleep(1_500)
+            if (arrivals.size > before) leaked += "${channel.first} (${arrivals.size - before})"
+        }
+        assertTrue(leaked.isEmpty(), "picture channels that reached the socket with only the view's own layers: $leaked")
+    }
+
+    /** The same pictures, the same socket, a plain view: if these reach nothing, the test above proves nothing. */
+    @Test
+    fun controlUnsealedPicturesDoReachTheSocket() {
+        val page = page(pictureChannels())
+        instrumentation.runOnMainSync {
+            val view = WebView(instrumentation.targetContext)
+            views += view
+            view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
+        }
+        waitForTheRequestsToHappen()
+        assertTrue(arrivals.isNotEmpty(), "the pictures reached nothing on an unsealed page: the picture canary proves nothing on this device")
     }
 
     // ===== Taps: what a page does only when it is touched =====
