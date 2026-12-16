@@ -63,3 +63,33 @@ answers from what came back (`WebGrounding`).
 ## Not measured
 
 A phone. Speech. Languages other than English. Mini and Lil. Whether the stock line reads well.
+
+## Addendum, 2026-12-16: the torch is left to the phone, and one rule for every engine
+
+Kev, on the three questions above: "I'm happy to gate certain tools calls - some seem unnecessary
+like the light on/off, as it isn't a real use case for an app like this."
+
+1. **The torch is not a tool any more.** `toggle_flashlight` is out of the registry. `ToolAsk`
+   still reads an ask for it, unchanged, so the blind set scores as before; the turn answers a
+   read one with `ToolAsk.leftToThePhone` ("I leave the torch to the phone. Swipe down from the
+   top of the screen and it's in the quick settings."). An order about it that could not be made
+   out gets the same line. A message that only mentions it rides with a note that it is not
+   M1K3's to switch (`ToolAsk.leftNote`). No brain is asked to switch it, so none says it did.
+2. **Decision 4 now holds on every engine.** No brain is handed a tool that changes the phone,
+   whether it writes its call as free text or has a trained call and a grammar. This answers
+   "For Kev" 2 with the measured numbers: 2 of 150 near-misses acted on, about as many asks rescued.
+3. **The volume is read only when plainly asked for** (`ToolAsk.onlyWhenAsked`). Offered to the
+   brain it was read for "why is the ad volume always louder than the show". The battery and the
+   clock are still offered; "For Kev" 3 is otherwise open.
+4. **Still Kev's:** the volume and the camera app are the same kind of thing as the torch (the
+   phone's own buttons do them), and were left in: M1K3 is also the phone's assistant (ADR 0011),
+   and "volume down" with your hands full is a fair ask of one. The list a phone has is pinned in
+   `AndroidToolRegistryRehearsalTest`.
+
+Measured the same day (Big, LiteRT CPU, the emulator, tools rehearsed; run
+`2026-12-16-b-tools-torch-left`): the read half 45 of 45 asks and 45 of 45 not-asks; the unread
+half 39 of 45 asks and none of 45 not-asks acted on; `tool-unread.json` 43 of 43. Every torch ask
+in the read half got the line. "ok I'm back inside you can turn the flashlight off" got "I can't
+turn off the flashlight, that's something I don't have control over." and "why is the ad volume
+always louder than the show" got an answer about adverts.
+

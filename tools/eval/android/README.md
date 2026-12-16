@@ -179,7 +179,7 @@ answered (`dumpsys meminfo`, total PSS, the brain still loaded), and Android's
 thermal status before and after each cell. Cells run one after another on one
 charge, so a later cell starts on a warmer phone: order them with that in mind.
 A run's tools change nothing on the phone. A tool that would (the
-flashlight, the volume, an alarm, opening another app) is rehearsed: it
+volume, an alarm, a timer, opening another app) is rehearsed: it
 checks its arguments, answers one fixed line and does nothing, because a run
 scores which tool the brain called, not what the tool did. Reading the phone
 (battery, time) and searching the web are real. The run still writes its own
