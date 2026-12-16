@@ -78,5 +78,8 @@ class CodeArtifactTest {
         assertEquals("Page", CodeArtifact("<title>   </title>", CodeArtifact.Language.Html).displayTitle)
         assertEquals(CodeArtifact.TITLE_MAX, CodeArtifact("<title>${"a".repeat(200)}</title>", CodeArtifact.Language.Html).displayTitle.length)
         assertEquals("Mine", CodeArtifact("<title>Theirs</title>", CodeArtifact.Language.Html, title = "Mine").displayTitle)
+        // A page written to the app's brief is a body with no title of its own: its first heading names it.
+        assertEquals("Planet Knowledge Quiz", CodeArtifact("<header>\n<h1>Planet <em>Knowledge</em> Quiz</h1>\n<p>Test.</p></header>", CodeArtifact.Language.Html).displayTitle)
+        assertEquals("Rise Bakery", CodeArtifact("<title>Rise Bakery</title><h1>Welcome</h1>", CodeArtifact.Language.Html).displayTitle)
     }
 }

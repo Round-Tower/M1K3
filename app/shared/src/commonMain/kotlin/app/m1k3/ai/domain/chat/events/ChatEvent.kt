@@ -118,6 +118,13 @@ data class ChatResponse(
      * Signed (this field only): Kev + claude-fable-5.2, 2026-12-16. Prior: Unknown.
      */
     val plainTurn: Boolean = false,
+
+    /**
+     * The person asked for a page (a page, a quiz, flashcards, a guide) and this answer is it, whole: the app
+     * opens it without waiting for a tap, as the iPhone does. False for a page that turned up unasked, or was cut.
+     * Signed (this field only): Kev + claude-fable-5.2, 2026-12-16. Prior: Unknown.
+     */
+    val madePage: Boolean = false,
 ) {
     /** Whether tools were executed */
     val hasToolResults: Boolean

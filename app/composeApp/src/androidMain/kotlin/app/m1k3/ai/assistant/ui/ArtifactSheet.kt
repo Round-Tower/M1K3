@@ -86,8 +86,10 @@ fun ArtifactSheet(
                     IconButton(onClick = feel { clipboard.setText(AnnotatedString(artifact.source)) }) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy source")
                     }
-                    IconButton(onClick = feel { shareSource(context, artifact.source) }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Share source")
+                    // A page is shared as it looks: whole and styled, the face and the paper inside it, so it opens the
+                    // same anywhere. Code is shared as written.
+                    IconButton(onClick = feel { shareSource(context, if (artifact.isRenderable) app.m1k3.ai.domain.chat.artifact.ArtifactFormatter.formatHTML(artifact.source) else artifact.source) }) {
+                        Icon(Icons.Outlined.Share, contentDescription = if (artifact.isRenderable) "Share page" else "Share code")
                     }
                     TextButton(onClick = feel(onClick = onClose)) { Text("Done") }
                 }

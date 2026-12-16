@@ -202,7 +202,8 @@ class ChatWithToolsUseCase(
         val spoken: Boolean get() = trace.spoken
 
         /** An ask to make a web page ([app.m1k3.ai.domain.chat.MakingAsk]): a page needs the room to be finished. */
-        val making: Boolean = app.m1k3.ai.domain.chat.MakingAsk.page(question)
+        val kind: MakingAsk.Kind? = MakingAsk.kind(question)
+        val making: Boolean = kind != null
 
         /** The brain's window in tokens, where the engine says ([app.m1k3.ai.domain.ai.PromptMeter]). */
         var window: Int? = null
@@ -355,8 +356,10 @@ class ChatWithToolsUseCase(
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
     private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
         if (!making || event !is ChatEvent.Complete) return event
-        val said = app.m1k3.ai.domain.chat.MakingAsk.finished(event.response.text)
-        return if (said == event.response.text) event else event.copy(response = event.response.copy(text = said))
+        val said = MakingAsk.finished(event.response.text)
+        // Asked for, written in its own chat, and whole: the app opens it by itself.
+        val made = trace.route == MAKE && said == event.response.text && app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy.autoOpen(said) != null
+        return event.copy(response = event.response.copy(text = said, madePage = made))
     }
 
     /**
@@ -550,7 +553,7 @@ class ChatWithToolsUseCase(
                 // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
                 // turn (a page read aloud is a screen of tags), and not words nobody typed.
                 if (box.making && box.ownWords && !box.spoken) {
-                    box.trace = box.trace.routed("make")
+                    box.trace = box.trace.routed(MAKE)
                     answerFromBlock(
                         block = "",
                         question = prompt,
@@ -562,7 +565,7 @@ class ChatWithToolsUseCase(
                         box = box,
                         startTime = Clock.System.now().toEpochMilliseconds(),
                         message = prompt,
-                        system = MakingAsk.BRIEF,
+                        system = MakingAsk.brief(box.kind ?: MakingAsk.Kind.PAGE),
                         settle = { answer -> MakingAsk.fenced(answer) },
                         markup = true,
                     )
@@ -1454,6 +1457,9 @@ class ChatWithToolsUseCase(
 
         /** The clock tool, read by [ClockAsk]. */
         const val CLOCK = "get_current_time"
+
+        /** The log line's word for a page written in a chat of its own ([MakingAsk]). */
+        private const val MAKE = "make"
 
         /** A plain turn's word in the log line, and what [ChatHistory] keeps. */
         const val PLAIN = "plain"

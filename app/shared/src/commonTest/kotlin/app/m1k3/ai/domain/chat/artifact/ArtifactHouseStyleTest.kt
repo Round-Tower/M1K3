@@ -61,4 +61,23 @@ class ArtifactHouseStyleTest {
         ArtifactHouseStyle.pixelFontBase64 = "AAEC"
         assertFalse("</style" in ArtifactHouseStyle.css().lowercase())
     }
+
+    // Kev, 2026-12-16: "interactive learning, visualization, and content summarisation". No script runs in a sealed
+    // page, so what a page does when it is touched is done by the sheet: these are the hooks the briefs write to.
+    @Test
+    fun `a tapped answer is marked by the sheet alone - right by its value, wrong by not having it`() {
+        val css = ArtifactHouseStyle.css()
+        assertTrue("""label:has(input[value="right"]:checked)""" in css)
+        assertTrue("""label:has(input[type="radio"]:checked:not([value="right"]))""" in css)
+        assertTrue("counter-increment: right" in css && "counter(right)" in css, "the score is counted by the sheet")
+    }
+
+    @Test
+    fun `a list of dates is a timeline - a ticked line is struck - a bar is a bar`() {
+        val css = ArtifactHouseStyle.css()
+        assertTrue("ol:has(> li > time)" in css)
+        assertTrue("""label:has(input[type="checkbox"]:checked)""" in css)
+        assertTrue("progress" in css && "::-webkit-progress-value" in css)
+        assertTrue("aside" in css && "dl" in css)
+    }
 }

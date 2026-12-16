@@ -1481,6 +1481,31 @@ class ChatWithToolsUseCaseTest {
             // The page's markup is kept (a web answer's is turned to text), and a page's links are not tapped.
             assertTrue("<h1>Biscuit</h1>" in complete.response.getDisplayText())
             assertFalse(complete.response.plainTurn)
+            // Asked for and whole: the app opens it without a tap.
+            assertTrue(complete.response.madePage)
+        }
+
+    @Test
+    fun `a page that turned up unasked - or was cut short - does not open by itself`() =
+        runTest {
+            val unasked = buildUseCase(llmEngine = MockLlmEngine(response = "```html\n<h1>Sky</h1>\n```"))
+            assertFalse(unasked.execute("Why is the sky blue?").toList().filterIsInstance<ChatEvent.Complete>().single().response.madePage)
+
+            val cut = buildUseCase(llmEngine = MockLlmEngine(response = "```html\n<header><h1>Biscuit"))
+            assertFalse(cut.execute("Build me a web page about my dog").toList().filterIsInstance<ChatEvent.Complete>().single().response.madePage)
+        }
+
+    // Kev, 2026-12-16: "a really nice feature for interactive learning, visualization, and content summarisation".
+    @Test
+    fun `a quiz is asked for to a quiz's brief - in a chat of its own, as a page is`() =
+        runTest {
+            val engine = MockLlmEngine(response = "```html\n<fieldset><legend>Q</legend></fieldset>\n```")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            useCase.execute("Quiz me on the planets").toList()
+
+            assertTrue(app.m1k3.ai.domain.chat.MakingAsk.brief(app.m1k3.ai.domain.chat.MakingAsk.Kind.QUIZ) in engine.lastPrompt!!, engine.lastPrompt!!)
+            assertTrue("vegetarian" !in engine.lastPrompt!!)
         }
 
     @Test

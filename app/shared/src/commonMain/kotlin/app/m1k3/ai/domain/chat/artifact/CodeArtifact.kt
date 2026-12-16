@@ -34,7 +34,7 @@ data class CodeArtifact(
 
     /** The page's own `<title>`, as one clean line of at most [TITLE_MAX]; null when it has none. Shown as text, never as markup. */
     private fun pageTitle(): String? =
-        TITLE.find(source)?.groupValues?.get(1)
+        (TITLE.find(source)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: HEADING.find(source)?.groupValues?.get(1)?.replace(TAG, ""))
             ?.replace("&amp;", "&")?.replace("&lt;", "<")?.replace("&gt;", ">")?.replace("&quot;", "\"")?.replace("&#39;", "'")
             ?.replace(Regex("\\s+"), " ")?.trim()?.take(TITLE_MAX)?.trim()?.ifEmpty { null }
 
@@ -53,6 +53,10 @@ data class CodeArtifact(
         const val FOLDED_LINES = 10
         const val TITLE_MAX = 60
         private val TITLE = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE)
+
+        /** A page written to the app's brief has no `<title>`: its first heading names it. */
+        private val HEADING = Regex("<h1[^>]*>(.*?)</h1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val TAG = Regex("<[^>]*>")
 
         /**
          * [code] as a chat shows it. A page's source is fifty lines and more, and in full it pushed the chat off
