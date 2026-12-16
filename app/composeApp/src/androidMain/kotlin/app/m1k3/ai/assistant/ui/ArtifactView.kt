@@ -1,16 +1,27 @@
+// Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: the earlier ArtifactView.kt here (JavaScript on, a `MaAndroid`
+// bridge, a CDN idea, no CSP, only top-level navigation blocked; unsigned) is replaced whole, not edited.
+// Context: a page the model wrote, perhaps steered by injected text, could send data out with an image address or a
+// fetch. It now opens SEALED: no script, no bridge, no network load, every request past ArtifactSandboxPolicy, the
+// seal first in the document. Mac twin: macos/M1K3App/ArtifactView.swift (makeSealedWebView).
+// Confidence: 0.8 (the rules are pinned by ArtifactSandboxPolicyTest and the source scan; that this WebView obeys
+// them is ArtifactSealCanaryTest, instrumented and not run in the worktree that wrote it).
 package app.m1k3.ai.assistant.ui
 
-import android.annotation.SuppressLint
-import android.webkit.JavascriptInterface
+import android.content.Context
+import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -18,168 +29,123 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.m1k3.ai.assistant.design.tokens.MaColors
-import app.m1k3.ai.domain.chat.artifact.ArtifactData
+import app.m1k3.ai.assistant.design.tokens.MaFontFamilyMono
+import app.m1k3.ai.assistant.design.tokens.MaSpacing
+import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.domain.chat.artifact.ArtifactFormatter
+import app.m1k3.ai.domain.chat.artifact.ArtifactSandboxPolicy
+import java.io.ByteArrayInputStream
 
 /**
- * ArtifactView — renders a model-generated HTML artifact in a sandboxed WebView.
+ * Shows a model-written page, sealed. The page is UNTRUSTED: JavaScript is off, there is no bridge into it, the view
+ * blocks network loads, every request it still makes is answered by [ArtifactSandboxPolicy] (only `about:` and
+ * `data:` pass, everything else gets an empty answer and never reaches the network), a tapped link goes nowhere but
+ * within the page, and a CSP leads the document ([ArtifactFormatter.formatHTML]).
  *
- * The `window.Ma` JS bridge is injected into every artifact, giving it access
- * to M1K3 design tokens (as CSS variables) and native interactions:
+ * Fails closed: if the page cannot be formatted, its source is shown as text, never as a page.
  *
- * ```javascript
- * window.Ma.haptic()          // trigger haptic feedback
- * window.Ma.copy("text")      // copy to clipboard
- * window.Ma.theme.orange      // "#D97706"
- * ```
- *
- * Security: no external network, no localStorage, no camera/mic access.
- * The artifact is a fully self-contained document.
- *
- * @param artifact The artifact data from ArtifactParser
- * @param onClose Optional callback when artifact calls window.Ma.close()
+ * @param source the HTML the model wrote (not yet formatted)
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ArtifactView(
-    artifact: ArtifactData,
-    onClose: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    source: String,
+    modifier: Modifier = Modifier,
 ) {
-    val clipboard = LocalClipboardManager.current
-    var webView: WebView? by remember { mutableStateOf(null) }
+    val page = remember(source) { runCatching { ArtifactFormatter.formatHTML(source) }.getOrNull() }
+    if (page == null) {
+        SourceAsText(source, modifier)
+        return
+    }
 
-    DisposableEffect(artifact.id) {
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(page) {
         onDispose {
-            webView?.apply {
-                loadUrl("about:blank")
-                destroy()
-            }
+            webView?.destroy()
             webView = null
         }
     }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, MaColors.accent().copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            .background(MaColors.bgElevated())
-    ) {
-        AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = false          // no persistence
-                        allowFileAccess = false            // sandbox
-                        allowContentAccess = false
-                        setGeolocationEnabled(false)
-                        mediaPlaybackRequiresUserGesture = true
-                        @Suppress("DEPRECATION")
-                        allowUniversalAccessFromFileURLs = false
-                    }
-
-                    WebView.setWebContentsDebuggingEnabled(false)
-
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?, request: android.webkit.WebResourceRequest?
-                        ): Boolean = true  // block all navigation
-                    }
-
-                    // Inject window.Ma bridge
-                    addJavascriptInterface(
-                        MaArtifactBridge(
-                            onCopy = { text ->
-                                clipboard.setText(AnnotatedString(text))
-                            },
-                            onClose = { onClose?.invoke() }
-                        ),
-                        "MaAndroid"
-                    )
-
-                    val enriched = injectMaBridge(artifact.html)
-                    loadDataWithBaseURL(null, enriched, "text/html", "UTF-8", null)
-                    webView = this
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(320.dp)  // default height — artifacts can resize via window.Ma.resize()
-                .padding(4.dp)
-        )
-    }
+    AndroidView(
+        factory = { context -> createSealedWebView(context, page).also { webView = it } },
+        modifier = modifier,
+    )
 }
 
-// ---------------------------------------------------------------------------
-// JS bridge — exposed as window.MaAndroid from Kotlin, wrapped as window.Ma in HTML
-// ---------------------------------------------------------------------------
-
-private class MaArtifactBridge(
-    private val onCopy: (String) -> Unit,
-    private val onClose: () -> Unit
+/** What a page that could not be sealed shows: its source, as words. */
+@Composable
+private fun SourceAsText(
+    source: String,
+    modifier: Modifier = Modifier,
 ) {
-    @JavascriptInterface
-    fun copy(text: String) = onCopy(text)
-
-    @JavascriptInterface
-    fun close() = onClose()
+    Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MaSpacing.md)) {
+        SelectionContainer {
+            Text(
+                text = source,
+                style = MaTypography.bodySmall.copy(fontFamily = MaFontFamilyMono),
+                color = MaColors.textPrimary(),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            )
+        }
+    }
 }
 
-// ---------------------------------------------------------------------------
-// HTML injection — injects window.Ma with design tokens + bridge wiring
-// ---------------------------------------------------------------------------
-
-private fun injectMaBridge(html: String): String {
-    val bridge = """
-<script>
-(function() {
-  var _bridge = window.MaAndroid || {};
-  window.Ma = {
-    haptic: function() { try { _bridge.haptic && _bridge.haptic(); } catch(e) {} },
-    copy:   function(t) { try { _bridge.copy(t); } catch(e) {} },
-    close:  function()  { try { _bridge.close(); } catch(e) {} },
-    speak:  function(t) { try { _bridge.speak && _bridge.speak(t); } catch(e) {} },
-    theme: {
-      bg:      '#000000',
-      surface: 'rgba(255,255,255,0.08)',
-      border:  'rgba(255,255,255,0.16)',
-      orange:  '#D97706',
-      text:    'rgba(255,255,255,0.98)',
-      muted:   'rgba(255,255,255,0.45)',
-      mono:    'monospace'
-    }
-  };
-  // Inject design tokens as CSS custom properties on :root
-  var style = document.createElement('style');
-  style.textContent = ':root { ' +
-    '--ma-bg: #000000; ' +
-    '--ma-surface: rgba(255,255,255,0.08); ' +
-    '--ma-border: rgba(255,255,255,0.16); ' +
-    '--ma-orange: #D97706; ' +
-    '--ma-text: rgba(255,255,255,0.98); ' +
-    '--ma-muted: rgba(255,255,255,0.45); ' +
-    '--ma-mono: monospace; ' +
-    'color-scheme: dark; ' +
-    '}';
-  document.head.appendChild(style);
-})();
-</script>
-""".trimIndent()
-
-    return if (html.contains("</head>", ignoreCase = true)) {
-        html.replace("</head>", "$bridge\n</head>", ignoreCase = true)
-    } else if (html.contains("<body", ignoreCase = true)) {
-        html.replace(Regex("<body([^>]*)>", RegexOption.IGNORE_CASE)) { match ->
-            "${match.value}\n$bridge"
+/**
+ * The sealed view, with [page] (already through [ArtifactFormatter.formatHTML]) loaded. Not private: the instrumented
+ * canary (ArtifactSealCanaryTest) builds the real thing. Call on the main thread.
+ */
+fun createSealedWebView(
+    context: Context,
+    page: String,
+): WebView =
+    WebView(context).apply {
+        settings.apply {
+            javaScriptEnabled = false
+            blockNetworkLoads = true
+            blockNetworkImage = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            setGeolocationEnabled(false)
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            mediaPlaybackRequiresUserGesture = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
-    } else {
-        bridge + "\n" + html
+        // No link preview or context menu: a long press on a link would offer to open or copy an address the page chose.
+        isLongClickable = false
+        setOnLongClickListener { true }
+        isHapticFeedbackEnabled = false
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+
+        webViewClient = SealedWebViewClient
+        loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
     }
+
+/** Every sub-resource goes past the policy, every navigation too. Stateless, so one instance serves every view. */
+private object SealedWebViewClient : WebViewClient() {
+    override fun shouldInterceptRequest(
+        view: WebView?,
+        request: WebResourceRequest?,
+    ): WebResourceResponse? {
+        val url = request?.url?.toString().orEmpty()
+        return if (ArtifactSandboxPolicy.allowsRequest(url)) null else emptyResponse()
+    }
+
+    /** true = the view does NOT follow it. */
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?,
+    ): Boolean = !ArtifactSandboxPolicy.allowsNavigation(request?.url?.toString().orEmpty())
+
+    /** A dead renderer must not take the app with it; the sheet just shows nothing. */
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: android.webkit.RenderProcessGoneDetail?,
+    ): Boolean = true
+
+    /** An answer with nothing in it, handed back in place of a request the policy refused, so it never reaches the network. */
+    private fun emptyResponse() =
+        WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 }

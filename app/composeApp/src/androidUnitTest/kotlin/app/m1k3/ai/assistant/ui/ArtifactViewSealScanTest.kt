@@ -1,0 +1,81 @@
+// Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file; the idiom is the Mac's
+// ArtifactViewSealScanTests.swift).
+// Context: ArtifactView.kt is WebView code with no pure seam, so the seal is pinned by what its source says. The rule
+// decisions are pinned in ArtifactSandboxPolicyTest; this pins that the view USES them, and that the settings that
+// would un-seal it (JavaScript, a bridge, network loads) are not there. Coarse tripwires on spelling; the behaviour
+// itself is ArtifactSealCanaryTest (instrumented, device-only). Confidence: 0.7.
+package app.m1k3.ai.assistant.ui
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ArtifactViewSealScanTest {
+    /** The view's source with its comment lines removed, so a word in a doc comment cannot satisfy or trip a scan. */
+    private val source: String by lazy {
+        val relative = "src/androidMain/kotlin/app/m1k3/ai/assistant/ui/ArtifactView.kt"
+        val file = listOf(File(relative), File("composeApp/$relative")).firstOrNull { it.isFile }
+            ?: error("ArtifactView.kt moved: cwd=${File(".").absolutePath}")
+        val text = file.readLines()
+            .filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/*") }
+            .joinToString("\n")
+        assertTrue(text.isNotBlank(), "scan read an empty file")
+        text
+    }
+
+    @Test
+    fun `scripts stay off and there is no bridge into the page`() {
+        assertTrue("javaScriptEnabled = false" in source)
+        assertFalse("javaScriptEnabled = true" in source)
+        assertFalse("setJavaScriptEnabled" in source)
+        assertFalse("SetJavaScriptEnabled" in source)
+        assertFalse("addJavascriptInterface" in source)
+        assertFalse("JavascriptInterface" in source)
+        assertFalse("MaAndroid" in source)
+        assertFalse("evaluateJavascript" in source)
+    }
+
+    @Test
+    fun `network loads are blocked by the view and every request goes past the policy`() {
+        assertTrue("blockNetworkLoads = true" in source)
+        assertFalse("blockNetworkLoads = false" in source)
+        assertTrue("shouldInterceptRequest" in source)
+        assertTrue("ArtifactSandboxPolicy.allowsRequest(" in source)
+    }
+
+    @Test
+    fun `navigation is judged by the tested policy`() {
+        assertTrue("shouldOverrideUrlLoading" in source)
+        assertTrue("ArtifactSandboxPolicy.allowsNavigation(" in source)
+    }
+
+    @Test
+    fun `files, content, storage, cache and location are off`() {
+        for (line in listOf(
+            "allowFileAccess = false", "allowContentAccess = false", "domStorageEnabled = false",
+            "cacheMode = WebSettings.LOAD_NO_CACHE", "setGeolocationEnabled(false)",
+        )) assertTrue(line in source, "missing: $line")
+        assertFalse("allowFileAccess = true" in source)
+        assertFalse("domStorageEnabled = true" in source)
+    }
+
+    @Test
+    fun `the page is loaded as a string with no base address, never as a URL`() {
+        assertTrue("loadDataWithBaseURL(null" in source)
+        assertEquals(1, source.split("loadDataWithBaseURL(").size - 1, "exactly one load")
+        assertFalse("loadUrl(" in source, "the preview loads a string, never a URL")
+    }
+
+    @Test
+    fun `only the formatted page is ever loaded, and a formatting failure shows text not a page`() {
+        val format = source.indexOf("ArtifactFormatter.formatHTML(")
+        val load = source.indexOf("loadDataWithBaseURL(")
+        assertTrue(format in 0 until load, "format must come before the load")
+        assertTrue("loadDataWithBaseURL(null, page" in source, "the load takes the formatted page")
+        assertFalse("loadDataWithBaseURL(null, source" in source)
+        assertTrue("runCatching" in source || "catch" in source, "a formatting failure is caught")
+        assertTrue("SourceAsText" in source, "and shows the source as text")
+    }
+}

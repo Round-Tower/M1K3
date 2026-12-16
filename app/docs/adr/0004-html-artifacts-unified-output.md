@@ -161,3 +161,25 @@ snap to the rendered artifact on close tag. Keep it fast.
 
 The `<artifact>` tag was chosen deliberately — it matches Claude's artifact
 convention, meaning prompts and model behaviours transfer.
+
+---
+
+## Addendum, 2026-12-16 (Kev + claude-fable-5.2): pages open sealed; the JS bridge and the CDN idea are withdrawn
+
+What the body above says about `window.Ma`, the `MaAndroid` JavaScript bridge, injected design-token scripts and loading libraries from a
+CDN no longer holds, and none of it is built. A page is written by a model that may have read private data or been steered by text from a
+web page or a note, so its script is treated as hostile. Today a page opens **sealed** (the same stance as the Mac):
+
+- JavaScript is off. There is no bridge into the page (`MaAndroid` is deleted) and no script is injected.
+- The view blocks network loads, and every request the page still makes is answered by `ArtifactSandboxPolicy.allowsRequest`: only `about:` and
+  `data:` pass; anything else gets an empty answer and never reaches the network.
+- A tapped link goes nowhere but within the page (`allowsNavigation`); a top-level `data:` is refused.
+- A CSP (`default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'`) and `x-dns-prefetch-control: off`
+  lead the document, right after the doctype, never spliced into a head the page wrote (`ArtifactFormatter`).
+- If a page cannot be formatted, its source is shown as text, never as a page.
+- Pinned by `ArtifactSandboxPolicyTest`, `ArtifactFormatterTest` and `ArtifactViewSealScanTest`; the WebView obeying it is
+  `ArtifactSealCanaryTest` (instrumented, device-only).
+
+The idea of a page that *runs* (a pendulum, a sorting animation, a quiz) is not built here. If it ever is, it follows
+`macos/docs/adr/0012-scripted-pages-run-only-when-asked-and-proven-sealed.md`: only when asked, in a sandboxed frame, and only after a canary
+proves the seal. Until then the "Run" idea stays on the shelf.

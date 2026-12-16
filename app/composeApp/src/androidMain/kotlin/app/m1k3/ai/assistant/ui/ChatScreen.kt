@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -835,7 +836,7 @@ fun ChatBubble(
                     },
                 artifactContent =
                     message.artifact?.let { artifact ->
-                        { ArtifactView(artifact = artifact) }
+                        { ArtifactView(source = artifact.html, modifier = Modifier.fillMaxWidth().height(320.dp)) }
                     },
                 thinkingPill =
                     if (!message.thinkingContent.isNullOrEmpty() || isThinking) {
