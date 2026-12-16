@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback
 import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaFontFamilyMono
@@ -43,10 +44,9 @@ import app.m1k3.ai.assistant.design.tokens.MaSpacing
 import app.m1k3.ai.assistant.design.tokens.MaTypography
 import app.m1k3.ai.domain.chat.artifact.ArtifactFormatter
 import app.m1k3.ai.domain.chat.artifact.ArtifactHouseStyle
-import app.m1k3.ai.domain.sound.Touch
-import app.m1k3.ai.domain.chat.artifact.PageFeel
-import app.m1k3.ai.assistant.design.feedback.LocalTouchFeedback
 import app.m1k3.ai.domain.chat.artifact.ArtifactSandboxPolicy
+import app.m1k3.ai.domain.chat.artifact.PageFeel
+import app.m1k3.ai.domain.sound.Touch
 import java.io.ByteArrayInputStream
 
 /**

@@ -86,7 +86,7 @@ class PageReader(
             reading.cancel()
         }
         val result = read ?: PageFetch.NotRead(PageFetch.Why.TOO_SLOW)
-        logger.i { "page read: ${(result as? PageFetch.NotRead)?.why?.word ?: "ok, ${(result as PageFetch.Read).html.length} chars"}" }
+        logger.i { "page read: ${(result as? PageFetch.NotRead)?.why?.word ?: "ok, ${(result as? PageFetch.Read)?.html?.length} chars"}" }
         return result
     }
 
