@@ -27,5 +27,7 @@
     <string name="shortcut_talk_long">Talk to M1K3</string>
     <string name="shortcut_ask_short">Ask</string>
     <string name="shortcut_ask_long">Ask M1K3</string>
+    <!-- The entry in the menu that comes up over selected text in any app. -->
+    <string name="selection_ask">Ask M1K3</string>
     <string name="shortcut_disabled">Open M1K3 first</string>
 </resources>

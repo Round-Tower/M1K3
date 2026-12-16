@@ -71,6 +71,7 @@ import app.m1k3.ai.domain.ai.BrainConfig
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.home.HomeAsk
 import app.m1k3.ai.domain.launch.LaunchShortcut
+import app.m1k3.ai.domain.launch.SharedIn
 import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
@@ -301,17 +302,25 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /** Text from another app: Share, or "Ask M1K3" over a selection ([SharedIn]). */
     private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!text.isNullOrBlank()) {
-                logger.i { "Received shared text (${text.length} chars)" }
-                // A share from another app never carries a home ask's facts (pre-push review, 2026-12-06).
-                pendingFacts = null
-                pendingOwnWords = false
-                _sharedText.value = text
-            }
-        }
+        // Another app packed these extras, and one packed badly throws as it is opened: that is no text,
+        // not a crash on the way in.
+        val text =
+            runCatching {
+                SharedIn.text(
+                    action = intent?.action,
+                    mimeType = intent?.type,
+                    sent = intent?.getStringExtra(Intent.EXTRA_TEXT),
+                    selected = intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+                )
+            }.getOrNull() ?: return
+        logger.i { "Received text from another app (${text.length} chars)" }
+        // Another app's text never carries a home ask's facts (pre-push review, 2026-12-06), and is
+        // never the person's own words.
+        pendingFacts = null
+        pendingOwnWords = false
+        _sharedText.value = text
     }
 }
 
