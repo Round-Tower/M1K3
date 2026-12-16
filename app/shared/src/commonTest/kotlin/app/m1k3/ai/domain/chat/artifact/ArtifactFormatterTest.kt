@@ -1,6 +1,8 @@
 // Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file).
 // Context: port of the Mac's ArtifactFormatterTests and ArtifactCSPLeadsTests: structure repair of a small
 // model's HTML, and the seal leading every document. Confidence: 0.85.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — closeUnclosedTags: a `<` not followed by a letter is text,
+// \r ends a tag name, and elements the browser closes itself (p, li, td...) get no closer. Confidence: 0.85.
 package app.m1k3.ai.domain.chat.artifact
 
 import kotlin.test.Test
@@ -195,5 +197,34 @@ class ArtifactFormatterTest {
         val twice = ArtifactFormatter.formatHTML(once)
         assertEquals(1, count(twice, "<style id=\"${ArtifactHouseStyle.ID}\">"))
         assertEquals(1, count(twice, ArtifactSandboxPolicy.cspMetaTag))
+    }
+
+    // ===== Review round 2: closeUnclosedTags =====
+
+    @Test
+    fun `a less-than before a space is text and not a tag`() {
+        val result = ArtifactFormatter.closeUnclosedTags("<div>a < b <strong>bold")
+        assertEquals("<div>a < b <strong>bold</strong></div>", result)
+        assertFalse("</b>" in result)
+    }
+
+    @Test
+    fun `a carriage return ends a tag name`() {
+        assertEquals("<div\r\nclass=\"x\">hi</div>", ArtifactFormatter.closeUnclosedTags("<div\r\nclass=\"x\">hi"))
+        assertEquals("<section\r>x</section>", ArtifactFormatter.closeUnclosedTags("<section\r>x"))
+    }
+
+    @Test
+    fun `elements the browser closes itself get no closer`() {
+        val page = "<ul><li>one<li>two</ul><p>para<table><tr><td>a<td>b<tr><th>c</table><select><option>x<dl><dt>t<dd>d</dl>"
+        val result = ArtifactFormatter.closeUnclosedTags(page)
+        assertEquals(page + "</select>", result)
+    }
+
+    @Test
+    fun `a page with open paragraphs adds no empty paragraph after the html`() {
+        val result = ArtifactFormatter.formatHTML("<html><body><p>one<p>two</body></html>")
+        assertFalse("</html></p>" in result.replace("\n", ""))
+        assertEquals(0, result.split("</p>").size - 1)
     }
 }

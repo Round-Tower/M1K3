@@ -8,6 +8,8 @@
 // Review: Kev + claude-fable-5.2, 2026-12-16 — the page is disarmed before anything else ([ArtifactSandboxPolicy.disarm]):
 // the canary found a preconnect link reaching out from a sealed page. And every page now carries the house sheet
 // ([ArtifactHouseStyle]; Kev: "can we give the websites a style guide?"), which is the "not ported yet" above, written new.
+// Review: Kev + claude-fable-5.2, 2026-12-16 (code review) — closeUnclosedTags: `<` before a non-letter is text, \r ends a
+// tag name, and p/li/td/tr/th/option/dt/dd get no closer (each `</p>` after `</html>` was an empty paragraph).
 package app.m1k3.ai.domain.chat.artifact
 
 object ArtifactFormatter {
@@ -15,6 +17,9 @@ object ArtifactFormatter {
         "area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "param", "source", "track", "wbr",
     )
+
+    /** Elements the HTML parser closes by itself: a closer added at the end would only make an empty one (`</p>` after `</html>` is a blank paragraph). */
+    private val SELF_CLOSING_BY_PARSER = setOf("p", "li", "td", "tr", "th", "option", "dt", "dd")
 
     /** Elements whose content is text, not markup: a `<` inside one is not a tag. */
     private val RAW_TEXT_ELEMENTS = setOf("script", "style")
@@ -102,13 +107,18 @@ object ArtifactFormatter {
                     pos = close + 1
                 }
                 else -> {
+                    // A `<` not straight before a letter is text ("a < b"), not the start of a tag.
+                    if (source[after] !in 'a'..'z' && source[after] !in 'A'..'Z') {
+                        pos = after
+                        continue
+                    }
                     val close = source.indexOf('>', open)
                     if (close < 0) break
                     val content = source.substring(after, close)
                     pos = close + 1
                     if (content.endsWith("/")) continue
                     val name = tagName(content)
-                    if (name.isEmpty() || name in VOID_ELEMENTS) continue
+                    if (name.isEmpty() || name in VOID_ELEMENTS || name in SELF_CLOSING_BY_PARSER) continue
                     stack.add(name)
                     if (name in RAW_TEXT_ELEMENTS) {
                         // Its content is text: carry on at its end tag (or the end of the source), so "if (a < b)" is not a tag.
@@ -123,8 +133,7 @@ object ArtifactFormatter {
     }
 
     private fun tagName(content: String): String {
-        val trimmed = content.trim { it == ' ' || it == '\t' }
-        val end = trimmed.indexOfFirst { it == ' ' || it == '\t' || it == '\n' || it == '/' }
-        return (if (end < 0) trimmed else trimmed.substring(0, end)).lowercase()
+        val end = content.indexOfFirst { it == ' ' || it == '\t' || it == '\n' || it == '\r' || it == '/' }
+        return (if (end < 0) content else content.substring(0, end)).lowercase()
     }
 }
