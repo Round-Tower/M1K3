@@ -92,6 +92,15 @@ object MakingAsk {
             "- steps to follow: an <ol>\n" +
             "End with two questions to check yourself, each <details><summary>Question?</summary><p>Answer.</p></details>. Every fact must be true. About 40 lines."
 
+    /**
+     * Whether [model]'s own persona teaches it the `<artifact>` tag: none does. Big's was told to wrap "interactive
+     * content (charts, timers, calculators)" in one, from before pages were sealed: no script runs in a page now, so
+     * a timer or a calculator written that way opens as a page that does nothing, and a page that is asked for is
+     * written in a chat of its own, to a brief ([kind]). The parser still reads the tag if a brain writes one.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun taughtInThePersona(model: app.m1k3.ai.domain.ai.LlmModel): Boolean = false
+
     /** The brief for [kind]: what the brain is told, in a chat of its own, ahead of the ask. */
     fun brief(kind: Kind): String =
         when (kind) {
