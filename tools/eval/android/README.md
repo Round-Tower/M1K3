@@ -90,7 +90,7 @@ kind from): the small-talk-over-triggers-a-tool shape.
 ```
 
 Add a fixture: drop it into any file under `fixtures/`, or start a new file —
-`run.py --fixtures 'fixtures/*.json'` merges every match. Fixture ids must be
+`run.py --fixtures standing` takes every file but the held-out and tuning ones. Fixture ids must be
 globally unique across every file the run merges (checked, fails loudly).
 
 ### Conversations (`before`)
@@ -205,7 +205,7 @@ is flagged.
 
 If the phone drops off adb mid-run (a cable pulled), the eval carries on by
 itself on the phone and the driver's sweep cannot reach it: the driver prints
-the four lines to run when the phone is back. The harness's own tests, all of them:
+the lines to run when the phone is back (each with its `-s <serial>`). The harness's own tests, all of them:
 `python3 -m unittest test_*.py`.
 
 The harness skips the app's normal Compose content when it engages (shows a
@@ -245,9 +245,10 @@ files, 265 asks). A new fixture file joins it by
 being in the folder.
 
 **The held-out set stays unread.** Its items are the half of the blind tool asks nobody has
-looked at, so a change to `ToolAsk` can be scored on asks it was not written against. A wildcard
-(`'fixtures/*.json'`) never takes a `*-held.json` file: name it to run it. `answers.py` and
-`scorecard.py` give it a count and nothing else. Do not open the file, its `blind-set.json`
+looked at, so a change to `ToolAsk` can be scored on asks it was not written against. A
+`*-held.json` file runs only with `--held`: a wildcard, quoted or expanded by the shell, leaves it
+out and says so. `answers.py`, `scorecard.py` and `compare.py` give it a count and nothing else
+(no id, no answer, no failed check, and a crash in such a run names its exception only). Do not open the file, its `blind-set.json`
 source, or its raw results.
 
 Word checks are a net, not a verdict. Matching is a case-insensitive substring, so "tuna" is found

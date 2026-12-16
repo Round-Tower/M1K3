@@ -11,8 +11,8 @@ class ApostrophesTest {
     @Test
     fun `the straight apostrophe and both curly ones come out`() {
         assertEquals("whats", "what's".replace(APOSTROPHES, ""))
-        assertEquals("whats", "what’s".replace(APOSTROPHES, ""))
-        assertEquals("whats", "what‘s".replace(APOSTROPHES, ""))
+        assertEquals("whats", "what\u2019s".replace(APOSTROPHES, ""))
+        assertEquals("whats", "what\u2018s".replace(APOSTROPHES, ""))
     }
 
     @Test

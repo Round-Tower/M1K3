@@ -42,10 +42,18 @@ class InstrumentVerdictTest(unittest.TestCase):
         self.assertEqual(emu.instrument_verdict(out), (False, "5 of 7 passed"))
 
     def test_a_run_that_says_nothing_did_not_pass(self):
-        # A crashed process prints no verdict line; silence is not a pass.
-        ok, line = emu.instrument_verdict("INSTRUMENTATION_RESULT: shortMsg=Process crashed.\n")
+        # Silence is not a pass, and neither is a crash.
+        ok, line = emu.instrument_verdict("INSTRUMENTATION_STATUS_CODE: 1\n")
         self.assertFalse(ok)
         self.assertIn("no verdict", line)
+        self.assertFalse(emu.instrument_verdict("")[0])
+        self.assertFalse(emu.instrument_verdict("INSTRUMENTATION_RESULT: shortMsg=Process crashed.\n")[0])
+
+    def test_a_failure_outweighs_an_ok_line(self):
+        # A crashed process can leave an OK from an earlier class and a failure after it.
+        self.assertFalse(emu.instrument_verdict("OK (3 tests)\n\nFAILURES!!!\n")[0])
+        self.assertFalse(emu.instrument_verdict("OK (7 tests)\nINSTRUMENTATION_RESULT: shortMsg=Process crashed.\n")[0])
+        self.assertEqual(emu.instrument_verdict("OK (3 tests)\nTests run: 7,  Failures: 1\n"), (False, "6 of 7 passed"))
 
     def test_no_tests_run_is_not_a_pass(self):
         self.assertFalse(emu.instrument_verdict("OK (0 tests)")[0])

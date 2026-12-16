@@ -174,14 +174,14 @@ domain/                 # shared/src/commonMain/kotlin/app/m1k3/ai/domain, by su
 
 ### Pattern: Interface in Domain, Implementation in Platform
 ```kotlin
-// domain/repositories/MemoryRepository.kt
-interface MemoryRepository {
-    suspend fun search(query: String): List<MemoryChunk>
+// shared: domain/tools/web/PageFetcher.kt
+interface PageFetcher {
+    suspend fun fetch(url: String): PageFetch
 }
 
-// androidMain/.../MemoryRepositoryImpl.kt
-class MemoryRepositoryImpl(context: Context) : MemoryRepository {
-    // Android-specific implementation
+// composeApp: androidMain/.../web/PageReader.kt
+class PageReader(...) : PageFetcher {
+    // Android's HTTP stack; the domain decides when a page may be read
 }
 ```
 

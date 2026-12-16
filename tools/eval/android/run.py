@@ -61,6 +61,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import answers
+
 PACKAGE = "app.m1k3"
 ACTIVITY = f"{PACKAGE}/.ai.assistant.MainActivity"
 DEVICE_TMP_FIXTURES_PATH = "/data/local/tmp/m1k3_eval_fixtures.json"
@@ -182,31 +184,40 @@ TUNING_SUFFIX = "-tuning.json"
 STANDING = "standing"
 
 
-def fixture_files(patterns, fixtures_dir=FIXTURES_DIR, note=print):
+def fixture_files(patterns, fixtures_dir=FIXTURES_DIR, note=print, held=False):
     """The fixture files a run was asked for, in order, each once.
 
     `standing` is the regression set: every file in fixtures/ but the held-out and the tuning ones,
-    so a new fixture file joins it by being there. A wildcard never takes a held-out file
-    (`*-held.json`): its items are scored on a half nobody has read, and `'fixtures/*.json'` once
-    swept it into a run whose scorecard printed what they expect. To run one, name it.
+    so a new fixture file joins it by being there.
+
+    A held-out file (`*-held.json`) runs only with `--held`: its items are scored on a half nobody
+    has read, and `'fixtures/*.json'` once swept it into a run whose scorecard printed what they
+    expect. Without the flag it is left out and the run says so, whether a wildcard reached it here
+    or the shell expanded one before this saw it. A file that is named and is not there stops the run.
     """
     files = []
     for pattern in patterns:
         if pattern == STANDING:
-            found = [str(p) for p in sorted(fixtures_dir.glob("*.json")) if not p.name.endswith((HELD_SUFFIX, TUNING_SUFFIX))]
+            found = sorted(fixtures_dir.glob("*.json"))
+            found = [p for p in found if not p.name.endswith((HELD_SUFFIX, TUNING_SUFFIX))]
         elif any(ch in pattern for ch in "*?["):
-            matched = sorted(glob.glob(pattern))
-            found = [m for m in matched if not m.endswith(HELD_SUFFIX)]
-            for left in sorted(set(matched) - set(found)):
-                note(f"left out of {pattern!r}: {left} is held out; name it to run it")
+            found = [Path(p) for p in sorted(glob.glob(pattern))]
+        elif Path(pattern).exists():
+            found = [Path(pattern)]
         else:
-            found = [pattern] if Path(pattern).exists() else []
-        files += [f for f in found if f not in files]
+            sys.exit(f"no fixture file {pattern!r} (or `{STANDING}`, or a quoted wildcard)")
+        for path in found:
+            if path.name.endswith(HELD_SUFFIX) and not held:
+                note(f"left out: {path.name} is held out; add --held to run it (counts only, never read)")
+                continue
+            resolved = str(path.resolve())
+            if resolved not in files:
+                files.append(resolved)
     return files
 
 
-def load_fixtures(patterns):
-    files = fixture_files(patterns)
+def load_fixtures(patterns, held=False):
+    files = fixture_files(patterns, held=held)
     if not files:
         sys.exit(f"no files matched {patterns}")
     fixtures = []
@@ -350,16 +361,16 @@ def device_reachable(serial):
     return adb(serial, "get-state", check=False).stdout.strip() == "device"
 
 
-def cleanup_lines(transport, stay_awake_was):
+def cleanup_lines(transport, stay_awake_was, serial="<serial>"):
     """What to run by hand when the phone dropped off adb mid-run and the sweep could not reach it."""
     stay = stay_awake_was if stay_awake_was.isdigit() else "0"
     lines = [
-        f"adb shell am stop-app {PACKAGE}",
-        f"adb shell settings put global stay_on_while_plugged_in {stay}",
-        "adb " + " ".join(transport.shell("rm", "-f", transport.fixtures_path, transport.results_path, transport.results_path + ".tmp")),
+        f"adb -s {serial} shell am stop-app {PACKAGE}",
+        f"adb -s {serial} shell settings put global stay_on_while_plugged_in {stay}",
+        f"adb -s {serial} " + " ".join(transport.shell("rm", "-f", transport.fixtures_path, transport.results_path, transport.results_path + ".tmp")),
     ]
     if transport.kind == "outside":
-        lines.append(f"adb shell rmdir {OUTSIDE_EVAL_DIR}")
+        lines.append(f"adb -s {serial} shell rmdir {OUTSIDE_EVAL_DIR}")
     return lines
 
 
@@ -486,7 +497,7 @@ def run_cell(serial, transport, model, thinking, variant, cell_timeout, all_ids,
 
                 # Stalled on one fixture past the grace window → hang.
                 if inflight is not None and time.time() - last_progress > FIXTURE_STALL_S:
-                    print(f"    ! {inflight} hung ({FIXTURE_STALL_S}s no progress) — skipping")
+                    print(f"    ! {answers.shown([inflight])[0]} hung ({FIXTURE_STALL_S}s no progress) — skipping")
                     hung[inflight] = {
                         "fixtureId": inflight, "kind": None, "passed": False,
                         "failedChecks": ["native-hang"], "answer": "", "thinking": None,
@@ -532,6 +543,7 @@ def main():
     ap.add_argument("--thinking", default="", help="comma list of off,on (empty = leave ThinkingPolicy's per-model default)")
     ap.add_argument("--variants", default="", help="comma list, e.g. armv8.6_1,armv9.0_1 (empty = native default order)")
     ap.add_argument("--fixtures", nargs="+", required=True, help="fixture files or globs, or `standing` (every set but the held-out and tuning ones); a glob never takes a held-out file")
+    ap.add_argument("--held", action="store_true", help="also run a held-out file (*-held.json) that was named: scored, never read")
     ap.add_argument("--out", required=True, help="local output directory for this run")
     ap.add_argument("--seed-memories", default="", help="a JSON list of one-line memories asked behind every fixture that names none (the with-memories arm)")
     ap.add_argument("--cell-timeout", type=int, default=DEFAULT_CELL_TIMEOUT_S, help=f"seconds per cell (default {DEFAULT_CELL_TIMEOUT_S})")
@@ -539,7 +551,7 @@ def main():
                     help="how to reach the app's files: run-as (a debuggable build), outside (the R8 optimized build), auto = ask the phone")
     args = ap.parse_args()
 
-    fixtures = load_fixtures(args.fixtures)
+    fixtures = load_fixtures(args.fixtures, held=args.held)
     if args.seed_memories:
         try:
             seed = parse_seed_memories(Path(args.seed_memories).read_text())
@@ -636,7 +648,7 @@ def main():
                             "behindChecks": outcome.get("behindChecks"),
                             "thermalBefore": thermal_before,
                             "thermalAfter": thermal_status(args.device),
-                            "hung": sorted(outcome["hung"]),
+                            "hung": answers.shown(sorted(outcome["hung"])),
                             "launches": outcome["launches"],
                             "raw": str(raw_path),
                         }
@@ -661,7 +673,7 @@ def main():
             # Seen 2026-12-07: the cable came out mid-run. The eval carries on by itself on the
             # phone, and nothing above reached it.
             print("\n! the phone is not reachable, so it was NOT cleaned up. When it is back, run:")
-            for line in cleanup_lines(transport, stay_awake_was):
+            for line in cleanup_lines(transport, stay_awake_was, args.device):
                 print(f"    {line}")
     print(f"next: ./scorecard.py {out_dir}")
 

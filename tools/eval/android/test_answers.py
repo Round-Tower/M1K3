@@ -62,14 +62,25 @@ class HeldOutTest(unittest.TestCase):
 
     def test_every_id_in_a_held_fixture_file_is_one_this_hides(self):
         here = os.path.dirname(os.path.abspath(__file__))
-        shown = 0
+        shown = read = 0
         for path in glob.glob(os.path.join(here, "fixtures", "*-held.json")):
             with open(path) as f:
-                data = json.load(f)
-            items = data if isinstance(data, list) else data.get("fixtures", [])
+                items = json.load(f)
+            read += len(items)
             shown += sum(1 for item in items if not answers.held(item.get("id", "")))
+        self.assertGreater(read, 0, "no held-out items were read: this test would pass on anything")
         # A count only: a failure here must not print an id from the held half.
         self.assertEqual(shown, 0, f"{shown} held-out ids would be printed")
+
+
+class ShownTest(unittest.TestCase):
+    def test_held_ids_become_one_count(self):
+        self.assertEqual(answers.shown(["ms-a", "ta-held-ask-001", "ta-held-not-002"]), ["ms-a", "(2 held out)"])
+        self.assertEqual(answers.shown(["ms-a"]), ["ms-a"])
+        self.assertEqual(answers.shown([]), [])
+
+    def test_a_result_with_no_id_is_not_a_crash(self):
+        self.assertEqual(answers.lines([{"fixtureId": None, "passed": True, "answer": "x"}])[0], "PASS ?  [? tok]")
 
 
 class SummaryTest(unittest.TestCase):

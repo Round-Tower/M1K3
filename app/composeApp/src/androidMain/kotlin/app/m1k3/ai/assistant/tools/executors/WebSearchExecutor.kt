@@ -187,7 +187,8 @@ class WebSearchExecutor : ToolExecutor {
                 results = DuckDuckGoHtmlParser.parse(body, maxResults = 5),
             )
         } catch (e: Exception) {
-            logger.w(e) { "HTML fallback failed (non-fatal)" }
+            // The kind only, as above: this request's address carries the words searched for.
+            logger.w { "HTML fallback failed (non-fatal): ${e::class.simpleName}" }
             null
         }
     }

@@ -183,7 +183,7 @@ def tripwires(cells, tokens, thinking_chars):
             cell_flags.append("CELL CRASHED — no results captured")
         hung = c.get("hung") or [r["fixtureId"] for r in c["results"] if (r.get("error") or "").startswith("native hang")]
         if hung:
-            cell_flags.append(f"HUNG (native, {len(hung)}): {', '.join(hung)}")
+            cell_flags.append(f"HUNG (native, {len(hung)}): {', '.join(answers.shown(hung))}")
 
         # A native hang is a crash, not garbage output — keep it out of the
         # broken-logits median so the CPU-variant signal stays clean.
@@ -219,18 +219,23 @@ def tripwires(cells, tokens, thinking_chars):
     return flags
 
 
-def failure_lines(fails):
+def failure_lines(fails, whole_cell=None):
     """One line a failure, with why. A held-out set (answers.HELD) is a count: its failed checks
     name the words and tools its items expect, and those items are scored on a half nobody reads."""
     out = []
     for prefix in answers.HELD:
-        kept = [r for r in fails if r.get("fixtureId", "").startswith(prefix)]
+        kept = [r for r in fails if (r.get("fixtureId") or "").startswith(prefix)]
         if kept:
             out.append(f"- held out ({prefix}): {len(kept)} failed; which, and why, are not shown")
+    # A run that held a held-out set says less about a crash too: an error can quote what was asked.
+    quiet = any(answers.held(r.get("fixtureId")) for r in (whole_cell if whole_cell is not None else fails))
     for r in fails:
-        if answers.held(r.get("fixtureId", "")):
+        if answers.held(r.get("fixtureId")):
             continue
-        why = "; ".join(r.get("failedChecks", [])) or r.get("error") or "no detail captured"
+        error = r.get("error") or ""
+        if error and quiet:
+            error = error.split(":", 1)[0].split()[0] + " (detail not shown: this run held a held-out set)"
+        why = "; ".join(r.get("failedChecks", [])) or error or "no detail captured"
         out.append(f"- `{r['fixtureId']}` [{_kind_of(r)}] — {why}")
     return out
 
@@ -280,7 +285,7 @@ def markdown(header, cells, kinds, table, latencies, flags, source):
             continue
         any_fail = True
         out.append(f"**{c['id']}** ({len(fails)}):\n")
-        out.extend(failure_lines(fails))
+        out.extend(failure_lines(fails, c["results"]))
         out.append("")
     if not any_fail:
         out.append("_No failures recorded._")

@@ -14,9 +14,9 @@ import app.m1k3.ai.assistant.ai.download.HttpModelDownloadManager
  * split-install but never actually shipped a `:gemmaEmbedding` module — the
  * scaffolding (Play Core split-install calls + a reflective
  * `Class.forName("...gemma.GemmaEmbeddingEngine")` load, which pointed at a
- * package that never existed) was removed as dead code. [GemmaEmbeddingEngine]
- * itself lives on and is used directly by the memory subsystem
- * (see `SemanticMemoryManager`); it just isn't wired as a selectable tier here.
+ * package that never existed) was removed as dead code. The ONNX engines themselves
+ * (MiniLm and Gemma) and the memory manager that used them went on 2026-12-16: nothing
+ * constructed them. What embeds today is `MaEmbeddingEngine` (EmbeddingGemma through llama.cpp).
  */
 class EmbeddingModelManager(
     private val context: Context,

@@ -97,5 +97,19 @@ class FailureLinesTest(unittest.TestCase):
         self.assertIn("`ta-dev-ask-001`", text)
 
 
+    def test_a_crash_in_a_run_that_held_a_held_out_set_names_its_exception_only(self):
+        cell = [
+            {"fixtureId": "ta-held-ask-003", "passed": True},
+            {"fixtureId": "(run crashed before any fixture completed)", "error": "SerializationException: Unexpected JSON token at offset 4: SECRET PROMPT\n at Foo.kt:1"},
+        ]
+        text = "\n".join(scorecard.failure_lines([cell[1]], cell))
+        self.assertNotIn("SECRET", text)
+        self.assertIn("SerializationException", text)
+
+    def test_a_crash_in_any_other_run_is_shown_whole(self):
+        fail = {"fixtureId": "ms-a", "error": "IllegalStateException: brain not loaded"}
+        self.assertIn("brain not loaded", "\n".join(scorecard.failure_lines([fail], [fail])))
+
+
 if __name__ == "__main__":
     unittest.main()

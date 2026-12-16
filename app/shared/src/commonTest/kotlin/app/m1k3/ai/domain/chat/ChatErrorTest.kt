@@ -39,4 +39,12 @@ class ChatErrorTest {
         assertIs<ChatError.Unknown>(ChatError.fromException(RuntimeException("There is no room left")))
         assertIs<ChatError.Unknown>(ChatError.fromException(RuntimeException("preloaded data was stale")))
     }
+
+    // The chat wraps an Error before asking. Unwrapped, the same failure has no name in its message.
+    @Test
+    fun `an error is named by its message, so the chat's wrap is what names an out-of-memory`() {
+        val oom = OutOfMemoryError("Failed to allocate a 64 byte allocation")
+        assertIs<ChatError.Unknown>(ChatError.fromException(oom))
+        assertIs<ChatError.OutOfMemory>(ChatError.fromException(RuntimeException(oom)))
+    }
 }

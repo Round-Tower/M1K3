@@ -147,7 +147,6 @@ class EmbeddingEngineManagerImpl(
                 )
 
                 logger.e(e) { "Embedding engine failed to initialize" }
-                e.printStackTrace()
                 Result.failure(e)
             }
         }

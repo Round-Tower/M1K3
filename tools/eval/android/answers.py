@@ -32,7 +32,14 @@ WIDTH = 420
 
 
 def held(fixture_id):
-    return fixture_id.startswith(HELD)
+    return (fixture_id or "").startswith(HELD)
+
+
+def shown(fixture_ids):
+    """Ids fit to print or write down: the held-out ones become one count at the end."""
+    ids = [i for i in fixture_ids if not held(i)]
+    kept = len(fixture_ids) - len(ids)
+    return ids + ([f"({kept} held out)"] if kept else [])
 
 
 def one_line(text, width):
@@ -46,12 +53,12 @@ def head(cell, results):
 def lines(results, only="", failed_only=False, width=WIDTH):
     out = []
     for prefix in HELD:
-        kept = [r for r in results if r.get("fixtureId", "").startswith(prefix)]
+        kept = [r for r in results if (r.get("fixtureId") or "").startswith(prefix)]
         if kept:
             passed = sum(1 for r in kept if r.get("passed"))
             out.append(f"held out ({prefix}): {passed} of {len(kept)} passed; answers are not shown")
     for r in results:
-        fid = r.get("fixtureId", "?")
+        fid = r.get("fixtureId") or "?"
         if held(fid) or (only and only not in fid) or (failed_only and r.get("passed")):
             continue
         for turn in r.get("earlier") or []:

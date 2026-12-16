@@ -6,8 +6,9 @@
     ./emu.py adb shell getprop sys.boot_completed
     ./emu.py install                            build the debug app and install it
     ./emu.py canary                             ArtifactSealCanaryTest, and its verdict
-    ./emu.py eval <run-name> <models> <fixture files...>
+    ./emu.py eval <run-name> <models> <fixture files... | standing>
                                                 build, install, run.py, then answers.py
+                                                (a held-out file needs --held after it)
 
 Everything here goes to one emulator by serial (emulator-5560, or $M1K3_EMULATOR) and to nothing
 else. `installDebug` and `connected*AndroidTest` go to every attached device, and the second
@@ -56,19 +57,34 @@ def port(name):
 
 def instrument_verdict(output):
     """(passed, words) from `am instrument -w` output. No verdict line is a failure, not a pass."""
-    ok = re.search(r"^OK \((\d+) tests?\)", output, re.MULTILINE)
-    if ok:
-        n = int(ok.group(1))
-        return (n > 0, f"{n} of {n} passed")
     failed = re.search(r"^Tests run: (\d+),\s+Failures: (\d+)", output, re.MULTILINE)
     if failed:
         ran, bad = int(failed.group(1)), int(failed.group(2))
         return (False, f"{ran - bad} of {ran} passed")
+    # A failure anywhere outweighs an OK line: a crashed process can leave both in the output.
+    if "FAILURES!!!" in output or "Process crashed" in output or "INSTRUMENTATION_FAILED" in output:
+        return (False, "the run failed (see its output)")
+    ok = re.search(r"^OK \((\d+) tests?\)", output, re.MULTILINE)
+    if ok:
+        n = int(ok.group(1))
+        return (n > 0, f"{n} of {n} passed")
     return (False, "no verdict in the run's output (did the process crash?)")
 
 
 def build_failure_lines(log):
     return [line for line in log.splitlines() if line.startswith(("e: ", "BUILD FAILED")) or line.endswith(" FAILED")]
+
+
+def busy():
+    """The eval that holds this emulator, if one is running: installing over it would kill its cell."""
+    lock = f"/tmp/m1k3-emu-{serial()}.lock"
+    try:
+        with open(lock) as f:
+            pid = int(f.read().strip())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return None
 
 
 def adb(*args, capture=False):
@@ -96,6 +112,9 @@ def wait_for_boot(seconds=180):
 
 
 def install(*apks):
+    holder = busy()
+    if holder and holder != os.getpid():
+        sys.exit(f"an eval is running on {serial()} (pid {holder}): installing now would end it")
     wait_for_boot()
     for apk in apks:
         done = adb("install", "-r", os.path.join(APP, apk), capture=True)
@@ -125,13 +144,23 @@ def cmd_canary():
 
 
 def cmd_eval(name, models, fixtures):
+    run = os.path.join("runs", name)
+    if os.path.exists(os.path.join(HERE, run)):
+        sys.exit(f"{run} is there already: a run is not written over, so its answers are never an older run's")
     gradle(":composeApp:assembleDebug")
     install(DEBUG_APK)
-    env = dict(os.environ, PATH=os.path.join(SDK, "platform-tools") + os.pathsep + os.environ.get("PATH", ""))
-    run = os.path.join("runs", name)
-    done = subprocess.run(["./run.py", "--device", serial(), "--models", models, "--fixtures", *fixtures, "--out", run, "--cell-timeout", "2400"],
-                          cwd=HERE, env=env, capture_output=True, text=True, check=False)
-    print((done.stdout + done.stderr).strip().splitlines()[-1] if (done.stdout + done.stderr).strip() else "run.py printed nothing")
+    lock = f"/tmp/m1k3-emu-{serial()}.lock"
+    with open(lock, "w") as f:
+        f.write(str(os.getpid()))
+    try:
+        env = dict(os.environ, PATH=os.path.join(SDK, "platform-tools") + os.pathsep + os.environ.get("PATH", ""))
+        # run.py prints as it goes (each cell's status, a hang, a phone that dropped off): let it be seen.
+        done = subprocess.run(["./run.py", "--device", serial(), "--models", models, "--fixtures", *fixtures, "--out", run, "--cell-timeout", "2400"],
+                              cwd=HERE, env=env, check=False)
+    finally:
+        os.remove(lock)
+    if done.returncode != 0:
+        sys.exit(f"run.py stopped with {done.returncode}: nothing to read")
     subprocess.run([sys.executable, "answers.py", run], cwd=HERE, check=False)
 
 
@@ -143,6 +172,8 @@ def main(argv):
     if what == "start":
         cmd_start()
     elif what == "adb":
+        if "-s" in rest or "-d" in rest or "-e" in rest:
+            sys.exit("emu.py picks the device (the emulator, by serial): leave -s, -d and -e out")
         sys.exit(adb(*rest).returncode)
     elif what == "install":
         cmd_install()

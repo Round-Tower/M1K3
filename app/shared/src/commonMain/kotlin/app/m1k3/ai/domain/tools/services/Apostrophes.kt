@@ -9,4 +9,4 @@ package app.m1k3.ai.domain.tools.services
  * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file; the pattern is ToolAsk's and ClockAsk's).
  * Confidence: 0.9.
  */
-internal val APOSTROPHES = Regex("['’‘]")
+internal val APOSTROPHES = Regex("['\u2019\u2018]")

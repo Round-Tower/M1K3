@@ -109,7 +109,7 @@ class ChatScreenViewModel(
     private val passageRetriever: RetrievePassagesUseCase? = null,
     /** Reads a tapped web source ("Read <site>"); null where there is no reader, and no chip then. */
     private val pageFetcher: PageFetcher? = null,
-    // Tool calling support (optional - when provided, enables agentic capabilities)
+    // The phone's tools and the reader of a brain's tool calls: every turn runs the turn pipeline with them.
     private val toolRegistry: ToolRegistry,
     private val processLlmOutput: LlmOutputProcessor,
     // DateTime provider for context-aware prompts (optional for backwards compatibility)
@@ -213,8 +213,7 @@ class ChatScreenViewModel(
     }
 
     /**
-     * ChatWithToolsUseCase for agentic capabilities.
-     * Only created when tool dependencies are provided AND tools are enabled in preferences.
+     * The turn pipeline: every turn goes through it (there is no other path since 2026-12-16).
      * Rebuilt on model switch to use the updated engine and prompt builder.
      */
     private var chatWithTools: ChatWithToolsUseCase = createChatWithTools()

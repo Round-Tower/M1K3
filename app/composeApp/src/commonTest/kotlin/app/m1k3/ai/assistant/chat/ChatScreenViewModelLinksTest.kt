@@ -63,7 +63,7 @@ class ChatScreenViewModelLinksTest {
         )
 
     @Test
-    fun `a plain answer with tools off is marked plain, so its link may be tapped`() =
+    fun `a plain answer on a phone with no tools is marked plain, so its link may be tapped`() =
         runTest(testDispatcher) {
             val vm = viewModel(TestDatabaseFactory.createInMemoryDatabase())
             vm.initializeEngine()

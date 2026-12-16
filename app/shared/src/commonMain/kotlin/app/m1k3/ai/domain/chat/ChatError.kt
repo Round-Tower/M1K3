@@ -67,6 +67,10 @@ sealed class ChatError {
         /**
          * What a failure is called, read from its message: memory first, then time, then the model. The one
          * reading: the chat and the turn pipeline each kept a copy until 2026-12-16 ([ChatErrorTest]).
+         *
+         * It reads the message only, not the type. An `OutOfMemoryError` whose message is "Failed to allocate"
+         * is Unknown here; the chat wraps a failure that is not an Exception (`RuntimeException(e)`, whose message
+         * leads with the class name) before asking, and that wrap is why it reads as memory there. Keep the wrap.
          */
         fun fromException(e: Throwable): ChatError {
             val message = e.message ?: "Unknown error"

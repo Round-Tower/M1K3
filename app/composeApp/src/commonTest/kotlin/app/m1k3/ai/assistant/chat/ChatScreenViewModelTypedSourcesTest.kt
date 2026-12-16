@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 /**
- * The answer exit with tools off. The chat turns a "Web sources" footer into
+ * The answer's way out when no search ran. The chat turns a "Web sources" footer into
  * rows a person can tap, so a list the model typed must not reach a stored
  * answer by this path either (the security read of 2026-12-04 found it could).
  *
@@ -43,7 +43,7 @@ class ChatScreenViewModelTypedSourcesTest {
     }
 
     @Test
-    fun `a sources list the model typed with tools off is not in the answer`() =
+    fun `a sources list the model typed when no search ran is not in the answer`() =
         runTest {
             val engine =
                 MockBaseLlmEngine().apply {
