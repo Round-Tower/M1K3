@@ -219,11 +219,18 @@ class MainActivity : ComponentActivity() {
         // user accepting them").
         notesSearch.start()
 
-        // Handle share intent on cold start
-        handleShareIntent(intent)
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleHomeAsk(intent)
-        // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new shortcut.
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleShortcut(intent)
+        // A recreated activity (rotation) or a Recents relaunch carries the old intent: not a new share, a
+        // new ask or a new shortcut.
+        // Review: Kev + claude-fable-5.2, 2026-12-16 — the share is under the same guard now (it was read
+        // again on every recreation: text shared on a cold start was asked a second time when the phone
+        // was turned), and its text is read by SharedIn, which also takes a selection ("Ask M1K3").
+        // Confidence 0.8: asked once across two turns of the emulator's screen; on no phone.
+        val freshLaunch = savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        if (freshLaunch) {
+            handleShareIntent(intent)
+            handleHomeAsk(intent)
+            handleShortcut(intent)
+        }
 
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
