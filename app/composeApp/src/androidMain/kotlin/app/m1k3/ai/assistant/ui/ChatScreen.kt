@@ -831,6 +831,8 @@ fun ChatBubble(
                 inferenceStats = message.inferenceStats,
                 isError = message.isError,
                 ragSources = message.ragSources,
+                // A link is tappable only when this answer's turn held nothing from outside (false when unknown).
+                linksTappable = app.m1k3.ai.domain.chat.LinkOpenPolicy.mayTap(fromPerson = false, plainTurn = message.plainTurn),
                 onSpeak =
                     if (onSpeak != null) {
                         { onSpeak(message.text) }

@@ -457,4 +457,130 @@ Line three
         assertEquals("html", block.language)
         assertEquals("<h1>Hel", block.code)
     }
+
+    // ===== Links (Review: Kev + claude-fable-5.2, 2026-12-16) =====
+    // Only https:// is a link. http:// and every other scheme stay words: what opens, and whether it may, is decided
+    // later (LinkOpenPolicy, WebAddressPolicy); the parser only finds the address.
+
+    private fun links(text: String) = parser.parseInline(text).filterIsInstance<MarkdownNode.Link>()
+
+    @Test
+    fun `a markdown link is a link with its words and its address`() {
+        val nodes = parser.parseInline("See [the docs](https://example.com/docs) now")
+        assertEquals(3, nodes.size)
+        val link = nodes[1] as MarkdownNode.Link
+        assertEquals("https://example.com/docs", link.url)
+        assertEquals(listOf<MarkdownNode>(MarkdownNode.Text("the docs")), link.children)
+        assertEquals("[the docs](https://example.com/docs)", link.raw)
+        assertEquals(MarkdownNode.Text("See "), nodes[0])
+        assertEquals(MarkdownNode.Text(" now"), nodes[2])
+    }
+
+    @Test
+    fun `a bare https address is a link whose words are the address`() {
+        val link = links("Go to https://example.com/a?b=1 for more").single()
+        assertEquals("https://example.com/a?b=1", link.url)
+        assertEquals(listOf<MarkdownNode>(MarkdownNode.Text("https://example.com/a?b=1")), link.children)
+        assertEquals("https://example.com/a?b=1", link.raw)
+    }
+
+    @Test
+    fun `punctuation after a bare address is not part of it`() {
+        assertEquals("https://example.com/a", links("Try https://example.com/a.").single().url)
+        assertEquals("https://example.com/a", links("Try https://example.com/a, then").single().url)
+        assertEquals("https://example.com/a", links("Did you see https://example.com/a?").single().url)
+        assertEquals("https://example.com/a", links("(see https://example.com/a)").single().url)
+        assertEquals("https://example.com/a", links("\"https://example.com/a\"").single().url)
+        val bold = parser.parseInline("**https://example.com/a**").single() as MarkdownNode.Bold
+        assertEquals("https://example.com/a", (bold.children.single() as MarkdownNode.Link).url)
+        assertEquals("https://example.com/a", links("Visit https://example.com/a;").single().url)
+        assertEquals("https://example.com/a?x=1", links("https://example.com/a?x=1.").single().url)
+    }
+
+    @Test
+    fun `a bracket or paren that belongs to the address stays in it`() {
+        assertEquals("https://en.wikipedia.org/wiki/Fox_(film)", links("See https://en.wikipedia.org/wiki/Fox_(film) too").single().url)
+        assertEquals("https://en.wikipedia.org/wiki/Fox_(film)", links("(see https://en.wikipedia.org/wiki/Fox_(film))").single().url)
+        assertEquals("https://example.com/a_b_c", links("https://example.com/a_b_c").single().url)
+    }
+
+    @Test
+    fun `http and other schemes are not links`() {
+        for (text in listOf(
+            "http://example.com", "see http://example.com/a now", "ftp://example.com/a", "mailto:a@b.com", "file:///etc/hosts",
+            "javascript:alert(1)", "intent://scan/#Intent;end", "tel:123", "data:text/html,hi", "www.example.com", "example.com",
+            "[a](http://example.com)", "[a](javascript:alert(1))", "[a](ftp://x.y/z)", "[a](mailto:a@b.com)", "[a](/relative/path)", "[a](#top)",
+        )) {
+            assertTrue(links(text).isEmpty(), "should not be a link: $text")
+        }
+    }
+
+    @Test
+    fun `an address with nothing after the scheme, or inside a word, is not a link`() {
+        assertTrue(links("https://").isEmpty())
+        assertTrue(links("https:// not an address").isEmpty())
+        assertTrue(links("xhttps://example.com").isEmpty())
+        assertTrue(links("[x](https://)").isEmpty())
+    }
+
+    @Test
+    fun `text that fails to be a link stays as it was written`() {
+        assertEquals(listOf<MarkdownNode>(MarkdownNode.Text("[a](http://example.com)")), parser.parseInline("[a](http://example.com)"))
+        assertEquals(listOf<MarkdownNode>(MarkdownNode.Text("[just brackets] and (parens)")), parser.parseInline("[just brackets] and (parens)"))
+        assertEquals(listOf<MarkdownNode>(MarkdownNode.Text("[open")), parser.parseInline("[open"))
+    }
+
+    @Test
+    fun `the scheme is read case-blind, the address is kept as written`() {
+        assertEquals("HTTPS://Example.com/A", links("HTTPS://Example.com/A").single().url)
+    }
+
+    @Test
+    fun `a link inside inline code is code, not a link`() {
+        assertTrue(links("Run `curl https://example.com/a` now").isEmpty())
+        assertTrue(links("`[a](https://example.com)`").isEmpty())
+    }
+
+    @Test
+    fun `a markdown link's words can be styled`() {
+        val link = links("[**bold** words](https://example.com)").single()
+        assertTrue(link.children.any { it is MarkdownNode.Bold })
+        assertEquals("https://example.com", link.url)
+    }
+
+    @Test
+    fun `a markdown link with a title keeps just the address`() {
+        assertEquals("https://example.com/a", links("[a](https://example.com/a \"The title\")").single().url)
+    }
+
+    @Test
+    fun `a link in a list item and in a paragraph is found`() {
+        val item = parser.parse("- read https://example.com/a today").single() as MarkdownNode.ListItem
+        assertEquals(1, item.children.filterIsInstance<MarkdownNode.Link>().size)
+        val paragraph = parser.parse("A [b](https://example.com/b) c").single() as MarkdownNode.Paragraph
+        assertEquals(1, paragraph.children.filterIsInstance<MarkdownNode.Link>().size)
+    }
+
+    @Test
+    fun `two addresses are two links`() {
+        assertEquals(listOf("https://a.example/x", "https://b.example/y"), links("https://a.example/x and [b](https://b.example/y)").map { it.url })
+    }
+
+    // ===== Where the links are in raw text (the person's own message is drawn as typed, links tappable) =====
+
+    @Test
+    fun `linksIn gives each address and where it sits in the text as typed`() {
+        val text = "see https://a.example/x. and [b](https://b.example/y) ok"
+        val spans = parser.linksIn(text)
+        assertEquals(listOf("https://a.example/x", "https://b.example/y"), spans.map { it.url })
+        assertEquals("https://a.example/x", text.substring(spans[0].start, spans[0].end))
+        assertEquals("[b](https://b.example/y)", text.substring(spans[1].start, spans[1].end))
+    }
+
+    @Test
+    fun `linksIn finds none in code, in http, or in plain words`() {
+        assertTrue(parser.linksIn("run `curl https://a.example` now").isEmpty())
+        assertTrue(parser.linksIn("http://a.example and [x](ftp://b.example) and words").isEmpty())
+        assertTrue(parser.linksIn("").isEmpty())
+    }
 }

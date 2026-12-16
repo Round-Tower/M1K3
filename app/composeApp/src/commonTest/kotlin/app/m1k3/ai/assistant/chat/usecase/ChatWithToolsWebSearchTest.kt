@@ -40,6 +40,9 @@ import kotlin.test.assertTrue
  * few sentences, its budget capped, a cut answer ended on a whole sentence, a typed turn untouched.
  * And from #945's review passes: a bare "search it" after a personal message sends nothing and drafts
  * the search into the composer instead.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — a turn is marked plain only when nothing from outside rode it
+ * (LinkOpenPolicy): a web turn and a page read are never plain, a plain question is.
  */
 class ChatWithToolsWebSearchTest {
     private val webSearch =
@@ -658,6 +661,20 @@ class ChatWithToolsWebSearchTest {
             assertTrue("after=plain" in lines[3], lines[3])
         }
 
+    // 2026-12-16: a link in M1K3's answer is tappable only when its turn held nothing from outside. A search's
+    // results and a page's text are hostile text in the prompt, so the answer built on them is never plain.
+    @Test
+    fun `a web turn is not plain, and a plain question on the same chat is`() =
+        runTest {
+            val chat = useCase(PlainEngine(), Executor(twoResults), realGate = true)
+
+            val web = chat.execute("Search the web for why is the sky blue").toList().filterIsInstance<ChatEvent.Complete>().single().response
+            val plain = chat.execute("why is the sky blue").toList().filterIsInstance<ChatEvent.Complete>().single().response
+
+            assertFalse(web.plainTurn)
+            assertTrue(plain.plainTurn)
+        }
+
     // ----- "Read <site>": one page the person tapped under a web answer (2026-12-15)
 
     private class Pages(
@@ -784,4 +801,14 @@ class ChatWithToolsWebSearchTest {
         assertEquals(1, Regex("ZEBRACORN-ANSWER").findAll(last).count(), last)
         assertFalse("Rain, 9 degrees." in last || "weather in Cork" in last.substringAfter("ZEBRACORN-ANSWER"), last)
     }
+
+    @Test
+    fun `a page read is not plain`() =
+        runTest {
+            val response =
+                useCase(PlainEngine(), Executor(twoResults), pageFetcher = Pages(jazzPage)).execute("Read corkjazz.ie", read = jazzAsk).toList()
+                    .filterIsInstance<ChatEvent.Complete>().single().response
+
+            assertFalse(response.plainTurn)
+        }
 }

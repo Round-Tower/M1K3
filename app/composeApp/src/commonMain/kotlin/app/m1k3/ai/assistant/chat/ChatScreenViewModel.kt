@@ -2089,6 +2089,7 @@ class ChatScreenViewModel(
                         inferenceStats = stats.formatFull(),
                         ragSources = stats.ragSources,
                         toolResults = state.toolState.executedTools,
+                        plainTurn = response.plainTurn,
                     )
             }
             state.copy(
@@ -2166,6 +2167,16 @@ class ChatScreenViewModel(
                         text = finalText,
                         inferenceStats = stats.formatFull(),
                         ragSources = context.ragSources,
+                        // No tool and no web on this path: plain when no notes or memories rode the context.
+                        plainTurn =
+                            app.m1k3.ai.domain.chat.LinkOpenPolicy.plainTurn(
+                                route = app.m1k3.ai.domain.chat.LinkOpenPolicy.PLAIN_ROUTE,
+                                ranTools = false,
+                                notes = context.hasRagContext,
+                                memories = context.hasMemoryContext || context.memoryTurn != null,
+                                homeFacts = context.hasTurnFacts,
+                                media = false,
+                            ),
                         thinkingContent = thinkParser.thinkingContent,
                         thinkingDurationMs = if (thinkParser.thinkingContent != null) thinkParser.thinkingDurationMs else null,
                     )

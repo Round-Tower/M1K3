@@ -15,6 +15,7 @@ import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
 import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
+import app.m1k3.ai.domain.chat.LinkOpenPolicy
 import app.m1k3.ai.domain.chat.TurnTrace
 import app.m1k3.ai.domain.chat.TurnNotes
 import app.m1k3.ai.domain.chat.artifact.ArtifactParser
@@ -188,6 +189,12 @@ class ChatWithToolsUseCase(
         var htmlStripped: Boolean = false,
         /** The finished answer's words, for [history] only: never logged. */
         var answered: String? = null,
+        /**
+         * The context a plain turn's prompt was built from, set only on the plain route: what rode it (notes,
+         * remembered facts, Home's facts) decides whether its links may be tapped ([LinkOpenPolicy]). Null
+         * on every other route, which reads as "not plain".
+         */
+        var plainContext: EnrichedContext? = null,
         /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
         val style: app.m1k3.ai.domain.chat.AnswerStyle = app.m1k3.ai.domain.chat.AnswerStyle.BALANCED,
     ) {
@@ -271,6 +278,7 @@ class ChatWithToolsUseCase(
         val askedIn = chat
         return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
             .map { event -> box.endOnSentence(event) }
+            .map { event -> box.markPlain(event) }
             .onEach { event ->
                 box.observe(event)
                 // Noted as the answer becomes whole, ahead of whoever collects it: noted when the
@@ -289,6 +297,26 @@ class ChatWithToolsUseCase(
                 chipBefore = box.trace.answer?.chip
                 traceLog.i { box.trace.line() }
             }
+    }
+
+    /**
+     * A finished answer, marked plain when its turn held nothing from outside ([LinkOpenPolicy.plainTurn]). The
+     * app taps a link in M1K3's answer only then: a note or a page that rode the turn can carry an injection that
+     * makes the model write an address with private words in it.
+     */
+    private fun TraceBox.markPlain(event: ChatEvent): ChatEvent {
+        if (event !is ChatEvent.Complete) return event
+        val rode = plainContext
+        val plain =
+            LinkOpenPolicy.plainTurn(
+                route = trace.route,
+                ranTools = trace.runs.isNotEmpty() || event.response.hasToolResults,
+                notes = rode?.hasRagContext ?: true,
+                memories = rode?.let { it.hasMemoryContext || it.memoryTurn != null } ?: true,
+                homeFacts = rode?.hasTurnFacts ?: true,
+                media = app.m1k3.ai.domain.ai.MediaPrompts.isShown(question),
+            )
+        return event.copy(response = event.response.copy(plainTurn = plain))
     }
 
     /**
@@ -549,6 +577,8 @@ class ChatWithToolsUseCase(
                             else -> it
                         }
                     }
+                // What rode this turn decides whether its links may be tapped (LinkOpenPolicy).
+                if (relevantTools.isEmpty()) box.plainContext = plainContext
                 val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config

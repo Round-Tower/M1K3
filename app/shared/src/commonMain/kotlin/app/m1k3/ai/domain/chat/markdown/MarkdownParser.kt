@@ -49,6 +49,21 @@ sealed class MarkdownNode {
         val children: List<MarkdownNode>,
     ) : MarkdownNode()
 
+    /**
+     * An https address: `[words](https://...)` or a bare `https://...`. Only https is a link: http and every other
+     * scheme stay words. Whether a link may be tapped is [app.m1k3.ai.domain.chat.LinkOpenPolicy]'s call, not the
+     * parser's.
+     *
+     * @property children the words shown (the address itself for a bare one)
+     * @property url the address, as written
+     * @property raw the source text this stood for, so a link that may not be tapped is drawn exactly as written
+     */
+    data class Link(
+        val children: List<MarkdownNode>,
+        val url: String,
+        val raw: String,
+    ) : MarkdownNode()
+
     object LineBreak : MarkdownNode()
 }
 
@@ -80,6 +95,14 @@ class MarkdownParser {
 
         /** "1. " or "1) ", up to three digits ("2026. A year." is a sentence), indented or not. */
         val ORDERED = Regex("""^\s{0,8}(\d{1,3})[.)]\s+(\S.*)$""")
+
+        const val HTTPS = "https://"
+
+        /** What ends a bare address: a blank, an angle bracket, a quote, a backtick. */
+        val ADDRESS_END = charArrayOf('<', '>', '"', '`')
+
+        /** Punctuation that follows an address in a sentence and is not part of it. */
+        const val TRAILING = ".,;:!?'*_~"
     }
 
     fun parse(text: String): List<MarkdownNode> {
@@ -239,6 +262,26 @@ class MarkdownParser {
                 continue
             }
 
+            // Links: [words](https://...) and a bare https://... (never inside inline code, which came first)
+            if (c == '[') {
+                val link = readMarkdownLink(text, i)
+                if (link != null) {
+                    flushBuffer()
+                    nodes.add(link.first)
+                    i = link.second
+                    continue
+                }
+            } else if ((c == 'h' || c == 'H') && text.startsWith(HTTPS, i, ignoreCase = true) && (i == 0 || !text[i - 1].isLetterOrDigit())) {
+                val end = bareAddressEnd(text, i)
+                if (end != null) {
+                    flushBuffer()
+                    val url = text.substring(i, end)
+                    nodes.add(MarkdownNode.Link(listOf(MarkdownNode.Text(url)), url, url))
+                    i = end
+                    continue
+                }
+            }
+
             // Bold/Italic markers: *** ** *  or ___ __ _
             if (c == '*' || c == '_') {
                 val marker = c
@@ -308,6 +351,101 @@ class MarkdownParser {
 
         flushBuffer()
         return nodes
+    }
+
+    /**
+     * `[words](https://address "optional title")` at [start], as the link and the index after it; null when it is
+     * not one (no closing bracket, not followed by a paren, an address that is not https).
+     */
+    private fun readMarkdownLink(
+        text: String,
+        start: Int,
+    ): Pair<MarkdownNode.Link, Int>? {
+        val close = text.indexOf(']', start + 1)
+        if (close == -1 || close + 1 >= text.length || text[close + 1] != '(') return null
+        var depth = 1
+        var j = close + 2
+        while (j < text.length && depth > 0) {
+            if (text[j] == '(') depth++ else if (text[j] == ')') depth--
+            if (depth > 0) j++
+        }
+        if (depth != 0) return null
+        val inside = text.substring(close + 2, j).trim()
+        val url = inside.removePrefix("<").substringBefore(' ').substringBefore('\t').removeSuffix(">")
+        if (!isAddress(url)) return null
+        val words = text.substring(start + 1, close)
+        val children = if (words.isBlank()) listOf<MarkdownNode>(MarkdownNode.Text(url)) else parseInline(words)
+        return MarkdownNode.Link(children, url, text.substring(start, j + 1)) to j + 1
+    }
+
+    /** The end of the bare address that starts at [start], trailing sentence punctuation left out; null when nothing real follows "https://". */
+    private fun bareAddressEnd(
+        text: String,
+        start: Int,
+    ): Int? {
+        var end = start
+        while (end < text.length && !text[end].isWhitespace() && text[end] !in ADDRESS_END) end++
+        while (end > start && trailingIsNotPartOf(text.substring(start, end))) end--
+        return if (isAddress(text.substring(start, end))) end else null
+    }
+
+    /** Whether the last character of [address] is punctuation around it: a sentence mark, or a closer with no opener in it. */
+    private fun trailingIsNotPartOf(address: String): Boolean {
+        val last = address.last()
+        return when (last) {
+            ')' -> address.count { it == ')' } > address.count { it == '(' }
+            ']' -> address.count { it == ']' } > address.count { it == '[' }
+            '}' -> address.count { it == '}' } > address.count { it == '{' }
+            else -> last in TRAILING
+        }
+    }
+
+    /** https, then a host that starts with a letter or digit: "https://" alone and "https:// not" are not addresses. */
+    private fun isAddress(candidate: String): Boolean =
+        candidate.startsWith(HTTPS, ignoreCase = true) &&
+            candidate.length > HTTPS.length &&
+            candidate[HTTPS.length].isLetterOrDigit() &&
+            candidate.none { it.isWhitespace() }
+
+    /** A link's place in the text it was found in: [start] to [end] (exclusive). */
+    data class LinkSpan(
+        val start: Int,
+        val end: Int,
+        val url: String,
+    )
+
+    /**
+     * The links in [text] and where each sits, with the rest left as typed: the person's own message is drawn exactly
+     * as they wrote it (no emphasis, no bullets), with just its addresses made tappable. Skips inline code.
+     */
+    fun linksIn(text: String): List<LinkSpan> {
+        val spans = mutableListOf<LinkSpan>()
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '`') {
+                val close = text.indexOf('`', i + 1)
+                i = if (close != -1) close + 1 else i + 1
+                continue
+            }
+            if (c == '[') {
+                val link = readMarkdownLink(text, i)
+                if (link != null) {
+                    spans.add(LinkSpan(i, link.second, link.first.url))
+                    i = link.second
+                    continue
+                }
+            } else if ((c == 'h' || c == 'H') && text.startsWith(HTTPS, i, ignoreCase = true) && (i == 0 || !text[i - 1].isLetterOrDigit())) {
+                val end = bareAddressEnd(text, i)
+                if (end != null) {
+                    spans.add(LinkSpan(i, end, text.substring(i, end)))
+                    i = end
+                    continue
+                }
+            }
+            i++
+        }
+        return spans
     }
 
     private fun findClosingMarker(

@@ -17,6 +17,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import app.m1k3.ai.domain.chat.markdown.MarkdownParser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -90,6 +96,30 @@ fun MaChatBubbleUser(
     modifier: Modifier = Modifier,
 ) {
     val bubbleShape = RoundedCornerShape(18.dp)
+    // A link in the person's own message is theirs: always tappable (LinkOpenPolicy). The words stay as typed.
+    val open = LocalOpenWebSource.current
+    val linkColor = MaColors.accent()
+    val typed =
+        remember(text, open != null, linkColor) {
+            if (open == null) {
+                AnnotatedString(text)
+            } else {
+                buildAnnotatedString {
+                    append(text)
+                    for (span in MarkdownParser().linksIn(text)) {
+                        addLink(
+                            LinkAnnotation.Clickable(
+                                tag = span.url,
+                                styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+                                linkInteractionListener = { open(span.url) },
+                            ),
+                            span.start,
+                            span.end,
+                        )
+                    }
+                }
+            }
+        }
 
     Row(
         modifier =
@@ -99,7 +129,7 @@ fun MaChatBubbleUser(
         horizontalArrangement = Arrangement.End,
     ) {
         Text(
-            text = text,
+            text = typed,
             style = chatBodyStyle(),
             color = MaColors.textPrimary(),
             modifier =
@@ -134,6 +164,8 @@ fun MaChatBubbleAI(
     isError: Boolean = false,
     ragSources: String? = null,
     onSpeak: (() -> Unit)? = null,
+    /** A link in this answer may be tapped: its turn held nothing from outside ([app.m1k3.ai.domain.chat.LinkOpenPolicy]). */
+    linksTappable: Boolean = false,
     /** Renders the ThinkingPill above the bubble — passed as slot from androidMain ChatScreen */
     thinkingPill: (@Composable () -> Unit)? = null,
     /** Renders the ToolCallPill below thinking, above bubble — shows tool execution results */
@@ -204,7 +236,7 @@ fun MaChatBubbleAI(
                         // on-device decode makes per-token parse cost negligible (iOS
                         // renders live the same way).
                         if (bodyText.isNotEmpty() || pages.isEmpty()) {
-                            MarkdownText(text = bodyText, isError = isError)
+                            MarkdownText(text = bodyText, isError = isError, linksTappable = linksTappable)
                         }
                         if (answer.sources.isNotEmpty()) WebSources(answer.sources)
                         pages.forEach { PageCard(it) }

@@ -17,6 +17,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextOverflow
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
@@ -53,12 +57,18 @@ val LocalOpenArtifact = staticCompositionLocalOf<((CodeArtifact) -> Unit)?> { nu
  *
  * @param text Raw markdown text from AI response
  * @param isError If true, renders all text in error color
+ * @param linksTappable If true, https addresses are links that open in the private page viewer
  * @param modifier Optional modifier
  */
 @Composable
 fun MarkdownText(
     text: String,
     isError: Boolean = false,
+    /**
+     * Whether an address in the text may be tapped (LinkOpenPolicy decides, per message). False draws it as plain
+     * words, exactly as written. A tap opens through [LocalOpenWebSource], the same private page a source chip opens.
+     */
+    linksTappable: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // Strip < *think *>...</ *think *> blocks before rendering — safety net for any path
@@ -71,13 +81,15 @@ fun MarkdownText(
     val textColor = if (isError) MaColors.Error else MaColors.textPrimary()
     val codeBlockBg = MaColors.bgHighElevated()
     val inlineCodeBg = MaColors.bgElevated()
+    // A tap goes where a web source chip goes (the private page, which checks the address again); with no viewer, no links.
+    val open = LocalOpenWebSource.current.takeIf { linksTappable && !isError }
 
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(replyParagraphGap())
     ) {
         for (node in nodes) {
-            RenderBlock(node, textColor, codeBlockBg, inlineCodeBg)
+            RenderBlock(node, textColor, codeBlockBg, inlineCodeBg, open)
         }
     }
 }
@@ -87,7 +99,8 @@ private fun RenderBlock(
     node: MarkdownNode,
     textColor: Color,
     codeBlockBg: Color,
-    inlineCodeBg: Color
+    inlineCodeBg: Color,
+    open: ((String) -> Unit)?,
 ) {
     // An answer is set in the reading mode the person picked (LocalReadingMode): face, size and spacing.
     val mode = LocalReadingMode.current
@@ -95,7 +108,7 @@ private fun RenderBlock(
     when (node) {
         is MarkdownNode.Paragraph -> {
             Text(
-                text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg),
+                text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg, open),
                 style = body,
             )
         }
@@ -107,7 +120,7 @@ private fun RenderBlock(
                 else -> MaTypography.titleSmall
             }
             Text(
-                text = buildInlineAnnotatedString(node.children, MaColors.accent(), inlineCodeBg),
+                text = buildInlineAnnotatedString(node.children, MaColors.accent(), inlineCodeBg, open),
                 style = style.copy(fontFamily = replyFontFamily(mode)),
                 fontWeight = FontWeight.Bold
             )
@@ -127,7 +140,7 @@ private fun RenderBlock(
                     modifier = Modifier.width(if (node.ordered) 24.dp else 16.dp)
                 )
                 Text(
-                    text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg),
+                    text = buildInlineAnnotatedString(node.children, textColor, inlineCodeBg, open),
                     style = body,
                     modifier = Modifier.weight(1f)
                 )
@@ -149,9 +162,10 @@ private fun RenderBlock(
         is MarkdownNode.Bold,
         is MarkdownNode.Italic,
         is MarkdownNode.BoldItalic,
+        is MarkdownNode.Link,
         is MarkdownNode.InlineCode -> {
             Text(
-                text = buildInlineAnnotatedString(listOf(node), textColor, inlineCodeBg),
+                text = buildInlineAnnotatedString(listOf(node), textColor, inlineCodeBg, open),
                 style = body,
             )
         }
@@ -251,12 +265,14 @@ private fun CodeCardAction(
 private fun buildInlineAnnotatedString(
     nodes: List<MarkdownNode>,
     textColor: Color,
-    inlineCodeBg: Color
+    inlineCodeBg: Color,
+    open: ((String) -> Unit)? = null,
 ): androidx.compose.ui.text.AnnotatedString {
     val bionic = LocalReadingMode.current.boldsWordStarts
+    val linkColor = MaColors.accent()
     return buildAnnotatedString {
         for (node in nodes) {
-            appendInlineNode(node, textColor, inlineCodeBg, bionic)
+            appendInlineNode(node, textColor, inlineCodeBg, bionic, open, linkColor)
         }
     }
 }
@@ -266,6 +282,8 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
     textColor: Color,
     inlineCodeBg: Color,
     bionic: Boolean = false,
+    open: ((String) -> Unit)? = null,
+    linkColor: Color = textColor,
 ) {
     when (node) {
         is MarkdownNode.Text -> {
@@ -277,7 +295,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.Bold -> {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic, open, linkColor)
                 }
             }
         }
@@ -285,7 +303,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.Italic -> {
             withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic, open, linkColor)
                 }
             }
         }
@@ -293,7 +311,30 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineNode(
         is MarkdownNode.BoldItalic -> {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, color = textColor)) {
                 for (child in node.children) {
-                    appendInlineNode(child, textColor, inlineCodeBg, bionic)
+                    appendInlineNode(child, textColor, inlineCodeBg, bionic, open, linkColor)
+                }
+            }
+        }
+
+        is MarkdownNode.Link -> {
+            if (open != null) {
+                // A tappable link: underlined, in the accent, announced as a link by screen readers. Its words
+                // are drawn without links of their own (a link inside a link has nowhere to go).
+                withLink(
+                    LinkAnnotation.Clickable(
+                        tag = node.url,
+                        styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+                        linkInteractionListener = { open(node.url) },
+                    ),
+                ) {
+                    for (child in node.children) {
+                        appendInlineNode(child, linkColor, inlineCodeBg, bionic, null, linkColor)
+                    }
+                }
+            } else {
+                // Not tappable: the words exactly as they were written, as before links existed.
+                withStyle(SpanStyle(color = textColor)) {
+                    if (bionic) appendBionic(node.raw) else append(node.raw)
                 }
             }
         }

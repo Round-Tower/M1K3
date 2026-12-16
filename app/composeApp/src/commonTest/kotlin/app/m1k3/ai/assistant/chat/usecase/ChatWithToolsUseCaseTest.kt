@@ -255,6 +255,51 @@ class ChatWithToolsUseCaseTest {
         )
     }
 
+    // ===== Tests: whether a turn held nothing from outside, for tappable links (2026-12-16) =====
+
+    private suspend fun completeOf(
+        useCase: ChatWithToolsUseCase,
+        prompt: String,
+    ) = useCase.execute(prompt).toList().filterIsInstance<ChatEvent.Complete>().single().response
+
+    @Test
+    fun `a plain turn with nothing riding is marked plain`() =
+        runTest {
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = "Canberra."), memories = { emptyList() })
+
+            assertTrue(completeOf(useCase, "What is the capital of Australia?").plainTurn)
+        }
+
+    @Test
+    fun `a plain turn that carried a remembered fact is not plain`() =
+        runTest {
+            val engine = MockLlmEngine(response = "A dal.")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) })
+
+            val response = completeOf(useCase, "What should I cook tonight?")
+
+            assertTrue(app.m1k3.ai.domain.memory.MemoryLines.TURN_HEAD in engine.lastPrompt!!, "the memory did ride")
+            assertFalse(response.plainTurn)
+        }
+
+    @Test
+    fun `a turn a person asked of a picture is not plain`() =
+        runTest {
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = "A cat."), memories = { emptyList() })
+            val asked = app.m1k3.ai.domain.ai.MediaPrompts.shown(app.m1k3.ai.domain.ai.MediaKind.IMAGE, "what is this")
+
+            assertFalse(completeOf(useCase, asked).plainTurn)
+        }
+
+    @Test
+    fun `plain is judged for each turn alone`() =
+        runTest {
+            val useCase = buildUseCase(llmEngine = MockLlmEngine(response = "Ok."), memories = { listOf(vegetarian) })
+
+            assertFalse(completeOf(useCase, "What should I cook tonight?").plainTurn)
+            assertTrue(completeOf(useCase, "What is the capital of Australia?").plainTurn)
+        }
+
     // ===== Tests: what the person asked to have remembered (2026-12-07) =====
 
     private val vegetarian = app.m1k3.ai.domain.memory.KeptMemory("k1", "I'm vegetarian", 1L)

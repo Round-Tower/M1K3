@@ -238,6 +238,12 @@ data class ChatMessage(
     val inferenceStats: String? = null,
     /** RAG sources used for this response */
     val ragSources: String? = null,
+    /**
+     * This answer's turn held nothing from outside, so a link in it may be tapped ([app.m1k3.ai.domain.chat.LinkOpenPolicy]).
+     * In memory only, never saved: a chat reloaded from History has no record of how a turn was answered, so it is
+     * false there (and for a picture or a recording), and its links are plain text.
+     */
+    val plainTurn: Boolean = false,
     /** Thinking content from <think>...</think> block. Shown in collapsible ThinkingPill. */
     val thinkingContent: String? = null,
     /** How long the model spent thinking in milliseconds. Shown as "Thought for Xs". */
