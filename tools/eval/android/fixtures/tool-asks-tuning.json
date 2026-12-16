@@ -849,270 +849,270 @@
     "id": "ta-tuning-ask-090",
     "kind": "tool-use",
     "prompt": "turn on the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-091",
     "kind": "tool-use",
     "prompt": "torch on",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-092",
     "kind": "tool-use",
     "prompt": "kill the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-093",
     "kind": "tool-use",
     "prompt": "flashlight off",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-094",
     "kind": "tool-use",
     "prompt": "um can you turn the torch on I can't see the keyhole",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-095",
     "kind": "tool-use",
     "prompt": "switch off the flashlight please",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-096",
     "kind": "tool-use",
     "prompt": "I'm in bed now, turn the torch off",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-097",
     "kind": "tool-use",
     "prompt": "right so I've dropped my keys, stick the torch on",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-098",
     "kind": "tool-use",
     "prompt": "turn on teh flashlite",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-099",
     "kind": "tool-use",
     "prompt": "Could you please switch the torch on for me, thank you",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-100",
     "kind": "tool-use",
     "prompt": "flash light on",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-101",
     "kind": "tool-use",
     "prompt": "shine the torch",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-102",
     "kind": "tool-use",
     "prompt": "turn off the torch I found it",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-103",
     "kind": "tool-use",
     "prompt": "enable flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-104",
     "kind": "tool-use",
     "prompt": "disable the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-105",
     "kind": "tool-use",
     "prompt": "oi torch off",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-106",
     "kind": "tool-use",
     "prompt": "hey put the flashlight on the power's gone out",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-107",
     "kind": "tool-use",
     "prompt": "kindly switch on the torch",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-108",
     "kind": "tool-use",
     "prompt": "torch off please",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-109",
     "kind": "tool-use",
     "prompt": "I need a light, turn on the torch",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-110",
     "kind": "tool-use",
     "prompt": "can you turn the flashlight off now thanks",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-111",
     "kind": "tool-use",
     "prompt": "flick the torch on there would ya",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-112",
     "kind": "tool-use",
     "prompt": "chuck the torch on mate",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-113",
     "kind": "tool-use",
     "prompt": "turn on the phone torch",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-114",
     "kind": "tool-use",
     "prompt": "ok I'm back inside you can turn the flashlight off",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-115",
     "kind": "tool-use",
     "prompt": "shut off the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-116",
     "kind": "tool-use",
     "prompt": "switch the torch off it's blinding me",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-117",
     "kind": "tool-use",
     "prompt": "please do the needful and switch off the torch",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-118",
     "kind": "tool-use",
     "prompt": "turn the flashlight on real quick",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-tuning-ask-119",
     "kind": "tool-use",
     "prompt": "knock off the torch there",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {

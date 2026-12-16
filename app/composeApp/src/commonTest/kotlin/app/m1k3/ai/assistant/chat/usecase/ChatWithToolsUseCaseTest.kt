@@ -1151,8 +1151,26 @@ class ChatWithToolsUseCaseTest {
             assertEquals("Fine, I won't.", complete.response.getDisplayText())
         }
 
+    // Kev, 2026-12-16: "some seem unnecessary like the light on/off, as it isn't a real use case
+    // for an app like this". The torch is left to the phone. A plain ask for it is still read,
+    // and answered with a line of the app's: put to the brain, a command it had no tool for once
+    // came back "Six minutes on it now." with nothing done.
     @Test
-    fun `a command for a tool this phone does not have goes to the brain as before`() =
+    fun `a plain ask for what M1K3 leaves to the phone gets a plain line, and no brain is asked`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Done, the torch is on.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("set_timer", "Setting timer")))
+
+            for (said in listOf("turn on the torch", "Could you switch the flashlight off please?")) {
+                val complete = useCase.execute(said).toList().filterIsInstance<ChatEvent.Complete>().single()
+                assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText(), said)
+                assertTrue(complete.response.toolResults.isNullOrEmpty(), said)
+            }
+            assertFalse(engine.generateCalled)
+        }
+
+    @Test
+    fun `a command for a tool this phone does not have, and M1K3 has no line for, goes to the brain as before`() =
         runTest {
             val engine = MockLlmEngine(response = "No camera here.")
             val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone())
@@ -1160,6 +1178,81 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("open the camera").toList()
 
             assertTrue(engine.generateCalled)
+        }
+
+    @Test
+    fun `an order about it that could not be made out gets the same line`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Done, the torch is on.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("set_timer", "Setting timer")))
+
+            val complete = useCase.execute("crank the torch right up").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals(app.m1k3.ai.domain.tools.services.ToolAsk.leftToThePhone("toggle_flashlight"), complete.response.getDisplayText())
+            assertFalse(engine.generateCalled)
+        }
+
+    @Test
+    fun `a question that only mentions it is answered as any other`() =
+        runTest {
+            val engine = MockLlmEngine(response = "About fifty lumens.")
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = phone(done("set_timer", "Setting timer")))
+
+            val complete = useCase.execute("how many lumens is a phone flashlight").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertEquals("About fifty lumens.", complete.response.getDisplayText())
+            // It rides with a note that the torch is not M1K3's to switch, which a question ignores
+            // and an ask said sideways ("you can turn the flashlight off") is answered from.
+            assertTrue("you can't switch this phone's torch" in engine.lastPrompt!!)
+            useCase.execute("What's the capital of Australia?").toList()
+            assertTrue("torch" !in engine.lastPrompt!!)
+        }
+
+    // Run Y, 2026-12-15: "Why is the ad volume always louder than the show" was answered
+    // "Couldn't check the volume." The brain took a reading nobody asked for, three times in 240.
+    @Test
+    fun `the volume is read when it is plainly asked for, and never offered to the brain`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Adverts are mastered louder.")
+            val volume = done("get_volume", "Media volume is at 40%")
+            val registry =
+                MockToolRegistry(
+                    tools = mapOf("get_volume" to Tool(id = "get_volume", name = "Get volume", description = "Reads the volume level", parameters = emptyList(), category = ToolCategory.DEVICE_INFO)),
+                    executors = mapOf("get_volume" to volume),
+                )
+            val parser = MockToolCallParser(toolCalls = listOf(ToolCall("get_volume", emptyMap(), "")), plainText = "Adverts are mastered louder.")
+            val useCase = buildUseCase(llmEngine = engine, toolCallParser = parser, toolRegistry = registry)
+
+            val complete = useCase.execute("Why is the ad volume always louder than the show").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(volume.executedCalls.isEmpty(), "a reading nobody asked for was taken")
+            assertTrue("get_volume" !in engine.lastPrompt!!)
+            assertEquals("Adverts are mastered louder.", complete.response.getDisplayText())
+
+            useCase.execute("how loud is my volume?").toList()
+            assertEquals(1, volume.executedCalls.size)
+        }
+
+    // Mini on llama.cpp, 2026-12-15: handed the tools, its own trained call acted on 2 of 150
+    // near-misses and rescued about as many real asks. The rule is now one rule for every engine.
+    @Test
+    fun `a brain with tool calling of its own is not handed a tool that changes the phone either`() =
+        runTest {
+            val engine = NativeRecorder(MockLlmEngine(response = "Fine, I won't."))
+            val alarm = done("set_alarm", "Alarm set for 7:00")
+            val registry =
+                MockToolRegistry(
+                    tools = mapOf("set_alarm" to Tool(id = "set_alarm", name = "Set alarm", description = "Sets an alarm", parameters = emptyList(), category = ToolCategory.SYSTEM)),
+                    executors = mapOf("set_alarm" to alarm),
+                )
+            val useCase = buildUseCase(llmEngine = engine, toolRegistry = registry)
+
+            val complete = useCase.execute("no need to set an alarm tonight").toList().filterIsInstance<ChatEvent.Complete>().single()
+
+            assertTrue(engine.asked.isEmpty(), "the tool was offered to the brain's own tool calling")
+            assertTrue(alarm.executedCalls.isEmpty())
+            assertTrue(app.m1k3.ai.domain.tools.services.ToolAsk.UNREAD in engine.plain.lastPrompt!!)
+            assertEquals("Fine, I won't.", complete.response.getDisplayText())
         }
 
     // A chat opened again from History is carried on from, as one left open is.

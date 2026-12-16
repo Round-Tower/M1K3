@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -118,7 +117,6 @@ private fun iconFor(toolId: String): ImageVector =
         "get_battery_level" -> Icons.Default.BatteryStd
         "get_current_time" -> Icons.Default.Schedule
         "get_volume", "set_volume" -> Icons.AutoMirrored.Filled.VolumeUp
-        "toggle_flashlight" -> Icons.Default.FlashlightOn
         "open_camera" -> Icons.Default.PhotoCamera
         "open_browser" -> Icons.Default.OpenInBrowser
         "open_settings" -> Icons.Default.Settings

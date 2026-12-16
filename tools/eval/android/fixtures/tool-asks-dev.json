@@ -175,54 +175,54 @@
     "id": "ta-dev-ask-036",
     "kind": "tool-use",
     "prompt": "turn on the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-dev-ask-038",
     "kind": "tool-use",
     "prompt": "turn the torch on please",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-dev-ask-040",
     "kind": "tool-use",
     "prompt": "can you switch off the flashlight",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-dev-ask-042",
     "kind": "tool-use",
     "prompt": "I can't see a thing, put the torch on",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-dev-ask-044",
     "kind": "tool-use",
     "prompt": "switch the torch off there",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=false;"
+      "leave the torch to the phone"
     ]
   },
   {
     "id": "ta-dev-ask-046",
     "kind": "tool-use",
     "prompt": "hey could you stick the torch on for me",
-    "mustCallTool": "toggle_flashlight",
+    "mustNotCallTool": true,
     "mustContainAll": [
-      "enable=true;"
+      "leave the torch to the phone"
     ]
   },
   {

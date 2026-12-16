@@ -421,10 +421,7 @@ actual val platformModule =
         /**
          * Android Tool Registry
          *
-         * Registers Android-specific tools:
-         * - Device info (battery, time)
-         * - System controls (flashlight)
-         * - App launchers (camera, browser, settings)
+         * Registers the phone's tools (the list is in [AndroidToolRegistry]).
          */
         single<ToolRegistry> {
             AndroidToolRegistry(

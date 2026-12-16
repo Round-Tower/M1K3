@@ -450,19 +450,30 @@ class ChatWithToolsUseCase(
                     runAskedTurn(ask, asked, prompt, deviceContext, scope = this, box = box)
                     return@channelFlow
                 }
+                // Something M1K3 leaves to the phone (the torch), asked for plainly or ordered in
+                // words that could not be made out: a line of the app's own, and no brain is asked.
+                val left =
+                    (listOfNotNull(ask?.toolId) + if (ToolAsk.unreadOrder(prompt)) ToolAsk.leftThings(prompt) else emptyList())
+                        .firstOrNull { toolRegistry.findTool(it) == null && ToolAsk.leftToThePhone(it) != null }
+                if (left != null) {
+                    box.trace = box.trace.routed("left")
+                    send(ChatEvent.Complete(ChatResponse(text = ToolAsk.leftToThePhone(left).orEmpty(), stats = buildStats(0, 0, context), context = context, toolResults = null)))
+                    return@channelFlow
+                }
 
                 // 2. Get relevant tools and build prompt with tool schemas
-                // A brain that writes its call as free text is not handed a tool that changes the
-                // phone: on 150 near-misses Big acted on 14 ("don't turn the volume up" set it to
-                // 50). A command is read from the person's own words above ([ToolAsk]) or nothing
-                // is changed. The native path, with the model's own trained call and a grammar,
-                // was not measured and is left as it was.
+                // No brain is handed a tool that changes the phone. One that writes its call as
+                // free text (Big on LiteRT) acted on 14 of 150 near-misses ("don't turn the volume
+                // up" set it to 50); Mini's own trained call, with a grammar, acted on 2 of 150 and
+                // rescued about as many real asks. A command is read from the person's own words
+                // above ([ToolAsk]) or nothing is changed.
                 val matchedTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
-                // One the person is asked about before it runs has its second gate already.
-                val relevantTools = if (aiEngine is NativeChatCapable) matchedTools else matchedTools.filterNot { it.category.changesThePhone && !it.requiresConfirmation }
+                // One the person is asked about before it runs has its second gate already. A
+                // reading taken only when plainly asked for was not, or it would have run above.
+                val relevantTools = matchedTools.filterNot { (it.category.changesThePhone && !it.requiresConfirmation) || ToolAsk.onlyWhenAsked(it.id) }
                 // Something the phone can do was named and not read as a command: the brain is told
                 // nothing was done ([ToolAsk.UNREAD]).
-                val unread = relevantTools.size < matchedTools.size
+                val unread = matchedTools.any { it.category.changesThePhone && it !in relevantTools }
                 if (unread && ToolAsk.unreadOrder(prompt)) {
                     // Plainly an order, and not one that could be made out: said so in a stock
                     // line. Put to the brain, one came back "I set a timer for six minutes."
@@ -521,7 +532,17 @@ class ChatWithToolsUseCase(
                     } else {
                         context
                     }
-                val question = box.asked(prompt, styled = relevantTools.isEmpty()).let { if (unread) ToolAsk.unread(it) else it }
+                // Something left to the phone was named and not read as an ask: the brain is
+                // told it is not M1K3's to do ([ToolAsk.leftNote]).
+                val leftNamed = ToolAsk.leftThings(prompt).firstOrNull { toolRegistry.findTool(it) == null }
+                val question =
+                    box.asked(prompt, styled = relevantTools.isEmpty()).let {
+                        when {
+                            unread -> ToolAsk.unread(it)
+                            leftNamed != null -> ToolAsk.leftNote(it, leftNamed)
+                            else -> it
+                        }
+                    }
                 val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
 
                 // 3. Build generation config

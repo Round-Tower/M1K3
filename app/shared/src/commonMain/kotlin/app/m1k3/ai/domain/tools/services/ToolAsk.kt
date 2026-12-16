@@ -23,6 +23,10 @@ package app.m1k3.ai.domain.tools.services
  * with nothing left over, and score false actions on near-misses written without sight of this.
  * Confidence: 0.6. English only, and the phrasings are the ones a blind set and I thought of;
  * scores are in ToolAskBlindSetTest. Not yet heard on a phone, where speech-to-text has its own slips.
+ * Review: Kev + claude-fable-5.2, 2026-12-16 — [leftToThePhone], [leftThings], [onlyWhenAsked].
+ * The torch is no longer a tool on the phone (Kev: not a real use for an app like this). What
+ * reads an ask for it is unchanged, so the blind set scores as before; the turn answers a read
+ * one with a line of its own.
  */
 object ToolAsk {
     data class Read(
@@ -47,6 +51,37 @@ object ToolAsk {
 
     /** Said when a tool was wanted and nothing was done, in place of an empty answer. */
     const val NOT_DONE = "I didn't catch that as something to do on the phone, so nothing was changed. Say it plainly, like \"set a timer for 5 minutes\"."
+
+    /**
+     * What M1K3 says to an ask for something it leaves to the phone, or null for a tool it has.
+     * The torch is one (Kev, 2026-12-16: "the light on/off ... isn't a real use case for an app
+     * like this"): the ask is still read, so it gets this line and no brain is asked to do it and
+     * says it did.
+     */
+    fun leftToThePhone(toolId: String): String? = LEFT_TO_THE_PHONE[toolId]
+
+    /**
+     * Under a message that names something left to the phone and was not read as an ask for it
+     * ("ok I'm back inside you can turn the flashlight off"): the brain is told it cannot do it,
+     * so it neither says it did nor is left guessing. A question about torches ignores the note.
+     */
+    fun leftNote(
+        question: String,
+        toolId: String,
+    ): String = LEFT_NOTES[toolId]?.let { "$question\n\n$it" } ?: question
+
+    /** The tools left to the phone that [message] names, by the thing's own word ("torch", "flashlight"). */
+    fun leftThings(message: String): List<String> {
+        val tokens = tidy(message.lowercase().replace(APOSTROPHES, "")).split(" ")
+        return LEFT_THINGS.filter { (_, words) -> tokens.any { it in words } }.map { it.first }
+    }
+
+    /**
+     * Whether [toolId] is a reading taken only when it is plainly asked for ([read]) and never
+     * offered to the brain to call. The volume is: "volume" is too many things ("why is the ad
+     * volume always louder than the show" came back "Couldn't check the volume.").
+     */
+    fun onlyWhenAsked(toolId: String): Boolean = toolId in ONLY_WHEN_ASKED
 
     fun read(message: String): Read? {
         if (message.isBlank() || message.length > MAX_CHARS || QUOTES.containsMatchIn(message)) return null
@@ -388,6 +423,16 @@ object ToolAsk {
         )
 
     private val TORCH = setOf("flashlight", "torch")
+    private val LEFT_TO_THE_PHONE =
+        mapOf("toggle_flashlight" to "I leave the torch to the phone. Swipe down from the top of the screen and it's in the quick settings.")
+    private val LEFT_THINGS = listOf("toggle_flashlight" to TORCH)
+    private val LEFT_NOTES =
+        mapOf(
+            "toggle_flashlight" to
+                "(Note for you: you can't switch this phone's torch on or off; its own quick settings do that. " +
+                "If I'm asking you to switch it, tell me that. If I'm not, ignore this note and just answer.)",
+        )
+    private val ONLY_WHEN_ASKED = setOf("get_volume")
     private val SWITCH_VERBS = setOf("turn", "switch", "put", "stick", "flick", "pop", "get", "have", "throw", "whack", "set", "chuck", "shut", "knock", "flip")
     private val ON_VERBS = setOf("shine", "enable", "light")
     private val OFF_VERBS = setOf("kill", "disable")

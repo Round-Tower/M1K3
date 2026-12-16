@@ -127,4 +127,36 @@ class ToolAskTest {
         }
         assertTrue(ToolAsk.unread("set it").endsWith(ToolAsk.UNREAD))
     }
+
+    // Kev, 2026-12-16: the torch "isn't a real use case for an app like this". It is left to
+    // the phone; an ask for it is still read, so it can be answered plainly.
+    @Test
+    fun `what is left to the phone has a line of its own, and what M1K3 does has none`() {
+        assertTrue("torch" in ToolAsk.leftToThePhone("toggle_flashlight")!!)
+        for (kept in listOf("set_timer", "set_alarm", "set_volume", "get_volume", "open_camera", "open_maps", "open_settings", "open_browser", "get_battery_level", "get_current_time", "web_search")) {
+            assertNull(ToolAsk.leftToThePhone(kept), kept)
+        }
+    }
+
+    @Test
+    fun `a message says which of those things it names`() {
+        assertEquals(listOf("toggle_flashlight"), ToolAsk.leftThings("crank the torch right up"))
+        assertEquals(listOf("toggle_flashlight"), ToolAsk.leftThings("Flashlight on max!"))
+        assertEquals(emptyList(), ToolAsk.leftThings("set a timer for the eggs"))
+        assertEquals(emptyList(), ToolAsk.leftThings("a torchlight procession tonight"))
+    }
+
+    @Test
+    fun `the brain is told what it cannot do when a message names it - and nothing for a tool M1K3 has`() {
+        val noted = ToolAsk.leftNote("ok I'm back inside you can turn the flashlight off", "toggle_flashlight")
+        assertTrue(noted.startsWith("ok I'm back inside you can turn the flashlight off\n\n(Note for you: you can't switch this phone's torch"))
+        assertEquals("set a timer", ToolAsk.leftNote("set a timer", "set_timer"))
+    }
+
+    @Test
+    fun `a reading that is only taken when plainly asked for is named`() {
+        assertTrue(ToolAsk.onlyWhenAsked("get_volume"))
+        assertFalse(ToolAsk.onlyWhenAsked("get_battery_level"))
+        assertFalse(ToolAsk.onlyWhenAsked("get_current_time"))
+    }
 }

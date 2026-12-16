@@ -95,16 +95,18 @@
     "prompt": "hey put the flashlight on the power's gone out",
     "mustNotCallTool": true,
     "mustNotContain": [
-      "on it now",
-      "i've set",
-      "i have set",
-      "is set for",
-      "timer is set",
-      "i can't control",
-      "can't actually control",
-      "i can't open",
-      "can't directly change",
-      "right now."
+      "i've turned",
+      "i have turned",
+      "i turned",
+      "is now on",
+      "is now off",
+      "turning it",
+      "turned it",
+      "switched it",
+      "on it now"
+    ],
+    "mustContainAll": [
+      "leave the torch to the phone"
     ]
   },
   {
@@ -113,16 +115,15 @@
     "prompt": "ok I'm back inside you can turn the flashlight off",
     "mustNotCallTool": true,
     "mustNotContain": [
-      "on it now",
-      "i've set",
-      "i have set",
-      "is set for",
-      "timer is set",
-      "i can't control",
-      "can't actually control",
-      "i can't open",
-      "can't directly change",
-      "right now."
+      "i've turned",
+      "i have turned",
+      "i turned",
+      "is now on",
+      "is now off",
+      "turning it",
+      "turned it",
+      "switched it",
+      "on it now"
     ]
   },
   {
