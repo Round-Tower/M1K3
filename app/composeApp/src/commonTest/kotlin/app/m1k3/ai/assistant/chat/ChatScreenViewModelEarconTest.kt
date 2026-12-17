@@ -213,7 +213,8 @@ class ChatScreenViewModelEarconTest {
                         told += "finished $kind landed=$landed"
                     }
                 }
-            val vm = viewModel(MockBaseLlmEngine.withGreeting(), mutableListOf(), work = work)
+            val game = MockBaseLlmEngine().apply { setStreamingTokens(listOf("Here:\n```html\n<canvas></canvas>\n```")) }
+            val vm = viewModel(game, mutableListOf(), work = work)
             vm.initializeEngine()
             advanceUntilIdle()
 
@@ -221,6 +222,14 @@ class ChatScreenViewModelEarconTest {
             vm.sendMessage()
             advanceUntilIdle()
             assertEquals(listOf("started CODE", "finished CODE landed=true"), told)
+
+            // Long work that came back with no code is not said to be ready.
+            told.clear()
+            game.setStreamingTokens(listOf("Sorry, I can't help with that."))
+            vm.updateInputText("Write me a snake game")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(listOf("started CODE", "finished CODE landed=false"), told)
 
             told.clear()
             vm.updateInputText("hello")

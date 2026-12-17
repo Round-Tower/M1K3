@@ -40,6 +40,9 @@ private val logger = Logger.withTag("WorkService")
 class WorkService : Service() {
     private var wake: PowerManager.WakeLock? = null
 
+    // Works under way: a stop for one that ended must not take down the card a newer one just asked for (code review).
+    private var working = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(
@@ -48,9 +51,11 @@ class WorkService : Service() {
         startId: Int,
     ): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            working = (working - 1).coerceAtLeast(0)
+            if (working == 0) stopSelf()
             return START_NOT_STICKY
         }
+        working += 1
         val kind = intent?.getStringExtra(EXTRA_KIND)?.let { runCatching { LongWork.Kind.valueOf(it) }.getOrNull() } ?: LongWork.Kind.PAGE
         ensureChannels(this)
         val card =
@@ -75,12 +80,12 @@ class WorkService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (wake == null) {
-            wake =
-                getSystemService(PowerManager::class.java)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "m1k3:long-work")
-                    .apply { acquire(WAKE_MS) }
-        }
+        // Each work gets the whole of its time: a second one renews the hold rather than inheriting what is left.
+        wake?.takeIf { it.isHeld }?.release()
+        wake =
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "m1k3:long-work")
+                .apply { acquire(WAKE_MS) }
         return START_NOT_STICKY
     }
 

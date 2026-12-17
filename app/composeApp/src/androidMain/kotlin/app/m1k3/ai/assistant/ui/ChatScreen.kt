@@ -260,8 +260,9 @@ fun ChatScreen(
                 android.content.pm.PackageManager.PERMISSION_GRANTED
         val asked = context.getSharedPreferences(WORK_PREFS, android.content.Context.MODE_PRIVATE)
         if (granted || asked.getBoolean(ASKED_NOTIFICATIONS, false)) return@LaunchedEffect
-        asked.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
-        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        // Marked as asked only once the ask is on screen: one that could not be shown is asked again next time.
+        runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+            .onSuccess { asked.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply() }
     }
 
     // Sync avatar with generation state + haptics on state transitions

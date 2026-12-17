@@ -28,6 +28,7 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
@@ -230,9 +231,10 @@ class ChatWithToolsUseCase(
         val making: Boolean = kind != null
 
         /**
-         * Whether this turn is the page's own chat (route `make`). A making ask said aloud, or shared in from
-         * another app, is answered as a plain turn: it keeps a plain turn's budget, its cap and its place in the
-         * chat so far (second code review, 2026-12-16: all three read [making], the words, not the route).
+         * Whether this turn is the page's own chat (route `make`). A making ask shared in from another app is answered
+         * as a plain turn: it keeps a plain turn's budget, its cap and its place in the chat so far (second code
+         * review, 2026-12-16: all three read [making], the words, not the route). Said aloud, it is made here
+         * (2026-12-17): voice says a page is on screen, it never reads it.
          */
         var madeHere: Boolean = false
 
@@ -255,7 +257,13 @@ class ChatWithToolsUseCase(
         var carriedMemories: Boolean = false
 
         /** Whether the answer is held short: capped by [capped], unless it is thought out first, and then ended on a sentence. */
-        val held: Boolean get() = !madeHere && (spoken || style == AnswerStyle.SHORT)
+        val held: Boolean get() = !madeHere && !makesCode && (spoken || style == AnswerStyle.SHORT)
+
+        /**
+         * Code asked to be made ([LongWork.Kind.CODE]): never held to a spoken or a "Short" answer's cap, nor told to
+         * answer in a few sentences. It was announced as a minute's work and cut at 160 tokens (code review, 2026-12-17).
+         */
+        val makesCode: Boolean = LongWork.of(question) == LongWork.Kind.CODE
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -271,7 +279,7 @@ class ChatWithToolsUseCase(
             // turn back). It goes right under the ask, so a voice turn's clause or the length pick still comes last.
             val suited = if (carriedMemories && MemoryPick.wantsASuggestion(question)) MemoryLines.suiting(question) else question
             return when {
-                spoken -> SpokenTurn.ask(suited)
+                spoken && !makesCode -> SpokenTurn.ask(suited)
                 styled -> style.ask(suited)
                 // A turn that offers a tool: nothing is added.
                 else -> question

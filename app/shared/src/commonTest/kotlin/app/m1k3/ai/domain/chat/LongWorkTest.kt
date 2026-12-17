@@ -2,7 +2,9 @@ package app.m1k3.ai.domain.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Work that takes a minute is said to, before it starts (Kev, testing build 19: "heads up when M1K3 is working or
@@ -49,5 +51,15 @@ class LongWorkTest {
         assertEquals("Your quiz is ready", LongWork.ready(LongWork.Kind.QUIZ))
         assertEquals("Your cards are ready", LongWork.ready(LongWork.Kind.CARDS))
         assertEquals("Your code is ready", LongWork.ready(LongWork.Kind.CODE))
+    }
+
+    // Code review, 2026-12-17: "Your page is ready" was posted for a page cut short, and for code that never came.
+    @Test
+    fun `work is ready only when what was asked for came back whole`() {
+        assertTrue(LongWork.landed(LongWork.Kind.PAGE, "```html\n<h1>Otters</h1>\n```"))
+        assertFalse(LongWork.landed(LongWork.Kind.PAGE, "```html\n<h1>Otters</h1>\n```\n\n${MakingAsk.CUT_SHORT}"))
+        assertFalse(LongWork.landed(LongWork.Kind.PAGE, "I can't make pages."))
+        assertTrue(LongWork.landed(LongWork.Kind.CODE, "Here:\n```python\nprint(1)\n```"))
+        assertFalse(LongWork.landed(LongWork.Kind.CODE, "Sorry, I can't help with that."))
     }
 }

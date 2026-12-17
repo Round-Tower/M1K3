@@ -1652,6 +1652,19 @@ class ChatWithToolsUseCaseTest {
             assertTrue(complete.response.madePage)
         }
 
+    // Code review, 2026-12-17: "write me a snake game" said aloud was announced as a minute's work, then held to a
+    // spoken answer's 160 tokens and two or three sentences.
+    @Test
+    fun `code asked for aloud is given a plain turn's room - not a spoken answer's cap`() =
+        runTest {
+            val aloud = MockLlmEngine(response = "```html\n<canvas></canvas>\n```")
+            buildUseCase(llmEngine = aloud, spoken = true).execute("Write me a snake game").toList()
+
+            assertTrue(SpokenTurn.CLAUSE !in aloud.lastPrompt!!, aloud.lastPrompt!!)
+            val given = aloud.lastConfig!!.maxTokens
+            assertTrue(given == null || given > SpokenTurn.MAX_TOKENS, "held to a spoken answer's cap: $given")
+        }
+
     // The Mac opens the page an answer made whichever way it was asked for. On a plain turn it opens when the person
     // asked for something to be made and a whole page came back: a game, say, which is not a page's brief.
     @Test

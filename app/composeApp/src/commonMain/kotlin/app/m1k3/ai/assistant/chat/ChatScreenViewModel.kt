@@ -639,16 +639,18 @@ class ChatScreenViewModel(
                 // Record user message
                 recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
                 val long = LongWork.of(inputText)
-                if (long != null) {
-                    workingSounds()
-                    backgroundWork?.started(long)
-                }
+                val ticking = if (long != null) workingSounds() else null
+                if (long != null) backgroundWork?.started(long)
 
-                // Generate AI response. Long work's card ends however the turn does: landed, failed or stopped.
+                // Generate AI response. Long work's sounds and card end however the turn does: landed, failed or stopped.
                 try {
                     generateResponse(inputText)
                 } finally {
-                    if (long != null) backgroundWork?.finished(long, landed = _uiState.value.generationState is GenerationState.Complete)
+                    ticking?.cancel()
+                    if (long != null) {
+                        val answer = (_uiState.value.generationState as? GenerationState.Complete)?.finalText
+                        backgroundWork?.finished(long, landed = answer != null && LongWork.landed(long, answer))
+                    }
                 }
             } catch (e: Exception) {
                 logger.e(e) { "Failed to send message" }
@@ -1445,16 +1447,17 @@ class ChatScreenViewModel(
 
     /**
      * Long work ([LongWork]: a page, a quiz, code) takes a minute or more: its working sound plays as it starts and
-     * again every [LongWork.HEARTBEAT_MS] while it is written, so a minute of quiet does not read as a hang. Kev, build
+     * again every [LongWork.HEARTBEAT_MS] while it is written, so a minute of quiet does not read as a hang. The caller
+     * cancels it when the work ends, however it ends (code review: it ran on into the next answer). Kev, build
      * 19: "Ear cons / heads up when M1K3 is working or starting something long form". Signed: Kev + claude-opus-5.5,
      * 2026-12-17. Prior: Unknown. Confidence 0.6: whether a tick every ten seconds is welcome is for the Pixel.
      */
-    private fun workingSounds() {
-        cue(Earcon.THINKING_TICK)
-        viewModelScope.launch {
+    private fun workingSounds(): Job {
+        // In voice mode M1K3 says it is starting (LongWork.headsUp): a sound at the same moment would be said over.
+        if (!voiceModeActive) cue(Earcon.THINKING_TICK)
+        return viewModelScope.launch {
             while (true) {
                 delay(LongWork.HEARTBEAT_MS)
-                if (!_uiState.value.generationState.isGenerating) break
                 cue(Earcon.THINKING_TICK)
             }
         }

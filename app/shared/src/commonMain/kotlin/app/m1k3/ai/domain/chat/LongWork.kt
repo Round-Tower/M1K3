@@ -1,5 +1,8 @@
 package app.m1k3.ai.domain.chat
 
+import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
+import app.m1k3.ai.domain.chat.artifact.CodeBlockDetector
+
 /**
  * An ask that takes the brain a minute or more: a page, a quiz, cards, a guide ([MakingAsk.kind]), or code asked to be
  * made ("write me a snake game"). M1K3 says so before it starts ([headsUp], in voice mode) and the chat makes its
@@ -78,6 +81,22 @@ object LongWork {
 
     /** The notification when it is done and M1K3 is not in front ("Your page is ready"). */
     fun ready(kind: Kind): String = "Your ${thing(kind)} ${if (kind == Kind.CARDS) "are" else "is"} ready"
+
+    /**
+     * Whether long work of [kind] came back as asked in [answer]: a whole page (not one said to be cut) for a page,
+     * a quiz, cards or a guide; a block of code for code. Only then is it said to be ready.
+     */
+    fun landed(
+        kind: Kind,
+        answer: String,
+    ): Boolean {
+        if (MakingAsk.saidCut(answer)) return false
+        return if (kind == Kind.CODE) {
+            CodeBlockDetector.detect(answer).isNotEmpty()
+        } else {
+            ArtifactOpenPolicy.autoOpen(answer) != null
+        }
+    }
 
     /** How often the chat's working sound plays while long work is being written, in milliseconds. */
     const val HEARTBEAT_MS = 10_000L
