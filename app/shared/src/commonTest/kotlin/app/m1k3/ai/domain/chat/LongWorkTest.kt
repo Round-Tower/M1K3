@@ -40,4 +40,14 @@ class LongWorkTest {
         assertEquals("Writing your guide now. It takes a minute or so.", LongWork.headsUp(LongWork.Kind.GUIDE))
         assertEquals("Writing the code now. It takes a minute or so.", LongWork.headsUp(LongWork.Kind.CODE))
     }
+
+    @Test
+    fun `the background card says what is being made, and what is ready`() {
+        assertEquals("Writing your page…", LongWork.working(LongWork.Kind.PAGE))
+        assertEquals("Writing the code…", LongWork.working(LongWork.Kind.CODE))
+        assertEquals("Your page is ready", LongWork.ready(LongWork.Kind.PAGE))
+        assertEquals("Your quiz is ready", LongWork.ready(LongWork.Kind.QUIZ))
+        assertEquals("Your cards are ready", LongWork.ready(LongWork.Kind.CARDS))
+        assertEquals("Your code is ready", LongWork.ready(LongWork.Kind.CODE))
+    }
 }

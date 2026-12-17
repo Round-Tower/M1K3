@@ -7,6 +7,7 @@ import app.m1k3.ai.assistant.mocks.NoTools
 import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.sound.Earcon
 import app.m1k3.ai.domain.voice.SpokenAnswer
@@ -47,6 +48,7 @@ class ChatScreenViewModelEarconTest {
         played: MutableList<Earcon>,
         preferences: TestPreferencesStore = TestPreferencesStore(),
         speak: (suspend (String) -> Unit)? = null,
+        work: BackgroundWork? = null,
     ): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
         return ChatScreenViewModel(
@@ -61,6 +63,7 @@ class ChatScreenViewModelEarconTest {
             memoryManager = null,
             onSpeakText = speak,
             playEarcon = { played += it },
+            backgroundWork = work,
         )
     }
 
@@ -190,5 +193,66 @@ class ChatScreenViewModelEarconTest {
             vm.sendMessage()
             advanceUntilIdle()
             assertEquals(listOf(Earcon.ANSWER_LANDED), played)
+        }
+
+    // Kev, build 19: "Background work notification". The phone froze M1K3 the moment it left the screen.
+    @Test
+    fun `long work is kept going out of sight from send to landing, and a quick answer is not`() =
+        runTest {
+            val told = mutableListOf<String>()
+            val work =
+                object : BackgroundWork {
+                    override fun started(kind: LongWork.Kind) {
+                        told += "started $kind"
+                    }
+
+                    override fun finished(
+                        kind: LongWork.Kind,
+                        landed: Boolean,
+                    ) {
+                        told += "finished $kind landed=$landed"
+                    }
+                }
+            val vm = viewModel(MockBaseLlmEngine.withGreeting(), mutableListOf(), work = work)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.updateInputText("Write me a snake game")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(listOf("started CODE", "finished CODE landed=true"), told)
+
+            told.clear()
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(emptyList(), told)
+        }
+
+    @Test
+    fun `long work that fails still ends its card`() =
+        runTest {
+            val told = mutableListOf<String>()
+            val work =
+                object : BackgroundWork {
+                    override fun started(kind: LongWork.Kind) {
+                        told += "started"
+                    }
+
+                    override fun finished(
+                        kind: LongWork.Kind,
+                        landed: Boolean,
+                    ) {
+                        told += "finished landed=$landed"
+                    }
+                }
+            val vm = viewModel(MockBaseLlmEngine.withStreamingError(), mutableListOf(), work = work)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.updateInputText("Write me a snake game")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(listOf("started", "finished landed=false"), told)
         }
 }

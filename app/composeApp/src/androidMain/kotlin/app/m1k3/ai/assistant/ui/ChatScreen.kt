@@ -244,6 +244,26 @@ fun ChatScreen(
         }
     }
 
+    // Long work says when it is ready (WorkService) only where M1K3 may post a notification: asked once, at the first
+    // long ask, when the reason is plain. Kev, build 19: "Background work notification". Kev + claude-opus-5.5, 2026-12-17.
+    val askNotifications =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ) { granted -> app.m1k3.ai.assistant.utils.Logger.withTag("ChatScreen").i { "Notifications for long work: granted=$granted" } }
+    val lastAsk = uiState.messages.lastOrNull { it.isUser }?.text
+    LaunchedEffect(uiState.generationState is GenerationState.Thinking, lastAsk) {
+        if (uiState.generationState !is GenerationState.Thinking || lastAsk == null) return@LaunchedEffect
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        if (app.m1k3.ai.domain.chat.LongWork.of(lastAsk) == null) return@LaunchedEffect
+        val granted =
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        val asked = context.getSharedPreferences(WORK_PREFS, android.content.Context.MODE_PRIVATE)
+        if (granted || asked.getBoolean(ASKED_NOTIFICATIONS, false)) return@LaunchedEffect
+        asked.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+        askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     // Sync avatar with generation state + haptics on state transitions
     if (avatarVM != null) {
         LaunchedEffect(uiState.generationState) {
@@ -1381,3 +1401,6 @@ internal fun chatFaceWhileWriting(state: GenerationState): AvatarActivity? =
         is GenerationState.Streaming -> if (state.isThinking) AvatarActivity.THINKING else AvatarActivity.GENERATING
         else -> null
     }
+
+private const val WORK_PREFS = "m1k3_work"
+private const val ASKED_NOTIFICATIONS = "asked_notifications_for_work"

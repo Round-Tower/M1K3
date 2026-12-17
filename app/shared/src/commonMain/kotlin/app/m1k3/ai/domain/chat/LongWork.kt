@@ -64,6 +64,21 @@ object LongWork {
             Kind.CODE -> "Writing the code now."
         } + " It takes a minute or so."
 
+    private fun thing(kind: Kind): String =
+        when (kind) {
+            Kind.PAGE -> "page"
+            Kind.QUIZ -> "quiz"
+            Kind.CARDS -> "cards"
+            Kind.GUIDE -> "guide"
+            Kind.CODE -> "code"
+        }
+
+    /** The phone's card while the work goes on out of sight ("Writing your page…"). */
+    fun working(kind: Kind): String = if (kind == Kind.CODE) "Writing the code…" else "Writing your ${thing(kind)}…"
+
+    /** The notification when it is done and M1K3 is not in front ("Your page is ready"). */
+    fun ready(kind: Kind): String = "Your ${thing(kind)} ${if (kind == Kind.CARDS) "are" else "is"} ready"
+
     /** How often the chat's working sound plays while long work is being written, in milliseconds. */
     const val HEARTBEAT_MS = 10_000L
 }

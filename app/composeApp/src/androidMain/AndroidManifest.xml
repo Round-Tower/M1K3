@@ -31,6 +31,8 @@
          out of sight (microphone): VoiceHudService. Kev + claude-opus-5.5, 2026-12-05. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Long work's CPU stays awake with the screen off, for the length of it: WorkService. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Push notifications for download progress (Android 13+) -->
     <!--
       M1K3 Home's senses (Kev, 2026-12-06), each off until switched on in M1K3 and
@@ -333,6 +335,13 @@
             android:name=".hud.VoiceHudService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
+
+        <!-- Long work (a page, a quiz, code) keeps going out of sight, a few minutes at most: WorkService.
+             Kev + claude-opus-5.5, 2026-12-17. -->
+        <service
+            android:name=".work.WorkService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
 
         <!--
           The recorder's card (ADR 0013, decision 2): the foreground service that keeps a

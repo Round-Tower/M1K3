@@ -744,6 +744,7 @@ actual val platformModule =
                 // (Kev: "a way to stop the auto narration"). Confidence 0.8.
                 onStopSpeech = { get<Speaker>().stop() },
                 playEarcon = { earcon -> get<EarconPlayer>().play(earcon) },
+                backgroundWork = app.m1k3.ai.assistant.work.WorkService.backgroundWork(get<Context>()),
                 // An eval run has no name (EvalAudition.personal): the answers leave the phone.
                 userNameProvider = {
                     EvalAudition.personal {

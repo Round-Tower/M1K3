@@ -156,6 +156,8 @@ class ChatScreenViewModel(
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
     private val playEarcon: ((Earcon) -> Unit)? = null,
+    /** Keeps long work going while M1K3 is out of sight, and says when it is ready ([BackgroundWork]). */
+    private val backgroundWork: BackgroundWork? = null,
     /**
      * When the brain sleeps after the chat goes quiet (app-scoped, so it outlives
      * this chat; M1K3 Home, Kev 2026-12-06). Null keeps the brain loaded.
@@ -636,10 +638,18 @@ class ChatScreenViewModel(
 
                 // Record user message
                 recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
-                if (LongWork.of(inputText) != null) workingSounds()
+                val long = LongWork.of(inputText)
+                if (long != null) {
+                    workingSounds()
+                    backgroundWork?.started(long)
+                }
 
-                // Generate AI response
-                generateResponse(inputText)
+                // Generate AI response. Long work's card ends however the turn does: landed, failed or stopped.
+                try {
+                    generateResponse(inputText)
+                } finally {
+                    if (long != null) backgroundWork?.finished(long, landed = _uiState.value.generationState is GenerationState.Complete)
+                }
             } catch (e: Exception) {
                 logger.e(e) { "Failed to send message" }
                 val error = ChatError.fromException(e)
