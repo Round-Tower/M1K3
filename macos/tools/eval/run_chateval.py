@@ -121,6 +121,10 @@ the puzzle-shape A/B arms. Unset sends nothing, so older runs are unchanged. Con
 Review: Kev + claude-opus-5-5, 2026-11-28 — every direct launch passes `-ApplePersistenceIgnoreState YES`
 (NO_WINDOW_RESTORE): a closed live window had kept SelfTest from starting (0% CPU, empty log). Not doubled when a
 caller passes it. Confidence 0.9.
+Review: Kev + claude-opus-5-5, 2026-12-17 — `--litert-window N` (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW): a LiteRT brain's
+KV window for the window A/B (LiteRT allocates it all up front; E4B decoded ~52 tok/s at 8K, ~36 at 32K). 1,024–32,000,
+and refused unless --model names a litert-community brain, so an MLX arm can't carry the label. Unset sends nothing.
+Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -232,7 +236,7 @@ def extract_fenced_json(text: str) -> dict | None:
         raise ValueError(f"a fenced block was there but is not JSON: {e}") from e
 
 
-def direct_outcome(doc: dict | None, returncode: int | None, log_path: "Path") -> tuple[int, str]:
+def direct_outcome(doc: dict | None, returncode: int | None, log_path: Path) -> tuple[int, str]:
     """The exit code and the one line that explains it, for a direct run. A fenced document with a
     clean exit is 0; a document beside a non-zero exit is 8 (the scorecard is complete — a SelfTest
     writes it as its last act — but the process then died, and that is worth a look); no document
@@ -295,6 +299,7 @@ class RunOptions:
     router_none_agent: bool | None = None  # a picker `none` takes the agent turn (toolNoneToAgent); None → on, like the Mac
     reply_language: bool | None = None  # the reply-language clause (2026-11-19); None → on on the live path, like the app
     device_language: str | None = None  # stands in for the device's language list (the clause's short-turn fallback)
+    litert_window: int | None = None  # a LiteRT brain's KV window in tokens; None → the app's (maxWindowTokens)
 
 
 def route_warning(opts: RunOptions) -> str | None:
@@ -389,6 +394,10 @@ def aside_path(log_path: Path, mtime: float) -> Path:
     return log_path.with_name(f"{log_path.stem}.{stamp}{log_path.suffix}")
 
 
+# A LiteRT brain's KV window (2026-12-17): LiteRT allocates all of it up front and decode slows as it grows.
+LITERT_WINDOW_MIN, LITERT_WINDOW_MAX = 1024, 32000
+
+
 def build_trigger(opts: RunOptions, *, container: Path, power_source: str, powermode: int | None,
                   commit: str | None, mlx_rev: str | None) -> dict[str, str]:
     """The trigger map SelfTestEnv reads. Absent options stay absent so the
@@ -402,6 +411,13 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         raise ValueError("repeats must be ≥ 1")
     if opts.thinking is not None and opts.thinking not in THINKING_MODES:
         raise ValueError(f"thinking {opts.thinking!r}: choose from {', '.join(THINKING_MODES)}")
+    if opts.litert_window is not None:
+        if not LITERT_WINDOW_MIN <= opts.litert_window <= LITERT_WINDOW_MAX:
+            raise ValueError(f"--litert-window {opts.litert_window}: choose {LITERT_WINDOW_MIN}–{LITERT_WINDOW_MAX} "
+                             "(LiteRT's largest E-series window is 32,000)")
+        if not (opts.model and "litert-community/" in opts.model):
+            # The app reads the window only for a LiteRT brain; an MLX arm would ignore it and still be labelled.
+            raise ValueError("--litert-window needs a --model naming a litert-community brain")
     if opts.router is not None and opts.router not in ROUTER_MODES:
         raise ValueError(f"router {opts.router!r}: choose from {', '.join(ROUTER_MODES)}")
     if (
@@ -438,6 +454,8 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         trig["M1K3_SELFTEST_CHATEVAL_CALCULATOR"] = "1"
     if opts.full_answers:
         trig["M1K3_SELFTEST_CHATEVAL_FULL_ANSWERS"] = "1"
+    if opts.litert_window is not None:
+        trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] = str(opts.litert_window)
     if opts.router:
         trig["M1K3_SELFTEST_CHATEVAL_ROUTER"] = opts.router
         # Unset means the Mac app's own default: both on (AppEnvironment+ChatHistory.swift, `whenUnset: true`).
@@ -822,7 +840,7 @@ def caffeinate_argv(pid: int) -> list[str]:
     return ["/usr/bin/caffeinate", "-dis", "-w", str(pid)]
 
 
-def run_direct(args, app: Path, trig: dict[str, str], plan: "InstancePlan") -> int:
+def run_direct(args, app: Path, trig: dict[str, str], plan: InstancePlan) -> int:
     """Direct mode: the binary, the env, stdout. Returns like main(). main() has already quit the live app, so every
     way out of here — a return, an exception, Ctrl-C, a SIGTERM to the runner — stops the app this launched and
     reopens the live one (the finally)."""
@@ -938,6 +956,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reply-language", action=argparse.BooleanOptionalAction, default=None,
                     help="the reply-language clause (default: on on the live path, like the app; --no- for the baseline)")
     ap.add_argument("--device-language", help="the device language the clause falls back to on short turns (default en)")
+    ap.add_argument("--litert-window", type=int,
+                    help="a LiteRT brain's KV window in tokens (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW; default: the "
+                         "app's 32,000). Needs a --model naming a litert-community brain")
     ap.add_argument("--notes", help="free-text provenance note")
     ap.add_argument("--dump-prompt", action="store_true", help="dump no-call turns' exact prompts")
     ap.add_argument("--app", default=LIVE_APP, help="the M1K3.app bundle to run (default: installed)")
@@ -975,6 +996,7 @@ def main(argv: list[str] | None = None) -> int:
         router=args.router, router_head=args.router_head, router_chain=args.router_chain,
         router_search=args.router_search, router_none_agent=args.router_none_agent,
         reply_language=args.reply_language, device_language=args.device_language,
+        litert_window=args.litert_window,
     )
     if args.app_arg and not args.direct:
         print("✗ --app-arg needs --direct (an `open -a` launch carries no argv)", file=sys.stderr)

@@ -126,6 +126,32 @@ def test_trigger_candidate_run():
     assert "M1K3_SELFTEST_APP_COMMIT" not in trig
 
 
+def test_litert_window_rides_the_trigger():
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=8192)
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "8192"
+    # unset stays unset: the app's own window (LiteRTBrainProvider.maxWindowTokens) decides
+    bare = rc.build_trigger(base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm"), container=CONTAINER,
+                            power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert "M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW" not in bare
+
+
+@pytest.mark.parametrize("window", [0, 1023, 32001])
+def test_litert_window_out_of_range_is_refused(window):
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=window)
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+
+
+@pytest.mark.parametrize("model", [None, "lil=mlx-community/gemma-4-e4b-it-4bit"])
+def test_litert_window_without_a_litert_brain_is_refused(model):
+    # The app reads the window only for a LiteRT brain: an MLX arm would run at its own context and the
+    # scorecard would still say 8K.
+    opts = base_opts(model=model, litert_window=8192)
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+
+
 def test_battery_is_stamped_into_the_notes():
     trig = rc.build_trigger(base_opts(notes="exp"), container=CONTAINER, power_source="battery",
                             powermode=0, commit=None, mlx_rev=None)

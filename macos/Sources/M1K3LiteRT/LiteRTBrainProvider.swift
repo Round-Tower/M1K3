@@ -39,6 +39,8 @@
 //  the sampler; plain turns carry the instructions override or the persona, as MLX's do. The
 //  cancel-storm soak (LiteRTLiveSoakTests) now passes on this Mac, so it leaves the Open line.
 //  Confidence 0.75.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — `maxWindowTokens` now reads `LiteRTWindow.max`, where the eval's
+//  window knob is parsed and tested. No behaviour change. Confidence unchanged.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -53,9 +55,8 @@
     let liteRTLog = Logger(subsystem: "app.m1k3", category: "litert")
 
     public final class LiteRTBrainProvider: ToolCallingProvider, ModelPreloading, TokenCounting, @unchecked Sendable {
-        /// LiteRT's largest window for the main E-series bundles (the cards: "up to 32k"; the
-        /// engine clamped a 32,768 request to 32,000 on 2026-12-17).
-        public static let maxWindowTokens = 32000
+        /// LiteRT's largest window for the main E-series bundles (`LiteRTWindow.max`).
+        public static let maxWindowTokens = LiteRTWindow.max
 
         public let model: LiteRTModel
         public let maxTokens: Int

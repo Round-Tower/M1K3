@@ -53,6 +53,30 @@ struct LiteRTCatalogueTests {
     }
 }
 
+struct LiteRTWindowTests {
+    @Test("unset or unreadable keeps the full window, the app's default")
+    func defaultsToTheFullWindow() {
+        #expect(LiteRTWindow.resolve(nil) == 32000)
+        #expect(LiteRTWindow.resolve("") == 32000)
+        #expect(LiteRTWindow.resolve("8k") == 32000)
+        #expect(LiteRTWindow.max == 32000)
+    }
+
+    @Test("a number in range is the window, whitespace trimmed")
+    func readsANumber() {
+        #expect(LiteRTWindow.resolve("8192") == 8192)
+        #expect(LiteRTWindow.resolve(" 16384\n") == 16384)
+        #expect(LiteRTWindow.resolve("1024") == 1024)
+    }
+
+    @Test("out of range clamps to LiteRT's own bounds, never past the bundle's 32,000")
+    func clamps() {
+        #expect(LiteRTWindow.resolve("32768") == 32000)
+        #expect(LiteRTWindow.resolve("512") == 1024)
+        #expect(LiteRTWindow.resolve("-1") == 1024)
+    }
+}
+
 struct LiteRTPromptDeltaTests {
     @Test("a render that extends what the conversation holds sends only the new text")
     func suffixIsTheDelta() {

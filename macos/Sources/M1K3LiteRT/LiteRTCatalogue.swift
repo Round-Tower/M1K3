@@ -15,6 +15,9 @@
 //  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8. Prior: Unknown (new file).
 //  Context: revisions, sizes and digests read from the Hugging Face API on 2026-12-17 and
 //  re-checked by `shasum -a 256` on the downloaded files the same day.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — `LiteRTWindow`: the KV window as an eval knob (the
+//  window A/B Kev approved), parsed and clamped here so it is unit-tested; the provider's default is
+//  its `max`. Confidence 0.85.
 
 import Foundation
 
@@ -68,5 +71,25 @@ public enum LiteRTCatalogue {
 
     public static func isLiteRT(_ id: String) -> Bool {
         model(for: id) != nil
+    }
+}
+
+/// A LiteRT brain's KV window in tokens. LiteRT allocates all of it when a conversation opens, and
+/// decode slows as it grows (E4B on an M1 Max, 2026-12-17: ~52 tok/s at 8K, ~36 at 32K), so the
+/// window is a speed and memory knob, not only a length limit.
+public enum LiteRTWindow {
+    /// The E-series bundles' largest window (the cards: "up to 32k"; the engine clamped a 32,768
+    /// request to 32,000 on 2026-12-17).
+    public static let max = 32000
+    /// The smallest window an eval may ask for: below it the persona and tool list don't fit.
+    public static let min = 1024
+
+    /// The window an eval setting asks for. Unset or not a number keeps the full window, the app's
+    /// default; a number is clamped to `min...max`, never past what the bundle allows.
+    public static func resolve(_ value: String?) -> Int {
+        guard let value, let tokens = Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return max
+        }
+        return Swift.min(Swift.max(tokens, min), max)
     }
 }

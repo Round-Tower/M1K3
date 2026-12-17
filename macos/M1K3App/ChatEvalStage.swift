@@ -158,6 +158,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — a LiteRT-LM catalogue id as the MLX override runs that brain in the
 //  tier's seat (ADR 0013); every arm now records the process's footprint and resident peaks (20 ms sampler).
 //  The MLX peak is skipped for a LiteRT brain, which MLX cannot see. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — `M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW` sets a LiteRT brain's KV window
+//  (`LiteRTWindow.resolve`, unset = the full 32,000) for the window A/B, and the log names the window used.
+//  Confidence 0.85.
 
 import Foundation
 
@@ -912,9 +915,16 @@ enum ChatEvalStage {
             // rendering and tool parsing, Google's engine. Loaded before fixture 1 like the MLX brain.
             #if canImport(M1K3LiteRT)
                 guard let model = LiteRTCatalogue.model(for: modelID ?? stockID) else { return nil }
+                // The window A/B (2026-12-17): LiteRT allocates the whole KV window up front and decodes
+                // slower as it grows. Unset keeps the full 32,000 the app would build.
+                let window = LiteRTWindow.resolve(SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"))
+                emit("  LiteRT window: \(window) tokens")
                 let lite = LiteRTBrainProvider(
                     model: model,
-                    maxTokens: HistoryBudgetPolicy.generationTokenCap(for: tier, defaultCap: MLXBrainProvider.defaultMaxTokens)
+                    maxTokens: HistoryBudgetPolicy.generationTokenCap(
+                        for: tier, defaultCap: MLXBrainProvider.defaultMaxTokens
+                    ),
+                    windowTokens: window
                 )
                 let clock = ContinuousClock()
                 let loadStart = clock.now
