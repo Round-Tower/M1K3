@@ -17,3 +17,4 @@ never edit, accepted ones.
 | [0010](0010-private-cloud-is-a-brain-pick-that-holds.md) | Private Cloud Compute is a brain you pick, and the pick holds | Accepted | 2026-10-01 |
 | [0011](0011-private-cloud-compute-lent-to-other-apps.md) | Private Cloud Compute can be lent to other apps on this Mac, behind its own switches | Accepted | 2026-11-12 |
 | [0012](0012-scripted-pages-run-only-when-asked-and-proven-sealed.md) | Scripted pages run only when asked, in a sandboxed frame, and only after a canary proves the seal | Proposed | 2026-11-23 |
+| [0014](0014-other-apps-reach-m1k3-as-a-languagemodel-through-the-local-api.md) | Other apps reach M1K3 as a Foundation Models `LanguageModel` through a client of the Local API | Proposed | 2026-12-17 |

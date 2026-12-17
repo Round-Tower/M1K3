@@ -32,6 +32,14 @@ curl http://127.0.0.1:4141/v1/chat/completions \
   -d '{"model":"lil-m1k3","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
+From a Swift app on macOS 27, the [`M1K3LocalModel`](../../integrations/swift-local-model/README.md)
+package makes M1K3 a Foundation Models `LanguageModel` (ADR 0014):
+
+```swift
+let session = LanguageModelSession(model: M1K3LocalModel(apiKey: key))
+let reply = try await session.respond(to: "Say hello in five words.")
+```
+
 ## What a caller gets
 
 The **raw brain**. On Lil and Big your system message is the whole system
@@ -164,3 +172,8 @@ _Review: Kev + claude-fable-5.2, 2026-11-12 (later): a lent Apple model (Mini,
 `cloud-m1k3`) now runs behind one fixed acceptable-use line of M1K3's, quoted
 above (`LentAppleModelGuardrail`; Kev: "Please do that"). "Your system message
 is the whole system prompt" is true of Lil and Big only._
+
+_Review: Kev + claude-opus-5-5, 2026-12-17: a pointer to the Swift client
+(`integrations/swift-local-model`, ADR 0014, proposed), which makes the Local API a
+Foundation Models `LanguageModel` for other apps. The server is unchanged. The client is
+pinned against a stub of this wire format; a run against the real server is owed._
