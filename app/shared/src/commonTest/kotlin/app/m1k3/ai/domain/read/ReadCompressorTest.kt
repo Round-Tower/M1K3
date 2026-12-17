@@ -239,9 +239,17 @@ class ReadCompressorTest {
     fun `the stemmer is the Mac's crude one`() {
         val expected =
             mapOf(
-                "parking" to "park", "costs" to "cost", "ferries" to "ferry", "classes" to "class",
-                "addresses" to "address", "walked" to "walk", "bus" to "bus", "status" to "status",
-                "analysis" to "analysis", "glass" to "glass", "cats" to "cats",
+                "parking" to "park",
+                "costs" to "cost",
+                "ferries" to "ferry",
+                "classes" to "class",
+                "addresses" to "address",
+                "walked" to "walk",
+                "bus" to "bus",
+                "status" to "status",
+                "analysis" to "analysis",
+                "glass" to "glass",
+                "cats" to "cats",
             )
         for ((word, stem) in expected) assertEquals(stem, ReadCompressor.stem(word), word)
     }

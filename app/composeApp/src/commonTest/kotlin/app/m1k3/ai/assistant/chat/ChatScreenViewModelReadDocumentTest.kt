@@ -76,7 +76,12 @@ class ChatScreenViewModelReadDocumentTest {
             val prompt = engine.lastPrompt!!
             assertTrue(ReadPrompt.OPEN_MARKER in prompt && "born in 2019 in Cork" in prompt, prompt)
             assertTrue("When was he born?" in prompt)
-            assertTrue(vm.uiState.value.messages.last().text.endsWith(ReadPrompt.citation("Biscuit's diary", cut = false)))
+            assertTrue(
+                vm.uiState.value.messages
+                    .last()
+                    .text
+                    .endsWith(ReadPrompt.citation("Biscuit's diary", cut = false)),
+            )
             assertEquals(ReadingDocument("doc-1", "Biscuit's diary"), vm.uiState.value.reading)
 
             vm.stopReading()
@@ -101,11 +106,21 @@ class ChatScreenViewModelReadDocumentTest {
             advanceUntilIdle()
 
             assertNull(vm.uiState.value.reading)
-            assertEquals(ReadingDocument.GONE, vm.uiState.value.messages.last().text)
+            assertEquals(
+                ReadingDocument.GONE,
+                vm.uiState.value.messages
+                    .last()
+                    .text,
+            )
             // A turn ends in Complete, or voice and the eval wait on it for minutes (review, 2026-12-17).
             val ended = vm.uiState.value.generationState
             assertTrue(ended is GenerationState.Complete && ended.finalText == ReadingDocument.GONE, "$ended")
-            assertTrue(vm.uiState.value.messages.last().readFromText, "a web search would be offered under GONE")
+            assertTrue(
+                vm.uiState.value.messages
+                    .last()
+                    .readFromText,
+                "a web search would be offered under GONE",
+            )
         }
 
     @Test

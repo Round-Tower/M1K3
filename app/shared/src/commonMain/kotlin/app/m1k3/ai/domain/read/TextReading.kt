@@ -136,6 +136,7 @@ object ReadFailureReply {
 
     /** A read stopped before its first word: a line, so the text it was about stays reachable. */
     const val STOPPED = "Stopped before an answer."
+
     /** No room to read once the instructions and the question are in: a shorter ask, or a bigger brain. */
     const val CANNOT_READ = "This brain hasn't room to read that and answer. Try a shorter question, or switch to Big in Settings."
 

@@ -162,7 +162,10 @@ class ReadPromptTest {
     @Test
     fun `a read answer names the document it read, and says when it read only parts`() {
         assertEquals("\n\nRead from “Biscuit's diary”.", ReadPrompt.citation("Biscuit's diary", cut = false))
-        assertEquals("\n\nRead from “Biscuit's diary” (the parts that bear on the question).", ReadPrompt.citation("Biscuit's diary", cut = true))
+        assertEquals(
+            "\n\nRead from “Biscuit's diary” (the parts that bear on the question).",
+            ReadPrompt.citation("Biscuit's diary", cut = true),
+        )
         assertTrue(ReadPrompt.citation("A [link](https://x.y)", cut = false).contains("A link"))
     }
 

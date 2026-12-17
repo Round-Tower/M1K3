@@ -144,7 +144,21 @@ class ReadSanitizerTest {
                 (0xFE00..0xFE0F) + listOf(0xE0100, 0xE0150, 0xE01EF) +
                 listOf(0x180B, 0x180C, 0x180D, 0x180F, 0x034F, 0x3164, 0xFFA0, 0x2800)
         for (cp in hidden) {
-            val ch = StringBuilder().also { sb -> if (cp < 0x10000) sb.append(cp.toChar()) else sb.append(((cp - 0x10000) shr 10 or 0xD800).toChar()).append(((cp - 0x10000) and 0x3FF or 0xDC00).toChar()) }
+            val ch =
+                StringBuilder().also { sb ->
+                    if (cp <
+                        0x10000
+                    ) {
+                        sb.append(cp.toChar())
+                    } else {
+                        sb.append(((cp - 0x10000) shr 10 or 0xD800).toChar()).append(
+                            (
+                                (cp - 0x10000) and 0x3FF or
+                                    0xDC00
+                            ).toChar(),
+                        )
+                    }
+                }
             assertEquals("ab", ReadSanitizer.clean("a${ch}b"), "U+${cp.toString(16)}")
         }
     }
