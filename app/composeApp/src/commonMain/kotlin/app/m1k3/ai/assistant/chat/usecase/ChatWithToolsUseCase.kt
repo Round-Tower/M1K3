@@ -15,6 +15,11 @@ import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
 import app.m1k3.ai.domain.memory.SaidToRemember
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadBudget
+import app.m1k3.ai.domain.read.ReadFailureReply
+import app.m1k3.ai.domain.read.ReadPlan
+import app.m1k3.ai.domain.read.ReadPrompt
 import app.m1k3.ai.domain.tools.ToolError
 import app.m1k3.ai.domain.tools.services.ToolExecutor
 import app.m1k3.ai.domain.tools.web.PageAsk
@@ -238,6 +243,9 @@ class ChatWithToolsUseCase(
          */
         var madeHere: Boolean = false
 
+        /** Whether this turn reads one document ([DocumentAsk]): its own prompt, an answer's room, no thinking. */
+        var readHere: Boolean = false
+
         /** The room a page was given to be written in ([capped]), where the window is known: the cut check reads it. */
         var room: Int? = null
 
@@ -295,6 +303,11 @@ class ChatWithToolsUseCase(
             /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
             promptChars: Int = 0,
         ): GenerationConfig {
+            // A read is given an answer's room, and is not thought out: ReadBudget kept exactly that much clear.
+            if (readHere) {
+                val most = config.maxTokens?.takeIf { it > 0 }?.coerceAtMost(ReadBudget.ANSWER_TOKENS) ?: ReadBudget.ANSWER_TOKENS
+                return config.copy(maxTokens = most, thinking = if (brainThinks) false else config.thinking)
+            }
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
             if (madeHere) {
                 // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
@@ -355,6 +368,8 @@ class ChatWithToolsUseCase(
         turnFacts: String? = null,
         /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
         read: PageAsk? = null,
+        /** A question about one of the person's documents: it is read from that document alone ([runDocumentRead]). */
+        document: DocumentAsk? = null,
         /**
          * False for text another app shared into M1K3: nobody typed or said it to M1K3. Such a
          * turn is answered, and that is all: no tool is run from its words (a shared "open
@@ -393,7 +408,7 @@ class ChatWithToolsUseCase(
                 it.ownWords = ownWords
             }
         val askedIn = chat
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read, document)
             .map { event -> box.endOnSentence(event) }
             .map { event -> box.markPlain(event) }
             .map { event -> box.saysWhenCut(event) }
@@ -409,7 +424,8 @@ class ChatWithToolsUseCase(
                     // person's ask" would ride later turns as if it were theirs. What is noted is
                     // `prompt`, the words as typed: never the ask as sent, which may carry a
                     // style clause or `MemoryLines.SUIT_ME` (a test pins this).
-                    if (!box.madeHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
+                    // Nor a read: the document is the turn's only source, and is never said back (DocumentAsk).
+                    if (!box.madeHere && !box.readHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
                 }
             }
             .onCompletion { cause ->
@@ -574,11 +590,16 @@ class ChatWithToolsUseCase(
         box: TraceBox,
         turnFacts: String?,
         read: PageAsk? = null,
+        document: DocumentAsk? = null,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
             // Lengths only: the log can be shared, so a chat's words never go in it (security pass, 2026-12-05).
             logger.i { "Starting chat flow (${prompt.length} chars)" }
+            if (document != null) {
+                runDocumentRead(document, box, scope = this)
+                return@channelFlow
+            }
 
             try {
                 // 1. Retrieve context (RAG + memory + history)
@@ -1020,6 +1041,49 @@ class ChatWithToolsUseCase(
             scope = scope,
             box = box,
             startTime = startTime,
+        )
+    }
+
+    /**
+     * A question about one document ([DocumentAsk]), read the way the Mac reads (the read route): the text cleaned,
+     * cut to what the window holds around the passages that bear on the question (BM25), fenced, and asked under the
+     * read's own instructions. Nothing else rides it: no persona, chat, memory, note, Home fact or tool. The answer's
+     * links are shown as words and it says which document it read ([ReadPrompt.citation]). A window with no room for
+     * any text says so in fixed words and asks no brain.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none. Context: Kev chose "documents M1K3 reads and
+     * remembers" for Android; the Mac's read route scored 50/53 on its blind set with its 12B, and the phone's Big is a
+     * 2B, so the on-device eval decides. Confidence: 0.6.
+     */
+    private suspend fun runDocumentRead(
+        document: DocumentAsk,
+        box: TraceBox,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        box.readHere = true
+        box.trace = box.trace.routed("read-doc")
+        val context = EnrichedContext.empty()
+        val plan = ReadPlan.prepare(document.source, document.question, box.window ?: READ_WINDOW_UNKNOWN)
+        if (plan == null) {
+            scope.send(ChatEvent.Complete(ChatResponse(text = ReadFailureReply.CANNOT_READ, stats = GenerationStats.of(0, 0, context), context = context, toolResults = null)))
+            return
+        }
+        logger.i { "read-doc: ${plan.fit.keptPassages}/${plan.fit.totalPassages} passage(s), cut=${plan.fit.cut}" }
+        answerFromBlock(
+            block = "",
+            question = plan.question,
+            footer = ReadPrompt.citation(document.source.title, plan.fit.cut),
+            toolResults = null,
+            context = context,
+            deviceContext = null,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+            message = plan.prompt,
+            system = plan.instructions,
+            settle = { answer -> ReadPrompt.cleanAnswer(answer) },
+            ifNoAnswer = ReadFailureReply.TRY_AGAIN,
         )
     }
 
@@ -1573,6 +1637,9 @@ class ChatWithToolsUseCase(
 
         /** How many of another app's texts are remembered as such: only the latest can be borrowed by a bare search. */
         const val THEIRS_KEPT = 16
+
+        /** The window a read assumes when the engine does not say its own: the smallest phone's (InferenceTuning). */
+        const val READ_WINDOW_UNKNOWN = 2048
     }
 }
 

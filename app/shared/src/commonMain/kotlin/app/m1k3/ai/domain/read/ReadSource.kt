@@ -221,3 +221,13 @@ class ReadPlan private constructor(
         }
     }
 }
+
+/**
+ * A question about one document, for the turn to read it ([ReadPlan]): the document is the turn's only source. No
+ * persona, chat, memory, note or tool rides with it, and the answer is never said back in a later turn.
+ * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none (Android's own).
+ */
+data class DocumentAsk(
+    val source: ReadSource,
+    val question: String,
+)

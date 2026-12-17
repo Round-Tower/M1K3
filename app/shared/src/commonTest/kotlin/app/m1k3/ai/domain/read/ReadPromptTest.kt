@@ -156,4 +156,12 @@ class ReadPromptTest {
     fun `a clean answer comes back trimmed and otherwise untouched`() {
         assertEquals("It leaves at 9:40.", ReadPrompt.cleanAnswer("\n  It leaves at 9:40. \n"))
     }
+
+    // Android, 2026-12-17: an answer read from a document says which, and whether it read all of it.
+    @Test
+    fun `a read answer names the document it read, and says when it read only parts`() {
+        assertEquals("\n\nRead from “Biscuit's diary”.", ReadPrompt.citation("Biscuit's diary", cut = false))
+        assertEquals("\n\nRead from “Biscuit's diary” (the parts that bear on the question).", ReadPrompt.citation("Biscuit's diary", cut = true))
+        assertTrue(ReadPrompt.citation("A [link](https://x.y)", cut = false).contains("A link"))
+    }
 }
