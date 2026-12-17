@@ -25,8 +25,9 @@ The "Update —" log below is an append-only historical record (signed; not rewr
 is the **current truth** where the log has drifted:
 
 - **LiteRT-LM backend → back, for the Gemma 4 E-series only (corrected 2026-12-17, ADR 0013).** It was
-  dropped on 2026-06-22, unbuilt, for want of a Swift binding. Google now ships one, and `M1K3LiteRT`
-  runs E2B and E4B behind the same provider seam as MLX, at a quarter or less of MLX's memory on a Mac
+  dropped on 2026-06-22, unbuilt, when the June "build both" plan resolved in MLX's favour (its risk list: no
+  official Swift bindings). Google now ships one, and `M1K3LiteRT` runs E2B and E4B behind the same provider
+  seam as MLX, at roughly an eighth to a third of MLX's memory on a Mac
   (`docs/evals/2026-12-17-litert-gemma/`). MLX stays the default engine. It reaches users only by
   winning the Lil audition. The older LiteRT lines below (a C-shim, `RuntimeBenchmark`, a runtime
   picker) are still history: the engine is chosen per model family, not by the person.

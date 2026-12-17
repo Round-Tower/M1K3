@@ -620,7 +620,8 @@ let package = Package(
         // git-lfs mirror clone: the release XCFrameworks by URL + checksum, and the Swift wrapper vendored
         // verbatim from the same tag (Vendor/LiteRTLM/PROVENANCE.md says how to move it). macOS + iOS only:
         // upstream ships no visionOS slice. The Mac slice is a universal 141 MB dylib; the iOS device slice
-        // a 47.6 MB dynamic framework. Nothing in a shipping app links M1K3LiteRT yet: the eval stage does.
+        // a 47.6 MB dynamic framework. Only an eval build of the Mac app links M1K3LiteRT (project.yml includes
+        // project.litert.yml when M1K3_LITERT=YES, which tools/eval/build_eval_app.py sets); shipping builds don't.
         .binaryTarget(
             name: "CLiteRTLM",
             url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM.xcframework.zip",

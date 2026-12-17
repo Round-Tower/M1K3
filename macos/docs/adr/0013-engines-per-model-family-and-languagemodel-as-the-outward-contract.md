@@ -12,19 +12,20 @@ Challenger verdict (2026-12-17): proceed with eyes open; its conditions are the 
 ## Context
 
 ADR 0001 (June) adopted WWDC26's `LanguageModel` as a conformance bridge over M1K3's provider seam.
-Six months on, four of the facts it stood on are no longer true:
+Six months on, two of the facts it stood on are no longer true, and its plan was never carried out:
 
 | ADR 0001 said | Now (SDK 27.2, mlx-swift-lm 3.33.0) |
 |---|---|
 | Apple's `MLXLanguageModel` is not released | It ships as the `MLXFoundationModels` product from mlx-swift-lm 3.32.3 |
 | The protocol has no reasoning segment | `Transcript.Entry.reasoning` exists; images arrive as `Segment.attachment` |
-| A `CustomGenerationOptions` escape hatch | That is `AnyLanguageModel`'s, not Apple's; the SDK has none |
 | Conform each brain | Never wired: `M1K3FoundationModel` (a real conformance) has no construction site |
 
-Separately, PLAN.md has recorded "LiteRT-LM backend → DROPPED, never built" since 2026-06-22, on the
-ground that no Swift binding existed. Google now ships one (LiteRT-LM v0.20.1, Early Preview: an `Engine`
+Separately, PLAN.md has recorded "LiteRT-LM backend → DROPPED, never built" since 2026-06-22: the June
+"build both" plan resolved in MLX's favour, and its risk list noted there were no official Swift bindings.
+Google now ships one (LiteRT-LM v0.20.1, Early Preview: an `Engine`
 actor and `Conversation`, iOS 15+ / macOS 12+ XCFrameworks). The Android app already runs Big on
-LiteRT-LM with the same Gemma 4 E2B file, as standard since 2026-12-10.
+LiteRT-LM with Gemma 4 E2B, as standard since 2026-12-10 (its own pinned bundle, an older revision than
+the one here).
 
 **The spike (2026-12-17, M1 Max 64 GB, on AC, warm GPU, LiteRT-LM 0.20.1, the pinned .litertlm bundles).**
 Raw runs: `docs/evals/2026-12-17-litert-gemma/`.
@@ -36,10 +37,11 @@ Raw runs: `docs/evals/2026-12-17-litert-gemma/`.
 | E4B, 1,024 / 2,048 | 58–60 tok/s | 71 tok/s | 792 MB (1,124 cold) | 6,577 MB |
 | E4B, 4,096 / 8,192 | 50–53 tok/s | 61 tok/s | 1,613 MB (2,000 cold) | 6,941 MB |
 | E4B, 1,024 / 32,000 | 36 tok/s | | 3,063 MB (3,455 cold) | |
-| E4B, an image + 3,382-token prompt / 8,192 | ~53 tok/s | | 2,243 MB | |
+| E4B, an image + ~3,360-token prompt / 8,192 | ~53 tok/s | | 2,243 MB | |
 
-MB is 1,048,576 bytes, as M1K3's eval prints it. MLX here is Python mlx-vlm on the same Mac and prompt.
-LiteRT prefills E4B faster (1,420–1,465 tok/s against 1,032–1,098); MLX decodes 15–40% faster. A cold
+MB is 1,048,576 bytes, as M1K3's eval prints it. MLX here is Python mlx-vlm on the same Mac; LiteRT's rows
+are its built-in benchmark (same token counts, not the same text). LiteRT prefills E4B faster (1,380–1,465
+tok/s against 1,032–1,098); MLX decodes 15–40% faster. A cold
 LiteRT load touches the mapped bundle, so resident memory peaks higher than the footprint (E4B at 8,192:
 3,583 MB cold, 1,103 MB warm). Both measures stay under Lil's cap.
 
@@ -84,16 +86,21 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 
 ## Owed before a LiteRT brain is something a person can pick
 
-- **App size.** The macOS dylib is 141 MB universal (67 MB arm64); the iOS framework is 47.6 MB. Thin
-  the Mac binary to arm64, and mirror both zips (MIRRORING_WEIGHTS.md) so a moved GitHub asset cannot
-  break a build.
+- **App size.** The macOS dylib is 141 MB universal (67 MB arm64); it lands in the app as 135 MB, because
+  `ARCHS=arm64` doesn't thin a prebuilt binary. The iOS framework is 47.6 MB. Until a LiteRT brain wins,
+  only eval builds link it (`project.litert.yml`, included when `M1K3_LITERT=YES`). Before it ships: thin the
+  Mac binary to arm64, and mirror both zips (MIRRORING_WEIGHTS.md) so a moved GitHub asset cannot break a build.
 - **Capabilities the MLX brains have that the LiteRT provider does not yet:** ImageLooking,
   ImageCaptioning, TextReading, RawChat, RawCompletion, ThinkBudgetForcing. Until then a LiteRT brain
   is reachable only by the eval stage's override.
 - **Tokenizer files** come from the matching mlx-community repo at a pinned revision. Add them to the
   ADR 0002 manifest so they are hash-checked like weights.
-- **A cancel-storm soak** (start and stop a turn many times) before any UI wiring. Upstream has open
-  teardown bugs on the callback thread.
+- **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
+  is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
+  on multi-turn chats until the extra tokens are accounted for exactly.
+- **The cancel-storm soak on a phone.** On this Mac it passes (the live tests: twenty stops in the queue,
+  prefill and decode, nothing left held, the next turn's first output in about a second). Upstream still has
+  open teardown bugs on the callback thread, and the runner has no shutdown that drains stopped conversations.
 - **No network during a run**: check sockets (lsof or nettop) while a LiteRT brain answers.
 - **Phones.** Nothing here was measured on an iPhone. The QA_2_0 soak (E2B on a 6 GB phone, E4B on an
   8 GB phone) decides the iOS line-up.
@@ -105,9 +112,9 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 
 ## Consequences
 
-- Positive: Gemma's E-series runs at a fraction of MLX's memory, the same file serves Android and Apple,
-  and Lil can offer a US open-weight model that sees. The seam already existed, so the engine is about
-  830 lines plus tests.
+- Positive: Gemma's E-series runs at a fraction of MLX's memory, one engine and model family serve
+  Android and Apple, and Lil can offer a US open-weight model that sees. The seam already existed, so the
+  engine is about 920 lines plus tests.
 - Negative: a second native engine to keep current (Early Preview API, a 0.x tag), and a larger app.
   On the Mac, LiteRT's GPU path is WebGPU, so a Metal-specific regression there would be invisible to us.
 - Neutral: model choices stay evidence-led. This ADR changes which engines may compete, not who wins.

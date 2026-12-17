@@ -71,6 +71,23 @@ struct LiteRTPromptDeltaTests {
         #expect(LiteRTPromptDelta.plan(held: held, fullRender: full) == .restart(full))
     }
 
+    @Test("a KV that holds exactly what was sent and generated keeps that as its mirror")
+    func mirrorExact() {
+        let count = { (text: String) in text.count }
+        #expect(LiteRTPromptDelta.heldAfterTurn(mirror: "abcdef", kvTokens: 6, tokenCount: count) == "abcdef")
+    }
+
+    @Test("any other count is drift, a turn-close's two tokens included: nothing is held, the next send starts over")
+    func mirrorDrift() {
+        let count = { (text: String) in text.count }
+        // The 2026-12-17 soak: a finished text turn sits past its mirror. Accepting it by count made
+        // greedy answers diverge from a fresh prefill, so it stays drift.
+        #expect(LiteRTPromptDelta.heldAfterTurn(mirror: "abc", kvTokens: 5, tokenCount: count) == nil)
+        #expect(LiteRTPromptDelta.heldAfterTurn(mirror: "abc", kvTokens: 7, tokenCount: count) == nil)
+        #expect(LiteRTPromptDelta.heldAfterTurn(mirror: "abc", kvTokens: 2, tokenCount: count) == nil)
+        #expect(LiteRTPromptDelta.heldAfterTurn(mirror: "abc", kvTokens: -1, tokenCount: count) == nil)
+    }
+
     @Test("an empty conversation always starts with the whole render")
     func emptyHeldStarts() {
         #expect(LiteRTPromptDelta.plan(held: "", fullRender: "abc") == .restart("abc"))
@@ -194,3 +211,35 @@ struct LiteRTFileCheckTests {
         #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
     }
 }
+
+#if canImport(LiteRTLM)
+    struct LiteRTStopStateTests {
+        @Test("a stop while the stream runs is cancelled by the handler, once")
+        func stopWhileRunning() {
+            var state = StopState.notStarted
+            let sendCancels = state.started()
+            let handlerCancels = state.requested()
+            let secondStop = state.requested()
+            #expect(!sendCancels && handlerCancels && !secondStop)
+            #expect(state == .cancelled)
+        }
+
+        @Test("a stop before or during the send call is held, then cancelled by the send itself, once")
+        func stopBeforeStart() {
+            var state = StopState.notStarted
+            let handlerCancels = state.requested()
+            #expect(!handlerCancels && state == .stopRequested)
+            let sendCancels = state.started()
+            let secondStop = state.requested()
+            #expect(sendCancels && !secondStop)
+            #expect(state == .cancelled)
+        }
+
+        @Test("no stop: nobody cancels")
+        func noStop() {
+            var state = StopState.notStarted
+            let sendCancels = state.started()
+            #expect(!sendCancels && state == .started)
+        }
+    }
+#endif

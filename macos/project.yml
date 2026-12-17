@@ -94,6 +94,13 @@
 # AppDelegate.application(_:open:). One plist serves both Mac lanes (Developer ID and MAS differ only in entitlements).
 # Pinned per target by SharedFileIntakeScanTests. Confidence 0.8 (verified by launch on the Debug build).
 
+# The LiteRT-LM brain (ADR 0013) links into the Mac app ONLY when M1K3_LITERT=YES at generation
+# (tools/eval/build_eval_app.py sets it): it is eval-only until it wins a brain, and its macOS
+# dylib is 141 MB universal. A shipping build (Xcode Cloud, release-macos.sh) never sets it.
+include:
+  - path: project.litert.yml
+    enable: ${M1K3_LITERT}
+
 name: M1K3
 
 options:
@@ -330,10 +337,6 @@ targets:
         product: M1K3AgentTools
       - package: M1K3
         product: M1K3MLX
-      # The LiteRT-LM brain (ADR 0013): reached only by the eval stage's audition override today.
-      # The Mac slice adds a 141 MB universal dylib (67 MB arm64): thin it and mirror the zips before merge.
-      - package: M1K3
-        product: M1K3LiteRT
       - package: M1K3
         product: M1K3WhisperKit
       - package: M1K3

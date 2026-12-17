@@ -36,6 +36,7 @@
 
 //  Review: claude-opus-5-5, 2026-10-15: `sound-context` for SoundContextListener.
 //  Review: Kev + claude-fable-5.2, 2026-11-11 — the `local-api` category (the Local API's listener and app glue). Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — the `litert` category (M1K3LiteRT, ADR 0013). Confidence 0.9.
 import Foundation
 import os
 
@@ -70,6 +71,8 @@ public enum M1K3Log {
         case security
         /// MLX model load / brain swap.
         case mlxLoad = "mlx-load"
+        /// LiteRT-LM brains (Gemma 4 E-series): load, each send's append/restart and KV check, retired conversations.
+        case litert
         /// Time-to-first-token and decode throughput.
         case ttft
         /// Model weight download (HuggingFace bridge).

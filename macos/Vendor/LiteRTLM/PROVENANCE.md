@@ -16,7 +16,7 @@ because SwiftPM's checkout of it is a git-lfs mirror clone of more than 600 MB
 (measured 2026-12-17), which every CI run would pay.
 
 Why not the `LiteRTLMFoundationModels` adapter (`swift/apple_fm`): at v0.20.1 it
-does not compile on Xcode 27 (upstream issue #4685, still open: `LiteRTSegments.swift` uses
+does not compile on Xcode 27 (upstream issue #4685, still open: its LiteRTSegments.swift uses
 `Transcript.CustomSegment`, which the GM SDK removed; `main` has dropped that file, no tag has yet),
 and it replays one prior exchange, cuts tool output to 240 characters and allows
 two tool rounds. M1K3 drives LiteRT's `Conversation` behind its own seam instead

@@ -30,8 +30,15 @@
 //  assembly; the audition decides). Prior: Unknown (new file).
 //  Open: no persona-prefix KV reuse across turns yet (Conversation.clone() could carry one);
 //  no ImageLooking / ImageCaptioning / TextReading / RawChat / ThinkBudgetForcing surfaces
-//  (ADR 0013 lists them as owed before any swap); iOS compiles but is wired nowhere; no
-//  cancel-storm soak yet.
+//  (ADR 0013 lists them as owed before any swap); iOS compiles but is wired nowhere; a text
+//  turn never appends (its KV sits past the mirror); no shutdown drains stopped conversations.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — the branch review and the live soak folded in. A stop
+//  before the stream starts no longer cancels-then-sends on one conversation (`StopState`, and a
+//  cancellation check before the engine is touched); a restart no longer holds the old conversation
+//  (which made every turn after a stop wait 3 s+); a fresh seed per conversation; `card-mode` reaches
+//  the sampler; plain turns carry the instructions override or the persona, as MLX's do. The
+//  cancel-storm soak (LiteRTLiveSoakTests) now passes on this Mac, so it leaves the Open line.
+//  Confidence 0.75.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -62,16 +69,26 @@
         ///   - environment: `M1K3_SAMPLING` picks the sampling arm, as for MLX;
         ///     `M1K3_LITERT_APPEND=0` turns off appending to a live conversation (every send
         ///     prefills the whole render), the A/B arm for the delta path.
-        public init(
+        public convenience init(
             model: LiteRTModel, maxTokens: Int, windowTokens: Int = LiteRTBrainProvider.maxWindowTokens,
             environment: [String: String] = ProcessInfo.processInfo.environment
         ) {
+            self.init(
+                model: model, maxTokens: maxTokens, windowTokens: windowTokens,
+                sampling: LiteRTSampling(
+                    profile: SamplingProfile.resolve(modelID: model.id, environment: environment, thinking: false)
+                ),
+                appendAllowed: environment["M1K3_LITERT_APPEND"] != "0"
+            )
+        }
+
+        /// The seam the live tests use (greedy sampling, the append path on or off).
+        init(model: LiteRTModel, maxTokens: Int, windowTokens: Int, sampling: LiteRTSampling, appendAllowed: Bool) {
             self.model = model
             self.maxTokens = maxTokens
-            sampling = LiteRTSampling(profile: SamplingProfile.resolve(modelID: model.id, environment: environment))
+            self.sampling = sampling
             runner = LiteRTRunner(
-                model: model, windowTokens: min(windowTokens, Self.maxWindowTokens),
-                appendAllowed: environment["M1K3_LITERT_APPEND"] != "0"
+                model: model, windowTokens: min(windowTokens, Self.maxWindowTokens), appendAllowed: appendAllowed
             )
         }
 
@@ -95,9 +112,15 @@
             runner.loadedTokenizer?.encode(text: text, addSpecialTokens: false).count
         }
 
+        /// The system turn a plain generation carries, as on the MLX path: the task's override
+        /// (`InferenceIntent.withInstructions`, e.g. summaries), else the compact persona.
+        var plainTurn: ToolMessage {
+            .system(InferenceIntent.instructions ?? M1K3Persona.compactPrompt(for: personaVariant))
+        }
+
         public func generate(prompt: String) async throws -> String {
             let session = LiteRTToolTurnSession(provider: self, tools: [])
-            let turn = try await session.send([.user(prompt)], onToken: { _ in })
+            let turn = try await session.send([plainTurn, .user(prompt)], onToken: { _ in })
             await session.finish()
             switch turn {
             case let .text(text): return text
@@ -111,7 +134,7 @@
                 let task = Task {
                     let session = LiteRTToolTurnSession(provider: self, tools: [])
                     do {
-                        _ = try await session.send([.user(prompt)], onToken: { continuation.yield($0) })
+                        _ = try await session.send([plainTurn, .user(prompt)], onToken: { continuation.yield($0) })
                     } catch {
                         liteRTLog.error("litert streaming failed: \(String(describing: error), privacy: .public)")
                     }
@@ -193,6 +216,7 @@
             let tools = tools
             let owner = id
             let turn: ToolTurn = try await runner.gate.run {
+                try Task.checkCancellation() // stopped while queued: don't open or prefill anything
                 let loaded = try await runner.ensureLoaded(progress: { _ in })
                 let rendered = try provider.render(full, tools: tools, tokenizer: loaded.tokenizer)
                 let processor = ToolCallProcessor(format: .gemma4, tools: rendered.specs, toolCallPolicy: .init())
@@ -273,6 +297,8 @@
             var appends = 0
             var restarts = 0
             var kvMismatches = 0
+            /// The last send's KV count and what its mirror tokenises to.
+            var lastKV = (actual: 0, mirror: 0)
         }
 
         init(model: LiteRTModel, windowTokens: Int, appendAllowed: Bool) {
@@ -283,6 +309,15 @@
 
         var loadedTokenizer: (any MLXLMCommon.Tokenizer)? {
             state.withLock { $0.loaded?.tokenizer }
+        }
+
+        /// How sends went so far: appended to a held conversation, restarted from the whole render,
+        /// or found the KV count off its mirror. Read by the live soak; the same numbers are logged.
+        var counts: (appends: Int, restarts: Int, kvMismatches: Int, retiredHeld: Int, lastKV: (actual: Int, mirror: Int)) {
+            state.withLock { s in
+                let retiredHeld: Int = s.retired.count
+                return (s.appends, s.restarts, s.kvMismatches, retiredHeld, s.lastKV)
+            }
         }
 
         /// Call inside `gate`.
@@ -330,15 +365,19 @@
         ) async throws {
             let loaded = try await ensureLoaded(progress: { _ in })
             await purgeRetired()
-            let (live, held) = state.withLock { s in
-                appendAllowed && s.owner == owner && s.conversation != nil ? (s.conversation, s.held) : (nil, "")
+            try Task.checkCancellation()
+            // Only the text: a reference to the live conversation held here across a restart would
+            // keep it from ever reading as ours alone, so the purge would wait out its deadline.
+            let held = state.withLock { s in
+                appendAllowed && s.owner == owner && s.conversation != nil ? s.held : ""
             }
             let conversation: Conversation
             let text: String
             switch LiteRTPromptDelta.plan(held: held, fullRender: fullRender) {
             case let .append(tail):
-                // `held` is only non-empty with a live conversation of this owner.
-                conversation = live!
+                // `held` is only non-empty with a live conversation of this owner, and the gate
+                // keeps it there.
+                conversation = state.withLock { $0.conversation }!
                 text = tail
                 state.withLock { $0.appends += 1 }
             case let .restart(whole):
@@ -353,18 +392,25 @@
                 RepetitionPenaltyConfig(repetitionPenalty: $0, windowSize: sampling.repetitionWindow)
             }
             var generated = ""
+            // LiteRT: a conversation is never used after `cancel()`, and no two calls on it overlap.
+            // So a stop that arrives before or during the (synchronous) send call is held until the
+            // call returns, and `cancel()` runs once, after it.
+            let stop = Mutex(StopState.notStarted)
             do {
+                try Task.checkCancellation()
                 try await withTaskCancellationHandler {
-                    for try await message in conversation.sendMessageStream(
+                    let stream = conversation.sendMessageStream(
                         Message(contents: Contents(contents: contents), role: .user),
                         repetitionPenaltyConfig: repetition, maxOutputTokens: maxOutputTokens
-                    ) {
+                    )
+                    if stop.withLock({ $0.started() }) { try? conversation.cancel() }
+                    for try await message in stream {
                         let piece = message.contents.toString
                         generated += piece
                         onChunk(piece, message.channels["thought"])
                     }
                 } onCancel: {
-                    try? conversation.cancel()
+                    if stop.withLock({ $0.requested() }) { try? conversation.cancel() }
                 }
                 try Task.checkCancellation()
             } catch {
@@ -376,11 +422,15 @@
             // What the session believes the KV holds, checked against the KV's own count (BOS
             // included). Drift of any kind means the next send must not append.
             let mirror = fullRender + generated
-            let expected = loaded.tokenizer.encode(text: mirror, addSpecialTokens: true).count
+            let tokenizer = loaded.tokenizer
+            let count = { (text: String) in tokenizer.encode(text: text, addSpecialTokens: true).count }
+            let expected = count(mirror)
             let actual = (try? conversation.getTokenCount()) ?? -1
+            let nowHeld = LiteRTPromptDelta.heldAfterTurn(mirror: mirror, kvTokens: actual, tokenCount: count)
             let stats = state.withLock { s -> (Int, Int, Int) in
-                if actual == expected {
-                    s.held = mirror
+                s.lastKV = (actual, expected)
+                if let nowHeld {
+                    s.held = nowHeld
                 } else {
                     s.held = ""
                     s.kvMismatches += 1
@@ -397,7 +447,8 @@
             retireCurrent()
             await purgeRetired(waitingUpTo: .seconds(3))
             let sampler = try SamplerConfig(
-                topK: sampling.topK, topP: sampling.topP, temperature: sampling.temperature, seed: 0
+                topK: sampling.topK, topP: sampling.topP, temperature: sampling.temperature,
+                seed: Int.random(in: 0 ... Int(Int32.max))
             )
             let conversation = try await loaded.engine.createConversation(
                 with: ConversationConfig(
@@ -443,7 +494,7 @@
                     if left > 0 { liteRTLog.notice("litert \(left) retired conversation(s) still held by LiteRT") }
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(20))
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
             }
         }
 
@@ -455,6 +506,36 @@
                     s.owner = nil
                     s.held = ""
                 }
+            }
+        }
+    }
+
+    /// Who calls `cancel()` on a send: the stop handler if the stream has started, else the send
+    /// itself, right after its native call returns. Exactly one of them, at most once.
+    enum StopState: Equatable {
+        case notStarted, started, stopRequested, cancelled
+
+        /// The send call returned. True if a stop came in meanwhile, so the caller cancels now.
+        mutating func started() -> Bool {
+            if self == .stopRequested {
+                self = .cancelled
+                return true
+            }
+            self = .started
+            return false
+        }
+
+        /// A stop arrived. True if the stream is running, so the handler cancels now.
+        mutating func requested() -> Bool {
+            switch self {
+            case .started:
+                self = .cancelled
+                return true
+            case .notStarted:
+                self = .stopRequested
+                return false
+            case .stopRequested, .cancelled:
+                return false
             }
         }
     }

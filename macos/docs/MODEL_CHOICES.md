@@ -729,8 +729,8 @@ the verify owed.
 ## 2026-12-17 — Gemma 4 E-series on LiteRT-LM: an engine, not yet a pick
 
 **What moved:** Gemma 4 E2B and E4B now run on Google's LiteRT-LM as well as MLX (`M1K3LiteRT`, ADR 0013),
-eval-only. On this Mac, same prompt, E4B's own peak is 1,613 MB footprint (3,583 MB resident, cold) on
-LiteRT against 6,941 MB on MLX; MLX decodes 15–40% faster, LiteRT prefills E4B ~35% faster
+eval-only. On this Mac at an 8,192 window, E4B's peak is 1,613 MB footprint warm (2,000 cold; resident 1,103
+warm, 3,583 cold) on LiteRT against 6,941 MB footprint (5,820 resident) on MLX, same token counts; MLX decodes 15–40% faster, LiteRT prefills E4B ~35% faster
 (`docs/evals/2026-12-17-litert-gemma/`). That reopens the 2026-10-08 Lil call, where E4B tied Qwen3.5-4B on
 quality and lost only on memory (10.3 GB).
 

@@ -68,6 +68,9 @@ Review: Kev + claude-fable-5.1, 2026-10-09 — `kind_rows` / `kind_table`: a per
 latency-only and content columns (step 5 of the Qwen3.5 stream read "code-gen 24/30" off the JSON by hand).
 Review: Kev + claude-fable-5.1, 2026-10-09 — `over_lil_own_peak_cap`: the summary flags a lil run whose own peak
 exceeds the signed 5 GB cap (BrainTier.lilOwnPeakCapGB); the bake-off had applied it by eye.
+Review: Kev + claude-opus-5-5, 2026-12-17 — `process_own_peaks`: a run that records BrainRun.processMemory is gated
+on BOTH its own footprint and resident peaks (Kev), since MLX's counter can't see a LiteRT brain. Old reports keep
+the MLX rule. Confidence 0.85.
 Review: Kev + claude-fable-5.1, 2026-10-10 — `--think-steer` (the think-phase A/B clause) and two think columns
 in `kind_rows` / `kind_table` (median ~tokens and ms of the think block, from the new score fields).
 Review: Kev + claude-opus-5-5, 2026-10-10 — `--router off` (the live path, no route: the arm's like-for-like
@@ -752,6 +755,15 @@ def over_lil_own_peak_cap(brain_id: str, own_mb: int | None) -> bool:
     return brain_id == "lil" and own_mb is not None and own_mb > LIL_OWN_PEAK_CAP_GB * 1024
 
 
+def process_own_peaks(run: dict) -> tuple[int, int] | None:
+    """The run's own phys_footprint and resident peaks (BrainRun.processMemory, 2026-12-17), never negative."""
+    pm = run.get("processMemory")
+    if not pm:
+        return None
+    return (max(0, pm["peakFootprintMB"] - pm["footprintAtStartMB"]),
+            max(0, pm["peakResidentMB"] - pm["residentAtStartMB"]))
+
+
 def summarise(doc_path: Path) -> str:
     doc = json.loads(doc_path.read_text())
     lines = []
@@ -767,14 +779,22 @@ def summarise(doc_path: Path) -> str:
         # Same rule as BrainRun.ownPeakMemoryMB: peak below resident means no number.
         own_mb = peak - resident if peak is not None and resident is not None and peak >= resident else None
         own = f" (own {own_mb} MB)" if own_mb is not None else ""
-        if over_lil_own_peak_cap(label, own_mb):
+        process = process_own_peaks(run)
+        if process is not None:
+            # Kev, 2026-12-17: with the process's own peaks recorded, BOTH gate Lil. MLX's counter can't
+            # see a LiteRT brain's memory, so it no longer decides alone.
+            footprint, resident_own = process
+            own += f", process own: footprint {footprint} MB, resident {resident_own} MB"
+            if over_lil_own_peak_cap(label, max(footprint, resident_own)):
+                own += f" ⚠ OVER the Lil RAM cap ({LIL_OWN_PEAK_CAP_GB} GB own footprint or resident)"
+        elif over_lil_own_peak_cap(label, own_mb):
             own += f" ⚠ OVER the Lil RAM cap ({LIL_OWN_PEAK_CAP_GB} GB own peak)"
         shipped = sum(1 for s in scores if _shipped(s)) if _has_shipped(scores) else None
         lines.append(f"  {label} [{model}]: {passed}/{len(scores)} trials passed" + (f" ({na} n/a)" if na else "")
                      + (f", {latency_only} latency-only (content {passed + latency_only}/{len(scores)})"
                         if latency_only else "")
                      + (f", shipped {shipped}/{len(scores)} (the leak guard applied)" if shipped is not None else "")
-                     + (f", peak {peak} MB{own}" if peak is not None else ""))
+                     + (f", peak {peak} MB{own}" if peak is not None else (own if process is not None else "")))
         if scores:
             lines.append(kind_table(kind_rows(everything), shipped=shipped is not None))
     prov = doc.get("provenance", {})

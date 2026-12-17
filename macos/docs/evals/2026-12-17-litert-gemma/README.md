@@ -1,7 +1,8 @@
 # 2026-12-17 — Gemma 4 E-series on LiteRT-LM, against MLX, on a Mac
 
 Why: the December model and engine review (Kev's upload) recommended LiteRT-LM for Gemma 4 E2B on iOS.
-PLAN.md had LiteRT "DROPPED" since June for want of a Swift binding; Google now ships one. Kev, the same
+PLAN.md had LiteRT "DROPPED" since June, when the "build both" plan resolved in MLX's favour (its risk list: no
+official Swift bindings). Google now ships one. Kev, the same
 day: "LiteRT for Gemma is a big win, especially because of US open weight models usage." Decision record:
 ADR 0013.
 
@@ -11,7 +12,10 @@ pinned in `LiteRTCatalogue` (E2B `ee5aff3c`, E4B `80a37bb0`), GPU backend.
 **MLX:** Python mlx-vlm 0.8.5 on mlx-community `gemma-4-e2b-it-4bit` @ `23876752` and `gemma-4-e4b-it-4bit`
 @ `475b9088`. That is MLX's kernels, not M1K3's Swift generate loop. M1K3's own MLX E4B peaked at 10.3 GB
 in-app in October (MODEL_CHOICES, 2026-10-08).
-**Prompt:** the same filler text cut to the stated token count, plus "Summarise the text above.", greedy.
+**Prompts: the same token counts, not the same text.** LiteRT's rows come from its built-in benchmark
+(`benchmark(prefillTokens:decodeTokens:)`: a synthetic prompt of the stated length, a fixed 256-token decode, the
+default sampler). MLX's come from a filler text cut to that length plus "Summarise the text above.", greedy,
+stopping when the model stops. Read the speeds as indicative and the memory as solid.
 **Reproduce:** `macos/scratch/litert-spike/` (`probe/` builds against `macos/Vendor/LiteRTLM`; `models/fetch.sh`
 and `mlx/fetch_mlx.sh` fetch by pinned revision and hash; `mlx/bench_mlx.py` under `/usr/bin/time -l`).
 Raw output: `runs/`.
@@ -20,11 +24,12 @@ Raw output: `runs/`.
 
 Footprint is phys_footprint, what iOS jetsam counts. Resident includes mapped file pages. Memory is in MB
 of 1,048,576 bytes, as the probe and M1K3's eval print it. LiteRT's figure is the probe process's own peak;
-MLX's is `/usr/bin/time -l` on the Python process. Two runs a row for LiteRT, the warm one first.
+MLX's is `/usr/bin/time -l` on the Python process. LiteRT ran two or three times a row: the first run after a
+load is cold (init 2–6.5 s), the rest warm; ranges are the warm runs, cold figures in brackets.
 
 | Model | Prompt / KV | Engine | Decode | Prefill | First token | Peak footprint (MB) | Peak resident (MB) |
 |---|---|---|---|---|---|---|---|
-| E2B | 1,024 / 2,048 | LiteRT | 85–86 tok/s | 3,390–3,430 tok/s | 0.31 s | 623–632 | 591–596 |
+| E2B | 1,024 / 2,048 | LiteRT | 85–86 tok/s | 3,390–3,430 tok/s | 0.31 s | 623–632 (852 cold) | 591–596 (1,563 cold) |
 | E2B | 1,024 | MLX | 105 tok/s | 3,100 tok/s | 0.38 s | 4,980 | 4,291 |
 | E2B | 4,096 / 8,192 | LiteRT | 73–75 tok/s | 3,660–4,060 tok/s | 1.0–1.1 s | 1,370 (1,586 cold) | 876 (1,841 cold) |
 | E2B | 4,096 | MLX | 101 tok/s | 2,885 tok/s | 1.5 s | 5,167 | 4,287 |
@@ -47,11 +52,15 @@ Read it as:
 **KV window (E4B, 1,024 prompt, 64 out):** 16,384 → 48 tok/s, 1,854 MB footprint (2,233 cold). 32,768
 asked is clamped to 32,000 → 36 tok/s, 3,063 MB (3,455 cold); cold resident 3,308 MB. `runs/e4b-kv-scaling.txt`.
 
-**Vision + a 3,382-token prompt (a receipt photo):** both models read it right ("12.40 EUR … CAFE LUNA").
+**Vision + a ~3,360-token prompt (a receipt photo; the KV held 3,382 / 3,386 tokens after the answer):**
+both models read it right ("12.40 EUR … CAFE LUNA").
 E4B: first token 2.8 s, footprint peak 2,217–2,243 MB, resident peak 1,278–1,457 MB. E2B: 1.2 s,
 footprint peak 1,945–1,947 MB. `runs/vision-long.txt`.
 
 ## Does M1K3's grammar survive the engine? (the pass-through template)
+
+These came from the spike's interactive probe runs and were not saved to `runs/`; the live tests below
+re-check the parts M1K3 depends on.
 
 M1K3 renders Gemma 4 itself (its shipped template, `<bos>` stripped since LiteRT adds one) and gives
 LiteRT a pass-through template:
@@ -64,6 +73,23 @@ LiteRT a pass-through template:
   `LiteRTThoughtStream` re-wraps it in Gemma's channel markers so `ReasoningSplit` reads it unchanged.
 - An image attaches to an `<|image|>` placeholder: same answer, KV 320.
 - Streaming is per token (~81 chunks/s).
+
+## The engine under stress (live tests, `M1K3_LITERT_LIVE=1 tools/dev/tdd.sh M1K3LiteRTTests`)
+
+`Tests/M1K3LiteRTTests/LiteRTLiveSoakTests.swift`, E2B, this Mac:
+
+- **Twenty turns stopped**: in the queue, the prefill and the decode (309–474 chunks streamed before the stop).
+  No crash; the next turn's first output came 0.93–1.28 s after its send; no stopped conversation was left held;
+  a clean turn afterwards answered right. The first version of the runner failed this: a stop that arrived before
+  the stream started called `cancel()` and then sent on the same conversation (upstream forbids both), and a
+  restart held a reference that kept the old conversation alive, so each turn after a stop waited 3 s or more.
+  Both are fixed (`StopState`; the append branch alone touches the live conversation).
+- **Appending after a text answer doesn't happen.** A finished text turn's KV sits past `render + generated`
+  (+2 tokens on a first turn, +1 after), so the runner's mirror check sends every text turn as a full prefill.
+  Accepting "mirror + `<turn|>\n`" by count was tried; greedy answers then diverged from a fresh prefill within
+  ~25 tokens, so it was taken out. The guard test now pins it: greedy answers from the append path equal a fresh
+  prefill's. Appending after a text turn is owed; the tool-call case (where the stop marker is in the text) is
+  the one the spike saw append (95 → 130 tokens).
 
 ## The in-app Lil audition (owed)
 

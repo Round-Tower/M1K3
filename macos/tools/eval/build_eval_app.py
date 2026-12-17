@@ -29,6 +29,8 @@ same env. Confidence 0.85 until a fresh derived dir builds through this file.
 Review: Kev + claude-fable-5.1, 2026-10-25 — `--configuration Debug|Release` (Debug stays the default): every
 October arm was a Debug build and no document said so. The products path follows the configuration; the app
 stamps it into provenance (`buildConfiguration`), and compare_arms flags a mixed pair.
+Review: Kev + claude-opus-5-5, 2026-12-17 — `M1K3_LITERT=YES` in the build's environment, so xcodegen links
+the LiteRT-LM brain into eval apps only (ADR 0013; project.litert.yml). Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -117,6 +119,9 @@ def build_env(base: Mapping[str, str]) -> dict[str, str]:
     env[f"GIT_CONFIG_KEY_{index}"] = "core.fsmonitor"
     env[f"GIT_CONFIG_VALUE_{index}"] = "false"
     env["GIT_CONFIG_COUNT"] = str(index + 1)
+    # ADR 0013: xcodegen includes project.litert.yml (the LiteRT-LM brain) only with this set, so an eval
+    # arm can audition it while a shipping build never links its 141 MB dylib.
+    env["M1K3_LITERT"] = "YES"
     return env
 
 

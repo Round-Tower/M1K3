@@ -36,6 +36,12 @@ def test_the_build_turns_git_fsmonitor_off_and_keeps_the_rest():
     assert env["PATH"] == "/bin"
 
 
+def test_an_eval_build_links_the_litert_brain():
+    # ADR 0013: project.litert.yml (the LiteRT-LM brain) is included only when M1K3_LITERT=YES at
+    # generation, so an eval arm can audition it and a shipping build never carries its 141 MB dylib.
+    assert bea.build_env({"PATH": "/bin"})["M1K3_LITERT"] == "YES"
+
+
 def test_build_env_appends_after_git_config_entries_already_set():
     env = bea.build_env({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "x"})
     assert env["GIT_CONFIG_COUNT"] == "2"
