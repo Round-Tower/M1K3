@@ -137,11 +137,14 @@ class NotesSearchStoreTest {
             runCurrent()
 
             assertTrue(store.state.value is NotesSearchState.Fetching, "${store.state.value}")
-            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            // Final review of #995: while it waits, the yes is not on record, so an app killed in the wait does not
+            // pick the download up at its next launch with nothing asked. The try in this sitting has it back.
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID), "no yes on record while it waits")
             assertEquals(1, fetches)
             advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.first() + 1)
             runCurrent()
             assertEquals(2, fetches)
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID), "the try has its yes back")
         }
 
     @Test
@@ -198,6 +201,24 @@ class NotesSearchStoreTest {
             }
 
             assertEquals(NotesSearchState.Failed(NotesSearchStore.DID_NOT_FINISH), store.state.value)
+        }
+
+    @Test
+    fun `an app closed while the download waits to try again does not pick it up at the next launch`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            part = 100_000_000
+            steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+            runCurrent()
+
+            // The process is killed in the wait; a new one starts.
+            val next = store()
+            next.start()
+            runCurrent()
+
+            assertEquals(1, fetches, "nothing fetched unasked")
         }
 
     @Test

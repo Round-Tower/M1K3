@@ -47,8 +47,8 @@ private val logger = Logger.withTag("NotesSearchStore")
  * animation for each required".
  * Review: Kev + claude-opus-5.5, 2026-12-17 — a dropped connection ([Step.Stopped.dropped]) is tried again,
  * [RETRY_AFTER_MS], before the fetch gives its yes back: on Kev's Pixel it died twice on a drop minutes in and
- * waited a day for him to open Settings. The tries are this sitting's only; the yes still never outlives a
- * fetch that stopped. A try that got further earns the tries back. The yes never named a network, so a retry
+ * waited a day for him to open Settings. The tries are this sitting's only: the yes is off record while a try
+ * waits (final review of #995), so it never outlives a fetch that stopped or an app killed in the wait. A try that got further earns the tries back. The yes never named a network, so a retry
  * may finish on mobile data where the drop was on Wi-Fi, as the first try could have. Confidence 0.8: tested
  * over the stand-in; the real drop is seen only on a phone.
  */
@@ -209,7 +209,11 @@ class NotesSearchStore(
                         }
                         // The bar stays where the fetch got to while it waits.
                         show(mine, NotesSearchState.Fetching(NotesSearchState.percentOf(partBytes())))
+                        // No yes on record while it waits: an app killed in the wait must not pick the download up
+                        // at its next launch with nothing asked ([start]). The try in this sitting has it back.
+                        consent.withdraw(ID)
                         delay(wait)
+                        consent.accept(ID)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
