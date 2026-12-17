@@ -133,9 +133,10 @@ or under 5 GB on both arms; a tie keeps both as Lil, the person picks, and Kev p
   The checker didn't recognise the phrasing.
 - **Both pass the RAM gate,** on both peaks, on both arms. Qwen's footprint is within 25 MB of the 5 GB cap;
   Gemma's is about 0.4–0.5 GB lower, and its resident peak is about half.
-- **Gemma on LiteRT is slower:** a median answer of 7.5–7.7 s against 4.6 s, higher in every kind. The spike
-  measured MLX decoding the same Gemma 15–40% faster; here the model differs too, so this table does not say
-  how much is engine and how much is model.
+- **Gemma on LiteRT is slower:** a median answer of 7.5–7.7 s against 4.6 s, slower on 208 of 241 fixtures.
+  Not in every kind: it is faster on vision (4.4–4.9 s against 6.6–6.9 s), where Qwen's persona cache is
+  skipped. The instruction-following median also favours Gemma, but only because Qwen thinks on 2 of those 6
+  fixtures; on the other 4 Gemma is slower. Where the time goes is in the next section.
 - **The smoke run doesn't count against the gate:** it peaked at 5,095 MB footprint and 6,419 MB resident,
   because the 3.5 GB bundle's first download and first GPU compile fell inside its measured window.
 - **Network:** the Qwen arm, none. The LiteRT arm, one Hugging Face metadata check per load (see the privacy
@@ -144,6 +145,108 @@ or under 5 GB on both arms; a tie keeps both as Lil, the person picks, and Kev p
 **By Kev's rule this is a tie, so both stay as Lil and the person picks.** It is not offered yet: ADR 0013's
 owed list comes first (offline-first loading and the tokenizer pins, the capabilities the provider lacks, app
 size), and the default, with the speed gap above, is Kev's call.
+
+## Where the LiteRT arm's time goes, and what would close the gap (17 Dec, night)
+
+Kev: "What could make LiteRT better?" Seven read-only lenses (scorecards, window, engine knobs, upstream,
+offline, parity) plus a standalone window sweep, then a synthesis and an adversarial check of every number.
+Measured from the scorecards, re-tokenised with each model's own tokenizer, and from the app's `litert` log:
+
+- **Every LiteRT send was a full prefill** (489 of 489, `appends=0`). The largest KV after any send was 3,919
+  of the 32,000 allocated; the median 2,070.
+- **The 3.3 s median gap** (Qwen's 7 thinking fixtures left out) splits roughly into: about 1.4 s of fixed
+  cost (Gemma prefills its ~1,870-token prompt every turn, Qwen reuses a cached persona and prefills ~270
+  tokens), about 1.4 s of slower decoding (Gemma 34–37 tok/s in the app, a fit; Qwen 86, its own figure), and
+  about 0.4 s of longer answers (108 against 90 tokens at the median). The split is a fit, the latencies are
+  measured. Answer length leads only 3 of the 10 biggest gaps; decode speed leads the rest.
+- **No Gemma answer was cut off.** The longest was 1,106 tokens (code-landing-page). Qwen hit its 4,096 cap
+  three times.
+- **Every fixture is a single turn.** In a real chat each LiteRT text turn re-prefills the whole history, so
+  long chats would be slower than this audition shows. Not measured yet.
+
+The levers, ranked (what each buys is measured where it says so, modelled otherwise):
+
+1. **A 16K window, not 32K** (small). Measured standalone: +33% decode, +14% prefill, 1.36 GB less footprint
+   (next section). Modelled in-app median: about 6.5–6.7 s. Lil's largest turn (8,000 history + 3,000 reserve
+   + answer) still fits. Being measured in-app now (below).
+2. **Pin the bundle and its tokenizer files** so a load makes no network call (small, blocks shipping).
+3. **A token check before each send**, a typed context-too-long error, and Lil's budget sized to the engine's
+   real window (small to medium, blocks shipping). v0.20.1 refuses an over-long prompt before prefill
+   (upstream `tasks.cc`), and today the agent then falls back to RAG with no history.
+4. **Per-send timings in the scorecards** (small; the log line now has them, `fc14f397`).
+5. **Reuse the persona prefix across turns** (medium): about 1.3–1.6 s off every turn. Needs a clone that
+   doesn't copy a second full window, or v0.21.0's Session API.
+6. **LiteRT-LM v0.21.0** (released 17 Dec, 21:13Z): the Session API, `Conversation.close()`, callback-lifetime
+   and cancel-deadlock fixes, recoverable overflow. Hours old and a 0.x preview: wait for a soak.
+7. **Shorter answers** from a Gemma-only persona clause (small): about 0.4 s at the median, more in the tail,
+   but some of the length bought format wins (Heard 38/52 against 33/52).
+8. Smaller or later: E2B as Lil (decodes 73–75 tok/s in the spike; never scored), a per-image visual budget,
+   thinning the 141 MB Mac dylib to arm64 (about 70 MB). Leave alone: the CPU knobs (`.cpu(threadCount:)` is
+   silently dropped), int8 KV and ring-buffer attention (another backend), MTP on M1.
+
+Projected medians all lean on models; the in-app A/B below replaces the first one with a measurement.
+
+## The KV window, swept (E4B, standalone)
+
+LiteRT allocates the whole window when a conversation opens. The probe, GPU, 256-token decode, the first run
+at each window discarded (it compiles). `runs/e4b-window-sweep.txt`.
+
+| Window | Prompt | Warm runs | Decode tok/s, median | Prefill tok/s | First token | Footprint peak (MB) | Resident peak (MB) |
+|---|---|---|---|---|---|---|---|
+| 4,096 | 1,500 | 5 | 59.8 | 1,217 | 1.25 s | 1,016 | 772 |
+| 8,192 | 1,500 | 5 | 52.8 | 1,171 | 1.30 s | 1,345 | 785 |
+| 12,288 | 1,500 | 5 | 49.7 | 1,136 | 1.34 s | 1,725 | 789 |
+| 16,384 | 1,500 | 3 | 48.7 | 1,101 | 1.38 s | 2,086 | 801 |
+| 24,576 | 1,500 | 3 | 41.3 | 1,019 | 1.50 s | 2,799 | 814 |
+| 32,000 | 1,500 | 3 | 36.7 | 968 | 1.58 s | 3,446 | 825 |
+| 8,192 | 6,000 | 3 | 51.9 | 1,332 | 4.52 s | 1,880 | 1,369 |
+| 16,384 | 6,000 | 3 | 46.4 | 1,232 | 4.89 s | 2,550 | 1,420 |
+| 32,000 | 6,000 | 3 | 37.0 | 1,076 | 5.60 s | 3,839 | 1,513 |
+
+- **Decode speed follows the window allocated, not the tokens used:** a 6,000-token prompt decodes as fast as
+  a 1,500-token one at the same window. So at 32K every answer pays for room it never uses.
+- **The knee is at 16K:** 8K to 16K is nearly flat, 16K to 32K costs 25% of decode speed.
+- **Footprint grows in a line, about 88 MB per 1,000 window tokens;** resident barely moves (the KV sits in
+  GPU buffers, which footprint counts and resident doesn't).
+- **Disk:** each new window size writes its own GPU weight cache (about 2.1 GB for E4B) to `Caches/litert`,
+  and nothing removes an old one. Choose the shipping window once, and give Free up space that folder.
+
+## Gemma 4 12B (Big): LiteRT against MLX
+
+Kev: "I wonder does Gemma 12B run better on LiteRT also?" Same Mac, live M1K3 quit, GPU idle before every
+run. LiteRT: the probe on `litert-community/gemma-4-12B-it-litert-lm` @ `b1a0eaf6` (`gemma-4-12B-it.litertlm`,
+6,883,278,368 bytes, sha256 `58fd31b7…`), GPU, 256-token decode. MLX: mlx-vlm 0.8.5 on the shipped Big's
+exact files (`PinnedWeights` @ `73bcf090`, the healed template), Python from a venv under `/usr/bin/time -l`,
+asked for a long answer so it decodes the full 256 (`LONG=1`). Two warm runs a row; the first load at each
+window in brackets. `runs/12b-litert-vs-mlx.txt`; reproduce with `scratch/litert-spike/fetch12b.sh` and
+`bench12b.zsh`.
+
+| Prompt / KV | Engine | Decode tok/s | Prefill tok/s | First token | Peak footprint (MB) | Peak resident (MB) |
+|---|---|---|---|---|---|---|
+| 1,024 / 4,096 | LiteRT | 29.5–29.6 | 342 | 3.03 s | 1,466–1,471 (2,430 first) | 689–695 (7,660 first) |
+| 1,024 / 16,384 | LiteRT | 28.0–29.4 | 328–330 | 3.13–3.16 s | 2,845–2,856 (3,902 first) | 714–716 (7,620 first) |
+| 4,096 / 16,384 | LiteRT | 28.6–29.2 | 324–325 | 12.6–12.7 s | 3,068–3,080 | 896–909 |
+| 1,024 / 32,000 | LiteRT | 28.3–28.5 | 314 | 3.29–3.30 s | 4,613–4,624 (5,654 first) | 746–758 (7,215 first) |
+| 1,028 | MLX | 35.2 | 237 | 4.41 s | 8,233–8,236 | 7,340–7,345 |
+| 4,100 | MLX | 34.6–34.7 | 239–240 | 17.2 s | 10,134–10,139 | 7,343–7,344 |
+
+- **MLX decodes about 20% faster** (35 against 29 tok/s). Unlike E4B, the window barely moves 12B's decode
+  (29.5 at 4K, 28.4 at 32K): a dense 12B is bound by its weights, not its KV.
+- **LiteRT prefills about 40% faster** (324–342 against 237–240 tok/s), so its first token comes sooner: 3.0
+  against 4.4 s on a 1K prompt, 12.6 against 17.2 s on a 4K one. End to end, a 1K prompt and 256-token answer
+  is a tie (about 11.8 s each); a 4K prompt is about 13% faster on LiteRT (21.4 against 24.6 s).
+- **In the app the prefill edge mostly vanishes:** MLX Big reuses its cached persona and prefills only the new
+  tokens, while LiteRT re-prefills everything every turn (lever 5 above). So on today's code, no: 12B does not
+  run better on LiteRT. It would need prefix reuse first.
+- **Memory needs a caveat.** LiteRT's process footprint is far lower (1.5–4.6 GB by window, against MLX's
+  8.2–10.1 GB), but the 6.9 GB of weights are not in it: the first load's resident peak (7.2–7.7 GB) shows the
+  whole bundle being read, and warm runs map the weights into GPU buffers that footprint doesn't count. That
+  matters for iOS, where jetsam reads footprint; on a Mac the RAM is still used. Where exactly it is counted is
+  UNVERIFIED: `vmmap` and `footprint` stalled on the probe (it isn't debuggable), so it wasn't sampled.
+- **Disk:** the bundle is 6.9 GB, and each window size adds a GPU weight cache of about 5.7 GB (17 GB after
+  three windows). On a phone that is a real cost.
+- **Cold start:** the first load at a new window takes 13–16 s (it compiles and writes that cache); MLX loads
+  in about 2 s from a warm file cache.
 
 ## The review, line by line (ledger)
 
@@ -157,7 +260,7 @@ size), and the default, with the speed gap above, is Kev's call.
 | Qwen4-35B-A3B as the Mac Big brain | **Not loadable** in Swift (`qwen4_moe`, mlx-swift-lm #870 open, changes requested), and a MoE Big is closed on M1 (Kev, 2026-10-25). |
 | MTP / speculative decoding | Closed on M1 by an earlier ruling (`macos/scratch/mtp-spike`). LiteRT's is off too. |
 | AFM 3 Core Advanced as a fallback | Not on an M1: Core Advanced needs M3 and 12 GB. M1 Macs get AFM 3 Core with a 4K window. |
-| E2B "497 MB" | That is phys_footprint from a text-only run. The model card says 1,450 MB on an iPhone GPU; our vision run peaks at 1,947 MB. |
+| E2B "497 MB" | That is the model card's MacBook Pro M4 Pro **Neural Engine** row (phys_footprint, 1,024 in / 256 out, 2,048 context; card at `ee5aff3c`). Its M4 Max GPU row is 1,623 MB, and the card says 1,450 MB on an iPhone GPU; our vision run peaks at 1,947 MB. |
 | — (missed) | Candidates that load at 3.33.0 and see: LFM2.5-VL-3B (Liquid, US weights); a larger dense model, Muse-Glimmer-30B, for Big. Ternary Bonsai-2-4B needs #628. All open, none run here. |
 
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 for the numbers (one Mac, warm, two runs a
@@ -166,3 +269,8 @@ Review: Kev + claude-opus-5-5, 2026-12-17 (evening) — the Lil audition ran (A-
 a tie on quality, both under the gate, Gemma on LiteRT slower. The privacy section is corrected: nettop shows one
 Hugging Face metadata check per LiteRT load, from M1K3's downloader, which the sampled sockets missed.
 Confidence 0.8.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night) — Kev asked what would make LiteRT better and whether 12B
+runs better on it. Added: where the audition's time goes and the ranked levers (seven lenses, a synthesis and an
+adversarial check), the E4B window sweep, and 12B against MLX. Corrected: Gemma is not slower in every kind
+(vision is faster), and the E2B "497 MB" is the card's Neural Engine row. Confidence 0.8 for the measured rows;
+0.5 for the modelled medians, which the in-app window A/B is there to replace.
