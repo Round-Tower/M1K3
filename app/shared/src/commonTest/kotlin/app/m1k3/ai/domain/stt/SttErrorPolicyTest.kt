@@ -121,22 +121,32 @@ class SttErrorPolicyTest {
     // it to stay offline; where it cannot (no offline pack, or it needs the network), it is asked again without.
     @Test
     fun `a default recogniser that cannot listen offline is asked again without, before anything is heard`() {
-        // Once it has listened offline here, only the language and network codes say it cannot.
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 13, heard = false, everReady = true))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 12, heard = false, everReady = true))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = false, everReady = true))
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false, everReady = true), "hearing nothing is not a refusal")
-        // Never once ready offline (code review: the Pixel's code for "no offline pack" is unseen), any failure but
-        // a missing permission says it cannot: else a phone could listen to silence for good.
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false, everReady = false))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 6, heard = false, everReady = false))
+        // Once it has heard words offline here, only the language and network codes say it cannot.
+        assertTrue(drops(code = 13, everHeard = true))
+        assertTrue(drops(code = 12, everHeard = true))
+        assertTrue(drops(code = 2, everHeard = true))
+        assertFalse(drops(code = 7, everHeard = true), "hearing nothing is not a refusal")
+        // Never once heard words offline (final review of #995: a recogniser with no pack may say "ready" and then
+        // hear nothing, for good), hearing nothing says it cannot.
+        assertTrue(drops(code = 7, everHeard = false))
+        assertTrue(drops(code = 6, everHeard = false))
         // The bot's review of #995: a busy or dropped service is not "cannot listen offline". It is retried with the
-        // offline ask still on, and a lasting one is shown, never a quiet move to the network.
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 8, heard = false, everReady = false), "busy")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 5, heard = false, everReady = false), "client")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 11, heard = false, everReady = false), "service dropped")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 3, heard = false, everReady = false), "the microphone failed")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 9, heard = false, everReady = false), "nor is a missing permission")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = true, everReady = false), "words heard are kept instead")
+        // offline ask still on; only once its retries are spent, never having heard a word offline, is it asked
+        // without (else a phone whose "no pack" is a dropped service would never hear at all).
+        assertFalse(drops(code = 8, everHeard = false), "busy")
+        assertFalse(drops(code = 5, everHeard = false), "client")
+        assertFalse(drops(code = 11, everHeard = false), "service dropped, with a retry to come")
+        assertTrue(drops(code = 11, everHeard = false, retriesLeft = false), "service dropped, retries spent")
+        assertFalse(drops(code = 11, everHeard = true, retriesLeft = false), "one that has heard words offline keeps it")
+        assertFalse(drops(code = 3, everHeard = false), "the microphone failed")
+        assertFalse(drops(code = 9, everHeard = false), "nor is a missing permission")
+        assertFalse(drops(code = 2, heard = true, everHeard = false), "words heard are kept instead")
     }
+
+    private fun drops(
+        code: Int,
+        heard: Boolean = false,
+        everHeard: Boolean,
+        retriesLeft: Boolean = true,
+    ) = SttErrorPolicy.dropsOfflineOnly(code = code, heard = heard, everHeard = everHeard, retriesLeft = retriesLeft)
 }

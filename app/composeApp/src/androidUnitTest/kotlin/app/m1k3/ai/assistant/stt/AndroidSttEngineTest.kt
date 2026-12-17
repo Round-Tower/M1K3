@@ -337,15 +337,54 @@ class AndroidSttEngineTest {
     }
 
     @Test
-    fun `one that has listened offline keeps listening offline when it hears nothing`() {
+    fun `one that has heard words offline keeps listening offline when it hears nothing`() {
         val stt = engine(onDevice = false, offline = true)
         stt.startListening()
         made.single().listener.onReadyForSpeech(Bundle())
+        made.single().listener.onResults(bundle("hello"))
+        stt.startListening()
 
         made.single().listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
         stt.startListening()
 
         assertEquals(true, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+    }
+
+    // Final review of #995: a recogniser with no offline pack may open the microphone ("ready") and hear nothing,
+    // for good. Ready is not heard: only words are.
+    @Test
+    fun `one that got ready offline but never heard a word is asked again without`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        made.single().listener.onReadyForSpeech(Bundle())
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+    }
+
+    @Test
+    fun `an empty result from one that never heard a word offline is asked again without`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        made.single().listener.onReadyForSpeech(Bundle())
+
+        made.single().listener.onResults(bundle(""))
+
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `a service that keeps dropping before it ever heard a word offline is asked without once its retry is spent`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
+        assertEquals(false, made.last().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
     }
 
     @Test

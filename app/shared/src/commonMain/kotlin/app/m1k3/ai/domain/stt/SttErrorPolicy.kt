@@ -74,24 +74,25 @@ object SttErrorPolicy {
 
     /**
      * Whether error [code], from the phone's default recogniser asked to stay offline, means it cannot listen that
-     * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10); or, while it has
-     * never once been ready offline on this phone ([everReady]), it hears nothing (6, 7: the code a phone gives
-     * for "no offline pack" is unseen, and hearing nothing for good would leave voice mode deaf). Then the listen
-     * is asked again without the offline ask, once. A busy or dropped service (4, 5, 8, 11) is not that: it is
-     * retried with the offline ask on, and a lasting one is shown, never a quiet move to the network (the bot's
-     * review of #995). Not with words already [heard].
+     * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10). While it has never
+     * once heard words offline on this phone ([everHeard]; being ready is not hearing, final review of #995), two
+     * more say so: hearing nothing (6, 7: the code a phone gives for "no offline pack" is unseen, and hearing
+     * nothing for good would leave voice mode deaf), and a busy or dropped service (4, 5, 8, 11) once its retry is
+     * spent ([retriesLeft]; the bot's review of #995: retried with the offline ask on first, never a quiet move to
+     * the network on a passing drop). Then the listen is asked again without the offline ask, once. Not with words
+     * already [heard] in this listen.
      */
     fun dropsOfflineOnly(
         code: Int,
         heard: Boolean,
-        everReady: Boolean,
-    ): Boolean =
-        !heard &&
-            (
-                onDeviceLacksLanguage(code) ||
-                    kind(code) == SttErrorKind.NETWORK ||
-                    (!everReady && kind(code) == SttErrorKind.SILENCE)
-            )
+        everHeard: Boolean,
+        retriesLeft: Boolean,
+    ): Boolean {
+        if (heard) return false
+        if (onDeviceLacksLanguage(code) || kind(code) == SttErrorKind.NETWORK) return true
+        if (everHeard) return false
+        return kind(code) == SttErrorKind.SILENCE || (kind(code) == SttErrorKind.RECONNECT && !retriesLeft)
+    }
 
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),

@@ -42,8 +42,11 @@ package app.m1k3.ai.assistant.stt
  * where a listen ends may differ from the default's), and whether the default sends audio off
  * the phone was not traced.
  * Review: Kev + claude-opus-5.5, 2026-12-17 — Kev's Pixel listened with `onDevice=false` and the log could not
- * say why. Every listen now asks to stay on the phone (EXTRA_PREFER_OFFLINE: the default recogniser may still use
- * the network where it has no offline model), and the log says which recogniser listened and why. Confidence 0.7.
+ * say why. Every listen now asks to stay on the phone (EXTRA_PREFER_OFFLINE, which asks for an offline engine only),
+ * and the log says which recogniser listened and why. A default recogniser that cannot listen offline is asked
+ * again without it (SttErrorPolicy.dropsOfflineOnly), and the screen then says speech may use the internet
+ * (SpeechWhere). Review (final review of #995): "worked offline" is words heard, not "ready", and an empty result
+ * counts as hearing nothing. Confidence 0.7.
  */
 
 import android.content.Context
@@ -188,11 +191,7 @@ class AndroidSttEngine internal constructor(
         override fun onReadyForSpeech(params: Bundle?) {
             if (!current("ready")) return
             ready = true
-            if (onDevice == true) {
-                onDeviceReadyOnce = true
-            } else if (offlineOnly) {
-                offlineReadyOnce = true
-            }
+            if (onDevice == true) onDeviceReadyOnce = true
             logger.d { "stt: ready (session $id)" }
             if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
@@ -230,14 +229,20 @@ class AndroidSttEngine internal constructor(
             _level.value = 0f
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             logger.d { "stt: result, ${text.length} chars (session $id)" }
-            _state.value =
-                if (text.isNotBlank()) SttState.Result(text) else SttState.Error(SttErrorPolicy.message(7), benign = true)
+            if (text.isBlank()) {
+                // Heard nothing: the same as "no match", so a recogniser that cannot listen offline is caught here too.
+                handleError(SpeechRecognizer.ERROR_NO_MATCH)
+                return
+            }
+            heardWords()
+            _state.value = SttState.Result(text)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             if (!current("partial")) return
             val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (partial.isNotBlank()) {
+                heardWords()
                 lastPartial = partial
                 _state.value = SttState.Listening(partialText = partial)
             }
@@ -272,7 +277,12 @@ class AndroidSttEngine internal constructor(
 
             onDevice != true &&
                 offlineOnly &&
-                SttErrorPolicy.dropsOfflineOnly(code, heard = lastPartial.isNotBlank(), everReady = offlineReadyOnce) -> {
+                SttErrorPolicy.dropsOfflineOnly(
+                    code,
+                    heard = lastPartial.isNotBlank(),
+                    everHeard = offlineHeardOnce,
+                    retriesLeft = reconnects < MAX_RECONNECTS,
+                ) -> {
                 // The phone's default recogniser cannot listen offline here: ask again, letting it use the network.
                 logger.w { "stt: the phone's default recogniser cannot listen offline (${SttErrorPolicy.name(code)}); asking without" }
                 offlineOnly = false
@@ -359,8 +369,15 @@ class AndroidSttEngine internal constructor(
     /** Whether listens ask to stay offline. Dropped for good, with a log line, when the default recogniser cannot. */
     private var offlineOnly = preferOffline
 
-    /** Whether the default recogniser, asked to stay offline, has once been ready to listen ([SttErrorPolicy.dropsOfflineOnly]). */
-    private var offlineReadyOnce = false
+    /**
+     * Whether the default recogniser, asked to stay offline, has once heard words ([SttErrorPolicy.dropsOfflineOnly]).
+     * Words, not "ready": one with no offline pack may open the microphone and hear nothing for good.
+     */
+    private var offlineHeardOnce = false
+
+    private fun heardWords() {
+        if (onDevice != true && offlineOnly) offlineHeardOnce = true
+    }
 
     private fun listenIntent() =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
