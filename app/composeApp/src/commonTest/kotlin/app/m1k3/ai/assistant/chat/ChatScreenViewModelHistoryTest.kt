@@ -34,6 +34,8 @@ import kotlin.test.assertTrue
  * DELETED every message and every conversation, and each open of the app left an empty
  * conversation behind. A chat is kept until the person deletes it; these pin that.
  * Confidence: 0.8 (the view model against an in-memory database; the screens are seen on the emulator).
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a new chat after an hour away (Kev: "new chat after time away please
+ * pal"), on opening and on coming back to the front; the chat left is kept.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScreenViewModelHistoryTest {
@@ -78,6 +80,8 @@ class ChatScreenViewModelHistoryTest {
         database: MaDatabase,
         initialModel: LlmModel = LlmModel.default,
         engine: BaseLlmEngine = MockBaseLlmEngine.withGreeting(),
+        /** How far ahead of the real clock this view model's own clock runs: an hour or more is time away. */
+        later: Long = 0L,
     ) = ChatScreenViewModel(
         toolRegistry = NoTools,
         processLlmOutput = WordsOnly,
@@ -90,7 +94,10 @@ class ChatScreenViewModelHistoryTest {
         memoryManager = null,
         engineFactory = { MockBaseLlmEngine.withGreeting() },
         initialModel = initialModel,
+        now = { kotlin.time.Clock.System.now().toEpochMilliseconds() + later },
     )
+
+    private val hourAway = app.m1k3.ai.domain.chat.TimeAway.FRESH_AFTER_MS + 60_000
 
     private fun chats(database: MaDatabase) = ConversationRepository(database).getConversationsByProject(project)
 
@@ -159,6 +166,77 @@ class ChatScreenViewModelHistoryTest {
             advanceUntilIdle()
 
             assertEquals(listOf("the latest chat"), reopened.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    // Kev, 2026-12-17: "new chat after time away please pal". His log showed a tap on New chat within two
+    // seconds of most opens.
+    @Test
+    fun `after an hour away the app opens on a new chat, and the last one is kept`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val first = viewModel(database)
+            first.initializeEngine()
+            advanceUntilIdle()
+            first.sendSharedText("said this morning")
+            advanceUntilIdle()
+
+            val reopened = viewModel(database, later = hourAway)
+            advanceUntilIdle()
+
+            assertTrue(reopened.uiState.value.messages.isEmpty(), "a new chat")
+            assertEquals(listOf(listOf("said this morning")), chats(database).map { words(database, it.id) })
+        }
+
+    @Test
+    fun `within the hour the app opens on the last chat`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            val first = viewModel(database)
+            first.initializeEngine()
+            advanceUntilIdle()
+            first.sendSharedText("said a minute ago")
+            advanceUntilIdle()
+
+            val reopened = viewModel(database, later = 30 * 60 * 1000L)
+            advanceUntilIdle()
+
+            assertEquals(listOf("said a minute ago"), reopened.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `coming back to the front after an hour away starts a new chat, and sooner keeps it`() =
+        runTest(testDispatcher) {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            var ahead = 0L
+            val vm =
+                ChatScreenViewModel(
+                    toolRegistry = NoTools,
+                    processLlmOutput = WordsOnly,
+                    aiEngine = MockBaseLlmEngine.withGreeting(),
+                    conversationRepo = ConversationRepository(database),
+                    database = database,
+                    deviceInfo = MockDeviceInfoProvider.midRange(),
+                    preferences = TestPreferencesStore(),
+                    projectId = project,
+                    memoryManager = null,
+                    engineFactory = { MockBaseLlmEngine.withGreeting() },
+                    now = { kotlin.time.Clock.System.now().toEpochMilliseconds() + ahead },
+                )
+            vm.initializeEngine()
+            advanceUntilIdle()
+            vm.sendSharedText("before lunch")
+            advanceUntilIdle()
+
+            ahead = 10 * 60 * 1000L
+            vm.freshAfterTimeAway()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.messages.isNotEmpty(), "ten minutes is not away")
+
+            ahead = hourAway
+            vm.freshAfterTimeAway()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.messages.isEmpty(), "an hour is")
+            assertEquals(1, chats(database).size, "the chat it left is kept")
         }
 
     @Test

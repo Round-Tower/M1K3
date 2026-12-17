@@ -31,6 +31,7 @@ import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.chat.TimeAway
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.Greeter
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
@@ -170,6 +171,8 @@ class ChatScreenViewModel(
     private val memoryBook: MemoryBook? = null,
     /** The title of one of the person's documents, by id: what an answer read is shown by title, never by id. */
     private val documentTitle: (suspend (String) -> String?)? = null,
+    /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -1453,8 +1456,14 @@ class ChatScreenViewModel(
             try {
                 // Newest first; one with nothing said in it is not a chat (the old code left one per open).
                 val last = conversationRepo.getChatsByProject(projectId).firstOrNull()
-                currentConversationId = last?.id
-                showMessagesOf(last?.id)
+                // An hour or more since anything was said in it: a new chat, greeted; the last one is kept (TimeAway).
+                val lastSaidAt =
+                    last?.let { database.messageQueries.getMessagesByConversation(it.id).executeAsList().maxOfOrNull { m -> m.timestamp } }
+                val fresh = TimeAway.opensFresh(lastSaidAt, now())
+                if (fresh) logger.i { "The last chat was ${(now() - lastSaidAt!!) / 60_000} min ago: opening a new one" }
+                val open = last?.takeUnless { fresh }
+                currentConversationId = open?.id
+                showMessagesOf(open?.id)
             } catch (e: Exception) {
                 logger.e(e) { "Failed to open the last chat" }
             }
@@ -1592,6 +1601,23 @@ class ChatScreenViewModel(
         showMessagesOf(chat.id)
         viewModelScope.launch { primeSystemPrompt() }
         return true
+    }
+
+    /**
+     * M1K3 is in front again: if an hour or more has passed since anything was said in the open chat, a new one
+     * takes its place, greeted, and the one it leaves is kept ([TimeAway]). Not while an answer is being written,
+     * and not in voice mode, which is a conversation still going on.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-17 (this and the check in [resumeLastChat]). Prior: Unknown.
+     * Context: Kev: "new chat after time away please pal". Confidence 0.75: the hour is my pick.
+     */
+    fun freshAfterTimeAway() {
+        if (currentConversationId == null || voiceModeActive) return
+        val state = _uiState.value
+        if (state.generationState.isGenerating) return
+        if (!TimeAway.opensFresh(state.messages.maxOfOrNull { it.timestamp }, now())) return
+        logger.i { "Back after time away: a new chat" }
+        startNewChat()
     }
 
     /**

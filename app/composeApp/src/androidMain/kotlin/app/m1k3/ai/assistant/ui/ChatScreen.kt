@@ -196,8 +196,10 @@ fun ChatScreen(
     // the chat that was open was deleted there meanwhile, an empty new one takes its place.
     LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
 
-    // In front again: an empty chat left open since yesterday says today's hello.
+    // In front again: a chat nothing was said in for an hour gives way to a new one (Kev, 2026-12-17: "new chat
+    // after time away please pal"), and an empty chat left open since yesterday says today's hello.
     LifecycleResumeEffect(Unit) {
+        viewModel.freshAfterTimeAway()
         viewModel.helloForToday()
         onPauseOrDispose { }
     }
