@@ -63,4 +63,28 @@ class CodeLinesTest {
     fun `words and inline tags keep their spaces`() {
         assertEquals("<p>One <a href=\"#x\">two</a> three.</p>", CodeLines.tidyHtml("<p>One <a href=\"#x\">two</a> three.</p>"))
     }
+
+    // Code review, 2026-12-17: a "<" with no ">" after it was dropped from the page as shown, and made the tidy slow.
+    @Test
+    fun `a bare angle bracket is kept, and a long run of them is quick`() {
+        assertEquals("<p>If a < b then stop.</p>", CodeLines.tidyHtml("<p>If a < b then stop.</p>"))
+        assertEquals("<p>Empty <> here</p>", CodeLines.tidyHtml("<p>Empty <> here</p>"))
+        assertTrue(CodeLines.tidyHtml("<p>Open <!-- never shut").contains("<!-- never shut"))
+        val many = "a<b".repeat(70_000)
+        assertEquals(many, CodeLines.tidyHtml(many))
+    }
+
+    @Test
+    fun `carriage returns are line breaks, not characters on a line`() {
+        val lines = CodeLines.of("one\r\ntwo\rthree", null)
+        assertEquals(listOf("one", "two", "three"), lines.map { line -> line.joinToString("") { it.text } })
+    }
+
+    // Code review, 2026-12-17: one 200 KB line (minified CSS) was laid out as one Text, enough to stall the phone.
+    @Test
+    fun `a very long line is shown in rows, numbered once`() {
+        val rows = CodeLines.rows(CodeLines.of("short\n" + "x".repeat(2_500), null), width = 1_000)
+        assertEquals(listOf(1, 2, null, null), rows.map { it.number })
+        assertEquals("x".repeat(2_500), rows.drop(1).joinToString("") { row -> row.tokens.joinToString("") { it.text } })
+    }
 }

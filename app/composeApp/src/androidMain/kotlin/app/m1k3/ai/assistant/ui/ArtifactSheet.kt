@@ -16,13 +16,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -44,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,8 +59,10 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -78,7 +84,9 @@ import app.m1k3.ai.domain.chat.artifact.CodeArtifact
 import app.m1k3.ai.domain.chat.artifact.CodeLines
 import app.m1k3.ai.domain.chat.artifact.CodeToken
 import app.m1k3.ai.domain.chat.artifact.CodeTokenKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val PREVIEW = 0
 private const val CODE = 1
@@ -147,12 +155,18 @@ fun ArtifactSheet(
                     IconButton(
                         onClick =
                             feel {
-                                clipboard.setText(AnnotatedString(artifact.source))
-                                copied = true
+                                // A page too big for the clipboard is not copied, and is not said to be.
+                                copied = runCatching { clipboard.setText(AnnotatedString(artifact.source)) }.isSuccess
                             },
                     ) {
                         if (copied) {
-                            Icon(Icons.Outlined.Check, contentDescription = "Copied", tint = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = "Copied",
+                                tint = MaterialTheme.colorScheme.primary,
+                                // Said by TalkBack as it changes: below Android 13 nothing else says it was copied.
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
                         } else {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy source")
                         }
@@ -165,6 +179,8 @@ fun ArtifactSheet(
                                 shareSource(
                                     context,
                                     if (artifact.isRenderable) ArtifactFormatter.formatHTML(artifact.source) else artifact.source,
+                                    name = artifact.displayTitle,
+                                    page = artifact.isRenderable,
                                 )
                             },
                     ) {
@@ -272,10 +288,15 @@ private fun SourceLines(
     source: String,
     language: String?,
 ) {
-    val lines = remember(source, language) { CodeLines.of(source, language) }
     val palette = codePalette()
-    val styledLines = remember(lines, palette) { lines.map { styled(it, palette) } }
-    val digits = lines.size.toString().length
+    // Worked out away from the screen's thread: a long page coloured and laid out there could stall it (code review).
+    val rows by produceState<List<Pair<Int?, AnnotatedString>>?>(null, source, language, palette) {
+        value =
+            withContext(Dispatchers.Default) {
+                CodeLines.rows(CodeLines.of(source, language)).map { it.number to styled(it.tokens, palette) }
+            }
+    }
+    val digits = (rows?.lastOrNull { it.first != null }?.first ?: 1).toString().length
     val gutter = with(LocalDensity.current) { (digits * 9 + 12).sp.toDp() }
     val textStyle =
         MaterialTheme.typography.bodyMedium.copy(
@@ -285,15 +306,20 @@ private fun SourceLines(
             // Code as typed: no "->" drawn as an arrow, no "==" as one long bar.
             fontFeatureSettings = "liga 0, calt 0",
         )
+    // Selection is a screenful at a time (rows scrolled away leave it); Copy takes the whole source.
     SelectionContainer {
-        LazyColumn(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).testTag("artifact_code")) {
-            itemsIndexed(styledLines) { at, line ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).testTag("artifact_code"),
+            // The last lines clear the navigation bar.
+            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+        ) {
+            items(rows.orEmpty()) { (number, line) ->
                 Row(modifier = Modifier.fillMaxWidth().padding(end = MaSpacing.md)) {
                     // The number is for the eye: a screen reader reads the line, not "12".
                     Text(
-                        text = "${at + 1}",
+                        text = number?.toString().orEmpty(),
                         style = textStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(gutter).padding(end = 10.dp).clearAndSetSemantics { },
                     )
@@ -304,19 +330,52 @@ private fun SourceLines(
     }
 }
 
-/** Hands the source, as plain text, to whatever app the person picks. */
+/** Text up to this many characters is shared as text; more goes as a file, as one intent holds only so much. */
+private const val SHARE_AS_TEXT_MAX = 50_000
+
+/**
+ * Hands the source to whatever app the person picks. A page goes as an `.html` file, as the Mac shares it, so it opens
+ * as a page; code goes as text, or as a file when it is long (a large text in the intent crashed the share: code
+ * review, 2026-12-17). The file sits in the cache folder the share provider may hand out, and nowhere else.
+ */
 private fun shareSource(
     context: android.content.Context,
     source: String,
+    name: String,
+    page: Boolean,
 ) {
     val send =
-        Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, source)
+        try {
+            if (!page && source.length <= SHARE_AS_TEXT_MAX) {
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, source)
+            } else {
+                val folder = java.io.File(context.cacheDir, "shared-pages").apply { mkdirs() }
+                folder.listFiles()?.forEach { it.delete() }
+                val stem =
+                    name
+                        .replace(Regex("[^A-Za-z0-9 _-]"), "")
+                        .trim()
+                        .take(40)
+                        .ifEmpty { "M1K3" }
+                val file = java.io.File(folder, stem + if (page) ".html" else ".txt").apply { writeText(source) }
+                val uri =
+                    androidx.core.content.FileProvider
+                        .getUriForFile(context, "${context.packageName}.logs", file)
+                Intent(Intent.ACTION_SEND)
+                    .setType(if (page) "text/html" else "text/plain")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("ArtifactSheet", "The page could not be readied to share", e)
+            return
+        }
     try {
         context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        // Nothing on the phone takes text: there is nothing to say that Copy does not already do.
+        // Nothing on the phone takes it: there is nothing to say that Copy does not already do.
+    } catch (e: RuntimeException) {
+        android.util.Log.w("ArtifactSheet", "The share sheet could not open", e)
     }
 }
 

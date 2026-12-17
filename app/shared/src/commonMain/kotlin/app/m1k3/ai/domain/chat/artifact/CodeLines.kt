@@ -2,6 +2,8 @@
 // Context: the page sheet's Code tab drew the source as one plain block that scrolled sideways (Kev, build 19: "the
 // code section does need to use a better formatter for readability"). It now numbers each line, wraps it, and colours
 // it with CodeSyntaxHighlighter; this splits the highlighted tokens into those lines. Confidence: 0.85.
+// Review: Kev + claude-opus-5.5, 2026-12-17 (code review) — a bare "<" is kept (it was dropped, and scanned to the end),
+// carriage returns are line breaks, and a very long line runs on over rows ([rows]).
 package app.m1k3.ai.domain.chat.artifact
 
 object CodeLines {
@@ -11,7 +13,8 @@ object CodeLines {
         language: String?,
     ): List<List<CodeToken>> {
         val lines = mutableListOf<MutableList<CodeToken>>(mutableListOf())
-        for (token in CodeSyntaxHighlighter.tokenize(source, language)) {
+        // A carriage return is a line break here, alone or before a newline: never a character on a line.
+        for (token in CodeSyntaxHighlighter.tokenize(source.replace(CARRIAGE, "\n"), language)) {
             token.text.split('\n').forEachIndexed { at, piece ->
                 if (at > 0) lines += mutableListOf<CodeToken>()
                 if (piece.isNotEmpty()) lines.last() += CodeToken(token.kind, piece)
@@ -19,6 +22,51 @@ object CodeLines {
         }
         return lines
     }
+
+    /** One row of the code view: a line's [number] on its first row, none on the rows it runs on to. */
+    data class Row(
+        val number: Int?,
+        val tokens: List<CodeToken>,
+    )
+
+    /**
+     * [lines] as the view's rows: a line longer than [width] characters runs on over several rows. One minified line
+     * of 200 KB, laid out as one piece of text, could stall the phone (code review, 2026-12-17).
+     */
+    fun rows(
+        lines: List<List<CodeToken>>,
+        width: Int = ROW_WIDTH,
+    ): List<Row> {
+        val rows = mutableListOf<Row>()
+        lines.forEachIndexed { at, line ->
+            var row = mutableListOf<CodeToken>()
+            var used = 0
+            var first = true
+            for (token in line) {
+                var text = token.text
+                while (text.isNotEmpty()) {
+                    val room = width - used
+                    val piece = text.take(room)
+                    row += CodeToken(token.kind, piece)
+                    used += piece.length
+                    text = text.drop(piece.length)
+                    if (used >= width) {
+                        rows += Row(if (first) at + 1 else null, row)
+                        first = false
+                        row = mutableListOf()
+                        used = 0
+                    }
+                }
+            }
+            if (row.isNotEmpty() || first) rows += Row(if (first) at + 1 else null, row)
+        }
+        return rows
+    }
+
+    /** The longest row of the code view, in characters. */
+    const val ROW_WIDTH = 1_000
+
+    private val CARRIAGE = Regex("\r\n?")
 
     // Blocks that hold other blocks: each child on its own line, one step in.
     private val HOLDERS =
@@ -82,7 +130,8 @@ object CodeLines {
 
     // Whose spacing is their meaning: a page with one is shown as written.
     private val AS_WRITTEN = Regex("<(?:pre|textarea|script|style)\\b", RegexOption.IGNORE_CASE)
-    private val PIECE = Regex("<!--.*?-->|<[^>]+>|[^<]+", RegexOption.DOT_MATCHES_ALL)
+    // A comment (to its end, or the text's), a tag, a "<" that opens nothing (kept, and never a scan to the end), words.
+    private val PIECE = Regex("<!--.*?(?:-->|$)|<[^<>]*>|<|[^<]+", RegexOption.DOT_MATCHES_ALL)
     private val TAG_NAME = Regex("^</?\\s*([a-zA-Z][a-zA-Z0-9-]*)")
     private val BLANKS = Regex("\\s+")
     private const val STEP = "  "
