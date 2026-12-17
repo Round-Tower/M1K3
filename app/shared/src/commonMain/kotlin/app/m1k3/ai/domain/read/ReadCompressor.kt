@@ -23,6 +23,7 @@ import kotlin.math.max
  * words split on `Char.isLetterOrDigit` (Swift's `isNumber` also takes fractions and numerals, and a letter
  * outside the BMP reads as a separator). Open: CJK has no spaces, so BM25 reads a run as one word and such text
  * falls to the even spread, as on the Mac.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a word stays open across combining marks, spacing marks, enclosing marks, letter and other numerals and surrogate halves, so "हिन्दी" and a decomposed "café" are one term each.
  */
 object ReadCompressor {
     enum class Strategy {
@@ -392,7 +393,7 @@ object ReadCompressor {
         val words = ArrayList<String>()
         val word = StringBuilder()
         for (character in text.lowercase()) {
-            if (character.isLetterOrDigit()) {
+            if (character.isLetterOrDigit() || (word.isNotEmpty() && character.continuesWord())) {
                 word.append(character)
             } else if (word.isNotEmpty()) {
                 words += word.toString()
@@ -402,6 +403,20 @@ object ReadCompressor {
         if (word.isNotEmpty()) words += word.toString()
         return words.filter { it !in stopwords }.map(::stem)
     }
+
+    /** What may follow a word's first character: marks (Hindi vowel signs, a decomposed accent), numerals, surrogate halves. */
+    private fun Char.continuesWord(): Boolean =
+        isSurrogate() ||
+            when (category) {
+                CharCategory.NON_SPACING_MARK,
+                CharCategory.COMBINING_SPACING_MARK,
+                CharCategory.ENCLOSING_MARK,
+                CharCategory.LETTER_NUMBER,
+                CharCategory.OTHER_NUMBER,
+                -> true
+
+                else -> false
+            }
 
     /** Crude and identical on both sides: "parking" to "park", "costs" to "cost", "ferries" to "ferry". */
     internal fun stem(word: String): String {

@@ -9,6 +9,7 @@ package app.m1k3.ai.domain.read
  * hand-written scanner rather than the Mac's possessive regex: the same grammar, one pass, no backtracking,
  * and no dependence on a regex engine's possessive quantifiers on every Kotlin target.
  * Confidence: 0.8 (the Mac's grammar, walked by hand; the cases are the Mac's).
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a script or style now closes on `</script` / `</style` followed by whitespace, `/` or `>` (a browser's rule, so `</script >` no longer leaks the script text); a line of any whitespace but newline (no-break space, ideographic space) is empty.
  */
 
 /** Pure HTML to readable text: drop head/script/style/comments, block ends to line breaks, strip tags, decode entities. */
@@ -29,12 +30,14 @@ internal object HtmlTextExtractor {
         val open: String,
         val close: String,
         val word: Boolean = true,
+        /** Close on `</name` then whitespace, `/` or `>`, through the next `>`, as a browser does. */
+        val loose: Boolean = false,
     )
 
     private val droppedPairs =
         listOf(
-            DroppedPair("<script", "</script>"),
-            DroppedPair("<style", "</style>"),
+            DroppedPair("<script", "</script>", loose = true),
+            DroppedPair("<style", "</style>", loose = true),
             DroppedPair("<head", "</head>"),
             // Page chrome eats the output cap before content starts.
             DroppedPair("<nav", "</nav>"),
@@ -49,14 +52,14 @@ internal object HtmlTextExtractor {
 
     fun text(html: String): String {
         var work = bounded(html)
-        for (pair in droppedPairs) work = droppingPairs(work, pair.open, pair.close, pair.word)
+        for (pair in droppedPairs) work = droppingPairs(work, pair.open, pair.close, pair.word, pair.loose)
         // Block boundaries become newlines; td/th too, so adjacent cells do not run together.
         work = blockEnds.replace(work, "\n")
         work = strippingTags(work)
         work = decodeEntities(work)
         return work
             .split("\n")
-            .map { line -> horizontalRuns.replace(line, " ").trim { it == ' ' || it == '\t' } }
+            .map { line -> horizontalRuns.replace(line, " ").trim { it.isWhitespace() } }
             .filter { it.isNotEmpty() }
             .joinToString("\n")
     }
@@ -70,6 +73,7 @@ internal object HtmlTextExtractor {
         open: String,
         close: String,
         word: Boolean,
+        loose: Boolean = false,
     ): String {
         val output = StringBuilder()
         var cursor = 0
@@ -82,14 +86,41 @@ internal object HtmlTextExtractor {
                 searchFrom = afterOpen
                 continue
             }
-            val closer = text.indexOf(close, afterOpen, ignoreCase = true)
-            if (closer < 0) break
+            val closeEnd = if (loose) looseCloseEnd(text, close.dropLast(1), afterOpen) else strictCloseEnd(text, close, afterOpen)
+            if (closeEnd < 0) break
             output.append(text, cursor, opener).append(' ')
-            cursor = closer + close.length
+            cursor = closeEnd
             searchFrom = cursor
         }
         output.append(text, cursor, text.length)
         return output.toString()
+    }
+
+    private fun strictCloseEnd(
+        text: String,
+        close: String,
+        from: Int,
+    ): Int {
+        val at = text.indexOf(close, from, ignoreCase = true)
+        return if (at < 0) -1 else at + close.length
+    }
+
+    /** The index just past the `>` of the first `</name` (then whitespace, `/` or `>`) at or after [from], or -1. */
+    private fun looseCloseEnd(
+        text: String,
+        closePrefix: String,
+        from: Int,
+    ): Int {
+        var at = text.indexOf(closePrefix, from, ignoreCase = true)
+        while (at >= 0) {
+            val next = at + closePrefix.length
+            if (next < text.length && (text[next].isWhitespace() || text[next] == '/' || text[next] == '>')) {
+                val bracket = text.indexOf('>', next)
+                return if (bracket < 0) -1 else bracket + 1
+            }
+            at = text.indexOf(closePrefix, next, ignoreCase = true)
+        }
+        return -1
     }
 
     /** `\b`'s word side for one UTF-16 unit: a letter, digit or underscore. */

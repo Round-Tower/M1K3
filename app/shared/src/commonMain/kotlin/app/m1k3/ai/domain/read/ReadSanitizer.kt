@@ -12,6 +12,7 @@ package app.m1k3.ai.domain.read
  * Confidence: 0.8. Open: hidden HTML that is not a comment (display:none, the hidden attribute) is kept as
  * text, as on the Mac. Open: format characters outside the BMP are a hard-coded list (Unicode 16 Cf), where
  * Swift asks the scalar's general category; a new Cf block would need adding.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a lone surrogate becomes U+FFFD (it could pair into a tag character once the text between was dropped); tag block, variation selectors, Mongolian FVS, CGJ, Hangul fillers and braille blank dropped; template-token loop runs to a fixed point with no pass cap.
  */
 object ReadSanitizer {
     fun clean(text: String): String {
@@ -79,14 +80,25 @@ object ReadSanitizer {
 
     /** General category Cf. Outside the BMP the format characters are few and named (Unicode 16). */
     private fun isFormat(scalar: Int): Boolean =
-        if (scalar < 0x10000) {
-            scalar.toChar().category == CharCategory.FORMAT
-        } else {
-            scalar == 0x110BD || scalar == 0x110CD || scalar in 0x13430..0x1343F || scalar in 0x1BCA0..0x1BCA3 ||
-                scalar in 0x1D173..0x1D17A || scalar == 0xE0001 || scalar in 0xE0020..0xE007F
-        }
+        isHiddenFiller(scalar) ||
+            if (scalar < 0x10000) {
+                scalar.toChar().category == CharCategory.FORMAT
+            } else {
+                scalar == 0x110BD || scalar == 0x110CD || scalar in 0x13430..0x1343F || scalar in 0x1BCA0..0x1BCA3 ||
+                    scalar in 0x1D173..0x1D17A
+            }
 
-    /** Code points of [text]; a lone surrogate stays itself. */
+    /**
+     * Not Cf, but as good as invisible and as good for smuggling: the whole tag block (assigned or not),
+     * variation selectors, Mongolian free variation selectors, the combining grapheme joiner, the Hangul
+     * fillers and the braille blank.
+     */
+    private fun isHiddenFiller(scalar: Int): Boolean =
+        scalar in 0xE0000..0xE007F || scalar in 0xFE00..0xFE0F || scalar in 0xE0100..0xE01EF ||
+            scalar in 0x180B..0x180D || scalar == 0x180F || scalar == 0x034F || scalar == 0x3164 ||
+            scalar == 0xFFA0 || scalar == 0x2800
+
+    /** Code points of [text]; a lone surrogate becomes U+FFFD (a Swift String cannot hold one, and a kept one can pair up once what sat between is dropped). */
     private fun codePoints(text: String): List<Int> {
         val out = ArrayList<Int>(text.length)
         var i = 0
@@ -96,7 +108,7 @@ object ReadSanitizer {
                 out += 0x10000 + ((c.code - 0xD800) shl 10) + (text[i + 1].code - 0xDC00)
                 i += 2
             } else {
-                out += c.code
+                out += if (c.isSurrogate()) 0xFFFD else c.code
                 i++
             }
         }
@@ -146,17 +158,16 @@ object ReadSanitizer {
 
     /**
      * Until nothing changes: removing an inner token must not leave an outer one assembled
-     * (`<|im<|x|>_start|>`). Each pass only shortens the text, so this ends; eight is a backstop.
+     * (`<|im<|x|>_start|>`). Each pass only shortens the text, so this ends, however deep the nesting.
      */
     internal fun neutralisingTemplateTokens(text: String): String {
         var work = text
-        repeat(8) {
+        while (true) {
             var next = tokenShapes.replace(work, "")
             for (token in templateTokens) next = next.replace(token, "")
             if (next == work) return work
             work = next
         }
-        return work
     }
 
     internal fun tidyingWhitespace(text: String): String {

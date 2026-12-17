@@ -165,7 +165,7 @@ class ReadCompressorTest {
 
     @Test
     fun `a hard slice never splits an emoji, and loses nothing`() {
-        val runOn = "😀".repeat(700)
+        val runOn = "a" + "😀".repeat(700)
         val fit = ReadCompressor.fit(runOn, question = "q", budget = 5000, strategy = ReadCompressor.Strategy.HEAD)
         assertEquals(runOn, fit.text)
         val passages = ReadCompressor.passages(runOn)
@@ -175,6 +175,12 @@ class ReadCompressorTest {
             assertFalse(passage.first().isLowSurrogate(), "slice starts mid-pair")
             assertFalse(passage.last().isHighSurrogate(), "slice ends mid-pair")
         }
+    }
+
+    @Test
+    fun `words with combining marks stay whole`() {
+        assertEquals(listOf("हिन्दी"), ReadCompressor.terms("हिन्दी"))
+        assertEquals(listOf("cafe\u0301"), ReadCompressor.terms("cafe\u0301"))
     }
 
     @Test
