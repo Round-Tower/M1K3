@@ -327,6 +327,23 @@ private fun Int.pad(): String = toString().padStart(2, '0')
  * Read the user-picked content URI as text. Best-effort MIME detection:
  * falls back to PLAIN_TEXT if the provider doesn't advertise a type.
  */
+/**
+ * The most of one file an import reads: a huge file is read to here, not into memory whole (security review,
+ * 2026-12-17: readText had no bound). Two million characters is a long book. Kev + claude-opus-5.5. Prior: Unknown.
+ */
+private const val IMPORT_CHARACTER_CAP = 2_000_000
+
+private fun java.io.Reader.readAtMost(cap: Int): String {
+    val out = StringBuilder()
+    val chunk = CharArray(64 * 1024)
+    while (out.length < cap) {
+        val n = read(chunk, 0, minOf(chunk.size, cap - out.length))
+        if (n < 0) break
+        out.appendRange(chunk, 0, n)
+    }
+    return out.toString()
+}
+
 private fun readTextFile(
     context: android.content.Context,
     uri: Uri,
@@ -343,7 +360,7 @@ private fun readTextFile(
         resolver
             .openInputStream(uri)
             ?.use { stream ->
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readAtMost(IMPORT_CHARACTER_CAP) }
             }.orEmpty()
     val title =
         uri.lastPathSegment
