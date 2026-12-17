@@ -42,6 +42,8 @@ import app.m1k3.ai.domain.avatar.PixelFaceSolid
  * to draw is not measured. On the emulator's software GPU, behind the chat with the Life field: a median
  * frame of 17 ms and a steady 30 a second (the fox's preview on the same emulator: 40 ms).
  * Open: measure a frame on the Pixel 9a behind a chat. Whether Apple's shiver is too much at this size.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the mouth talks while M1K3 speaks (PixelFace.litCells(speaking)),
+ * as on the Mac and iPhone. Kev: "the 3D face doesn't have a proper mouth talking animation like iOS".
  */
 @Composable
 fun PixelFaceSolidAvatar(
@@ -83,7 +85,9 @@ fun PixelFaceSolidAvatar(
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val time = seconds.doubleValue
         lit.fill(false)
-        for (cell in PixelFace.litCells(if (animate) time else 0.0)) {
+        // The mouth talks while M1K3 speaks (PixelFace.mouthOpen), as on the Mac and iPhone.
+        val speaking = state.activity == AvatarActivity.SPEAKING
+        for (cell in PixelFace.litCells(if (animate) time else 0.0, speaking)) {
             if (cell.col in 0 until PixelFace.COLS && cell.row in 0 until PixelFace.ROWS) lit[cell.row * PixelFace.COLS + cell.col] = true
         }
         val stance = PixelFaceSolid.Stance.of(PixelFaceSolid.pose(time, gait.value))

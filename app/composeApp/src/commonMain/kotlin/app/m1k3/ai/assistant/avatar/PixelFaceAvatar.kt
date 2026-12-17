@@ -62,6 +62,8 @@ import app.m1k3.ai.domain.avatar.PixelFace
  * Review: Kev + claude-fable-5.2, 2026-12-17 — the mood colours moved out to [faceInk], shared with the 3D
  * face ([PixelFaceSolidAvatar]), which stands in for this one in the chat and in voice mode. Nothing drawn
  * here changes. Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the mouth talks while M1K3 speaks (PixelFace.litCells(speaking)),
+ * as on the Mac and iPhone. Kev: "the 3D face doesn't have a proper mouth talking animation like iOS".
  */
 @Composable
 fun PixelFaceAvatar(
@@ -97,7 +99,8 @@ fun PixelFaceAvatar(
     ) {
         // A still face shows its rest pose (time 0: eyes open, looking ahead), not wherever the
         // clock stopped, which could be mid-blink or mid-glance (pre-push review, 2026-12-06).
-        val litCells = PixelFace.litCells(if (animate) elapsedSeconds.value else 0.0)
+        // The mouth talks while M1K3 speaks (PixelFace.mouthOpen), as on the Mac and iPhone (2026-12-17).
+        val litCells = PixelFace.litCells(if (animate) elapsedSeconds.value else 0.0, state.activity == AvatarActivity.SPEAKING)
 
         val cellSize = minOf(size.width / PixelFace.COLS, size.height / PixelFace.ROWS)
         val gridWidth = cellSize * PixelFace.COLS

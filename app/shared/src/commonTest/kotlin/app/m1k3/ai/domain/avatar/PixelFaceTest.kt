@@ -10,6 +10,9 @@ import kotlin.test.assertTrue
  * Pinning tests for [PixelFace], ported 1:1 from the Mac's PixelFaceTests
  * (macos/Tests/M1K3ScreensaverCoreTests/M1K3ScreensaverCoreTests.swift) so
  * both surfaces are provably drawing the same face.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the talking mouth (Kev: "the 3D face doesn't have a proper mouth
+ * talking animation like iOS"). Prior: Unknown (the file was unsigned).
  */
 class PixelFaceTest {
     @Test
@@ -98,6 +101,39 @@ class PixelFaceTest {
                 assertTrue(cell.col in 0 until PixelFace.COLS)
                 assertTrue(cell.row in 0 until PixelFace.ROWS)
             }
+        }
+    }
+
+    // Kev, 2026-12-17, testing voice mode: "the 3D face doesn't have a proper mouth talking animation like iOS".
+    // The Mac and iPhone open the mouth one to three rows below its curve while M1K3 speaks
+    // (FaceExpression.mouthRows: 1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))).
+    @Test
+    fun `speaking opens the mouth below the smile, and it moves`() {
+        val rest = PixelFace.litCells(0.3)
+        val opens = (0 until 40).map { PixelFace.litCells(it * 0.05, speaking = true) }
+
+        for (cells in opens) {
+            assertTrue(cells.containsAll(rest.filter { it.row >= PixelFace.MOUTH_ROW - 1 }), "the smile stays")
+            assertTrue(cells.size > rest.size, "it opens")
+            assertTrue(cells.all { it.row in 0 until PixelFace.ROWS && it.col in 0 until PixelFace.COLS }, "inside the grid")
+        }
+        assertTrue(opens.map { it.size }.toSet().size > 1, "it opens and closes as M1K3 talks")
+    }
+
+    @Test
+    fun `the open mouth matches the Mac's rhythm, one to three rows`() {
+        for (t in listOf(0.0, 0.1, 0.17, 0.35, 0.52)) {
+            val open = PixelFace.mouthOpen(t)
+            assertTrue(open in 1..3, "$open at $t")
+        }
+        assertEquals(3, PixelFace.mouthOpen(kotlin.math.PI / 18))
+        assertEquals(1, PixelFace.mouthOpen(3 * kotlin.math.PI / 18))
+    }
+
+    @Test
+    fun `not speaking, the face is the screensaver's, unchanged`() {
+        for (t in listOf(0.0, 1.3, 4.25, 7.0)) {
+            assertEquals(PixelFace.litCells(t), PixelFace.litCells(t, speaking = false))
         }
     }
 }

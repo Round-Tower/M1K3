@@ -1,6 +1,7 @@
 package app.m1k3.ai.domain.avatar
 
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.floor
 
 /**
@@ -33,6 +34,10 @@ data class FaceCell(
  * pixel. Android drew each cell as a round dot; Kev, on his Pixel: "too
  * circular". The numbers are the Mac screensaver's (`M1K3ScreenSaverView.drawFace`:
  * a block 72% of the cell, corners 28% of the block). Confidence 0.85.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the mouth talks: while M1K3 speaks it opens one to three rows below
+ * the smile ([mouthOpen]), the Mac and iPhone's rhythm (FaceExpression.mouthRows). Kev, testing voice mode: "the 3D
+ * face doesn't have a proper mouth talking animation like iOS". At rest the face is unchanged. Confidence 0.8.
  */
 object PixelFace {
     const val COLS = 13
@@ -88,11 +93,31 @@ object PixelFace {
      * Every lit cell of the face at [time] — the two eyes (or the closed blink
      * lines) plus the resting smile. What the renderer glows.
      */
-    fun litCells(time: Double): Set<FaceCell> {
+    fun litCells(
+        time: Double,
+        /** M1K3 is speaking: the mouth opens and closes below the smile ([mouthOpen]). */
+        speaking: Boolean = false,
+    ): Set<FaceCell> {
         val cells = eyeCells(time).toMutableSet()
-        cells += smileCells()
+        val smile = smileCells()
+        cells += smile
+        if (speaking) {
+            val open = mouthOpen(time)
+            for (cell in smile) {
+                for (extra in 1..open) {
+                    val row = cell.row + extra
+                    if (row < ROWS) cells += FaceCell(col = cell.col, row = row)
+                }
+            }
+        }
         return cells
     }
+
+    /**
+     * How many rows the mouth opens below the smile at [time] while speaking: one to three, swinging about one and
+     * a half times a second, as the Mac and iPhone do (`1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))`).
+     */
+    fun mouthOpen(time: Double): Int = 1 + (1.5 * (0.5 + 0.5 * kotlin.math.sin(time * 9))).roundToInt()
 
     // ── eyes ─────────────────────────────────────────────────────────────
 
