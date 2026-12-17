@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The answer is returned whole when it lands; while it streams, its first sentence is offered to [early] as soon as
  * it can be said ([SpokenAnswer.early]), once. An answer still being stopped (the person talked over it) is let
- * finish first, for up to [STOP_WAIT_MS]: a question sent into a running answer would be dropped.
+ * finish first, for up to [VoiceTurnRunner.STOP_WAIT_MS]: a question sent into a running answer would be dropped.
  *
  * A message-count guard, not a bare "wait for Complete/Failed": [uiState]
  * may already be sitting in a Complete/Failed state left over from the
@@ -35,13 +35,16 @@ suspend fun runVoiceTurn(
     sendMessage: () -> Unit,
     early: (String) -> Unit = {},
 ): Result<String> {
-    withTimeoutOrNull(STOP_WAIT_MS) { uiState.first { !it.generationState.isGenerating } }
+    // A question sent into a running answer is dropped by the chat, and its wait would never end (code review).
+    withTimeoutOrNull(VoiceTurnRunner.STOP_WAIT_MS) { uiState.first { !it.generationState.isGenerating } }
+        ?: return Result.failure(VoiceTurnFailure(VoiceTurnRunner.STILL_FINISHING))
     val startCount = uiState.value.messages.size
     updateInputText(question)
     sendMessage()
     var offered = false
     val final =
-        uiState.first { state ->
+        withTimeoutOrNull(VoiceTurnRunner.ANSWER_WAIT_MS) {
+            uiState.first { state ->
             val gs = state.generationState
             val ours = state.messages.size > startCount
             // Read as it streams: the first sentence that can be said now is offered once.
@@ -52,7 +55,8 @@ suspend fun runVoiceTurn(
                 }
             }
             ours && (gs is GenerationState.Complete || gs is GenerationState.Failed)
-        }
+            }
+        } ?: return Result.failure(VoiceTurnFailure("No answer arrived."))
     return when (val gs = final.generationState) {
         is GenerationState.Complete -> {
             if (gs.finalText.isBlank()) {
@@ -72,5 +76,13 @@ suspend fun runVoiceTurn(
     }
 }
 
-/** The longest a new question waits for a stopped answer to finish before it is sent anyway. */
-const val STOP_WAIT_MS = 5_000L
+object VoiceTurnRunner {
+    /** The longest a new question waits for a stopped answer to finish before it gives up. */
+    const val STOP_WAIT_MS = 5_000L
+
+    /** The longest a turn waits for its answer: a page on a slow phone takes minutes, never ten. */
+    const val ANSWER_WAIT_MS = 10 * 60_000L
+
+    /** Said when the last answer would not stop in time. */
+    const val STILL_FINISHING = "I'm still finishing the last answer. Ask me again in a moment."
+}

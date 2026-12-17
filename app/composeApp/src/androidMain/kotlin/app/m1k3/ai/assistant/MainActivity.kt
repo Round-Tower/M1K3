@@ -621,7 +621,7 @@ private fun MaAppContent() {
                     LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
                     // A call or headphones out stopped M1K3: pause, rather than reopen the mic as if it had been heard.
                     val mannerly = koinInject<MannerlySpeaker>()
-                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.mute() } }
+                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.pause() } }
                     DisposableEffect(controller) {
                         hud.controls =
                             object : VoiceHudHub.VoiceControls {

@@ -72,7 +72,7 @@ object SpokenAnswer {
     fun early(partial: String): String? {
         val text = partial.trimStart()
         if (notTalk.containsMatchIn(text) || opensAsStructure.containsMatchIn(text)) return null
-        val end = sentenceEnd.find(text) ?: return null
+        val end = sentenceEnd.findAll(text).firstOrNull { endsSentence(text, it.range.first) } ?: return null
         val sentence = text.substring(0, end.range.last + 1)
         if (text.substring(end.range.last + 1).trim().length < LOOKAHEAD) return null
         return SpeechTextPolish.polish(sentence).ifBlank { null }
@@ -92,6 +92,22 @@ object SpokenAnswer {
         val flatSaid = said.replace(blanks, " ").trim()
         if (flatSaid.isEmpty() || !flatWhole.startsWith(flatSaid)) return whole
         return flatWhole.removePrefix(flatSaid).trim()
+    }
+
+    // Short words a full stop follows without ending a sentence: "Dr. Patel", "e.g. a fleece".
+    private val ABBREVIATIONS = setOf("dr", "mr", "mrs", "ms", "st", "mt", "e.g", "i.e", "etc", "vs", "approx", "no", "fig", "jr", "sr", "prof")
+
+    /** Whether the terminator at [at] ends a sentence: not after an abbreviation, and followed by a capital or a digit. */
+    private fun endsSentence(
+        text: String,
+        at: Int,
+    ): Boolean {
+        if (text[at] == '.') {
+            val word = text.substring(0, at).takeLastWhile { !it.isWhitespace() }.trimStart('(', '"', '\'').lowercase()
+            if (word in ABBREVIATIONS || (word.length == 1 && word[0].isLetter())) return false
+        }
+        val next = text.substring(at + 1).trimStart().firstOrNull() ?: return true
+        return next.isUpperCase() || next.isDigit() || next in "\"'“‘("
     }
 
     /** Each fenced block, closed or cut off, as one [ON_SCREEN] line. */

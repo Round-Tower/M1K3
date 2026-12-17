@@ -126,7 +126,11 @@ class WorkService : Service() {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.getNotificationChannel(WORKING_CHANNEL) == null) {
                 manager.createNotificationChannel(
-                    NotificationChannel(WORKING_CHANNEL, context.getString(R.string.work_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    NotificationChannel(
+                        WORKING_CHANNEL,
+                        context.getString(R.string.work_channel_name),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ).apply {
                         description = context.getString(R.string.work_channel_description)
                         setShowBadge(false)
                     },
@@ -134,7 +138,11 @@ class WorkService : Service() {
             }
             if (manager.getNotificationChannel(READY_CHANNEL) == null) {
                 manager.createNotificationChannel(
-                    NotificationChannel(READY_CHANNEL, context.getString(R.string.ready_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    NotificationChannel(
+                        READY_CHANNEL,
+                        context.getString(R.string.ready_channel_name),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply {
                         description = context.getString(R.string.ready_channel_description)
                     },
                 )
@@ -169,7 +177,8 @@ class WorkService : Service() {
                     if (!landed || inFront()) return
                     val allowed =
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
                     if (!allowed) return
                     ensureChannels(app)
                     val ready =

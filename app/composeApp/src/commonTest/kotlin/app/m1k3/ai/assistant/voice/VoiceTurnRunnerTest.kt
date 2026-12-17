@@ -209,4 +209,16 @@ class VoiceTurnRunnerTest {
                 )
             job.join()
         }
+
+    // Code review, 2026-12-17: a question sent into a running answer is dropped, and the wait for it never ended.
+    @Test
+    fun `an answer that will not stop in time fails the new turn rather than hanging it`() =
+        runTest {
+            val ui = MutableStateFlow(ChatUiState(generationState = GenerationState.Streaming("an old answer", 3)))
+            var sent = 0
+            val result = runVoiceTurn(question = "next", uiState = ui, updateInputText = {}, sendMessage = { sent++ })
+            assertEquals(0, sent)
+            assertTrue(result.isFailure)
+            assertEquals(VoiceTurnRunner.STILL_FINISHING, result.exceptionOrNull()?.message)
+        }
 }

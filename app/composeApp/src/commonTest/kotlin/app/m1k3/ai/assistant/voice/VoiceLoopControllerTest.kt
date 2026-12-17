@@ -711,4 +711,36 @@ class VoiceLoopControllerTest {
         controller.exit()
         scope.advanceUntilIdle()
     }
+
+    // Code review, 2026-12-17: a call mid-sentence was ignored (mute works only from a listen) and the mic reopened.
+    @Test
+    fun `a call mid-answer parks voice mode, lets the answer finish in the chat, and says none of it`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val landed = CompletableDeferred<String>()
+        var stops = 0
+        val controller =
+            buildController(stt, speaker, scope, stopTurn = { stops++ }) {
+                sayEarly("Half nine tomorrow.")
+                Result.success(landed.await())
+            }
+
+        ask(controller, stt, scope)
+        val listens = stt.startCount
+        controller.pause()
+        scope.runCurrent()
+
+        assertEquals(VoiceLoopState.Idle, controller.state.value)
+        assertEquals(0, stops) // the answer is not thrown away: it lands in the chat
+        landed.complete("Half nine tomorrow. Bring a coat.")
+        scope.advanceUntilIdle()
+
+        assertEquals(listOf("Half nine tomorrow."), speaker.spoken)
+        assertEquals(VoiceLoopState.Idle, controller.state.value)
+        assertEquals(listens, stt.startCount) // the microphone stayed shut
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
 }

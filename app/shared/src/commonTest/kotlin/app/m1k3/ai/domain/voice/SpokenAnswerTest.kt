@@ -147,4 +147,16 @@ class SpokenAnswerTest {
         assertTrue(rest.endsWith(onScreen), rest)
         assertFalse(rest.startsWith("Half nine"), rest)
     }
+
+    @Test
+    fun `a title or an abbreviation is no sentence end`() {
+        assertEquals(
+            "Dr. Patel opens at nine on Saturdays.",
+            SpokenAnswer.early("Dr. Patel opens at nine on Saturdays. The clinic is on the left side of the main street"),
+        )
+        assertEquals(
+            "Bring layers, e.g. a fleece.",
+            SpokenAnswer.early("Bring layers, e.g. a fleece. The wind on the hill can be sharp in the late afternoon"),
+        )
+    }
 }

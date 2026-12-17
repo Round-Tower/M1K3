@@ -153,6 +153,15 @@ class VoiceLoopController(
 
     fun mute() = dispatch(VoiceLoopEvent.Mute)
 
+    /**
+     * Something else took the phone's audio (a call) while M1K3 spoke or listened: voice mode parks and says nothing
+     * more of this answer. The answer itself is let finish: it lands in the chat, where it can be read.
+     */
+    fun pause() {
+        dispatch(VoiceLoopEvent.Pause)
+        if (machine.state is VoiceLoopState.Idle) turnGeneration += 1
+    }
+
     fun exit() = dispatch(VoiceLoopEvent.Exit)
 
     // ===== Reducer plumbing =====

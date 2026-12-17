@@ -23,15 +23,61 @@ object CodeLines {
     // Blocks that hold other blocks: each child on its own line, one step in.
     private val HOLDERS =
         setOf(
-            "html", "head", "body", "header", "section", "article", "main", "div", "nav", "aside", "footer", "ul", "ol", "dl",
-            "table", "thead", "tbody", "tfoot", "tr", "details", "fieldset", "form", "figure", "blockquote", "select",
+            "html",
+            "head",
+            "body",
+            "header",
+            "section",
+            "article",
+            "main",
+            "div",
+            "nav",
+            "aside",
+            "footer",
+            "ul",
+            "ol",
+            "dl",
+            "table",
+            "thead",
+            "tbody",
+            "tfoot",
+            "tr",
+            "details",
+            "fieldset",
+            "form",
+            "figure",
+            "blockquote",
+            "select",
         )
 
     // Blocks of words: one line each, words and inline tags kept inside it.
     private val LINES =
         setOf(
-            "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt", "dd", "td", "th", "summary", "legend", "label", "title",
-            "figcaption", "option", "caption", "meta", "link", "hr", "br", "input", "img",
+            "p",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "li",
+            "dt",
+            "dd",
+            "td",
+            "th",
+            "summary",
+            "legend",
+            "label",
+            "title",
+            "figcaption",
+            "option",
+            "caption",
+            "meta",
+            "link",
+            "hr",
+            "br",
+            "input",
+            "img",
         )
 
     // Whose spacing is their meaning: a page with one is shown as written.
@@ -59,34 +105,49 @@ object CodeLines {
         }
         for (match in PIECE.findAll(html)) {
             val piece = match.value
-            val name = TAG_NAME.find(piece)?.groupValues?.get(1)?.lowercase()
+            val name =
+                TAG_NAME
+                    .find(piece)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.lowercase()
             val closing = piece.startsWith("</")
             when {
                 piece.startsWith("<!--") -> {
                     flush()
                     out += STEP.repeat(depth) + piece.trim()
                 }
+
                 name in HOLDERS && !closing -> {
                     flush()
                     out += STEP.repeat(depth) + piece
                     depth++
                 }
+
                 name in HOLDERS -> {
                     flush()
                     depth = (depth - 1).coerceAtLeast(0)
                     out += STEP.repeat(depth) + piece
                 }
+
                 name in LINES && !closing -> {
                     flush()
                     line.append(piece)
                 }
+
                 name in LINES -> {
                     line.append(piece)
                     flush()
                 }
-                name != null -> line.append(piece)
+
+                name != null -> {
+                    line.append(piece)
+                }
+
                 // Words: their runs of space and line breaks become one space.
-                else -> line.append(piece.replace(BLANKS, " "))
+                else -> {
+                    line.append(piece.replace(BLANKS, " "))
+                }
             }
         }
         flush()
