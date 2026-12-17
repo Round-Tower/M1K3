@@ -129,3 +129,9 @@ typealias EmbeddingTaskType = app.m1k3.ai.domain.embedding.EmbeddingTaskType
  * This typealias exists for backward compatibility.
  */
 typealias EmbeddingResult = app.m1k3.ai.domain.embedding.EmbeddingResult
+
+/**
+ * The embedder's file is not on this phone. Not an error to show: the person has not said yes to it (yet).
+ * In common code so the passage embedder can tell it from a real load failure (Kev + claude-opus-5.5, 2026-12-17).
+ */
+class EmbedderNotHere : IllegalStateException("The notes model is not on this phone.")
