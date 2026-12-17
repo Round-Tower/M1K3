@@ -58,6 +58,7 @@ jobs:
             swift:
               - '.github/workflows/ci.yml'
               - 'macos/**'
+              - 'integrations/swift-local-model/**'
               - '!macos/docs/**'
               - '!macos/tools/release/**'
               - '!macos/fastlane/**'
@@ -145,6 +146,14 @@ jobs:
         # (#596's first two runs, 2026-10-13). Locally (Swift 6.4) the flag works,
         # and tdd.sh and the local full run use it.
         run: swift test --parallel --xunit-output test-results/xunit.xml
+
+      # The Swift client other apps link (integrations/swift-local-model, ADR 0014): its own
+      # package, Foundation only, so it builds in seconds. On this runner's Xcode 26 its macOS 27
+      # half compiles out behind `#if compiler(>=6.4)`: this runs the client and wire tests, and
+      # the LanguageModelSession tests run locally on Xcode 27.
+      - name: swift test (the Swift client for other apps)
+        working-directory: integrations/swift-local-model
+        run: swift test
 
       - name: Upload test timings
         if: always()
@@ -507,3 +516,6 @@ jobs:
 # apt step and the test on ubuntu-24.04 are unproven until CI's own run.
 # Review: claude-opus-5-5, 2026-11-20 — localisation wave one: the guards' pytest also runs tools/l10n (the
 # export / apply / review-sheet plumbing that refuses a translation with a dropped argument or a lost ${parameter}).
+# Review: claude-opus-5-5, 2026-12-17 — the swift-mac job also runs `swift test` in integrations/swift-local-model
+# (the Swift client for other apps, ADR 0014), and the swift filter matches that folder. Confidence 0.75: the
+# package's Xcode 26 build (its macOS 27 half compiled out) is unproven until CI's own run.
