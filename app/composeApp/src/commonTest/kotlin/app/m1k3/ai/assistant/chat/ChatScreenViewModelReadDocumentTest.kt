@@ -102,5 +102,26 @@ class ChatScreenViewModelReadDocumentTest {
 
             assertNull(vm.uiState.value.reading)
             assertEquals(ReadingDocument.GONE, vm.uiState.value.messages.last().text)
+            // A turn ends in Complete, or voice and the eval wait on it for minutes (review, 2026-12-17).
+            val ended = vm.uiState.value.generationState
+            assertTrue(ended is GenerationState.Complete && ended.finalText == ReadingDocument.GONE, "$ended")
+            assertTrue(vm.uiState.value.messages.last().readFromText, "a web search would be offered under GONE")
+        }
+
+    @Test
+    fun `a question in voice mode is a plain turn, because voice shows no chip to put the document down`() =
+        runTest {
+            val engine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("Hello.")) }
+            val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.readDocument(id = "doc-1", title = "Biscuit's diary")
+            vm.voiceModeActive = true
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+
+            assertTrue(ReadPrompt.OPEN_MARKER !in engine.lastPrompt!!, engine.lastPrompt!!)
         }
 }

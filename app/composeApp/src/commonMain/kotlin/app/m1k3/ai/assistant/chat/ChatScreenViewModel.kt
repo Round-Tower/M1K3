@@ -636,14 +636,22 @@ class ChatScreenViewModel(
         val source = documentText?.invoke(reading.id)?.let { ReadSource.create(reading.title, it) }
         if (source == null) {
             val now = Clock.System.now().toEpochMilliseconds()
+            // Complete, not Idle: voice and the eval wait for a turn's end (code review, 2026-12-17).
             _uiState.update {
                 it.copy(
                     reading = null,
-                    messages = it.messages + ChatMessage(text = ReadingDocument.GONE, isUser = false, timestamp = now),
-                    generationState = GenerationState.Idle,
+                    messages = it.messages + ChatMessage(text = ReadingDocument.GONE, isUser = false, timestamp = now, readFromText = true),
+                    generationState =
+                        GenerationState.Complete(
+                            finalText = ReadingDocument.GONE,
+                            stats =
+                                app.m1k3.ai.domain.chat
+                                    .GenerationStats(tokenCount = 0, durationMs = 0, tokensPerSecond = 0f),
+                        ),
                 )
             }
             recordMessage(content = ReadingDocument.GONE, role = "assistant", tokens = 0, conversationId = turnConversationId)
+            answerLanded()
             return
         }
         generateResponseWithTools(question, document = DocumentAsk(source, question))
@@ -686,7 +694,8 @@ class ChatScreenViewModel(
 
                 // Generate AI response. Long work's sounds and card end however the turn does: landed, failed or stopped.
                 try {
-                    val reading = _uiState.value.reading
+                    // Voice draws no chip and has no way to put a document down: there a question is a plain turn.
+                    val reading = _uiState.value.reading?.takeUnless { voiceModeActive }
                     if (reading != null) answerFromDocument(inputText, reading) else generateResponse(inputText)
                 } finally {
                     ticking?.cancel()
@@ -1645,7 +1654,7 @@ class ChatScreenViewModel(
         chatWithTools.resume(
             messages
                 .zipWithNext()
-                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
+                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() && !answered.readFromText }
                 .map { (asked, answered) -> asked.text to answered.text },
         )
     }
