@@ -194,17 +194,21 @@ class Companion3DPolicyTest {
 
     // Code review, 2026-12-17: the memory of a short reading never cleared, so after one dip the bar to KEEP the fox
     // was 866 too, and the face flipped around 866 as it had around 716. It clears once the fox shows.
+    // Final review of #995: and it is set only once the fox has shown in this process. The first reading after a brain
+    // loads is the lowest (267 MB in Kev's log): remembered then, a phone settling at 716 to 866 never saw the fox.
     @Test
-    fun `a short reading is remembered until the fox shows again, and only memory sets it`() {
+    fun `a short reading is remembered only after the fox has shown, until it shows again`() {
         val pixel = healthy().copy(lowMemoryLineMb = 216)
 
-        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 600)), "short: remembered")
-        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 800, shortBefore = true)), "not yet back: still")
-        assertTrue(!Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true)), "back: cleared")
+        val neverShown = Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 267), foxShown = false)
+        assertTrue(!neverShown, "never shown: not held against it")
+        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 600), foxShown = true), "shown, then short: remembered")
+        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 800, shortBefore = true), foxShown = true), "not yet back")
+        val back = Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true), foxShown = true)
+        assertTrue(!back, "back: cleared")
         assertTrue(
-            Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true, brainResident = false)),
+            Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true, brainResident = false), foxShown = true),
             "no brain yet says nothing about memory: kept",
         )
-        assertTrue(!Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 800)), "never short: stays clear")
     }
 }

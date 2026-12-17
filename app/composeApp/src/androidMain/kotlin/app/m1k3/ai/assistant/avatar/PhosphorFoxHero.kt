@@ -97,7 +97,8 @@ fun PhosphorFoxHero(
         remember(brainReady, userEnabled, forced) {
             val (read, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
             val inputs = read.copy(shortBefore = FoxGateMemory.shortBefore)
-            FoxGateMemory.shortBefore = Companion3DPolicy.nextShortBefore(inputs)
+            FoxGateMemory.shortBefore = Companion3DPolicy.nextShortBefore(inputs, foxShown = FoxGateMemory.foxShown)
+            if (Companion3DPolicy.decide(inputs) == Companion3DDecision.SHOW_3D) FoxGateMemory.foxShown = true
             val reason = Companion3DPolicy.reason(inputs)
             // Said when the answer or its cause changes, not at every screen: the same reading three
             // times in a second filled Kev's log (2026-12-16).
@@ -200,6 +201,10 @@ private val logger = Logger.withTag("PhosphorFoxHero")
 private object FoxGateMemory {
     @Volatile
     var shortBefore = false
+
+    /** The fox has shown in this process: only then is a short reading remembered (final review of #995). */
+    @Volatile
+    var foxShown = false
 
     @Volatile
     private var lastSaid: String? = null

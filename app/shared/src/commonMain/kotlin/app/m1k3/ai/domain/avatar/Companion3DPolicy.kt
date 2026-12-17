@@ -90,13 +90,18 @@ object Companion3DPolicy {
         inputs.lowMemoryLineMb.coerceAtLeast(0) + FOX_AND_TURN_MB + if (inputs.shortBefore) RISE_MB else 0L
 
     /**
-     * What to remember for the next reading: a short one is remembered ([shortOfMemory]) until the fox shows again,
-     * which clears it, so the bar to keep the fox stays at [barMb] without the margin. A reading that says nothing
-     * about memory (no brain yet, another face picked) leaves it as it was.
+     * What to remember for the next reading: a short one is remembered ([shortOfMemory]) once the fox has shown in
+     * this process ([foxShown]), until it shows again, which clears it, so the bar to keep the fox stays at [barMb]
+     * without the margin. Before the fox has shown, a short reading is not held against it: the first one after a
+     * brain loads is the lowest (final review of #995). A reading that says nothing about memory (no brain yet,
+     * another face picked) leaves it as it was.
      */
-    fun nextShortBefore(inputs: Companion3DInputs): Boolean =
+    fun nextShortBefore(
+        inputs: Companion3DInputs,
+        foxShown: Boolean,
+    ): Boolean =
         when {
-            shortOfMemory(inputs) -> true
+            shortOfMemory(inputs) -> foxShown
             decide(inputs) == Companion3DDecision.SHOW_3D -> false
             else -> inputs.shortBefore
         }
