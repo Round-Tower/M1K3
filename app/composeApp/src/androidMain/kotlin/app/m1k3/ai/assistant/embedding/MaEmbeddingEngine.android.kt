@@ -39,9 +39,6 @@ import kotlinx.coroutines.withContext
  * The native side already L2-normalizes (cosine-ready), so [embed] returns the
  * vector verbatim — no second normalize pass.
  */
-/** The embedder's file is not on this phone. Not an error to show: the person has not said yes to it (yet). */
-class EmbedderNotHere : IllegalStateException("The notes model is not on this phone.")
-
 class MaEmbeddingEngine(
     private val context: Context,
     private val downloadManager: HttpModelDownloadManager,

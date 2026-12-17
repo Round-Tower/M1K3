@@ -20,6 +20,12 @@ interface SttEngine {
      */
     val level: StateFlow<Float> get() = NO_LEVEL
 
+    /**
+     * Whether what is said may leave the phone to be recognised ([SpeechWhere]): shown as a warning while listening.
+     * An engine that cannot say is on the phone. (Kev + claude-opus-5.5, 2026-12-17: "M1K3 should warn on network voice".)
+     */
+    val mayUseNetwork: StateFlow<Boolean> get() = ON_THE_PHONE
+
     /** Start listening for speech */
     fun startListening()
 
@@ -37,6 +43,7 @@ interface SttEngine {
 }
 
 private val NO_LEVEL: StateFlow<Float> = kotlinx.coroutines.flow.MutableStateFlow(0f)
+private val ON_THE_PHONE: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 /**
  * STT state machine.

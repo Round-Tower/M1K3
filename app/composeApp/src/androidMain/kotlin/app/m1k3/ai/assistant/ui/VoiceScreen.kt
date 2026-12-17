@@ -7,6 +7,7 @@ import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.sound.EarconCues
 import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.domain.stt.SpeechWhere
 import app.m1k3.ai.assistant.design.feedback.clickableFelt
 import app.m1k3.ai.assistant.design.feedback.feel
 import app.m1k3.ai.assistant.design.feedback.feelChange
@@ -164,6 +165,9 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  *
  * Review: Kev + claude-fable-5.2, 2026-12-17 — the pixel face here is the 3D one, as in the chat
  * (`fallbackSolid`). Seen on the emulator. Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [speechOverNetwork]: while it listens, voice mode says when what is
+ * said may leave the phone (SpeechWhere). Kev: "M1K3 should warn on network voice". Confidence 0.75: seen in a
+ * preview only; a phone that falls back to the network is not one we have.
  */
 @Composable
 fun VoiceScreen(
@@ -176,6 +180,8 @@ fun VoiceScreen(
     brainReady: Boolean = false,
     /** The microphone's level while listening, 0 to 1 (SttEngine.level), for the bars drawn when the face is None. */
     micLevel: kotlinx.coroutines.flow.StateFlow<Float>? = null,
+    /** Whether what is said may leave the phone to be recognised (SttEngine.mayUseNetwork): said while listening. */
+    speechOverNetwork: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
     /**
      * What M1K3 says as voice mode opens, before it listens (`Greeting.forVoice`); null to listen at once, as
      * when the phone's assist trigger or the Talk shortcut opened it. Asked for only when it is about to be
@@ -194,6 +200,7 @@ fun VoiceScreen(
         }
     val foxSteer = remember { FoxSteer() }
     val lastError by controller.lastError.collectAsState()
+    val overNetwork by (speechOverNetwork ?: MutableStateFlow(false)).collectAsState()
     val context = LocalContext.current
     val avatarVM = LocalSharedAvatarVM.current
     val collectedAvatarState by (avatarVM?.avatarState ?: MutableStateFlow(null)).collectAsState()
@@ -284,6 +291,7 @@ fun VoiceScreen(
     VoiceScreenContent(
         state = state,
         lastError = lastError,
+        overNetwork = overNetwork,
         avatarState = avatarState,
         motionAllowed = motionAllowed,
         brainReady = brainReady,
@@ -326,6 +334,8 @@ internal fun VoiceScreenContent(
     foxSteer: FoxSteer? = null,
     /** The row of bars drawn in the face's place when the face is None; null draws the face. */
     bars: List<Float>? = null,
+    /** What is said may leave the phone to be recognised: said while listening ([SpeechWhere.NOTICE]). */
+    overNetwork: Boolean = false,
 ) {
     val mic = VoiceControls.mic(state)
     val faceTap = VoiceControls.faceTap(state)
@@ -442,6 +452,15 @@ internal fun VoiceScreenContent(
                             .verticalScroll(scroll)
                             .testTag("voice_caption"),
                 )
+                if (overNetwork && state is VoiceLoopState.Listening) {
+                    Text(
+                        text = SpeechWhere.NOTICE,
+                        style = MaTypography.bodySmall,
+                        color = MaColors.textMuted(),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("voice_network_notice"),
+                    )
+                }
                 lastError?.let { error ->
                     Text(
                         text = error,
@@ -625,11 +644,13 @@ private fun VoicePreview(
     state: VoiceLoopState,
     activity: AvatarActivity,
     lastError: String? = null,
+    overNetwork: Boolean = false,
 ) {
     MaTheme {
         VoiceScreenContent(
             state = state,
             lastError = lastError,
+            overNetwork = overNetwork,
             avatarState = AvatarState(activity = activity),
             motionAllowed = false,
             onAction = {},
@@ -663,6 +684,11 @@ internal fun VoiceScreenSpeakingPreview() =
         ),
         AvatarActivity.SPEAKING,
     )
+
+@Preview
+@Composable
+internal fun VoiceScreenOverNetworkPreview() =
+    VoicePreview(VoiceLoopState.Listening("what's on tomorrow"), AvatarActivity.LISTENING, overNetwork = true)
 
 @Preview
 @Composable

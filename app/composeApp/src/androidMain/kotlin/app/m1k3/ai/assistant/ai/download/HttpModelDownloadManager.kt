@@ -23,6 +23,12 @@ import java.net.URL
  * Supports progress tracking and resumable downloads.
  *
  * @param context Android context for internal storage access
+ *
+ * Signed (dropped connections, and the quiet end): Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown (the rest is unsigned).
+ * Context: on Kev's Pixel the notes model's fetch died twice on "Software caused connection abort" and
+ * waited a day; [DownloadProgress.Failed.dropped] tells a connection that failed from a refusal, so a
+ * fetch can be tried again. "Download complete" was followed by "cancelled", because the collector
+ * stops at Complete; a fetch that landed no longer says it was cancelled. Confidence 0.8.
  */
 class HttpModelDownloadManager(
     private val context: Context,
@@ -193,6 +199,7 @@ class HttpModelDownloadManager(
                         DownloadProgress.Failed(
                             id,
                             "Download incomplete (${actualBytes / 1_000_000}MB of ${totalBytes / 1_000_000}MB). Tap retry to resume.",
+                            dropped = true,
                         ),
                     )
                     return
@@ -225,11 +232,19 @@ class HttpModelDownloadManager(
         } catch (e: kotlinx.coroutines.CancellationException) {
             // A cancelled download (another brain picked) is not a failure —
             // the .tmp stays for resume. Rethrow so the flow completes cleanly.
-            logger.i { "Download of ${displayName} cancelled (${tempFile.length() / 1_000_000}MB kept for resume)" }
+            // A collector that stops at Complete cancels too, after the file landed: nothing to say then.
+            if (!targetFile.exists()) {
+                logger.i { "Download of $displayName cancelled (${tempFile.length() / 1_000_000}MB kept for resume)" }
+            }
             throw e
         } catch (e: Exception) {
-            logger.e(e) { "Download failed: ${e.message}" }
-            emit(DownloadProgress.Failed(id, e.message ?: "Download failed"))
+            val dropped = droppedConnection(e)
+            if (dropped) {
+                logger.w { "Download dropped: ${e::class.simpleName}: ${e.message}" }
+            } else {
+                logger.e(e) { "Download failed: ${e.message}" }
+            }
+            emit(DownloadProgress.Failed(id, e.message ?: "Download failed", dropped = dropped))
         }
     }
 
@@ -350,6 +365,20 @@ class HttpModelDownloadManager(
 }
 
 /**
+ * A connection that failed or was cut (worth another try), not a server's refusal or a wrong file. A body the
+ * server cut short reaches Android's HTTP stack as a ProtocolException ("unexpected end of stream"). A certificate
+ * that is refused (a handshake or an unverified peer: a bad certificate, a captive portal) is not a drop: trying
+ * again would only show "Downloading" for two minutes before saying the same (code review, 2026-12-17).
+ */
+internal fun droppedConnection(e: Throwable): Boolean =
+    when (e) {
+        is javax.net.ssl.SSLHandshakeException, is javax.net.ssl.SSLPeerUnverifiedException -> false
+        is java.net.SocketException, is java.net.SocketTimeoutException, is java.net.UnknownHostException -> true
+        is javax.net.ssl.SSLException, is java.io.EOFException, is java.net.ProtocolException -> true
+        else -> false
+    }
+
+/**
  * Download progress state.
  */
 sealed class DownloadProgress {
@@ -374,5 +403,7 @@ sealed class DownloadProgress {
     data class Failed(
         override val modelId: String,
         val error: String,
+        /** The connection failed or was cut ([droppedConnection]): a later try resumes from where it got to. */
+        val dropped: Boolean = false,
     ) : DownloadProgress()
 }

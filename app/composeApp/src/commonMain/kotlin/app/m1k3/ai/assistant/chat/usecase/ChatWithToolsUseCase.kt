@@ -143,8 +143,8 @@ class ChatWithToolsUseCase(
     private val webSearchEnabled: () -> Boolean = { true },
     /**
      * Whether this turn's answer will be said aloud (voice mode). A spoken turn is asked for a few
-     * sentences ([SpokenTurn.ask]), its budget is capped, and an answer the cap cut off ends on a
-     * whole sentence. Read once per turn, when it starts. A constructor parameter, not a setter: the
+     * sentences ([SpokenTurn.ask]), its budget is capped (unless the answer is thought out first),
+     * and an answer the cap cut off ends on a whole sentence. Read once per turn, when it starts. A constructor parameter, not a setter: the
      * view model rebuilds this use case on a model switch, and a setter was lost there (pre-push review).
      */
     private val spokenTurns: () -> Boolean = { false },
@@ -204,6 +204,8 @@ class ChatWithToolsUseCase(
         var plainContext: EnrichedContext? = null,
         /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
         val style: AnswerStyle = AnswerStyle.BALANCED,
+        /** Whether this brain reasons before it answers ([thinkingEnabled]): with the person's switch on, its answer is not capped ([capped]). */
+        val thinks: Boolean = false,
     ) {
         val spoken: Boolean get() = trace.spoken
 
@@ -236,7 +238,7 @@ class ChatWithToolsUseCase(
         /** Whether what the person asked M1K3 to remember rode this turn ([ChatHistory.lastCarried]). */
         var carriedMemories: Boolean = false
 
-        /** Whether the answer was given a budget it may run into, and so is ended on a sentence. */
+        /** Whether the answer is held short: capped by [capped], unless it is thought out first, and then ended on a sentence. */
         val held: Boolean get() = spoken || (style == AnswerStyle.SHORT && !madeHere)
 
         /**
@@ -260,17 +262,15 @@ class ChatWithToolsUseCase(
             }
         }
 
-        /** The budget a held turn was given ([capped]); the cut check reads this one, not a constant. */
-        var cap: Int = SpokenTurn.MAX_TOKENS
+        /** The budget a held turn was given ([capped]), or null where it was given none; the cut check reads this one, not a constant. */
+        var cap: Int? = null
 
-        /** The turn's config, capped on a voice turn or a "Short" one. */
+        /** The turn's config, capped on a voice turn or a "Short" one, unless the answer is thought out first. */
         fun capped(
             config: GenerationConfig,
             /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
             promptChars: Int = 0,
         ): GenerationConfig {
-            // An answer that is thought out first is not capped by the length pick: its budget
-            // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
             if (madeHere) {
                 // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
@@ -278,7 +278,17 @@ class ChatWithToolsUseCase(
                 room = given
                 return config.copy(maxTokens = given)
             }
-            if (!held || (!spoken && ThinkingPolicy.askedFor)) return config
+            // An answer that is thought out first is not capped, typed or spoken: its budget has to hold
+            // the thinking too, and a cap can leave no answer. On Kev's Pixel (2026-12-17) the thinking
+            // alone ran about 250 to 450 tokens, and a spoken turn's 160 were spent before a word was
+            // written: voice mode heard him and said nothing. A spoken turn is still asked for a few
+            // sentences. Both are read: the switch is read once, at launch, for any brain, and only Big
+            // thinks ([thinks]); Mini with the switch on keeps its cap.
+            // Review: Kev + claude-fable-5.2, 2026-12-17. The spoken turn kept its cap when the switch
+            // arrived (#986), with the thinking's size unmeasured. Confidence 0.8: pinned in
+            // ChatWithToolsWebSearchTest; how long a thought-out spoken answer runs on the phone is not
+            // yet heard, and it has no ceiling but the engine's own budget.
+            if (!held || (ThinkingPolicy.askedFor && thinks)) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
         }
@@ -337,11 +347,13 @@ class ChatWithToolsUseCase(
                     gate = gate,
                     offered = emptyList(),
                     spoken = spokenTurns(),
+                    thought = thinkingEnabled,
                     // Another app's text is never a tap on the chip, whatever its wording.
                     reached = if (ownWords) TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore) else null,
                 ),
                 question = prompt,
                 style = answerStyle(),
+                thinks = thinkingEnabled,
             ).also {
                 it.window = (aiEngine as? PromptMeter)?.windowTokens
                 it.ownWords = ownWords
@@ -408,10 +420,12 @@ class ChatWithToolsUseCase(
 
     /**
      * A spoken answer that ran into the cap is cut back to its last whole sentence, so the voice
-     * never stops mid-word. An answer under the cap finished on its own and is left alone.
+     * never stops mid-word. An answer under the cap finished on its own and is left alone, and so
+     * is one that was given no cap: it ran into none.
      */
     private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
         if (!held || event !is ChatEvent.Complete) return event
+        val cap = cap ?: return event
         // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
         val text = event.response.text
         val body = WebGrounding.withoutFooter(text)

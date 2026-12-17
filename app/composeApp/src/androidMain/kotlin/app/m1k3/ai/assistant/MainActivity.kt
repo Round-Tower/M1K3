@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -106,6 +107,12 @@ import org.koin.core.parameter.parametersOf
  */
 class MainActivity : ComponentActivity() {
     companion object {
+        /**
+         * How long M1K3 spent behind other apps, measured as it comes back and taken once by the chat (TimeAway.Absence).
+         * Kev + claude-opus-5.5, 2026-12-17: "new chat after time away please pal".
+         */
+        val away = app.m1k3.ai.domain.chat.TimeAway.Absence()
+
         private val _sharedText = MutableStateFlow<String?>(null)
         val sharedText: StateFlow<String?> = _sharedText.asStateFlow()
 
@@ -240,10 +247,16 @@ class MainActivity : ComponentActivity() {
 
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
+        // Only while M1K3 is in front (code review, 2026-12-17, Kev + claude-opus-5.5): a start from behind cannot be
+        // given the microphone, and asking from there is what took it away on Kev's Pixel. Coming back to the front
+        // starts it again with the card on screen, so the microphone is asked for afresh; behind, the running
+        // service follows the cards itself.
         lifecycleScope.launch {
-            VoiceHudService
-                .cards(hudHub, speakingState)
-                .collect { card -> if (card != null) VoiceHudService.startIfWanted(this@MainActivity) }
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                VoiceHudService
+                    .cards(hudHub, speakingState)
+                    .collect { card -> if (card != null) VoiceHudService.startIfWanted(this@MainActivity, front = true) }
+            }
         }
 
         // tools/eval/android's launch contract — a strict no-op on an ordinary
@@ -258,6 +271,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaApp()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Measured here, as M1K3 comes back, so time spent in it afterwards (Settings, History) is not time away.
+        away.back(at = kotlin.time.Clock.System.now().toEpochMilliseconds())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A turn of the phone stops and starts the activity in a moment: that is not time away, and is read as none.
+        away.left(at = kotlin.time.Clock.System.now().toEpochMilliseconds())
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -628,6 +653,7 @@ private fun MaAppContent() {
                         autoListen = autoListen,
                         brainReady = chatState.engineState.isReady,
                         micLevel = sttEngine.level,
+                        speechOverNetwork = sttEngine.mayUseNetwork,
                         welcome =
                             if (byShortcut) {
                                 null

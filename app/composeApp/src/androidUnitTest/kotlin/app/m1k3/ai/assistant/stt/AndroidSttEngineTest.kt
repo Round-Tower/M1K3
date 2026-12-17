@@ -3,8 +3,10 @@ package app.m1k3.ai.assistant.stt
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
+import app.m1k3.ai.assistant.utils.LogTap
 import app.m1k3.ai.domain.stt.SttState
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,8 @@ import kotlin.test.assertTrue
  * Context: error 11 a few seconds into every listen on Kev's Pixel. The engine rebuilt the
  * recogniser on each restart, and the old one's dying callbacks reached the new session.
  * Confidence: 0.8: the fake mirrors the callbacks' shape, not the real service's timing.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — every listen asks to stay on the phone, and the log says which
+ * recogniser listened and why.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -29,6 +33,7 @@ class AndroidSttEngineTest {
         var starts = 0
         var cancels = 0
         var destroyed = false
+        var lastIntent: Intent? = null
 
         val listener get() = listeners.last()
 
@@ -38,6 +43,7 @@ class AndroidSttEngineTest {
 
         override fun start(intent: Intent) {
             starts++
+            lastIntent = intent
         }
 
         override fun stop() {}
@@ -63,6 +69,8 @@ class AndroidSttEngineTest {
         onDevice: Boolean = false,
         /** Whether building that recogniser throws, as it does on a phone that has none after all. */
         onDeviceThrows: Boolean = false,
+        /** Whether listens ask to stay offline. Off for the tests that are not about it: their fakes never say "ready". */
+        offline: Boolean = false,
     ) = AndroidSttEngine(
         context = ApplicationProvider.getApplicationContext(),
         newRecognizer = { here ->
@@ -72,6 +80,7 @@ class AndroidSttEngineTest {
         },
         now = { clock },
         onDeviceAvailable = { onDevice },
+        preferOffline = offline,
     )
 
     private fun bundle(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
@@ -263,6 +272,148 @@ class AndroidSttEngineTest {
         assertEquals(listOf(true), askedOnDevice)
     }
 
+    // Kev's Pixel, 2026-12-17: `onDevice=false`, and nothing asked the phone's default recogniser to keep
+    // the sound on the phone, or said why the phone's own was not used.
+    @Test
+    fun `every listen asks to stay on the phone`() {
+        engine(onDevice = false, offline = true).startListening()
+        assertTrue(made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+    }
+
+    @Test
+    fun `a default recogniser that cannot listen offline is asked again without, once`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+
+        assertEquals(2, made.single().starts)
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
+        made.single().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        assertIs<SttState.Error>(stt.state.value)
+    }
+
+    // Code review, 2026-12-17: a default recogniser with no offline pack might answer "no speech" (7) every time,
+    // and voice mode would listen to silence for good. Never once ready offline, hearing nothing drops it.
+    @Test
+    fun `a default recogniser that never got ready offline and hears nothing is asked again without`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    // Kev, 2026-12-17: "M1K3 should warn on network voice".
+    @Test
+    fun `the engine says when speech may use the network`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        assertEquals(false, stt.mayUseNetwork.value, "asked to stay offline")
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+
+        assertEquals(true, stt.mayUseNetwork.value, "asked again without")
+    }
+
+    @Test
+    fun `the phone's own recogniser never uses the network`() {
+        val stt = engine(onDevice = true, offline = false)
+        stt.startListening()
+        assertEquals(false, stt.mayUseNetwork.value)
+    }
+
+    @Test
+    fun `a busy service before ready keeps the offline ask`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+
+        assertEquals(true, made.last().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+    }
+
+    @Test
+    fun `one that has heard words offline keeps listening offline when it hears nothing`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        made.single().listener.onReadyForSpeech(Bundle())
+        made.single().listener.onResults(bundle("hello"))
+        stt.startListening()
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        stt.startListening()
+
+        assertEquals(true, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+    }
+
+    // Final review of #995: a recogniser with no offline pack may open the microphone ("ready") and hear nothing,
+    // for good. Ready is not heard: only words are.
+    @Test
+    fun `one that got ready offline but never heard a word is asked again without`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        made.single().listener.onReadyForSpeech(Bundle())
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+    }
+
+    @Test
+    fun `an empty result from one that never heard a word offline is asked again without`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        made.single().listener.onReadyForSpeech(Bundle())
+
+        made.single().listener.onResults(bundle(""))
+
+        assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `a service that keeps dropping before it ever heard a word offline is asked without once its retry is spent`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+        made.last().listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+
+        assertEquals(false, made.last().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
+        assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `a phone that moves from its own recogniser to the default never says it had none`() {
+        val said = mutableListOf<String>()
+        val before = LogTap.sink
+        LogTap.sink = { _, tag, message, _ -> if (tag == "AndroidSttEngine") said += message }
+        try {
+            engine(onDevice = true).startListening()
+            made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        } finally {
+            LogTap.sink = before
+        }
+        assertTrue(said.none { "no recogniser of its own" in it }, "$said")
+    }
+
+    @Test
+    fun `the log says when the phone has no recogniser of its own`() {
+        val said = mutableListOf<String>()
+        val before = LogTap.sink
+        LogTap.sink = { _, tag, message, _ -> if (tag == "AndroidSttEngine") said += message }
+        try {
+            engine(onDevice = false, offline = true).startListening()
+        } finally {
+            LogTap.sink = before
+        }
+        assertTrue(said.any { "default" in it && "no recogniser of its own" in it }, "$said")
+    }
+
     @Test
     fun `a phone without one gets its default recogniser, as before`() {
         engine(onDevice = false).startListening()
@@ -297,10 +448,12 @@ class AndroidSttEngineTest {
 
     @Test
     fun `a language the default recogniser lacks too is said, not retried for ever`() {
-        val stt = engine(onDevice = true)
+        val stt = engine(onDevice = true, offline = true)
         stt.startListening()
         made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
+        made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        // The default is asked once more without staying offline (2026-12-17); lacking it then too, it is said.
         made.last().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
 
         assertEquals(2, made.size)

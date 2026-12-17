@@ -40,6 +40,12 @@ package app.m1k3.ai.domain.avatar
  * spare): 716 MB on that Pixel, against 2,048 before. The April co-start guard (no GL while a
  * brain loads) is unchanged. Confidence 0.7: one phone, one day's readings; the fox also draws a
  * quarter of the pixels now (FoxRender), so its cost should be lower still.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [Companion3DInputs.shortBefore]: once a reading turned the fox
+ * down, it comes back only with [RISE_MB] to spare. Kev's Pixel read 267 to 1,045 MB after a brain loaded, against
+ * a 716 MB bar, and the face changed between the fox and its stand-in from screen to screen. The margin is on the
+ * way back only ([nextShortBefore] clears it once the fox shows): the bar to keep the fox is unchanged, so the
+ * April guard is not loosened. Confidence 0.7: the 150 is a judgment from one log, not a measurement.
  */
 data class Companion3DInputs(
     val availableMemMb: Long,
@@ -56,6 +62,8 @@ data class Companion3DInputs(
     val forced: Boolean = false,
     /** Android's own low-memory line (`MemoryInfo.threshold`), where it starts killing apps. */
     val lowMemoryLineMb: Long = Companion3DPolicy.DEFAULT_LOW_MEMORY_LINE_MB,
+    /** An earlier reading in this process was short ([Companion3DPolicy.shortOfMemory]): coming back takes [Companion3DPolicy.RISE_MB] more. */
+    val shortBefore: Boolean = false,
 )
 
 enum class Companion3DDecision {
@@ -74,8 +82,38 @@ object Companion3DPolicy {
     /** Used when a phone does not report its line (the Pixel 9a's is 216 MB). */
     const val DEFAULT_LOW_MEMORY_LINE_MB = 256L
 
-    /** The free memory (MB) below which the fox stays 2D. */
-    fun barMb(inputs: Companion3DInputs): Long = inputs.lowMemoryLineMb.coerceAtLeast(0) + FOX_AND_TURN_MB
+    /** Room to spare the fox needs to come back once a reading turned it down, so the face does not flip from screen to screen. */
+    const val RISE_MB = 150L
+
+    /** The free memory (MB) below which the fox stays 2D: higher by [RISE_MB] after a short reading. */
+    fun barMb(inputs: Companion3DInputs): Long =
+        inputs.lowMemoryLineMb.coerceAtLeast(0) + FOX_AND_TURN_MB + if (inputs.shortBefore) RISE_MB else 0L
+
+    /**
+     * What to remember for the next reading: a short one is remembered ([shortOfMemory]) once the fox has shown in
+     * this process ([foxShown]), until it shows again, which clears it, so the bar to keep the fox stays at [barMb]
+     * without the margin. Before the fox has shown, a short reading is not held against it: the first one after a
+     * brain loads is the lowest (final review of #995). A reading that says nothing about memory (no brain yet,
+     * another face picked) leaves it as it was.
+     */
+    fun nextShortBefore(
+        inputs: Companion3DInputs,
+        foxShown: Boolean,
+    ): Boolean =
+        when {
+            shortOfMemory(inputs) -> foxShown
+            decide(inputs) == Companion3DDecision.SHOW_3D -> false
+            else -> inputs.shortBefore
+        }
+
+    /** Whether the memory reading, and nothing else, is what says 2D. */
+    fun shortOfMemory(inputs: Companion3DInputs): Boolean =
+        inputs.userEnabled &&
+            inputs.glesMajorVersion >= 3 &&
+            inputs.brainResident &&
+            !inputs.isLowRamDevice &&
+            !inputs.forced &&
+            inputs.availableMemMb < barMb(inputs)
 
     fun decide(inputs: Companion3DInputs): Companion3DDecision =
         when {

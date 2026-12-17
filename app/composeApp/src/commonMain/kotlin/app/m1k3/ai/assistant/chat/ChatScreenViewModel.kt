@@ -31,6 +31,7 @@ import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
 import app.m1k3.ai.domain.chat.EnrichedContext
+import app.m1k3.ai.domain.chat.TimeAway
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.Greeter
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
@@ -170,6 +171,8 @@ class ChatScreenViewModel(
     private val memoryBook: MemoryBook? = null,
     /** The title of one of the person's documents, by id: what an answer read is shown by title, never by id. */
     private val documentTitle: (suspend (String) -> String?)? = null,
+    /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
     // ===== Use Cases (lazy initialization) =====
 
@@ -219,9 +222,10 @@ class ChatScreenViewModel(
      * The turn pipeline: every turn goes through it (there is no other path since 2026-12-16).
      * Rebuilt on model switch to use the updated engine and prompt builder.
      */
-    private var chatWithTools: ChatWithToolsUseCase = createChatWithTools()
+    private var chatWithTools: ChatWithToolsUseCase = createChatWithTools(initialModel)
 
-    private fun createChatWithTools(): ChatWithToolsUseCase =
+    /** [model] is the brain it is built for: passed, not read from the state, which does not exist yet at construction. */
+    private fun createChatWithTools(model: LlmModel = _uiState.value.currentModel): ChatWithToolsUseCase =
         ChatWithToolsUseCase(
             aiEngine = aiEngine,
             contextRetrieval = contextRetrieval,
@@ -233,6 +237,10 @@ class ChatScreenViewModel(
             // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
             // Here, not in init: a model switch rebuilds this use case (pre-push review).
             spokenTurns = { voiceModeActive },
+            // The brain's own policy from the start, not the use case's default of true: a turn sent before the
+            // prime (an engine not ready, a prompt that failed to build) would read as thought out, lose its
+            // spoken cap, and start its stream parser inside a think block (code review, 2026-12-17).
+            thinkingEnabled = ThinkingPolicy.enabled(model),
             pageFetcher = pageFetcher,
             answerStyle = { AnswerStyle.picked(preferences.getString(AnswerStyle.PREF_KEY, null)) },
             // The same brain that carries memories follows a conversation (MemoryRide: Big).
@@ -1448,8 +1456,20 @@ class ChatScreenViewModel(
             try {
                 // Newest first; one with nothing said in it is not a chat (the old code left one per open).
                 val last = conversationRepo.getChatsByProject(projectId).firstOrNull()
-                currentConversationId = last?.id
-                showMessagesOf(last?.id)
+                // An hour or more since anything was said in it: a new chat, greeted; the last one is kept (TimeAway).
+                val lastSaidAt =
+                    last?.let { chat ->
+                        database.messageQueries
+                            .getMessagesByConversation(chat.id)
+                            .executeAsList()
+                            .maxOfOrNull { it.timestamp }
+                    }
+                val at = now()
+                val fresh = TimeAway.opensFresh(lastSaidAt, at)
+                if (fresh) logger.i { "The last chat was ${(at - lastSaidAt!!) / 60_000} min ago: opening a new one" }
+                val open = last?.takeUnless { fresh }
+                currentConversationId = open?.id
+                showMessagesOf(open?.id)
             } catch (e: Exception) {
                 logger.e(e) { "Failed to open the last chat" }
             }
@@ -1587,6 +1607,25 @@ class ChatScreenViewModel(
         showMessagesOf(chat.id)
         viewModelScope.launch { primeSystemPrompt() }
         return true
+    }
+
+    /**
+     * M1K3 is in front again after [awayMs] behind other apps ([TimeAway.Absence]): an hour or more away, the open
+     * chat gives way to a new one, greeted, and the one it leaves is kept. The person was here until they left, so
+     * the chat's age does not count: a chat opened from History is not left for being old. Not while an answer is
+     * being written, and not in voice mode, which is a conversation still going on.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-17 (this and the check in [resumeLastChat]). Prior: Unknown.
+     * Context: Kev: "new chat after time away please pal". Confidence 0.75: the hour is my pick.
+     * Review: Kev + claude-opus-5.5, 2026-12-17 (final review of #995) — it read the chat's age at every return to the
+     * screen, so a chat opened from History was left at once. It now reads the time behind other apps, taken once.
+     */
+    fun freshAfterTimeAway(awayMs: Long) {
+        if (currentConversationId == null || voiceModeActive) return
+        if (_uiState.value.generationState.isGenerating) return
+        if (!TimeAway.awayLongEnough(awayMs)) return
+        logger.i { "Back after ${awayMs / 60_000} min away: a new chat" }
+        startNewChat()
     }
 
     /**

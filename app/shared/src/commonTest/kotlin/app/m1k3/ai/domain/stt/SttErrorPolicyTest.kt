@@ -116,4 +116,37 @@ class SttErrorPolicyTest {
         assertFalse(leaves(9))
         assertFalse(leaves(11, heard = true))
     }
+
+    // Kev's Pixel, 2026-12-17: the phone's default recogniser listened, perhaps over the network. A listen asks
+    // it to stay offline; where it cannot (no offline pack, or it needs the network), it is asked again without.
+    @Test
+    fun `a default recogniser that cannot listen offline is asked again without, before anything is heard`() {
+        // Once it has heard words offline here, only the language and network codes say it cannot.
+        assertTrue(drops(code = 13, everHeard = true))
+        assertTrue(drops(code = 12, everHeard = true))
+        assertTrue(drops(code = 2, everHeard = true))
+        assertFalse(drops(code = 7, everHeard = true), "hearing nothing is not a refusal")
+        // Never once heard words offline (final review of #995: a recogniser with no pack may say "ready" and then
+        // hear nothing, for good), hearing nothing says it cannot.
+        assertTrue(drops(code = 7, everHeard = false))
+        assertTrue(drops(code = 6, everHeard = false))
+        // The bot's review of #995: a busy or dropped service is not "cannot listen offline". It is retried with the
+        // offline ask still on; only once its retries are spent, never having heard a word offline, is it asked
+        // without (else a phone whose "no pack" is a dropped service would never hear at all).
+        assertFalse(drops(code = 8, everHeard = false), "busy")
+        assertFalse(drops(code = 5, everHeard = false), "client")
+        assertFalse(drops(code = 11, everHeard = false), "service dropped, with a retry to come")
+        assertTrue(drops(code = 11, everHeard = false, retriesLeft = false), "service dropped, retries spent")
+        assertFalse(drops(code = 11, everHeard = true, retriesLeft = false), "one that has heard words offline keeps it")
+        assertFalse(drops(code = 3, everHeard = false), "the microphone failed")
+        assertFalse(drops(code = 9, everHeard = false), "nor is a missing permission")
+        assertFalse(drops(code = 2, heard = true, everHeard = false), "words heard are kept instead")
+    }
+
+    private fun drops(
+        code: Int,
+        heard: Boolean = false,
+        everHeard: Boolean,
+        retriesLeft: Boolean = true,
+    ) = SttErrorPolicy.dropsOfflineOnly(code = code, heard = heard, everHeard = everHeard, retriesLeft = retriesLeft)
 }

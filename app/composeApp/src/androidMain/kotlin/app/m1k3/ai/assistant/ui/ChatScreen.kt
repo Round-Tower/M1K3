@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,6 +137,7 @@ import app.m1k3.ai.domain.platform.PreferencesStoreInterface
 import app.m1k3.ai.domain.recorder.RecorderCopy
 import app.m1k3.ai.domain.settings.SettingsCopy
 import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.domain.stt.SpeechWhere
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.stt.isListening
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -186,6 +188,7 @@ fun ChatScreen(
     // Speech-to-Text engine
     val sttEngine = remember { AndroidSttEngine(context) }
     val sttState by sttEngine.state.collectFlowAsState()
+    val speechOverNetwork by sttEngine.mayUseNetwork.collectFlowAsState()
 
     // Cleanup STT on dispose
     DisposableEffect(Unit) {
@@ -196,8 +199,13 @@ fun ChatScreen(
     // the chat that was open was deleted there meanwhile, an empty new one takes its place.
     LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
 
-    // In front again: an empty chat left open since yesterday says today's hello.
+    // In front again: after an hour behind other apps the chat gives way to a new one (Kev, 2026-12-17: "new chat
+    // after time away please pal"); a return within the app (History, Settings) is not time away, since the
+    // leaving is taken once. An empty chat left open since yesterday says today's hello.
     LifecycleResumeEffect(Unit) {
+        app.m1k3.ai.assistant.MainActivity.away
+            .take()
+            ?.let { viewModel.freshAfterTimeAway(awayMs = it) }
         viewModel.helloForToday()
         onPauseOrDispose { }
     }
@@ -713,7 +721,23 @@ fun ChatScreen(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
-                        DictationCaption(partialTranscript)
+                        Column {
+                            DictationCaption(partialTranscript)
+                            // Kev, 2026-12-17: "M1K3 should warn on network voice" (SpeechWhere).
+                            if (speechOverNetwork) {
+                                Text(
+                                    text = SpeechWhere.NOTICE,
+                                    style = MaTypography.bodySmall,
+                                    color = MaColors.textMuted(),
+                                    textAlign = TextAlign.Center,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = MaSpacing.lg)
+                                            .testTag("chat_network_notice"),
+                                )
+                            }
+                        }
                     }
                     // While an answer is read aloud: one tap stops it. "Speak replies aloud" in
                     // Settings is the switch for good; this is for the one you don't want to hear.
