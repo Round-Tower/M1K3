@@ -75,7 +75,9 @@ class EngineBackedPassageEmbedderTest {
     private suspend fun logged(block: suspend () -> Unit): List<Pair<Severity, Throwable?>> {
         val lines = mutableListOf<Pair<Severity, Throwable?>>()
         val before = LogTap.sink
-        LogTap.sink = { severity, tag, _, throwable -> if (tag == "EngineBackedPassageEmbedder") synchronized(lines) { lines += severity to throwable } }
+        LogTap.sink = { severity, tag, _, throwable ->
+            if (tag == "EngineBackedPassageEmbedder") synchronized(lines) { lines += severity to throwable }
+        }
         try {
             block()
         } finally {

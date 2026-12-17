@@ -327,7 +327,10 @@ class AndroidSttEngine internal constructor(
                 onDevice = false
             }
         } else if (!saidWhy) {
-            logger.i { "stt: the phone says it has no recogniser of its own (Android ${Build.VERSION.SDK_INT}); using its default, asked to stay offline" }
+            logger.i {
+                "stt: the phone says it has no recogniser of its own (Android ${Build.VERSION.SDK_INT}); " +
+                    "using its default, asked to stay offline"
+            }
         }
         saidWhy = true
         return newRecognizer(false)

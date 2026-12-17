@@ -198,7 +198,9 @@ class NotesSearchStore(
                             break
                         }
                         tries++
-                        logger.i { "The notes model's connection dropped; trying again in ${wait / 1000} s ($tries of ${RETRY_AFTER_MS.size})" }
+                        logger.i {
+                            "The notes model's connection dropped; trying again in ${wait / 1000} s ($tries of ${RETRY_AFTER_MS.size})"
+                        }
                         show(mine, NotesSearchState.Fetching(null))
                         delay(wait)
                     }

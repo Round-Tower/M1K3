@@ -233,11 +233,17 @@ class HttpModelDownloadManager(
             // A cancelled download (another brain picked) is not a failure —
             // the .tmp stays for resume. Rethrow so the flow completes cleanly.
             // A collector that stops at Complete cancels too, after the file landed: nothing to say then.
-            if (!targetFile.exists()) logger.i { "Download of ${displayName} cancelled (${tempFile.length() / 1_000_000}MB kept for resume)" }
+            if (!targetFile.exists()) {
+                logger.i { "Download of $displayName cancelled (${tempFile.length() / 1_000_000}MB kept for resume)" }
+            }
             throw e
         } catch (e: Exception) {
             val dropped = droppedConnection(e)
-            if (dropped) logger.w { "Download dropped: ${e::class.simpleName}: ${e.message}" } else logger.e(e) { "Download failed: ${e.message}" }
+            if (dropped) {
+                logger.w { "Download dropped: ${e::class.simpleName}: ${e.message}" }
+            } else {
+                logger.e(e) { "Download failed: ${e.message}" }
+            }
             emit(DownloadProgress.Failed(id, e.message ?: "Download failed", dropped = dropped))
         }
     }
@@ -358,14 +364,14 @@ class HttpModelDownloadManager(
         }
 }
 
-/**
- * Download progress state.
- */
 /** A connection that failed or was cut (worth another try), not a server's refusal or a wrong file. */
 internal fun droppedConnection(e: Throwable): Boolean =
     e is java.net.SocketException || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException ||
         e is javax.net.ssl.SSLException || e is java.io.EOFException
 
+/**
+ * Download progress state.
+ */
 sealed class DownloadProgress {
     abstract val modelId: String
 
