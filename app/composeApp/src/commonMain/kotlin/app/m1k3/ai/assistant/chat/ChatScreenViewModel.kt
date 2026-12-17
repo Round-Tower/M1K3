@@ -1476,6 +1476,12 @@ class ChatScreenViewModel(
     fun helloLanded() {
         val state = _uiState.value
         if (state.hello == null || state.greetingLanded) return
+        // The hello's day turned while the line waited (five o'clock came with the keyboard up): that line
+        // was yesterday's. Today's takes its place, still to be typed in, and nothing is counted yet.
+        if (greetingDay != hello.day()) {
+            helloForToday()
+            return
+        }
         _uiState.update { it.copy(greetingLanded = true) }
         hello.said()
     }

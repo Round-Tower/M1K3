@@ -241,6 +241,48 @@ class ChatScreenViewModelGreetingTest {
             assertFalse(vm.uiState.value.greetingLanded)
         }
 
+    // Pre-push review, 2026-12-17: a hello's day turns at five. A line worked out at five to, and typed in
+    // at ten past (the keyboard was up), was counted for the new day and used up its "Morning, Kev."
+    @Test
+    fun `a line that waited past five is not counted for the day it was not written for`() =
+        runTest {
+            val day = Day(hour = 1)
+            day.greeter.voice("Kev")
+            day.greeter.said() // last night's hello, said aloud
+            val vm = viewModel(day)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hello.orEmpty().startsWith("Morning"))
+
+            day.hour = 5 // five o'clock came while the line waited
+            vm.helloLanded()
+
+            // Not counted: the line on screen is the morning's now, and it is still to land.
+            assertEquals(1, day.hellos)
+            assertTrue(vm.uiState.value.hello.orEmpty().startsWith("Morning, Kev."), vm.uiState.value.hello)
+            assertFalse(vm.uiState.value.greetingLanded)
+
+            vm.helloLanded()
+            assertEquals(2, day.hellos)
+            assertFalse(day.greeter.chat("Kev").startsWith("Morning"))
+        }
+
+    @Test
+    fun `a chat left open from the evening is not greeted again in the small hours`() =
+        runTest {
+            val day = Day(hour = 21)
+            val vm = viewModel(day)
+            advanceUntilIdle()
+            val evening = vm.uiState.value.hello
+            vm.helloLanded()
+
+            day.today += 1
+            day.hour = 1
+            vm.helloForToday()
+
+            assertEquals(evening, vm.uiState.value.hello)
+            assertTrue(vm.uiState.value.greetingLanded)
+        }
+
     @Test
     fun `a chat with something in it is not greeted when the day turns`() =
         runTest {
