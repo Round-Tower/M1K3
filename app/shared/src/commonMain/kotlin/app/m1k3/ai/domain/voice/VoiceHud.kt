@@ -28,6 +28,8 @@ data class HudCard(
  * Prior: none (new file).
  * Context: Kev's goal: "Notifications / OS HUD and Audio Playing, Background support".
  * Confidence: 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [asksForMicrophone]: on Kev's Pixel the card asked for the
+ * microphone without leave, was refused, and asked again at once and at every change in voice mode.
  */
 object VoiceHud {
     /** [voice] is the voice loop's state, null outside voice mode; [speaking] is whether a reply is being read aloud. */
@@ -52,4 +54,15 @@ object VoiceHud {
         action: HudAction,
         locked: Boolean,
     ): Boolean = !(locked && action == HudAction.TALK)
+
+    /**
+     * Whether the card's service asks to keep the microphone ([HudCard.voiceMode]): only in voice mode, only with the
+     * person's leave to record, and not again once the phone refused it (Android 14 refuses it to an app that is
+     * not in front). Refused, the card still shows, for playback.
+     */
+    fun asksForMicrophone(
+        voiceMode: Boolean,
+        micAllowed: Boolean,
+        refusedBefore: Boolean,
+    ): Boolean = voiceMode && micAllowed && !refusedBefore
 }

@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
  * headset buttons) while M1K3 talks or listens. It names what M1K3 is doing and never what was
  * said: a lock screen is read by whoever holds the phone.
  * Confidence: 0.8.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — when the card asks for the microphone, pinned.
  */
 class VoiceHudTest {
     @Test
@@ -73,5 +74,15 @@ class VoiceHudTest {
         assertFalse(VoiceHud.allows(HudAction.TALK, locked = true))
         for (action in listOf(HudAction.STOP, HudAction.MUTE, HudAction.END)) assertTrue(VoiceHud.allows(action, locked = true), "$action")
         for (action in HudAction.entries) assertTrue(VoiceHud.allows(action, locked = false), "$action")
+    }
+
+    // Kev's Pixel, 2026-12-16: the card asked for the microphone, was refused, and asked again 20 ms
+    // later and at every change in voice mode, each with a stack trace.
+    @Test
+    fun `the card asks for the microphone only in voice mode, with leave, and not again once refused`() {
+        assertTrue(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, refusedBefore = false))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = false, micAllowed = true, refusedBefore = false))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = false, refusedBefore = false))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, refusedBefore = true))
     }
 }

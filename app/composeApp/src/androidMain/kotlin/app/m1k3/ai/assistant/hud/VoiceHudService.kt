@@ -62,6 +62,9 @@ private val logger = Logger.withTag("VoiceHud")
  * Review: Kev + claude-opus-5.5, 2026-12-05 (review pass) — a start while the service is
  * on its way down no longer loses the card: every start shows it, and the service stops
  * with its latest start id. Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the microphone type is asked for only with leave to record, and
+ * not again once refused (VoiceHud.asksForMicrophone): on Kev's Pixel it was refused twice in 20 ms and again at
+ * every change in voice mode, each with a stack trace. Confidence 0.7: not yet seen on the phone.
  */
 class VoiceHudService : Service() {
     private val hub: VoiceHudHub by inject()
@@ -72,6 +75,9 @@ class VoiceHudService : Service() {
     private var session: MediaSession? = null
     private var shown: HudCard? = null
     private var shownAsVoice: Boolean? = null
+
+    /** The phone refused the microphone type once in this service's life: not asked again until it is started anew. */
+    private var micRefused = false
     private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -171,8 +177,9 @@ class VoiceHudService : Service() {
         s.setPlaybackState(playbackFor(card))
         s.isActive = true
         val notification = notificationFor(card, s)
-        if (shownAsVoice != card.voiceMode || shown == null) {
-            startOnTop(notification, card.voiceMode)
+        val withMic = VoiceHud.asksForMicrophone(card.voiceMode, micAllowed(), micRefused)
+        if (shownAsVoice != withMic || shown == null) {
+            startOnTop(notification, withMic)
         } else {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         }
@@ -197,8 +204,10 @@ class VoiceHudService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, types)
             shownAsVoice = voiceMode
         } catch (e: Exception) {
-            // The microphone type is refused when the app is not in front (Android 14); keep the card at least.
-            logger.w(e) { "Card with the microphone refused; showing it for playback only" }
+            // The microphone type is refused when the app is not in front (Android 14); keep the card at least,
+            // and do not ask again in this service's life (it asked twice in 20 ms on Kev's Pixel, 2026-12-16).
+            micRefused = true
+            logger.w { "Card with the microphone refused (${e::class.simpleName}); showing it for playback only" }
             runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, media) }
                 .onSuccess { shownAsVoice = false }
                 .onFailure {
@@ -207,6 +216,10 @@ class VoiceHudService : Service() {
                 }
         }
     }
+
+    private fun micAllowed(): Boolean =
+        ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun playbackFor(card: HudCard): PlaybackState {
         val state = if (card.line == HudLine.PAUSED) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
