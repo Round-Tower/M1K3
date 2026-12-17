@@ -73,4 +73,35 @@ class LifeClearingTest {
         assertEquals(0f, hard.visibility(0.5f, 0.3f))
         assertEquals(1f, hard.visibility(0.5f, 0.9f))
     }
+
+    // The 3D pixel face fills its box to the corners (a matrix of cubes), where the fox stands inside an oval.
+    private val boxed =
+        LifeClearing.outside(
+            left = 100f, top = 200f, right = 500f, bottom = 600f,
+            fieldLeft = 0f, fieldTop = 0f, fieldWidth = 1000f, fieldHeight = 2000f,
+        )!!
+
+    @Test
+    fun `a boxed clearing hides everything inside the box, right into its corners`() {
+        assertEquals(0f, boxed.visibility(0.3f, 0.2f))
+        assertEquals(0f, boxed.visibility(0.101f, 0.101f))
+        assertEquals(0f, boxed.visibility(0.499f, 0.299f))
+    }
+
+    @Test
+    fun `beyond a boxed clearing the light comes back over a band, then all of it`() {
+        // The box is 400 by 400 on a 1000 by 2000 field: half a side is 200, and the band is a share of that.
+        val band = 200f * LifeClearing.BOX_BAND
+        val justOut = boxed.visibility((500f + band * 0.25f) / 1000f, 0.2f)
+        val halfway = boxed.visibility((500f + band * 0.5f) / 1000f, 0.2f)
+        assertTrue(justOut > 0f && justOut < halfway && halfway < 1f)
+        assertEquals(0.5f, halfway, 0.01f)
+        assertEquals(1f, boxed.visibility((500f + band * 1.01f) / 1000f, 0.2f))
+        assertEquals(1f, boxed.visibility(0.3f, (600f + band * 1.01f) / 2000f))
+    }
+
+    @Test
+    fun `no boxed clearing for an empty box either`() {
+        assertEquals(null, LifeClearing.outside(10f, 10f, 10f, 40f, 0f, 0f, 100f, 100f))
+    }
 }

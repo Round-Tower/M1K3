@@ -61,6 +61,10 @@ import kotlin.random.Random
  * Review: Kev + claude-fable-5.2, 2026-12-06 — a touch can feed the field ([seed]): M1K3 Home
  * drops a glider where a finger lands (Kev: "Conways Game background" for the launcher). The
  * chat and voice screens pass none and are unchanged. Confidence 0.6.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — [keepClearToCorners], for the 3D pixel face: its matrix of
+ * cubes fills its box, and the oval left cells showing between the corner cubes ([LifeClearing.outside]).
+ * Other callers pass nothing and are unchanged. Confidence 0.6: seen on the emulator.
  */
 @Composable
 fun LifeBackdrop(
@@ -71,6 +75,8 @@ fun LifeBackdrop(
     dim: Float = 1f,
     /** A face's box on screen (root coordinates): no cells show behind it. */
     keepClearOf: Rect? = null,
+    /** [keepClearOf] is filled to its corners (the 3D pixel face's matrix), where a fox stands in an oval. */
+    keepClearToCorners: Boolean = false,
     /** A touch that feeds the field: a glider lands there each time its tick changes. */
     seed: LifeSeed? = null,
 ) {
@@ -121,7 +127,11 @@ fun LifeBackdrop(
         val brightness by animateFloatAsState(mood.brightness * dim, tween(600), label = "lifeBrightness")
         val clearing =
             keepClearOf?.let {
-                LifeClearing.around(it.left, it.top, it.right, it.bottom, placed.left, placed.top, widthPx.toFloat(), heightPx.toFloat())
+                if (keepClearToCorners) {
+                    LifeClearing.outside(it.left, it.top, it.right, it.bottom, placed.left, placed.top, widthPx.toFloat(), heightPx.toFloat())
+                } else {
+                    LifeClearing.around(it.left, it.top, it.right, it.bottom, placed.left, placed.top, widthPx.toFloat(), heightPx.toFloat())
+                }
             }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val gap = cell * GAP_FRACTION
