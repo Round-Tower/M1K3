@@ -199,10 +199,11 @@ fun ChatScreen(
     // the chat that was open was deleted there meanwhile, an empty new one takes its place.
     LaunchedEffect(Unit) { viewModel.ensureChatStillThere() }
 
-    // In front again: a chat nothing was said in for an hour gives way to a new one (Kev, 2026-12-17: "new chat
-    // after time away please pal"), and an empty chat left open since yesterday says today's hello.
+    // In front again: after an hour behind other apps the chat gives way to a new one (Kev, 2026-12-17: "new chat
+    // after time away please pal"); a return within the app (History, Settings) is not time away, since the
+    // leaving is taken once. An empty chat left open since yesterday says today's hello.
     LifecycleResumeEffect(Unit) {
-        viewModel.freshAfterTimeAway()
+        app.m1k3.ai.assistant.MainActivity.away.back()?.let { viewModel.freshAfterTimeAway(leftAt = it) }
         viewModel.helloForToday()
         onPauseOrDispose { }
     }

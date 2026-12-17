@@ -107,6 +107,12 @@ import org.koin.core.parameter.parametersOf
  */
 class MainActivity : ComponentActivity() {
     companion object {
+        /**
+         * When M1K3 went behind other apps, taken once by the chat when it is in front again (TimeAway.Absence).
+         * Kev + claude-opus-5.5, 2026-12-17: "new chat after time away please pal".
+         */
+        val away = app.m1k3.ai.domain.chat.TimeAway.Absence()
+
         private val _sharedText = MutableStateFlow<String?>(null)
         val sharedText: StateFlow<String?> = _sharedText.asStateFlow()
 
@@ -265,6 +271,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaApp()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A turn of the phone stops and starts the activity in a moment: that is not time away, and is read as none.
+        away.left(at = kotlin.time.Clock.System.now().toEpochMilliseconds())
     }
 
     override fun onNewIntent(intent: Intent) {

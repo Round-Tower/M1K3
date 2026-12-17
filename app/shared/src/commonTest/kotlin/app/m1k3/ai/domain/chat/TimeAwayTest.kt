@@ -1,6 +1,7 @@
 package app.m1k3.ai.domain.chat
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -31,5 +32,25 @@ class TimeAwayTest {
     fun `nothing said is nothing to leave, and a clock that went back does not count as away`() {
         assertFalse(TimeAway.opensFresh(lastSaidAt = null, now = now))
         assertFalse(TimeAway.opensFresh(lastSaidAt = now + hour, now = now))
+    }
+
+    // Final review of #995: the check ran each time the chat screen came back (History, Settings, a link), so a chat
+    // opened from History was left at once. Time away is time M1K3 spent behind other apps, taken once.
+    @Test
+    fun `time away is the time M1K3 spent behind other apps, and is taken once`() {
+        val away = TimeAway.Absence()
+        assertEquals(null, away.back(), "never left")
+
+        away.left(at = now - 2 * hour)
+        assertEquals(now - 2 * hour, away.back())
+        assertEquals(null, away.back(), "taken once: a later return within the app is not time away")
+    }
+
+    @Test
+    fun `leaving again before coming back keeps the first leaving`() {
+        val away = TimeAway.Absence()
+        away.left(at = now - 2 * hour)
+        away.left(at = now - 60_000)
+        assertEquals(now - 2 * hour, away.back())
     }
 }
