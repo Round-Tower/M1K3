@@ -26,21 +26,34 @@ object TimeAway {
         now: Long,
     ): Boolean = lastSaidAt != null && now - lastSaidAt >= FRESH_AFTER_MS
 
+    /** Whether [awayMs] behind other apps is long enough for a new chat. */
+    fun awayLongEnough(awayMs: Long): Boolean = awayMs >= FRESH_AFTER_MS
+
     /**
-     * When M1K3 last went behind other apps, taken once on its return: a return within the app (from History,
-     * Settings, a dialog) is not time away, and a chat opened from History is never left for being old. On a
-     * return, the person was here until [left]: an hour behind other apps is the hour that counts, not an hour
-     * since the last message (final review of #995).
+     * How long M1K3 last spent behind other apps, measured as it comes back to the front and taken once by the chat:
+     * a return within the app (from History, Settings, a dialog) is not time away, a chat opened from History is
+     * never left for being old (final review of #995), and time spent in M1K3 after coming back does not count (the
+     * bot's review of #995: measured only when the chat took it, an hour in Settings after five minutes away read
+     * as an hour away). Two absences before the chat takes one keep the longer.
      */
     class Absence {
         private var leftAt: Long? = null
+        private var awayMs: Long? = null
 
-        /** M1K3 went behind other apps at [at]. Leaving again before a return keeps the first time. */
+        /** M1K3 went behind other apps at [at]. */
         fun left(at: Long) {
             if (leftAt == null) leftAt = at
         }
 
-        /** When M1K3 left, for a return to the front; null when it has not left since the last return. */
-        fun back(): Long? = leftAt.also { leftAt = null }
+        /** M1K3 is in front again at [at]: the time away is measured now. */
+        fun back(at: Long) {
+            val left = leftAt ?: return
+            leftAt = null
+            val away = (at - left).coerceAtLeast(0)
+            awayMs = maxOf(awayMs ?: 0, away)
+        }
+
+        /** The time away since the chat last took one, once; null when M1K3 has not been away. */
+        fun take(): Long? = awayMs.also { awayMs = null }
     }
 }

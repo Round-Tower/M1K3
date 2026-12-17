@@ -34,23 +34,44 @@ class TimeAwayTest {
         assertFalse(TimeAway.opensFresh(lastSaidAt = now + hour, now = now))
     }
 
-    // Final review of #995: the check ran each time the chat screen came back (History, Settings, a link), so a chat
-    // opened from History was left at once. Time away is time M1K3 spent behind other apps, taken once.
+    // Final review of #995: the check ran each time the chat screen came back (History, Settings, a link), and read
+    // the chat's age. Time away is the time M1K3 spent behind other apps, measured as it comes back, taken once.
     @Test
-    fun `time away is the time M1K3 spent behind other apps, and is taken once`() {
+    fun `time away is measured as M1K3 comes back, and is taken once`() {
         val away = TimeAway.Absence()
-        assertEquals(null, away.back(), "never left")
+        assertEquals(null, away.take(), "never left")
 
         away.left(at = now - 2 * hour)
-        assertEquals(now - 2 * hour, away.back())
-        assertEquals(null, away.back(), "taken once: a later return within the app is not time away")
+        away.back(at = now)
+        assertEquals(2 * hour, away.take())
+        assertEquals(null, away.take(), "taken once: a later return within the app is not time away")
+    }
+
+    // The bot's review of #995: measured only when the chat took it, an hour spent in Settings after a five-minute
+    // absence counted as away. It is measured at the return to the front.
+    @Test
+    fun `time spent in M1K3 after coming back is not time away`() {
+        val away = TimeAway.Absence()
+        away.left(at = now - 2 * hour - 5 * 60_000)
+        away.back(at = now - 2 * hour)
+
+        assertEquals(5 * 60_000L, away.take())
     }
 
     @Test
-    fun `leaving again before coming back keeps the first leaving`() {
+    fun `a second absence before the chat took the first counts the longer`() {
         val away = TimeAway.Absence()
-        away.left(at = now - 2 * hour)
+        away.left(at = now - 3 * hour)
+        away.back(at = now - hour)
         away.left(at = now - 60_000)
-        assertEquals(now - 2 * hour, away.back())
+        away.back(at = now)
+
+        assertEquals(2 * hour, away.take())
+    }
+
+    @Test
+    fun `an hour away is long enough`() {
+        assertTrue(TimeAway.awayLongEnough(hour))
+        assertFalse(TimeAway.awayLongEnough(hour - 1))
     }
 }

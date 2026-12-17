@@ -203,7 +203,9 @@ fun ChatScreen(
     // after time away please pal"); a return within the app (History, Settings) is not time away, since the
     // leaving is taken once. An empty chat left open since yesterday says today's hello.
     LifecycleResumeEffect(Unit) {
-        app.m1k3.ai.assistant.MainActivity.away.back()?.let { viewModel.freshAfterTimeAway(leftAt = it) }
+        app.m1k3.ai.assistant.MainActivity.away
+            .take()
+            ?.let { viewModel.freshAfterTimeAway(awayMs = it) }
         viewModel.helloForToday()
         onPauseOrDispose { }
     }

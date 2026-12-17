@@ -108,7 +108,7 @@ import org.koin.core.parameter.parametersOf
 class MainActivity : ComponentActivity() {
     companion object {
         /**
-         * When M1K3 went behind other apps, taken once by the chat when it is in front again (TimeAway.Absence).
+         * How long M1K3 spent behind other apps, measured as it comes back and taken once by the chat (TimeAway.Absence).
          * Kev + claude-opus-5.5, 2026-12-17: "new chat after time away please pal".
          */
         val away = app.m1k3.ai.domain.chat.TimeAway.Absence()
@@ -271,6 +271,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaApp()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Measured here, as M1K3 comes back, so time spent in it afterwards (Settings, History) is not time away.
+        away.back(at = kotlin.time.Clock.System.now().toEpochMilliseconds())
     }
 
     override fun onStop() {

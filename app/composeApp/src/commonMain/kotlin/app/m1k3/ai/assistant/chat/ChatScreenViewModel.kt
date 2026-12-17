@@ -1464,8 +1464,9 @@ class ChatScreenViewModel(
                             .executeAsList()
                             .maxOfOrNull { it.timestamp }
                     }
-                val fresh = TimeAway.opensFresh(lastSaidAt, now())
-                if (fresh) logger.i { "The last chat was ${(now() - lastSaidAt!!) / 60_000} min ago: opening a new one" }
+                val at = now()
+                val fresh = TimeAway.opensFresh(lastSaidAt, at)
+                if (fresh) logger.i { "The last chat was ${(at - lastSaidAt!!) / 60_000} min ago: opening a new one" }
                 val open = last?.takeUnless { fresh }
                 currentConversationId = open?.id
                 showMessagesOf(open?.id)
@@ -1609,21 +1610,21 @@ class ChatScreenViewModel(
     }
 
     /**
-     * M1K3 is in front again after [leftAt], when it went behind other apps ([TimeAway.Absence]): an hour or more
-     * away, the open chat gives way to a new one, greeted, and the one it leaves is kept. The person was here until
-     * they left, so the chat's age does not count: a chat opened from History is not left for being old. Not while
-     * an answer is being written, and not in voice mode, which is a conversation still going on.
+     * M1K3 is in front again after [awayMs] behind other apps ([TimeAway.Absence]): an hour or more away, the open
+     * chat gives way to a new one, greeted, and the one it leaves is kept. The person was here until they left, so
+     * the chat's age does not count: a chat opened from History is not left for being old. Not while an answer is
+     * being written, and not in voice mode, which is a conversation still going on.
      *
      * Signed: Kev + claude-opus-5.5, 2026-12-17 (this and the check in [resumeLastChat]). Prior: Unknown.
      * Context: Kev: "new chat after time away please pal". Confidence 0.75: the hour is my pick.
      * Review: Kev + claude-opus-5.5, 2026-12-17 (final review of #995) — it read the chat's age at every return to the
      * screen, so a chat opened from History was left at once. It now reads the time behind other apps, taken once.
      */
-    fun freshAfterTimeAway(leftAt: Long) {
+    fun freshAfterTimeAway(awayMs: Long) {
         if (currentConversationId == null || voiceModeActive) return
         if (_uiState.value.generationState.isGenerating) return
-        if (!TimeAway.opensFresh(leftAt, now())) return
-        logger.i { "Back after ${(now() - leftAt) / 60_000} min away: a new chat" }
+        if (!TimeAway.awayLongEnough(awayMs)) return
+        logger.i { "Back after ${awayMs / 60_000} min away: a new chat" }
         startNewChat()
     }
 

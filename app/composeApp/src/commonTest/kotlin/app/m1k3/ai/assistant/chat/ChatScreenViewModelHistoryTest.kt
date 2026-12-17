@@ -227,14 +227,11 @@ class ChatScreenViewModelHistoryTest {
             vm.sendSharedText("before lunch")
             advanceUntilIdle()
 
-            val realNow = kotlin.time.Clock.System.now().toEpochMilliseconds()
-            ahead = 10 * 60 * 1000L
-            vm.freshAfterTimeAway(leftAt = realNow)
+            vm.freshAfterTimeAway(awayMs = 10 * 60 * 1000L)
             advanceUntilIdle()
             assertTrue(vm.uiState.value.messages.isNotEmpty(), "ten minutes behind other apps is not away")
 
-            ahead = hourAway
-            vm.freshAfterTimeAway(leftAt = realNow)
+            vm.freshAfterTimeAway(awayMs = hourAway)
             advanceUntilIdle()
             assertTrue(vm.uiState.value.messages.isEmpty(), "an hour is")
             assertEquals(1, chats(database).size, "the chat it left is kept")
@@ -258,7 +255,7 @@ class ChatScreenViewModelHistoryTest {
             assertTrue(today.openConversation(yesterday))
             advanceUntilIdle()
             // Five minutes behind other apps (a link, say), as the person reads it.
-            today.freshAfterTimeAway(leftAt = kotlin.time.Clock.System.now().toEpochMilliseconds() + hourAway * 20 - 5 * 60 * 1000L)
+            today.freshAfterTimeAway(awayMs = 5 * 60 * 1000L)
             advanceUntilIdle()
 
             assertEquals(listOf("yesterday's chat"), today.uiState.value.messages.filter { it.isUser }.map { it.text })
