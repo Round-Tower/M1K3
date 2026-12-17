@@ -105,11 +105,17 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 - **The cancel-storm soak on a phone.** On this Mac it passes (the live tests: twenty stops in the queue,
   prefill and decode, nothing left held, the next turn's first output in about a second). Upstream still has
   open teardown bugs on the callback thread, and the runner has no shutdown that drains stopped conversations.
-- **No network during a run.** The native dylib imports socket, connect and getaddrinfo (it is a closed
-  binary). A live run on this Mac (load, prefill, decode, twenty stops; 95 samples of the test process at
-  0.5 s) opened no socket, and LiteRT's cache folder held no prompt text, only compiled GPU programs and
-  weight caches. Re-check in a signed eval app (nettop for the whole run, App Privacy Report on a phone),
-  and confirm the dylib is re-signed with the app so library validation holds.
+- **Load offline-first, and no network during a run.** The audition's signed eval app (nettop byte totals,
+  every connection counted) shows the Qwen arm making no traffic, and each LiteRT load receiving 48,559 bytes
+  and sending 19,362, once, then nothing for the run (`docs/evals/2026-12-17-litert-gemma/audition/network.txt`).
+  The cause is M1K3's downloader, not the dylib. It skips the network only for repos pinned in `PinnedWeights`
+  (`HuggingFaceBridge.shouldSkipNetworkFetch`), and neither the LiteRT bundle nor its tokenizer repo is there,
+  so every load lists the repo and checks file heads on Hugging Face: metadata, no prompt text. Fix it with
+  the tokenizer item above: pin both where the skip can see them, so a verified load never touches the
+  network. Then re-check, on a phone too (App Privacy Report). The dylib imports socket, connect and
+  getaddrinfo (a closed binary); sampled sockets saw none in the live tests, and LiteRT's cache folder held no
+  prompt text, only compiled GPU programs and weight caches. The dylib is re-signed with the app, so library
+  validation holds.
 - **Disk.** LiteRT writes a GPU weight cache beside its programs: 1.6 GB for E2B, on top of the 2.5 GB
   bundle. Free up space must know about `Caches/litert`.
 - **Phones.** Nothing here was measured on an iPhone. The QA_2_0 soak (E2B on a 6 GB phone, E4B on an
@@ -151,3 +157,7 @@ behaviour, app size and the Early Preview API are the open risks.
 Review: Kev + claude-opus-5-5, 2026-12-17 (evening): decision 2 corrected. "Wire `M1K3FoundationModel`
 there" was the wrong shape: a `LanguageModel` runs in its caller's process, so the outward contract is a
 client other apps link (ADR 0014, its own PR), and the in-app conformance has no caller. Confidence unchanged.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night): the Lil audition ran and tied (423 against 424 of 482,
+both under the gate, Gemma on LiteRT ~65% slower per median answer). Its network watch found one Hugging
+Face metadata check per LiteRT load, from M1K3's downloader; the owed network item now says so and how to
+fix it. Confidence unchanged.

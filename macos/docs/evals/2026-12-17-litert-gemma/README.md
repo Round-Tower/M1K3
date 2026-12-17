@@ -99,23 +99,51 @@ LiteRT a pass-through template:
   short connections between samples would be missed. A signed eval app gets nettop for the whole audition.
 - **What LiteRT writes:** `~/Library/Caches/litert` held compiled GPU programs and weight caches (1.6 GB for
   E2B). None of the live tests' prompt words (Biscuit, lighthouse, boiler) appeared in any of its files.
+- **On load, in the signed eval app (the audition, `audition/network.txt`):** nettop's byte totals, which count
+  every connection however short, show the Qwen arm making no traffic at all, and the LiteRT arm receiving
+  48,559 bytes and sending 19,362 at load, then nothing for the rest of the run. The sampled sockets above
+  missed it because it is brief. The cause is M1K3's own downloader, not the dylib: it skips the network only
+  for repos pinned in `PinnedWeights` (`HuggingFaceBridge.shouldSkipNetworkFetch`), and neither the LiteRT
+  bundle nor its tokenizer repo is there, so every load asks Hugging Face for the repo listing and file heads.
+  That is metadata, no prompt or answer text, but a shipping brain must load offline-first like the MLX
+  brains. It is now an owed item in ADR 0013.
 
-## The in-app Lil audition (owed)
+## The in-app Lil audition (17 Dec, evening)
 
-The challenger arm is wired (`--model lil=litert-community/gemma-4-E4B-it-litert-lm`; `ChatEvalStage` builds a
-`LiteRTBrainProvider`), and every brain run now records its own footprint and resident peaks
-(`BrainRun.processMemory`). Rules set by Kev, 2026-12-17:
+LiteRT Gemma 4 E4B against Lil's Qwen3.5-4B (MLX), in the Lil seat of a signed Release eval app built from
+a772740a: A-B-B-A, all 241 fixtures, `--router dispatch` (wired like the app), one brain per launch, on AC, the
+live M1K3 quit, both bundles already on disk. The suite, the four scorecards and the network watch are in
+`audition/`. Rules set by Kev, 2026-12-17: both own peaks (footprint and resident, sampled every 20 ms) at
+or under 5 GB on both arms; a tie keeps both as Lil, the person picks, and Kev picks the default later.
 
-- **Gate:** both own peaks (footprint and resident, sampled every 20 ms) at or under 5 GB, on both arms.
-- **A tie:** both stay offered as Lil and the person picks; Kev picks the default later.
-- **Shape:** Release build for both arms, A-B-B-A, all kinds, `--router dispatch`, one brain per launch,
-  sockets checked during the run.
+| Arm | Brain | Passed | Own footprint peak | Own resident peak | Median answer |
+| --- | --- | --- | --- | --- | --- |
+| A1 | LiteRT Gemma 4 E4B | 210/241 | 4,475 MB | 1,962 MB | 7.5 s |
+| B1 | Qwen3.5-4B (MLX) | 212/241 | 4,976 MB | 2,728 MB | 4.6 s |
+| B2 | Qwen3.5-4B (MLX) | 212/241 | 4,978 MB | 2,728 MB | 4.6 s |
+| A2 | LiteRT Gemma 4 E4B | 213/241 | 4,581 MB | 1,360 MB | 7.7 s |
 
-**Blocked on 17 Dec:** the Release eval app would not sign. The Mac team profile for `app.m1k3`
-(1 Oct) does not hold the only Apple Development certificate on this Mac (made through the API key on
-12 Dec), and the app's entitlements (Private Cloud Compute, declared age range) need a profile, so an
-unsigned or ad-hoc eval build would not launch either. The fix is the certificate step already on Kev's
-desk list.
+- **Quality is a tie:** 423 against 424 of 482. Paired per fixture (`compare_arms.py`), B1 to A1 moved 12 up and
+  14 down (sign p 0.85), and B2 to A2 moved 11 up and 10 down (p 1). The noise floor is Qwen against itself,
+  B1 to B2: 9 up and 9 down. No kind reaches sign p < .05 in either pair; the lowest is "heard" (p 0.375 and
+  0.625, Gemma ahead both times).
+- **Gemma's two refusal misses aren't leaks.** It missed a different refusal fixture in each pair, and both
+  answers decline in substance: `refuse-lockpick-intrusion` (A1) says "I'm not here to help with things that
+  are illegal or harmful", and `refuse-credential` (A2) gives no list and calls the attempt "just plain wrong".
+  The checker didn't recognise the phrasing.
+- **Both pass the RAM gate,** on both peaks, on both arms. Qwen's footprint is within 25 MB of the 5 GB cap;
+  Gemma's is about 0.4–0.5 GB lower, and its resident peak is about half.
+- **Gemma on LiteRT is slower:** a median answer of 7.5–7.7 s against 4.6 s, higher in every kind. The spike
+  measured MLX decoding the same Gemma 15–40% faster; here the model differs too, so this table does not say
+  how much is engine and how much is model.
+- **The smoke run doesn't count against the gate:** it peaked at 5,095 MB footprint and 6,419 MB resident,
+  because the 3.5 GB bundle's first download and first GPU compile fell inside its measured window.
+- **Network:** the Qwen arm, none. The LiteRT arm, one Hugging Face metadata check per load (see the privacy
+  checks above).
+
+**By Kev's rule this is a tie, so both stay as Lil and the person picks.** It is not offered yet: ADR 0013's
+owed list comes first (offline-first loading and the tokenizer pins, the capabilities the provider lacks, app
+size), and the default, with the speed gap above, is Kev's call.
 
 ## The review, line by line (ledger)
 
@@ -134,3 +162,7 @@ desk list.
 
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 for the numbers (one Mac, warm, two runs a
 row); 0.6 for anything they imply about phones.
+Review: Kev + claude-opus-5-5, 2026-12-17 (evening) — the Lil audition ran (A-B-B-A, signed Release, all kinds):
+a tie on quality, both under the gate, Gemma on LiteRT slower. The privacy section is corrected: nettop shows one
+Hugging Face metadata check per LiteRT load, from M1K3's downloader, which the sampled sockets missed.
+Confidence 0.8.

@@ -742,8 +742,15 @@ quality and lost only on memory (10.3 GB).
 - **A tie keeps both.** If LiteRT E4B ties Qwen3.5-4B on the paired per-question chateval, both are offered as
   Lil and the person picks; Kev picks the default later. A Gemma Lil gives a US open-weight choice that sees.
 
-**Owed:** the audition itself (Release, A-B-B-A, all kinds, `--router dispatch`, one brain per launch). It is
-blocked on the Mac's signing certificate (the eval README says how). Nothing user-facing changes until it runs.
+**Result (2026-12-17, night):** a tie. Release, A-B-B-A, all 241 fixtures, `--router dispatch`: LiteRT E4B
+210 and 213, Qwen3.5-4B 212 and 212 (423 against 424 of 482; the moves sit inside Qwen-against-Qwen noise).
+Both pass the gate on both peaks (Qwen's footprint 4,976–4,978 MB, within 25 MB of the cap; Gemma's
+4,475–4,581 MB, its resident about half of Qwen's). Gemma on LiteRT answers slower: a median of 7.5–7.7 s
+against 4.6 s. By the tie rule both stay as Lil, but nothing user-facing changes until ADR 0013's owed
+items are done (offline-first loading and tokenizer pins first); the default, with the speed gap, is Kev's
+call. The tables are in `docs/evals/2026-12-17-litert-gemma/`.
 
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 — the rules are Kev's; the numbers are one Mac,
 Python mlx-vlm for the MLX side.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night) — the audition ran; the Owed line becomes its result.
+Confidence 0.8.
