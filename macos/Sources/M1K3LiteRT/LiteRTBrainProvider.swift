@@ -446,6 +446,9 @@
             // Retire the old conversation BEFORE opening the next, so only one KV window is live.
             retireCurrent()
             await purgeRetired(waitingUpTo: .seconds(3))
+            // A stop during that wait ends the purge early: open nothing, so a second KV window never
+            // sits beside one LiteRT still holds. (`retireCurrent` already cleared owner and held.)
+            try Task.checkCancellation()
             let sampler = try SamplerConfig(
                 topK: sampling.topK, topP: sampling.topP, temperature: sampling.temperature,
                 seed: Int.random(in: 0 ... Int(Int32.max))
@@ -480,16 +483,23 @@
             let clock = ContinuousClock()
             let deadline = clock.now + limit
             while true {
+                var released: [Conversation] = []
                 let left = state.withLock { s -> Int in
                     // Each is MOVED out of the array before the check, so the array's own reference
-                    // cannot make it read as shared; a unique one is released right here, on our side.
+                    // cannot make it read as shared. A unique one leaves the lock in `released`, and is
+                    // freed (the native delete) on our side, after the lock is let go.
                     var kept: [Conversation] = []
                     while var conversation = s.retired.popLast() {
-                        if !isKnownUniquelyReferenced(&conversation) { kept.append(conversation) }
+                        if isKnownUniquelyReferenced(&conversation) {
+                            released.append(conversation)
+                        } else {
+                            kept.append(conversation)
+                        }
                     }
                     s.retired = kept
                     return kept.count
                 }
+                released.removeAll()
                 if left == 0 || clock.now >= deadline {
                     if left > 0 { liteRTLog.notice("litert \(left) retired conversation(s) still held by LiteRT") }
                     return

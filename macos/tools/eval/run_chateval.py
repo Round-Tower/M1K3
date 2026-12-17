@@ -781,8 +781,8 @@ def summarise(doc_path: Path) -> str:
         own = f" (own {own_mb} MB)" if own_mb is not None else ""
         process = process_own_peaks(run)
         if process is not None:
-            # Kev, 2026-12-17: with the process's own peaks recorded, BOTH gate Lil. MLX's counter can't
-            # see a LiteRT brain's memory, so it no longer decides alone.
+            # Kev, 2026-12-17: with the process's own peaks recorded, those two are Lil's gate, on every
+            # arm alike. MLX's own peak is still printed but no longer gates (it can't see a LiteRT brain).
             footprint, resident_own = process
             own += f", process own: footprint {footprint} MB, resident {resident_own} MB"
             if over_lil_own_peak_cap(label, max(footprint, resident_own)):

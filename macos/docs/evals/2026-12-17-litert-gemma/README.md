@@ -91,6 +91,15 @@ LiteRT a pass-through template:
   prefill's. Appending after a text turn is owed; the tool-call case (where the stop marker is in the text) is
   the one the spike saw append (95 → 130 tokens).
 
+## Privacy checks (2026-12-17, this Mac)
+
+- **Sockets:** the live tests ran (model load, prefill, decode, twenty stops) while `lsof -i` sampled the test
+  process every 0.5 s: 95 samples with the model resident (RSS up to 1.38 GB), no socket. The native dylib does
+  import `socket`, `connect` and `getaddrinfo`, so this is evidence for this run, not proof for every path;
+  short connections between samples would be missed. A signed eval app gets nettop for the whole audition.
+- **What LiteRT writes:** `~/Library/Caches/litert` held compiled GPU programs and weight caches (1.6 GB for
+  E2B). None of the live tests' prompt words (Biscuit, lighthouse, boiler) appeared in any of its files.
+
 ## The in-app Lil audition (owed)
 
 The challenger arm is wired (`--model lil=litert-community/gemma-4-E4B-it-litert-lm`; `ChatEvalStage` builds a

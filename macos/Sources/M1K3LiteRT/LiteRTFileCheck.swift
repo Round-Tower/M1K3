@@ -9,6 +9,9 @@
 //  time; a marker that no longer matches the file is ignored and the file is hashed again.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.85. Prior: Unknown (new file).
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — the marker keeps the full-precision mtime and the file
+//  number (the security review: a whole second let a same-size swap ride it). Same threat model as the MLX
+//  receipt: same-user writes to the store are out of scope. Confidence 0.8.
 
 import CryptoKit
 import Foundation
@@ -28,9 +31,11 @@ public enum LiteRTFileCheck {
         }
     }
 
-    /// The marker's text for a file of this size and modification time that hashed to `sha256`.
-    static func markerText(sha256: String, bytes: Int, modified: Date) -> String {
-        "\(sha256) \(bytes) \(Int(modified.timeIntervalSince1970))"
+    /// The marker's text for a file of this size, modification time and file number that hashed to
+    /// `sha256`. The time keeps its full precision, as the MLX path's receipt does (a whole second let a
+    /// same-size swap inside that second ride the old marker), and a replaced file gets a new number.
+    static func markerText(sha256: String, bytes: Int, modified: Date, fileNumber: Int) -> String {
+        "\(sha256) \(bytes) \(modified.timeIntervalSince1970.bitPattern) \(fileNumber)"
     }
 
     public static func verify(file: URL, model: LiteRTModel) throws {
@@ -49,8 +54,9 @@ public enum LiteRTFileCheck {
             throw Failure.wrongSize(file: file.lastPathComponent, expected: bytes, actual: size)
         }
         let modified = attributes[.modificationDate] as? Date ?? .distantPast
+        let fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.intValue ?? -1
         let marker = file.appendingPathExtension("verified")
-        let expectedMarker = markerText(sha256: sha256, bytes: bytes, modified: modified)
+        let expectedMarker = markerText(sha256: sha256, bytes: bytes, modified: modified, fileNumber: fileNumber)
         if let text = try? String(contentsOf: marker, encoding: .utf8), text == expectedMarker { return }
 
         let digest = try sha256Hex(of: file)

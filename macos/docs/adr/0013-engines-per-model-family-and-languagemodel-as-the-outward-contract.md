@@ -93,15 +93,23 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 - **Capabilities the MLX brains have that the LiteRT provider does not yet:** ImageLooking,
   ImageCaptioning, TextReading, RawChat, RawCompletion, ThinkBudgetForcing. Until then a LiteRT brain
   is reachable only by the eval stage's override.
-- **Tokenizer files** come from the matching mlx-community repo at a pinned revision. Add them to the
-  ADR 0002 manifest so they are hash-checked like weights.
+- **Tokenizer files** (tokenizer.json, tokenizer_config.json, chat_template.jinja, config.json) come from
+  the matching mlx-community repo at a pinned revision but are not hash-checked: the bundle is, they aren't.
+  A swapped template is persistent prompt injection into every turn (the 2026-12-17 security review). Add
+  them to the ADR 0002 manifest before a LiteRT brain is offered; that is the first item here.
 - **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
   is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
   on multi-turn chats until the extra tokens are accounted for exactly.
 - **The cancel-storm soak on a phone.** On this Mac it passes (the live tests: twenty stops in the queue,
   prefill and decode, nothing left held, the next turn's first output in about a second). Upstream still has
   open teardown bugs on the callback thread, and the runner has no shutdown that drains stopped conversations.
-- **No network during a run**: check sockets (lsof or nettop) while a LiteRT brain answers.
+- **No network during a run.** The native dylib imports socket, connect and getaddrinfo (it is a closed
+  binary). A live run on this Mac (load, prefill, decode, twenty stops; 95 samples of the test process at
+  0.5 s) opened no socket, and LiteRT's cache folder held no prompt text, only compiled GPU programs and
+  weight caches. Re-check in a signed eval app (nettop for the whole run, App Privacy Report on a phone),
+  and confirm the dylib is re-signed with the app so library validation holds.
+- **Disk.** LiteRT writes a GPU weight cache beside its programs: 1.6 GB for E2B, on top of the 2.5 GB
+  bundle. Free up space must know about `Caches/litert`.
 - **Phones.** Nothing here was measured on an iPhone. The QA_2_0 soak (E2B on a 6 GB phone, E4B on an
   8 GB phone) decides the iOS line-up.
 - **Device reach.** LiteRT runs on iOS 15 and has a CPU path. That could reopen Kev's 2026-09-06 ruling

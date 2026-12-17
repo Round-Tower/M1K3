@@ -210,6 +210,20 @@ struct LiteRTFileCheckTests {
         try "\(abc) 3 0".write(to: url.appendingPathExtension("verified"), atomically: true, encoding: .utf8)
         #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
     }
+
+    @Test("a same-size swap whose modification time moved by less than a second is still hashed again")
+    func subSecondSwap() throws {
+        // The security review: a whole-second mtime in the marker let a same-size file swapped within
+        // the same second (or with its mtime reset to that second) ride the old marker. The MLX path's
+        // receipt keeps the full-precision time; so does this marker.
+        let url = try tempFile(Array("abc".utf8))
+        let fm = FileManager.default
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.25)], ofItemAtPath: url.path)
+        try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3)
+        try Data("abd".utf8).write(to: url)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.75)], ofItemAtPath: url.path)
+        #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
+    }
 }
 
 #if canImport(LiteRTLM)
