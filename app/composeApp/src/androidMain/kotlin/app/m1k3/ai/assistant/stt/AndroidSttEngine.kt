@@ -41,6 +41,9 @@ package app.m1k3.ai.assistant.stt
  * the on-device recogniser has not been heard on Kev's Pixel (partial results, the level and
  * where a listen ends may differ from the default's), and whether the default sends audio off
  * the phone was not traced.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — Kev's Pixel listened with `onDevice=false` and the log could not
+ * say why. Every listen now asks to stay on the phone (EXTRA_PREFER_OFFLINE: the default recogniser may still use
+ * the network where it has no offline model), and the log says which recogniser listened and why. Confidence 0.7.
  */
 
 import android.content.Context
@@ -255,6 +258,13 @@ class AndroidSttEngine internal constructor(
                 begin()
             }
 
+            onDevice != true && offlineOnly && SttErrorPolicy.dropsOfflineOnly(code, heard = lastPartial.isNotBlank()) -> {
+                // The phone's default recogniser cannot listen offline here: ask again, letting it use the network.
+                logger.w { "stt: the phone's default recogniser cannot listen offline (${SttErrorPolicy.name(code)}); asking without" }
+                offlineOnly = false
+                begin()
+            }
+
             kind == SttErrorKind.RECONNECT && lastPartial.isNotBlank() -> {
                 // Keep what was heard; the caller decides whether to listen on.
                 _state.value = SttState.Result(lastPartial)
@@ -316,13 +326,25 @@ class AndroidSttEngine internal constructor(
                 logger.w(e) { "stt: the on-device recogniser would not build; using the phone's default" }
                 onDevice = false
             }
+        } else if (!saidWhy) {
+            logger.i { "stt: the phone says it has no recogniser of its own (Android ${Build.VERSION.SDK_INT}); using its default, asked to stay offline" }
         }
+        saidWhy = true
         return newRecognizer(false)
     }
+
+    /** Whether the log has said which recogniser listens and why: once an engine is enough. */
+    private var saidWhy = false
+
+    /** Whether listens ask to stay offline. Dropped for good, with a log line, when the default recogniser cannot. */
+    private var offlineOnly = true
 
     private fun listenIntent() =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            // Keep the sound on the phone where the recogniser can: the default one may otherwise use the network.
+            // A recogniser that cannot listen offline here is asked again without ([offlineOnly]).
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offlineOnly)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }

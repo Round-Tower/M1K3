@@ -116,4 +116,16 @@ class SttErrorPolicyTest {
         assertFalse(leaves(9))
         assertFalse(leaves(11, heard = true))
     }
+
+    // Kev's Pixel, 2026-12-17: the phone's default recogniser listened, perhaps over the network. A listen asks
+    // it to stay offline; where it cannot (no offline pack, or it needs the network), it is asked again without.
+    @Test
+    fun `a default recogniser that cannot listen offline is asked again without, before anything is heard`() {
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 13, heard = false))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 12, heard = false))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = false))
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false), "hearing nothing is not a refusal")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 9, heard = false), "nor is a missing permission")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = true), "words heard are kept instead")
+    }
 }
