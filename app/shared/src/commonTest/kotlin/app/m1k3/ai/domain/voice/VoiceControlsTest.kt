@@ -101,4 +101,26 @@ class VoiceControlsTest {
         assertEquals(VoiceMicAction.NONE, VoiceControls.faceTap(VoiceLoopState.AwaitingAnswer("q")))
         assertEquals(VoiceMicAction.NONE, VoiceControls.faceTap(VoiceLoopState.Ended))
     }
+
+    // Kev, 2026-12-17, testing on his Pixel: "perhaps the voice screen should have this toggle - it is slow". The
+    // switch for thinking in voice mode sits beside Talk and Leave, and only where it changes something.
+    @Test
+    fun `the think button is there only when the brain thinks`() {
+        assertEquals(null, VoiceControls.think(brainThinks = false, voiceThinks = true))
+        assertTrue(VoiceControls.think(brainThinks = true, voiceThinks = false) != null)
+    }
+
+    @Test
+    fun `the think button says it is on or off, and its spoken name holds its word`() {
+        val off = VoiceControls.think(brainThinks = true, voiceThinks = false)!!
+        val on = VoiceControls.think(brainThinks = true, voiceThinks = true)!!
+        assertFalse(off.on)
+        assertTrue(on.on)
+        assertEquals(off.label, on.label, "the word stays put: the state is shown, not renamed")
+        for (control in listOf(off, on)) {
+            assertTrue(control.label in control.accessibilityLabel, control.accessibilityLabel)
+        }
+        assertTrue("slower" in on.stateDescription.lowercase(), on.stateDescription)
+        assertTrue("quick" in off.stateDescription.lowercase(), off.stateDescription)
+    }
 }

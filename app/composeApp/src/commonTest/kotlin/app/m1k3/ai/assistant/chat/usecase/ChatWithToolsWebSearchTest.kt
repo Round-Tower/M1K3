@@ -594,8 +594,12 @@ class ChatWithToolsWebSearchTest {
             val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
             ThinkingPolicy.askedFor = true
             try {
-                useCase(spokenEngine, null, webSearchOn = false, spoken = true, carriesHistory = true).also { it.systemPrompt = teaches }.execute("tell me about Cork").toList()
-                useCase(typedEngine, null, webSearchOn = false, carriesHistory = true).also { it.systemPrompt = teaches }.execute("tell me about Cork").toList()
+                val spoken = useCase(spokenEngine, null, webSearchOn = false, spoken = true, carriesHistory = true)
+                spoken.systemPrompt = teaches
+                spoken.execute("tell me about Cork").toList()
+                val typed = useCase(typedEngine, null, webSearchOn = false, carriesHistory = true)
+                typed.systemPrompt = teaches
+                typed.execute("tell me about Cork").toList()
             } finally {
                 ThinkingPolicy.askedFor = false
             }

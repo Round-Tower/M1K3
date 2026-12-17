@@ -738,7 +738,14 @@ class ChatWithToolsUseCase(
                     }
                 // What rode this turn decides whether its links may be tapped (LinkOpenPolicy).
                 if (relevantTools.isEmpty()) box.plainContext = plainContext
-                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools, system = box.system(systemPrompt))
+                val fullPrompt =
+                    buildPromptWithTools(
+                        question,
+                        plainContext,
+                        deviceContext,
+                        relevantTools,
+                        system = box.system(systemPrompt),
+                    )
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
