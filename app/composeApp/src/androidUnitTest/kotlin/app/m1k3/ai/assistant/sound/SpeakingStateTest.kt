@@ -61,4 +61,58 @@ class SpeakingStateTest {
             SpeakingState().tracking(inner).stop()
             assertTrue(inner.stopped == 1)
         }
+
+    @Test
+    fun `a voice being made is not yet heard, the face waits for the sound`() =
+        runTest {
+            val state = SpeakingState()
+            val made = CompletableDeferred<Unit>()
+            val played = CompletableDeferred<Unit>()
+            val speaker =
+                state.tracking(
+                    object : Speaker {
+                        override suspend fun speak(text: String) {
+                            made.await() // the voice is still being made
+                            state.sounding { played.await() }
+                        }
+
+                        override suspend fun stop() {}
+                    },
+                )
+
+            val job = launch { speaker.speak("hello") }
+            runCurrent()
+            assertTrue(state.isSpeaking)
+            assertFalse(state.audible.value)
+
+            made.complete(Unit)
+            runCurrent()
+            assertTrue(state.audible.value)
+
+            played.complete(Unit)
+            job.join()
+            assertFalse(state.audible.value)
+        }
+
+    @Test
+    fun `the phone's own voice is heard for the length of what it says`() =
+        runTest {
+            val inner = GatedSpeaker()
+            val state = SpeakingState()
+            val job = launch { state.soundingSpeaker(inner).speak("hello") }
+            runCurrent()
+            assertTrue(state.audible.value)
+
+            inner.release.complete(Unit)
+            job.join()
+            assertFalse(state.audible.value)
+        }
+
+    @Test
+    fun `a sound that fails still ends`() =
+        runTest {
+            val state = SpeakingState()
+            assertFailsWith<IllegalStateException> { state.sounding { error("player gone") } }
+            assertFalse(state.audible.value)
+        }
 }

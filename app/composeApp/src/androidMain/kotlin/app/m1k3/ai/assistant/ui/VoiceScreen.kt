@@ -124,6 +124,21 @@ internal fun voiceAccessibilityLabel(state: VoiceLoopState): String =
         is VoiceLoopState.Ended -> "Voice mode ended"
     }
 
+/**
+ * What the face does for [state]. While an answer is being said it thinks until the voice has made its first sound
+ * ([soundedThisAnswer]), then talks: M1K3's voice can take seconds to make, and the mouth moved through that silence.
+ */
+internal fun voiceFaceActivity(
+    state: VoiceLoopState,
+    soundedThisAnswer: Boolean,
+): AvatarActivity =
+    when (state) {
+        is VoiceLoopState.Listening -> AvatarActivity.LISTENING
+        is VoiceLoopState.AwaitingAnswer -> AvatarActivity.THINKING
+        is VoiceLoopState.Speaking -> if (soundedThisAnswer) AvatarActivity.SPEAKING else AvatarActivity.THINKING
+        VoiceLoopState.Idle, VoiceLoopState.Ended -> AvatarActivity.IDLE
+    }
+
 /** Teach the spoken submit button only while it's actionable. */
 internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoopState.Listening
 
@@ -177,6 +192,9 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * Review: Kev + claude-opus-5.5, 2026-12-17 (evening) — [think]: the switch for thinking in voice mode, left of the
  * mic, there only while the brain thinks. Kev, testing build 18: "perhaps the voice screen should have this toggle -
  * it is slow". It was a Settings row for an afternoon. Confidence 0.7: seen in a preview; Kev has not tried it.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 (night) — [audible]: the face thinks until M1K3's voice makes its first
+ * sound, then talks ([voiceFaceActivity]). Kev, build 19: "the speaking animation seems to click in too early".
+ * Confidence 0.7: tested as a rule; the timing wants the Pixel.
  */
 @Composable
 fun VoiceScreen(
@@ -203,6 +221,8 @@ fun VoiceScreen(
     think: VoiceThinkControl? = null,
     /** The switch was turned: on, Big thinks before a spoken answer from the next turn. */
     onThink: (Boolean) -> Unit = {},
+    /** Whether M1K3's voice is making a sound (SpeakingState.audible): the mouth moves only then. Null: always. */
+    audible: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -277,13 +297,16 @@ fun VoiceScreen(
         }
     }
 
+    // An answer is heard from its first sound to its end: the gaps between its sentences do not shut the mouth.
+    val soundNow by (audible ?: MutableStateFlow(true)).collectAsState()
+    val answering = state is VoiceLoopState.Speaking
+    var sounded by remember(answering) { mutableStateOf(false) }
+    LaunchedEffect(answering, soundNow) { if (answering && soundNow) sounded = true }
     if (avatarVM != null) {
-        LaunchedEffect(state) {
-            when (state) {
-                is VoiceLoopState.Listening -> avatarVM.setActivity(AvatarActivity.LISTENING)
-                is VoiceLoopState.AwaitingAnswer -> avatarVM.startThinking()
-                is VoiceLoopState.Speaking -> avatarVM.startSpeaking()
-                VoiceLoopState.Idle, VoiceLoopState.Ended -> avatarVM.returnToIdle()
+        LaunchedEffect(state, sounded) {
+            when (val activity = voiceFaceActivity(state, sounded)) {
+                AvatarActivity.IDLE -> avatarVM.returnToIdle()
+                else -> avatarVM.setActivity(activity)
             }
         }
     }

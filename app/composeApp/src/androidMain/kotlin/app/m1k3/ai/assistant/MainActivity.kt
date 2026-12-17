@@ -600,8 +600,10 @@ private fun MaAppContent() {
                                         uiState = chatViewModel.uiState,
                                         updateInputText = chatViewModel::updateInputText,
                                         sendMessage = chatViewModel::sendMessage,
+                                        early = ::sayEarly,
                                     )
                                 },
+                                stopTurn = chatViewModel::stopGeneration,
                                 scope = scope,
                             )
                         }
@@ -676,6 +678,7 @@ private fun MaAppContent() {
                             ThinkingPolicy.voiceThinks = on
                             helloPrefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
                         },
+                        audible = koinInject<SpeakingState>().audible,
                     )
                 }
 

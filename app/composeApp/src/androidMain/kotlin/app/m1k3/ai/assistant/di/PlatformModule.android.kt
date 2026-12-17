@@ -327,12 +327,13 @@ actual val platformModule =
             val prefs = get<PreferencesStoreInterface>()
             MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
-                platform = TextToSpeechSpeaker(get<Context>()),
+                // Each sound is [SpeakingState.audible], which the face's mouth follows: not the wait while it is made.
+                platform = get<SpeakingState>().soundingSpeaker(TextToSpeechSpeaker(get<Context>())),
                 playAudio = { audio ->
                     val warmed =
                         get<AudioEffectsProcessor>()
                             .apply(audio, TtsEffect.Chain.M1K3_DEFAULT)
-                    get<AudioPlayer>().playToCompletion(warmed)
+                    get<SpeakingState>().sounding { get<AudioPlayer>().playToCompletion(warmed) }
                 },
                 stopAudio = { get<AudioPlayer>().stop() },
                 voice = {

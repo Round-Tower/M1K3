@@ -15,6 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 — [speaking] as a flow too, which the
  * phone's card (VoiceHudService) follows: a card while a reply is read aloud.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [audible]: sound actually playing, which the face's mouth follows.
+ * [isSpeaking] starts when an utterance is asked for, seconds before M1K3's voice has made its first sound, and the
+ * face talked through that silence (Kev: "the speaking animation seems to click in too early"). Confidence: 0.8.
  */
 class SpeakingState {
     private val inFlight = AtomicInteger(0)
@@ -26,6 +30,30 @@ class SpeakingState {
 
     /** [isSpeaking], as it changes. */
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+
+    private val playing = AtomicInteger(0)
+    private val _audible = MutableStateFlow(false)
+
+    /** Whether M1K3's voice is making a sound right now: a voice still being made is not. */
+    val audible: StateFlow<Boolean> = _audible.asStateFlow()
+
+    /** Runs [play], a sound of M1K3's voice, as [audible]. */
+    suspend fun <T> sounding(play: suspend () -> T): T {
+        synchronized(lock) { _audible.value = playing.incrementAndGet() > 0 }
+        try {
+            return play()
+        } finally {
+            synchronized(lock) { _audible.value = playing.decrementAndGet() > 0 }
+        }
+    }
+
+    /** The phone's own voice, which starts at once: [audible] for the length of each thing it says. */
+    fun soundingSpeaker(inner: Speaker): Speaker =
+        object : Speaker {
+            override suspend fun speak(text: String) = sounding { inner.speak(text) }
+
+            override suspend fun stop() = inner.stop()
+        }
 
     fun tracking(inner: Speaker): Speaker =
         object : Speaker {
