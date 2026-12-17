@@ -194,8 +194,9 @@ class NotesSearchStore(
                                 }
                             }
                         val stop = last as? Step.Stopped ?: break
-                        // A try that got further earns its tries back: a flaky line still gets there (code review).
-                        if (partBytes() > partBefore) tries = 0
+                        // A try that got [MIN_GAIN_BYTES] further earns its tries back: a flaky line still gets there
+                        // (code review), and one that gains a few bytes a try does not wait for ever (the bot's review of #995).
+                        if (partBytes() - partBefore >= MIN_GAIN_BYTES) tries = 0
                         val wait = RETRY_AFTER_MS.getOrNull(tries)
                         if (!stop.dropped || wait == null) {
                             logger.w { "The notes model's fetch stopped: ${stop.why}" }
@@ -261,5 +262,8 @@ class NotesSearchStore(
 
         /** How long to wait before each try after a dropped connection: about two minutes in all, then it stops. */
         val RETRY_AFTER_MS = listOf(10_000L, 30_000L, 90_000L)
+
+        /** How much further a try must get to earn the tries back. */
+        const val MIN_GAIN_BYTES = 1_000_000L
     }
 }

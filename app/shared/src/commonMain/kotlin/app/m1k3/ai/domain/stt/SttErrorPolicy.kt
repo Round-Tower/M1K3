@@ -75,9 +75,11 @@ object SttErrorPolicy {
     /**
      * Whether error [code], from the phone's default recogniser asked to stay offline, means it cannot listen that
      * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10); or, while it has
-     * never once been ready offline on this phone ([everReady]), any failure (the code a phone gives for "no
-     * offline pack" is unseen, and hearing nothing for good would leave voice mode deaf). Then the listen is asked
-     * again without the offline ask, once. Not for a missing permission, and not with words already [heard].
+     * never once been ready offline on this phone ([everReady]), it hears nothing (6, 7: the code a phone gives
+     * for "no offline pack" is unseen, and hearing nothing for good would leave voice mode deaf). Then the listen
+     * is asked again without the offline ask, once. A busy or dropped service (4, 5, 8, 11) is not that: it is
+     * retried with the offline ask on, and a lasting one is shown, never a quiet move to the network (the bot's
+     * review of #995). Not with words already [heard].
      */
     fun dropsOfflineOnly(
         code: Int,
@@ -85,8 +87,11 @@ object SttErrorPolicy {
         everReady: Boolean,
     ): Boolean =
         !heard &&
-            code != PERMISSIONS &&
-            (!everReady || onDeviceLacksLanguage(code) || kind(code) == SttErrorKind.NETWORK)
+            (
+                onDeviceLacksLanguage(code) ||
+                    kind(code) == SttErrorKind.NETWORK ||
+                    (!everReady && kind(code) == SttErrorKind.SILENCE)
+            )
 
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),

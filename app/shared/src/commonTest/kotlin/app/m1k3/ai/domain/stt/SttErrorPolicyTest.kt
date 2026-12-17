@@ -129,7 +129,13 @@ class SttErrorPolicyTest {
         // Never once ready offline (code review: the Pixel's code for "no offline pack" is unseen), any failure but
         // a missing permission says it cannot: else a phone could listen to silence for good.
         assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false, everReady = false))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 11, heard = false, everReady = false))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 6, heard = false, everReady = false))
+        // The bot's review of #995: a busy or dropped service is not "cannot listen offline". It is retried with the
+        // offline ask still on, and a lasting one is shown, never a quiet move to the network.
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 8, heard = false, everReady = false), "busy")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 5, heard = false, everReady = false), "client")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 11, heard = false, everReady = false), "service dropped")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 3, heard = false, everReady = false), "the microphone failed")
         assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 9, heard = false, everReady = false), "nor is a missing permission")
         assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = true, everReady = false), "words heard are kept instead")
     }

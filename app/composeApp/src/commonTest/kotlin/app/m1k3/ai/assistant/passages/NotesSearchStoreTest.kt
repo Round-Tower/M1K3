@@ -182,6 +182,24 @@ class NotesSearchStoreTest {
             assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
         }
 
+    // The bot's review of #995: a line that gains a few bytes a try must not earn its tries back for ever.
+    @Test
+    fun `a try that got only a little further does not earn its tries back`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            repeat(NotesSearchStore.RETRY_AFTER_MS.size + 1) {
+                part += 100
+                steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+                runCurrent()
+                advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.last() + 1)
+                runCurrent()
+            }
+
+            assertEquals(NotesSearchState.Failed(NotesSearchStore.DID_NOT_FINISH), store.state.value)
+        }
+
     @Test
     fun `cancel while waiting to try again fetches nothing more`() =
         runTest {

@@ -295,9 +295,9 @@ class AndroidSttEngineTest {
     }
 
     // Code review, 2026-12-17: a default recogniser with no offline pack might answer "no speech" (7) every time,
-    // and voice mode would listen to silence for good. Never once ready offline, any failure but permission drops it.
+    // and voice mode would listen to silence for good. Never once ready offline, hearing nothing drops it.
     @Test
-    fun `a default recogniser that never got ready offline is asked again without, whatever it said`() {
+    fun `a default recogniser that never got ready offline and hears nothing is asked again without`() {
         val stt = engine(onDevice = false, offline = true)
         stt.startListening()
 
@@ -305,6 +305,16 @@ class AndroidSttEngineTest {
 
         assertEquals(false, made.single().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
         assertIs<SttState.Listening>(stt.state.value)
+    }
+
+    @Test
+    fun `a busy service before ready keeps the offline ask`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+
+        made.last().listener.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+
+        assertEquals(true, made.last().lastIntent!!.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
     }
 
     @Test
