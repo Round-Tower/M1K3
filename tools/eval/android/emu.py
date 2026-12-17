@@ -182,8 +182,10 @@ def cmd_eval(name, models, fixtures):
         sys.exit(f"run.py stopped with {done.returncode}: nothing to read")
     subprocess.run([sys.executable, "answers.py", run], cwd=HERE, check=False)
     if scores_read_blind(fixtures):
-        # The bar's verdict is printed, not the exit code: the answers above are what is read.
-        subprocess.run([sys.executable, "read_blind.py", run], cwd=HERE, check=False)
+        # The answers above are what is read; the bar's verdict is also the exit code, so a script sees a FAIL.
+        bar = subprocess.run([sys.executable, "read_blind.py", run], cwd=HERE, check=False)
+        if bar.returncode != 0:
+            sys.exit(bar.returncode)
 
 
 def main(argv):
