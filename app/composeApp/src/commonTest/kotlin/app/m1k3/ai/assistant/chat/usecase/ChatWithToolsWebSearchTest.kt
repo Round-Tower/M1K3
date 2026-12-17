@@ -524,8 +524,8 @@ class ChatWithToolsWebSearchTest {
         }
 
     // Kev's Pixel, 2026-12-17 (Kev + claude-fable-5.2): with "Think before answering" on, voice mode
-    // heard him and said nothing. The thinking alone ran 290 to 540 tokens, so a spoken turn's 160
-    // were spent before the answer began: two turns of exactly 160 tokens and no characters.
+    // heard him and said nothing. The thinking alone ran about 250 to 450 tokens, so a spoken turn's
+    // 160 were spent before the answer began: two turns of exactly 160 tokens and no characters.
     @Test
     fun `a spoken turn that is thought out first keeps its whole budget`() =
         runTest {
@@ -542,6 +542,24 @@ class ChatWithToolsWebSearchTest {
             // Still asked for a few sentences: the clause is what keeps a thought-out answer short.
             assertTrue(thought.prompts.last().contains(SpokenTurn.CLAUSE))
             assertEquals(plain.configs.last().maxTokens, thought.configs.last().maxTokens)
+        }
+
+    // The switch is read once, at launch, whatever the brain; only Big thinks (code review, 2026-12-17).
+    @Test
+    fun `a spoken turn from a brain that does not think keeps its cap with the switch on`() =
+        runTest {
+            val engine = PlainEngine()
+            val builder = GenerationConfigBuilder(MockDeviceInfoProvider.midRange())
+            val uc = useCase(engine, null, webSearchOn = false, spoken = true, configBuilder = builder)
+            uc.thinkingEnabled = false
+            ThinkingPolicy.askedFor = true
+            try {
+                uc.execute("tell me about Cork").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(SpokenTurn.MAX_TOKENS, engine.configs.last().maxTokens)
         }
 
     // An answer that was given no cap ran into none: it is not cut back to a sentence it did not end on.
