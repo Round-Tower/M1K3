@@ -1623,7 +1623,7 @@ class ChatWithToolsUseCaseTest {
         }
 
     @Test
-    fun `a page asked for aloud, or in words nobody typed, is not written in a chat of its own`() =
+    fun `a page in words nobody typed is not written in a chat of its own`() =
         runTest {
             val engine = MockLlmEngine(response = "Sure.")
             val useCase = buildUseCase(llmEngine = engine)
@@ -1631,11 +1631,52 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Build me a web page about my dog", ownWords = false).toList()
 
             assertTrue(MakingAsk.BRIEF !in engine.lastPrompt!!)
+        }
 
-            val aloud = MockLlmEngine(response = "Sure.")
-            buildUseCase(llmEngine = aloud, spoken = true).execute("Build me a web page about my dog").toList()
+    // Kev, testing build 19 in voice mode: "Artefacts should automatically open when finished". A page asked for
+    // aloud was answered as a plain turn under a spoken cap, so it was cut and never opened. Voice now says a page
+    // is on screen (SpokenAnswer) instead of reading its tags, which is why it was kept off this route.
+    @Test
+    fun `a page asked for aloud is written in a chat of its own, given a page's room, and opens by itself`() =
+        runTest {
+            val aloud = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n```")
+            val complete =
+                buildUseCase(llmEngine = Metered(aloud, windowTokens = 2048), spoken = true)
+                    .execute("Build me a web page about my dog")
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
 
-            assertTrue(MakingAsk.BRIEF !in aloud.lastPrompt!!)
+            assertTrue(MakingAsk.BRIEF in aloud.lastPrompt!!, aloud.lastPrompt!!)
+            assertTrue(aloud.lastConfig!!.maxTokens!! > SpokenTurn.cap(null), "held to a spoken answer's cap: ${aloud.lastConfig}")
+            assertTrue(complete.response.madePage)
+        }
+
+    // Code review, 2026-12-17: "write me a snake game" said aloud was announced as a minute's work, then held to a
+    // spoken answer's 160 tokens and two or three sentences.
+    @Test
+    fun `code asked for aloud is given a plain turn's room - not a spoken answer's cap`() =
+        runTest {
+            val aloud = MockLlmEngine(response = "```html\n<canvas></canvas>\n```")
+            buildUseCase(llmEngine = aloud, spoken = true).execute("Write me a snake game").toList()
+
+            assertTrue(SpokenTurn.CLAUSE !in aloud.lastPrompt!!, aloud.lastPrompt!!)
+            val given = aloud.lastConfig!!.maxTokens
+            assertTrue(given == null || given > SpokenTurn.MAX_TOKENS, "held to a spoken answer's cap: $given")
+        }
+
+    // The Mac opens the page an answer made whichever way it was asked for. On a plain turn it opens when the person
+    // asked for something to be made and a whole page came back: a game, say, which is not a page's brief.
+    @Test
+    fun `a whole page made for a plain making ask opens by itself - one that turned up in an explanation does not`() =
+        runTest {
+            val game = MockLlmEngine(response = "Here it is.\n```html\n<!DOCTYPE html>\n<html><body><canvas></canvas></body></html>\n```")
+            val made = buildUseCase(llmEngine = game).execute("Write me a snake game").toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertTrue(made.response.madePage)
+
+            val explained = MockLlmEngine(response = "Use a heading:\n```html\n<h1>Sky</h1>\n```")
+            val told = buildUseCase(llmEngine = explained).execute("How do I write a heading in HTML?").toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertFalse(told.response.madePage)
         }
 
     // Second code review, 2026-12-16: the turn read "is this a making ask" from the words, not from the route it
@@ -1643,13 +1684,6 @@ class ChatWithToolsUseCaseTest {
     @Test
     fun `a making ask answered as a plain turn is a plain turn - its budget, its cap and its place in the chat`() =
         runTest {
-            // Said aloud: the question is kept for the next turn, as any spoken question is.
-            val aloud = MockLlmEngine(response = "Mercury is closest to the Sun.")
-            val spoken = buildUseCase(llmEngine = aloud, spoken = true, carriesHistory = true)
-            spoken.execute("Quiz me on the planets").toList()
-            spoken.execute("Jupiter?").toList()
-            assertTrue("Quiz me on the planets" in aloud.lastPrompt!!, aloud.lastPrompt!!)
-
             // Shared in on a "Short" pick: held to the short budget, not given a page's room.
             val shared = MockLlmEngine(response = "Sure.")
             buildUseCase(llmEngine = Metered(shared, windowTokens = 4096), answerStyle = AnswerStyle.SHORT)

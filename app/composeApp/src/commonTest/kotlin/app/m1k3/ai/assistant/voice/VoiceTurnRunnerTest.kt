@@ -152,4 +152,73 @@ class VoiceTurnRunnerTest {
                 )
             job.join()
         }
+
+    @Test
+    fun `the first sentence is offered once while the answer streams, never while it thinks`() =
+        runTest {
+            val ui = MutableStateFlow(ChatUiState())
+            val offered = mutableListOf<String>()
+            val job =
+                launch {
+                    runVoiceTurn(
+                        question = "when do we leave",
+                        uiState = ui,
+                        updateInputText = {},
+                        sendMessage = {},
+                        early = { offered += it },
+                    )
+                }
+            testScheduler.runCurrent()
+            val asked = ui.value.messages + ChatMessage(text = "when do we leave", isUser = true, timestamp = 0)
+            val words = "Half nine tomorrow. Bring a coat because the forecast says rain by the"
+
+            ui.value = ui.value.copy(messages = asked, generationState = GenerationState.Streaming(words, 9, isThinking = true))
+            testScheduler.runCurrent()
+            assertEquals(emptyList(), offered)
+
+            ui.value = ui.value.copy(generationState = GenerationState.Streaming(words, 10))
+            testScheduler.runCurrent()
+            ui.value = ui.value.copy(generationState = GenerationState.Streaming("$words afternoon. More.", 14))
+            testScheduler.runCurrent()
+            assertEquals(listOf("Half nine tomorrow."), offered)
+
+            ui.value = ui.value.copy(generationState = GenerationState.Complete("$words afternoon.", stats()))
+            job.join()
+        }
+
+    @Test
+    fun `an answer still being stopped is let finish before the next question is sent`() =
+        runTest {
+            val ui = MutableStateFlow(ChatUiState(generationState = GenerationState.Streaming("an old answer", 3)))
+            var sent = 0
+            val job =
+                launch {
+                    runVoiceTurn(question = "next", uiState = ui, updateInputText = {}, sendMessage = { sent++ })
+                }
+            testScheduler.runCurrent()
+            assertEquals(0, sent)
+
+            ui.value = ui.value.copy(generationState = GenerationState.Complete("an old answer", stats()))
+            testScheduler.runCurrent()
+            assertEquals(1, sent)
+
+            ui.value =
+                ui.value.copy(
+                    messages = ui.value.messages + ChatMessage(text = "next", isUser = true, timestamp = 0),
+                    generationState = GenerationState.Complete("the new answer", stats()),
+                )
+            job.join()
+        }
+
+    // Code review, 2026-12-17: a question sent into a running answer is dropped, and the wait for it never ended.
+    @Test
+    fun `an answer that will not stop in time fails the new turn rather than hanging it`() =
+        runTest {
+            val ui = MutableStateFlow(ChatUiState(generationState = GenerationState.Streaming("an old answer", 3)))
+            var sent = 0
+            val result = runVoiceTurn(question = "next", uiState = ui, updateInputText = {}, sendMessage = { sent++ })
+            assertEquals(0, sent)
+            assertTrue(result.isFailure)
+            assertEquals(VoiceTurnRunner.STILL_FINISHING, result.exceptionOrNull()?.message)
+        }
 }

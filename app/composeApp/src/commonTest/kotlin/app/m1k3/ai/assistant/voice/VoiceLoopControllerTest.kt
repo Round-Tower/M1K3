@@ -1,8 +1,10 @@
 package app.m1k3.ai.assistant.voice
 
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.voice.EndpointCadence
+import app.m1k3.ai.domain.voice.SpokenAnswer
 import app.m1k3.ai.domain.voice.VoiceLoopState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -93,11 +95,13 @@ class VoiceLoopControllerTest {
         stt: FakeSttEngine,
         speaker: FakeSpeaker,
         scope: TestScope,
-        runTurn: suspend (String) -> Result<String>,
+        stopTurn: () -> Unit = {},
+        runTurn: suspend VoiceTurn.(String) -> Result<String>,
     ) = VoiceLoopController(
         stt = stt,
         speaker = speaker,
         runTurn = runTurn,
+        stopTurn = stopTurn,
         scope = scope,
         cadence = fastCadence,
         clock = { scope.testScheduler.currentTime },
@@ -525,5 +529,218 @@ class VoiceLoopControllerTest {
             controller.exit()
             scope.advanceUntilIdle()
         }
+    }
+
+    /** Listens, hears [question] and lets the silence end the turn: the turn then runs. */
+    private fun ask(
+        controller: VoiceLoopController,
+        stt: FakeSttEngine,
+        scope: TestScope,
+        question: String = "what time is it",
+    ) {
+        controller.begin()
+        scope.runCurrent()
+        stt.emit(SttState.Listening(question))
+        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(400)
+        scope.runCurrent()
+    }
+
+    @Test
+    fun `the first sentence is said while the answer is still being written, then the rest when it lands`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val landed = CompletableDeferred<String>()
+        val controller =
+            buildController(stt, speaker, scope) {
+                sayEarly("Half nine tomorrow.")
+                Result.success(landed.await())
+            }
+
+        ask(controller, stt, scope)
+
+        assertEquals(listOf("Half nine tomorrow."), speaker.spoken)
+        assertIs<VoiceLoopState.Speaking>(controller.state.value) // the answer is still coming: no listening yet
+
+        landed.complete("Half nine tomorrow. Bring a coat, it will rain.")
+        scope.runCurrent()
+
+        assertEquals(listOf("Half nine tomorrow.", "Bring a coat, it will rain."), speaker.spoken)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `an early sentence that was the whole answer is not said twice`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val controller =
+            buildController(stt, speaker, scope) {
+                sayEarly("Half nine.")
+                Result.success("Half nine.")
+            }
+
+        ask(controller, stt, scope)
+
+        assertEquals(listOf("Half nine."), speaker.spoken)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `one thing is said at a time, in order`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        val controller =
+            buildController(stt, speaker, scope) {
+                sayEarly("Half nine tomorrow.")
+                Result.success("Half nine tomorrow. Bring a coat.")
+            }
+
+        ask(controller, stt, scope)
+
+        // The rest has landed, but the first sentence is still being said: the rest waits its turn.
+        assertEquals(listOf("Half nine tomorrow."), speaker.spoken)
+
+        speaker.finish()
+        scope.runCurrent()
+        assertEquals(listOf("Half nine tomorrow.", "Bring a coat."), speaker.spoken)
+
+        speaker.finish()
+        scope.runCurrent()
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `talking over an answer still being written stops it, and its late words are never said`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        val landed = CompletableDeferred<String>()
+        var stops = 0
+        val controller =
+            buildController(stt, speaker, scope, stopTurn = { stops++ }) {
+                sayEarly("Half nine tomorrow.")
+                Result.success(landed.await())
+            }
+
+        ask(controller, stt, scope)
+        controller.interrupt()
+        scope.runCurrent()
+
+        assertEquals(1, stops)
+        assertTrue(controller.state.value is VoiceLoopState.Listening)
+
+        landed.complete("Half nine tomorrow. Bring a coat.")
+        scope.runCurrent()
+
+        assertEquals(listOf("Half nine tomorrow."), speaker.spoken)
+        assertTrue(controller.state.value is VoiceLoopState.Listening)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `talking over a finished answer does not stop the next one`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        var stops = 0
+        val controller = buildController(stt, speaker, scope, stopTurn = { stops++ }) { Result.success("A long answer.") }
+
+        ask(controller, stt, scope)
+        controller.interrupt()
+        scope.runCurrent()
+
+        assertEquals(0, stops)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun `a page in the answer is said to be on screen, and the caption shows the words said`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker().apply { holdUntilReleased = true }
+        val controller =
+            buildController(stt, speaker, scope) {
+                Result.success("Here's your page.\n```html\n<style>h1 { color: red; }</style>\n<h1>Dogs</h1>\n```")
+            }
+
+        ask(controller, stt, scope)
+
+        val said = "Here's your page.\n${SpokenAnswer.ON_SCREEN}"
+        assertEquals(listOf(said), speaker.spoken)
+        assertEquals(VoiceLoopState.Speaking(said), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    // Kev, build 19: "voice announcement of coding tasks".
+    @Test
+    fun `long work is announced as it starts, and its page is said to be on screen when it lands`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val landed = CompletableDeferred<String>()
+        val controller = buildController(stt, speaker, scope) { Result.success(landed.await()) }
+
+        ask(controller, stt, scope, question = "write me a snake game")
+
+        assertEquals(listOf(LongWork.headsUp(LongWork.Kind.CODE)), speaker.spoken)
+
+        landed.complete("```html\n<canvas></canvas>\n```")
+        scope.runCurrent()
+
+        assertEquals(listOf(LongWork.headsUp(LongWork.Kind.CODE), SpokenAnswer.ON_SCREEN), speaker.spoken)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    // Code review, 2026-12-17: a call mid-sentence was ignored (mute works only from a listen) and the mic reopened.
+    @Test
+    fun `a call mid-answer parks voice mode, lets the answer finish in the chat, and says none of it`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val landed = CompletableDeferred<String>()
+        var stops = 0
+        val controller =
+            buildController(stt, speaker, scope, stopTurn = { stops++ }) {
+                sayEarly("Half nine tomorrow.")
+                Result.success(landed.await())
+            }
+
+        ask(controller, stt, scope)
+        val listens = stt.startCount
+        controller.pause()
+        scope.runCurrent()
+
+        assertEquals(VoiceLoopState.Idle, controller.state.value)
+        assertEquals(0, stops) // the answer is not thrown away: it lands in the chat
+        landed.complete("Half nine tomorrow. Bring a coat.")
+        scope.advanceUntilIdle()
+
+        assertEquals(listOf("Half nine tomorrow."), speaker.spoken)
+        assertEquals(VoiceLoopState.Idle, controller.state.value)
+        assertEquals(listens, stt.startCount) // the microphone stayed shut
+
+        controller.exit()
+        scope.advanceUntilIdle()
     }
 }

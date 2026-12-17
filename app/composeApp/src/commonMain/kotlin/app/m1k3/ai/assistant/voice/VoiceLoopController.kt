@@ -1,14 +1,14 @@
 package app.m1k3.ai.assistant.voice
 
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
-import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.voice.EndpointCadence
 import app.m1k3.ai.domain.voice.SegmentTranscript
 import app.m1k3.ai.domain.voice.SilenceEndpointer
 import app.m1k3.ai.domain.voice.VoiceLoopCommand
-import app.m1k3.ai.domain.voice.SpeechTextPolish
+import app.m1k3.ai.domain.voice.SpokenAnswer
 import app.m1k3.ai.domain.voice.VoiceLoopEvent
 import app.m1k3.ai.domain.voice.VoiceLoopMachine
 import app.m1k3.ai.domain.voice.VoiceLoopState
@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
 private val logger = Logger.withTag("VoiceLoopController")
@@ -40,6 +42,14 @@ interface Speaker {
     suspend fun speak(text: String)
 
     suspend fun stop()
+}
+
+/**
+ * What a turn may do while its answer is still being written: [sayEarly] hands over the first sentence
+ * ([SpokenAnswer.early]) to be said now. Only the first is taken; the rest is said when the answer lands.
+ */
+interface VoiceTurn {
+    fun sayEarly(sentence: String)
 }
 
 /**
@@ -64,11 +74,20 @@ interface Speaker {
  * failure ends the listen with them instead of restarting into the same failure; and leaving a
  * listen cancels it, so its late final cannot reach the next one (review pass).
  * Confidence: 0.85
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — it speaks as the answer is written: the first sentence goes as soon
+ * as the answer has moved past it in plain words ([VoiceTurn.sayEarly]), the rest when it lands
+ * ([SpokenAnswer.rest]). One thing is said at a time, in order ([speech]). Talking over an answer still being
+ * written stops it ([stopTurn]) and its late words are dropped. Code and pages are never read out: each is
+ * "on screen" ([SpokenAnswer.of]), and the caption shows the words said. Kev, testing build 19: "voice does still
+ * read some html tags and CSS". Confidence: 0.75, tested here; the timing wants hearing on a phone.
  */
 class VoiceLoopController(
     private val stt: SttEngine,
     private val speaker: Speaker,
-    private val runTurn: suspend (String) -> Result<String>,
+    private val runTurn: suspend VoiceTurn.(String) -> Result<String>,
+    /** Stops the answer being written: the person talked over it. */
+    private val stopTurn: () -> Unit = {},
     private val scope: CoroutineScope,
     cadence: EndpointCadence = EndpointCadence.CONVERSATIONAL,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
@@ -90,7 +109,10 @@ class VoiceLoopController(
     private var sttJob: Job? = null
     private var tickJob: Job? = null
     private var turnJob: Job? = null
-    private var speakJob: Job? = null
+    private val speakJobs = mutableListOf<Job>()
+
+    // Said one at a time, in the order asked: an early sentence and the rest of its answer must not overlap.
+    private val speech = Mutex()
     private var turnGeneration = 0
 
     // ===== User intents =====
@@ -122,9 +144,23 @@ class VoiceLoopController(
         return true
     }
 
-    fun interrupt() = dispatch(VoiceLoopEvent.Interrupt)
+    fun interrupt() {
+        val writing = turnJob?.isActive == true
+        dispatch(VoiceLoopEvent.Interrupt)
+        // Talked over while the answer is still being written: stop it, and drop whatever it says late.
+        if (writing && machine.state is VoiceLoopState.Listening) abandonTurn()
+    }
 
     fun mute() = dispatch(VoiceLoopEvent.Mute)
+
+    /**
+     * Something else took the phone's audio (a call) while M1K3 spoke or listened: voice mode parks and says nothing
+     * more of this answer. The answer itself is let finish: it lands in the chat, where it can be read.
+     */
+    fun pause() {
+        dispatch(VoiceLoopEvent.Pause)
+        if (machine.state is VoiceLoopState.Idle) turnGeneration += 1
+    }
 
     fun exit() = dispatch(VoiceLoopEvent.Exit)
 
@@ -240,13 +276,32 @@ class VoiceLoopController(
     private fun runTurnCommand(question: String) {
         turnGeneration += 1
         val generation = turnGeneration
+        var saidEarly: String? = null
+        val turn =
+            object : VoiceTurn {
+                override fun sayEarly(sentence: String) {
+                    if (generation != turnGeneration || saidEarly != null || sentence.isBlank()) return
+                    saidEarly = sentence
+                    dispatch(VoiceLoopEvent.AnswerChunk(sentence))
+                }
+            }
+        // Long work (a page, a quiz, code) is said to take a minute before it starts: a minute of quiet is no hang.
+        LongWork.of(question)?.let { kind -> turn.sayEarly(LongWork.headsUp(kind)) }
         turnJob =
             scope.launch {
-                val result = runTurn(question)
+                val result = turn.runTurn(question)
                 if (generation != turnGeneration) return@launch // superseded by barge-in + a new question
                 result
-                    .onSuccess { answer -> dispatch(VoiceLoopEvent.AnswerReady(answer)) }
-                    .onFailure { e ->
+                    .onSuccess { answer ->
+                        val early = saidEarly
+                        if (early == null) {
+                            dispatch(VoiceLoopEvent.AnswerReady(SpokenAnswer.of(answer)))
+                        } else {
+                            val rest = SpokenAnswer.rest(answer, said = early)
+                            if (rest.isNotBlank()) dispatch(VoiceLoopEvent.AnswerChunk(rest))
+                            dispatch(VoiceLoopEvent.AnswerCompleted)
+                        }
+                    }.onFailure { e ->
                         val message = e.message ?: "The turn failed."
                         _lastError.value = message
                         logger.e(e) { "voice turn failed" }
@@ -255,22 +310,30 @@ class VoiceLoopController(
             }
     }
 
+    private fun abandonTurn() {
+        turnGeneration += 1
+        turnJob?.cancel()
+        turnJob = null
+        stopTurn()
+    }
+
     private fun speak(text: String) {
-        speakJob =
+        speakJobs.removeAll { !it.isActive }
+        speakJobs +=
             scope.launch {
-                // Markdown, code fences and <think> blocks are for the eye, not the
-                // ear (the Mac hit this as #93 — "voice would have spoken raw markdown").
-                // So is the "Web sources" list under a search answer: addresses are not said.
-                val words = WebGrounding.withoutFooter(text)
-                val said = SpeechTextPolish.polish(words).ifBlank { words }
-                if (said.isNotBlank()) speaker.speak(said)
+                speech.withLock {
+                    // Markdown, code, pages and <think> blocks are for the eye, not the ear (the Mac hit this as
+                    // #93), and so is the "Web sources" list under a search answer ([SpokenAnswer.of]).
+                    val said = SpokenAnswer.of(text)
+                    if (said.isNotBlank()) speaker.speak(said)
+                }
                 dispatch(VoiceLoopEvent.SpeechFinished)
             }
     }
 
     private fun stopSpeaking() {
-        speakJob?.cancel()
-        speakJob = null
+        speakJobs.forEach { it.cancel() }
+        speakJobs.clear()
         scope.launch { speaker.stop() }
     }
 }

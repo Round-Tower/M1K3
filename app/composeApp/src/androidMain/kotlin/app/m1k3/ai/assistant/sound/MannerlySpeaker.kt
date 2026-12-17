@@ -52,6 +52,9 @@ private val logger = Logger.withTag("MannerlySpeaker")
  * itself (Android leaves speech alone and tells the app); [interruptions] tells
  * voice mode to pause instead of reopening the mic; the headphone receiver is
  * registered not exported. Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — only audio taken mid-sentence is an interruption
+ * (AudioManners.interrupts). Taken in the beat after the last word, by voice mode's own microphone
+ * opening, it parked the mic after every hello on Kev's Pixel. Now it is handed back. Confidence 0.75.
  */
 class MannerlySpeaker(
     context: Context,
@@ -194,10 +197,16 @@ class MannerlySpeaker(
                 else -> return
             }
         AudioManners.volumeAfter(focus)?.let(setVolume)
-        if (AudioManners.stopsSpeech(focus)) {
+        val held = synchronized(lock) { lease }
+        if (AudioManners.interrupts(focus, held)) {
             logger.i { "Audio taken ($focus): M1K3 stops" }
             stopAll()
             _interruptions.tryEmit(focus)
+        } else if (AudioManners.stopsSpeech(focus)) {
+            // Taken after the last word (the microphone opening, as often as not): handed back, nothing stopped.
+            logger.i { "Audio taken ($focus) while quiet: handed back" }
+            synchronized(lock) { lease = lease.lost() }
+            giveBack()
         }
     }
 }

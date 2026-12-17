@@ -59,6 +59,7 @@ import app.m1k3.ai.assistant.passages.NotesSearchStore
 import app.m1k3.ai.assistant.sound.MannerlySpeaker
 import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.stt.AndroidSttEngine
+import app.m1k3.ai.assistant.ui.ArtifactSheet
 import app.m1k3.ai.assistant.ui.BrainFetchAsk
 import app.m1k3.ai.assistant.ui.ChatScreen
 import app.m1k3.ai.assistant.ui.DocumentsScreen
@@ -600,8 +601,10 @@ private fun MaAppContent() {
                                         uiState = chatViewModel.uiState,
                                         updateInputText = chatViewModel::updateInputText,
                                         sendMessage = chatViewModel::sendMessage,
+                                        early = ::sayEarly,
                                     )
                                 },
+                                stopTurn = chatViewModel::stopGeneration,
                                 scope = scope,
                             )
                         }
@@ -618,7 +621,7 @@ private fun MaAppContent() {
                     LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
                     // A call or headphones out stopped M1K3: pause, rather than reopen the mic as if it had been heard.
                     val mannerly = koinInject<MannerlySpeaker>()
-                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.mute() } }
+                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.pause() } }
                     DisposableEffect(controller) {
                         hud.controls =
                             object : VoiceHudHub.VoiceControls {
@@ -676,7 +679,11 @@ private fun MaAppContent() {
                             ThinkingPolicy.voiceThinks = on
                             helloPrefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
                         },
+                        audible = koinInject<SpeakingState>().audible,
                     )
+                    // A page a spoken ask made opens over voice mode, as it would over the chat (madePage): voice
+                    // says it is on screen, so it has to be. Kev, build 19: "Artefacts should automatically open".
+                    chatState.openArtifact?.let { page -> ArtifactSheet(artifact = page, onClose = chatViewModel::closeArtifact) }
                 }
 
                 screen(Screen.Settings.route) {

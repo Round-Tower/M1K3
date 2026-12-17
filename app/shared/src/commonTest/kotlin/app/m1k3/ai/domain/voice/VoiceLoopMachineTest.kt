@@ -139,4 +139,23 @@ class VoiceLoopMachineTest {
         assertEquals(listOf(Cmd.Speak("Half nine.")), m.handle(Ev.AnswerReady("Half nine.")))
         assertEquals(listOf(Cmd.StartListening(afterEchoGrace = true)), m.handle(Ev.SpeechFinished))
     }
+
+    // Code review, 2026-12-17: a call taking the audio mid-sentence must park voice mode, not let it reopen the mic.
+    @Test
+    fun `pause parks voice mode from speaking or listening, and later answer events are ignored`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Endpointed("tell me a story"))
+        m.handle(Ev.AnswerChunk("Once."))
+        assertEquals(listOf(Cmd.StopSpeaking, Cmd.StopListening), m.handle(Ev.Pause))
+        assertEquals(St.Idle, m.state)
+        assertEquals(emptyList(), m.handle(Ev.SpeechFinished))
+        assertEquals(emptyList(), m.handle(Ev.AnswerCompleted))
+        assertEquals(St.Idle, m.state)
+
+        m.handle(Ev.Begin)
+        assertEquals(listOf(Cmd.StopSpeaking, Cmd.StopListening), m.handle(Ev.Pause))
+        assertEquals(St.Idle, m.state)
+        assertEquals(emptyList(), m.handle(Ev.Pause))
+    }
 }

@@ -124,6 +124,25 @@ internal fun voiceAccessibilityLabel(state: VoiceLoopState): String =
         is VoiceLoopState.Ended -> "Voice mode ended"
     }
 
+/** How long the mouth stays open after a sound ends: longer than the gap between two of M1K3's sentences. */
+private const val SOUND_HOLD_MS = 600L
+
+/**
+ * What the face does for [state]. While an answer is being said it talks only while its voice is heard
+ * ([soundedThisAnswer]: now, or a moment ago) and thinks otherwise: M1K3's voice can take seconds to make, long work
+ * is written for a minute after its heads-up, and the mouth moved through both silences.
+ */
+internal fun voiceFaceActivity(
+    state: VoiceLoopState,
+    soundedThisAnswer: Boolean,
+): AvatarActivity =
+    when (state) {
+        is VoiceLoopState.Listening -> AvatarActivity.LISTENING
+        is VoiceLoopState.AwaitingAnswer -> AvatarActivity.THINKING
+        is VoiceLoopState.Speaking -> if (soundedThisAnswer) AvatarActivity.SPEAKING else AvatarActivity.THINKING
+        VoiceLoopState.Idle, VoiceLoopState.Ended -> AvatarActivity.IDLE
+    }
+
 /** Teach the spoken submit button only while it's actionable. */
 internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoopState.Listening
 
@@ -177,6 +196,9 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * Review: Kev + claude-opus-5.5, 2026-12-17 (evening) — [think]: the switch for thinking in voice mode, left of the
  * mic, there only while the brain thinks. Kev, testing build 18: "perhaps the voice screen should have this toggle -
  * it is slow". It was a Settings row for an afternoon. Confidence 0.7: seen in a preview; Kev has not tried it.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 (night) — [audible]: the face thinks until M1K3's voice makes its first
+ * sound, then talks ([voiceFaceActivity]). Kev, build 19: "the speaking animation seems to click in too early".
+ * Confidence 0.7: tested as a rule; the timing wants the Pixel.
  */
 @Composable
 fun VoiceScreen(
@@ -203,6 +225,8 @@ fun VoiceScreen(
     think: VoiceThinkControl? = null,
     /** The switch was turned: on, Big thinks before a spoken answer from the next turn. */
     onThink: (Boolean) -> Unit = {},
+    /** Whether M1K3's voice is making a sound (SpeakingState.audible): the mouth moves only then. Null: always. */
+    audible: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -277,13 +301,23 @@ fun VoiceScreen(
         }
     }
 
+    // The mouth moves while M1K3's voice is heard, held a moment across the gap between two sentences. Not through
+    // the minute of writing after a heads-up, which is still "Speaking" to the loop (code review, 2026-12-17).
+    val soundNow by (audible ?: MutableStateFlow(true)).collectAsState()
+    var sounded by remember { mutableStateOf(soundNow) }
+    LaunchedEffect(soundNow) {
+        if (soundNow) {
+            sounded = true
+        } else {
+            kotlinx.coroutines.delay(SOUND_HOLD_MS)
+            sounded = false
+        }
+    }
     if (avatarVM != null) {
-        LaunchedEffect(state) {
-            when (state) {
-                is VoiceLoopState.Listening -> avatarVM.setActivity(AvatarActivity.LISTENING)
-                is VoiceLoopState.AwaitingAnswer -> avatarVM.startThinking()
-                is VoiceLoopState.Speaking -> avatarVM.startSpeaking()
-                VoiceLoopState.Idle, VoiceLoopState.Ended -> avatarVM.returnToIdle()
+        LaunchedEffect(state, sounded) {
+            when (val activity = voiceFaceActivity(state, sounded)) {
+                AvatarActivity.IDLE -> avatarVM.returnToIdle()
+                else -> avatarVM.setActivity(activity)
             }
         }
     }

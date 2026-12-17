@@ -12,6 +12,10 @@
     <!-- The phone's card while M1K3 talks or listens (VoiceHudService). It says what M1K3 is
          doing, never what was said: a lock screen is read by whoever holds the phone. -->
     <string name="hud_channel_name">Talking and listening</string>
+    <string name="work_channel_name">Working</string>
+    <string name="work_channel_description">Shows while M1K3 makes something that takes a minute, so it keeps going if you look away.</string>
+    <string name="ready_channel_name">Ready</string>
+    <string name="ready_channel_description">Tells you when something M1K3 was making is ready.</string>
     <string name="hud_channel_description">Shows while M1K3 speaks or voice mode is open, with buttons to stop it.</string>
     <string name="hud_speaking">Speaking</string>
     <string name="hud_listening">Listening</string>

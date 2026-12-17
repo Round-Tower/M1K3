@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.ui
 
+import app.m1k3.ai.assistant.avatar.AvatarActivity
 import app.m1k3.ai.domain.voice.VoiceLoopState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -57,5 +58,15 @@ class VoiceScreenTest {
         assertEquals(false, showsPoliteHint(VoiceLoopState.AwaitingAnswer("q")))
         assertEquals(false, showsPoliteHint(VoiceLoopState.Speaking("a")))
         assertEquals(false, showsPoliteHint(VoiceLoopState.Ended))
+    }
+
+    @Test
+    fun `the face thinks while the voice is being made and talks from its first sound`() {
+        val answer = VoiceLoopState.Speaking("Half nine.")
+        assertEquals(AvatarActivity.THINKING, voiceFaceActivity(answer, soundedThisAnswer = false))
+        assertEquals(AvatarActivity.SPEAKING, voiceFaceActivity(answer, soundedThisAnswer = true))
+        assertEquals(AvatarActivity.LISTENING, voiceFaceActivity(VoiceLoopState.Listening(""), soundedThisAnswer = true))
+        assertEquals(AvatarActivity.THINKING, voiceFaceActivity(VoiceLoopState.AwaitingAnswer("when"), soundedThisAnswer = false))
+        assertEquals(AvatarActivity.IDLE, voiceFaceActivity(VoiceLoopState.Idle, soundedThisAnswer = false))
     }
 }
