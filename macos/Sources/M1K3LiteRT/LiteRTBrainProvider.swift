@@ -435,6 +435,7 @@
             let done = clock.now
             let openMs = Self.ms(sent - opened), sendMs = Self.ms(done - sent)
             let firstMs = firstPiece.map { Self.ms($0 - sent) } ?? -1
+            let window = windowTokens
             // What the session believes the KV holds, checked against the KV's own count (BOS
             // included). Drift of any kind means the next send must not append.
             let mirror = fullRender + generated
@@ -457,7 +458,7 @@
                 """
                 litert send \(text.count == fullRender.count ? "full" : "append", privacy: .public) \
                 chars=\(text.count)/\(fullRender.count) kv=\(actual) mirror=\(expected) generated=\(generated.count) \
-                appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2) window=\(windowTokens) \
+                appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2) window=\(window) \
                 openMs=\(openMs) firstMs=\(firstMs) sendMs=\(sendMs) pieces=\(pieces)
                 """
             )
