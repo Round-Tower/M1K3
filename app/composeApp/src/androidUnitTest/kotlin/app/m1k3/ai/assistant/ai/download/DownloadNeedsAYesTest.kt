@@ -21,6 +21,8 @@ import kotlin.test.assertTrue
  * is held here against the real manager; a real fetch after a yes is seen only on a device.
  * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them". The notes
  * model had fetched itself at every launch.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a dropped connection is told from a refusal, so the notes store
+ * can try a drop again.
  */
 @RunWith(RobolectricTestRunner::class)
 class DownloadNeedsAYesTest {
@@ -107,5 +109,36 @@ class DownloadNeedsAYesTest {
         assertTrue(PhoneDownloadConsent.of(context).isAccepted("qwen35_2b"))
         consent.withdraw("qwen35_2b")
         assertFalse(PhoneDownloadConsent.of(context).isAccepted("qwen35_2b"))
+    }
+
+    // Kev's Pixel, 2026-12-15 and 16: "Software caused connection abort", twice. A connection that
+    // failed is worth another try; a server that says no is not.
+    @Test
+    fun `a connection that fails is said to have dropped`() =
+        runBlocking {
+            val manager = HttpModelDownloadManager(context, StoredDownloadConsent({ setOf("notes-model") }, {}))
+            val said = manager.download("notes-model", "Notes model", nowhere, "dropped.gguf").toList()
+            val failed = said.last() as DownloadProgress.Failed
+            assertTrue(failed.dropped, "$failed")
+        }
+
+    @Test
+    fun `a server that has no such file has not dropped`() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/missing.bin") { exchange ->
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            runBlocking {
+                val manager = HttpModelDownloadManager(context, StoredDownloadConsent({ setOf("notes-model") }, {}))
+                val url = "http://127.0.0.1:${server.address.port}/missing.bin"
+                val failed = manager.download("notes-model", "Notes model", url, "missing.bin").toList().last() as DownloadProgress.Failed
+                assertFalse(failed.dropped, "$failed")
+            }
+        } finally {
+            server.stop(0)
+        }
     }
 }

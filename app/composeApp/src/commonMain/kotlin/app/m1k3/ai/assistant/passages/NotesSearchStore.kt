@@ -7,6 +7,7 @@ import app.m1k3.ai.domain.embedding.EmbeddingModelSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,10 @@ private val logger = Logger.withTag("NotesSearchStore")
  * file that was here and would not load read as "On this phone" for ever ([NotesSearchState.Broken]).
  * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them, with a nice
  * animation for each required".
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a dropped connection ([Step.Stopped.dropped]) is tried again,
+ * [RETRY_AFTER_MS], before the fetch gives its yes back: on Kev's Pixel it died twice on a drop minutes in and
+ * waited a day for him to open Settings. The tries are this sitting's only; the yes still never outlives a
+ * fetch that stopped. Confidence 0.8: tested over the stand-in; the real drop is seen only on a phone.
  */
 class NotesSearchStore(
     private val isHere: () -> Boolean,
@@ -67,6 +72,8 @@ class NotesSearchStore(
 
         data class Stopped(
             val why: String,
+            /** The connection dropped (not a wrong file or a refusal): worth trying again from where it got to. */
+            val dropped: Boolean = false,
         ) : Step
     }
 
@@ -163,25 +170,38 @@ class NotesSearchStore(
                         removeFile()
                         broken = false
                     }
-                    // Done and Stopped are the fetch's last word: stop listening there, so the next
-                    // yes starts a new fetch instead of waiting on one that has nothing more to say.
-                    fetch()
-                        .transformWhile { step ->
-                            emit(step)
-                            step is Step.Percent
-                        }.collect { step ->
-                            when (step) {
-                                is Step.Percent -> show(mine, NotesSearchState.Fetching(step.value))
-                                Step.Done -> {
-                                    show(mine, resting())
-                                    if (isHere()) arrive(inFetch = mine)
-                                }
-                                is Step.Stopped -> {
-                                    logger.w { "The notes model's fetch stopped: ${step.why}" }
-                                    stopped(mine)
+                    var tries = 0
+                    while (true) {
+                        // Done and Stopped are the fetch's last word: stop listening there, so the next
+                        // yes starts a new fetch instead of waiting on one that has nothing more to say.
+                        var last: Step? = null
+                        fetch()
+                            .transformWhile { step ->
+                                emit(step)
+                                step is Step.Percent
+                            }.collect { step ->
+                                last = step
+                                when (step) {
+                                    is Step.Percent -> show(mine, NotesSearchState.Fetching(step.value))
+                                    Step.Done -> {
+                                        show(mine, resting())
+                                        if (isHere()) arrive(inFetch = mine)
+                                    }
+                                    is Step.Stopped -> {}
                                 }
                             }
+                        val stop = last as? Step.Stopped ?: break
+                        val wait = RETRY_AFTER_MS.getOrNull(tries)
+                        if (!stop.dropped || wait == null) {
+                            logger.w { "The notes model's fetch stopped: ${stop.why}" }
+                            stopped(mine)
+                            break
                         }
+                        tries++
+                        logger.i { "The notes model's connection dropped; trying again in ${wait / 1000} s ($tries of ${RETRY_AFTER_MS.size})" }
+                        show(mine, NotesSearchState.Fetching(null))
+                        delay(wait)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
@@ -230,5 +250,8 @@ class NotesSearchStore(
     companion object {
         const val ID = EmbeddingModelSpec.MODEL_ID
         const val DID_NOT_FINISH = "The download stopped. Check the connection and try again."
+
+        /** How long to wait before each try after a dropped connection: about two minutes in all, then it stops. */
+        val RETRY_AFTER_MS = listOf(10_000L, 30_000L, 90_000L)
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
  * Signed: Kev + claude-fable-5.2, 2026-12-11. Prior: none (new file). Confidence 0.8: the rules of
  * when the notes model is fetched, over a stand-in for the fetch.
  * Context: Kev, 2026-12-11: "downloads should be handled via the user accepting them".
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a dropped connection is tried again while the yes stands.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotesSearchStoreTest {
@@ -119,6 +121,61 @@ class NotesSearchStoreTest {
             runCurrent()
             assertEquals(2, fetches)
             assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+        }
+
+    // Kev's Pixel, 2026-12-15 and 16: the fetch died twice on a dropped connection minutes in, and
+    // waited a day for him to open Settings. The yes was for this fetch: a drop is tried again, in
+    // this sitting only, before it gives the yes back.
+    @Test
+    fun `a dropped connection is tried again while the yes stands`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            part = 200_000_000
+            steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+            runCurrent()
+
+            assertTrue(store.state.value is NotesSearchState.Fetching, "${store.state.value}")
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+            assertEquals(1, fetches)
+            advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.first() + 1)
+            runCurrent()
+            assertEquals(2, fetches)
+        }
+
+    @Test
+    fun `a connection that keeps dropping gives up and gives its yes back`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            repeat(NotesSearchStore.RETRY_AFTER_MS.size + 1) {
+                steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+                runCurrent()
+                advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.last() + 1)
+                runCurrent()
+            }
+
+            assertEquals(NotesSearchStore.RETRY_AFTER_MS.size + 1, fetches)
+            assertEquals(NotesSearchState.Failed(NotesSearchStore.DID_NOT_FINISH), store.state.value)
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+        }
+
+    @Test
+    fun `cancel while waiting to try again fetches nothing more`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+            runCurrent()
+            store.cancel()
+            advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.last() + 1)
+            runCurrent()
+
+            assertEquals(1, fetches)
+            assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
         }
 
     @Test
