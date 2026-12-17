@@ -9,6 +9,7 @@ import app.m1k3.ai.assistant.mocks.WordsOnly
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.sound.Earcon
+import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -148,5 +149,46 @@ class ChatScreenViewModelEarconTest {
 
             assertEquals(emptyList(), played)
             assertEquals(emptyList(), spoken)
+        }
+
+    // Kev's Pixel log, 2026-12-17: with "speak replies aloud" on, three answers that made a page were read out tag
+    // by tag, two minutes each ("voice does still read some html tags and CSS").
+    @Test
+    fun `an answer with a page, read aloud, says the page is on screen and never reads its code`() =
+        runTest {
+            val spoken = mutableListOf<String>()
+            val prefs = TestPreferencesStore().apply { setBoolean(PreferenceKeys.VOICE_AUTO_REPLY, true) }
+            val engine = MockBaseLlmEngine().apply { setStreamingTokens(listOf("Here it is.\n```html\n<style>h1 { color: red; }</style>\n<h1>Dogs</h1>\n```")) }
+            val vm = viewModel(engine, mutableListOf(), preferences = prefs, speak = { spoken += it })
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+
+            assertEquals(listOf("Here it is.\n${SpokenAnswer.ON_SCREEN}"), spoken)
+        }
+
+    // Kev, build 19: "Ear cons / heads up when M1K3 is working or starting something long form".
+    @Test
+    fun `long work makes the working sound as it starts, and a quick answer does not`() =
+        runTest {
+            val played = mutableListOf<Earcon>()
+            val vm = viewModel(MockBaseLlmEngine.withGreeting(), played)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.updateInputText("Write me a snake game")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(Earcon.THINKING_TICK, played.first())
+            assertEquals(Earcon.ANSWER_LANDED, played.last())
+
+            played.clear()
+            vm.updateInputText("hello")
+            vm.sendMessage()
+            advanceUntilIdle()
+            assertEquals(listOf(Earcon.ANSWER_LANDED), played)
         }
 }

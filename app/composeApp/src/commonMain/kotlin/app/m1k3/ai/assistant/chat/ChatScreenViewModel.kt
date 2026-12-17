@@ -30,6 +30,7 @@ import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.TimeAway
 import app.m1k3.ai.domain.chat.GenerationStats
@@ -65,9 +66,10 @@ import app.m1k3.ai.domain.tools.web.PageAsk
 import app.m1k3.ai.domain.tools.web.PageFetcher
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
-import app.m1k3.ai.domain.voice.SpeechTextPolish
+import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
@@ -634,6 +636,7 @@ class ChatScreenViewModel(
 
                 // Record user message
                 recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
+                if (LongWork.of(inputText) != null) workingSounds()
 
                 // Generate AI response
                 generateResponse(inputText)
@@ -1334,11 +1337,10 @@ class ChatScreenViewModel(
                 val me = coroutineContext[Job]
                 try {
                     _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
-                    // The "Web sources" lines are for reading: a list of addresses is not said aloud.
-                    val spoken =
-                        WebGrounding
-                            .withoutFooter(text)
-                    speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
+                    // Said as voice mode says it (SpokenAnswer): no "Web sources" addresses, and a page or code is
+                    // "on screen", never read out tag by tag (Kev's Pixel log, 2026-12-17: two minutes of HTML).
+                    val said = SpokenAnswer.of(text)
+                    if (said.isNotBlank()) speak(said)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e // a stop, not a failure
                 } catch (e: Exception) {
@@ -1429,6 +1431,23 @@ class ChatScreenViewModel(
     /** One of M1K3's short sounds, if there is one for this moment and a player to play it. */
     private fun cue(earcon: Earcon?) {
         if (earcon != null) playEarcon?.invoke(earcon)
+    }
+
+    /**
+     * Long work ([LongWork]: a page, a quiz, code) takes a minute or more: its working sound plays as it starts and
+     * again every [LongWork.HEARTBEAT_MS] while it is written, so a minute of quiet does not read as a hang. Kev, build
+     * 19: "Ear cons / heads up when M1K3 is working or starting something long form". Signed: Kev + claude-opus-5.5,
+     * 2026-12-17. Prior: Unknown. Confidence 0.6: whether a tick every ten seconds is welcome is for the Pixel.
+     */
+    private fun workingSounds() {
+        cue(Earcon.THINKING_TICK)
+        viewModelScope.launch {
+            while (true) {
+                delay(LongWork.HEARTBEAT_MS)
+                if (!_uiState.value.generationState.isGenerating) break
+                cue(Earcon.THINKING_TICK)
+            }
+        }
     }
 
     private fun autoSpeakIfEnabled() {

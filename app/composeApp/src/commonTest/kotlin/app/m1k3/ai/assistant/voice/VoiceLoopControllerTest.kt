@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.voice
 
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.voice.EndpointCadence
@@ -683,6 +684,29 @@ class VoiceLoopControllerTest {
         val said = "Here's your page.\n${SpokenAnswer.ON_SCREEN}"
         assertEquals(listOf(said), speaker.spoken)
         assertEquals(VoiceLoopState.Speaking(said), controller.state.value)
+
+        controller.exit()
+        scope.advanceUntilIdle()
+    }
+
+    // Kev, build 19: "voice announcement of coding tasks".
+    @Test
+    fun `long work is announced as it starts, and its page is said to be on screen when it lands`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val stt = FakeSttEngine()
+        val speaker = FakeSpeaker()
+        val landed = CompletableDeferred<String>()
+        val controller = buildController(stt, speaker, scope) { Result.success(landed.await()) }
+
+        ask(controller, stt, scope, question = "write me a snake game")
+
+        assertEquals(listOf(LongWork.headsUp(LongWork.Kind.CODE)), speaker.spoken)
+
+        landed.complete("```html\n<canvas></canvas>\n```")
+        scope.runCurrent()
+
+        assertEquals(listOf(LongWork.headsUp(LongWork.Kind.CODE), SpokenAnswer.ON_SCREEN), speaker.spoken)
+        assertEquals(VoiceLoopState.Listening(""), controller.state.value)
 
         controller.exit()
         scope.advanceUntilIdle()

@@ -1,6 +1,7 @@
 package app.m1k3.ai.assistant.voice
 
 import app.m1k3.ai.assistant.utils.Logger
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.voice.EndpointCadence
@@ -275,6 +276,8 @@ class VoiceLoopController(
                     dispatch(VoiceLoopEvent.AnswerChunk(sentence))
                 }
             }
+        // Long work (a page, a quiz, code) is said to take a minute before it starts: a minute of quiet is no hang.
+        LongWork.of(question)?.let { kind -> turn.sayEarly(LongWork.headsUp(kind)) }
         turnJob =
             scope.launch {
                 val result = turn.runTurn(question)
