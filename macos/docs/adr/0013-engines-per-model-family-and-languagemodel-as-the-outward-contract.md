@@ -71,9 +71,10 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
      honours only temperature, so it is not a chat brain.
 2. **Apple's `LanguageModel` is the outward contract on OS 27+**: what M1K3 offers other code, not how
    M1K3 talks to its own engines. A `LanguageModel` runs in the process that uses it, so M1K3 cannot
-   hand one to another app: the other app links a small client of the Local API that is one
-   (`M1K3LocalModel`, ADR 0014, proposed on its own PR). `M1K3FoundationModel` stays unwired, since
-   nothing inside M1K3 would call it; ADR 0014 proposes retiring it. The mirror module
+   hand one to another app: the other app would link a small client of the Local API that is one. That
+   client is built and parked (`M1K3LocalModel`, branch `feat/swift-local-model`, #998 closed unmerged; Kev,
+   2026-12-17: not sure other apps will use M1K3 as a model provider, so note the capability for later).
+   `M1K3FoundationModel` stays unwired, since nothing inside M1K3 would call it. The mirror module
    `M1K3LanguageModel` stays for OS 26 and older, which keeps older Macs and phones working.
 3. **Not adopted, with reasons:**
    - `MLXLanguageModel` does no cross-turn KV reuse, exposes no KV quantisation or repetition penalty,
@@ -143,7 +144,7 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   would cut M1K3's tool loop short.
 - **Make Apple's `LanguageModel` the inner seam.** Rejected: the protocol carries no sampling policy,
   and its MLX adapter regresses KV reuse. The outward contract is where it pays, and it sits in the
-  other app's process (ADR 0014).
+  other app's process (the parked client on `feat/swift-local-model`).
 
 ## References
 
@@ -161,3 +162,5 @@ Review: Kev + claude-opus-5-5, 2026-12-17 (night): the Lil audition ran and tied
 both under the gate, Gemma on LiteRT ~65% slower per median answer). Its network watch found one Hugging
 Face metadata check per LiteRT load, from M1K3's downloader; the owed network item now says so and how to
 fix it. Confidence unchanged.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night, later): decision 2's client is parked on Kev's word (#998 closed
+unmerged, branch kept); the text says so instead of pointing at a proposed ADR 0014.

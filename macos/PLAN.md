@@ -31,6 +31,13 @@ is the **current truth** where the log has drifted:
   (`docs/evals/2026-12-17-litert-gemma/`). MLX stays the default engine. It reaches users only by
   winning the Lil audition. The older LiteRT lines below (a C-shim, `RuntimeBenchmark`, a runtime
   picker) are still history: the engine is chosen per model family, not by the person.
+- **M1K3 as a `LanguageModel` for other apps → built, then PARKED (2026-12-17, Kev).** ADR 0001 said other
+  apps could import M1K3 as a local `LanguageModel`. A `LanguageModel` runs in its caller's process, so that
+  has to be a client of the Local API, not the in-app `M1K3FoundationModel`. The client exists, unmerged, on
+  branch `feat/swift-local-model` (#998, closed; ADR 0014 there, never landed): 61 tests, CI green. Kev: "I'm
+  honestly not sure if other apps will use M1K3 as a model provider - so perhaps let's leave it out for now,
+  but note the capability for later." Reopen it when an app asks. Owed then: one run against the app with the
+  real key, and a home for the package (SwiftPM adds a package by URL only from a repository root).
 - **CMUdict TTS swap → SUPERSEDED by misaki.** The recurring "CMUdict dict swap (proper TTS fix)"
   carry-forward is obsolete: the misaki Apache-2.0 G2P dictionary shipped (PR #85, commit f00f5882),
   replacing the espeak GPL path. Only re-open if a concrete gap over misaki is identified.
@@ -962,3 +969,5 @@ PCC wiring behind the FM27 gate) was challenger-tested; two findings flipped the
 <!-- Review: Kev + claude-opus-5-5, 2026-12-17 — the reconciliation's "LiteRT-LM → DROPPED" line is corrected:
      LiteRT is back for the Gemma 4 E-series behind the provider seam (ADR 0013), eval-only until it wins Lil.
      Confidence 0.8. -->
+<!-- Review: Kev + claude-opus-5-5, 2026-12-17 (night) — a reconciliation line for the parked LanguageModel client
+     (#998, closed unmerged; Kev's words quoted). Confidence 0.9. -->
