@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -228,6 +229,21 @@ fun ChatScreen(
 
     // onClearConversationClick wired below — button placed in input row
 
+    // M1K3's voice making a sound (SpeakingState.audible): the face talks then, and only then.
+    val audible by org.koin.compose.koinInject<app.m1k3.ai.assistant.sound.SpeakingState>().audible.collectAsState()
+    val heardNow = rememberUpdatedState(audible)
+    if (avatarVM != null) {
+        LaunchedEffect(audible) {
+            if (audible) {
+                avatarVM.startSpeaking()
+            } else if (avatarVM.currentActivity == AvatarActivity.SPEAKING && !uiState.generationState.isGenerating) {
+                // A gap between two sentences is not the end: settle only once the voice has stayed quiet.
+                kotlinx.coroutines.delay(800)
+                avatarVM.returnToIdle()
+            }
+        }
+    }
+
     // Sync avatar with generation state + haptics on state transitions
     if (avatarVM != null) {
         LaunchedEffect(uiState.generationState) {
@@ -237,9 +253,8 @@ fun ChatScreen(
                 }
 
                 is GenerationState.Streaming -> {
-                    if (avatarVM.currentActivity != AvatarActivity.SPEAKING) {
-                        avatarVM.startSpeaking()
-                    }
+                    // Writing, not talking: the mouth moves for M1K3's voice alone (the effect on [audible] below).
+                    chatFaceWhileWriting(genState)?.takeIf { it != avatarVM.currentActivity }?.let(avatarVM::setActivity)
                     // Real-time emotion detection from streaming text —
                     // avatar reacts to what the model is saying as it generates.
                     // Detect directly (not processMessage) to avoid polluting
@@ -256,7 +271,8 @@ fun ChatScreen(
                     haptics.success()
                     avatarVM.processMessage(genState.finalText, isUserMessage = false)
                     kotlinx.coroutines.delay(2000)
-                    avatarVM.returnToIdle()
+                    // An answer being read aloud keeps its face talking; the effect on [audible] settles it after.
+                    if (!heardNow.value) avatarVM.returnToIdle()
                 }
 
                 is GenerationState.Failed -> {
@@ -1352,3 +1368,16 @@ private fun DictationCaption(partial: String) {
 
 /** How long a finished answer's chip is given to be laid out before the list is moved to show it. */
 private const val CHIP_SETTLE_MS = 150L
+
+/**
+ * The chat face while an answer is being written: thinking before the first word and while it reasons, writing once
+ * words come, and nothing to change otherwise. Talking is for M1K3's voice alone ([app.m1k3.ai.assistant.sound.
+ * SpeakingState.audible]): the mouth moved through a minute of writing on Kev's Pixel, long before a word was said.
+ * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown. Confidence 0.7: the look of GENERATING is for the Pixel.
+ */
+internal fun chatFaceWhileWriting(state: GenerationState): AvatarActivity? =
+    when (state) {
+        is GenerationState.Thinking -> AvatarActivity.THINKING
+        is GenerationState.Streaming -> if (state.isThinking) AvatarActivity.THINKING else AvatarActivity.GENERATING
+        else -> null
+    }
