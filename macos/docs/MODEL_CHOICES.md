@@ -750,7 +750,17 @@ against 4.6 s. By the tie rule both stay as Lil, but nothing user-facing changes
 items are done (offline-first loading and tokenizer pins first); the default, with the speed gap, is Kev's
 call. The tables are in `docs/evals/2026-12-17-litert-gemma/`.
 
+**Big on LiteRT? (Kev, 2026-12-17: "does Gemma 12B run better on LiteRT also?") Not on today's code.** The
+same 12B, same Mac: MLX decodes about 20% faster (35 against 29 tok/s); LiteRT prefills about 40% faster, so
+its first token comes sooner (3.0 against 4.4 s on a 1K prompt). But MLX Big reuses its cached persona in the
+app and LiteRT re-prefills every turn, which takes that edge away. LiteRT's process footprint is far lower
+(1.5–4.6 GB by window against 8.2–10.1 GB), but it leaves out the 6.9 GB of mapped weights, and each window
+size adds a ~5.7 GB GPU cache on disk. Revisit once LiteRT reuses a persona prefix. Big stays on MLX.
+
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 — the rules are Kev's; the numbers are one Mac,
 Python mlx-vlm for the MLX side.
 Review: Kev + claude-opus-5-5, 2026-12-17 (night) — the audition ran; the Owed line becomes its result.
 Confidence 0.8.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night, later) — Kev's 12B question answered from the same-Mac bench
+(eval README). Big unchanged. Confidence 0.75 for the 12B line: python mlx-vlm, not the app's Swift path, and
+LiteRT's memory accounting is caveated.

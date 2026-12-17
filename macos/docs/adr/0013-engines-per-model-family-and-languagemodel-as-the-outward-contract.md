@@ -100,9 +100,24 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   the matching mlx-community repo at a pinned revision but are not hash-checked: the bundle is, they aren't.
   A swapped template is persistent prompt injection into every turn (the 2026-12-17 security review). Add
   them to the ADR 0002 manifest before a LiteRT brain is offered; that is the first item here.
+  Open for Kev (the 17 Dec night investigation): `PinnedWeights` itself may be the wrong home. The tokenizer
+  repos are also MLX eval brains, so a four-file pin there would cut those loads to four files
+  (`snapshotPatterns`), and `weightsThemselvesArePinned` expects a `.safetensors`. The alternative is pins owned
+  by `LiteRTCatalogue` and passed to the downloader, with `.litertlm` counted as a weight file.
+- **The window, and what happens past it.** LiteRT allocates the whole KV window up front, and E4B's decode
+  follows the window allocated, not the tokens used (36.7 tok/s at 32K, 48.7 at 16K; the eval README's sweep).
+  Lil's budget assumes 32,768 and the provider checks nothing before a send. v0.20.1 refuses an over-long prompt
+  before prefill; today the agent then falls back to RAG with no history, and a plain generation returns an
+  empty answer. Owed: a token count before each send, a typed context-too-long error, and Lil's budget sized to
+  the engine's real window. Choose the shipping window once, before the first release: each new size leaves its
+  own GPU weight cache behind (the disk item).
 - **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
   is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
   on multi-turn chats until the extra tokens are accounted for exactly.
+- **Speed: the persona prefix.** All 489 of the audition's LiteRT sends were full prefills, about 1.4 s of
+  the 3.3 s median gap to Qwen, which reuses a cached persona. Reusing a prefilled persona per turn needs a
+  clone that doesn't copy a second full window, or LiteRT-LM v0.21.0's Session API (released 2026-12-17:
+  also `Conversation.close()`, callback-lifetime and cancel-deadlock fixes). Take v0.21.0 after a soak.
 - **The cancel-storm soak on a phone.** On this Mac it passes (the live tests: twenty stops in the queue,
   prefill and decode, nothing left held, the next turn's first output in about a second). Upstream still has
   open teardown bugs on the callback thread, and the runner has no shutdown that drains stopped conversations.
@@ -118,7 +133,8 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   prompt text, only compiled GPU programs and weight caches. The dylib is re-signed with the app, so library
   validation holds.
 - **Disk.** LiteRT writes a GPU weight cache beside its programs: 1.6 GB for E2B, on top of the 2.5 GB
-  bundle. Free up space must know about `Caches/litert`.
+  bundle. Free up space must know about `Caches/litert`. Each window size gets its own cache and nothing
+  removes an old one: about 2.1 GB per size for E4B, about 5.7 GB for 12B (17 GB after three sizes).
 - **Phones.** Nothing here was measured on an iPhone. The QA_2_0 soak (E2B on a 6 GB phone, E4B on an
   8 GB phone) decides the iOS line-up.
 - **Device reach.** LiteRT runs on iOS 15 and has a CPU path. That could reopen Kev's 2026-09-06 ruling
@@ -164,3 +180,7 @@ Face metadata check per LiteRT load, from M1K3's downloader; the owed network it
 fix it. Confidence unchanged.
 Review: Kev + claude-opus-5-5, 2026-12-17 (night, later): decision 2's client is parked on Kev's word (#998 closed
 unmerged, branch kept); the text says so instead of pointing at a proposed ADR 0014.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night, the investigation): owed items added for the window and
+overflow, the persona prefix and v0.21.0, and the per-window GPU cache; the tokenizer-pin home is flagged as
+Kev's call (the lenses found `PinnedWeights` a poor fit). 12B on LiteRT, asked by Kev, is not better on today's
+code (eval README). Decisions unchanged. Confidence unchanged.
