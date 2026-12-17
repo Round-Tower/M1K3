@@ -291,6 +291,8 @@ data class ChatMessage(
      * In memory only, like [plainTurn].
      */
     val searchWithheld: Boolean = false,
+    /** Read from a document in hand ([app.m1k3.ai.domain.chat.events.ChatResponse.readFromText]): no web chip. In memory only. */
+    val readFromText: Boolean = false,
     /** Thinking content from <think>...</think> block. Shown in collapsible ThinkingPill. */
     val thinkingContent: String? = null,
     /** How long the model spent thinking in milliseconds. Shown as "Thought for Xs". */

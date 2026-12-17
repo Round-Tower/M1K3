@@ -1837,6 +1837,7 @@ class ChatWithToolsUseCaseTest {
             assertTrue(engine.lastConfig!!.maxTokens!! <= ReadBudget.ANSWER_TOKENS)
             val shown = complete.response.getDisplayText()
             assertTrue(shown.endsWith(ReadPrompt.citation("Biscuit's diary", cut = false)), shown)
+            assertTrue(complete.response.readFromText, "a read's answer is not marked as read from a text: the web chip would show")
             assertTrue("](https" !in shown, "a link in a read answer can be tapped: $shown")
 
             // A read is not said back: the next plain turn does not carry the document or its answer.

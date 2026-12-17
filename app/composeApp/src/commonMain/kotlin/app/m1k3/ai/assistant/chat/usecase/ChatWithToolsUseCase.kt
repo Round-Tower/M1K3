@@ -456,7 +456,7 @@ class ChatWithToolsUseCase(
                 media = MediaPrompts.isShown(question),
                 shared = !ownWords,
             )
-        return event.copy(response = event.response.copy(plainTurn = plain, searchWithheld = webWithheld))
+        return event.copy(response = event.response.copy(plainTurn = plain, searchWithheld = webWithheld, readFromText = readHere))
     }
 
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
@@ -560,6 +560,7 @@ class ChatWithToolsUseCase(
                         webOn = webSearchEnabled(),
                         worldQuestion = trace.runs.isEmpty() && asksAboutTheWorld(question),
                         withheld = webWithheld,
+                        readFromText = readHere,
                     )
                 trace =
                     trace.answered(

@@ -134,6 +134,12 @@ data class ChatResponse(
      * Signed (this field only): Kev + claude-fable-5.2, 2026-12-17. Prior: Unknown.
      */
     val searchWithheld: Boolean = false,
+
+    /**
+     * This answer was read from a text the person chose (a document in hand): it is about that text, so
+     * no web search is offered under it. Signed (this field only): Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown.
+     */
+    val readFromText: Boolean = false,
 ) {
     /** Whether tools were executed */
     val hasToolResults: Boolean

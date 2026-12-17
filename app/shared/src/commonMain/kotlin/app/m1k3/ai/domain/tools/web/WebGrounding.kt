@@ -350,7 +350,9 @@ object WebGrounding {
         worldQuestion: Boolean = false,
         /** A search would have run, and did not because another app wrote the text: offer it, for the person to send. */
         withheld: Boolean = false,
-    ): String? = offerReason(question, answer, answerUsedWeb, webOn, worldQuestion, withheld)?.let { searchDraft(question.orEmpty()) }
+        /** The answer was read from a document the person chose: it is about that text, and the web is not offered. */
+        readFromText: Boolean = false,
+    ): String? = offerReason(question, answer, answerUsedWeb, webOn, worldQuestion, withheld, readFromText)?.let { searchDraft(question.orEmpty()) }
 
     /**
      * Why the chip shows, as one word for the turn's log line, or null when it does not:
@@ -364,7 +366,9 @@ object WebGrounding {
         webOn: Boolean,
         worldQuestion: Boolean = false,
         withheld: Boolean = false,
+        readFromText: Boolean = false,
     ): String? {
+        if (readFromText) return null
         val asked = question?.trim().orEmpty()
         // A chat opened from history has lost its tool results, but a web answer still has its sources.
         val fromWeb = answerUsedWeb || split(answer).sources.isNotEmpty()

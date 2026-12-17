@@ -81,6 +81,7 @@ fun ChatMessageList(
                     webOn = canSearch,
                     worldQuestion = answer.toolResults.isEmpty() && lastQuestion?.let(worldReader::asksAboutTheWorld) == true,
                     withheld = answer.searchWithheld,
+                    readFromText = answer.readFromText,
                 )
             }
         }
