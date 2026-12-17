@@ -34,6 +34,8 @@ import app.m1k3.ai.domain.voice.SpokenTurn
  * its subject, the person's own affairs ("my career", "our Q3 results") are not one a chat of its own knows, a
  * greeting may end in "!" or ".", and a bare page that stops half way is no longer shut into a block before it is
  * asked whether it was cut. Confidence stays 0.5: every list here is a list, and English.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [asksToMake]: any making ask, so a whole page made on a plain turn
+ * ("write me a snake game") opens by itself (Kev, build 19: "Artefacts should automatically open when finished").
  */
 object MakingAsk {
     /** What every brief says: one block, the body only, and none of what the app does itself or the seal forbids. */
@@ -254,6 +256,12 @@ object MakingAsk {
         if (!theirOwn && theirOwnAffairs.containsMatchIn(subject)) return false
         return saysSomething(words(subject))
     }
+
+    /**
+     * Whether [message] opens by asking for something to be made, whatever it is ("write me a snake game"): a page
+     * that comes back whole for it opens by itself, as on the Mac. Not what is made, so not a route of its own.
+     */
+    fun asksToMake(message: String): Boolean = making.containsMatchIn(message.trim().replace('’', '\''))
 
     /** Whether [message] asks for a web page to be made. */
     fun page(message: String): Boolean = made(message, page, making, theirOwn = true)

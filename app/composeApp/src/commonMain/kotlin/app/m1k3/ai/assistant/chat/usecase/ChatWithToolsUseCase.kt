@@ -255,7 +255,7 @@ class ChatWithToolsUseCase(
         var carriedMemories: Boolean = false
 
         /** Whether the answer is held short: capped by [capped], unless it is thought out first, and then ended on a sentence. */
-        val held: Boolean get() = spoken || (style == AnswerStyle.SHORT && !madeHere)
+        val held: Boolean get() = !madeHere && (spoken || style == AnswerStyle.SHORT)
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -437,7 +437,13 @@ class ChatWithToolsUseCase(
 
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
     private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
-        if (!madeHere || event !is ChatEvent.Complete) return event
+        if (event !is ChatEvent.Complete) return event
+        if (!madeHere) {
+            // A plain turn that asked for something to be made ("write me a snake game") and got a whole page back:
+            // it opens by itself too, as on the Mac. A page that turned up in an explanation does not.
+            val made = ownWords && MakingAsk.asksToMake(question) && ArtifactOpenPolicy.autoOpen(event.response.text) != null
+            return if (made) event.copy(response = event.response.copy(madePage = true)) else event
+        }
         val said = MakingAsk.finished(event.response.text, tokens = event.response.stats.tokenCount.takeIf { room != null }, budget = room)
         // Asked for, written in its own chat, and whole: the app opens it by itself.
         val made = trace.route == MAKE && !MakingAsk.saidCut(said) && ArtifactOpenPolicy.autoOpen(said) != null
@@ -628,9 +634,10 @@ class ChatWithToolsUseCase(
 
                 // 1·make. An ask for a web page goes to the brain in a chat of its own: a page-writer's
                 // brief and the ask ([MakingAsk.BRIEF]). No persona, no chat so far, nothing kept or
-                // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
-                // turn (a page read aloud is a screen of tags), and not words nobody typed.
-                if (box.making && box.ownWords && !box.spoken) {
+                // saved rides it, so there is nothing in the prompt for a page to carry. Not words nobody
+                // typed. Said aloud it comes here too: voice says the page is on screen and never reads
+                // its tags (SpokenAnswer), and a spoken turn's cap cut every page short (Kev, build 19).
+                if (box.making && box.ownWords) {
                     box.madeHere = true
                     box.trace = box.trace.routed(MAKE)
                     answerFromBlock(

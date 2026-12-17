@@ -402,4 +402,14 @@ class MakingAskTest {
         val whole = "```html\n<html><body>x</body></html>\n```\nThat's the page."
         assertEquals(whole, MakingAsk.finished(whole))
     }
+
+    @Test
+    fun `asks to make reads a doing word at the start, whatever is to be made`() {
+        assertTrue(MakingAsk.asksToMake("Write me a snake game"))
+        assertTrue(MakingAsk.asksToMake("Hey M1K3, can you build a calculator"))
+        assertTrue(MakingAsk.asksToMake("Make a page about otters"))
+        assertFalse(MakingAsk.asksToMake("How do I write a heading in HTML?"))
+        assertFalse(MakingAsk.asksToMake("I built a website yesterday"))
+        assertFalse(MakingAsk.asksToMake("Why is the sky blue?"))
+    }
 }

@@ -59,6 +59,7 @@ import app.m1k3.ai.assistant.passages.NotesSearchStore
 import app.m1k3.ai.assistant.sound.MannerlySpeaker
 import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.stt.AndroidSttEngine
+import app.m1k3.ai.assistant.ui.ArtifactSheet
 import app.m1k3.ai.assistant.ui.BrainFetchAsk
 import app.m1k3.ai.assistant.ui.ChatScreen
 import app.m1k3.ai.assistant.ui.DocumentsScreen
@@ -680,6 +681,9 @@ private fun MaAppContent() {
                         },
                         audible = koinInject<SpeakingState>().audible,
                     )
+                    // A page a spoken ask made opens over voice mode, as it would over the chat (madePage): voice
+                    // says it is on screen, so it has to be. Kev, build 19: "Artefacts should automatically open".
+                    chatState.openArtifact?.let { page -> ArtifactSheet(artifact = page, onClose = chatViewModel::closeArtifact) }
                 }
 
                 screen(Screen.Settings.route) {
