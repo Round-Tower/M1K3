@@ -155,6 +155,9 @@
 //  wires no `thinkAsideProvider`, so it never fires here. Confidence 0.9.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the live path wires `fixedEgressFactsProvider` for Pocket, as both shells
 //  do, so chat-what-leaves scores what ships (`tierUnderTest` names the brain the run is on). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — a LiteRT-LM catalogue id as the MLX override runs that brain in the
+//  tier's seat (ADR 0013); every arm now records the process's footprint and resident peaks (20 ms sampler).
+//  The MLX peak is skipped for a LiteRT brain, which MLX cannot see. Confidence 0.8.
 
 import Foundation
 
@@ -174,6 +177,9 @@ import M1K3KnowledgeTools
 import M1K3LanguageModel
 import M1K3LogCore
 import M1K3MLX
+#if canImport(M1K3LiteRT)
+    import M1K3LiteRT
+#endif
 import M1K3Voice
 import Synchronization
 
@@ -675,21 +681,30 @@ enum ChatEvalStage {
             }
             emit("• chateval brain \(tier.rawValue) (\(tier.displayName))"
                 + (modelID.map { " → \($0)" } ?? "") + "…")
-            // The RAM gate: MLX's peak over THIS brain's run (reset before it loads).
-            let isMLX = modelID != nil
+            // The RAM gate: MLX's peak over THIS brain's run (reset before it loads). A LiteRT-LM
+            // brain (ADR 0013) is not MLX: its number is the process sampler's below.
+            let isMLX = modelID != nil && !Self.isLiteRTBrain(modelID)
             let residentMB = isMLX ? MLXMemoryBudget.activeMB() : nil
             if isMLX { MLXMemoryBudget.resetPeak() }
+            // Every arm, every engine: the process's footprint and resident peaks, 20 ms apart
+            // (Kev, 2026-12-17: Lil's cap holds only when BOTH own peaks are under it).
+            let sampler = ProcessMemorySampler()
             guard let scores = await evalBrain(tier, modelID: modelID, emit: emit) else {
+                _ = sampler.stop()
                 emit("  – \(tier.rawValue): unavailable (skipped)")
                 continue
             }
+            let processMemory = sampler.stop()
             let peakMB = isMLX ? MLXMemoryBudget.peakMB() : nil
             if let peakMB, let residentMB {
                 emit("  peak MLX memory: \(peakMB) MB (\(residentMB) MB already resident → \(peakMB - residentMB) MB this brain)")
             }
+            emit("  peak process memory: footprint \(processMemory.peakFootprintMB) MB (\(processMemory.footprintAtStartMB) at start → "
+                + "\(processMemory.ownFootprintMB) this brain), resident \(processMemory.peakResidentMB) MB "
+                + "(\(processMemory.residentAtStartMB) at start → \(processMemory.ownResidentMB) this brain), \(processMemory.samples) samples")
             runs.append(ChatEvalReport.BrainRun(
                 brainID: tier.rawValue, modelID: modelID, scores: scores,
-                peakMemoryMB: peakMB, residentMemoryMBAtStart: residentMB
+                peakMemoryMB: peakMB, residentMemoryMBAtStart: residentMB, processMemory: processMemory
             ))
         }
         if pccRequested, let scores = await evalPrivateCloud(emit: emit) {
@@ -892,6 +907,29 @@ enum ChatEvalStage {
             guard afm.isAvailable else { return nil }
             emit("  mini persona: " + (miniFullPersona ? "full (with FOLLOW-UPS)" : "trimmed (miniSystemPrompt)"))
             provider = afm
+        case let .mlx(stockID) where Self.isLiteRTBrain(modelID):
+            // A LiteRT-LM audition in this MLX tier's seat (ADR 0013): the same tier cap, the app's
+            // rendering and tool parsing, Google's engine. Loaded before fixture 1 like the MLX brain.
+            #if canImport(M1K3LiteRT)
+                guard let model = LiteRTCatalogue.model(for: modelID ?? stockID) else { return nil }
+                let lite = LiteRTBrainProvider(
+                    model: model,
+                    maxTokens: HistoryBudgetPolicy.generationTokenCap(for: tier, defaultCap: MLXBrainProvider.defaultMaxTokens)
+                )
+                let clock = ContinuousClock()
+                let loadStart = clock.now
+                do {
+                    try await lite.prepare(progress: { _ in })
+                    emit("  LiteRT brain ready in \(milliseconds(clock.now - loadStart)) ms before fixture 1")
+                } catch {
+                    emit("  LiteRT brain load failed: \(String(describing: error)) (skipped)")
+                    return nil
+                }
+                provider = lite
+            #else
+                emit("  LiteRT brains are not linked into this build (skipped)")
+                return nil
+            #endif
         case let .mlx(stockID):
             // 2048 like the per-model eval: a reasoning brain can spend hundreds
             // of tokens inside <think> before a one-word answer.
@@ -1280,11 +1318,25 @@ enum ChatEvalStage {
         if let mlx = provider as? MLXBrainProvider {
             return mlx.supportsImageInput ? nil : "text-only load path"
         }
+        #if canImport(M1K3LiteRT)
+            if let lite = provider as? LiteRTBrainProvider {
+                return lite.model.seesImages ? nil : "text-only LiteRT bundle"
+            }
+        #endif
         if let afm = provider as? AppleFoundationModelsProvider {
             guard BrainTier.mini.supportsImageInput else { return "Mini sees images on macOS 27+" }
             return afm.supportsToolCalls ? nil : "ReAct floor drops images — set _AFM_NATIVE_TOOLS=1 (the app's path)"
         }
         return "this provider takes no images"
+    }
+
+    /// Whether an override names a LiteRT-LM brain (ADR 0013) rather than an MLX checkpoint.
+    static func isLiteRTBrain(_ modelID: String?) -> Bool {
+        #if canImport(M1K3LiteRT)
+            return modelID.map(LiteRTCatalogue.isLiteRT) ?? false
+        #else
+            return false
+        #endif
     }
 
     /// Whole milliseconds in a Duration (matches SelfTest's TTFT helper).

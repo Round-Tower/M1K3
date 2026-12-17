@@ -1,0 +1,502 @@
+//
+//  LiteRTBrainProvider.swift
+//  M1K3LiteRT
+//
+//  A Gemma 4 E-series brain on Google's LiteRT-LM engine (ADR 0013). It is the MLX gemma-4
+//  brain with the engine swapped: the prompt is rendered by the MLX path's own message
+//  mapping and (healed) chat template, sent to LiteRT through a pass-through template, and
+//  the reply is parsed by the same mlx-swift-lm tool-call processor. LiteRT only runs it.
+//
+//  Why a second engine at all: Gemma 4 E4B tied Qwen3.5-4B for Lil in Oct 2026 and lost on
+//  memory alone (10.3 GB own peak on MLX against Lil's 5 GB cap). On LiteRT the 2026-12-17
+//  spike measured 2.2 GB with vision and a 3.4K prompt at an 8K window, 3.1 GB at the full
+//  32K window. Kev, 2026-12-17: "LiteRT for Gemma is a big win, especially because of US
+//  open weight models usage."
+//
+//  Engine-backed, so like MLX it is verified by launch (SelfTest CHATEVAL), not `swift test`.
+//  The pure halves (catalogue, delta, thought channel, sampling, file check) are unit-tested.
+//
+//  Safety, from the 2026-12-17 challenger pass:
+//  - one generation at a time (LiteRTGate), so a background utility cannot open a second
+//    conversation on the engine mid-turn;
+//  - a conversation is never destroyed while LiteRT may still call back into it (upstream
+//    #2613 / #3771): replaced or cancelled ones wait in `retired` until only we hold them;
+//  - after every send the KV's own token count is checked against what the session believes
+//    it holds, and any drift forces a fresh prefill next time (logged), so an appended tail
+//    can never land on a cache that differs from the render;
+//  - the render is checked to re-encode to the template's own token ids (logged when not).
+//
+//  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.7 (spike-proven pieces, first
+//  assembly; the audition decides). Prior: Unknown (new file).
+//  Open: no persona-prefix KV reuse across turns yet (Conversation.clone() could carry one);
+//  no ImageLooking / ImageCaptioning / TextReading / RawChat / ThinkBudgetForcing surfaces
+//  (ADR 0013 lists them as owed before any swap); iOS compiles but is wired nowhere; no
+//  cancel-storm soak yet.
+
+#if canImport(LiteRTLM)
+    import Foundation
+    import LiteRTLM
+    import M1K3Inference
+    import M1K3MLX
+    import MLXLMCommon
+    import MLXVLM
+    import os
+    import Synchronization
+
+    let liteRTLog = Logger(subsystem: "app.m1k3", category: "litert")
+
+    public final class LiteRTBrainProvider: ToolCallingProvider, ModelPreloading, TokenCounting, @unchecked Sendable {
+        /// LiteRT's largest window for the main E-series bundles (the cards: "up to 32k"; the
+        /// engine clamped a 32,768 request to 32,000 on 2026-12-17).
+        public static let maxWindowTokens = 32000
+
+        public let model: LiteRTModel
+        public let maxTokens: Int
+        let sampling: LiteRTSampling
+        let runner: LiteRTRunner
+
+        /// - Parameters:
+        ///   - maxTokens: the generation cap the tier is built with (HistoryBudgetPolicy).
+        ///   - windowTokens: the KV window. LiteRT allocates all of it up front, and decode
+        ///     slows as it grows (E4B on an M1 Max: ~52 tok/s at 8K, ~36 at 32K).
+        ///   - environment: `M1K3_SAMPLING` picks the sampling arm, as for MLX;
+        ///     `M1K3_LITERT_APPEND=0` turns off appending to a live conversation (every send
+        ///     prefills the whole render), the A/B arm for the delta path.
+        public init(
+            model: LiteRTModel, maxTokens: Int, windowTokens: Int = LiteRTBrainProvider.maxWindowTokens,
+            environment: [String: String] = ProcessInfo.processInfo.environment
+        ) {
+            self.model = model
+            self.maxTokens = maxTokens
+            sampling = LiteRTSampling(profile: SamplingProfile.resolve(modelID: model.id, environment: environment))
+            runner = LiteRTRunner(
+                model: model, windowTokens: min(windowTokens, Self.maxWindowTokens),
+                appendAllowed: environment["M1K3_LITERT_APPEND"] != "0"
+            )
+        }
+
+        public var name: String {
+            model.id
+        }
+
+        public var isAvailable: Bool {
+            true
+        }
+
+        public var supportsToolCalls: Bool {
+            true
+        }
+
+        public func prepare(progress: @escaping @Sendable (Double) -> Void) async throws {
+            try await runner.gate.run { _ = try await runner.ensureLoaded(progress: progress) }
+        }
+
+        public func tokenCount(_ text: String) async -> Int? {
+            runner.loadedTokenizer?.encode(text: text, addSpecialTokens: false).count
+        }
+
+        public func generate(prompt: String) async throws -> String {
+            let session = LiteRTToolTurnSession(provider: self, tools: [])
+            let turn = try await session.send([.user(prompt)], onToken: { _ in })
+            await session.finish()
+            switch turn {
+            case let .text(text): return text
+            case let .rejectedToolCalls(_, text): return text
+            case .toolCalls: return ""
+            }
+        }
+
+        public func generateStreaming(prompt: String) -> AsyncStream<String> {
+            AsyncStream { continuation in
+                let task = Task {
+                    let session = LiteRTToolTurnSession(provider: self, tools: [])
+                    do {
+                        _ = try await session.send([.user(prompt)], onToken: { continuation.yield($0) })
+                    } catch {
+                        liteRTLog.error("litert streaming failed: \(String(describing: error), privacy: .public)")
+                    }
+                    await session.finish()
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+
+        public func continueToolTurn(messages: [ToolMessage], tools: [ToolDefinition]) async throws -> ToolTurn {
+            let session = LiteRTToolTurnSession(provider: self, tools: tools)
+            let turn = try await session.send(messages, onToken: { _ in })
+            await session.finish()
+            return turn
+        }
+
+        public func makeToolTurnSession(
+            tools: [ToolDefinition], options _: ToolTurnOptions
+        ) async throws -> any ToolTurnSession {
+            // Gemma 4's template is not in ThinkingToggleSupport, so the MLX gemma-4 path passes no
+            // enable_thinking and the template's default (off) holds. This brain does the same.
+            LiteRTToolTurnSession(provider: self, tools: tools)
+        }
+
+        /// The whole transcript as the MLX gemma-4 brain would render it, as text with `<bos>`
+        /// dropped, plus the images its user turns carry, in order.
+        func render(
+            _ transcript: [ToolMessage], tools: [ToolDefinition], tokenizer: any MLXLMCommon.Tokenizer
+        ) throws -> (text: String, images: [URL], specs: [ToolSpec]?) {
+            let inputs = MLXPathShared.templateInputs(
+                transcript: transcript, tools: tools, format: .gemma4, imagesAllowed: model.seesImages
+            )
+            let messages = Gemma4MessageGenerator().generate(messages: inputs.chat)
+            let ids = try tokenizer.applyChatTemplate(messages: messages, tools: inputs.specs, additionalContext: nil)
+            let decoded = tokenizer.decode(tokenIds: ids, skipSpecialTokens: false)
+            // The text goes back through a tokenizer (LiteRT's) on the far side, so check that it
+            // re-encodes to the template's own ids. A miss is logged, not fatal: same vocabulary.
+            let again = tokenizer.encode(text: decoded, addSpecialTokens: false)
+            if again != ids {
+                let at = zip(again, ids).enumerated().first { $0.element.0 != $0.element.1 }?.offset
+                    ?? min(again.count, ids.count)
+                liteRTLog.notice(
+                    "litert render roundtrip differs: ids=\(ids.count) reencoded=\(again.count) firstDiff=\(at)"
+                )
+            }
+            let images: [URL] = model.seesImages
+                ? transcript.flatMap { message -> [URL] in
+                    if case let .user(_, attached) = message { return attached.map(\.url) }
+                    return []
+                }
+                : []
+            return (LiteRTPromptDelta.strippingBOS(decoded), images, inputs.specs)
+        }
+    }
+
+    /// One agent turn on LiteRT. Re-renders the whole transcript each send (as the MLX session
+    /// does) and lets the runner send only the new tail when the live conversation holds the rest.
+    final class LiteRTToolTurnSession: ToolTurnSession, @unchecked Sendable {
+        private let id = UUID()
+        private let provider: LiteRTBrainProvider
+        private let tools: [ToolDefinition]
+        private let transcript = Mutex(ToolTurnTranscript())
+
+        init(provider: LiteRTBrainProvider, tools: [ToolDefinition]) {
+            self.provider = provider
+            self.tools = tools
+        }
+
+        func send(
+            _ messages: [ToolMessage], onToken: @escaping @Sendable (String) -> Void
+        ) async throws -> ToolTurn {
+            let full = transcript.withLock { state in
+                state.recordSent(messages)
+                return state.full
+            }
+            let runner = provider.runner
+            let provider = provider
+            let tools = tools
+            let owner = id
+            let turn: ToolTurn = try await runner.gate.run {
+                let loaded = try await runner.ensureLoaded(progress: { _ in })
+                let rendered = try provider.render(full, tools: tools, tokenizer: loaded.tokenizer)
+                let processor = ToolCallProcessor(format: .gemma4, tools: rendered.specs, toolCallPolicy: .init())
+                var thought = LiteRTThoughtStream()
+                var visible = ""
+                var calls: [ParsedToolCall] = []
+                var rejections: [RejectedToolCall] = []
+                func take(_ outputs: [ToolCallProcessor.Output]) {
+                    for output in outputs {
+                        switch output {
+                        case let .response(text):
+                            guard !text.isEmpty else { continue }
+                            visible += text
+                            onToken(text)
+                        case let .toolCall(call):
+                            calls.append(MLXPathShared.parsedToolCall(call))
+                        case let .rejectedToolCall(rejection):
+                            rejections.append(rejection)
+                            MLXPathShared.logRejected(rejection, label: "litertToolTurn")
+                        }
+                    }
+                }
+                try await runner.sendLocked(
+                    owner: owner, fullRender: rendered.text, images: rendered.images,
+                    sampling: provider.sampling, maxOutputTokens: provider.maxTokens
+                ) { piece, thoughtDelta in
+                    take(processor.processChunkOutputs(thought.feed(text: piece, thought: thoughtDelta)))
+                }
+                let tail = thought.finish()
+                if !tail.isEmpty { take(processor.processChunkOutputs(tail)) }
+                take(processor.processEOSOutputs())
+                if !calls.isEmpty { return .toolCalls(calls) }
+                let prose = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+                return rejections.isEmpty
+                    ? .text(prose)
+                    : .rejectedToolCalls(reason: MLXPathShared.rejectionSummary(rejections), text: prose)
+            }
+            transcript.withLock { $0.recordGenerated(turn) }
+            return turn
+        }
+
+        func finish() async {
+            provider.runner.release(owner: id)
+        }
+    }
+
+    /// The engine, and the ONE live conversation (one KV window at a time, as an MLX session holds
+    /// one cache). Every touch of either happens inside `gate`, strictly in order.
+    final class LiteRTRunner: @unchecked Sendable {
+        struct Loaded {
+            let engine: Engine
+            let tokenizer: any MLXLMCommon.Tokenizer
+        }
+
+        /// Renders nothing of its own: M1K3's render goes to the tokenizer untouched (the spike:
+        /// same KV count and same greedy output as LiteRT's own Gemma 4 template).
+        static let passThroughTemplate = """
+        {%- for m in messages -%}{%- if m['content'] is string -%}{{ m['content'] }}{%- else -%}\
+        {%- for c in m['content'] -%}{%- if c['type'] == 'text' -%}{{ c['text'] }}{%- endif -%}{%- endfor -%}\
+        {%- endif -%}{%- endfor -%}
+        """
+
+        let gate = LiteRTGate()
+        private let model: LiteRTModel
+        private let windowTokens: Int
+        private let appendAllowed: Bool
+        private let state = Mutex(State())
+
+        private struct State {
+            var loaded: Loaded?
+            var conversation: Conversation?
+            var owner: UUID?
+            var held = ""
+            /// Conversations we no longer use but LiteRT may still hold (an in-flight stream keeps
+            /// its conversation alive until its final callback). Dropped only once ours is the
+            /// last reference, so the native delete never runs on LiteRT's callback thread.
+            var retired: [Conversation] = []
+            var appends = 0
+            var restarts = 0
+            var kvMismatches = 0
+        }
+
+        init(model: LiteRTModel, windowTokens: Int, appendAllowed: Bool) {
+            self.model = model
+            self.windowTokens = windowTokens
+            self.appendAllowed = appendAllowed
+        }
+
+        var loadedTokenizer: (any MLXLMCommon.Tokenizer)? {
+            state.withLock { $0.loaded?.tokenizer }
+        }
+
+        /// Call inside `gate`.
+        func ensureLoaded(progress: @escaping @Sendable (Double) -> Void) async throws -> Loaded {
+            if let loaded = state.withLock({ $0.loaded }) { return loaded }
+            let clock = ContinuousClock()
+            let started = clock.now
+            let tokenizerFolder = try await MLXPathShared.download(
+                repo: model.tokenizerRepo, revision: model.tokenizerRevision,
+                files: ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "config.json"]
+            )
+            let tokenizer = try await MLXPathShared.loadTokenizer(from: tokenizerFolder)
+            let bundleFolder = try await MLXPathShared.download(
+                repo: model.id, revision: model.revision, files: [model.file],
+                progress: { progress($0.fractionCompleted * 0.95) }
+            )
+            let file = bundleFolder.appendingPathComponent(model.file)
+            try LiteRTFileCheck.verify(file: file, model: model)
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("litert", isDirectory: true)
+            try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            // Speculative decoding stays off, explicitly: every kind of it lost on M1-class GPUs
+            // (measured four times; the standing rule is not to re-run it there).
+            let config = try EngineConfig(
+                modelPath: file.path, backend: .gpu, visionBackend: model.seesImages ? .gpu : nil,
+                maxNumTokens: windowTokens, cacheDir: cache.path,
+                speculativeDecodingConfig: SpeculativeDecodingConfig(mode: .off)
+            )
+            let engine = Engine(engineConfig: config)
+            try await engine.initialize()
+            let loaded = Loaded(engine: engine, tokenizer: tokenizer)
+            state.withLock { $0.loaded = loaded }
+            progress(1)
+            let id = model.id, window = windowTokens, append = appendAllowed
+            let seconds = Int((clock.now - started).components.seconds)
+            liteRTLog.notice("litert loaded \(id, privacy: .public) window=\(window) append=\(append) in \(seconds)s")
+            return loaded
+        }
+
+        /// One generation. Call inside `gate`. `onChunk` gets each streamed text delta and its
+        /// thought-channel delta, synchronously, in order.
+        func sendLocked(
+            owner: UUID, fullRender: String, images: [URL], sampling: LiteRTSampling, maxOutputTokens: Int,
+            onChunk: (String, String?) -> Void
+        ) async throws {
+            let loaded = try await ensureLoaded(progress: { _ in })
+            await purgeRetired()
+            let (live, held) = state.withLock { s in
+                appendAllowed && s.owner == owner && s.conversation != nil ? (s.conversation, s.held) : (nil, "")
+            }
+            let conversation: Conversation
+            let text: String
+            switch LiteRTPromptDelta.plan(held: held, fullRender: fullRender) {
+            case let .append(tail):
+                // `held` is only non-empty with a live conversation of this owner.
+                conversation = live!
+                text = tail
+                state.withLock { $0.appends += 1 }
+            case let .restart(whole):
+                conversation = try await openConversation(loaded, sampling: sampling, owner: owner)
+                text = whole
+                state.withLock { $0.restarts += 1 }
+            }
+            let placeholders = text.components(separatedBy: "<|image|>").count - 1
+            var contents: [Content] = placeholders > 0 ? images.suffix(placeholders).map { .imageFile($0.path) } : []
+            contents.append(.text(text))
+            let repetition = sampling.repetitionPenalty.map {
+                RepetitionPenaltyConfig(repetitionPenalty: $0, windowSize: sampling.repetitionWindow)
+            }
+            var generated = ""
+            do {
+                try await withTaskCancellationHandler {
+                    for try await message in conversation.sendMessageStream(
+                        Message(contents: Contents(contents: contents), role: .user),
+                        repetitionPenaltyConfig: repetition, maxOutputTokens: maxOutputTokens
+                    ) {
+                        let piece = message.contents.toString
+                        generated += piece
+                        onChunk(piece, message.channels["thought"])
+                    }
+                } onCancel: {
+                    try? conversation.cancel()
+                }
+                try Task.checkCancellation()
+            } catch {
+                // A failed or cancelled conversation is never reused (upstream #4612): retire it
+                // and let the next send prefill afresh.
+                retireCurrent()
+                throw error
+            }
+            // What the session believes the KV holds, checked against the KV's own count (BOS
+            // included). Drift of any kind means the next send must not append.
+            let mirror = fullRender + generated
+            let expected = loaded.tokenizer.encode(text: mirror, addSpecialTokens: true).count
+            let actual = (try? conversation.getTokenCount()) ?? -1
+            let stats = state.withLock { s -> (Int, Int, Int) in
+                if actual == expected {
+                    s.held = mirror
+                } else {
+                    s.held = ""
+                    s.kvMismatches += 1
+                }
+                return (s.appends, s.restarts, s.kvMismatches)
+            }
+            liteRTLog.notice(
+                "litert send \(text.count == fullRender.count ? "full" : "append", privacy: .public) chars=\(text.count)/\(fullRender.count) kv=\(actual) mirror=\(expected) generated=\(generated.count) appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2)"
+            )
+        }
+
+        private func openConversation(_ loaded: Loaded, sampling: LiteRTSampling, owner: UUID) async throws -> Conversation {
+            // Retire the old conversation BEFORE opening the next, so only one KV window is live.
+            retireCurrent()
+            await purgeRetired(waitingUpTo: .seconds(3))
+            let sampler = try SamplerConfig(
+                topK: sampling.topK, topP: sampling.topP, temperature: sampling.temperature, seed: 0
+            )
+            let conversation = try await loaded.engine.createConversation(
+                with: ConversationConfig(
+                    samplerConfig: sampler, automaticToolCalling: false,
+                    speculativeDecodingConfig: SpeculativeDecodingConfig(mode: .off),
+                    chatTemplate: Self.passThroughTemplate
+                )
+            )
+            state.withLock { s in
+                s.conversation = conversation
+                s.owner = owner
+                s.held = ""
+            }
+            return conversation
+        }
+
+        private func retireCurrent() {
+            state.withLock { s in
+                if let old = s.conversation { s.retired.append(old) }
+                s.conversation = nil
+                s.owner = nil
+                s.held = ""
+            }
+        }
+
+        /// Drop every retired conversation that only we still hold. With a wait, keep checking
+        /// for a while (a cancelled stream reaches its final callback shortly after `cancel()`).
+        private func purgeRetired(waitingUpTo limit: Duration = .zero) async {
+            let clock = ContinuousClock()
+            let deadline = clock.now + limit
+            while true {
+                let left = state.withLock { s -> Int in
+                    // Each is MOVED out of the array before the check, so the array's own reference
+                    // cannot make it read as shared; a unique one is released right here, on our side.
+                    var kept: [Conversation] = []
+                    while var conversation = s.retired.popLast() {
+                        if !isKnownUniquelyReferenced(&conversation) { kept.append(conversation) }
+                    }
+                    s.retired = kept
+                    return kept.count
+                }
+                if left == 0 || clock.now >= deadline {
+                    if left > 0 { liteRTLog.notice("litert \(left) retired conversation(s) still held by LiteRT") }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+
+        /// The session is over: forget whose the conversation is, so the next session cannot append
+        /// to it. It stays allocated until the next one replaces it.
+        func release(owner: UUID) {
+            state.withLock { s in
+                if s.owner == owner {
+                    s.owner = nil
+                    s.held = ""
+                }
+            }
+        }
+    }
+
+    /// A FIFO async lock: one generation on the engine at a time, in arrival order.
+    final class LiteRTGate: Sendable {
+        private struct State {
+            var busy = false
+            var waiters: [CheckedContinuation<Void, Never>] = []
+        }
+
+        private let state = Mutex(State())
+
+        func run<T>(_ body: () async throws -> T) async throws -> T {
+            await acquire()
+            defer { release() }
+            return try await body()
+        }
+
+        private func acquire() async {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let now = state.withLock { s -> Bool in
+                    if !s.busy {
+                        s.busy = true
+                        return true
+                    }
+                    s.waiters.append(continuation)
+                    return false
+                }
+                if now { continuation.resume() }
+            }
+        }
+
+        private func release() {
+            let next = state.withLock { s -> CheckedContinuation<Void, Never>? in
+                guard !s.waiters.isEmpty else {
+                    s.busy = false
+                    return nil
+                }
+                return s.waiters.removeFirst()
+            }
+            next?.resume()
+        }
+    }
+#endif

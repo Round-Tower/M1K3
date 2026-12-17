@@ -330,6 +330,10 @@ targets:
         product: M1K3AgentTools
       - package: M1K3
         product: M1K3MLX
+      # The LiteRT-LM brain (ADR 0013): reached only by the eval stage's audition override today.
+      # The Mac slice adds a 141 MB universal dylib (67 MB arm64): thin it and mirror the zips before merge.
+      - package: M1K3
+        product: M1K3LiteRT
       - package: M1K3
         product: M1K3WhisperKit
       - package: M1K3
