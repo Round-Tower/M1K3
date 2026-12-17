@@ -88,4 +88,13 @@ class VoiceHudTest {
         assertFalse(VoiceHud.asksForMicrophone(voiceMode = false, micAllowed = true, mayAsk = true, holding = true))
         assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = false, mayAsk = true, holding = true))
     }
+
+    // Final review of #995: a Stop or Mute tap on the lock screen put the card up again from behind, where the phone
+    // may refuse the microphone, and voice mode stopped hearing until M1K3 was in front.
+    @Test
+    fun `a button on a card that is up does not put the card up again`() {
+        assertFalse(VoiceHud.putsCardUp(fromButton = true, cardUp = true))
+        assertTrue(VoiceHud.putsCardUp(fromButton = true, cardUp = false), "a button with no card up: it must show one")
+        assertTrue(VoiceHud.putsCardUp(fromButton = false, cardUp = true), "a start from M1K3 must show its card at once")
+    }
 }

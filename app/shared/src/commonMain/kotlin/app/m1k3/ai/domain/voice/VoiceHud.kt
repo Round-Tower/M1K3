@@ -68,4 +68,15 @@ object VoiceHud {
         mayAsk: Boolean,
         holding: Boolean,
     ): Boolean = voiceMode && micAllowed && (mayAsk || holding)
+
+    /**
+     * Whether a start of the card's service puts the card up again (startForeground). A start from M1K3 must: it
+     * may be a startForegroundService, which must show its card at once. A button on the card ([fromButton]) is a
+     * plain start: with the card already up it does nothing more, so a tap on the lock screen cannot cost the
+     * microphone (final review of #995). With no card up, it shows one.
+     */
+    fun putsCardUp(
+        fromButton: Boolean,
+        cardUp: Boolean,
+    ): Boolean = !(fromButton && cardUp)
 }

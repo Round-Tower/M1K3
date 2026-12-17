@@ -122,6 +122,9 @@ class VoiceHudService : Service() {
         intent?.getStringExtra(EXTRA_ACTION)?.let { name -> runCatching { HudAction.valueOf(name) }.getOrNull()?.let(::act) }
         lastStartId = startId
         if (intent?.getBooleanExtra(EXTRA_FRONT, false) == true) mayAskForMic = true
+        // A tap on the card while it is up: the card follows M1K3 by itself (cards, collected in onCreate). Putting it
+        // up again from the lock screen could cost the microphone (final review of #995).
+        if (!VoiceHud.putsCardUp(fromButton = intent?.hasExtra(EXTRA_ACTION) == true, cardUp = shown != null)) return START_NOT_STICKY
         // Every start may be a startForegroundService, which must show its card at once, even if
         // M1K3 has already stopped (then it comes straight down again).
         val card = currentCard() ?: HudCard(HudLine.SPEAKING, listOf(HudAction.STOP), voiceMode = false)
