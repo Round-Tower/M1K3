@@ -47,7 +47,9 @@ months on, what we know:
 2. **Nothing new is exposed.** The package is a client, so the server's rules all hold.
    - **Where the key goes.** The client sends the key only to `http://127.0.0.1`, the one address
      M1K3 listens on, refusing any other before a request is made. `localhost` is refused too: it
-     can resolve to `::1` first, where another process could listen.
+     can resolve to `::1` first, where another process could listen. 127.0.0.1 is only as safe as
+     M1K3's hold on the port: while the Local API is off, any local process could listen there, as
+     with any loopback API.
    - **Its own connection settings.** No proxy (a system PAC script can claim 127.0.0.1), no cache,
      no cookies, and no redirects followed. Reads are capped.
    - **Never printed.** Neither the client's nor the configuration's `description` or `dump()` shows
@@ -55,9 +57,9 @@ months on, what we know:
 3. **Text only, and said so.** The model declares no capabilities, so the framework refuses tools
    and guided generation itself; the executor refuses a schema or tools again as
    `unsupportedCapability`. Tool turns, attachments and structured content are refused as
-   `unsupportedTranscriptContent`, naming each entry. An earlier prompt's response format is not
-   refused: it is the trace of a refused guided call. Another model's reasoning in the transcript
-   is dropped.
+   `unsupportedTranscriptContent`, naming each entry. An earlier prompt with a response format is
+   left out: M1K3 never answers one, so it is the trace of a refused guided call. Another model's
+   reasoning in the transcript is dropped.
 4. **The ready brain by default; the cloud only when named.** M1K3 answers with the brain it has
    loaded, and gives `404` for any other. So with no brain named, the model asks `/v1/models` at
    each turn and takes the first local brain. `cloud-m1k3` sends the conversation off the Mac, so it
@@ -85,17 +87,18 @@ months on, what we know:
   - Recommendation: its own repository under Apache 2.0, once the live run below passes. Kev's call.
 - **Retire `M1K3FoundationModel`** (decision 6).
 - **One run against the app itself**, with a real brain loaded (Lil and Big, a streamed answer, a
-  busy `429`). The package tests use a stub server. A scratch harness has also driven the client
-  through M1K3's real Local API server code (`M1K3LocalAPI`) with a stand-in brain: streaming,
-  two turns, usage, `401`, `429`, `404`, a refusal mid-answer, an over-long conversation, all 8
-  passing.
+  busy `429`). The package tests use a stub server. A local scratch harness (not committed: it
+  builds M1K3's whole package) has also driven the client through M1K3's real Local API server code
+  (`M1K3LocalAPI`) with a stand-in brain: streaming, two turns, usage, `401`, `429`, `404`, a
+  refusal mid-answer, an over-long conversation, all 8 passing. A committed golden-bytes test from
+  the real server would keep the stub honest; it is a follow-up.
 
 ## Consequences
 
 - Positive:
   - ADR 0001's interop promise, kept with the user's consent intact.
   - About 700 lines of client code (with comments) and none in M1K3's binary.
-  - Tested without M1K3 running: 55 package tests, 8 against the real server code.
+  - Tested without M1K3 running: 61 package tests, plus 8 local ones against the real server code.
 - Negative:
   - The Local API keeps nothing between calls, so every turn re-reads the conversation, and a long
     chat costs a longer wait for the first word.
@@ -125,4 +128,5 @@ Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.7. The wire format and t
 behaviour are pinned by tests; the live Local API run and the home of the package are open.
 Review: Kev + claude-opus-5-5, 2026-12-17 — a four-lens review (23 findings, 22 confirmed) folded
 before the first push: 127.0.0.1 only, the client's own session, streaming that streams, the quota
-error, and the probed framework facts above. Confidence 0.75.
+error, and the probed framework facts above. A code-quality pass then added the session timeout
+ceiling, idleTimeout, the trimmed key and tighter tests. Confidence 0.75.

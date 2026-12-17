@@ -11,6 +11,8 @@
 //  Compiles only where the SDK has the macOS 27 protocol, like the source.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.7, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: usage 7 against 2 pieces (replaced, not summed),
+//  the timeout, the guided prompt left out of the next turn.
 //
 
 #if compiler(>=6.4) && canImport(FoundationModels)
@@ -67,7 +69,7 @@
     struct LanguageModelSessionTests {
         @available(macOS 27.0, *)
         @Test func answersThroughASession() async throws {
-            try await session(Reply.answer(["Hello", " pal"], prompt: 30, completion: 2),
+            try await session(Reply.answer(["Hello", " pal"], prompt: 30, completion: 7),
                               instructions: "Be brief.")
             { session, server in
                 let response = try await session.respond(to: "Hi")
@@ -79,7 +81,8 @@
                     ["role": "user", "content": "Hi"],
                 ])
                 #expect(session.usage.input.totalTokenCount == 30)
-                #expect(session.usage.output.totalTokenCount == 2)
+                // 7, not the 2 pieces: M1K3's count replaces the per-piece estimate.
+                #expect(session.usage.output.totalTokenCount == 7)
             }
         }
 
@@ -188,10 +191,32 @@
                     generating: Thing.self
                 ) }
                 #expect(server.requests.isEmpty)
-                // Whatever the refused call left in the transcript must not break the next plain turn.
+                // The refused call stays in the transcript; the next plain turn must neither break on it nor
+                // send its unanswered prompt.
                 let next = try await session.respond(to: "Hi")
                 #expect(next.content == "Fine.")
+                #expect(messages(server.requests.last) == [["role": "user", "content": "Hi"]])
             }
+        }
+
+        @available(macOS 27.0, *)
+        @Test func aSilentServerIsATimeout() async throws {
+            let server = try StubServer(
+                pieces: Reply.sse([Reply.role]) + [Data(": late\n\n".utf8)],
+                pause: .milliseconds(1500)
+            )
+            let url = try await server.start()
+            defer { server.stop() }
+            let session = LanguageModelSession(model: M1K3LocalModel(
+                brain: .lil,
+                apiKey: "sk-test",
+                baseURL: url,
+                idleTimeout: 0.5
+            ))
+            do {
+                _ = try await session.respond(to: "Hi")
+                Issue.record("a silent server answered")
+            } catch LanguageModelError.timeout {}
         }
 
         @available(macOS 27.0, *)
@@ -252,7 +277,8 @@
                 baseURL: #require(URL(string: "http://192.168.1.4:4141/v1"))
             )
             let session = LanguageModelSession(model: model)
-            await #expect(throws: M1K3LocalModelError.notLoopback("192.168.1.4")) { try await session.respond(to: "Hi")
+            await #expect(throws: M1K3LocalModelError.notLoopback("http://192.168.1.4:4141")) {
+                try await session.respond(to: "Hi")
             }
         }
     }
@@ -314,14 +340,13 @@
         }
 
         @available(macOS 27.0, *)
-        @Test func anEarlierGuidedPromptIsSentAsItsText() throws {
+        @Test func anEarlierGuidedPromptIsLeftOut() throws {
+            // M1K3 never answers a guided prompt, so one in the transcript is a refused call's trace.
             let transcript = Transcript(entries: [
                 .prompt(.init(segments: text("Name a thing"), responseFormat: .init(type: Thing.self))),
                 .prompt(.init(segments: text("Hi"))),
             ])
-            #expect(try M1K3TranscriptMapping.messages(from: transcript) == [
-                .init(role: .user, content: "Name a thing"), .init(role: .user, content: "Hi"),
-            ])
+            #expect(try M1K3TranscriptMapping.messages(from: transcript) == [.init(role: .user, content: "Hi")])
         }
 
         @available(macOS 27.0, *)

@@ -6,6 +6,8 @@
 //  it reads the end of a stream, and how each failure reaches the caller.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.75, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: exact redirect and size errors, the session in use,
+//  the idle timeout, the trimmed key, the cancel race; stopAndWait instead of a sleep.
 //
 
 import Foundation
@@ -113,8 +115,7 @@ private actor Collected {
     // Take a free port, then close it, so the connection is refused.
     let server = try StubServer(pieces: [])
     let url = try await server.start()
-    server.stop()
-    try await Task.sleep(for: .milliseconds(50))
+    await server.stopAndWait()
     let client = try M1K3LocalClient(baseURL: url, apiKey: "sk-test")
     await #expect(throws: M1K3LocalModelError.notRunning) {
         try await client
@@ -132,11 +133,15 @@ private actor Collected {
 }
 
 @Test func anAddressOtherThan127001IsRefusedBeforeAnyKeyIsSent() throws {
-    #expect(throws: M1K3LocalModelError.notLoopback("192.168.1.4")) {
+    #expect(throws: M1K3LocalModelError.notLoopback("http://192.168.1.4:4141")) {
         try M1K3LocalClient(baseURL: #require(URL(string: "http://192.168.1.4:4141/v1")), apiKey: "sk-test")
     }
-    #expect(throws: M1K3LocalModelError.notLoopback("localhost")) {
+    #expect(throws: M1K3LocalModelError.notLoopback("http://localhost:4141")) {
         try M1K3LocalClient(baseURL: #require(URL(string: "http://localhost:4141/v1")), apiKey: "sk-test")
+    }
+    // The scheme is named too, so https to the right host says what is wrong with it.
+    #expect(throws: M1K3LocalModelError.notLoopback("https://127.0.0.1:4141")) {
+        try M1K3LocalClient(baseURL: #require(URL(string: "https://127.0.0.1:4141/v1")), apiKey: "sk-test")
     }
 }
 
@@ -178,7 +183,7 @@ private actor Collected {
                 .utf8),
         ]
     try await serving(redirect) { client, server in
-        await #expect(throws: M1K3LocalModelError.self) {
+        await #expect(throws: M1K3LocalClient.redirectRefused) {
             try await client.streamChat(
                 model: .lil,
                 messages: [.init(role: .user, content: "private")],
@@ -217,16 +222,61 @@ private actor Collected {
 @Test func anOversizedModelsListIsRefused() async throws {
     let huge = #"{"object":"list","data":[{"id":""# + String(repeating: "x", count: 2 << 20) + #""}]}"#
     try await serving(Reply.json(200, huge)) { client, _ in
-        await #expect(throws: M1K3LocalModelError.self) { try await client.models() }
+        await #expect(throws: M1K3LocalClient.replyTooLarge) { try await client.models() }
     }
 }
 
 @Test func theClientsOwnSessionUsesNoProxyCacheOrCookies() {
     // A system proxy (a PAC script) can claim 127.0.0.1 too, and would then see the key and the conversation.
-    let configuration = M1K3LocalClient.sessionConfiguration
+    let configuration = M1K3LocalClient.session.configuration // the session in use, not just its recipe
     #expect(configuration.connectionProxyDictionary?.isEmpty == true)
     #expect(configuration.urlCache == nil)
     #expect(configuration.httpShouldSetCookies == false)
     #expect(configuration.httpCookieStorage == nil)
     #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
+    // A session's own request timeout can override a longer one on the request: an hour leaves idleTimeout in charge.
+    #expect(configuration.timeoutIntervalForRequest == 3600)
+}
+
+@Test func aSilentServerTimesOutAtTheIdleTimeout() async throws {
+    // The role chunk, then nothing for 1.5 s: past the 0.5 s the caller allows.
+    let pieces = Reply.sse([Reply.role]) + [Data(": late\n\n".utf8)]
+    let server = try StubServer(pieces: pieces, pause: .milliseconds(1500))
+    let url = try await server.start()
+    defer { server.stop() }
+    let client = try M1K3LocalClient(baseURL: url, apiKey: "sk-test", idleTimeout: 0.5)
+    let started = ContinuousClock.now
+    do {
+        _ = try await client
+            .streamChat(model: .lil, messages: [.init(role: .user, content: "Hi")], options: .init()) { _ in }
+        Issue.record("a silent server answered")
+    } catch let error as URLError {
+        #expect(error.code == .timedOut)
+    }
+    #expect(ContinuousClock.now - started < .seconds(1.4))
+}
+
+@Test func aPastedKeyIsTrimmedAndAnEmptyOneRefused() async throws {
+    try await serving(Reply.answer(["ok"])) { _, server in
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/v1"))
+        let client = try M1K3LocalClient(baseURL: url, apiKey: "  sk-test\n")
+        _ = try await client
+            .streamChat(model: .lil, messages: [.init(role: .user, content: "Hi")], options: .init()) { _ in }
+        #expect(server.requests.first?.requestHead.contains("Authorization: Bearer sk-test\r\n") == true)
+    }
+    #expect(throws: M1K3LocalModelError.noKey) { try M1K3LocalClient(apiKey: " \n") }
+}
+
+@Test func aCancelAsTheStreamEndsIsStillACancel() async throws {
+    // The answer ends without a finish just as the caller cancels: CancellationError, not streamEndedEarly.
+    try await serving(Reply.sse([Reply.role, Reply.delta("a"), Reply.delta("b")])) { client, _ in
+        let task = Task {
+            try await client
+                .streamChat(model: .lil, messages: [.init(role: .user, content: "Hi")], options: .init()) { _ in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+        }
+        let result = await task.result
+        #expect(throws: CancellationError.self) { try result.get() }
+    }
 }

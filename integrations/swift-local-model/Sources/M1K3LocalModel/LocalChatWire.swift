@@ -9,11 +9,14 @@
 //  and the contract in macos/docs/LOCAL_API.md.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.75, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: data lines matched on bytes, 413 is too long, the
+//  force unwrap gone.
 //
 
 import Foundation
 
-/// One of M1K3's brains, by its Local API model id. The Local API offers only the brains the user has turned on.
+/// One of M1K3's brains, by its Local API model id. The Local API lists the brain M1K3 has loaded, then the cloud
+/// brain if the user offers it to other apps.
 public struct M1K3Brain: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
     public let rawValue: String
 
@@ -157,13 +160,12 @@ enum LocalChatWire {
 
     struct ErrorBody: Decodable {
         let message: String?
-        let type: String?
         let code: String?
 
         func error(status: Int?, retryAfter: String?) -> M1K3LocalModelError {
             let fallback = status.map { "M1K3's Local API answered HTTP \($0)." }
                 ?? "M1K3's Local API reported an error."
-            let message = message?.isEmpty == false ? message! : fallback
+            let message = if let message, !message.isEmpty { message } else { fallback }
             switch code {
             case "invalid_api_key": return .unauthorized(message)
             case "model_not_found": return .modelNotFound(message)
@@ -198,14 +200,15 @@ enum LocalChatWire {
     /// unreadable).
     static func error(status: Int, body: Data, retryAfter: String?) -> M1K3LocalModelError {
         let parsed = (try? JSONDecoder().decode(ErrorEnvelope.self, from: body))?.error
-        return (parsed ?? ErrorBody(message: nil, type: nil, code: nil)).error(status: status, retryAfter: retryAfter)
+        return (parsed ?? ErrorBody(message: nil, code: nil)).error(status: status, retryAfter: retryAfter)
     }
 
     // MARK: Loopback
 
     /// Whether a base URL is the one address M1K3's Local API listens on: plain http to IPv4 127.0.0.1.
     /// `localhost` is refused: it can resolve to ::1 first, where M1K3 does not listen and another process could,
-    /// and would then be handed the key.
+    /// and would then be handed the key. 127.0.0.1 is only as safe as M1K3's hold on the port: while the Local API
+    /// is off, any process on this Mac could listen there, as with any loopback API.
     static func isLoopback(_ url: URL) -> Bool {
         url.scheme?.lowercased() == "http" && url.host(percentEncoded: false) == "127.0.0.1" && url.user == nil
     }
@@ -251,14 +254,16 @@ struct ServerSentEvents {
     private static let tooLarge = M1K3LocalModelError
         .malformedResponse("M1K3's stream sent more than one event can hold.")
 
+    private static let dataField = Array("data:".utf8)
+
+    /// A `data:` line's value, matched on bytes (a combining mark after the colon would fool a Character match).
     private mutating func take(_ bytes: [UInt8]) throws {
-        let text = String(decoding: bytes, as: UTF8.self)
-        guard text.hasPrefix("data:") else { return }
-        var value = text.dropFirst(5)
-        if value.first == " " { value = value.dropFirst() }
-        dataBytes += value.utf8.count
+        guard bytes.starts(with: Self.dataField) else { return }
+        var value = bytes.dropFirst(Self.dataField.count)
+        if value.first == UInt8(ascii: " ") { value = value.dropFirst() }
+        dataBytes += value.count
         guard dataBytes <= maxBytes else { throw Self.tooLarge }
-        data.append(String(value))
+        data.append(String(decoding: value, as: UTF8.self))
     }
 
     private mutating func dispatch() -> String? {

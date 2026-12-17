@@ -10,6 +10,8 @@
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.8, Prior: none (new file)
 //  Review: Kev + claude-opus-5.5, 2026-12-17 — review fold: each case now says what the server means by it
 //  (LocalAPIPolicies.swift), not a guess; 413 is a too-long conversation; 127.0.0.1 is the only address.
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: `noKey`; `rejected` always has a status; comments
+//  match LOCAL_API.
 //
 
 import Foundation
@@ -19,7 +21,10 @@ public enum M1K3LocalModelError: Error, Equatable, Sendable {
     case notRunning
     /// M1K3 has no brain on this Mac ready to answer (it is still loading one, or none is chosen).
     case noBrainReady
-    /// The base URL is not `http://127.0.0.1:<port>`, the one address M1K3 listens on. Refused before any key is sent.
+    /// The key is empty. Ask the user to copy it from M1K3 ▸ Settings ▸ Server ▸ Local API.
+    case noKey
+    /// The base URL is not `http://127.0.0.1:<port>`, the one address M1K3 listens on. Refused before any key is
+    /// sent. Carries the scheme, host and port that were given.
     case notLoopback(String)
     /// HTTP 401 `invalid_api_key`: the key is missing or wrong (or the user made a new one). Copy it again from
     /// M1K3 ▸ Settings ▸ Server ▸ Local API.
@@ -36,14 +41,14 @@ public enum M1K3LocalModelError: Error, Equatable, Sendable {
     case quotaExhausted(String)
     /// HTTP 503 `service_unavailable`: Private Cloud Compute can't be reached right now.
     case unavailable(String)
-    /// HTTP 400 `context_length_exceeded` (or 413): the conversation is over 200,000 characters, or over the
-    /// brain's window. Start a shorter one.
+    /// HTTP 400 `context_length_exceeded` (or 413): the conversation is over 200,000 characters (Mini also checks
+    /// its own window). Start a shorter one.
     case contextTooLong(String)
     /// HTTP 400 `content_filter`: the brain declined (its safety filter, or a language it doesn't speak).
     case contentFiltered(String)
     /// Any other 4xx: the request was refused, with the server's reason.
-    case rejected(status: Int?, message: String)
-    /// A 5xx, or an error event with no known code.
+    case rejected(status: Int, message: String)
+    /// A 5xx, any other status but 200, or an error event inside the stream with no known code (status nil).
     case failed(status: Int?, message: String)
     /// The reply could not be read.
     case malformedResponse(String)
@@ -56,10 +61,12 @@ extension M1K3LocalModelError: LocalizedError {
         switch self {
         case .notRunning:
             "M1K3 isn't answering on this Mac. Open M1K3 and check that its Local API is on."
+        case .noKey:
+            "There's no API key. Copy it from M1K3 ▸ Settings ▸ Server ▸ Local API."
         case .noBrainReady:
             "M1K3 has no brain ready on this Mac. Open M1K3 and let it finish loading one."
         case let .notLoopback(host):
-            "M1K3's Local API listens only on this Mac, at http://127.0.0.1 and its port. \(host) isn't that address."
+            "M1K3's Local API listens only on this Mac, at http://127.0.0.1 and its port, not at \(host)."
         case let .unauthorized(message), let .modelNotFound(message), let .quotaExhausted(message),
              let .unavailable(message), let .contextTooLong(message), let .contentFiltered(message),
              let .malformedResponse(message):

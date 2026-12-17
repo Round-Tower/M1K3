@@ -8,6 +8,8 @@
 //  anywhere, stream chunks, and every documented error.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.8, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: the per-event cap resets, a combining mark after
+//  `data:`.
 //
 
 import Foundation
@@ -84,6 +86,17 @@ private func events(_ text: String, maxBytes: Int = ServerSentEvents.maxBytes) t
         try events(String(repeating: "data: 12345678\n", count: 8), maxBytes: 32)
     }
     #expect(ServerSentEvents.maxBytes == 1 << 20)
+}
+
+@Test func theEventCapCountsOneEventNotTheWholeStream() throws {
+    // Eight events of 8 bytes each under a 32-byte cap: each is read, because the count restarts per event.
+    #expect(try events(String(repeating: "data: 12345678\n\n", count: 8), maxBytes: 32).count == 8)
+}
+
+@Test func aDataLineStartingWithACombiningMarkIsStillRead() throws {
+    // Matched on bytes: "data:" then U+0301 would be one Character ("data" + ":́") and missed by hasPrefix.
+    #expect(try events("data:\u{301}x\n\n") == ["\u{301}x"])
+    #expect(try events("data: \u{301}x\n\n") == ["\u{301}x"])
 }
 
 // MARK: - Chunks

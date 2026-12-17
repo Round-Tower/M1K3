@@ -8,6 +8,8 @@
 //  writes the canned reply in pieces, and closes, as the Local API does.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.75, Prior: none (new file)
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: stopAndWait and the port; the unused status
+//  parameter is gone.
 //
 
 import Foundation
@@ -56,6 +58,22 @@ final class StubServer: @unchecked Sendable {
 
     func stop() {
         listener.cancel()
+    }
+
+    /// Stops and waits until the port is closed, for a test that needs nothing listening there.
+    func stopAndWait() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let once = Once()
+            listener.stateUpdateHandler = { state in
+                if case .cancelled = state { once.run { continuation.resume() } }
+            }
+            listener.cancel()
+        }
+    }
+
+    /// The port it listens on, once started.
+    var port: UInt16 {
+        listener.port?.rawValue ?? 0
     }
 
     /// Every request received so far, head and body.
@@ -136,9 +154,9 @@ private final class Once: @unchecked Sendable {
 // MARK: - Canned replies
 
 enum Reply {
-    static func sse(_ events: [String], status: Int = 200) -> [Data] {
+    static func sse(_ events: [String]) -> [Data] {
         var pieces =
-            [Data("HTTP/1.1 \(status) OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".utf8)]
+            [Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".utf8)]
         for event in events {
             // Split each event mid-way so the parser sees partial frames.
             let frame = Array("data: \(event)\n\n".utf8)

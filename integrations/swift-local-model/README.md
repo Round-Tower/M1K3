@@ -3,9 +3,10 @@
 Use the brain M1K3 has loaded on this Mac from your own Swift app, through Apple's
 Foundation Models framework.
 
-> **Status: proposed (ADR 0014), not released.** Tested against a stub of the Local API,
-> and against M1K3's real Local API server code with a stand-in brain. Not yet run against
-> the app itself with a real brain loaded.
+> **Status: proposed (ADR 0014), not released.** Tested against a stub of the Local API.
+> A local check (not committed, since it builds M1K3's whole package) also drove it through
+> M1K3's real Local API server code with a stand-in brain. It hasn't yet run against the app
+> itself with a real brain loaded.
 
 ```swift
 import FoundationModels
@@ -30,8 +31,8 @@ between calls.
 - macOS 26 is enough for `M1K3LocalClient`, the plain streaming client underneath.
 - M1K3 running, with its Local API on.
 - A sandboxed app (every Mac App Store app) needs **Outgoing Connections (Client)**,
-  `com.apple.security.network.client`, even for 127.0.0.1. Without it, every call
-  fails as if M1K3 weren't running.
+  `com.apple.security.network.client`, even for 127.0.0.1. Without it, every call fails to
+  connect.
 
 ## Adding it
 
@@ -50,7 +51,7 @@ your project as a local package (Xcode: **File ▸ Add Package Dependencies… �
 | instructions, prompts, earlier answers | sent as the whole conversation, every turn |
 | `temperature`, `maximumResponseTokens` | sent; greedy sampling is sent as temperature 0 |
 | top-k, top-p, a seed | not sent: the Local API doesn't take them |
-| tools, images, `@Generable` output | refused before anything is sent: the model declares no capabilities |
+| tools, images, `@Generable` output | refused before anything is sent: the model declares no capabilities. A refused guided prompt left in the transcript is skipped on later turns. |
 | another model's reasoning in the transcript | dropped |
 
 ## Errors
@@ -62,12 +63,13 @@ The errors your app already handles come back as Apple's:
 | `429` busy (the person at the Mac is using M1K3) | `LanguageModelError.rateLimited`, with `resetDate` from `Retry-After`. A call stopped mid-answer has no `Retry-After`, so its `resetDate` is nil. |
 | `400 content_filter` | `LanguageModelError.guardrailViolation` |
 | `400 context_length_exceeded` | `LanguageModelError.contextSizeExceeded`, with both counts 0: M1K3 doesn't report them, so read them as unknown |
-| no reply for too long | `LanguageModelError.timeout` |
+| nothing for `idleTimeout` seconds (300 by default; `M1K3LocalModel(…, idleTimeout:)`) | `LanguageModelError.timeout` |
 
 Anything else is an `M1K3LocalModelError` with a message you can show the user:
 
 - `.notRunning`: M1K3 isn't open, or its Local API is off.
-- `.unauthorized`: the key is wrong.
+- `.unauthorized`: the key is wrong. `.noKey`: it's empty. A pasted key is trimmed of spaces and
+  newlines first.
 - `.noBrainReady`, `.modelNotFound` and `.unavailable`.
 - `.quotaExhausted`: the cloud allowance is spent, and trying again soon won't help.
 - `.notLoopback` and the rest.
@@ -79,6 +81,8 @@ A network failure the client doesn't recognise comes through as the `URLError` i
 - Treat the key like a password: keep it in the Keychain, never in your bundle or logs.
 - The client sends it only to `127.0.0.1`, the one address M1K3 listens on. `localhost` is
   refused, because it can resolve to `::1` first, where another process could be listening.
+- That's only as safe as M1K3's hold on the port. While the Local API is off, any process on
+  the Mac could listen on 127.0.0.1:4141 and be handed the key, as with any loopback API.
 - The client uses its own connection settings: no proxy (even one the system sets), no
   cache, no cookies.
 - It never follows a redirect, since M1K3 never sends one.
@@ -96,7 +100,8 @@ let ending = try await client.streamChat(
 ) { piece in print(piece, terminator: "") }
 ```
 
-Cancelling the task stops M1K3's answer and throws `CancellationError`.
+Cancelling the task stops M1K3's answer and throws `CancellationError`. `streamChat` runs on the
+caller's executor, so from the main actor, reading the stream runs there too.
 
 ## Tests
 
@@ -112,6 +117,8 @@ Signed: Kev + claude-opus-5.5, 2026-12-17, Confidence 0.7, Prior: none (new file
 Review: Kev + claude-opus-5.5, 2026-12-17 — review fold: the status is said up top, not hidden; the sandbox
 entitlement; 127.0.0.1 only; the client's own session; streaming; the cloud brain's limits; the quota stays
 M1K3's own error. Confidence 0.75.
+Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: idleTimeout, the trimmed key, the port caveat,
+the softened sandbox claim, the interop check marked local. Confidence 0.75.
 Open: one run against the app itself with a real brain loaded.
 Open: where it lives. SwiftPM needs it at a repository's root to add by URL; its own repository
 (and its licence) is Kev's call.

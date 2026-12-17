@@ -14,6 +14,9 @@
 //  where another process could take the key); the client's own session ignores the system proxy (a PAC
 //  script can claim 127.0.0.1) and refuses redirects; reads are capped; an unfinished event is an early
 //  end; a cancel throws CancellationError. Confidence 0.8.
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: an hour session ceiling so idleTimeout binds (60 s
+//  default could cut a cold brain), a trimmed key (empty refused), scheme/host/port in notLoopback, a cancel racing
+//  the end stays a cancel.
 //
 
 import Foundation
@@ -31,15 +34,22 @@ public struct M1K3LocalClient: Sendable {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
+        // The session's own request timeout can override a longer one on the request (60 s by default, less
+        // than a cold brain may need): an hour leaves each request's idleTimeout in charge.
+        configuration.timeoutIntervalForRequest = 3600
         return configuration
     }
 
-    private static let session = URLSession(
+    static let session = URLSession(
         configuration: sessionConfiguration, delegate: RefuseRedirects(), delegateQueue: nil
     )
 
     /// The most an error body or the list of brains may be. M1K3's are a few hundred bytes.
     private static let maxBodyBytes = 1 << 20
+
+    static let redirectRefused = M1K3LocalModelError
+        .malformedResponse("M1K3's Local API never redirects, so a reply that did was refused.")
+    static let replyTooLarge = M1K3LocalModelError.malformedResponse("M1K3's reply was larger than any it sends.")
 
     public let baseURL: URL
     private let apiKey: String
@@ -47,16 +57,23 @@ public struct M1K3LocalClient: Sendable {
     private let idleTimeout: TimeInterval
 
     /// - Parameters:
-    ///   - baseURL: the Local API's base, ending in `/v1`. Must be `http://127.0.0.1:<port>/v1`, the one
-    ///     address M1K3 listens on (`localhost` is refused: it can resolve to an address M1K3 does not hold).
+    ///   - baseURL: the Local API's base, `http://127.0.0.1:<port>/v1`. The address is checked (http to
+    ///     127.0.0.1, the one M1K3 listens on; `localhost` is refused, since it can resolve to an address M1K3
+    ///     does not hold). The `/v1` path is not: without it, every call is a 404.
     ///   - apiKey: the key from M1K3 ▸ Settings ▸ Server ▸ Local API. Ask the user for it; never ship one.
-    ///   - idleTimeout: seconds to wait for the next byte of a reply.
+    ///   - idleTimeout: seconds to wait for the next byte of a chat reply (the list of brains waits 30).
     public init(baseURL: URL = defaultBaseURL, apiKey: String, idleTimeout: TimeInterval = 300) throws {
         guard LocalChatWire.isLoopback(baseURL) else {
-            throw M1K3LocalModelError.notLoopback(baseURL.host(percentEncoded: false) ?? baseURL.absoluteString)
+            // Scheme, host and port, never a path or user info: enough to see what is wrong, nothing more.
+            let port = baseURL.port.map { ":\($0)" } ?? ""
+            throw M1K3LocalModelError
+                .notLoopback("\(baseURL.scheme ?? "")://\(baseURL.host(percentEncoded: false) ?? "")\(port)")
         }
+        // A key pasted with a stray newline or space would fail as a wrong key: M1K3 compares exactly.
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw M1K3LocalModelError.noKey }
         self.baseURL = baseURL
-        self.apiKey = apiKey
+        self.apiKey = key
         self.idleTimeout = idleTimeout
     }
 
@@ -84,7 +101,8 @@ public struct M1K3LocalClient: Sendable {
 
     /// Streams one answer. Each piece of text goes to `onText` as it arrives; the ending says why it stopped.
     ///
-    /// Text already passed to `onText` stays delivered when a later error is thrown.
+    /// Text already passed to `onText` stays delivered when a later error is thrown. It runs on the caller's
+    /// executor, so `onText` can touch the caller's state; from the main actor, reading the stream runs there too.
     public nonisolated(nonsending) func streamChat(
         model: M1K3Brain, messages: [LocalChatMessage], options: LocalChatOptions,
         onText: (String) async throws -> Void
@@ -115,7 +133,8 @@ public struct M1K3LocalClient: Sendable {
                 // The server closed mid-stream: judged below, like any other early end.
             }
             // No [DONE]. An event left open is dropped (the connection ended inside it); a finish already
-            // read is still an ending.
+            // read is still an ending. A cancel that raced the end is still a cancel.
+            try Task.checkCancellation()
             guard ending.finishReason != nil else { throw M1K3LocalModelError.streamEndedEarly }
             return ending
         }
@@ -142,10 +161,7 @@ public struct M1K3LocalClient: Sendable {
     /// conversation somewhere else.
     private static func status(of response: URLResponse) throws -> Int {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if (300 ..< 400).contains(status) {
-            throw M1K3LocalModelError
-                .malformedResponse("M1K3's Local API never redirects, so a reply that did was refused.")
-        }
+        if (300 ..< 400).contains(status) { throw redirectRefused }
         return status
     }
 
@@ -156,9 +172,7 @@ public struct M1K3LocalClient: Sendable {
         var body = Data()
         for try await byte in bytes {
             body.append(byte)
-            guard body.count <= limit else {
-                throw M1K3LocalModelError.malformedResponse("M1K3's reply was larger than any it sends.")
-            }
+            guard body.count <= limit else { throw replyTooLarge }
         }
         return body
     }

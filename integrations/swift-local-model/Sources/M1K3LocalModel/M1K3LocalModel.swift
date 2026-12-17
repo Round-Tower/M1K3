@@ -21,9 +21,11 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-17 — review fold: each streamed piece counts one token, or
 //  streamResponse showed nothing until the end; 0/0 usage (unknown) is not reported; an earlier guided
 //  prompt no longer breaks the session; a spent cloud allowance stays M1K3's own error (rateLimited said
-//  "wait a little"); a too-long conversation marks its counts unknown. Driven through the real Local API
-//  server code with a stub brain (scratch/localapi-interop, 8 of 8). Confidence 0.75.
+//  "wait a little"); a too-long conversation marks its counts unknown. Driven locally through the real
+//  Local API server code with a stub brain (a scratch harness, not committed; 8 of 8). Confidence 0.75.
 //  Open: one run against the app itself, with a real brain loaded (M1K3 ▸ Settings ▸ Server ▸ Local API on).
+//  Review: Kev + claude-opus-5.5, 2026-12-17 — code-quality fold: idleTimeout in the configuration; an earlier guided
+//  prompt is left out, not sent unanswered.
 //
 
 #if compiler(>=6.4) && canImport(FoundationModels)
@@ -41,9 +43,13 @@
         ///   - brain: which brain to ask. Nil (the default) asks, at each turn, the brain M1K3 has ready on
         ///     this Mac, since M1K3 answers only with that one. The cloud brain is used only when named.
         ///   - apiKey: the key M1K3 shows in Settings ▸ Server ▸ Local API. Ask the user for it; never ship one.
-        ///   - baseURL: the Local API's base, if the user moved its port. Must be loopback.
-        public init(brain: M1K3Brain? = nil, apiKey: String, baseURL: URL = M1K3LocalClient.defaultBaseURL) {
-            executorConfiguration = .init(baseURL: baseURL, brain: brain, apiKey: apiKey)
+        ///   - baseURL: the Local API's base, if the user moved its port. Must be `http://127.0.0.1:<port>/v1`.
+        ///   - idleTimeout: seconds to wait for the next byte of an answer. A cold brain can take a while.
+        public init(
+            brain: M1K3Brain? = nil, apiKey: String, baseURL: URL = M1K3LocalClient.defaultBaseURL,
+            idleTimeout: TimeInterval = 300
+        ) {
+            executorConfiguration = .init(baseURL: baseURL, brain: brain, apiKey: apiKey, idleTimeout: idleTimeout)
         }
 
         /// None: the Local API is text only (no tools, images, guided generation or reasoning events).
@@ -63,6 +69,7 @@
             public var baseURL: URL
             public var brain: M1K3Brain?
             public var apiKey: String
+            public var idleTimeout: TimeInterval
 
             /// Never shows the key.
             public var description: String {
@@ -74,7 +81,7 @@
             }
 
             public var customMirror: Mirror {
-                Mirror(self, children: ["baseURL": baseURL, "brain": brain as Any])
+                Mirror(self, children: ["baseURL": baseURL, "brain": brain as Any], displayStyle: .struct)
             }
         }
 
@@ -82,7 +89,9 @@
         private let brain: M1K3Brain?
 
         public init(configuration: Configuration) throws {
-            client = try M1K3LocalClient(baseURL: configuration.baseURL, apiKey: configuration.apiKey)
+            client = try M1K3LocalClient(
+                baseURL: configuration.baseURL, apiKey: configuration.apiKey, idleTimeout: configuration.idleTimeout
+            )
             brain = configuration.brain
         }
 
@@ -144,9 +153,10 @@
         /// The conversation as chat messages. Throws `unsupportedTranscriptContent` naming every entry the
         /// Local API cannot read (tool calls and outputs, attachments, structured content).
         ///
-        /// A prompt's response format is not checked: the framework keeps a refused guided prompt in the
-        /// transcript, and refusing it again would break every later turn. This turn's own schema is
-        /// refused in `respond` (`request.schema`).
+        /// A prompt with a response format is left out. M1K3 never answers one (it declares no guided
+        /// generation), so it is the trace of a refused call that the framework keeps in the transcript:
+        /// refusing it would break every later turn, and sending it would leave an unanswered question.
+        /// This turn's own schema is refused in `respond` (`request.schema`).
         static func messages(from transcript: Transcript) throws -> [LocalChatMessage] {
             var messages: [LocalChatMessage] = []
             var unsupported: [Transcript.Entry] = []
@@ -158,6 +168,8 @@
                         continue
                     }
                     messages.append(.init(role: .system, content: text))
+                case let .prompt(prompt) where prompt.responseFormat != nil:
+                    continue
                 case let .prompt(prompt):
                     guard let text = text(of: prompt.segments) else {
                         unsupported.append(entry)
@@ -223,7 +235,7 @@
             case let .contentFiltered(message):
                 .guardrailViolation(.init(debugDescription: message))
             case let .contextTooLong(message):
-                // M1K3 limits a conversation by characters and by its brain's window, and reports neither
+                // M1K3 limits a conversation by characters (Mini also by its window), and reports neither
                 // count, so both are 0 here and the description says so (the framework drops an executor's
                 // metadata on the way to the app): never divide by them.
                 .contextSizeExceeded(.init(
