@@ -15,7 +15,10 @@ tok = processor.tokenizer if hasattr(processor, "tokenizer") else processor
 filler = ("The quick brown fox jumps over the lazy dog while the river runs past the old mill. " * 4000)
 ids = tok.encode(filler)[: n_prefill - 32]
 body = tok.decode(ids)
-prompt = tok.apply_chat_template([{"role": "user", "content": body + "\nSummarise the text above."}],
+import os
+ask = ("Retell the text above in full detail, sentence by sentence, in at least 600 words."
+       if os.environ.get("LONG") == "1" else "Summarise the text above.")  # LONG=1: decode the full budget (12B run)
+prompt = tok.apply_chat_template([{"role": "user", "content": body + "\n" + ask}],
                                  tokenize=False, add_generation_prompt=True)
 n_prompt = len(tok.encode(prompt))
 t1 = time.time(); first = None; n = 0; last = None
