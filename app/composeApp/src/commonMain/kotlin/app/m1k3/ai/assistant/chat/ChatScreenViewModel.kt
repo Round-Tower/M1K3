@@ -219,9 +219,10 @@ class ChatScreenViewModel(
      * The turn pipeline: every turn goes through it (there is no other path since 2026-12-16).
      * Rebuilt on model switch to use the updated engine and prompt builder.
      */
-    private var chatWithTools: ChatWithToolsUseCase = createChatWithTools()
+    private var chatWithTools: ChatWithToolsUseCase = createChatWithTools(initialModel)
 
-    private fun createChatWithTools(): ChatWithToolsUseCase =
+    /** [model] is the brain it is built for: passed, not read from the state, which does not exist yet at construction. */
+    private fun createChatWithTools(model: LlmModel = _uiState.value.currentModel): ChatWithToolsUseCase =
         ChatWithToolsUseCase(
             aiEngine = aiEngine,
             contextRetrieval = contextRetrieval,
@@ -233,6 +234,10 @@ class ChatScreenViewModel(
             // A voice-mode turn is said aloud: asked for a few sentences and capped (SpokenTurn).
             // Here, not in init: a model switch rebuilds this use case (pre-push review).
             spokenTurns = { voiceModeActive },
+            // The brain's own policy from the start, not the use case's default of true: a turn sent before the
+            // prime (an engine not ready, a prompt that failed to build) would read as thought out, lose its
+            // spoken cap, and start its stream parser inside a think block (code review, 2026-12-17).
+            thinkingEnabled = ThinkingPolicy.enabled(model),
             pageFetcher = pageFetcher,
             answerStyle = { AnswerStyle.picked(preferences.getString(AnswerStyle.PREF_KEY, null)) },
             // The same brain that carries memories follows a conversation (MemoryRide: Big).

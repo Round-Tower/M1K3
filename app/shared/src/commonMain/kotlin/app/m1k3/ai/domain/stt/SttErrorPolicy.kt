@@ -74,13 +74,19 @@ object SttErrorPolicy {
 
     /**
      * Whether error [code], from the phone's default recogniser asked to stay offline, means it cannot listen that
-     * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10). Then the listen is
-     * asked again without the offline ask, once. Not with words already [heard]: they are kept instead.
+     * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10); or, while it has
+     * never once been ready offline on this phone ([everReady]), any failure (the code a phone gives for "no
+     * offline pack" is unseen, and hearing nothing for good would leave voice mode deaf). Then the listen is asked
+     * again without the offline ask, once. Not for a missing permission, and not with words already [heard].
      */
     fun dropsOfflineOnly(
         code: Int,
         heard: Boolean,
-    ): Boolean = !heard && (onDeviceLacksLanguage(code) || kind(code) == SttErrorKind.NETWORK)
+        everReady: Boolean,
+    ): Boolean =
+        !heard &&
+            code != PERMISSIONS &&
+            (!everReady || onDeviceLacksLanguage(code) || kind(code) == SttErrorKind.NETWORK)
 
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),

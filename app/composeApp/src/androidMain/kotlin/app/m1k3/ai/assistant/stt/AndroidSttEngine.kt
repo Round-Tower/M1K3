@@ -108,6 +108,8 @@ class AndroidSttEngine internal constructor(
     private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     /** Whether this phone has a recogniser that works on the phone alone. Asked once. */
     private val onDeviceAvailable: () -> Boolean = { false },
+    /** Whether listens ask to stay offline at first ([offlineOnly]). */
+    preferOffline: Boolean = true,
 ) : SttEngine {
     constructor(context: Context) : this(
         context,
@@ -180,7 +182,11 @@ class AndroidSttEngine internal constructor(
         override fun onReadyForSpeech(params: Bundle?) {
             if (!current("ready")) return
             ready = true
-            if (onDevice == true) onDeviceReadyOnce = true
+            if (onDevice == true) {
+                onDeviceReadyOnce = true
+            } else if (offlineOnly) {
+                offlineReadyOnce = true
+            }
             logger.d { "stt: ready (session $id)" }
             if (_state.value !is SttState.Listening) _state.value = SttState.Listening(lastPartial)
         }
@@ -258,7 +264,9 @@ class AndroidSttEngine internal constructor(
                 begin()
             }
 
-            onDevice != true && offlineOnly && SttErrorPolicy.dropsOfflineOnly(code, heard = lastPartial.isNotBlank()) -> {
+            onDevice != true &&
+                offlineOnly &&
+                SttErrorPolicy.dropsOfflineOnly(code, heard = lastPartial.isNotBlank(), everReady = offlineReadyOnce) -> {
                 // The phone's default recogniser cannot listen offline here: ask again, letting it use the network.
                 logger.w { "stt: the phone's default recogniser cannot listen offline (${SttErrorPolicy.name(code)}); asking without" }
                 offlineOnly = false
@@ -321,6 +329,8 @@ class AndroidSttEngine internal constructor(
         val here = onDevice ?: runCatching(onDeviceAvailable).getOrDefault(false).also { onDevice = it }
         if (here) {
             try {
+                // Said here, so a later move to the default is explained by its own line, not "has none".
+                saidWhy = true
                 return newRecognizer(true).also { logger.i { "stt: using the on-device recogniser" } }
             } catch (e: Exception) {
                 logger.w(e) { "stt: the on-device recogniser would not build; using the phone's default" }
@@ -340,7 +350,10 @@ class AndroidSttEngine internal constructor(
     private var saidWhy = false
 
     /** Whether listens ask to stay offline. Dropped for good, with a log line, when the default recogniser cannot. */
-    private var offlineOnly = true
+    private var offlineOnly = preferOffline
+
+    /** Whether the default recogniser, asked to stay offline, has once been ready to listen ([SttErrorPolicy.dropsOfflineOnly]). */
+    private var offlineReadyOnce = false
 
     private fun listenIntent() =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {

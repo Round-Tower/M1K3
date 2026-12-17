@@ -191,4 +191,20 @@ class Companion3DPolicyTest {
             assertEquals(shows, Companion3DPolicy.reason(inputs).startsWith("3D"), Companion3DPolicy.reason(inputs))
         }
     }
+
+    // Code review, 2026-12-17: the memory of a short reading never cleared, so after one dip the bar to KEEP the fox
+    // was 866 too, and the face flipped around 866 as it had around 716. It clears once the fox shows.
+    @Test
+    fun `a short reading is remembered until the fox shows again, and only memory sets it`() {
+        val pixel = healthy().copy(lowMemoryLineMb = 216)
+
+        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 600)), "short: remembered")
+        assertTrue(Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 800, shortBefore = true)), "not yet back: still")
+        assertTrue(!Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true)), "back: cleared")
+        assertTrue(
+            Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 900, shortBefore = true, brainResident = false)),
+            "no brain yet says nothing about memory: kept",
+        )
+        assertTrue(!Companion3DPolicy.nextShortBefore(pixel.copy(availableMemMb = 800)), "never short: stays clear")
+    }
 }

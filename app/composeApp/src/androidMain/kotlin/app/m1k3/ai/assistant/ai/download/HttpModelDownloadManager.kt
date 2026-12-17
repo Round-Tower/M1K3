@@ -364,10 +364,19 @@ class HttpModelDownloadManager(
         }
 }
 
-/** A connection that failed or was cut (worth another try), not a server's refusal or a wrong file. */
+/**
+ * A connection that failed or was cut (worth another try), not a server's refusal or a wrong file. A body the
+ * server cut short reaches Android's HTTP stack as a ProtocolException ("unexpected end of stream"). A certificate
+ * that is refused (a handshake or an unverified peer: a bad certificate, a captive portal) is not a drop: trying
+ * again would only show "Downloading" for two minutes before saying the same (code review, 2026-12-17).
+ */
 internal fun droppedConnection(e: Throwable): Boolean =
-    e is java.net.SocketException || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException ||
-        e is javax.net.ssl.SSLException || e is java.io.EOFException
+    when (e) {
+        is javax.net.ssl.SSLHandshakeException, is javax.net.ssl.SSLPeerUnverifiedException -> false
+        is java.net.SocketException, is java.net.SocketTimeoutException, is java.net.UnknownHostException -> true
+        is javax.net.ssl.SSLException, is java.io.EOFException, is java.net.ProtocolException -> true
+        else -> false
+    }
 
 /**
  * Download progress state.

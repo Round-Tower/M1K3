@@ -44,8 +44,8 @@ package app.m1k3.ai.domain.avatar
  * Review: Kev + claude-opus-5.5, 2026-12-17 — [Companion3DInputs.shortBefore]: once a reading turned the fox
  * down, it comes back only with [RISE_MB] to spare. Kev's Pixel read 267 to 1,045 MB after a brain loaded, against
  * a 716 MB bar, and the face changed between the fox and its stand-in from screen to screen. The margin is on the
- * way back only: the bar to keep the fox is unchanged, so the April guard is not loosened. Confidence 0.7: the 150
- * is a judgment from one log, not a measurement.
+ * way back only ([nextShortBefore] clears it once the fox shows): the bar to keep the fox is unchanged, so the
+ * April guard is not loosened. Confidence 0.7: the 150 is a judgment from one log, not a measurement.
  */
 data class Companion3DInputs(
     val availableMemMb: Long,
@@ -88,6 +88,18 @@ object Companion3DPolicy {
     /** The free memory (MB) below which the fox stays 2D: higher by [RISE_MB] after a short reading. */
     fun barMb(inputs: Companion3DInputs): Long =
         inputs.lowMemoryLineMb.coerceAtLeast(0) + FOX_AND_TURN_MB + if (inputs.shortBefore) RISE_MB else 0L
+
+    /**
+     * What to remember for the next reading: a short one is remembered ([shortOfMemory]) until the fox shows again,
+     * which clears it, so the bar to keep the fox stays at [barMb] without the margin. A reading that says nothing
+     * about memory (no brain yet, another face picked) leaves it as it was.
+     */
+    fun nextShortBefore(inputs: Companion3DInputs): Boolean =
+        when {
+            shortOfMemory(inputs) -> true
+            decide(inputs) == Companion3DDecision.SHOW_3D -> false
+            else -> inputs.shortBefore
+        }
 
     /** Whether the memory reading, and nothing else, is what says 2D. */
     fun shortOfMemory(inputs: Companion3DInputs): Boolean =

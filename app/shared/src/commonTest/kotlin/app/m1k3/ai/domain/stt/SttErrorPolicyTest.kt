@@ -121,11 +121,16 @@ class SttErrorPolicyTest {
     // it to stay offline; where it cannot (no offline pack, or it needs the network), it is asked again without.
     @Test
     fun `a default recogniser that cannot listen offline is asked again without, before anything is heard`() {
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 13, heard = false))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 12, heard = false))
-        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = false))
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false), "hearing nothing is not a refusal")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 9, heard = false), "nor is a missing permission")
-        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = true), "words heard are kept instead")
+        // Once it has listened offline here, only the language and network codes say it cannot.
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 13, heard = false, everReady = true))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 12, heard = false, everReady = true))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = false, everReady = true))
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false, everReady = true), "hearing nothing is not a refusal")
+        // Never once ready offline (code review: the Pixel's code for "no offline pack" is unseen), any failure but
+        // a missing permission says it cannot: else a phone could listen to silence for good.
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 7, heard = false, everReady = false))
+        assertTrue(SttErrorPolicy.dropsOfflineOnly(code = 11, heard = false, everReady = false))
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 9, heard = false, everReady = false), "nor is a missing permission")
+        assertFalse(SttErrorPolicy.dropsOfflineOnly(code = 2, heard = true, everReady = false), "words heard are kept instead")
     }
 }

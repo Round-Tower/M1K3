@@ -64,7 +64,8 @@ private val logger = Logger.withTag("VoiceHud")
  * with its latest start id. Confidence 0.7.
  * Review: Kev + claude-opus-5.5, 2026-12-17 — the microphone type is asked for only with leave to record, and
  * not again once refused (VoiceHud.asksForMicrophone): on Kev's Pixel it was refused twice in 20 ms and again at
- * every change in voice mode, each with a stack trace. Confidence 0.7: not yet seen on the phone.
+ * every change in voice mode, each with a stack trace. It asks from the front (EXTRA_FRONT) or keeps what it holds;
+ * a refusal stops the asking only until M1K3 is in front again. Confidence 0.7: not yet seen on the phone.
  */
 class VoiceHudService : Service() {
     private val hub: VoiceHudHub by inject()
@@ -76,8 +77,11 @@ class VoiceHudService : Service() {
     private var shown: HudCard? = null
     private var shownAsVoice: Boolean? = null
 
-    /** The phone refused the microphone type once in this service's life: not asked again until it is started anew. */
-    private var micRefused = false
+    /**
+     * Whether the microphone type may be asked for: set by a start from M1K3 in front ([EXTRA_FRONT]), cleared by a
+     * refusal (the phone says the app is not in front), so it is not asked again until M1K3 is in front again.
+     */
+    private var mayAskForMic = false
     private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -117,6 +121,7 @@ class VoiceHudService : Service() {
     ): Int {
         intent?.getStringExtra(EXTRA_ACTION)?.let { name -> runCatching { HudAction.valueOf(name) }.getOrNull()?.let(::act) }
         lastStartId = startId
+        if (intent?.getBooleanExtra(EXTRA_FRONT, false) == true) mayAskForMic = true
         // Every start may be a startForegroundService, which must show its card at once, even if
         // M1K3 has already stopped (then it comes straight down again).
         val card = currentCard() ?: HudCard(HudLine.SPEAKING, listOf(HudAction.STOP), voiceMode = false)
@@ -177,7 +182,7 @@ class VoiceHudService : Service() {
         s.setPlaybackState(playbackFor(card))
         s.isActive = true
         val notification = notificationFor(card, s)
-        val withMic = VoiceHud.asksForMicrophone(card.voiceMode, micAllowed(), micRefused)
+        val withMic = VoiceHud.asksForMicrophone(card.voiceMode, micAllowed(), mayAskForMic, holding = shownAsVoice == true)
         if (shownAsVoice != withMic || shown == null) {
             startOnTop(notification, withMic)
         } else {
@@ -205,8 +210,8 @@ class VoiceHudService : Service() {
             shownAsVoice = voiceMode
         } catch (e: Exception) {
             // The microphone type is refused when the app is not in front (Android 14); keep the card at least,
-            // and do not ask again in this service's life (it asked twice in 20 ms on Kev's Pixel, 2026-12-16).
-            micRefused = true
+            // and do not ask again until M1K3 is in front (it asked twice in 20 ms on Kev's Pixel, 2026-12-16).
+            if (voiceMode) mayAskForMic = false
             logger.w { "Card with the microphone refused (${e::class.simpleName}); showing it for playback only" }
             runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, media) }
                 .onSuccess { shownAsVoice = false }
@@ -290,6 +295,9 @@ class VoiceHudService : Service() {
         private const val REQUEST_BASE = 100
         private const val EXTRA_ACTION = "app.m1k3.hud.ACTION"
 
+        /** Set on a start from M1K3 in front: the microphone may be asked for. */
+        private const val EXTRA_FRONT = "app.m1k3.hud.FRONT"
+
         /** The card's inputs, as one flow of cards. */
         fun cards(
             hub: VoiceHudHub,
@@ -300,10 +308,17 @@ class VoiceHudService : Service() {
          * Starts the card when one is wanted and none is up. Android refuses a start
          * from the background (12 and later); then there is no card, and M1K3 says so in its log.
          */
-        fun startIfWanted(context: Context) {
+        fun startIfWanted(
+            context: Context,
+            /** M1K3 is in front: the card may ask for the microphone ([VoiceHud.asksForMicrophone]). */
+            front: Boolean = false,
+        ) {
             // Always asked, even while one is up: it may be on its way down (review pass, 2026-12-05).
             try {
-                ContextCompat.startForegroundService(context, Intent(context, VoiceHudService::class.java))
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, VoiceHudService::class.java).putExtra(EXTRA_FRONT, front),
+                )
             } catch (e: Exception) {
                 logger.w(e) { "The card could not start (app not in front?)" }
             }

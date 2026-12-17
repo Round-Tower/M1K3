@@ -97,11 +97,11 @@ fun PhosphorFoxHero(
         remember(brainReady, userEnabled, forced) {
             val (read, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
             val inputs = read.copy(shortBefore = FoxGateMemory.shortBefore)
-            if (Companion3DPolicy.shortOfMemory(inputs)) FoxGateMemory.shortBefore = true
+            FoxGateMemory.shortBefore = Companion3DPolicy.nextShortBefore(inputs)
             val reason = Companion3DPolicy.reason(inputs)
             // Said when the answer or its cause changes, not at every screen: the same reading three
             // times in a second filled Kev's log (2026-12-16).
-            if (FoxGateMemory.changed(reason)) logger.i { "fox gate: $reason; $systemLine" }
+            if (FoxGateMemory.changed(reason, inputs, systemLine)) logger.i { "fox gate: $reason; $systemLine" }
             Companion3DPolicy.decide(inputs)
         }
 
@@ -204,11 +204,27 @@ private object FoxGateMemory {
     @Volatile
     private var lastSaid: String? = null
 
-    /** Whether [reason], its numbers aside, differs from the last one said. */
-    fun changed(reason: String): Boolean {
-        val gist = reason.replace(Regex("""\d+"""), "#")
-        if (gist == lastSaid) return false
+    @Volatile
+    private var lastMb: Long? = null
+
+    /**
+     * Whether this reading is worth a line: always under the debug switch (its readings are how the bar was
+     * measured); otherwise when the reason, its numbers aside, the bar or Android's own low-memory flag changed,
+     * or free memory moved by [MOVED_MB] since the last line (code review, 2026-12-17).
+     */
+    fun changed(
+        reason: String,
+        inputs: Companion3DInputs,
+        systemLine: String,
+    ): Boolean {
+        val words = reason.replace(Regex("""\d+"""), "#")
+        val gist = "$words bar=${Companion3DPolicy.barMb(inputs)} low=${systemLine.substringAfter("lowMemory=")}"
+        val moved = lastMb?.let { kotlin.math.abs(inputs.availableMemMb - it) >= MOVED_MB } ?: true
+        if (!inputs.forced && gist == lastSaid && !moved) return false
         lastSaid = gist
+        lastMb = inputs.availableMemMb
         return true
     }
+
+    private const val MOVED_MB = 100L
 }

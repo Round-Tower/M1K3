@@ -78,11 +78,14 @@ class VoiceHudTest {
 
     // Kev's Pixel, 2026-12-16: the card asked for the microphone, was refused, and asked again 20 ms
     // later and at every change in voice mode, each with a stack trace.
+    // Code review, 2026-12-17: a refusal remembered for the service's life left voice mode without the microphone
+    // after M1K3 came back to the front. It is asked for from the front, kept once held, and not asked for otherwise.
     @Test
-    fun `the card asks for the microphone only in voice mode, with leave, and not again once refused`() {
-        assertTrue(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, refusedBefore = false))
-        assertFalse(VoiceHud.asksForMicrophone(voiceMode = false, micAllowed = true, refusedBefore = false))
-        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = false, refusedBefore = false))
-        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, refusedBefore = true))
+    fun `the card asks for the microphone in voice mode, with leave, from the front or while it holds it`() {
+        assertTrue(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, mayAsk = true, holding = false))
+        assertTrue(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, mayAsk = false, holding = true))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = true, mayAsk = false, holding = false))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = false, micAllowed = true, mayAsk = true, holding = true))
+        assertFalse(VoiceHud.asksForMicrophone(voiceMode = true, micAllowed = false, mayAsk = true, holding = true))
     }
 }

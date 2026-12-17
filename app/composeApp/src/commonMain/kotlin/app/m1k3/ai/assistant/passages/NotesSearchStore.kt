@@ -48,7 +48,9 @@ private val logger = Logger.withTag("NotesSearchStore")
  * Review: Kev + claude-opus-5.5, 2026-12-17 — a dropped connection ([Step.Stopped.dropped]) is tried again,
  * [RETRY_AFTER_MS], before the fetch gives its yes back: on Kev's Pixel it died twice on a drop minutes in and
  * waited a day for him to open Settings. The tries are this sitting's only; the yes still never outlives a
- * fetch that stopped. Confidence 0.8: tested over the stand-in; the real drop is seen only on a phone.
+ * fetch that stopped. A try that got further earns the tries back. The yes never named a network, so a retry
+ * may finish on mobile data where the drop was on Wi-Fi, as the first try could have. Confidence 0.8: tested
+ * over the stand-in; the real drop is seen only on a phone.
  */
 class NotesSearchStore(
     private val isHere: () -> Boolean,
@@ -172,6 +174,7 @@ class NotesSearchStore(
                     }
                     var tries = 0
                     while (true) {
+                        val partBefore = partBytes()
                         // Done and Stopped are the fetch's last word: stop listening there, so the next
                         // yes starts a new fetch instead of waiting on one that has nothing more to say.
                         var last: Step? = null
@@ -191,6 +194,8 @@ class NotesSearchStore(
                                 }
                             }
                         val stop = last as? Step.Stopped ?: break
+                        // A try that got further earns its tries back: a flaky line still gets there (code review).
+                        if (partBytes() > partBefore) tries = 0
                         val wait = RETRY_AFTER_MS.getOrNull(tries)
                         if (!stop.dropped || wait == null) {
                             logger.w { "The notes model's fetch stopped: ${stop.why}" }
@@ -201,7 +206,8 @@ class NotesSearchStore(
                         logger.i {
                             "The notes model's connection dropped; trying again in ${wait / 1000} s ($tries of ${RETRY_AFTER_MS.size})"
                         }
-                        show(mine, NotesSearchState.Fetching(null))
+                        // The bar stays where the fetch got to while it waits.
+                        show(mine, NotesSearchState.Fetching(NotesSearchState.percentOf(partBytes())))
                         delay(wait)
                     }
                 } catch (cancelled: CancellationException) {

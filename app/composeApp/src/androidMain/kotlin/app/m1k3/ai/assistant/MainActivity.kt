@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -240,10 +241,16 @@ class MainActivity : ComponentActivity() {
 
         // card: the phone's card comes up when M1K3 speaks or voice mode opens (the service then
         // follows it, and ends itself when nothing is left to show).
+        // Only while M1K3 is in front (code review, 2026-12-17, Kev + claude-opus-5.5): a start from behind cannot be
+        // given the microphone, and asking from there is what took it away on Kev's Pixel. Coming back to the front
+        // starts it again with the card on screen, so the microphone is asked for afresh; behind, the running
+        // service follows the cards itself.
         lifecycleScope.launch {
-            VoiceHudService
-                .cards(hudHub, speakingState)
-                .collect { card -> if (card != null) VoiceHudService.startIfWanted(this@MainActivity) }
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                VoiceHudService
+                    .cards(hudHub, speakingState)
+                    .collect { card -> if (card != null) VoiceHudService.startIfWanted(this@MainActivity, front = true) }
+            }
         }
 
         // tools/eval/android's launch contract — a strict no-op on an ordinary

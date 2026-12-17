@@ -162,6 +162,26 @@ class NotesSearchStoreTest {
             assertFalse(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
         }
 
+    // Code review, 2026-12-17: a line that gets further before each drop should not run out of tries.
+    @Test
+    fun `a try that got further earns its tries back, and the wait shows how far it got`() =
+        runTest {
+            val store = store()
+            store.accept()
+            runCurrent()
+            repeat(NotesSearchStore.RETRY_AFTER_MS.size + 2) { n ->
+                part = 50_000_000L * (n + 1)
+                steps.emit(NotesSearchStore.Step.Stopped("Software caused connection abort", dropped = true))
+                runCurrent()
+                assertEquals(NotesSearchState.Fetching(NotesSearchState.percentOf(part)), store.state.value)
+                advanceTimeBy(NotesSearchStore.RETRY_AFTER_MS.last() + 1)
+                runCurrent()
+            }
+
+            assertEquals(NotesSearchStore.RETRY_AFTER_MS.size + 3, fetches)
+            assertTrue(consent.isAccepted(EmbeddingModelSpec.MODEL_ID))
+        }
+
     @Test
     fun `cancel while waiting to try again fetches nothing more`() =
         runTest {

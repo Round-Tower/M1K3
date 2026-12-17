@@ -141,4 +141,13 @@ class DownloadNeedsAYesTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `a body cut short is a drop, and a refused certificate is not`() {
+        assertTrue(droppedConnection(java.net.ProtocolException("unexpected end of stream")))
+        assertTrue(droppedConnection(javax.net.ssl.SSLException("Connection reset")))
+        assertFalse(droppedConnection(javax.net.ssl.SSLHandshakeException("certificate not trusted")))
+        assertFalse(droppedConnection(javax.net.ssl.SSLPeerUnverifiedException("no peer certificate")))
+        assertFalse(droppedConnection(java.io.FileNotFoundException("404")))
+    }
 }
