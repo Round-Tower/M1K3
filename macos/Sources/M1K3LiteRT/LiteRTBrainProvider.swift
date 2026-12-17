@@ -41,6 +41,9 @@
 //  Confidence 0.75.
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — `maxWindowTokens` now reads `LiteRTWindow.max`, where the eval's
 //  window knob is parsed and tested. No behaviour change. Confidence unchanged.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — the `litert send` log line now carries the window and per-send
+//  timings (openMs: retire + purge + open; firstMs: send to first streamed piece, so prefill; sendMs; pieces),
+//  so the window A/B measures prefill and decode instead of modelling them. Log only. Confidence unchanged.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -374,6 +377,10 @@
             }
             let conversation: Conversation
             let text: String
+            // Per-send timings for the log line (the window A/B, 2026-12-17): LiteRT records none in the
+            // scorecards, so prefill and decode are read from here.
+            let clock = ContinuousClock()
+            let opened = clock.now
             switch LiteRTPromptDelta.plan(held: held, fullRender: fullRender) {
             case let .append(tail):
                 // `held` is only non-empty with a live conversation of this owner, and the gate
@@ -393,6 +400,9 @@
                 RepetitionPenaltyConfig(repetitionPenalty: $0, windowSize: sampling.repetitionWindow)
             }
             var generated = ""
+            var pieces = 0
+            let sent = clock.now
+            var firstPiece: ContinuousClock.Instant?
             // LiteRT: a conversation is never used after `cancel()`, and no two calls on it overlap.
             // So a stop that arrives before or during the (synchronous) send call is held until the
             // call returns, and `cancel()` runs once, after it.
@@ -407,6 +417,8 @@
                     if stop.withLock({ $0.started() }) { try? conversation.cancel() }
                     for try await message in stream {
                         let piece = message.contents.toString
+                        if firstPiece == nil { firstPiece = clock.now }
+                        pieces += 1
                         generated += piece
                         onChunk(piece, message.channels["thought"])
                     }
@@ -420,6 +432,9 @@
                 retireCurrent()
                 throw error
             }
+            let done = clock.now
+            let openMs = Self.ms(sent - opened), sendMs = Self.ms(done - sent)
+            let firstMs = firstPiece.map { Self.ms($0 - sent) } ?? -1
             // What the session believes the KV holds, checked against the KV's own count (BOS
             // included). Drift of any kind means the next send must not append.
             let mirror = fullRender + generated
@@ -439,8 +454,17 @@
                 return (s.appends, s.restarts, s.kvMismatches)
             }
             liteRTLog.notice(
-                "litert send \(text.count == fullRender.count ? "full" : "append", privacy: .public) chars=\(text.count)/\(fullRender.count) kv=\(actual) mirror=\(expected) generated=\(generated.count) appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2)"
+                """
+                litert send \(text.count == fullRender.count ? "full" : "append", privacy: .public) \
+                chars=\(text.count)/\(fullRender.count) kv=\(actual) mirror=\(expected) generated=\(generated.count) \
+                appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2) window=\(windowTokens) \
+                openMs=\(openMs) firstMs=\(firstMs) sendMs=\(sendMs) pieces=\(pieces)
+                """
             )
+        }
+
+        static func ms(_ duration: Duration) -> Int {
+            Int(duration / .milliseconds(1))
         }
 
         private func openConversation(_ loaded: Loaded, sampling: LiteRTSampling, owner: UUID) async throws -> Conversation {
