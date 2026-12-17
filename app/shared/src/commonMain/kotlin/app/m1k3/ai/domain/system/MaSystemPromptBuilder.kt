@@ -50,6 +50,21 @@ data class SystemPromptInput(
  * the injection logic.
  */
 class MaSystemPromptBuilder {
+    companion object {
+        /** The compact prompt's invitation to think, for a brain that thinks. */
+        const val TEACHES_THINKING = " Reason privately before answering — the user sees only your reply."
+
+        /** The full prompt's thinking block. */
+        const val TEACHES_THINKING_FULL = "--- Thinking ---\nReason privately before you answer — the user sees only your final reply.\n\n"
+
+        /**
+         * [systemPrompt] for a turn told not to think (a spoken one, ThinkingPolicy.thinksThisTurn): the invitation
+         * to reason is taken out, or the brain writes its reasoning into the answer, which is then said aloud (F6).
+         * Kev + claude-opus-5.5, 2026-12-17 (code review of the voice fast path).
+         */
+        fun withoutThinking(systemPrompt: String): String = systemPrompt.replace(TEACHES_THINKING_FULL, "").replace(TEACHES_THINKING, "")
+    }
+
     fun build(input: SystemPromptInput): String =
         when (input.tier) {
             SystemPromptTier.FULL -> buildFull(input)
@@ -113,9 +128,7 @@ class MaSystemPromptBuilder {
             // <|channel>thought; the template drives the real thinking now that
             // reasoning_format=AUTO (F2). The prompt only invites it.
             if (input.teachesThinking) {
-                appendLine("--- Thinking ---")
-                appendLine("Reason privately before you answer — the user sees only your final reply.")
-                appendLine()
+                append(TEACHES_THINKING_FULL)
             }
 
             // Final instruction
@@ -132,7 +145,7 @@ class MaSystemPromptBuilder {
 
         return buildString {
             append(M1K3Persona.compactWiring)
-            if (input.teachesThinking) append(" Reason privately before answering — the user sees only your reply.")
+            if (input.teachesThinking) append(TEACHES_THINKING)
             appendLine()
             append("Use markdown.")
             input.currentDate?.let {

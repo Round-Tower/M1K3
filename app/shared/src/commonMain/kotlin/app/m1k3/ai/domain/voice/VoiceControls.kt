@@ -24,6 +24,19 @@ data class VoiceMicControl(
 }
 
 /**
+ * The switch for thinking in voice mode, as the voice screen draws it: one word that stays put, and a
+ * state that says what it costs. On, Big thinks before a spoken answer and the first word is slow; off,
+ * the answer comes quickly ([app.m1k3.ai.domain.ai.ThinkingPolicy.thinksThisTurn]).
+ */
+data class VoiceThinkControl(
+    val on: Boolean,
+) {
+    val label: String get() = VoiceControls.THINK_LABEL
+    val accessibilityLabel: String get() = "Think before answering"
+    val stateDescription: String get() = if (on) "On, slower answers" else "Off, quick answers"
+}
+
+/**
  * The voice screen's controls as rules, so the screen only draws them.
  *
  * The button sits in the same place in every state and never disappears: while
@@ -47,6 +60,23 @@ data class VoiceMicControl(
  * The face gets its own tap label, and none when a tap does nothing.
  */
 object VoiceControls {
+    /** The word under the switch for thinking in voice mode. */
+    const val THINK_LABEL = "Think"
+
+    /**
+     * The switch for thinking in voice mode, or null where it would change nothing: a brain that does not
+     * think answers quickly either way. The iPhone took its in-mode button away for the same reason.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none (new function).
+     * Context: Kev, testing build 18 on his Pixel: "perhaps the voice screen should have this toggle - it
+     * is slow". It moves here from Settings, where it sat under "Think first". Confidence 0.75: the word
+     * and the place are mine, unseen by Kev.
+     */
+    fun think(
+        brainThinks: Boolean,
+        voiceThinks: Boolean,
+    ): VoiceThinkControl? = if (brainThinks) VoiceThinkControl(voiceThinks) else null
+
     /** The word under the button that leaves voice mode. */
     const val LEAVE_LABEL = "Leave"
     const val LEAVE_ACCESSIBILITY_LABEL = "Leave voice mode"

@@ -75,6 +75,7 @@ import app.m1k3.ai.assistant.voice.Speaker
 import app.m1k3.ai.assistant.voice.VoiceLoopController
 import app.m1k3.ai.assistant.voice.runVoiceTurn
 import app.m1k3.ai.domain.ai.BrainConfig
+import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.home.HomeAsk
 import app.m1k3.ai.domain.launch.LaunchShortcut
@@ -82,6 +83,7 @@ import app.m1k3.ai.domain.launch.SharedIn
 import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.voice.VoiceControls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -647,6 +649,9 @@ private fun MaAppContent() {
                     val helloPrefs: PreferencesStoreInterface = koinInject()
                     val voiceGreeter = remember(helloPrefs) { greeterOnThisPhone(helloPrefs) }
                     val chatState by chatViewModel.collectAsState()
+                    // Thinking in voice mode, switched on the screen itself and only while the brain thinks
+                    // (VoiceControls.think). Each turn reads it as it starts, so a switch takes the next answer.
+                    var voiceThinks by remember { mutableStateOf(ThinkingPolicy.voiceThinks) }
                     VoiceScreen(
                         controller = controller,
                         onExit = { navController.navigateUp() },
@@ -661,6 +666,16 @@ private fun MaAppContent() {
                                 { voiceGreeter.voice(helloPrefs.getString(PreferenceKeys.USER_NAME, null)) }
                             },
                         onWelcomed = voiceGreeter::said,
+                        think =
+                            VoiceControls.think(
+                                brainThinks = ThinkingPolicy.enabled(chatState.currentModel),
+                                voiceThinks = voiceThinks,
+                            ),
+                        onThink = { on ->
+                            voiceThinks = on
+                            ThinkingPolicy.voiceThinks = on
+                            helloPrefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
+                        },
                     )
                 }
 
