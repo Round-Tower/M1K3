@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.domain.avatar.PixelFace
@@ -57,6 +58,10 @@ import app.m1k3.ai.domain.avatar.PixelFace
  * frame: no frame clock, no breathing. M1K3 Home is in front all day, and the Mac
  * measured an always-on backdrop at about 46% CPU whatever it drew; the home face
  * moves only for a moment after you arrive or touch it. Confidence 0.8.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the mood colours moved out to [faceInk], shared with the 3D
+ * face ([PixelFaceSolidAvatar]), which stands in for this one in the chat and in voice mode. Nothing drawn
+ * here changes. Confidence unchanged.
  */
 @Composable
 fun PixelFaceAvatar(
@@ -81,18 +86,7 @@ fun PixelFaceAvatar(
     val breathe: State<Float> = if (animate) breathingScale() else remember { mutableFloatStateOf(1f) }
 
     val isActive = state.activity.isActive
-    // The iPhone app's mapping (AvatarState.swift + AvatarEmotion+SwiftUI.swift):
-    // listening and thinking read as thinking, generating as excited, speaking
-    // as happy, an error as angry. At rest the face is plain ink.
-    val activityTint =
-        when (state.activity) {
-            AvatarActivity.LISTENING -> MaColors.MoodThinking
-            AvatarActivity.THINKING -> MaColors.MoodThinking
-            AvatarActivity.GENERATING -> MaColors.MoodExcited
-            AvatarActivity.SPEAKING -> MaColors.MoodHappy
-            AvatarActivity.ERROR -> MaColors.MoodAngry
-            AvatarActivity.IDLE -> MaColors.Ink
-        }
+    val activityTint = faceInk(state.activity)
 
     Canvas(
         modifier =
@@ -135,6 +129,21 @@ fun PixelFaceAvatar(
         }
     }
 }
+
+/**
+ * The colour the face is lit in, flat or solid. The iPhone app's mapping (AvatarState.swift +
+ * AvatarEmotion+SwiftUI.swift): listening and thinking read as thinking, generating as excited, speaking as
+ * happy, an error as angry. At rest the face is plain ink.
+ */
+internal fun faceInk(activity: AvatarActivity): Color =
+    when (activity) {
+        AvatarActivity.LISTENING -> MaColors.MoodThinking
+        AvatarActivity.THINKING -> MaColors.MoodThinking
+        AvatarActivity.GENERATING -> MaColors.MoodExcited
+        AvatarActivity.SPEAKING -> MaColors.MoodHappy
+        AvatarActivity.ERROR -> MaColors.MoodAngry
+        AvatarActivity.IDLE -> MaColors.Ink
+    }
 
 /** The face's slow breath (1.00 → 1.02 over four seconds), as a State to read in the draw phase. */
 @Composable

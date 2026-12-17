@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,6 +61,11 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  *
  * Review: Kev + claude-fable-5.2, 2026-12-06 (later) — [resting], passed to the fox's view; the
  * tube's own flicker holds still at rest. The chat passes nothing and is unchanged. Confidence 0.6.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — [fallbackSolid]: the chat and voice mode ask for the 3D pixel
+ * face ([PixelFaceSolidAvatar]) as the fox's stand-in (Kev: "the pixel face needs to move to 3D - like iOS /
+ * Mac"). It is asked for by the screen, not by the Settings choice: M1K3 Home passes nothing and keeps the
+ * flat face, which is small there, in front all day and wears a hat fitted to the flat grid. Confidence 0.7.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -77,6 +84,10 @@ fun PhosphorFoxHero(
     crt: Boolean = true,
     /** Moving, but gently (M1K3 Home at rest): the fox draws about half as often and its tube holds still. */
     resting: Boolean = false,
+    /** Whether the pixel face that stands in for the fox is the 3D one (the chat, voice mode) or the flat one. */
+    fallbackSolid: Boolean = false,
+    /** Told true while the 3D pixel face is what is on screen, false when it leaves: it fills its box as the fox does not. */
+    onSolidFace: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val decision =
@@ -92,7 +103,7 @@ fun PhosphorFoxHero(
             // 2D face rather than stranding the user on an empty CRT.
             var foxFailed by remember { mutableStateOf(false) }
             if (foxFailed) {
-                PixelFaceAvatar(state = state, modifier = modifier, animate = fallbackAnimates)
+                StandInFace(state, modifier, fallbackAnimates, fallbackSolid, onSolidFace)
             } else {
                 val treatment = CrtTreatment.forActivity(state.activity.isActive, state.intensity)
                 Box(modifier) {
@@ -117,8 +128,28 @@ fun PhosphorFoxHero(
             }
         }
 
-        Companion3DDecision.FALLBACK_2D ->
-            PixelFaceAvatar(state = state, modifier = modifier, animate = fallbackAnimates)
+        Companion3DDecision.FALLBACK_2D -> StandInFace(state, modifier, fallbackAnimates, fallbackSolid, onSolidFace)
+    }
+}
+
+/** The pixel face where the fox is not: the cubes for a screen that asked for them, the flat face otherwise. */
+@Composable
+private fun StandInFace(
+    state: AvatarState,
+    modifier: Modifier,
+    animate: Boolean,
+    solid: Boolean,
+    onSolidFace: (Boolean) -> Unit,
+) {
+    if (solid) {
+        val shown by rememberUpdatedState(onSolidFace)
+        DisposableEffect(Unit) {
+            shown(true)
+            onDispose { shown(false) }
+        }
+        PixelFaceSolidAvatar(state = state, modifier = modifier, animate = animate)
+    } else {
+        PixelFaceAvatar(state = state, modifier = modifier, animate = animate)
     }
 }
 

@@ -161,6 +161,9 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * too - the pixel face seems to default there"). It now draws a row of bars in the face's place:
  * the microphone's level while listening, a drawn swell while M1K3 speaks (`voiceBars`, VoiceBars).
  * Confidence 0.65: seen on the emulator; the Pixel's recogniser may report no level.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the pixel face here is the 3D one, as in the chat
+ * (`fallbackSolid`). Seen on the emulator. Confidence unchanged.
  */
 @Composable
 fun VoiceScreen(
@@ -339,10 +342,13 @@ internal fun VoiceScreenContent(
         // thinks, in between while it speaks, still for reduce motion and
         // battery saver.
         var faceBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        // The 3D pixel face fills its box with cubes: the field keeps clear of the matrix itself, corners and all.
+        var solidFace by remember { mutableStateOf(false) }
         LifeBackdrop(
             mood = avatarState.activity.lifeMood(),
             animate = motionAllowed,
-            keepClearOf = faceBounds,
+            keepClearOf = faceBounds?.let { if (solidFace) app.m1k3.ai.assistant.avatar.pixelFaceSolidBounds(it) else it },
+            keepClearToCorners = solidFace,
         )
         Column(
             modifier =
@@ -395,6 +401,8 @@ internal fun VoiceScreenContent(
                         forced = forceFox,
                         animate = motionAllowed,
                         steer = foxSteer,
+                        fallbackSolid = true,
+                        onSolidFace = { solidFace = it },
                         modifier =
                             Modifier
                                 .widthIn(max = FACE_MAX_WIDTH)

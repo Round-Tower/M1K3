@@ -75,6 +75,10 @@ import app.m1k3.ai.domain.avatar.FaceChoice
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (fox turntable) — passes the chat's [FoxSteer] to the
  * fox, so a sideways drag on an empty chat turns it. Confidence unchanged.
+ *
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the pixel face here is the 3D one ([PixelFaceSolidAvatar]),
+ * as on the iPhone. Receded, it holds the pose it had, and the Life field keeps clear of its whole matrix,
+ * corners included. Seen on the emulator. Confidence 0.6.
  */
 @Composable
 fun ChatBackdrop(
@@ -104,6 +108,8 @@ fun ChatBackdrop(
 
     // The face's box on screen, so the Life field can keep clear of it.
     var faceBounds by remember { mutableStateOf<Rect?>(null) }
+    // The 3D pixel face fills its box with cubes, so the field keeps clear of the matrix itself, corners and all.
+    var solidFace by remember { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize().clearAndSetSemantics { }) {
         // Behind the face: the Life field. It keeps moving while M1K3 thinks and
         // speaks (that is when it is meant to be seen), and holds still only for
@@ -112,7 +118,8 @@ fun ChatBackdrop(
             mood = state.activity.lifeMood(),
             animate = !reduceMotion && !lowPower,
             dim = if (isReading || isTyping) LIFE_DIM_BEHIND_TEXT else 1f,
-            keepClearOf = if (face.showsFace) faceBounds else null,
+            keepClearOf = if (face.showsFace) faceBounds?.let { if (solidFace) pixelFaceSolidBounds(it) else it } else null,
+            keepClearToCorners = solidFace,
         )
         // "None" is no face at all: the Life field is the whole backdrop.
         if (face.showsFace) {
@@ -124,6 +131,8 @@ fun ChatBackdrop(
                 forced = forceFox,
                 animate = treatment.animatesMotion,
                 steer = steer,
+                fallbackSolid = true,
+                onSolidFace = { solidFace = it },
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
@@ -169,6 +178,34 @@ internal fun ChatBackdropFoxSpeakingPreview() =
 internal fun ChatBackdropFoxRecededPreview() =
     MaTheme {
         ChatBackdrop(state = AvatarState(), brainReady = true, isReading = true, isTyping = false, forceFox = true)
+    }
+
+// The pixel face as the chat shows it (the 3D one), over the Life field: at rest, at work, and receded.
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropPixelFacePreview() =
+    MaTheme {
+        ChatBackdrop(state = AvatarState(), brainReady = true, isReading = false, isTyping = false, face = FaceChoice.PIXEL_FACE)
+    }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropPixelFaceThinkingPreview() =
+    MaTheme {
+        ChatBackdrop(
+            state = AvatarState(activity = AvatarActivity.THINKING),
+            brainReady = true,
+            isReading = false,
+            isTyping = false,
+            face = FaceChoice.PIXEL_FACE,
+        )
+    }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun ChatBackdropPixelFaceRecededPreview() =
+    MaTheme {
+        ChatBackdrop(state = AvatarState(), brainReady = true, isReading = true, isTyping = false, face = FaceChoice.PIXEL_FACE)
     }
 
 /** The Life field's brightness behind a transcript or a draft, as a share of its own. */
