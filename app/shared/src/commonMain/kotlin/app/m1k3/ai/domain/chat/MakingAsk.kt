@@ -258,10 +258,11 @@ object MakingAsk {
     }
 
     /**
-     * Whether [message] opens by asking for something to be made, whatever it is ("write me a snake game"): a page
+     * Whether [message] opens by asking for something to be made or to have, whatever it is ("write me a snake game",
+     * "can I have a tip calculator"): a page
      * that comes back whole for it opens by itself, as on the Mac. Not what is made, so not a route of its own.
      */
-    fun asksToMake(message: String): Boolean = making.containsMatchIn(message.trim().replace('’', '\''))
+    fun asksToMake(message: String): Boolean = makingOrHaving.containsMatchIn(message.trim().replace('’', '\''))
 
     /** Whether [message] asks for a web page to be made. */
     fun page(message: String): Boolean = made(message, page, making, theirOwn = true)
