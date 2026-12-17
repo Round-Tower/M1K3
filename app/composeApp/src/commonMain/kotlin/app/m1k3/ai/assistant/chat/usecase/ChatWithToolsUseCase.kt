@@ -204,10 +204,19 @@ class ChatWithToolsUseCase(
         var plainContext: EnrichedContext? = null,
         /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
         val style: AnswerStyle = AnswerStyle.BALANCED,
-        /** Whether this brain reasons before it answers ([thinkingEnabled]): with the person's switch on, its answer is not capped ([capped]). */
-        val thinks: Boolean = false,
+        /** Whether this brain reasons before it answers ([thinkingEnabled]). */
+        val brainThinks: Boolean = false,
+        /** The person asked for thinking in voice mode too ([ThinkingPolicy.voiceThinks]), read as the turn starts. */
+        val voiceThinks: Boolean = false,
     ) {
         val spoken: Boolean get() = trace.spoken
+
+        /**
+         * Whether this turn is thought out first ([ThinkingPolicy.thinksThisTurn]): as the brain, except a spoken
+         * turn, which is answered fast unless thinking in voice mode was asked for (2026-12-17). Not thought out,
+         * it keeps its cap ([capped]).
+         */
+        val thinks: Boolean get() = ThinkingPolicy.thinksThisTurn(brainThinks, spoken, voiceThinks)
 
         /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
         val kind: MakingAsk.Kind? = MakingAsk.kind(question)
@@ -288,9 +297,14 @@ class ChatWithToolsUseCase(
             // arrived (#986), with the thinking's size unmeasured. Confidence 0.8: pinned in
             // ChatWithToolsWebSearchTest; how long a thought-out spoken answer runs on the phone is not
             // yet heard, and it has no ceiling but the engine's own budget.
-            if (!held || (ThinkingPolicy.askedFor && thinks)) return config
-            cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
-            return config.copy(maxTokens = cap)
+            // Review: Kev + claude-opus-5.5, 2026-12-17 (later) — a spoken turn now thinks only when thinking in voice
+            // mode was asked for too ([thinks], ThinkingPolicy.thinksThisTurn); otherwise it is told not to think and
+            // keeps the cap. Kev: "voice used to use the fast path for voice". Confidence 0.8.
+            // A brain that would think, on a turn that must not (a spoken one, by default): it is told so.
+            val told = if (brainThinks && !thinks) config.copy(thinking = false) else config
+            if (!held || (ThinkingPolicy.askedFor && thinks)) return told
+            cap = if (spoken) SpokenTurn.cap(told.maxTokens) else style.cap(told.maxTokens) ?: return told
+            return told.copy(maxTokens = cap)
         }
     }
 
@@ -339,6 +353,8 @@ class ChatWithToolsUseCase(
         }
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val gate = gateReader.webGate(prompt)
+        val spoken = spokenTurns()
+        val voiceThinks = ThinkingPolicy.voiceThinks
         val box =
             TraceBox(
                 TurnTrace(
@@ -346,14 +362,15 @@ class ChatWithToolsUseCase(
                     engine = aiEngine::class.simpleName ?: "engine",
                     gate = gate,
                     offered = emptyList(),
-                    spoken = spokenTurns(),
-                    thought = thinkingEnabled,
+                    spoken = spoken,
+                    thought = ThinkingPolicy.thinksThisTurn(thinkingEnabled, spoken, voiceThinks),
                     // Another app's text is never a tap on the chip, whatever its wording.
                     reached = if (ownWords) TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore) else null,
                 ),
                 question = prompt,
                 style = answerStyle(),
-                thinks = thinkingEnabled,
+                brainThinks = thinkingEnabled,
+                voiceThinks = voiceThinks,
             ).also {
                 it.window = (aiEngine as? PromptMeter)?.windowTokens
                 it.ownWords = ownWords
@@ -1213,7 +1230,7 @@ class ChatWithToolsUseCase(
         // opener never appears in the token stream. Start the parser already
         // in thinking mode so reasoning routes to thinkingContent and the
         // ThinkingPill gets populated; visible body picks up after </think>.
-        val thinkParser = StreamingThinkTagParser(startInThinking = thinkingEnabled)
+        val thinkParser = StreamingThinkTagParser(startInThinking = box.thinks)
         // Native path ALWAYS has tools here (caller gates on relevantTools.isNotEmpty()).
         // Use the tool-focused config so small models actually trigger <tool_call>.
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
@@ -1227,7 +1244,7 @@ class ChatWithToolsUseCase(
                 messagesJson = messagesJson,
                 toolsJson = toolsJson,
                 config = config,
-                enableThinking = thinkingEnabled,
+                enableThinking = box.thinks,
                 onToken = { token ->
                     if (token.isNotEmpty()) {
                         tokenCount++

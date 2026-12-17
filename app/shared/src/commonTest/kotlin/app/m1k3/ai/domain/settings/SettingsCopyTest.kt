@@ -41,4 +41,12 @@ class SettingsCopyTest {
             SettingsCopy.Section.entries.map { it.title },
         )
     }
+
+    // Kev, 2026-12-17: "voice used to use the fast path for voice". The voice switch's words are held to the doctrine.
+    @Test
+    fun `the voice thinking switch is written and says what it costs`() {
+        assertTrue(SettingsCopy.THINK_IN_VOICE in SettingsCopy.all)
+        assertTrue(SettingsCopy.THINK_IN_VOICE_DETAIL in SettingsCopy.all)
+        assertTrue("half a minute" in SettingsCopy.THINK_IN_VOICE_DETAIL, SettingsCopy.THINK_IN_VOICE_DETAIL)
+    }
 }

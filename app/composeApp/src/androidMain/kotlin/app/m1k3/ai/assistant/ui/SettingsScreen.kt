@@ -567,6 +567,23 @@ private fun BrainGroup(
                 thinks = on
                 prefs.setBoolean(ThinkingPolicy.PREF_KEY, on)
             }
+            // Voice mode answers fast unless asked to think there too: read every turn, so it takes effect at once.
+            // Kev + claude-opus-5.5, 2026-12-17: "voice used to use the fast path for voice".
+            if (thinks) {
+                var voiceThinks by remember { mutableStateOf(prefs.getBoolean(ThinkingPolicy.VOICE_PREF_KEY, false)) }
+                RowDivider()
+                SwitchRow(
+                    icon = Icons.Default.Lightbulb,
+                    title = SettingsCopy.THINK_IN_VOICE,
+                    detail = SettingsCopy.THINK_IN_VOICE_DETAIL,
+                    checked = voiceThinks,
+                    switchTag = "think_in_voice_switch",
+                ) { on ->
+                    voiceThinks = on
+                    prefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
+                    ThinkingPolicy.voiceThinks = on
+                }
+            }
         }
     }
 }

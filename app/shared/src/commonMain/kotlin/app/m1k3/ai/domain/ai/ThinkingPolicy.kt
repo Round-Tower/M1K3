@@ -53,6 +53,30 @@ object ThinkingPolicy {
     /** What [askedFor] is saved under. */
     const val PREF_KEY = "think_before_answering"
 
+    /**
+     * The person's switch for voice mode (Settings ▸ Brain, under "Think before answering"): off, a spoken turn is
+     * answered without thinking first, whatever [askedFor] says ([thinksThisTurn]). Read every turn.
+     *
+     * Signed (this, [VOICE_PREF_KEY] and [thinksThisTurn]): Kev + claude-opus-5.5, 2026-12-17.
+     * Context: Kev, after voice said nothing with thinking on: "voice used to use the fast path for voice", and the
+     * Mac and iPhone's voice mode does not think unless its own switch is on (VoiceThinkingPolicy, "latency is the UX
+     * there"). On the Pixel thinking put the first word about 27 s out. Confidence 0.8.
+     */
+    var voiceThinks: Boolean = false
+
+    /** What [voiceThinks] is saved under. */
+    const val VOICE_PREF_KEY = "think_in_voice_mode"
+
+    /**
+     * Whether this turn is thought out first: as the brain does ([brainThinks], [enabled]), except a [spoken] turn,
+     * which thinks only when the person asked for that in voice mode too ([voiceThinks]).
+     */
+    fun thinksThisTurn(
+        brainThinks: Boolean,
+        spoken: Boolean,
+        voiceThinks: Boolean,
+    ): Boolean = brainThinks && (!spoken || voiceThinks)
+
     fun enabled(model: LlmModel): Boolean = override ?: (DEFAULT_THINKING || (askedFor && model in BIG))
 
     /**

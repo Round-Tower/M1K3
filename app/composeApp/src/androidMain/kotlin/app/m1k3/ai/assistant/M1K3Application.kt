@@ -69,6 +69,8 @@ class M1K3Application : Application() {
                 saved.getString(BrainConfig.BIG_ENGINE_KEY, null),
                 app.m1k3.ai.assistant.di.bigEngineMenu(this),
             ) != BigEngineChoice.LLAMA_CPP
+        // Voice mode thinks only when asked to there too (read every turn; Settings sets it live as well).
+        ThinkingPolicy.voiceThinks = saved.getBoolean(ThinkingPolicy.VOICE_PREF_KEY, false)
 
         val koin =
             AppInitializationManager(

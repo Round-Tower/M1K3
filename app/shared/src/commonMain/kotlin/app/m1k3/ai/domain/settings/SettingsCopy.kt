@@ -18,6 +18,8 @@ package app.m1k3.ai.domain.settings
  * Review: Kev + claude-opus-5.5, 2026-12-15 — ANSWER_LENGTH, ABOUT_YOU and THINK_FIRST with their lines
  * (Kev: "user name, a little about them, and chat output style", "model thinking toggle"). The
  * thinking line says what was measured: slower to start, no better on our checks. Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — THINK_IN_VOICE and its line: voice mode answers fast unless asked to
+ * think there too (Kev: "voice used to use the fast path for voice"). Confidence 0.75.
  */
 object SettingsCopy {
     /** The page's sections, top to bottom: what you use most first, what you rarely touch last. */
@@ -80,6 +82,11 @@ object SettingsCopy {
     const val THINK_FIRST_DETAIL =
         "Big works the answer out before it writes. Much slower to start, and no better on our checks so far. Starts when M1K3 next opens."
 
+    /** Under [THINK_FIRST], when it is on: voice mode answers fast unless this is on too (Kev + claude-opus-5.5, 2026-12-17). */
+    const val THINK_IN_VOICE = "Think in voice mode too"
+    const val THINK_IN_VOICE_DETAIL =
+        "Off, voice answers come quickly. On, Big thinks there too, and the first word can take half a minute."
+
     const val VERSION = "Version"
     const val WEBSITE = "m1k3.app"
     const val LICENSES = "Licences"
@@ -119,6 +126,8 @@ object SettingsCopy {
                 THINK_FIRST,
                 THINKING_WAIT,
                 THINK_FIRST_DETAIL,
+                THINK_IN_VOICE,
+                THINK_IN_VOICE_DETAIL,
                 VERSION,
                 WEBSITE,
                 LICENSES,

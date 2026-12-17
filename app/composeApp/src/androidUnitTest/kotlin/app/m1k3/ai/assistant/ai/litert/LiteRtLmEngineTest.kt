@@ -159,6 +159,20 @@ class LiteRtLmEngineTest {
             assertEquals(12, request.topK)
         }
 
+    // A spoken turn asks for no thinking whatever the brain's own policy (2026-12-17, Kev + claude-opus-5.5).
+    @Test
+    fun `a turn that says whether to think is obeyed, and one that does not gets the brain's policy`() =
+        runTest {
+            val engine = engine()
+            engine.initialize()
+            engine.generateStreaming(rendered, GenerationConfig(thinking = false)) {}
+            assertEquals(false, assertNotNull(runtime.model.lastRequest).thinking)
+            engine.generateStreaming(rendered, GenerationConfig(thinking = true)) {}
+            assertEquals(true, assertNotNull(runtime.model.lastRequest).thinking)
+            engine.generateStreaming(rendered, GenerationConfig()) {}
+            assertEquals(app.m1k3.ai.domain.ai.ThinkingPolicy.enabled(LlmModel.Gemma4_E2B_LiteRt), assertNotNull(runtime.model.lastRequest).thinking)
+        }
+
     @Test
     fun `a zero token cap means the engine decides, with the cap llama dot cpp would use`() =
         runTest {
