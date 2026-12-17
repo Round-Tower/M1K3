@@ -18,6 +18,8 @@ import kotlin.math.min
  * estimate on the blind set's texts; the on-device eval decides, and the margin is the one knob.
  * DEVIATION: ReadFailureReply drops the Mac's Apple-only failure classes (LookDeclined, AFMFailure), and its
  * "cannot read" sentence no longer names Mini and Lil, which are Mac brains.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — CANNOT_READ now says what failed (no room for the text
+ *   and an answer) and the two ways out; the old copy blamed the device. Confidence 0.75.
  */
 
 /** A brain that can read a text and answer about it as a stream, outside a chat turn. */
@@ -118,7 +120,8 @@ object ReadFailureReply {
 
     /** A read stopped before its first word: a line, so the text it was about stays reachable. */
     const val STOPPED = "Stopped before an answer."
-    const val CANNOT_READ = "The brain that's answering right now can't read on this device. Switch brains and ask again."
+    /** No room to read once the instructions and the question are in: a shorter ask, or a bigger brain. */
+    const val CANNOT_READ = "This brain hasn't room to read that and answer. Try a shorter question, or switch to Big in Settings."
 
     fun reply(error: Throwable): String =
         when (error) {

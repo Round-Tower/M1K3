@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Book
@@ -77,6 +78,7 @@ import androidx.compose.runtime.collectAsState as composeCollectAsState
 @Composable
 fun DocumentsScreen(
     onBack: () -> Unit = {},
+    onAsk: (id: String, title: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val importUseCase: ImportTextUseCase = koinInject()
@@ -159,6 +161,7 @@ fun DocumentsScreen(
                 else -> {
                     SourceList(
                         state = state,
+                        onAsk = { source -> onAsk(source.id, source.title) },
                         onDelete = { source -> pendingDelete = source },
                     )
                 }
@@ -235,6 +238,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 @Composable
 private fun SourceList(
     state: DocumentsUiState,
+    onAsk: (Source) -> Unit,
     onDelete: (Source) -> Unit,
 ) {
     LazyColumn(
@@ -250,7 +254,7 @@ private fun SourceList(
         // here (Kev, 2026-12-11: downloads are accepted first, each with its animation).
         item(key = "notes_search") { NotesSearchCard(documents = state.sources.size) }
         items(items = state.sources, key = Source::id) { source ->
-            SourceRow(source = source, onDelete = { onDelete(source) })
+            SourceRow(source = source, onAsk = { onAsk(source) }, onDelete = { onDelete(source) })
         }
         item { Spacer(Modifier.height(96.dp)) } // FAB clearance
     }
@@ -259,6 +263,7 @@ private fun SourceList(
 @Composable
 private fun SourceRow(
     source: Source,
+    onAsk: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -290,6 +295,14 @@ private fun SourceRow(
                 )}",
                 color = MaColors.textSecondary(),
                 maxLines = 1,
+            )
+        }
+        // Ask: the chat reads this document alone until it is put down (the read route).
+        IconButton(onClick = feel(onClick = onAsk)) {
+            Icon(
+                Icons.AutoMirrored.Filled.Chat,
+                contentDescription = "Ask about ${source.title}",
+                tint = MaColors.textSecondary(),
             )
         }
         IconButton(onClick = feel(onClick = onDelete)) {

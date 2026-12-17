@@ -734,7 +734,19 @@ private fun MaAppContent() {
                 }
 
                 screen(Screen.Documents.route) {
-                    DocumentsScreen(onBack = { navController.navigateUp() })
+                    // "Ask about this" puts the document in the chat's hand and goes back to the
+                    // chat, past Settings: every question there is read from it until it is put down.
+                    val chatViewModel =
+                        koinViewModel<ChatScreenViewModel>(
+                            viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
+                        ) { parametersOf("default") }
+                    DocumentsScreen(
+                        onBack = { navController.navigateUp() },
+                        onAsk = { id, title ->
+                            chatViewModel.readDocument(id, title)
+                            navController.popBackStack(Screen.Chat.route, inclusive = false)
+                        },
+                    )
                 }
 
                 // The recorder (Kev, 2026-12-09: "would love a recorder with a beautiful visualizer,

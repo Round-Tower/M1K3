@@ -770,6 +770,20 @@ actual val platformModule =
                         val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
                         title
                     },
+                // The whole of a document the person chose to ask about, in its own order. Same
+                // rule as the titles: an eval run is handed none of the person's library.
+                documentText =
+                    EvalAudition.personal {
+                        val library = get<PassageRepository>()
+                        val text: suspend (String) -> String? = { id ->
+                            library
+                                .getPassages(id)
+                                .sortedBy { it.sequence }
+                                .joinToString("\n\n") { it.content }
+                                .ifBlank { null }
+                        }
+                        text
+                    },
             )
         }
 
