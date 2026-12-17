@@ -13,6 +13,12 @@ import unittest
 import emu
 
 
+class AfterAnEvalTest(unittest.TestCase):
+    def test_a_read_blind_run_is_scored_by_its_own_report(self):
+        self.assertTrue(emu.scores_read_blind(["standing", "read-blind"]))
+        self.assertFalse(emu.scores_read_blind(["standing"]))
+
+
 class SerialTest(unittest.TestCase):
     def test_it_is_the_dev_emulator_unless_told(self):
         self.assertEqual(emu.serial({}), "emulator-5560")

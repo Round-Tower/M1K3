@@ -7,7 +7,8 @@
     ./emu.py install                            build the debug app and install it
     ./emu.py canary                             ArtifactSealCanaryTest, and its verdict
     ./emu.py eval <run-name> <models> <fixture files... | standing>
-                                                build, install, run.py, then answers.py
+                                                build, install, run.py, then answers.py (and, for
+                                                `read-blind`, read_blind.py's report and bar)
                                                 (a held-out file needs --held after it)
 
 Everything here goes to one emulator by serial (emulator-5560, or $M1K3_EMULATOR) and to nothing
@@ -22,6 +23,8 @@ typed is a rule that is mistyped; and a canary whose verdict is grepped out of a
 by printing nothing.
 Confidence: 0.75. The serial rule and the verdict reading are tested; the build and install path
 is the scratch scripts' own, moved, and was run on the emulator the day this was signed.
+
+Review: Kev + claude-opus-5.5, 2026-12-17 — a `read-blind` eval also prints read_blind.py's report and bar.
 """
 
 import os
@@ -154,6 +157,11 @@ def cmd_canary():
     sys.exit(0 if ok else 1)
 
 
+def scores_read_blind(fixtures):
+    """Whether a run asked for the Mac's read set, which has its own report (read_blind.py)."""
+    return "read-blind" in fixtures
+
+
 def cmd_eval(name, models, fixtures):
     run = os.path.join("runs", name)
     if os.path.exists(os.path.join(HERE, run)):
@@ -173,6 +181,9 @@ def cmd_eval(name, models, fixtures):
     if done.returncode != 0:
         sys.exit(f"run.py stopped with {done.returncode}: nothing to read")
     subprocess.run([sys.executable, "answers.py", run], cwd=HERE, check=False)
+    if scores_read_blind(fixtures):
+        # The bar's verdict is printed, not the exit code: the answers above are what is read.
+        subprocess.run([sys.executable, "read_blind.py", run], cwd=HERE, check=False)
 
 
 def main(argv):
