@@ -1,0 +1,21 @@
+## --model models/gemma-4-E2B-it.litertlm --backend gpu --prefill 4096 --decode 256 --kv 8192
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=8192 init=2.27s ttft=1.022s prefill=4059.0 tok/s decode=74.9 tok/s wall=6.8s
+MEM end footprint=213MB footprintPeak=1586MB resident=436MB residentPeak=1841MB
+## --model models/gemma-4-E2B-it.litertlm --backend gpu --prefill 4096 --decode 256 --kv 8192
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=8192 init=0.30s ttft=1.132s prefill=3664.2 tok/s decode=72.6 tok/s wall=5.0s
+MEM end footprint=119MB footprintPeak=1370MB resident=355MB residentPeak=876MB
+## --model models/gemma-4-E4B-it.litertlm --backend gpu --prefill 1024 --decode 256 --kv 2048
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=2048 init=6.02s ttft=0.759s prefill=1379.4 tok/s decode=58.4 tok/s wall=11.3s
+MEM end footprint=70MB footprintPeak=1124MB resident=466MB residentPeak=3258MB
+## --model models/gemma-4-E4B-it.litertlm --backend gpu --prefill 1024 --decode 256 --kv 2048
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=2048 init=0.41s ttft=0.716s prefill=1464.6 tok/s decode=60.1 tok/s wall=5.5s
+MEM end footprint=223MB footprintPeak=792MB resident=492MB residentPeak=754MB
+## --model models/gemma-4-E4B-it.litertlm --backend gpu --prefill 1024 --decode 256 --kv 2048
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=2048 init=0.40s ttft=0.716s prefill=1465.5 tok/s decode=59.6 tok/s wall=5.5s
+MEM end footprint=228MB footprintPeak=789MB resident=490MB residentPeak=752MB
+## --model models/gemma-4-E4B-it.litertlm --backend gpu --prefill 4096 --decode 256 --kv 8192
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=8192 init=6.50s ttft=2.895s prefill=1424.5 tok/s decode=50.3 tok/s wall=14.6s
+MEM end footprint=70MB footprintPeak=2000MB resident=443MB residentPeak=3583MB
+## --model models/gemma-4-E4B-it.litertlm --backend gpu --prefill 4096 --decode 256 --kv 8192
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=8192 init=0.40s ttft=2.916s prefill=1413.9 tok/s decode=53.1 tok/s wall=8.2s
+MEM end footprint=227MB footprintPeak=1613MB resident=498MB residentPeak=1103MB

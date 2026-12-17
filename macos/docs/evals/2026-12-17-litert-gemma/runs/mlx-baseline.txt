@@ -1,0 +1,24 @@
+== gemma-4-e2b-it-4bit 1024/256
+MLX repo=w/gemma-4-e2b-it-4bit promptTok=1008 load=2.51s ttft=2.888s prefill=381.8 tok/s decode=78.5 tok/s genTok=81 mlxPeak=4056MB
+          4504240128  maximum resident set size
+          5003448544  peak memory footprint
+== gemma-4-e2b-it-4bit 1024/256
+MLX repo=w/gemma-4-e2b-it-4bit promptTok=1008 load=1.77s ttft=0.380s prefill=3100.7 tok/s decode=105.0 tok/s genTok=81 mlxPeak=4210MB
+          4499226624  maximum resident set size
+          5221781920  peak memory footprint
+== gemma-4-e2b-it-4bit 4096/256
+MLX repo=w/gemma-4-e2b-it-4bit promptTok=4080 load=1.79s ttft=1.475s prefill=2885.0 tok/s decode=100.6 tok/s genTok=70 mlxPeak=4283MB
+          4495278080  maximum resident set size
+          5418176640  peak memory footprint
+== gemma-4-e4b-it-4bit 1024/256
+MLX repo=w/gemma-4-e4b-it-4bit promptTok=1008 load=2.65s ttft=1.224s prefill=929.9 tok/s decode=71.1 tok/s genTok=38 mlxPeak=5805MB
+          6102401024  maximum resident set size
+          6906238304  peak memory footprint
+== gemma-4-e4b-it-4bit 1024/256
+MLX repo=w/gemma-4-e4b-it-4bit promptTok=1008 load=1.87s ttft=1.071s prefill=1032.3 tok/s decode=71.1 tok/s genTok=38 mlxPeak=5805MB
+          6101909504  maximum resident set size
+          6896293216  peak memory footprint
+== gemma-4-e4b-it-4bit 4096/256
+MLX repo=w/gemma-4-e4b-it-4bit promptTok=4080 load=1.90s ttft=3.797s prefill=1097.9 tok/s decode=60.7 tok/s genTok=70 mlxPeak=5969MB
+          6102220800  maximum resident set size
+          7277696256  peak memory footprint

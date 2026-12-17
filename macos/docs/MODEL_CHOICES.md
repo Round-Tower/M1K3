@@ -725,3 +725,25 @@ Signed: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.75 — the ruling is Ke
 are measured but thin; the live precision check (grounded-Q ChatEval on a re-indexed store) is
 the verify owed.
 
+
+## 2026-12-17 — Gemma 4 E-series on LiteRT-LM: an engine, not yet a pick
+
+**What moved:** Gemma 4 E2B and E4B now run on Google's LiteRT-LM as well as MLX (`M1K3LiteRT`, ADR 0013),
+eval-only. On this Mac, same prompt, E4B's own peak is 1,613 MB footprint (3,583 MB resident, cold) on
+LiteRT against 6,941 MB on MLX; MLX decodes 15–40% faster, LiteRT prefills E4B ~35% faster
+(`docs/evals/2026-12-17-litert-gemma/`). That reopens the 2026-10-08 Lil call, where E4B tied Qwen3.5-4B on
+quality and lost only on memory (10.3 GB).
+
+**Rules for the Lil audition (Kev, 2026-12-17):**
+
+- **The RAM gate reads both own peaks.** A Lil candidate passes only if its own phys_footprint peak AND its
+  own resident peak are at or under 5 GB, sampled every 20 ms (`BrainRun.processMemory`), on both arms. MLX's
+  own counter can't see LiteRT's memory, so neither arm is judged by it alone.
+- **A tie keeps both.** If LiteRT E4B ties Qwen3.5-4B on the paired per-question chateval, both are offered as
+  Lil and the person picks; Kev picks the default later. A Gemma Lil gives a US open-weight choice that sees.
+
+**Owed:** the audition itself (Release, A-B-B-A, all kinds, `--router dispatch`, one brain per launch). It is
+blocked on the Mac's signing certificate (the eval README says how). Nothing user-facing changes until it runs.
+
+Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 — the rules are Kev's; the numbers are one Mac,
+Python mlx-vlm for the MLX side.
