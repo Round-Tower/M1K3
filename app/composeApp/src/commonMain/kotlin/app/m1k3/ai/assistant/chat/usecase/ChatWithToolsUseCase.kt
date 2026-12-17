@@ -260,8 +260,8 @@ class ChatWithToolsUseCase(
             }
         }
 
-        /** The budget a held turn was given ([capped]); the cut check reads this one, not a constant. */
-        var cap: Int = SpokenTurn.MAX_TOKENS
+        /** The budget a held turn was given ([capped]), or null where it was given none; the cut check reads this one, not a constant. */
+        var cap: Int? = null
 
         /** The turn's config, capped on a voice turn or a "Short" one. */
         fun capped(
@@ -269,8 +269,13 @@ class ChatWithToolsUseCase(
             /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
             promptChars: Int = 0,
         ): GenerationConfig {
-            // An answer that is thought out first is not capped by the length pick: its budget
-            // may have to hold the thinking too (unmeasured), and a cap could leave no answer.
+            // An answer that is thought out first is not capped, typed or spoken: its budget has to hold
+            // the thinking too, and a cap can leave no answer. On Kev's Pixel (2026-12-17) the thinking
+            // alone ran 290 to 540 tokens, and a spoken turn's 160 were spent before a word was written:
+            // voice mode heard him and said nothing. A spoken turn is still asked for a few sentences.
+            // Review: Kev + claude-fable-5.2, 2026-12-17. The spoken turn was left out of this rule when
+            // the switch arrived (2026-12-15). Confidence 0.8: pinned in ChatWithToolsWebSearchTest; how
+            // long a thought-out spoken answer runs on the phone is not yet heard.
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
             if (madeHere) {
                 // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
@@ -278,7 +283,7 @@ class ChatWithToolsUseCase(
                 room = given
                 return config.copy(maxTokens = given)
             }
-            if (!held || (!spoken && ThinkingPolicy.askedFor)) return config
+            if (!held || ThinkingPolicy.askedFor) return config
             cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
             return config.copy(maxTokens = cap)
         }
@@ -408,10 +413,12 @@ class ChatWithToolsUseCase(
 
     /**
      * A spoken answer that ran into the cap is cut back to its last whole sentence, so the voice
-     * never stops mid-word. An answer under the cap finished on its own and is left alone.
+     * never stops mid-word. An answer under the cap finished on its own and is left alone, and so
+     * is one that was given no cap: it ran into none.
      */
     private fun TraceBox.endOnSentence(event: ChatEvent): ChatEvent {
         if (!held || event !is ChatEvent.Complete) return event
+        val cap = cap ?: return event
         // A web answer's "Web sources" footer is not prose: cut the words, then put the footer back.
         val text = event.response.text
         val body = WebGrounding.withoutFooter(text)

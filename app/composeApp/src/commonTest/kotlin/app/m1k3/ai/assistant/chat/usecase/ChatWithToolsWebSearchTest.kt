@@ -10,6 +10,7 @@ import app.m1k3.ai.assistant.mocks.TestPreferencesStore
 import app.m1k3.ai.assistant.test.TestDatabaseFactory
 import app.m1k3.ai.assistant.utils.LogTap
 import app.m1k3.ai.domain.ai.GenerationConfig
+import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.events.ChatEvent
 import app.m1k3.ai.domain.chat.format.ChatFormat
 import app.m1k3.ai.domain.chat.services.ContextAssembler
@@ -520,6 +521,46 @@ class ChatWithToolsWebSearchTest {
             val text = events.filterIsInstance<ChatEvent.Complete>().single().response.text
 
             assertTrue(text.endsWith("harbour."), text.takeLast(40))
+        }
+
+    // Kev's Pixel, 2026-12-17 (Kev + claude-fable-5.2): with "Think before answering" on, voice mode
+    // heard him and said nothing. The thinking alone ran 290 to 540 tokens, so a spoken turn's 160
+    // were spent before the answer began: two turns of exactly 160 tokens and no characters.
+    @Test
+    fun `a spoken turn that is thought out first keeps its whole budget`() =
+        runTest {
+            val thought = PlainEngine()
+            val plain = PlainEngine()
+            ThinkingPolicy.askedFor = true
+            try {
+                useCase(thought, null, webSearchOn = false, spoken = true).execute("tell me about Cork").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+            useCase(plain, null, webSearchOn = false).execute("tell me about Cork").toList()
+
+            // Still asked for a few sentences: the clause is what keeps a thought-out answer short.
+            assertTrue(thought.prompts.last().contains(SpokenTurn.CLAUSE))
+            assertEquals(plain.configs.last().maxTokens, thought.configs.last().maxTokens)
+        }
+
+    // An answer that was given no cap ran into none: it is not cut back to a sentence it did not end on.
+    @Test
+    fun `an answer that was given no cap is left whole`() =
+        runTest {
+            val long = (1..40).joinToString(" ") { "Cork has a fine harbour." } + " And then the"
+            val engine = PlainEngine(long)
+            ThinkingPolicy.askedFor = true
+            val text =
+                try {
+                    val uc = useCase(engine, null, webSearchOn = false, spoken = true)
+                    val events = uc.execute("tell me about Cork").toList()
+                    events.filterIsInstance<ChatEvent.Complete>().single().response.text
+                } finally {
+                    ThinkingPolicy.askedFor = false
+                }
+
+            assertTrue(text.trimEnd().endsWith("And then the"), text.takeLast(40))
         }
 
     @Test

@@ -15,6 +15,9 @@ package app.m1k3.ai.domain.voice
  * Review: Kev + claude-opus-5.5, 2026-12-05 (pre-push review) — [cap] capped nothing in the app: its
  * config sends 0 ("engine decides"). [ranIntoCap] reads chars too (chunked engines under-count), and
  * [wholeSentences] skips abbreviations and list numbers and counts a bolded end. Confidence 0.8.
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the cap is not given to a turn that is thought out
+ * first (ChatWithToolsUseCase): on Kev's Pixel the thinking spent all 160 tokens and the voice said
+ * nothing. Such a turn keeps the clause and is not cut back. The rules here are unchanged.
  */
 object SpokenTurn {
     /** Asked after the question on a spoken turn. Kept short: a turn clause, not a second persona. */
