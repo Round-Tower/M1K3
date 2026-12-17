@@ -701,6 +701,8 @@ private fun VoicePreview(
     lastError: String? = null,
     overNetwork: Boolean = false,
     think: VoiceThinkControl? = null,
+    motion: Boolean = false,
+    wants3D: Boolean = false,
 ) {
     MaTheme {
         VoiceScreenContent(
@@ -709,7 +711,8 @@ private fun VoicePreview(
             overNetwork = overNetwork,
             think = think,
             avatarState = AvatarState(activity = activity),
-            motionAllowed = false,
+            motionAllowed = motion,
+            wants3D = wants3D,
             onAction = {},
             onLeave = {},
         )
@@ -741,6 +744,15 @@ internal fun VoiceScreenSpeakingPreview() =
         ),
         AvatarActivity.SPEAKING,
     )
+
+// The 3D face talking, in motion: its mouth opens and closes while M1K3 speaks. Open it on a device or the
+// emulator with PreviewActivity to watch it (the IDE draws one still frame).
+// Review: Kev + claude-opus-5.5, 2026-12-17 — new, for Kev's "the 3D face doesn't have a proper mouth talking
+// animation like iOS". Six frames on the emulator showed the mouth open and close. Confidence 0.7.
+@Preview
+@Composable
+internal fun VoiceScreenTalkingPreview() =
+    VoicePreview(VoiceLoopState.Speaking("Tomorrow starts dry and bright."), AvatarActivity.SPEAKING, motion = true, wants3D = true)
 
 @Preview
 @Composable
