@@ -64,7 +64,8 @@ fun ChatMessageList(
     // The one-tap search under the last answer, when it said it has no live data
     // (WebGrounding.searchOffer; Kev's Pixel, 2026-12-05, Kev + claude-opus-5.5), or when it
     // answered a question about the world from memory (2026-12-15: his log's three real searches
-    // were each typed after such an answer). A draft either way; a tool's answer is offered none.
+    // were each typed after such an answer), or when a search was held back because another app wrote
+    // the text (2026-12-17: ask first). A draft every time; a tool's answer is offered none.
     val worldReader = remember { ToolFilter() }
     val lastAnswer = messages.lastOrNull()?.takeIf { !it.isUser && !isGenerating }
     val lastQuestion = messages.lastOrNull { it.isUser }?.text
@@ -79,6 +80,7 @@ fun ChatMessageList(
                     answerUsedWeb = answer.toolResults.any { it.toolId == "web_search" },
                     webOn = canSearch,
                     worldQuestion = answer.toolResults.isEmpty() && lastQuestion?.let(worldReader::asksAboutTheWorld) == true,
+                    withheld = answer.searchWithheld,
                 )
             }
         }

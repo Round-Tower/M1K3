@@ -2059,6 +2059,7 @@ class ChatScreenViewModel(
                         ragSources = stats.ragSources,
                         toolResults = state.toolState.executedTools,
                         plainTurn = response.plainTurn,
+                        searchWithheld = response.searchWithheld,
                     )
             }
             state.copy(

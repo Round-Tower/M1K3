@@ -269,6 +269,12 @@ data class ChatMessage(
      * false there (and for a picture or a recording), and its links are plain text.
      */
     val plainTurn: Boolean = false,
+    /**
+     * A web search was held back from this answer's turn because another app wrote its text
+     * ([app.m1k3.ai.domain.chat.events.ChatResponse.searchWithheld]): the search chip is offered under it.
+     * In memory only, like [plainTurn].
+     */
+    val searchWithheld: Boolean = false,
     /** Thinking content from <think>...</think> block. Shown in collapsible ThinkingPill. */
     val thinkingContent: String? = null,
     /** How long the model spent thinking in milliseconds. Shown as "Thought for Xs". */

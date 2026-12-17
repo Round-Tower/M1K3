@@ -649,6 +649,98 @@ class ChatWithToolsWebSearchTest {
 
     // Kev's Pixel log, 2026-12-15: every real search was typed after a plain answer. The line now
     // says when the chip showed under one, and whether the search that followed came from it.
+    // Kev, 2026-12-17: "ask first". A selection or a share is one tap from text on a hostile page to a query
+    // that leaves the phone. It is answered from the brain alone, and the search is offered under the answer.
+    @Test
+    fun `another app's text is never searched for - the search is offered for the person to send`() =
+        runTest {
+            val engine = PlainEngine()
+            val executor = Executor(twoResults)
+            val chat = useCase(engine, executor, realGate = true)
+
+            val events = chat.execute("Search the web for weather in Cork", ownWords = false).toList()
+
+            assertTrue(executor.calls.isEmpty(), "a search ran for text the person did not write")
+            assertTrue(events.none { it is ChatEvent.ToolsStarted })
+            assertFalse("WHAT web_search RETURNED JUST NOW" in engine.prompts.single())
+            assertTrue(events.filterIsInstance<ChatEvent.Complete>().single().response.searchWithheld)
+
+            // The same words sent by the person (the chip's draft is exactly this) are searched for.
+            val typed = chat.execute("Search the web for weather in Cork").toList()
+            assertEquals("weather in Cork", executor.calls.single().arguments["query"])
+            assertFalse(typed.filterIsInstance<ChatEvent.Complete>().single().response.searchWithheld)
+        }
+
+    // Security read of the above, 2026-12-17: a bare "search the web" searches the message before it. When
+    // that message is another app's text, the person never chose its words, so it is drafted, not sent.
+    @Test
+    fun `a bare search after another app's text drafts it - nothing is sent unread`() =
+        runTest {
+            val database = TestDatabaseFactory.createInMemoryDatabase()
+            listOf("what is mariachi rumble", "search the web").forEachIndexed { i, text ->
+                database.messageQueries.insertMessage(
+                    id = "m$i", project_id = "default", conversation_id = null, role = "user", content = text,
+                    timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds() - 30_000L + i, tokens = null, image_uri = null, sentiment_valence = null,
+                    sentiment_arousal = null, sentiment_dominance = null, sentiment_emotion = null,
+                    sentiment_intensity = null, rag_sources = null, rag_confidence = null,
+                )
+            }
+            val executor = Executor(twoResults)
+            val registry = Registry(webSearch, executor, ToolFilter())
+            val useCase =
+                ChatWithToolsUseCase(
+                    aiEngine = PlainEngine(),
+                    contextRetrieval =
+                        ContextRetrievalUseCase(
+                            deviceInfo = MockDeviceInfoProvider.midRange(),
+                            preferences = TestPreferencesStore(),
+                            database = database,
+                            projectId = "default",
+                        ),
+                    processLlmOutput = ProcessLlmOutputUseCase(ParseToolCallUseCase(NoToolCalls), ExecuteToolUseCase(registry)),
+                    toolRegistry = registry,
+                )
+            // The same words typed by the person are searched for at once: the control.
+            assertTrue(ToolFilter().sendsOnItsOwn("what is mariachi rumble"))
+
+            useCase.execute("what is mariachi rumble", ownWords = false).toList()
+            val held = useCase.execute("search the web").toList().filterIsInstance<ChatEvent.Complete>().single().response
+
+            assertTrue(executor.calls.isEmpty(), "another app's text was sent as a search nobody read")
+            assertEquals(WebGrounding.HELD_THEIRS, held.text)
+            assertEquals("Search the web for what is mariachi rumble", held.composerDraft)
+        }
+
+    @Test
+    fun `nothing is held back where no search would have run`() =
+        runTest {
+            // Another app's text that asks for no search.
+            val plain = useCase(PlainEngine(), Executor(twoResults), realGate = true)
+            assertFalse(plain.execute("thanks so much", ownWords = false).toList().filterIsInstance<ChatEvent.Complete>().single().response.searchWithheld)
+            // Web search switched off: there is no search to offer.
+            val off = useCase(PlainEngine(), Executor(twoResults), webSearchOn = false, realGate = true)
+            val complete = off.execute("Search the web for weather in Cork", ownWords = false).toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertFalse(complete.response.searchWithheld)
+        }
+
+    @Test
+    fun `the trace says a search was held back for another app's text`() =
+        runTest {
+            val logged = mutableListOf<Pair<String, String>>()
+            val before = LogTap.sink
+            LogTap.sink = { _, tag, message, _ -> synchronized(logged) { logged += tag to message } }
+            try {
+                useCase(PlainEngine(), Executor(twoResults), realGate = true).execute("Search the web for weather in Cork", ownWords = false).toList()
+            } finally {
+                LogTap.sink = before
+            }
+
+            val line = synchronized(logged) { logged.filter { it.first == "M1K3Turn" }.map { it.second } }.single()
+            assertTrue("route=web" !in line && "chip=search:asked-first" in line, line)
+            // It is worded like the chip's draft, and was not a tap on the chip.
+            assertTrue("from=" !in line, line)
+        }
+
     @Test
     fun `the trace says the chip showed and that the next search came from it`() =
         runTest {
