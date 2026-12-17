@@ -31,11 +31,16 @@ October arm was a Debug build and no document said so. The products path follows
 stamps it into provenance (`buildConfiguration`), and compare_arms flags a mixed pair.
 Review: Kev + claude-opus-5-5, 2026-12-17 — `M1K3_LITERT=YES` in the build's environment, so xcodegen links
 the LiteRT-LM brain into eval apps only (ADR 0013; project.litert.yml). Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-17 (evening) — `litert_problems` fails a build whose app embeds LiteRT's
+dylib but whose eval path compiled without it. An "off" build in the same derived data had left ChatEvalStage.o
+with canImport(M1K3LiteRT) false (incremental builds don't track canImport), and the smoke arm loaded Gemma's
+LiteRT bundle through MLX. Confidence 0.85.
 """
 
 from __future__ import annotations
 
 import argparse
+import mmap
 import os
 import re
 import shlex
@@ -65,6 +70,31 @@ def verify_build(log_text: str, stamped_sha: str | None, head_sha: str) -> list[
     elif not (_HEX_STAMP.fullmatch(stamped_sha) and head_sha.startswith(stamped_sha)):
         problems.append(f"the app is stamped {stamped_sha!r} but HEAD is {head_sha[:12]}: not this commit's clean build")
     return problems
+
+
+_LITERT_DYLIB = "Contents/Frameworks/libCLiteRTLM_mac.dylib"
+# Compiled into the app only inside ChatEvalStage's `#if canImport(M1K3LiteRT)`.
+_LITERT_MARKER = b"LiteRT brain ready in"
+
+
+def litert_problems(app: Path) -> list[str]:
+    """Why this eval app cannot run a LiteRT arm; empty when it can. It must embed LiteRT's dylib, and its eval
+    path must have compiled with LiteRT in: incremental builds don't track `canImport`, so an object left by a
+    build without M1K3_LITERT keeps the MLX-only path while the dylib still ships (2026-12-17)."""
+    if not (app / _LITERT_DYLIB).exists():
+        return ["the app does not embed libCLiteRTLM_mac.dylib: LiteRT was not linked (did xcodegen see "
+                "M1K3_LITERT=YES?)"]
+    binary = app / "Contents/MacOS/M1K3"
+    try:
+        with open(binary, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            compiled_in = data.find(_LITERT_MARKER) != -1
+    except (OSError, ValueError):
+        compiled_in = False
+    if compiled_in:
+        return []
+    return ["the app embeds LiteRT but its eval path compiled without it (a stale object from a build without "
+            "M1K3_LITERT in this derived data): delete <derived-data>/Build/Intermediates.noindex/M1K3.build "
+            "and build again"]
 
 
 CONFIGURATIONS = ("Debug", "Release")
@@ -170,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
             return 4
         code = _run(cmds[1], macos, log)
     problems = verify_build(log_path.read_text(errors="replace"), app_commit(app_path(dd, args.configuration)), head)
+    if not problems:
+        problems += litert_problems(app_path(dd, args.configuration))
     if code != 0:
         problems.append(f"xcodebuild exited {code}")
     if problems:
