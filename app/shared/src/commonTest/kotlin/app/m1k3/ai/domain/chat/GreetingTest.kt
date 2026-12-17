@@ -1,5 +1,6 @@
 package app.m1k3.ai.domain.chat
 
+import app.m1k3.ai.domain.home.DayBand
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -211,6 +212,47 @@ class GreetingTest {
         day.hour = 19
         assertEquals(day.today, day.greeter.day())
         assertTrue(day.greeter.chat("Kev").startsWith("Evening, Kev."))
+    }
+
+    // Kev, 2026-12-17: a hello in the small hours belongs to the day that has not ended yet. Until then a
+    // hello at 1am used up the morning's "Morning, Kev."
+    @Test
+    fun `a hello after midnight does not use up the morning's`() {
+        val day = Day(hour = 21)
+        assertTrue(day.hello(day.greeter.chat("Kev")).startsWith("Evening, Kev."))
+
+        day.today += 1 // past midnight
+        day.hour = 1
+        val late = day.hello(day.greeter.chat("Kev"))
+        assertFalse("Kev" in late, late) // not a new day's first: the evening's hello was the day's
+        assertFalse(late.startsWith("Still up"), late)
+
+        day.hour = 8
+        assertTrue(day.greeter.chat("Kev").startsWith("Morning, Kev."))
+    }
+
+    @Test
+    fun `the first hello of a late night is the night's, and the morning still gets its own`() {
+        val day = Day(hour = 2)
+        assertTrue(day.hello(day.greeter.chat("Kev")).startsWith("Still up, Kev?"))
+        assertFalse(day.greeter.chat("Kev").startsWith("Still up"))
+
+        day.hour = 5 // the morning starts at five, as the day's bands do
+        assertTrue(day.greeter.chat("Kev").startsWith("Morning, Kev."))
+    }
+
+    @Test
+    fun `the day a hello belongs to turns at five in the morning, not at midnight`() {
+        val day = Day(hour = 23)
+        val evening = day.greeter.day()
+        day.today += 1
+        day.hour = 4
+        assertEquals(evening, day.greeter.day())
+        day.hour = 5
+        assertEquals(evening + 1, day.greeter.day())
+        // The hello's day starts where the day's bands put the morning.
+        assertEquals(DayBand.MORNING, DayBand.of(Greeting.DAY_STARTS_AT))
+        assertEquals(DayBand.NIGHT, DayBand.of(Greeting.DAY_STARTS_AT - 1))
     }
 
     @Test

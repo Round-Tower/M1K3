@@ -57,6 +57,10 @@ import app.m1k3.ai.domain.memory.SaidToRemember
  * [pageBlock] frames its passages like search results, [pageNotRead] says why when it fails. Nothing
  * here fetches (see [PageFetcher]). Confidence 0.75: the block's wording follows the search block's,
  * which was itself tuned on few samples.
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the chip is also offered when a search was held back from
+ * another app's text ([offerReason] `asked-first`; Kev: ask before searching for text he did not write), and
+ * [searchDraft] does not say "Search the web for" twice. Confidence 0.8: tested; the chip was seen on the
+ * emulator, on no phone.
  */
 object WebGrounding {
     /** Characters of web text the prompt may carry (the Mac's figure). */
@@ -110,7 +114,7 @@ object WebGrounding {
         val asked = prompt.trim()
         borrowedQuestion(asked, earlier, nowMs)?.let { return query(it) }
         val stripped = cue.replaceFirst(asked, "").trim()
-        return stripped.ifEmpty { asked }.take(QUERY_MAX)
+        return seen(stripped.ifEmpty { asked })
     }
 
     /**
@@ -140,7 +144,38 @@ object WebGrounding {
     }
 
     /** What goes in the composer for a search the person sends themselves (the chip, a held bare ask). */
-    fun searchDraft(question: String): String = DRAFT_HEAD + question.trim().take(QUERY_MAX)
+    fun searchDraft(question: String): String = DRAFT_HEAD + cut(visible(question).removePrefixIgnoringCase(DRAFT_HEAD).trim())
+
+    /**
+     * [text] as words that can be seen and read in one line, cut to [QUERY_MAX] between characters: what a
+     * draft shows is all a search sends ([visible], then [cut]).
+     */
+    private fun seen(text: String): String = cut(visible(text))
+
+    /**
+     * Characters that are not drawn (zero-width, direction marks, tag letters) go, and every kind of white
+     * space, a line break included, is one space.
+     */
+    private fun visible(text: String): String =
+        withoutTagLetters(text)
+            .filterNot { it.category == CharCategory.FORMAT && it != ZWNJ && it != ZWJ }
+            .map { ch -> if (ch.isWhitespace() || ch.isISOControl()) ' ' else ch }
+            .joinToString("")
+            .replace(SPACES, " ")
+            .trim()
+
+    private fun cut(plain: String): String {
+        if (plain.length <= QUERY_MAX) return plain
+        val end = if (plain[QUERY_MAX - 1].isHighSurrogate()) QUERY_MAX - 1 else QUERY_MAX
+        return plain.take(end).trim()
+    }
+
+    // The two joiners stay: Persian, Indic scripts and emoji are spelt with them.
+    private const val ZWNJ = '\u200C'
+    private const val ZWJ = '\u200D'
+    private val SPACES = Regex(" {2,}")
+
+    private fun String.removePrefixIgnoringCase(prefix: String): String = if (startsWith(prefix, ignoreCase = true)) drop(prefix.length) else this
 
     private const val DRAFT_HEAD = "Search the web for "
 
@@ -150,6 +185,17 @@ object WebGrounding {
      */
     const val HELD_REPLY =
         "That one might be personal, so I've kept it on the phone. The search is in the message box: read it, and send it if you want."
+
+    /**
+     * Said instead of searching when a bare ask would send text another app handed over: the person did
+     * not choose its words, so they read them first (Kev, 2026-12-17: ask first).
+     */
+    const val HELD_THEIRS =
+        "That text came from another app, so I haven't searched for it. The search is in the message box: read it, and send it if you want."
+
+    /** [HELD_THEIRS] in voice mode. */
+    const val HELD_THEIRS_SPOKEN =
+        "That text came from another app, so I haven't searched for it. To search it, say search the web for, and the words you want sent."
 
     /** [HELD_REPLY] in voice mode, where no message box is in view: say the search instead. */
     const val HELD_REPLY_SPOKEN =
@@ -302,11 +348,14 @@ object WebGrounding {
         webOn: Boolean,
         /** The question is about the public world (ToolFilter.asksAboutTheWorld): offer it whatever the answer said. */
         worldQuestion: Boolean = false,
-    ): String? = offerReason(question, answer, answerUsedWeb, webOn, worldQuestion)?.let { searchDraft(question.orEmpty()) }
+        /** A search would have run, and did not because another app wrote the text: offer it, for the person to send. */
+        withheld: Boolean = false,
+    ): String? = offerReason(question, answer, answerUsedWeb, webOn, worldQuestion, withheld)?.let { searchDraft(question.orEmpty()) }
 
     /**
      * Why the chip shows, as one word for the turn's log line, or null when it does not:
-     * `no-live-data` (the answer said so) or `world` (a question about the world, answered from memory).
+     * `asked-first` (a search held back from another app's text), `no-live-data` (the answer said so) or
+     * `world` (a question about the world, answered from memory).
      */
     fun offerReason(
         question: String?,
@@ -314,12 +363,14 @@ object WebGrounding {
         answerUsedWeb: Boolean,
         webOn: Boolean,
         worldQuestion: Boolean = false,
+        withheld: Boolean = false,
     ): String? {
         val asked = question?.trim().orEmpty()
         // A chat opened from history has lost its tool results, but a web answer still has its sources.
         val fromWeb = answerUsedWeb || split(answer).sources.isNotEmpty()
         if (!webOn || fromWeb || asked.isEmpty() || isBareAsk(asked)) return null
         return when {
+            withheld -> "asked-first"
             offersSearch(answer) -> "no-live-data"
             worldQuestion -> "world"
             else -> null

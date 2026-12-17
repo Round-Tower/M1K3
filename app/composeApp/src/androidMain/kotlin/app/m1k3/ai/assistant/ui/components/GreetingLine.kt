@@ -19,14 +19,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import app.m1k3.ai.assistant.avatar.animationsOff
+import app.m1k3.ai.assistant.design.components.pixelStyle
 import app.m1k3.ai.assistant.design.tokens.LocalReadingMode
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.replyBodyStyle
 import app.m1k3.ai.domain.chat.Greeting
+import app.m1k3.ai.domain.chat.ReadingMode
 import kotlinx.coroutines.delay
 
 /**
@@ -37,15 +41,19 @@ import kotlinx.coroutines.delay
  * It is typed only while it is [active], which is while it can be seen: a line hidden by the keyboard waits
  * where it was and carries on when it is back.
  *
- * It is set like an answer, in the person's reading mode and the answer's own colour (the pixel face is for
- * titles: Kev found it "too heavy and unreadable" anywhere else). The letters still to come are there from
- * the start, drawn clear, so a centred line does not slide sideways as it fills in. With the phone's
+ * It is set in the pixel face, like the wordmark over it (Kev, 2026-12-17: "can we just use pixel fonts for
+ * these"): a hello is a short string M1K3 wrote itself, which is what that face is for. One exception: a
+ * person who picked the dyslexia-friendly reading mode gets the hello in it too. The letters still to come
+ * are there from the start, drawn clear, so a centred line does not slide sideways as it fills in. With the phone's
  * animations off, or a screen reader exploring the screen, the whole line is simply there. A screen reader
  * finds the whole line, never a letter at a time.
  *
  * Signed: Kev + claude-fable-5.2, 2026-12-16. Prior: none (new file).
  * Context: Kev, 2026-12-16: "a pass that makes M1K3 more alive - greeting on new chat".
  * Confidence: 0.6. Seen on the emulator; not by Kev, and not with TalkBack on.
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — the pixel face ([helloStyle]); it was the answer's face, on
+ * my reading of his earlier "too heavy and unreadable", which was about pages of body text. Confidence 0.6:
+ * seen on the emulator at the default font size.
  */
 @Composable
 fun GreetingLine(
@@ -80,8 +88,7 @@ fun GreetingLine(
                 append(text.take(shown))
                 withStyle(SpanStyle(color = Color.Transparent)) { append(text.drop(shown)) }
             },
-        style = replyBodyStyle(LocalReadingMode.current),
-        color = MaColors.textPrimary(),
+        style = helloStyle(LocalReadingMode.current),
         textAlign = TextAlign.Center,
         modifier =
             modifier
@@ -92,6 +99,17 @@ fun GreetingLine(
                 .clearAndSetSemantics { if (active) contentDescription = text },
     )
 }
+
+/** The pixel face at a size that reads as a line, not a title; the dyslexia-friendly mode keeps its own face. */
+@Composable
+private fun helloStyle(mode: ReadingMode): TextStyle =
+    if (mode == ReadingMode.DYSLEXIA) {
+        replyBodyStyle(mode).copy(color = MaColors.textPrimary())
+    } else {
+        pixelStyle(size = HELLO_SP.sp, color = MaColors.textPrimary()).copy(lineHeight = (HELLO_SP * 1.5f).sp)
+    }
+
+private const val HELLO_SP = 14
 
 /**
  * Reads the hello out through a screen reader, once, as it lands. Not a live region: that would read the

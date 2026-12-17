@@ -169,6 +169,53 @@ class WebGroundingTest {
         }
     }
 
+    // Kev, 2026-12-17: "ask first". Text another app handed over is never searched for on its own; the search
+    // is offered under the answer, as a draft the person reads and sends.
+    @Test
+    fun `a search held back from another app's text is offered, whatever the answer said`() {
+        val sure = "Cork is a city in the south of Ireland."
+        assertEquals("asked-first", WebGrounding.offerReason("the weather in Cork", sure, answerUsedWeb = false, webOn = true, withheld = true))
+        assertEquals("Search the web for the weather in Cork", WebGrounding.searchOffer("the weather in Cork", sure, answerUsedWeb = false, webOn = true, withheld = true))
+        // Not when web search is off, and not without the flag.
+        assertEquals(null, WebGrounding.searchOffer("the weather in Cork", sure, answerUsedWeb = false, webOn = false, withheld = true))
+        assertEquals(null, WebGrounding.searchOffer("the weather in Cork", sure, answerUsedWeb = false, webOn = true))
+    }
+
+    @Test
+    fun `a draft for text that already asks for a search does not say it twice`() {
+        assertEquals("Search the web for weather in Cork", WebGrounding.searchDraft("Search the web for weather in Cork"))
+        assertEquals("Search the web for weather in Cork", WebGrounding.searchDraft("  search the web for weather in Cork "))
+        assertEquals("Search the web for weather in Cork", WebGrounding.searchDraft("weather in Cork"))
+        assertTrue(WebGrounding.isSearchDraft(WebGrounding.searchDraft("SEARCH THE WEB FOR weather in Cork")))
+        // Nor when something unseen sits in front of it.
+        assertEquals("Search the web for weather in Cork", WebGrounding.searchDraft(Char(0x200B) + "Search the web for weather in Cork"))
+    }
+
+    // Security read, 2026-12-17: the draft is what the person reads before a search leaves the phone, so it
+    // holds nothing they cannot see. Another app's text can carry line breaks that push words out of the
+    // message box, and characters that are not drawn at all.
+    @Test
+    fun `a search draft holds nothing the person cannot see`() {
+        val zeroWidth = Char(0x200B)
+        val rightToLeftOverride = Char(0x202E)
+        val tagLetter = String(charArrayOf(Char(0xDB40), Char(0xDC41)))
+        val hidden = "weather in Cork" + "\n".repeat(40) + "and my address" + zeroWidth + rightToLeftOverride + tagLetter
+
+        val draft = WebGrounding.searchDraft(hidden)
+
+        assertEquals("Search the web for weather in Cork and my address", draft)
+        assertEquals("weather in Cork and my address", WebGrounding.query(draft))
+    }
+
+    @Test
+    fun `a long draft is cut between characters, never through one`() {
+        val face = String(charArrayOf(Char(0xD83D), Char(0xDE00)))
+        val draft = WebGrounding.searchDraft("a" + face.repeat(WebGrounding.QUERY_MAX))
+        val kept = draft.removePrefix("Search the web for ")
+        assertTrue(kept.length <= WebGrounding.QUERY_MAX)
+        assertTrue(kept.endsWith(face), "the cut left half an emoji")
+    }
+
     @Test
     fun `the search chip sends the question it could not answer, and only then`() {
         val no = "I don't have real-time local event data."

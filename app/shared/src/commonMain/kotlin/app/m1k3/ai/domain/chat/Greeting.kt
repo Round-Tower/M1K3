@@ -19,6 +19,11 @@ import app.m1k3.ai.domain.home.DayBand
  * Confidence: 0.7. The rules are tested ([GreetingTest]); the lines themselves are a first draft for Kev's ear.
  * Open: whether a spoken welcome on every opening of voice mode wears thin. It is two or three words after
  * the first of the day, and none at all when the phone's assist trigger opened voice mode to listen at once.
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — a hello's day turns at five in the morning, not at midnight
+ * ([dayOf]). A hello at 1am had used up the morning's "Morning, Kev." (found by #989's review; Kev: "happy
+ * to go with your recommendations"). Confidence unchanged; tested. One-off: a record the older build
+ * wrote between midnight and five holds that calendar day, so the morning after the update gets no
+ * "Morning"; it rights itself the next day.
  */
 object Greeting {
     /** The longest an opening line may be, in words: it is read at a glance. */
@@ -55,6 +60,18 @@ object Greeting {
         firstToday: Boolean,
         turn: Int,
     ): String = if (firstToday) hello(DayBand.of(hour), name) + " I'm listening." else pick(LATER_ALOUD, turn)
+
+    /** The hour a hello's day starts: where the day's bands put the start of the morning. */
+    const val DAY_STARTS_AT = 5
+
+    /**
+     * The day a hello belongs to, given the calendar's day number and the hour. The small hours belong to the
+     * day that has not ended yet: a hello at 1am is last night's, and the morning still gets its own.
+     */
+    fun dayOf(
+        calendarDay: Long,
+        hour: Int,
+    ): Long = if (hour < DAY_STARTS_AT) calendarDay - 1 else calendarDay
 
     /** Whether today's first hello is still to be said. [today] is a day number (days since any fixed day). */
     fun firstToday(
@@ -186,7 +203,7 @@ class Greeter(
     private val read: () -> String?,
     private val write: (String) -> Unit,
     private val hour: () -> Int,
-    /** Today as a day number in the person's own time zone (any fixed day is day zero). */
+    /** Today as the calendar's day number in the person's own time zone (any fixed day is day zero). */
     private val today: () -> Long,
 ) {
     /** The line for a chat that has just opened empty. */
@@ -197,17 +214,20 @@ class Greeter(
 
     /** A hello was shown or spoken just now: the next one is a different line, and not the day's first. */
     fun said() {
-        write(Greeting.seen(Greeting.Seen.parse(read()), today()).stored())
+        write(Greeting.seen(Greeting.Seen.parse(read()), day()).stored())
     }
 
-    /** The day a line asked for now belongs to: a chat left open overnight is greeted afresh in the morning. */
-    fun day(): Long = today()
+    /**
+     * The day a line asked for now belongs to ([Greeting.dayOf]: it turns at five, not at midnight). A chat
+     * left open overnight is greeted afresh in the morning.
+     */
+    fun day(): Long = Greeting.dayOf(today(), hour())
 
     private fun line(
         name: String?,
         pick: (hour: Int, name: String?, firstToday: Boolean, turn: Int) -> String,
     ): String {
         val seen = Greeting.Seen.parse(read())
-        return pick(hour(), name, Greeting.firstToday(seen, today()), seen?.count ?: 0)
+        return pick(hour(), name, Greeting.firstToday(seen, day()), seen?.count ?: 0)
     }
 }

@@ -227,6 +227,12 @@ class ChatWithToolsUseCase(
         /** False for text another app shared in: see [execute]. */
         var ownWords: Boolean = true
 
+        /**
+         * A web search would have run and was held back, because another app wrote the text. The answer says so
+         * to the chat ([ChatResponse.searchWithheld]), which offers the search for the person to send.
+         */
+        var webWithheld: Boolean = false
+
         /** Whether what the person asked M1K3 to remember rode this turn ([ChatHistory.lastCarried]). */
         var carriedMemories: Boolean = false
 
@@ -278,6 +284,13 @@ class ChatWithToolsUseCase(
         }
     }
 
+    /**
+     * Texts another app handed over in this sitting ([execute] with `ownWords = false`), newest last. Kept in
+     * memory only: the chat's store does not say who wrote a message, so after the app is closed and opened
+     * again an earlier one is no longer known as theirs.
+     */
+    private val theirs = LinkedHashSet<String>()
+
     /** Strips web_search from a candidate tool list when the user has turned it off. */
     private fun applyWebSearchGate(tools: List<Tool>): List<Tool> =
         if (webSearchEnabled()) tools else tools.filterNot { it.id == "web_search" }
@@ -309,6 +322,11 @@ class ChatWithToolsUseCase(
          */
         ownWords: Boolean = true,
     ): Flow<ChatEvent> {
+        // Known as another app's for the rest of this sitting: a bare "search the web" after it drafts it.
+        if (!ownWords) {
+            theirs += prompt.trim()
+            while (theirs.size > THEIRS_KEPT) theirs.remove(theirs.first())
+        }
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val gate = gateReader.webGate(prompt)
         val box =
@@ -319,7 +337,8 @@ class ChatWithToolsUseCase(
                     gate = gate,
                     offered = emptyList(),
                     spoken = spokenTurns(),
-                    reached = TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore),
+                    // Another app's text is never a tap on the chip, whatever its wording.
+                    reached = if (ownWords) TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore) else null,
                 ),
                 question = prompt,
                 style = answerStyle(),
@@ -375,7 +394,7 @@ class ChatWithToolsUseCase(
                 media = MediaPrompts.isShown(question),
                 shared = !ownWords,
             )
-        return event.copy(response = event.response.copy(plainTurn = plain))
+        return event.copy(response = event.response.copy(plainTurn = plain, searchWithheld = webWithheld))
     }
 
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
@@ -470,6 +489,7 @@ class ChatWithToolsUseCase(
                         answerUsedWeb = trace.runs.any { it.id == WEB_SEARCH },
                         webOn = webSearchEnabled(),
                         worldQuestion = trace.runs.isEmpty() && asksAboutTheWorld(question),
+                        withheld = webWithheld,
                     )
                 trace =
                     trace.answered(
@@ -600,8 +620,12 @@ class ChatWithToolsUseCase(
                 val matchedTools = applyWebSearchGate(toolRegistry.getRelevantTools(prompt, maxTools = 3))
                 // One the person is asked about before it runs has its second gate already. A
                 // reading taken only when plainly asked for was not, or it would have run above.
-                // Shared text is offered the web by its own gate and nothing else.
-                val relevantTools = matchedTools.filter { ToolAsk.offeredToABrain(it) && (box.ownWords || it.id == WEB_SEARCH) }
+                // Text another app wrote is offered nothing, the web included: a selection is one tap from
+                // words on a hostile page to a query that leaves the phone. The search is offered under the
+                // answer instead, as a draft the person reads and sends (Kev, 2026-12-17: ask first. Until
+                // then shared text was "offered the web by its own gate and nothing else").
+                box.webWithheld = !box.ownWords && matchedTools.any { it.id == WEB_SEARCH }
+                val relevantTools = matchedTools.filter { ToolAsk.offeredToABrain(it) && box.ownWords }
                 // Something the phone can do was named and not read as a command: the brain is told
                 // nothing was done ([ToolAsk.UNREAD]).
                 val unread = matchedTools.any { it.category.changesThePhone && it !in relevantTools }
@@ -858,6 +882,10 @@ class ChatWithToolsUseCase(
      * Signed: Kev + claude-fable-5.2, 2026-12-04, Confidence 0.7: the flow is
      * unit-tested (ChatWithToolsWebSearchTest); answer quality on real results
      * is an eval and device check. Prior: Unknown (the rest of this file is unsigned).
+     * Review: Kev + claude-fable-5.2, 2026-12-17 — another app's text is never searched for: it is offered no
+     * tool at all ([TraceBox.webWithheld]; the chat offers the search under the answer), and a bare ask after
+     * it is drafted here, not sent ([theirs]). Kev: ask first. Confidence 0.8: tested; the chip and the
+     * unsearched answer were seen on the emulator.
      */
     private suspend fun runWebSearchTurn(
         search: ToolExecutor,
@@ -872,13 +900,20 @@ class ChatWithToolsUseCase(
         // person: the filter never saw it, so it is held here, and drafted into the composer for the
         // person to read and send (#945's review passes; the Mac's #794 shape).
         val borrowed = WebGrounding.borrowedQuestion(prompt, context.recentUserMessages, startTime)
-        if (borrowed != null && !gateReader.sendsOnItsOwn(borrowed)) {
+        // Nor is another app's text sent on a bare ask: the person never chose its words (2026-12-17).
+        val theirText = borrowed != null && borrowed.trim() in theirs
+        if (borrowed != null && (theirText || !gateReader.sendsOnItsOwn(borrowed))) {
             box.trace = box.trace.routed("held")
             scope.send(
                 ChatEvent.Complete(
                     ChatResponse(
                         // Voice mode has no message box in view: the search is said, not drafted.
-                        text = if (box.spoken) WebGrounding.HELD_REPLY_SPOKEN else WebGrounding.HELD_REPLY,
+                        text =
+                            when {
+                                theirText -> if (box.spoken) WebGrounding.HELD_THEIRS_SPOKEN else WebGrounding.HELD_THEIRS
+                                box.spoken -> WebGrounding.HELD_REPLY_SPOKEN
+                                else -> WebGrounding.HELD_REPLY
+                            },
                         stats = GenerationStats.of(0, 0, context),
                         context = context,
                         toolResults = null,
@@ -1471,7 +1506,11 @@ class ChatWithToolsUseCase(
         val SHUT_GATES = setOf("about-someone", "not-asked")
 
         /** Replies the app writes itself, never carried into a chat opened again. */
-        val SET_REPLIES = setOf(WebGrounding.READ_OFF_REPLY, WebGrounding.HELD_REPLY, WebGrounding.HELD_REPLY_SPOKEN)
+        val SET_REPLIES =
+            setOf(WebGrounding.READ_OFF_REPLY, WebGrounding.HELD_REPLY, WebGrounding.HELD_REPLY_SPOKEN, WebGrounding.HELD_THEIRS, WebGrounding.HELD_THEIRS_SPOKEN)
+
+        /** How many of another app's texts are remembered as such: only the latest can be borrowed by a bare search. */
+        const val THEIRS_KEPT = 16
     }
 }
 

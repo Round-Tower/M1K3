@@ -127,6 +127,13 @@ data class ChatResponse(
      * Signed (this field only): Kev + claude-fable-5.2, 2026-12-16. Prior: Unknown.
      */
     val madePage: Boolean = false,
+
+    /**
+     * A web search would have run for this turn and did not, because another app wrote the text (a share, a
+     * selection): the chat offers it under the answer as a draft the person reads and sends. Nothing was sent.
+     * Signed (this field only): Kev + claude-fable-5.2, 2026-12-17. Prior: Unknown.
+     */
+    val searchWithheld: Boolean = false,
 ) {
     /** Whether tools were executed */
     val hasToolResults: Boolean

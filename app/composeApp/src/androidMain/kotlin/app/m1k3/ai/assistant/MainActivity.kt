@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDeepLink
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -332,6 +338,21 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
+ * One of M1K3's screens, on a backing of its own. Without one a screen is drawn straight onto whatever is
+ * under it, and while two screens change places (a back swipe most of all) the one behind shows through
+ * the one in front: Settings with the chat's words between its rows.
+ * Kev + claude-fable-5.2, 2026-12-17 (seen frame by frame in a recording of the emulator). Prior: Unknown.
+ */
+private fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    deepLinks: List<NavDeepLink> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) = composable(route, arguments = arguments, deepLinks = deepLinks) { entry ->
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content(entry) }
+}
+
+/**
  * MaApp - Main application composable with initialization management
  *
  * Uses InitializationViewModel to handle database and knowledge base setup.
@@ -499,12 +520,17 @@ private fun MaAppContent() {
                 // wait. Ours is short: the new screen comes forward a little, the old one goes.
                 // Signed (these four lines and micLevel below): Kev + claude-fable-5.2, 2026-12-06.
                 // Prior: Unknown. Confidence 0.6 (ScreenChange.kt).
-                enterTransition = { ScreenChange.enter(forward = true) },
+                enterTransition = { ScreenChange.enter() },
                 exitTransition = { ScreenChange.exit() },
-                popEnterTransition = { ScreenChange.enter(forward = false) },
-                popExitTransition = { ScreenChange.exit() },
+                // Going back is one change, however it is asked for: the arrow and a back key (pop), and a
+                // back swipe (predictive pop), which the library would otherwise shrink and fade.
+                // Kev + claude-fable-5.2, 2026-12-17 (ScreenChange.kt).
+                popEnterTransition = { ScreenChange.backEnter() },
+                popExitTransition = { ScreenChange.backExit() },
+                predictivePopEnterTransition = { ScreenChange.backEnter() },
+                predictivePopExitTransition = { swipeEdge -> ScreenChange.backExit(swipeEdge) },
             ) {
-                composable(Screen.Chat.route) {
+                screen(Screen.Chat.route) {
                     // Read when the chat comes on screen, like the face: Settings is another
                     // destination, so a new reading mode is seen on the way back.
                     val readingPrefs = koinInject<app.m1k3.ai.domain.platform.PreferencesStoreInterface>()
@@ -524,7 +550,7 @@ private fun MaAppContent() {
                     }
                 }
 
-                composable(Screen.VoiceMode.route) {
+                screen(Screen.VoiceMode.route) {
                     // Same ChatScreenViewModel instance Chat is using — a voice
                     // turn runs through the exact path typed chat uses
                     // (runVoiceTurn), no second turn mechanism.
@@ -612,7 +638,7 @@ private fun MaAppContent() {
                     )
                 }
 
-                composable(Screen.Settings.route) {
+                screen(Screen.Settings.route) {
                     // Same ChatScreenViewModel instance Chat is using (Chat's back
                     // stack entry never pops while Settings is pushed on top), so
                     // picking a brain here calls the exact mechanism the in-chat
@@ -641,7 +667,7 @@ private fun MaAppContent() {
                     )
                 }
 
-                composable(Screen.Memories.route) {
+                screen(Screen.Memories.route) {
                     // The chat's own view model, for the brain in use: one that keeps memories but
                     // does not answer with them is named on the screen (MemoryRide, ADR 0012).
                     val chatViewModel =
@@ -659,19 +685,19 @@ private fun MaAppContent() {
                     )
                 }
 
-                composable(Screen.Documents.route) {
+                screen(Screen.Documents.route) {
                     DocumentsScreen(onBack = { navController.navigateUp() })
                 }
 
                 // The recorder (Kev, 2026-12-09: "would love a recorder with a beautiful visualizer,
                 // transcription, and everything pushed into memory"). It opens waiting: nothing is
                 // recorded until Record is pressed there.
-                composable(Screen.Recorder.route) {
+                screen(Screen.Recorder.route) {
                     app.m1k3.ai.assistant.ui.recorder
                         .RecorderScreen(onBack = { navController.navigateUp() })
                 }
 
-                composable(Screen.History.route) {
+                screen(Screen.History.route) {
                     // The chat's own view model (as Settings takes it): a chat picked here is opened
                     // in the chat and carried on there. Until 2026-12-07 a tap led to a placeholder.
                     val chatViewModel =
@@ -690,7 +716,7 @@ private fun MaAppContent() {
                     )
                 }
 
-                composable(Screen.Licenses.route) {
+                screen(Screen.Licenses.route) {
                     LicensesScreen(onBack = { navController.navigateUp() })
                 }
             }

@@ -24,6 +24,8 @@ package app.m1k3.ai.domain.chat
  * Review: Kev + claude-opus-5.5, 2026-12-15 (night) — `prompt=812/3072`: how many tokens the prompt was of
  * the brain's window, when the engine counts ([app.m1k3.ai.domain.ai.PromptMeter]), with "!" past three
  * quarters. Nothing budgets the whole prompt, so the log says when one is needed. Confidence 0.85.
+ * Review: Kev + claude-fable-5.2, 2026-12-17 — `chip=search:asked-first` and `<reason>>shut` for a search held
+ * back from another app's text. Confidence unchanged.
  */
 data class TurnTrace(
     val turn: Int,
@@ -120,7 +122,8 @@ data class TurnTrace(
         /**
          * The turn's gate word, checked against what the registry offered: [reason] when they agree,
          * `off` when web search is switched off, and `<reason>>shut` when the reason opens the web
-         * but the filter shut it (a device tool named alongside a lookup).
+         * but it stayed shut: the filter shut it (a device tool named alongside a lookup), or the text was
+         * another app's, which is never searched for (2026-12-17).
          */
         fun gate(
             reason: String,
