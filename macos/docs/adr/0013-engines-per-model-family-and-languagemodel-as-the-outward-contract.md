@@ -69,10 +69,12 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
    - **Apple system models** (on-device Foundation Models, Private Cloud Compute) as today.
    - **Core AI**: a spike for an ANE embedder or classifier only. `CoreAILanguageModel` is text-only and
      honours only temperature, so it is not a chat brain.
-2. **Apple's `LanguageModel` is the outward contract on OS 27+**: what M1K3 offers other code (the
-   local API, App Intents, lending a brain to other apps), not how M1K3 talks to its own engines. Wire
-   `M1K3FoundationModel` there. The mirror module `M1K3LanguageModel` stays for OS 26 and older, which
-   keeps older Macs and phones working.
+2. **Apple's `LanguageModel` is the outward contract on OS 27+**: what M1K3 offers other code, not how
+   M1K3 talks to its own engines. A `LanguageModel` runs in the process that uses it, so M1K3 cannot
+   hand one to another app: the other app links a small client of the Local API that is one
+   (`M1K3LocalModel`, ADR 0014, proposed on its own PR). `M1K3FoundationModel` stays unwired, since
+   nothing inside M1K3 would call it; ADR 0014 proposes retiring it. The mirror module
+   `M1K3LanguageModel` stays for OS 26 and older, which keeps older Macs and phones working.
 3. **Not adopted, with reasons:**
    - `MLXLanguageModel` does no cross-turn KV reuse, exposes no KV quantisation or repetition penalty,
      and sets MLX's global cache limit to 256 MB, process-wide. That would regress every MLX brain.
@@ -134,7 +136,8 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 - **Adopt LiteRT's Foundation Models adapter.** Rejected above: it doesn't build here, and its limits
   would cut M1K3's tool loop short.
 - **Make Apple's `LanguageModel` the inner seam.** Rejected: the protocol carries no sampling policy,
-  and its MLX adapter regresses KV reuse. The outward contract is where it pays.
+  and its MLX adapter regresses KV reuse. The outward contract is where it pays, and it sits in the
+  other app's process (ADR 0014).
 
 ## References
 
@@ -145,3 +148,6 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.7. The engine fit is measured on a Mac; phone
 behaviour, app size and the Early Preview API are the open risks.
+Review: Kev + claude-opus-5-5, 2026-12-17 (evening): decision 2 corrected. "Wire `M1K3FoundationModel`
+there" was the wrong shape: a `LanguageModel` runs in its caller's process, so the outward contract is a
+client other apps link (ADR 0014, its own PR), and the in-app conformance has no caller. Confidence unchanged.
