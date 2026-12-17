@@ -396,6 +396,7 @@ class ChatWithToolsUseCaseTest {
     ) : BaseLlmEngine by plain,
         NativeChatCapable {
         val asked = mutableListOf<String>()
+        val thinking = mutableListOf<Boolean>()
 
         override suspend fun generateChatNative(
             messagesJson: String,
@@ -405,6 +406,7 @@ class ChatWithToolsUseCaseTest {
             enableThinking: Boolean,
         ): Result<NativeChatOutput> {
             asked += messagesJson
+            thinking += enableThinking
             return Result.failure(IllegalStateException("no native answer"))
         }
     }
@@ -423,6 +425,36 @@ class ChatWithToolsUseCaseTest {
             assertEquals(1, engine.asked.size, "the native route was not taken")
             assertTrue(engine.asked.none { "vegetarian" in it })
             assertTrue("vegetarian" !in engine.plain.lastPrompt.orEmpty())
+        }
+
+    // Code review of the voice fast path, 2026-12-17: the native route reads whether to think twice, for the
+    // template and for the parser's start state, and a parser that starts inside a thought the template never
+    // opened swallows the whole answer. A spoken tool turn on a thinking brain is told not to think, or to reason.
+    @Test
+    fun `a spoken native tool turn on a thinking brain is told not to think, a typed one is`() =
+        runTest {
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool))
+            val spokenEngine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val typedEngine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor = true
+            try {
+                val spoken = buildUseCase(llmEngine = spokenEngine, toolRegistry = registry, spoken = true)
+                spoken.thinkingEnabled = true
+                spoken.systemPrompt = teaches
+                spoken.execute("Is the battery holding up okay today").toList()
+                val typed = buildUseCase(llmEngine = typedEngine, toolRegistry = registry)
+                typed.thinkingEnabled = true
+                typed.systemPrompt = teaches
+                typed.execute("Is the battery holding up okay today").toList()
+            } finally {
+                app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(listOf(false), spokenEngine.thinking, "the native route was not taken, or was told to think")
+            assertTrue(spokenEngine.asked.none { "Reason privately" in it })
+            assertEquals(listOf(true), typedEngine.thinking)
+            assertTrue(typedEngine.asked.single().contains("Reason privately"))
         }
 
     @Test

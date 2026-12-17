@@ -85,8 +85,9 @@ fun PixelFaceSolidAvatar(
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val time = seconds.doubleValue
         lit.fill(false)
-        // The mouth talks while M1K3 speaks (PixelFace.mouthOpen), as on the Mac and iPhone.
-        val speaking = state.activity == AvatarActivity.SPEAKING
+        // The mouth talks while M1K3 speaks (PixelFace.mouthOpen), as on the Mac and iPhone. Held still (reduce
+        // motion), it rests: a mouth that jumped open on every spoken turn would not be still (code review).
+        val speaking = animate && state.activity == AvatarActivity.SPEAKING
         for (cell in PixelFace.litCells(if (animate) time else 0.0, speaking)) {
             if (cell.col in 0 until PixelFace.COLS && cell.row in 0 until PixelFace.ROWS) lit[cell.row * PixelFace.COLS + cell.col] = true
         }

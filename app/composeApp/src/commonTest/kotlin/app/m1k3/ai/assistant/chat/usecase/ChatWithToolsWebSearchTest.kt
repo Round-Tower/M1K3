@@ -548,6 +548,29 @@ class ChatWithToolsWebSearchTest {
             assertEquals(null, thought.configs.last().thinking)
         }
 
+    // The web route answers from a block (answerFromBlock): a fast spoken turn there is told not to think, is not
+    // told to reason, and keeps its spoken cap (code review of the voice fast path, 2026-12-17).
+    @Test
+    fun `a spoken web turn on a thinking brain is fast too`() =
+        runTest {
+            val engine = PlainEngine()
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            ThinkingPolicy.askedFor = true
+            try {
+                val uc = useCase(engine, Executor(twoResults), spoken = true, carriesHistory = true)
+                uc.thinkingEnabled = true
+                uc.systemPrompt = teaches
+                uc.execute("Search the web for Cork events").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(false, engine.configs.last().thinking)
+            assertEquals(SpokenTurn.MAX_TOKENS, engine.configs.last().maxTokens)
+            assertTrue("You are M1K3." in engine.prompts.last(), engine.prompts.last())
+            assertFalse("Reason privately" in engine.prompts.last(), engine.prompts.last())
+        }
+
     // The trace says whether the turn was thought out: a fast spoken turn on a thinking brain is not
     // (code review of the voice fast path, 2026-12-17).
     @Test
@@ -567,7 +590,7 @@ class ChatWithToolsWebSearchTest {
     // Kev, 2026-12-17: "voice used to use the fast path for voice". With the switch on, a spoken turn does not
     // think unless thinking in voice mode was asked for too: it is told so, and keeps its short cap.
     @Test
-    fun `with thinking on, a spoken turn is answered fast unless voice thinking was asked for`() =
+    fun `with thinking on, a spoken turn is answered fast and a typed one is left to the brain`() =
         runTest {
             val engine = PlainEngine()
             val typed = PlainEngine()

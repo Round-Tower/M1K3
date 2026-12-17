@@ -105,7 +105,7 @@ class PixelFaceTest {
     }
 
     // Kev, 2026-12-17, testing voice mode: "the 3D face doesn't have a proper mouth talking animation like iOS".
-    // The Mac and iPhone open the mouth one to three rows below its curve while M1K3 speaks
+    // The Mac and iPhone open the mouth below its curve while M1K3 speaks
     // (FaceExpression.mouthRows: 1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))).
     @Test
     fun `speaking opens the mouth below the smile, and it moves`() {
@@ -120,14 +120,25 @@ class PixelFaceTest {
         assertTrue(opens.map { it.size }.toSet().size > 1, "it opens and closes as M1K3 talks")
     }
 
+    // The Mac's rhythm, in the rows this grid has: its smile dips to row 8 of 11, so two rows fit below it, and a
+    // third would be cut off by the chin (code review, 2026-12-17). Every row the mouth opens is drawn.
     @Test
-    fun `the open mouth matches the Mac's rhythm, one to three rows`() {
+    fun `the open mouth keeps the Mac's rhythm in the rows below the smile`() {
         for (t in listOf(0.0, 0.1, 0.17, 0.35, 0.52)) {
             val open = PixelFace.mouthOpen(t)
-            assertTrue(open in 1..3, "$open at $t")
+            assertTrue(open in 1..2, "$open at $t")
         }
-        assertEquals(3, PixelFace.mouthOpen(kotlin.math.PI / 18))
+        assertEquals(2, PixelFace.mouthOpen(kotlin.math.PI / 18))
         assertEquals(1, PixelFace.mouthOpen(3 * kotlin.math.PI / 18))
+    }
+
+    @Test
+    fun `the middle of the mouth opens by exactly as many rows as it says`() {
+        for (t in listOf(0.0, kotlin.math.PI / 18, 3 * kotlin.math.PI / 18, 0.35)) {
+            val rest = PixelFace.litCells(t).count { it.col == 6 }
+            val talking = PixelFace.litCells(t, speaking = true).count { it.col == 6 }
+            assertEquals(rest + PixelFace.mouthOpen(t), talking, "at $t")
+        }
     }
 
     @Test

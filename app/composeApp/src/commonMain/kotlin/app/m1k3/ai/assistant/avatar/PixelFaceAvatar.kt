@@ -100,7 +100,8 @@ fun PixelFaceAvatar(
         // A still face shows its rest pose (time 0: eyes open, looking ahead), not wherever the
         // clock stopped, which could be mid-blink or mid-glance (pre-push review, 2026-12-06).
         // The mouth talks while M1K3 speaks (PixelFace.mouthOpen), as on the Mac and iPhone (2026-12-17).
-        val litCells = PixelFace.litCells(if (animate) elapsedSeconds.value else 0.0, state.activity == AvatarActivity.SPEAKING)
+        // Held still (reduce motion), the mouth rests too: it does not jump open each time M1K3 speaks.
+        val litCells = PixelFace.litCells(if (animate) elapsedSeconds.value else 0.0, animate && state.activity == AvatarActivity.SPEAKING)
 
         val cellSize = minOf(size.width / PixelFace.COLS, size.height / PixelFace.ROWS)
         val gridWidth = cellSize * PixelFace.COLS

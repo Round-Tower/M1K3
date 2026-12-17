@@ -223,7 +223,7 @@ class ChatWithToolsUseCase(
          * The system prompt for this turn: a turn told not to think is not told to reason either, or the brain
          * reasons in the answer and it is said aloud (code review of the voice fast path, 2026-12-17).
          */
-        fun system(prompt: String): String = if (brainThinks && !thinks) MaSystemPromptBuilder.withoutThinking(prompt) else prompt
+        fun system(prompt: String): String = if (!thinks) MaSystemPromptBuilder.withoutThinking(prompt) else prompt
 
         /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
         val kind: MakingAsk.Kind? = MakingAsk.kind(question)
@@ -307,7 +307,9 @@ class ChatWithToolsUseCase(
             // Review: Kev + claude-opus-5.5, 2026-12-17 (later) — a spoken turn now thinks only when thinking in voice
             // mode was asked for too ([thinks], ThinkingPolicy.thinksThisTurn); otherwise it is told not to think and
             // keeps the cap. Kev: "voice used to use the fast path for voice". Confidence 0.8.
-            // A brain that would think, on a turn that must not (a spoken one, by default): it is told so.
+            // A brain that would think, on a turn that must not (a spoken one, by default): it is told so. Only
+            // LiteRT obeys `thinking`; Big moved to llama.cpp mid-session (fallBackFromLiteRt) is not told, and
+            // is held to the cap with no invitation to reason (system()). Not seen on a phone (code review).
             val told = if (brainThinks && !thinks) config.copy(thinking = false) else config
             if (!held || (ThinkingPolicy.askedFor && thinks)) return told
             cap = if (spoken) SpokenTurn.cap(told.maxTokens) else style.cap(told.maxTokens) ?: return told

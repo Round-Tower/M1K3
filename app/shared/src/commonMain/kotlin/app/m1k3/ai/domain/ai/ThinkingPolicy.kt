@@ -54,13 +54,15 @@ object ThinkingPolicy {
     const val PREF_KEY = "think_before_answering"
 
     /**
-     * The person's switch for voice mode (Settings ▸ Brain, under "Think before answering"): off, a spoken turn is
+     * The person's switch for voice mode (the Think button on the voice screen, VoiceControls.think): off, a spoken turn is
      * answered without thinking first, whatever [askedFor] says ([thinksThisTurn]). Read every turn.
      *
      * Signed (this, [VOICE_PREF_KEY] and [thinksThisTurn]): Kev + claude-opus-5.5, 2026-12-17.
      * Context: Kev, after voice said nothing with thinking on: "voice used to use the fast path for voice", and the
      * Mac and iPhone's voice mode does not think unless its own switch is on (VoiceThinkingPolicy, "latency is the UX
      * there"). On the Pixel thinking put the first word about 27 s out. Confidence 0.8.
+     * Review: Kev + claude-opus-5.5, 2026-12-17 (evening) — the switch moved from Settings to the voice screen (Kev:
+     * "perhaps the voice screen should have this toggle"). Confidence unchanged.
      */
     var voiceThinks: Boolean = false
 

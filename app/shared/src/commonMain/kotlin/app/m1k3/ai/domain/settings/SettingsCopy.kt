@@ -82,7 +82,7 @@ object SettingsCopy {
     const val THINKING_WAIT = "Thinking it through…"
     const val THINK_FIRST_DETAIL =
         "Big works the answer out before it writes. Much slower to start, and no better on our checks so far. " +
-            "Voice mode stays quick: tap Think there to have it think too. Starts when M1K3 next opens."
+            "Starts when M1K3 next opens. Voice mode stays quick: tap Think there to have it think too."
 
     const val VERSION = "Version"
     const val WEBSITE = "m1k3.app"

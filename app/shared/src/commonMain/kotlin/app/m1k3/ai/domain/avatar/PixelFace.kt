@@ -114,10 +114,12 @@ object PixelFace {
     }
 
     /**
-     * How many rows the mouth opens below the smile at [time] while speaking: one to three, swinging about one and
-     * a half times a second, as the Mac and iPhone do (`1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))`).
+     * How many rows the mouth opens below the smile at [time] while speaking: one or two, swinging about one and a
+     * half times a second, as the Mac and iPhone do (`1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))`, one to three
+     * there). This smile dips to row 8 of 11, so two rows fit under it: a third was cut off by the chin, and the
+     * middle of the mouth looked the same at two and three (code review, 2026-12-17).
      */
-    fun mouthOpen(time: Double): Int = 1 + (1.5 * (0.5 + 0.5 * kotlin.math.sin(time * 9))).roundToInt()
+    fun mouthOpen(time: Double): Int = 1 + (0.5 + 0.5 * kotlin.math.sin(time * 9)).roundToInt()
 
     // ── eyes ─────────────────────────────────────────────────────────────
 
