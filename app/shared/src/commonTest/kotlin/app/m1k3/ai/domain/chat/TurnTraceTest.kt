@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
  *
  * Review: Kev + claude-opus-5.5, 2026-12-05 (spoken turns) — a voice turn is marked, and so is an answer
  * the spoken cap cut back to a whole sentence. Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — an empty answer and a thought-out turn are pinned.
  */
 class TurnTraceTest {
     @Test
@@ -67,6 +68,27 @@ class TurnTraceTest {
 
         assertTrue("engine=E · spoken · route=plain" in trace.line(), trace.line())
         assertTrue("· cut=sentence" in trace.line(), trace.line())
+    }
+
+    // Kev's Pixel, 2026-12-17: two voice turns came back with nothing to say and the line read `ok`,
+    // and nothing in it said the brain had thought first (the thinking had eaten the whole cap).
+    @Test
+    fun `an answer with nothing in it is empty, not ok`() {
+        val trace =
+            TurnTrace(turn = 2, engine = "E", gate = "not-asked", offered = emptyList(), spoken = true)
+                .routed("plain")
+                .answered(chars = 0, tokens = 0, ms = 13352, artifacts = 0, htmlStripped = false, offersSearch = false)
+
+        assertTrue(trace.line().endsWith("answer=0c 0tok 13352ms · empty"), trace.line())
+    }
+
+    @Test
+    fun `a turn the brain thought through first says so`() {
+        val thought = TurnTrace(turn = 1, engine = "E", gate = "not-asked", offered = emptyList(), thought = true).routed("plain")
+        val straight = TurnTrace(turn = 1, engine = "E", gate = "not-asked", offered = emptyList()).routed("plain")
+
+        assertTrue("engine=E · think · route=plain" in thought.line(), thought.line())
+        assertFalse("think" in straight.line(), straight.line())
     }
 
     @Test

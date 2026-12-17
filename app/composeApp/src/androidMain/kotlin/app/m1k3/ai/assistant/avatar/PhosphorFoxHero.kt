@@ -66,6 +66,9 @@ import app.m1k3.ai.domain.avatar.CrtTreatment
  * face ([PixelFaceSolidAvatar]) as the fox's stand-in (Kev: "the pixel face needs to move to 3D - like iOS /
  * Mac"). It is asked for by the screen, not by the Settings choice: M1K3 Home passes nothing and keeps the
  * flat face, which is small there, in front all day and wears a hat fitted to the flat grid. Confidence 0.7.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the gate remembers a short reading for the process (the fox then
+ * needs room to spare to come back) and logs only a change: on Kev's Pixel the face flipped from screen to screen
+ * and the same answer was logged three times in a second. Confidence 0.7: not yet seen on the phone.
  */
 @Composable
 fun PhosphorFoxHero(
@@ -92,8 +95,14 @@ fun PhosphorFoxHero(
     val context = LocalContext.current
     val decision =
         remember(brainReady, userEnabled, forced) {
-            val (inputs, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
-            logger.i { "fox gate: ${Companion3DPolicy.reason(inputs)}; $systemLine" }
+            val (read, systemLine) = readCompanion3DInputs(context, brainReady, userEnabled, forced)
+            val inputs = read.copy(shortBefore = FoxGateMemory.shortBefore)
+            FoxGateMemory.shortBefore = Companion3DPolicy.nextShortBefore(inputs, foxShown = FoxGateMemory.foxShown)
+            if (Companion3DPolicy.decide(inputs) == Companion3DDecision.SHOW_3D) FoxGateMemory.foxShown = true
+            val reason = Companion3DPolicy.reason(inputs)
+            // Said when the answer or its cause changes, not at every screen: the same reading three
+            // times in a second filled Kev's log (2026-12-16).
+            if (FoxGateMemory.changed(reason, inputs, systemLine)) logger.i { "fox gate: $reason; $systemLine" }
             Companion3DPolicy.decide(inputs)
         }
 
@@ -182,3 +191,45 @@ private fun readCompanion3DInputs(
 }
 
 private val logger = Logger.withTag("PhosphorFoxHero")
+
+/**
+ * What the fox's gate has seen in this process: whether a reading turned it down (then it needs room to
+ * spare to come back, [Companion3DPolicy.RISE_MB]), and what it last said in the log.
+ * Kev + claude-opus-5.5, 2026-12-17: on his Pixel the face flipped between the fox and its stand-in
+ * from screen to screen, and the gate logged the same answer three times in a second.
+ */
+private object FoxGateMemory {
+    @Volatile
+    var shortBefore = false
+
+    /** The fox has shown in this process: only then is a short reading remembered (final review of #995). */
+    @Volatile
+    var foxShown = false
+
+    @Volatile
+    private var lastSaid: String? = null
+
+    @Volatile
+    private var lastMb: Long? = null
+
+    /**
+     * Whether this reading is worth a line: always under the debug switch (its readings are how the bar was
+     * measured); otherwise when the reason, its numbers aside, the bar or Android's own low-memory flag changed,
+     * or free memory moved by [MOVED_MB] since the last line (code review, 2026-12-17).
+     */
+    fun changed(
+        reason: String,
+        inputs: Companion3DInputs,
+        systemLine: String,
+    ): Boolean {
+        val words = reason.replace(Regex("""\d+"""), "#")
+        val gist = "$words bar=${Companion3DPolicy.barMb(inputs)} low=${systemLine.substringAfter("lowMemory=")}"
+        val moved = lastMb?.let { kotlin.math.abs(inputs.availableMemMb - it) >= MOVED_MB } ?: true
+        if (!inputs.forced && gist == lastSaid && !moved) return false
+        lastSaid = gist
+        lastMb = inputs.availableMemMb
+        return true
+    }
+
+    private const val MOVED_MB = 100L
+}

@@ -34,6 +34,9 @@ enum class SttErrorKind {
  * has not been seen. From the pre-push review, [leavesOnDevice]: a recogniser that never once
  * worked on this phone also gives way, so a phone whose own one is broken keeps the voice input
  * its default gave it. Which failures count is my call, untried on a phone.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — [dropsOfflineOnly]: every listen asks to stay on the phone, and a
+ * default recogniser that cannot is asked again without. Confidence 0.7: which code a Pixel gives for "no offline
+ * pack" has not been seen, so both the language codes and the network ones count.
  */
 object SttErrorPolicy {
     /**
@@ -68,6 +71,28 @@ object SttErrorPolicy {
     }
 
     private const val PERMISSIONS = 9
+
+    /**
+     * Whether error [code], from the phone's default recogniser asked to stay offline, means it cannot listen that
+     * way here: no offline pack for the language (12, 13), or it needs the network (1, 2, 10). While it has never
+     * once heard words offline on this phone ([everHeard]; being ready is not hearing, final review of #995), two
+     * more say so: hearing nothing (6, 7: the code a phone gives for "no offline pack" is unseen, and hearing
+     * nothing for good would leave voice mode deaf), and a busy or dropped service (4, 5, 8, 11) once its retry is
+     * spent ([retriesLeft]; the bot's review of #995: retried with the offline ask on first, never a quiet move to
+     * the network on a passing drop). Then the listen is asked again without the offline ask, once. Not with words
+     * already [heard] in this listen.
+     */
+    fun dropsOfflineOnly(
+        code: Int,
+        heard: Boolean,
+        everHeard: Boolean,
+        retriesLeft: Boolean,
+    ): Boolean {
+        if (heard) return false
+        if (onDeviceLacksLanguage(code) || kind(code) == SttErrorKind.NETWORK) return true
+        if (everHeard) return false
+        return kind(code) == SttErrorKind.SILENCE || (kind(code) == SttErrorKind.RECONNECT && !retriesLeft)
+    }
 
     /**
      * Whether error [code] is a cancelled listen's echo reaching the next one: ERROR_CLIENT (5),

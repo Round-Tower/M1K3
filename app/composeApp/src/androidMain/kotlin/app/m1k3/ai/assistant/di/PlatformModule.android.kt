@@ -239,7 +239,7 @@ actual val platformModule =
                                 is DownloadProgress.InProgress ->
                                     NotesSearchStore.Step.Percent(progress.progressPercent)
                                 is DownloadProgress.Complete -> NotesSearchStore.Step.Done
-                                is DownloadProgress.Failed -> NotesSearchStore.Step.Stopped(progress.error)
+                                is DownloadProgress.Failed -> NotesSearchStore.Step.Stopped(progress.error, dropped = progress.dropped)
                             }
                         }
                 },
