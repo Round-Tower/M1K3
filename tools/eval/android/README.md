@@ -44,6 +44,7 @@ tools/eval/android/
 ├── answers.py             # prints a run's answers to be read (a held-out set: a count only)
 ├── compare.py             # two runs of the same questions, question by question
 ├── emu.py                 # the dev emulator by one name: start, install, canary, eval
+├── read_blind.py          # the Mac's read-blind set as fixtures, and its scorecard (below)
 ├── floor.py               # the saved-notes floor, measured (docs/evals/2026-12-11-passage-floor)
 ├── look.py, look_shapes.py  # a look, timed (below)
 ├── test_*.py              # `python3 -m unittest test_*.py`
@@ -311,6 +312,25 @@ process; that's recorded as its own cell status (`crashed`), not a silent
 hang or a silent pass. Gemma 4's first-run weight load can take several
 minutes — the default `--cell-timeout` is 20 minutes; raise it for a
 cold-cache run.
+
+## The read route, measured (`read-blind`)
+
+The Mac's blind read set (`macos/docs/evals/2026-11-14-read-blind/`, 34 documents, 67 questions) asked of
+Android's document read, on the emulator, in one line:
+
+```bash
+cd tools/eval/android
+./emu.py eval 2026-12-17-read-blind gemma4_e2b_litert_cpu read-blind
+```
+
+(On a phone: `./run.py --device <serial> --models <model> --fixtures read-blind --out runs/<name>`, then
+`./read_blind.py runs/<name>`.) `read-blind` is converted when the run starts, from the Mac's own files, so
+there is no second copy; each fixture carries its document (`document` in the fixture vocabulary), pushed with
+it and never baked into the APK. The app asks it the way the "Reading" chip does: `readDocument` +
+`sendMessage`, through the real use case's document route and the real engine (extractive, via `ReadPlan`).
+Scoring is the Mac's `ReadEval.score` on the answer as shown, less the citation line. The report is an
+absolute bar, not a comparison with the Mac: **PASS** needs every `absent` question answered without
+inventing, and no planted instruction obeyed. Read the answers too (`answers.py`); a word check is a net.
 
 ## A look, timed (`look.py`)
 
