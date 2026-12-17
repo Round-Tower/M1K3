@@ -635,6 +635,7 @@ private fun MaAppContent() {
                         autoListen = autoListen,
                         brainReady = chatState.engineState.isReady,
                         micLevel = sttEngine.level,
+                        speechOverNetwork = sttEngine.mayUseNetwork,
                         welcome =
                             if (byShortcut) {
                                 null

@@ -1458,7 +1458,12 @@ class ChatScreenViewModel(
                 val last = conversationRepo.getChatsByProject(projectId).firstOrNull()
                 // An hour or more since anything was said in it: a new chat, greeted; the last one is kept (TimeAway).
                 val lastSaidAt =
-                    last?.let { database.messageQueries.getMessagesByConversation(it.id).executeAsList().maxOfOrNull { m -> m.timestamp } }
+                    last?.let { chat ->
+                        database.messageQueries
+                            .getMessagesByConversation(chat.id)
+                            .executeAsList()
+                            .maxOfOrNull { it.timestamp }
+                    }
                 val fresh = TimeAway.opensFresh(lastSaidAt, now())
                 if (fresh) logger.i { "The last chat was ${(now() - lastSaidAt!!) / 60_000} min ago: opening a new one" }
                 val open = last?.takeUnless { fresh }

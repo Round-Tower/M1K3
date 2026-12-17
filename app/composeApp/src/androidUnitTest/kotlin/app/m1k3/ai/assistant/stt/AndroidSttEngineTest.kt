@@ -307,6 +307,25 @@ class AndroidSttEngineTest {
         assertIs<SttState.Listening>(stt.state.value)
     }
 
+    // Kev, 2026-12-17: "M1K3 should warn on network voice".
+    @Test
+    fun `the engine says when speech may use the network`() {
+        val stt = engine(onDevice = false, offline = true)
+        stt.startListening()
+        assertEquals(false, stt.mayUseNetwork.value, "asked to stay offline")
+
+        made.single().listener.onError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+
+        assertEquals(true, stt.mayUseNetwork.value, "asked again without")
+    }
+
+    @Test
+    fun `the phone's own recogniser never uses the network`() {
+        val stt = engine(onDevice = true, offline = false)
+        stt.startListening()
+        assertEquals(false, stt.mayUseNetwork.value)
+    }
+
     @Test
     fun `a busy service before ready keeps the offline ask`() {
         val stt = engine(onDevice = false, offline = true)

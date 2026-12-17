@@ -56,6 +56,7 @@ import android.speech.SpeechRecognizer
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.stt.SttEngine
 import app.m1k3.ai.domain.stt.SttErrorKind
+import app.m1k3.ai.domain.stt.SpeechWhere
 import app.m1k3.ai.domain.stt.SttErrorPolicy
 import app.m1k3.ai.domain.stt.SttState
 import app.m1k3.ai.domain.voice.VoiceBars
@@ -142,6 +143,11 @@ class AndroidSttEngine internal constructor(
     // next listen's first one. It rests now whenever a listen is over and when one begins.
     private val _level = MutableStateFlow(0f)
     override val level: StateFlow<Float> = _level.asStateFlow()
+
+    private val _mayUseNetwork = MutableStateFlow(false)
+
+    /** Whether this listen may send what is said over the network ([SpeechWhere]): set as each listen begins. */
+    override val mayUseNetwork: StateFlow<Boolean> = _mayUseNetwork.asStateFlow()
 
     private var recognizer: Recognizer? = null
 
@@ -303,6 +309,7 @@ class AndroidSttEngine internal constructor(
     private fun begin() {
         try {
             val r = recognizer ?: build().also { recognizer = it }
+            _mayUseNetwork.value = SpeechWhere.mayUseNetwork(onDevice, offlineOnly)
             if (running) {
                 r.cancel()
                 cancelledAt = now()
