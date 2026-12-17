@@ -4,6 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+/*
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the fox's way back after a short reading is pinned.
+ * Prior: Unknown (the file was unsigned).
+ */
 class Companion3DPolicyTest {
     private fun healthy() =
         Companion3DInputs(
@@ -151,5 +155,40 @@ class Companion3DPolicyTest {
         assertTrue("700" in reason && "716" in reason, reason)
         assertTrue(Companion3DPolicy.reason(healthy()).startsWith("3D"), Companion3DPolicy.reason(healthy()))
         assertTrue("forced" in Companion3DPolicy.reason(healthy().copy(availableMemMb = 700, forced = true)))
+    }
+
+    // Kev's Pixel, 15 to 17 Dec: the reading after a brain loads ran 267 to 1,045 MB against a 716 MB bar,
+    // so the face changed between the fox and the stand-in from one screen to the next (Kev + claude-opus-5.5).
+    @Test
+    fun `once memory said no, the fox needs room to spare before it comes back`() {
+        val pixel = healthy().copy(lowMemoryLineMb = 216)
+        val bar = Companion3DPolicy.barMb(pixel)
+
+        assertEquals(Companion3DDecision.SHOW_3D, Companion3DPolicy.decide(pixel.copy(availableMemMb = bar + 50)))
+        assertEquals(Companion3DDecision.FALLBACK_2D, Companion3DPolicy.decide(pixel.copy(availableMemMb = bar + 50, shortBefore = true)))
+        assertEquals(
+            Companion3DDecision.SHOW_3D,
+            Companion3DPolicy.decide(pixel.copy(availableMemMb = bar + Companion3DPolicy.RISE_MB, shortBefore = true)),
+        )
+    }
+
+    @Test
+    fun `short of memory is said only when memory was the reason`() {
+        val short = healthy().copy(availableMemMb = 300)
+
+        assertTrue(Companion3DPolicy.shortOfMemory(short))
+        assertTrue(!Companion3DPolicy.shortOfMemory(healthy()))
+        assertTrue(!Companion3DPolicy.shortOfMemory(short.copy(brainResident = false)), "no brain yet is not a reading")
+        assertTrue(!Companion3DPolicy.shortOfMemory(short.copy(userEnabled = false)))
+        assertTrue(!Companion3DPolicy.shortOfMemory(short.copy(forced = true)))
+    }
+
+    @Test
+    fun `the reason and the decision agree after a short reading too`() {
+        for (mem in listOf(700L, 800L, 900L, 4096L)) {
+            val inputs = healthy().copy(availableMemMb = mem, lowMemoryLineMb = 216, shortBefore = true)
+            val shows = Companion3DPolicy.decide(inputs) == Companion3DDecision.SHOW_3D
+            assertEquals(shows, Companion3DPolicy.reason(inputs).startsWith("3D"), Companion3DPolicy.reason(inputs))
+        }
     }
 }
