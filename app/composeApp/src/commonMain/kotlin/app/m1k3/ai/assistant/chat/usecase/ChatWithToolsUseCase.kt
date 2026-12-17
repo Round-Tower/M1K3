@@ -347,6 +347,7 @@ class ChatWithToolsUseCase(
                     gate = gate,
                     offered = emptyList(),
                     spoken = spokenTurns(),
+                    thought = thinkingEnabled,
                     // Another app's text is never a tap on the chip, whatever its wording.
                     reached = if (ownWords) TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore) else null,
                 ),

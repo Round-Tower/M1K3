@@ -26,6 +26,9 @@ package app.m1k3.ai.domain.chat
  * quarters. Nothing budgets the whole prompt, so the log says when one is needed. Confidence 0.85.
  * Review: Kev + claude-fable-5.2, 2026-12-17 — `chip=search:asked-first` and `<reason>>shut` for a search held
  * back from another app's text. Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — `think` for a turn the brain thought through first, and `empty` for an
+ * answer with nothing in it. Two silent voice turns on Kev's Pixel read `ok`, and nothing said the brain had thought.
+ * Confidence unchanged.
  */
 data class TurnTrace(
     val turn: Int,
@@ -45,6 +48,8 @@ data class TurnTrace(
     /** The prompt's size and the window's, in tokens, when the engine counts them ([PromptMeter]). */
     val promptTokens: Int? = null,
     val windowTokens: Int? = null,
+    /** The brain reasoned before it answered ([app.m1k3.ai.domain.ai.ThinkingPolicy]): its tokens hold the thinking too. */
+    val thought: Boolean = false,
 ) {
     data class ToolRun(
         val id: String,
@@ -142,6 +147,7 @@ data class TurnTrace(
         buildList {
             add("turn $turn")
             add("engine=$engine")
+            if (thought) add("think")
             if (spoken) add("spoken")
             add("route=$route")
             add("gate=$gate")
@@ -167,6 +173,7 @@ data class TurnTrace(
             add(
                 when {
                     failure != null -> "failed:$failure"
+                    answer != null && answer.chars == 0 -> "empty"
                     answer != null -> "ok"
                     else -> "open"
                 },
