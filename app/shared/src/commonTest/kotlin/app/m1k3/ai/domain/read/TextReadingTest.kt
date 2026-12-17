@@ -72,11 +72,14 @@ class TextReadingTest {
     }
 
     @Test
-    fun `the budget is the Mac's formula to the digit`() {
-        // fixed = instructions + the cut prompt for this question, at 3.5 a token rounded up, plus 32 for the template.
+    fun `the budget is the Mac's formula to the digit, with the question costed at its own density`() {
+        // fixed = instructions + the cut frame at 3.5 a token rounded up, the question at its own density
+        // rounded up ("q" alone measures a character a token), plus 32 for the template. The Mac costs the
+        // question as prose; Android does not (a CJK question, code review 2026-12-17).
         val question = "q"
-        val fixedChars = ReadPrompt.INSTRUCTIONS.length + ReadPrompt.prompt("", question, cut = true).length
-        val fixedTokens = kotlin.math.ceil(fixedChars / 3.5).toInt() + 32
+        val fixedChars = ReadPrompt.INSTRUCTIONS.length + ReadPrompt.prompt("", "", cut = true).length
+        val questionTokens = kotlin.math.ceil(question.length / ReadBudget.charsPerToken(question)).toInt()
+        val fixedTokens = kotlin.math.ceil(fixedChars / 3.5).toInt() + questionTokens + 32
         val free = 4096 - 400 - fixedTokens
         assertEquals((free * 3.5 * 0.85).toInt(), ReadBudget.characters(windowTokens = 4096, question = question))
     }
@@ -120,5 +123,12 @@ class TextReadingTest {
         assertEquals(ReadFailureReply.TRY_AGAIN, ReadFailureReply.reply(IllegalStateException("boom")))
         assertEquals(ReadFailureReply.CANNOT_READ, ReadFailureReply.reply(CannotReadException()))
         assertEquals(ReadFailureReply.TRY_AGAIN, ReadFailureReply.reply(CancellationException("stop")))
+    }
+
+    @Test
+    fun `a question in a dense script is costed at its own density, not as English`() {
+        val english = "a".repeat(600)
+        val dense = "読".repeat(600)
+        assertTrue(ReadBudget.characters(3072, dense) < ReadBudget.characters(3072, english))
     }
 }

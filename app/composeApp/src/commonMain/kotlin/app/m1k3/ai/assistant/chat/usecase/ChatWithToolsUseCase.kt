@@ -1264,10 +1264,13 @@ class ChatWithToolsUseCase(
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
                 val answer = settle(if (markup) cleaned else WebGrounding.plainAnswer(cleaned))
                 box.htmlStripped = !markup && WebGrounding.hasHtml(cleaned)
+                // No words (a stop before the first, or a brain that spent its budget thinking): the fixed
+                // reply where the turn has one, never a footer standing alone.
+                val shown = if (answer.isBlank() && ifNoAnswer != null) ifNoAnswer else answer + footer
                 scope.send(
                     ChatEvent.Complete(
                         ChatResponse(
-                            text = answer + footer,
+                            text = shown,
                             stats = GenerationStats.of(tokenCount, duration, context),
                             context = context,
                             toolResults = toolResults,
@@ -1639,8 +1642,11 @@ class ChatWithToolsUseCase(
         /** How many of another app's texts are remembered as such: only the latest can be borrowed by a bare search. */
         const val THEIRS_KEPT = 16
 
-        /** The window a read assumes when the engine does not say its own: the smallest phone's (InferenceTuning). */
-        const val READ_WINDOW_UNKNOWN = 2048
+        /**
+         * The window a read assumes when the engine does not say its own (llama.cpp brains): the smallest
+         * phone's (InferenceTuning, LOW_END 1,536; it was 2,048, which overflowed there: code review, 2026-12-17).
+         */
+        const val READ_WINDOW_UNKNOWN = 1536
     }
 }
 

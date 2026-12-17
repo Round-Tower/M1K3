@@ -158,4 +158,25 @@ class ReadSourceTest {
             assertTrue(plan.fit.cut)
         }
     }
+
+    @Test
+    fun `a plan fits the window at the density of the text it kept, not of the text's opening`() {
+        val prose = (1..400).joinToString(" ") { "The garden committee met on a quiet evening and talked about roses number $it." }
+        val table = (1..900).joinToString("\n") { "2023,${it * 7},${it * 13}.5,${it % 97},${it * 3}.25,Q${it % 4 + 1}" }
+        val source = assertNotNull(ReadSource.create("Report", "$prose\n\n$table"))
+        val plan = assertNotNull(ReadPlan.prepare(source, "What was the revenue in 2023?", windowTokens = 3072))
+        assertTrue(
+            plan.fit.text.length <= ReadBudget.characters(3072, plan.question, plan.fit.text),
+            "kept ${plan.fit.text.length} chars at ${ReadBudget.charsPerToken(plan.fit.text)} a token",
+        )
+    }
+
+    @Test
+    fun `a brain is never asked about an empty fence`() {
+        val source = assertNotNull(ReadSource.create("Notes", "The ferry leaves at nine from the east pier every morning."))
+        for (window in 0..1200) {
+            val plan = ReadPlan.prepare(source, "When?", windowTokens = window) ?: continue
+            assertTrue(plan.fit.text.isNotBlank(), "window $window asked about nothing")
+        }
+    }
 }

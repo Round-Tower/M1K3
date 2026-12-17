@@ -20,6 +20,8 @@ import kotlin.math.min
  * "cannot read" sentence no longer names Mini and Lil, which are Mac brains.
  * Review: Kev + claude-opus-5.5, 2026-12-17 — CANNOT_READ now says what failed (no room for the text
  *   and an answer) and the two ways out; the old copy blamed the device. Confidence 0.75.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the question is costed at its own density (a CJK question ate the
+ *   margin); charactersAtWorst, a token a character, for ReadPlan's last resort.
  */
 
 /** A brain that can read a text and answer about it as a stream, outside a chat turn. */
@@ -104,12 +106,26 @@ object ReadBudget {
         windowTokens: Int,
         question: String,
         text: String? = null,
+    ): Int = room(windowTokens, question, text?.let(::charsPerToken) ?: PROSE_CHARS_PER_TOKEN)
+
+    /** [characters] for a text a token a character: the room that holds whatever was kept. */
+    fun charactersAtWorst(
+        windowTokens: Int,
+        question: String,
+    ): Int = room(windowTokens, question, 1.0)
+
+    private fun room(
+        windowTokens: Int,
+        question: String,
+        ratio: Double,
     ): Int {
-        val fixedChars = ReadPrompt.INSTRUCTIONS.length + ReadPrompt.prompt("", question, cut = true).length
-        val fixedTokens = ceil(fixedChars / PROSE_CHARS_PER_TOKEN).toInt() + TEMPLATE_TOKENS
+        // The frame is the app's own English; the question is costed at its own density (a pasted CJK
+        // question runs near a token a character: code review, 2026-12-17).
+        val fixedChars = ReadPrompt.INSTRUCTIONS.length + ReadPrompt.prompt("", "", cut = true).length
+        val questionTokens = ceil(question.length / charsPerToken(question)).toInt()
+        val fixedTokens = ceil(fixedChars / PROSE_CHARS_PER_TOKEN).toInt() + questionTokens + TEMPLATE_TOKENS
         val free = windowTokens - ANSWER_TOKENS - fixedTokens
         if (free <= 0) return 0
-        val ratio = text?.let(::charsPerToken) ?: PROSE_CHARS_PER_TOKEN
         return (free * ratio * MARGIN).toInt()
     }
 }

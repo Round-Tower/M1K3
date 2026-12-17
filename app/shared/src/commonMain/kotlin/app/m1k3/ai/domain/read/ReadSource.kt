@@ -1,5 +1,7 @@
 package app.m1k3.ai.domain.read
 
+import kotlin.math.min
+
 /*
  * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: ports the Mac's ReadSource.swift (ReadSource, ReadRoute)
  * (Kev + claude-opus-5.5, 2026-11-14, Confidence 0.85, reviewed on #833 and for localisation, 2026-11-19) and the
@@ -11,6 +13,8 @@ package app.m1k3.ai.domain.read
  * Confidence: 0.8. Not ported: the Mac's Codable (Android stores a source its own way; `restore` is the
  * decode path and runs the same re-clean), `keptStatus` (UI copy, localised with the screen) and the
  * `FileAttachment` type (ReadFile is the two fields the route reads).
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — ReadPlan fits again at the kept text's own density (a table after
+ *   prose overflowed the window) and asks nothing when nothing was kept.
  */
 
 /** A file the user attached: its name and the text extracted from it. */
@@ -216,7 +220,19 @@ class ReadPlan private constructor(
             // The default ask ("what are its main points?") is a summary: no words to rank by, so the
             // compressor spreads across the whole text instead of chasing passages that say "point".
             val query = if (asked == ReadPrompt.DEFAULT_QUESTION) "" else asked
-            val fit = ReadCompressor.fit(source.text, query, budget, strategy)
+            var fit = ReadCompressor.fit(source.text, query, budget, strategy)
+            // The density was read from the text's opening; the passages kept may be denser (a table after
+            // prose). Fit again at the kept text's own density, and at worst at a token a character.
+            for (attempt in 0 until 3) {
+                val room = ReadBudget.characters(windowTokens, asked, fit.text)
+                if (fit.text.length <= room) break
+                fit = ReadCompressor.fit(source.text, query, min(room, fit.text.length - 1), strategy)
+            }
+            if (fit.text.length > ReadBudget.characters(windowTokens, asked, fit.text)) {
+                fit = ReadCompressor.fit(source.text, query, ReadBudget.charactersAtWorst(windowTokens, asked), strategy)
+            }
+            // Room for so little that nothing was kept: the brain is not asked about an empty fence.
+            if (fit.text.isBlank()) return null
             return ReadPlan(ReadPrompt.INSTRUCTIONS, ReadPrompt.prompt(fit.text, asked, fit.cut), asked, fit)
         }
     }

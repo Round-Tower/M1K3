@@ -1844,6 +1844,35 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("And what about lunch?").toList()
             // (The mock gives every turn the same words, so it is the document's own words and the read's question that are looked for.)
             assertTrue("Cork" !in engine.lastPrompt!! && "When was Biscuit born?" !in engine.lastPrompt!!, engine.lastPrompt!!)
+            // ...while the chat before the read still is (else the check above proves nothing).
+            assertTrue("cook tonight" in engine.lastPrompt!!, engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a read that ends with no words says it could not read, not a bare citation`() =
+        runTest {
+            val engine = MockLlmEngine(response = "   ")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 3072))
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork.")!!
+            val complete =
+                useCase
+                    .execute("When?", document = DocumentAsk(diary, "When?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+            assertEquals(ReadFailureReply.TRY_AGAIN, complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a brain that does not say its window reads in the smallest phone's`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Nine.")
+            val useCase = buildUseCase(llmEngine = engine)
+            val long = (1..2000).joinToString(" ") { "The ferry leaves the north pier at nine, trip $it." }
+            val notes = ReadSource.create("Ferry notes", long)!!
+            useCase.execute("When does it leave?", document = DocumentAsk(notes, "When does it leave?")).toList()
+            val asked = engine.lastPrompt!!.substringAfter(ReadPrompt.OPEN_MARKER).substringBefore(ReadPrompt.CLOSE_MARKER)
+            assertTrue(asked.length <= ReadBudget.characters(1536, "When does it leave?", asked), "read ${asked.length} chars")
         }
 
     @Test
