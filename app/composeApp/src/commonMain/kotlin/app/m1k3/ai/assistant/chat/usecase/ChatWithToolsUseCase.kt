@@ -10,6 +10,7 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.MediaPrompts
 import app.m1k3.ai.domain.ai.PromptMeter
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.system.MaSystemPromptBuilder
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
@@ -217,6 +218,12 @@ class ChatWithToolsUseCase(
          * it keeps its cap ([capped]).
          */
         val thinks: Boolean get() = ThinkingPolicy.thinksThisTurn(brainThinks, spoken, voiceThinks)
+
+        /**
+         * The system prompt for this turn: a turn told not to think is not told to reason either, or the brain
+         * reasons in the answer and it is said aloud (code review of the voice fast path, 2026-12-17).
+         */
+        fun system(prompt: String): String = if (brainThinks && !thinks) MaSystemPromptBuilder.withoutThinking(prompt) else prompt
 
         /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
         val kind: MakingAsk.Kind? = MakingAsk.kind(question)
@@ -731,7 +738,7 @@ class ChatWithToolsUseCase(
                     }
                 // What rode this turn decides whether its links may be tapped (LinkOpenPolicy).
                 if (relevantTools.isEmpty()) box.plainContext = plainContext
-                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
+                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools, system = box.system(systemPrompt))
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -1131,7 +1138,7 @@ class ChatWithToolsUseCase(
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
-                system = system,
+                system = box.system(system),
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
         val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null), promptChars = fullPrompt.length)
@@ -1216,7 +1223,7 @@ class ChatWithToolsUseCase(
                 asked
             }
 
-        val messagesJson = OaiChatSerializer.messagesJson(systemPrompt.takeIf { it.isNotBlank() }, userContent)
+        val messagesJson = OaiChatSerializer.messagesJson(box.system(systemPrompt).takeIf { it.isNotBlank() }, userContent)
         val toolsJson = OaiChatSerializer.toolsJson(relevantTools)
 
         logger.i { "Native chat: ${relevantTools.size} tools, ${messagesJson.length}c msgs, ${toolsJson.length}c tools" }

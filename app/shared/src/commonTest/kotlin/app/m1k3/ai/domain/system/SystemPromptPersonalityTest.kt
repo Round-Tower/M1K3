@@ -1,6 +1,7 @@
 package app.m1k3.ai.domain.system
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -214,6 +215,18 @@ class SystemPromptPersonalityTest {
                     "$tier (teachesThinking=$teaches) must not name <think> — Gemma uses <|channel>thought",
                 )
             }
+        }
+    }
+
+    // A spoken turn on a thinking brain is answered without thought (ThinkingPolicy.thinksThisTurn), and the
+    // prompt built at launch still invites it: withoutThinking takes the invitation out, on every tier, and
+    // leaves the rest as built without it (voice fast path, 2026-12-17).
+    @Test
+    fun `withoutThinking leaves the prompt as if it were built not to think`() {
+        for (tier in SystemPromptTier.entries) {
+            val on = builder.build(SystemPromptInput(userName = "Kev", tier = tier, teachesThinking = true))
+            val off = builder.build(SystemPromptInput(userName = "Kev", tier = tier, teachesThinking = false))
+            assertEquals(off, MaSystemPromptBuilder.withoutThinking(on), "$tier")
         }
     }
 

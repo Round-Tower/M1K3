@@ -544,7 +544,25 @@ class ChatWithToolsWebSearchTest {
             // Still asked for a few sentences: the clause is what keeps a thought-out answer short.
             assertTrue(thought.prompts.last().contains(SpokenTurn.CLAUSE))
             assertEquals(plain.configs.last().maxTokens, thought.configs.last().maxTokens)
+            // Voice thinking asked for: the turn leaves thinking to the brain, as a typed one does.
+            assertEquals(null, thought.configs.last().thinking)
         }
+
+    // The trace says whether the turn was thought out: a fast spoken turn on a thinking brain is not
+    // (code review of the voice fast path, 2026-12-17).
+    @Test
+    fun `the trace says think only for a turn that was thought out`() {
+        ThinkingPolicy.askedFor = true
+        val (spoken, typed) =
+            try {
+                traced { useCase(PlainEngine(), null, webSearchOn = false, spoken = true).execute("tell me about Cork").toList() } to
+                    traced { useCase(PlainEngine(), null, webSearchOn = false).execute("tell me about Cork").toList() }
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+        assertFalse("think" in spoken.single().split(" "), spoken.single())
+        assertTrue("think" in typed.single().split(" "), typed.single())
+    }
 
     // Kev, 2026-12-17: "voice used to use the fast path for voice". With the switch on, a spoken turn does not
     // think unless thinking in voice mode was asked for too: it is told so, and keeps its short cap.
@@ -564,6 +582,27 @@ class ChatWithToolsWebSearchTest {
             assertEquals(false, engine.configs.last().thinking, "told not to think")
             assertEquals(SpokenTurn.MAX_TOKENS, engine.configs.last().maxTokens, "and capped as a fast spoken turn")
             assertEquals(null, typed.configs.last().thinking, "a typed turn leaves it to the brain")
+        }
+
+    // Code review of the fast path, 2026-12-17: the system prompt of a thinking brain says "Reason privately before
+    // answering". On a spoken turn told not to think, that reasoning would be written into the answer and said aloud.
+    @Test
+    fun `a spoken turn told not to think is not told to reason either`() =
+        runTest {
+            val spokenEngine = PlainEngine()
+            val typedEngine = PlainEngine()
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            ThinkingPolicy.askedFor = true
+            try {
+                useCase(spokenEngine, null, webSearchOn = false, spoken = true, carriesHistory = true).also { it.systemPrompt = teaches }.execute("tell me about Cork").toList()
+                useCase(typedEngine, null, webSearchOn = false, carriesHistory = true).also { it.systemPrompt = teaches }.execute("tell me about Cork").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertTrue("You are M1K3." in spokenEngine.prompts.last(), spokenEngine.prompts.last())
+            assertFalse("Reason privately" in spokenEngine.prompts.last(), spokenEngine.prompts.last())
+            assertTrue("Reason privately" in typedEngine.prompts.last(), "a typed turn that thinks keeps it")
         }
 
     // The switch is read once, at launch, whatever the brain; only Big thinks (code review, 2026-12-17).
