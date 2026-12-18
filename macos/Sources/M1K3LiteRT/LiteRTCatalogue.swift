@@ -21,6 +21,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — the floor is 8,192, not 1,024: Lil's prompt plus its 4,096-token
 //  answer cap need about 7.5K, and a send past the window fails into a fallback answer the eval would score as
 //  normal (the code review). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `LiteRTWindow.standard` (16,384) is the default: unset or unreadable
+//  resolves to it, not to `max`. This supersedes the 2026-12-17 line that the provider's default is its max. The
+//  in-app A/B measured 16K 17% faster and 1.4–1.5 GB lighter with no quality change; 32,000 stays reachable as
+//  an explicit window. Eval-only until ADR 0013's send guard lands. Confidence 0.85.
 
 import Foundation
 
@@ -88,12 +92,16 @@ public enum LiteRTWindow {
     /// 4,096-token answer cap need about 7.5K; below that a send fails and the agent falls back to a plain answer,
     /// which would score as a normal one (the 2026-12-17 review).
     public static let min = 8192
+    /// The window a LiteRT brain gets when nothing asks for another. The in-app A/B (2026-12-18, A-B-B-A, all
+    /// kinds, E4B as Lil): 16,384 answered 17% faster than 32,000 (median 6.3 s against 7.5 s) with a footprint
+    /// 1.4–1.5 GB lower and no quality change (427 against 426 of 482). The largest KV it saw was 4,359 tokens.
+    public static let standard = 16384
 
-    /// The window an eval setting asks for. Unset or not a number keeps the full window, the app's
-    /// default; a number is clamped to `min...max`, never past what the bundle allows.
+    /// The window an eval setting asks for. Unset or not a number takes `standard` (16,384); a number is
+    /// clamped to `min...max`, so 32,000 stays reachable but never past what the bundle allows.
     public static func resolve(_ value: String?) -> Int {
         guard let value, let tokens = Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return max
+            return standard
         }
         return Swift.min(Swift.max(tokens, min), max)
     }

@@ -10,6 +10,9 @@
 //  Context: the 2026-12-17 spike (~/Development/scratch/litert-spike) showed a pass-through
 //  template feeds M1K3's own Gemma 4 render to LiteRT byte for byte, tool calls come back as
 //  raw gemma-4 dialect text, and thought text arrives on a separate "thought" channel.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the window tests follow the 16K default: unset or unreadable
+//  resolves to `LiteRTWindow.standard` (16,384), the provider's default window is that standard, and 32,000
+//  stays the ceiling and the clamp. Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -54,12 +57,14 @@ struct LiteRTCatalogueTests {
 }
 
 struct LiteRTWindowTests {
-    @Test("unset or unreadable keeps the full window, the app's default")
-    func defaultsToTheFullWindow() {
-        #expect(LiteRTWindow.resolve(nil) == 32000)
-        #expect(LiteRTWindow.resolve("") == 32000)
-        #expect(LiteRTWindow.resolve("8k") == 32000)
+    @Test("unset or unreadable takes the standard 16,384 window; 32,000 stays the ceiling")
+    func defaultsToTheStandardWindow() {
+        #expect(LiteRTWindow.resolve(nil) == 16384)
+        #expect(LiteRTWindow.resolve("") == 16384)
+        #expect(LiteRTWindow.resolve("8k") == 16384)
+        #expect(LiteRTWindow.standard == 16384)
         #expect(LiteRTWindow.max == 32000)
+        #expect(LiteRTWindow.min <= LiteRTWindow.standard && LiteRTWindow.standard <= LiteRTWindow.max)
     }
 
     @Test("a number in range is the window, whitespace trimmed")
@@ -252,6 +257,14 @@ struct LiteRTFileCheckTests {
 }
 
 #if canImport(LiteRTLM)
+    struct LiteRTProviderWindowTests {
+        @Test("a provider built with no window takes the standard 16,384; 32,000 is still the clamp")
+        func defaultIsTheStandardWindow() {
+            #expect(LiteRTBrainProvider.defaultWindowTokens == LiteRTWindow.standard)
+            #expect(LiteRTBrainProvider.maxWindowTokens == 32000)
+        }
+    }
+
     struct LiteRTStopStateTests {
         @Test("a stop while the stream runs is cancelled by the handler, once")
         func stopWhileRunning() {

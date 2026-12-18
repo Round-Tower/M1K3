@@ -75,7 +75,8 @@ protocols in their own targets. `M1K3App/` is a thin shell; `AppEnvironment` (+ 
   (`HelloView`); Lil/Big are opt-in upgrades. The why: `docs/MODEL_CHOICES.md`.
 - **LiteRT-LM** (`M1K3LiteRT`, ADR 0013) can run the Gemma 4 E-series instead of MLX, eval-only: linked
   only when `M1K3_LITERT=YES`. Its KV window is allocated up front and sets decode speed (16K answers 17%
-  faster than 32K), and each window size leaves its own GPU cache in `Caches/litert`.
+  faster than 32K), and each window size leaves its own GPU cache in `Caches/litert`. The eval default window
+  is 16K (`LiteRTWindow.standard`); `--litert-window 32000` still reaches 32K.
 - **Tool calling** (`LocalAgent.run`): native when the brain has a resolvable tool-call
   format — Qwen3.5 → `.qwen35` (+ `Qwen35CallRepair`), gemma-4 → `.gemma4` — else the ReAct floor.
 - **MCP, two surfaces:** the in-app HTTP server on `127.0.0.1:4242/mcp` while the app
@@ -147,3 +148,4 @@ Review: Kev + claude-opus-5-5, 2026-11-28 — the MLX pin bullet: 3.33.x / 0.33.
 Review: Kev + claude-opus-5-5, 2026-11-29 — the Brains line: Pocket is LFM3-1.7B on the Mac and 6 GB+ phones, LFM2.5-1.2B on 4 GB phones (BrainTier.pocketModelID). Confidence 0.85.
 Review: Kev + claude-opus-5-5, 2026-12-18 — promoted from the LiteRT session: a conflicting PR runs no CI, the eval-app
 build needs a clean tree and `/usr/bin/log` (not zsh's `log`), and a LiteRT line under Architecture. Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the LiteRT line: the eval default window is 16K, 32K still reachable. Confidence 0.85.

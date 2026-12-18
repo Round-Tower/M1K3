@@ -759,7 +759,8 @@ size adds a ~5.7 GB GPU cache on disk. Revisit once LiteRT reuses a persona pref
 
 **The window (in-app A/B, 2026-12-18):** at 16,384 instead of 32,000, LiteRT Lil answers 17% faster (a median
 6.3 s against 7.5 s; Qwen is 4.6 s) with a footprint 1.4–1.5 GB lower and no quality change (427 against 426 of
-482). 16K is the recommended LiteRT Lil window once ADR 0013's send guard lands.
+482). 16K is the recommended LiteRT Lil window once ADR 0013's send guard lands. It is the eval default since
+2026-12-18 (`LiteRTWindow.standard`); 32,000 stays reachable (`--litert-window 32000`).
 
 Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 — the rules are Kev's; the numbers are one Mac,
 Python mlx-vlm for the MLX side.
@@ -769,3 +770,5 @@ Review: Kev + claude-opus-5-5, 2026-12-17 (night, later) — Kev's 12B question 
 (eval README). Big unchanged. Confidence 0.75 for the 12B line: python mlx-vlm, not the app's Swift path, and
 LiteRT's memory accounting is caveated.
 Review: Kev + claude-opus-5-5, 2026-12-18 — the window A/B's result added. Confidence 0.85 for it.
+Review: Kev + claude-opus-5-5, 2026-12-18 — 16K is the eval default (`LiteRTWindow.standard`); 32,000 stays
+reachable. The shipping window still waits for the send guard. Confidence 0.85.

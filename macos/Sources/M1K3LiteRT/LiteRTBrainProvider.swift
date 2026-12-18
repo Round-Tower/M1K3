@@ -47,6 +47,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — a failed send now logs `litert send failed` (window, elapsed,
 //  pieces, cause) before it rethrows: the agent's fallback answer is scored like any other, so a failure that
 //  left no line could pass for a fast turn (the code-quality review). Log only. Confidence unchanged.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `defaultWindowTokens` (`LiteRTWindow.standard`, 16,384) is the
+//  convenience init's default window, from the in-app A/B; the clamp stays `maxWindowTokens`, so 32,000 is still
+//  reachable. Eval-only: no send guard yet (ADR 0013). Confidence 0.85.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -63,6 +66,8 @@
     public final class LiteRTBrainProvider: ToolCallingProvider, ModelPreloading, TokenCounting, @unchecked Sendable {
         /// LiteRT's largest window for the main E-series bundles (`LiteRTWindow.max`).
         public static let maxWindowTokens = LiteRTWindow.max
+        /// The window a provider built without one gets (`LiteRTWindow.standard`, 16,384).
+        public static let defaultWindowTokens = LiteRTWindow.standard
 
         public let model: LiteRTModel
         public let maxTokens: Int
@@ -72,12 +77,13 @@
         /// - Parameters:
         ///   - maxTokens: the generation cap the tier is built with (HistoryBudgetPolicy).
         ///   - windowTokens: the KV window. LiteRT allocates all of it up front, and decode
-        ///     slows as it grows (E4B on an M1 Max: ~52 tok/s at 8K, ~36 at 32K).
+        ///     slows as it grows (E4B on an M1 Max: ~52 tok/s at 8K, ~36 at 32K). Unset takes
+        ///     `defaultWindowTokens` (16,384); anything above `maxWindowTokens` is clamped to it.
         ///   - environment: `M1K3_SAMPLING` picks the sampling arm, as for MLX;
         ///     `M1K3_LITERT_APPEND=0` turns off appending to a live conversation (every send
         ///     prefills the whole render), the A/B arm for the delta path.
         public convenience init(
-            model: LiteRTModel, maxTokens: Int, windowTokens: Int = LiteRTBrainProvider.maxWindowTokens,
+            model: LiteRTModel, maxTokens: Int, windowTokens: Int = LiteRTBrainProvider.defaultWindowTokens,
             environment: [String: String] = ProcessInfo.processInfo.environment
         ) {
             self.init(
