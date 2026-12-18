@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Book
@@ -77,6 +78,7 @@ import androidx.compose.runtime.collectAsState as composeCollectAsState
 @Composable
 fun DocumentsScreen(
     onBack: () -> Unit = {},
+    onAsk: (id: String, title: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val importUseCase: ImportTextUseCase = koinInject()
@@ -159,6 +161,7 @@ fun DocumentsScreen(
                 else -> {
                     SourceList(
                         state = state,
+                        onAsk = { source -> onAsk(source.id, source.title) },
                         onDelete = { source -> pendingDelete = source },
                     )
                 }
@@ -235,6 +238,7 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 @Composable
 private fun SourceList(
     state: DocumentsUiState,
+    onAsk: (Source) -> Unit,
     onDelete: (Source) -> Unit,
 ) {
     LazyColumn(
@@ -250,7 +254,7 @@ private fun SourceList(
         // here (Kev, 2026-12-11: downloads are accepted first, each with its animation).
         item(key = "notes_search") { NotesSearchCard(documents = state.sources.size) }
         items(items = state.sources, key = Source::id) { source ->
-            SourceRow(source = source, onDelete = { onDelete(source) })
+            SourceRow(source = source, onAsk = { onAsk(source) }, onDelete = { onDelete(source) })
         }
         item { Spacer(Modifier.height(96.dp)) } // FAB clearance
     }
@@ -259,6 +263,7 @@ private fun SourceList(
 @Composable
 private fun SourceRow(
     source: Source,
+    onAsk: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -292,6 +297,14 @@ private fun SourceRow(
                 maxLines = 1,
             )
         }
+        // Ask: the chat reads this document alone until it is put down (the read route).
+        IconButton(onClick = feel(onClick = onAsk)) {
+            Icon(
+                Icons.AutoMirrored.Filled.Chat,
+                contentDescription = "Ask about ${source.title}",
+                tint = MaColors.textSecondary(),
+            )
+        }
         IconButton(onClick = feel(onClick = onDelete)) {
             Icon(
                 Icons.Default.Delete,
@@ -314,6 +327,23 @@ private fun Int.pad(): String = toString().padStart(2, '0')
  * Read the user-picked content URI as text. Best-effort MIME detection:
  * falls back to PLAIN_TEXT if the provider doesn't advertise a type.
  */
+/**
+ * The most of one file an import reads: a huge file is read to here, not into memory whole (security review,
+ * 2026-12-17: readText had no bound). Two million characters is a long book. Kev + claude-opus-5.5. Prior: Unknown.
+ */
+private const val IMPORT_CHARACTER_CAP = 2_000_000
+
+private fun java.io.Reader.readAtMost(cap: Int): String {
+    val out = StringBuilder()
+    val chunk = CharArray(64 * 1024)
+    while (out.length < cap) {
+        val n = read(chunk, 0, minOf(chunk.size, cap - out.length))
+        if (n < 0) break
+        out.appendRange(chunk, 0, n)
+    }
+    return out.toString()
+}
+
 private fun readTextFile(
     context: android.content.Context,
     uri: Uri,
@@ -330,7 +360,7 @@ private fun readTextFile(
         resolver
             .openInputStream(uri)
             ?.use { stream ->
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readAtMost(IMPORT_CHARACTER_CAP) }
             }.orEmpty()
     val title =
         uri.lastPathSegment

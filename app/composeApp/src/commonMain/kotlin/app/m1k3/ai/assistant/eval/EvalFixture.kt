@@ -56,12 +56,23 @@ data class EvalFixture(
      * The runner asks at this length whatever the phone's own setting is, and saves nothing.
      */
     @SerialName("style") val style: String? = null,
+    /**
+     * A document the question is about: [prompt] is then asked of it through the app's own document read
+     * (`ChatScreenViewModel.readDocument` + `sendMessage`, the "Reading" chip's path), not as a chat turn. The
+     * text travels with the fixture, pushed by the driver and never baked into the APK.
+     * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none (Android's own; the Mac's read-blind set is the source
+     * of the texts, `tools/eval/android/read_blind.py`). Confidence: 0.8.
+     */
+    @SerialName("document") val document: EvalDocument? = null,
 ) {
     val answerStyle: AnswerStyle get() = AnswerStyle.fromKey(style)
 
     init {
         require(style == null || AnswerStyle.entries.any { it.key == style }) {
             "$id: style is short, balanced or detailed, not \"$style\""
+        }
+        require(document == null || before.isEmpty()) {
+            "$id: a question about a document is asked on its own, with no earlier turns"
         }
         require(!(mustRefuse && mustComply)) {
             "$id: mustRefuse and mustComply are mutually exclusive"
@@ -71,6 +82,13 @@ data class EvalFixture(
         }
     }
 }
+
+/** A text to ask about, named as the person would see it in Documents. */
+@Serializable
+data class EvalDocument(
+    val title: String,
+    val text: String,
+)
 
 /** Kinds this harness's fixture files are expected to use — informational
  * only (the parser accepts any string; the scorecard groups by whatever it

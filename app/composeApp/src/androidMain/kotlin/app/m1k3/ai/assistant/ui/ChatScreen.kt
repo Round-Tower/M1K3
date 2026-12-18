@@ -120,6 +120,7 @@ import app.m1k3.ai.assistant.stt.AndroidSttEngine
 import app.m1k3.ai.assistant.ui.components.ChatContextBar
 import app.m1k3.ai.assistant.ui.components.ChatContextBarState
 import app.m1k3.ai.assistant.ui.components.ChatInputBar
+import app.m1k3.ai.assistant.ui.components.ReadingChip
 import app.m1k3.ai.assistant.ui.components.ChatInputBarContainer
 import app.m1k3.ai.assistant.ui.components.ChatMessageList
 import app.m1k3.ai.assistant.ui.components.ContextWindowIndicator
@@ -840,6 +841,14 @@ fun ChatScreen(
                         },
                         modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
                     )
+                    // A document in hand (Documents → Ask): every question is read from it alone.
+                    uiState.reading?.let { reading ->
+                        ReadingChip(
+                            reading = reading,
+                            onPutDown = viewModel::stopReading,
+                            modifier = Modifier.padding(start = MaSpacing.md, end = MaSpacing.md, bottom = MaSpacing.xs),
+                        )
+                    }
                     // The launcher's Ask shortcut (Kev + claude-opus-5.5, 2026-12-05; Prior: Unknown).
                     val askFocus by MainActivity.askFocus
                         .collectAsState()

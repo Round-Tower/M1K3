@@ -37,6 +37,11 @@ import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
 import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadBudget
+import app.m1k3.ai.domain.read.ReadFailureReply
+import app.m1k3.ai.domain.read.ReadPrompt
+import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.voice.SpokenTurn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -1805,5 +1810,84 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("And at sunset?").toList()
 
             assertEquals(1, Regex("Keep it short").findAll(engine.lastPrompt!!).count(), engine.lastPrompt!!)
+        }
+
+    // Kev, 2026-12-17: "documents M1K3 reads and remembers". A read is the document and the question, nothing else.
+    @Test
+    fun `a question about a document is read from the document alone - fenced, cited, and never said back`() =
+        runTest {
+            val engine = MockLlmEngine(response = "He was born in 2019. See [here](https://example.com).")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 3072), memories = { listOf(vegetarian) }, carriesHistory = true)
+            useCase.systemPrompt = "You are M1K3 (your name), an AI."
+            useCase.execute("What should I cook tonight?").toList()
+
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork. He likes toast and long walks.")!!
+            val complete =
+                useCase
+                    .execute("When was Biscuit born?", document = DocumentAsk(diary, "When was Biscuit born?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+
+            val prompt = engine.lastPrompt!!
+            assertTrue(ReadPrompt.OPEN_MARKER in prompt && "born in 2019 in Cork" in prompt, prompt)
+            assertTrue(ReadPrompt.INSTRUCTIONS in prompt, prompt)
+            assertTrue("You are M1K3" !in prompt, "the persona rode a read")
+            assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat so far rode a read")
+            assertTrue(engine.lastConfig!!.maxTokens!! <= ReadBudget.ANSWER_TOKENS)
+            val shown = complete.response.getDisplayText()
+            assertTrue(shown.endsWith(ReadPrompt.citation("Biscuit's diary", cut = false)), shown)
+            assertTrue(complete.response.readFromText, "a read's answer is not marked as read from a text: the web chip would show")
+            assertTrue("](https" !in shown, "a link in a read answer can be tapped: $shown")
+
+            // A read is not said back: the next plain turn does not carry the document or its answer.
+            useCase.execute("And what about lunch?").toList()
+            // (The mock gives every turn the same words, so it is the document's own words and the read's question that are looked for.)
+            assertTrue("Cork" !in engine.lastPrompt!! && "When was Biscuit born?" !in engine.lastPrompt!!, engine.lastPrompt!!)
+            // ...while the chat before the read still is (else the check above proves nothing).
+            assertTrue("cook tonight" in engine.lastPrompt!!, engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a read that ends with no words says it could not read, not a bare citation`() =
+        runTest {
+            val engine = MockLlmEngine(response = "   ")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 3072))
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork.")!!
+            val complete =
+                useCase
+                    .execute("When?", document = DocumentAsk(diary, "When?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+            assertEquals(ReadFailureReply.TRY_AGAIN, complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a brain that does not say its window reads in the smallest phone's`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Nine.")
+            val useCase = buildUseCase(llmEngine = engine)
+            val long = (1..2000).joinToString(" ") { "The ferry leaves the north pier at nine, trip $it." }
+            val notes = ReadSource.create("Ferry notes", long)!!
+            useCase.execute("When does it leave?", document = DocumentAsk(notes, "When does it leave?")).toList()
+            val asked = engine.lastPrompt!!.substringAfter(ReadPrompt.OPEN_MARKER).substringBefore(ReadPrompt.CLOSE_MARKER)
+            assertTrue(asked.length <= ReadBudget.characters(1536, "When does it leave?", asked), "read ${asked.length} chars")
+        }
+
+    @Test
+    fun `a brain with no room to read says so in fixed words and is not asked`() =
+        runTest {
+            val engine = MockLlmEngine(response = "never")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 300))
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork.")!!
+            val complete =
+                useCase
+                    .execute("When?", document = DocumentAsk(diary, "When?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+            assertEquals(ReadFailureReply.CANNOT_READ, complete.response.getDisplayText())
+            assertEquals(null, engine.lastPrompt)
         }
 }

@@ -29,6 +29,7 @@ import app.m1k3.ai.assistant.embedding.EmbeddingEngineManager
 import app.m1k3.ai.assistant.embedding.EmbeddingEngineManagerImpl
 import app.m1k3.ai.assistant.embedding.MaEmbeddingEngine
 import app.m1k3.ai.assistant.eval.EvalAudition
+import app.m1k3.ai.assistant.eval.EvalDocuments
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.history.ExportManager
 import app.m1k3.ai.assistant.history.HistoryViewModel
@@ -770,6 +771,21 @@ actual val platformModule =
                         val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
                         title
                     },
+                // The whole of a document the person chose to ask about, in its own order. Same
+                // rule as the titles: an eval run is handed none of the person's library, only the document
+                // its fixture carries (EvalDocuments). Review: Kev + claude-opus-5.5, 2026-12-17 — the read eval.
+                documentText =
+                    EvalAudition.personal {
+                        val library = get<PassageRepository>()
+                        val text: suspend (String) -> String? = { id ->
+                            library
+                                .getPassages(id)
+                                .sortedBy { it.sequence }
+                                .joinToString("\n\n") { it.content }
+                                .ifBlank { null }
+                        }
+                        text
+                    } ?: EvalDocuments.reader().takeIf { EvalAudition.running },
             )
         }
 

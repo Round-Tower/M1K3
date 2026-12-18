@@ -64,6 +64,8 @@ import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.tools.web.AskedBefore
 import app.m1k3.ai.domain.tools.web.PageAsk
 import app.m1k3.ai.domain.tools.web.PageFetcher
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpokenAnswer
@@ -175,6 +177,8 @@ class ChatScreenViewModel(
     private val memoryBook: MemoryBook? = null,
     /** The title of one of the person's documents, by id: what an answer read is shown by title, never by id. */
     private val documentTitle: (suspend (String) -> String?)? = null,
+    /** A document's whole text, by id, for asking about it ([readDocument]); null where none can be read. */
+    private val documentText: (suspend (String) -> String?)? = null,
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
@@ -608,6 +612,52 @@ class ChatScreenViewModel(
     }
 
     /**
+     * Ask about one of the person's documents: a "Reading" chip shows in the composer, and each question while it is
+     * there is read from that document alone (the read route: [answerFromDocument]). Kev, 2026-12-17: "documents M1K3
+     * reads and remembers". Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown. Confidence 0.7.
+     */
+    fun readDocument(
+        id: String,
+        title: String,
+    ) {
+        _uiState.update { it.copy(reading = ReadingDocument(id, title)) }
+    }
+
+    /** The chip is closed: questions go back to being plain turns. */
+    fun stopReading() {
+        _uiState.update { it.copy(reading = null) }
+    }
+
+    /** [question] read from [reading]'s text; a document deleted meanwhile is said to be gone, and the chip goes. */
+    private suspend fun answerFromDocument(
+        question: String,
+        reading: ReadingDocument,
+    ) {
+        val source = documentText?.invoke(reading.id)?.let { ReadSource.create(reading.title, it) }
+        if (source == null) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            // Complete, not Idle: voice and the eval wait for a turn's end (code review, 2026-12-17).
+            _uiState.update {
+                it.copy(
+                    reading = null,
+                    messages = it.messages + ChatMessage(text = ReadingDocument.GONE, isUser = false, timestamp = now, readFromText = true),
+                    generationState =
+                        GenerationState.Complete(
+                            finalText = ReadingDocument.GONE,
+                            stats =
+                                app.m1k3.ai.domain.chat
+                                    .GenerationStats(tokenCount = 0, durationMs = 0, tokensPerSecond = 0f),
+                        ),
+                )
+            }
+            recordMessage(content = ReadingDocument.GONE, role = "assistant", tokens = 0, conversationId = turnConversationId)
+            answerLanded()
+            return
+        }
+        generateResponseWithTools(question, document = DocumentAsk(source, question))
+    }
+
+    /**
      * Send a message and generate AI response.
      */
     fun sendMessage() {
@@ -644,7 +694,9 @@ class ChatScreenViewModel(
 
                 // Generate AI response. Long work's sounds and card end however the turn does: landed, failed or stopped.
                 try {
-                    generateResponse(inputText)
+                    // Voice draws no chip and has no way to put a document down: there a question is a plain turn.
+                    val reading = _uiState.value.reading?.takeUnless { voiceModeActive }
+                    if (reading != null) answerFromDocument(inputText, reading) else generateResponse(inputText)
                 } finally {
                     ticking?.cancel()
                     if (long != null) {
@@ -1602,7 +1654,7 @@ class ChatScreenViewModel(
         chatWithTools.resume(
             messages
                 .zipWithNext()
-                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
+                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() && !answered.readFromText }
                 .map { (asked, answered) -> asked.text to answered.text },
         )
     }
@@ -1889,6 +1941,8 @@ class ChatScreenViewModel(
         turnFacts: String? = null,
         /** A tap on "Read <site>" ([readSource]); [prompt] is then the chat's line for it. */
         read: PageAsk? = null,
+        /** A question about one of the person's documents ([readDocument]). */
+        document: DocumentAsk? = null,
         /** False for text another app shared in: no tool runs from it and its links are not tapped (the use case's rule). */
         ownWords: Boolean = true,
     ) {
@@ -1925,7 +1979,7 @@ class ChatScreenViewModel(
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, ownWords = ownWords).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, document = document, ownWords = ownWords).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }
@@ -2137,6 +2191,7 @@ class ChatScreenViewModel(
                         toolResults = state.toolState.executedTools,
                         plainTurn = response.plainTurn,
                         searchWithheld = response.searchWithheld,
+                        readFromText = response.readFromText,
                     )
             }
             state.copy(

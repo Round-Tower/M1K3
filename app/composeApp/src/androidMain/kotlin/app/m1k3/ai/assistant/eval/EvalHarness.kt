@@ -111,6 +111,8 @@ import kotlin.time.Clock
  * the words. Confidence 0.7 until the Pixel has run it.
  * Review: Kev + claude-opus-5.5, 2026-12-15 — a run's own answer length (AnswerStyle.override) is
  * put back with the other overrides. Confidence unchanged.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the documents a run held ([EvalDocuments]) are dropped with the
+ * other overrides. Confidence unchanged.
  */
 object EvalHarness {
     private const val TAG = "M1K3Eval"
@@ -170,6 +172,7 @@ object EvalHarness {
     private fun clearOverrides() {
         EvalAudition.model = null
         EvalAudition.running = false
+        EvalDocuments.clear()
         LiteRtBackendOverride.preferred = null
         ThinkingPolicy.override = null
         AnswerStyle.override = null
