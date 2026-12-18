@@ -107,6 +107,12 @@ LiteRT a pass-through template:
   bundle nor its tokenizer repo is there, so every load asks Hugging Face for the repo listing and file heads.
   That is metadata, no prompt or answer text, but a shipping brain must load offline-first like the MLX
   brains. It is now an owed item in ADR 0013.
+- **Fixed in code (2026-12-18), re-measure owed.** The bundle and the four tokenizer files are hash-pinned in
+  `LiteRTCatalogue` and handed to the downloader per call, so a load whose files verify returns before any
+  Hugging Face call. Read from the code, not measured: the nettop re-run (expect 0 bytes per load) and a load
+  with Wi-Fi off are owed. For timed runs: the first LiteRT load after this change hashes the bundle (2.5 or
+  3.5 GB) and the 32 MB tokenizer once to write receipts, so warm both brains first. `LiteRTFileCheck` and its
+  `.verified` marker are gone, and an interrupted bundle download now resumes.
 
 ## The in-app Lil audition (17 Dec, evening)
 
@@ -170,6 +176,7 @@ The levers, ranked (what each buys is measured where it says so, modelled otherw
    (next section). Modelled in-app median: about 6.5–6.7 s. Lil's largest turn (8,000 history + 3,000 reserve
    + answer) still fits. **Measured in-app since (below): 17% faster, 1.4–1.5 GB less footprint, no quality change.**
 2. **Pin the bundle and its tokenizer files** so a load makes no network call (small, blocks shipping).
+   **Done in code since (2026-12-18, the privacy section); the nettop re-measure is owed.**
 3. **A token check before each send**, a typed context-too-long error, and Lil's budget sized to the engine's
    real window (small to medium, blocks shipping). v0.20.1 refuses an over-long prompt before prefill
    (upstream `tasks.cc`), and today the agent then falls back to RAG with no history.
@@ -322,3 +329,6 @@ faster and 1.4–1.5 GB lighter than 32K with no quality change, measured from t
 shared Mac is recorded, not hidden. Confidence 0.85 for the A/B.
 Review: Kev + claude-opus-5-5, 2026-12-18 — the flip note: 16,384 is the eval default from today, and every LiteRT
 trigger carries its window, so a scorecard with no window key ran at 32,000. Confidence 0.9.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the pins note: LiteRT's files are hash-pinned and a verified load skips
+Hugging Face, in code; the nettop re-measure is owed, and the first load after the change hashes once (warm before
+timing). Confidence 0.8.

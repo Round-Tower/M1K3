@@ -82,10 +82,14 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
    - LiteRT's `LiteRTLMFoundationModels` adapter does not compile on Xcode 27 at v0.20.1 (upstream
      #4685, still open; `main` has dropped the file that breaks, no tag has yet). At that tag it also
      replays one prior exchange, cuts tool output to 240 characters and allows two tool rounds.
-4. **Supply chain** (ADR 0002 applies unchanged): each `.litertlm` is pinned by commit, size and
-   SHA-256, and refused on mismatch (`LiteRTCatalogue`, `LiteRTFileCheck`). The engine binaries come by
-   URL and checksum. The Swift wrapper is vendored byte-for-byte (`Vendor/LiteRTLM/PROVENANCE.md`),
-   because a git dependency on the upstream repo clones more than 600 MB of LFS.
+4. **Supply chain** (ADR 0002 applies unchanged): each `.litertlm`, and the four tokenizer files LiteRT reads
+   (tokenizer.json, tokenizer_config.json, the healed chat_template.jinja, config.json), is pinned by commit,
+   size and SHA-256 in `LiteRTCatalogue`, and checked by the same downloader and `WeightIntegrityScan` the MLX
+   brains use, handed over as a pin for that call (`MLXPathShared.download(repo:pin:)`). A mismatch is deleted
+   and refused, as for MLX weights; a pinned file still missing after a download is refused by name
+   (`PinnedFilesIncomplete`). The engine binaries come by URL and checksum. The Swift wrapper is vendored
+   byte-for-byte (`Vendor/LiteRTLM/PROVENANCE.md`), because a git dependency on the upstream repo clones more
+   than 600 MB of LFS.
 
 ## Owed before a LiteRT brain is something a person can pick
 
@@ -96,14 +100,18 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
 - **Capabilities the MLX brains have that the LiteRT provider does not yet:** ImageLooking,
   ImageCaptioning, TextReading, RawChat, RawCompletion, ThinkBudgetForcing. Until then a LiteRT brain
   is reachable only by the eval stage's override.
-- **Tokenizer files** (tokenizer.json, tokenizer_config.json, chat_template.jinja, config.json) come from
-  the matching mlx-community repo at a pinned revision but are not hash-checked: the bundle is, they aren't.
-  A swapped template is persistent prompt injection into every turn (the 2026-12-17 security review). Add
-  them to the ADR 0002 manifest before a LiteRT brain is offered; that is the first item here.
-  Open for Kev (the 17 Dec night investigation): `PinnedWeights` itself may be the wrong home. The tokenizer
-  repos are also MLX eval brains, so a four-file pin there would cut those loads to four files
-  (`snapshotPatterns`), and `weightsThemselvesArePinned` expects a `.safetensors`. The alternative is pins owned
-  by `LiteRTCatalogue` and passed to the downloader, with `.litertlm` counted as a weight file.
+- **Tokenizer files: done (2026-12-18).** tokenizer.json, tokenizer_config.json, chat_template.jinja and config.json
+  are pinned by size and SHA-256 in `LiteRTCatalogue`, at the mlx-community revisions it already named, and
+  reach the downloader as a per-call pin. A swapped template is deleted and refused, never rendered. The
+  template is pinned at its healed hash (`0a2c8073…`, 18,569 B). `PinnedWeights` was the wrong home: the
+  tokenizer repos are also MLX eval brains, so a four-file entry would cut those loads to four files
+  (`snapshotPatterns`); it would fail `weightsThemselvesArePinned`; and `pin_weights.py`, which pins `main`,
+  can't produce it. The bundle can't stand in for the download: it carries a SentencePiece tokenizer
+  (`SP_Tokenizer`), not `HF_Tokenizer_Zlib`; swift-transformers reads only `tokenizer.json`; LiteRT-LM's Swift
+  API (v0.20.1 and v0.21.0) has no tokenize call; and the bundle's own template is not the canonical one.
+  Still owed before a LiteRT brain ships: the LiteRT pins are not in `weights-manifest.json`, so a third-party
+  mirror can't check them (add an artefacts section with its own drift test), and "Free up space" still
+  offers the LiteRT folders for removal.
 - **The window, and what happens past it.** LiteRT allocates the whole KV window up front, and E4B's decode
   follows the window allocated, not the tokens used (36.7 tok/s at 32K, 48.7 at 16K; the eval README's sweep).
   Lil's budget assumes 32,768 and the provider checks nothing before a send. v0.20.1 refuses an over-long prompt
@@ -113,6 +121,10 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   own GPU weight cache behind (the disk item).
   Measured in the app since (A-B-B-A, all kinds): 16,384 is 17% faster per answer and 1.4–1.5 GB lighter than
   32,000, with no quality change (427 against 426 of 482). 16K is the recommended Lil window, shipped with the guard.
+  Since 2026-12-18 16,384 is the eval default (`LiteRTWindow.standard`); 32,000 stays reachable
+  (`--litert-window 32000`), and run_chateval writes the window into every LiteRT trigger, so a scorecard with
+  no window key ran at 32,000. The guard must also count images: each adds 251–276 KV tokens the render never
+  sees (`window/sends.tsv`).
 - **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
   is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
   on multi-turn chats until the extra tokens are accounted for exactly.
@@ -124,16 +136,16 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   prefill and decode, nothing left held, the next turn's first output in about a second). Upstream still has
   open teardown bugs on the callback thread, and the runner has no shutdown that drains stopped conversations.
 - **Load offline-first, and no network during a run.** The audition's signed eval app (nettop byte totals,
-  every connection counted) shows the Qwen arm making no traffic, and each LiteRT load receiving 48,559 bytes
+  every connection counted) showed the Qwen arm making no traffic, and each LiteRT load receiving 48,559 bytes
   and sending 19,362, once, then nothing for the run (`docs/evals/2026-12-17-litert-gemma/audition/network.txt`).
-  The cause is M1K3's downloader, not the dylib. It skips the network only for repos pinned in `PinnedWeights`
-  (`HuggingFaceBridge.shouldSkipNetworkFetch`), and neither the LiteRT bundle nor its tokenizer repo is there,
-  so every load lists the repo and checks file heads on Hugging Face: metadata, no prompt text. Fix it with
-  the tokenizer item above: pin both where the skip can see them, so a verified load never touches the
-  network. Then re-check, on a phone too (App Privacy Report). The dylib imports socket, connect and
-  getaddrinfo (a closed binary); sampled sockets saw none in the live tests, and LiteRT's cache folder held no
-  prompt text, only compiled GPU programs and weight caches. The dylib is re-signed with the app, so library
-  validation holds.
+  The cause was M1K3's downloader, not the dylib: it skipped the network only for repos pinned in
+  `PinnedWeights`, so every LiteRT load listed both repos and checked file heads on Hugging Face (metadata, no
+  prompt text). Fixed in code (2026-12-18): both downloads now carry a `LiteRTCatalogue` pin that
+  `HuggingFaceBridge.shouldSkipNetworkFetch` can see, so a load whose files verify returns before any Hugging
+  Face call. Owed: the nettop re-measure on the eval app (expect 0 bytes per LiteRT load), one load with Wi-Fi
+  off, and a phone's App Privacy Report. The dylib imports socket, connect and getaddrinfo (a closed binary);
+  sampled sockets saw none in the live tests, and LiteRT's cache folder held no prompt text, only compiled GPU
+  programs and weight caches. The dylib is re-signed with the app, so library validation holds.
 - **Disk.** LiteRT writes a GPU weight cache beside its programs: 1.6 GB for E2B, on top of the 2.5 GB
   bundle. Free up space must know about `Caches/litert`. Each window size gets its own cache and nothing
   removes an old one: about 2.1 GB per size for E4B, about 5.7 GB for 12B (17 GB after three sizes).
@@ -188,3 +200,8 @@ Kev's call (the lenses found `PinnedWeights` a poor fit). 12B on LiteRT, asked b
 code (eval README). Decisions unchanged. Confidence unchanged.
 Review: Kev + claude-opus-5-5, 2026-12-18: the window item now carries the in-app A/B's result. Decisions
 unchanged. Confidence unchanged.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the tokenizer item is closed: LiteRT's pins live in `LiteRTCatalogue`
+and reach the downloader per call (why not `PinnedWeights` is in the item); the bundle carries a SentencePiece
+tokenizer M1K3 can't use, so the separate download stays, hash-pinned. 16K is the eval default; the send guard
+still gates a LiteRT Lil a person can pick. The network item is fixed in code; the re-measure is owed.
+Confidence 0.8.

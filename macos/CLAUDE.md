@@ -76,7 +76,8 @@ protocols in their own targets. `M1K3App/` is a thin shell; `AppEnvironment` (+ 
 - **LiteRT-LM** (`M1K3LiteRT`, ADR 0013) can run the Gemma 4 E-series instead of MLX, eval-only: linked
   only when `M1K3_LITERT=YES`. Its KV window is allocated up front and sets decode speed (16K answers 17%
   faster than 32K), and each window size leaves its own GPU cache in `Caches/litert`. The eval default window
-  is 16K (`LiteRTWindow.standard`); `--litert-window 32000` still reaches 32K.
+  is 16K (`LiteRTWindow.standard`); `--litert-window 32000` still reaches 32K. LiteRT pins (the bundle and the
+  four tokenizer files) live in `LiteRTCatalogue`, passed to the downloader per call, never in `PinnedWeights`.
 - **Tool calling** (`LocalAgent.run`): native when the brain has a resolvable tool-call
   format — Qwen3.5 → `.qwen35` (+ `Qwen35CallRepair`), gemma-4 → `.gemma4` — else the ReAct floor.
 - **MCP, two surfaces:** the in-app HTTP server on `127.0.0.1:4242/mcp` while the app
@@ -149,3 +150,4 @@ Review: Kev + claude-opus-5-5, 2026-11-29 — the Brains line: Pocket is LFM3-1.
 Review: Kev + claude-opus-5-5, 2026-12-18 — promoted from the LiteRT session: a conflicting PR runs no CI, the eval-app
 build needs a clean tree and `/usr/bin/log` (not zsh's `log`), and a LiteRT line under Architecture. Confidence 0.85.
 Review: Kev + claude-opus-5-5, 2026-12-18 — the LiteRT line: the eval default window is 16K, 32K still reachable. Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the LiteRT line: its pins live in `LiteRTCatalogue` and reach the downloader per call (ADR 0013). Confidence 0.85.
