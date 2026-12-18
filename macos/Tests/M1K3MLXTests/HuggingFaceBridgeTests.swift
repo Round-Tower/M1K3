@@ -18,6 +18,11 @@
 //  returns the folder before any Hub call (offline Hub, no `.metadata`, so only the skip can pass); a pin with no
 //  weight file is its own cut; one flipped byte refuses it and deletes the file and its record; an MLX load of a LiteRT
 //  tokenizer repo keeps the loader's globs. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — a `.litertlm` bundle counts as a weight for the cut: a cut that drops it
+//  never stands, and the bundle alone is its own cut. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — LiteRTFileCheck retired: a bundle through the shared seam returns its
+//  folder with only the bundle in it (the receipt is outside), and `MLXPathShared.localFolder` is the store folder
+//  LiteRT clears the old marker from. Confidence 0.85.
 //
 
 import Foundation
@@ -335,6 +340,47 @@ struct HuggingFaceBridgeTests {
         )
 
         #expect(url.standardizedFileURL == folder.standardizedFileURL)
+    }
+
+    /// LiteRTFileCheck re-checked the bundle after the download and wrote `<file>.verified` inside the folder (retired
+    /// 2026-12-18). The shared seam's pin is now the only check, and its receipt sits outside the folder.
+    @Test("a LiteRT bundle through the shared seam returns its folder with nothing of ours beside it")
+    func bundleThroughTheSharedSeam() async throws {
+        let fixture = try FixtureDirectory()
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        let folder = hub.localRepoLocation(Hub.Repo(id: "m1k3-test/bundle"))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("bundle".utf8).write(to: folder.appendingPathComponent("x.litertlm"))
+
+        let url = try await MLXPathShared.download(
+            repo: "m1k3-test/bundle", pin: Self.fixturePin(contents: ["x.litertlm": "bundle"]),
+            using: HubApiDownloader(hub: hub)
+        )
+
+        #expect(url.standardizedFileURL == folder.standardizedFileURL)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["x.litertlm"])
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: folder))
+    }
+
+    /// Where LiteRT clears the retired marker before its bundle download: the folder that download fills.
+    @Test("MLXPathShared.localFolder is the LLM store's models/<org>/<repo>, the folder the shared download fills")
+    func localFolderIsTheStore() throws {
+        let repo = "litert-community/gemma-4-E2B-it-litert-lm"
+        let base = try #require(ModelStoreLocation.llmBase())
+        let folder = MLXPathShared.localFolder(repo: repo)
+        #expect(folder.standardizedFileURL.path == base.appending(path: "models/\(repo)").standardizedFileURL.path)
+        #expect(folder == HubApiDownloader.llmDefault.hub.localRepoLocation(Hub.Repo(id: repo)))
+    }
+
+    /// A `.litertlm` bundle is a weight file: a cut that drops it has no weight evidence, so it can't stand for
+    /// the pin.
+    @Test("a cut that drops a .litertlm bundle never stands; the bundle alone is its own cut")
+    func bundleIsAWeightForTheCut() {
+        let pin = Self.fixturePin(contents: ["x.litertlm": "bundle", "README.md": "readme"])
+        #expect(HubApiDownloader.fetchedCut(pin, patterns: ["README.md"]) == nil)
+        let cut = HubApiDownloader.fetchedCut(pin, patterns: ["x.litertlm"])
+        #expect(cut?.files.keys.sorted() == ["x.litertlm"])
+        #expect(cut?.revision == pin.revision)
     }
 
     @Test("a pin with no weight file stands whole: it is its own cut and its own judge")

@@ -14,7 +14,7 @@
 //  open weight models usage."
 //
 //  Engine-backed, so like MLX it is verified by launch (SelfTest CHATEVAL), not `swift test`.
-//  The pure halves (catalogue, delta, thought channel, sampling, file check) are unit-tested.
+//  The pure halves (catalogue and pins, delta, thought channel, sampling, the old marker's clean-up) are unit-tested.
 //
 //  Safety, from the 2026-12-17 challenger pass:
 //  - one generation at a time (LiteRTGate), so a background utility cannot open a second
@@ -55,6 +55,11 @@
 //  no Hub call (each load received 48,559 B and sent 19,362 B before), and a pinned file still missing is refused by
 //  name. `LiteRTFileCheck` still re-checks the bundle for now. Confidence 0.75 — verified by launch only: the
 //  skip log line twice per load, nettop at 0 bytes, and a load with Wi-Fi off are owed.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — LiteRTFileCheck retired (Kev's call): the bundle pin through the shared
+//  downloader is the one check before the engine opens the file, so no second 3.5 GB hash; a bundle that fails it is
+//  deleted and refused (ADR 0002), and with `.litertlm` now a weight file an interrupted download resumes. Before the
+//  bundle download, `ensureLoaded` deletes any `<file>.verified` marker an earlier build left in the folder.
+//  Confidence 0.75 — verified by launch only, as above; the kill-at-half resume drill is owed too.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -347,11 +352,17 @@
             // call, a mismatch is deleted and refused, and a file still missing is refused by name.
             let tokenizerFolder = try await MLXPathShared.download(repo: model.tokenizerRepo, pin: model.tokenizerPin)
             let tokenizer = try await MLXPathShared.loadTokenizer(from: tokenizerFolder)
+            // The retired LiteRTFileCheck left `<file>.verified` inside the bundle folder: a file with no Hub record,
+            // which Hub's offline walk reads as a broken download. The download's own check replaces it.
+            let id = model.id, bundle = model.file
+            if LiteRTFileCheck.removeLegacyMarker(in: MLXPathShared.localFolder(repo: id), file: bundle) {
+                liteRTLog.notice("litert removed the retired .verified marker beside \(bundle, privacy: .public)")
+            }
+            // The bundle pin is the only check before the engine opens the file: verified, or deleted and refused.
             let bundleFolder = try await MLXPathShared.download(
-                repo: model.id, pin: model.bundlePin, progress: { progress($0.fractionCompleted * 0.95) }
+                repo: id, pin: model.bundlePin, progress: { progress($0.fractionCompleted * 0.95) }
             )
-            let file = bundleFolder.appendingPathComponent(model.file)
-            try LiteRTFileCheck.verify(file: file, model: model)
+            let file = bundleFolder.appendingPathComponent(bundle)
             let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("litert", isDirectory: true)
             try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
@@ -367,7 +378,7 @@
             let loaded = Loaded(engine: engine, tokenizer: tokenizer)
             state.withLock { $0.loaded = loaded }
             progress(1)
-            let id = model.id, window = windowTokens, append = appendAllowed
+            let window = windowTokens, append = appendAllowed
             let seconds = Int((clock.now - started).components.seconds)
             liteRTLog.notice("litert loaded \(id, privacy: .public) window=\(window) append=\(append) in \(seconds)s")
             return loaded

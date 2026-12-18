@@ -17,6 +17,11 @@
 //  tokenizer pin is exactly tokenizer.json, tokenizer_config.json, the healed chat_template.jinja and the model's
 //  config.json at the pinned revision (values as literals); the template pin is judged by Gemma4TemplateFix's
 //  canonical bytes; and no LiteRT pin is in PinnedWeights. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — LiteRTFileCheckTests retired with the check: its cases are covered
+//  by WeightIntegrityScanTests and HuggingFaceBridgeTests against the bundle pin, and LiteRTLegacyMarkerTests pins
+//  the clean-up of the `.verified` marker it left in the bundle folder. `tokenizerPins` unwraps its config pin into
+//  a `File`, so the `#require` can fail (assigned straight into the dictionary, it unwrapped a `File??`).
+//  Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -104,7 +109,8 @@ struct LiteRTPinTests {
         #expect(LiteRTCatalogue.all.map(\.id).sorted() == Self.config.keys.sorted())
         for model in LiteRTCatalogue.all {
             var expected = Self.shared
-            expected["config.json"] = try #require(Self.config[model.id])
+            let config: File = try #require(Self.config[model.id], "\(model.id)")
+            expected["config.json"] = config
             #expect(model.tokenizerPin.revision == model.tokenizerRevision, "\(model.id)")
             #expect(model.tokenizerPin.files == expected, "\(model.id)")
         }
@@ -300,55 +306,47 @@ struct LiteRTSamplingTests {
     }
 }
 
-struct LiteRTFileCheckTests {
-    private func tempFile(_ bytes: [UInt8]) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("litert-check-\(UUID().uuidString).bin")
-        try Data(bytes).write(to: url)
-        return url
-    }
-
-    /// sha256("abc")
-    private let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-
-    @Test("a file of the pinned size and digest passes, and leaves a marker")
-    func passes() throws {
-        let url = try tempFile(Array("abc".utf8))
-        try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3)
-        #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("verified").path))
-        try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) // the marker path
-    }
-
-    @Test("a wrong size refuses before hashing; a wrong digest refuses; a missing file refuses")
-    func refuses() throws {
-        let url = try tempFile(Array("abd".utf8))
-        #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 4) }
-        #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
-        let gone = url.appendingPathExtension("nope")
-        #expect(throws: LiteRTFileCheck.Failure.missing(gone.lastPathComponent)) {
-            try LiteRTFileCheck.verify(file: gone, sha256: abc, bytes: 3)
+/// LiteRTFileCheck is retired (2026-12-18): the bundle is checked by the downloader's pin and `WeightIntegrityScan`,
+/// whose receipt sits outside the model folder. Its size, digest, stale-stamp and sub-second-swap cases now live in
+/// M1K3MLXTests (WeightIntegrityScanTests: tamper, wrong size, receipt reuse and rehash on a moved mtime, a missing
+/// file by name; HuggingFaceBridgeTests: a bundle through the shared seam), and the bundle pin's values in
+/// LiteRTPinTests. What is left here is the clean-up of the marker it wrote inside the folder.
+struct LiteRTLegacyMarkerTests {
+    /// A bundle folder holding `gemma.litertlm` ("abc") and whatever else is named, removed afterwards.
+    private func bundleFolder(with others: [String] = []) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("litert-marker-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("abc".utf8).write(to: folder.appendingPathComponent("gemma.litertlm"))
+        for name in others {
+            try Data("x".utf8).write(to: folder.appendingPathComponent(name))
         }
+        return folder
     }
 
-    @Test("a stale marker (the file changed under it) is ignored and the file is hashed again")
-    func staleMarker() throws {
-        let url = try tempFile(Array("abd".utf8))
-        try "\(abc) 3 0".write(to: url.appendingPathExtension("verified"), atomically: true, encoding: .utf8)
-        #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
+    @Test("the retired check's marker is deleted; the bundle and everything else in the folder are untouched")
+    func removesTheMarker() throws {
+        let folder = try bundleFolder(with: ["gemma.litertlm.verified", "other.litertlm.verified", "README.md"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bundle = folder.appendingPathComponent("gemma.litertlm")
+        let before = try FileManager.default.attributesOfItem(atPath: bundle.path)[.modificationDate] as? Date
+
+        #expect(LiteRTFileCheck.removeLegacyMarker(in: folder, file: "gemma.litertlm"))
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+            == ["README.md", "gemma.litertlm", "other.litertlm.verified"])
+        #expect(try Data(contentsOf: bundle) == Data("abc".utf8))
+        #expect(try FileManager.default.attributesOfItem(atPath: bundle.path)[.modificationDate] as? Date == before)
     }
 
-    @Test("a same-size swap whose modification time moved by less than a second is still hashed again")
-    func subSecondSwap() throws {
-        // The security review: a whole-second mtime in the marker let a same-size file swapped within
-        // the same second (or with its mtime reset to that second) ride the old marker. The MLX path's
-        // receipt keeps the full-precision time; so does this marker.
-        let url = try tempFile(Array("abc".utf8))
-        let fm = FileManager.default
-        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.25)], ofItemAtPath: url.path)
-        try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3)
-        try Data("abd".utf8).write(to: url)
-        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000.75)], ofItemAtPath: url.path)
-        #expect(throws: LiteRTFileCheck.Failure.self) { try LiteRTFileCheck.verify(file: url, sha256: abc, bytes: 3) }
+    @Test("no marker, or no folder yet (a first install): nothing to remove, nothing thrown")
+    func nothingToRemove() throws {
+        let folder = try bundleFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(!LiteRTFileCheck.removeLegacyMarker(in: folder, file: "gemma.litertlm"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["gemma.litertlm"])
+
+        let absent = folder.appendingPathComponent("not-downloaded-yet")
+        #expect(!LiteRTFileCheck.removeLegacyMarker(in: absent, file: "gemma.litertlm"))
     }
 }
 

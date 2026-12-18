@@ -2,77 +2,32 @@
 //  LiteRTFileCheck.swift
 //  M1K3LiteRT
 //
-//  A LiteRT bundle is one multi-GB file that upstream replaces in place, so it is checked by
-//  byte count and sha256 against the catalogue before an engine ever opens it (ADR 0002's rule
-//  for what we load: a mismatch refuses, it never heals). Hashing 3.5 GB takes seconds, so a
-//  verified file gets a marker beside it naming the digest, its size and its modification
-//  time; a marker that no longer matches the file is ignored and the file is hashed again.
+//  Retired 2026-12-18. This was LiteRT's own bundle check: byte count and sha256 against the catalogue, with a
+//  `<file>.verified` marker beside the bundle so the 3.5 GB hash ran once. The bundle is now checked by the
+//  downloader every MLX brain uses, against `LiteRTCatalogue.bundlePin` handed in per call: one verifier, one
+//  policy (ADR 0002: a mismatch is deleted and refused), and a receipt kept beside the repo folder, never in it
+//  (`WeightIntegrityScan.receiptURL`). What remains is the clean-up of the old marker: a visible file in the model
+//  folder with no Hub `.metadata`, which Hub's offline walk reads as a broken download, and which nothing reads now.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.85. Prior: Unknown (new file).
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — the marker keeps the full-precision mtime and the file
 //  number (the security review: a whole second let a same-size swap ride it). Same threat model as the MLX
 //  receipt: same-user writes to the store are out of scope. Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — retired (Kev's call): `verify`, its `Failure` and the marker writer
+//  are gone; `removeLegacyMarker(in:file:)` deletes a marker an earlier build left. The receipt keeps size and
+//  full-precision mtime but not the file number, which is fine under the same threat model. Its tests moved to
+//  M1K3MLXTests (the bundle pin through the shared check) and LiteRTLegacyMarkerTests. Confidence 0.85.
 
-import CryptoKit
 import Foundation
 
-public enum LiteRTFileCheck {
-    public enum Failure: Error, Equatable, CustomStringConvertible {
-        case missing(String)
-        case wrongSize(file: String, expected: Int, actual: Int)
-        case wrongDigest(file: String, expected: String, actual: String)
-
-        public var description: String {
-            switch self {
-            case let .missing(file): "LiteRT bundle missing: \(file)"
-            case let .wrongSize(file, expected, actual): "LiteRT bundle \(file) is \(actual) bytes, pinned \(expected)"
-            case let .wrongDigest(file, expected, actual): "LiteRT bundle \(file) hashes \(actual), pinned \(expected)"
-            }
-        }
-    }
-
-    /// The marker's text for a file of this size, modification time and file number that hashed to
-    /// `sha256`. The time keeps its full precision, as the MLX path's receipt does (a whole second let a
-    /// same-size swap inside that second ride the old marker), and a replaced file gets a new number.
-    static func markerText(sha256: String, bytes: Int, modified: Date, fileNumber: Int) -> String {
-        "\(sha256) \(bytes) \(modified.timeIntervalSince1970.bitPattern) \(fileNumber)"
-    }
-
-    public static func verify(file: URL, model: LiteRTModel) throws {
-        try verify(file: file, sha256: model.sha256, bytes: model.bytes)
-    }
-
-    public static func verify(file: URL, sha256: String, bytes: Int) throws {
-        let attributes: [FileAttributeKey: Any]
-        do {
-            attributes = try FileManager.default.attributesOfItem(atPath: file.path)
-        } catch {
-            throw Failure.missing(file.lastPathComponent)
-        }
-        let size = (attributes[.size] as? NSNumber)?.intValue ?? -1
-        guard size == bytes else {
-            throw Failure.wrongSize(file: file.lastPathComponent, expected: bytes, actual: size)
-        }
-        let modified = attributes[.modificationDate] as? Date ?? .distantPast
-        let fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.intValue ?? -1
-        let marker = file.appendingPathExtension("verified")
-        let expectedMarker = markerText(sha256: sha256, bytes: bytes, modified: modified, fileNumber: fileNumber)
-        if let text = try? String(contentsOf: marker, encoding: .utf8), text == expectedMarker { return }
-
-        let digest = try sha256Hex(of: file)
-        guard digest == sha256 else {
-            throw Failure.wrongDigest(file: file.lastPathComponent, expected: sha256, actual: digest)
-        }
-        try? expectedMarker.write(to: marker, atomically: true, encoding: .utf8)
-    }
-
-    static func sha256Hex(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+enum LiteRTFileCheck {
+    /// Delete the `<file>.verified` marker the retired check left beside a bundle in `folder`, if there is one.
+    /// Nothing else in the folder is touched, and a folder that doesn't exist yet (a first install) is fine.
+    /// Returns whether a marker was removed. A marker that can't be removed is left: nothing reads it.
+    @discardableResult
+    static func removeLegacyMarker(in folder: URL, file: String) -> Bool {
+        let marker = folder.appendingPathComponent(file).appendingPathExtension("verified")
+        guard FileManager.default.fileExists(atPath: marker.path) else { return false }
+        return (try? FileManager.default.removeItem(at: marker)) != nil
     }
 }

@@ -3,8 +3,9 @@
 //  M1K3MLX
 //
 //  The seam between `HubApiDownloader.download` and `ResumableFileDownloader`: which files take the
-//  resumable path (a pinned repo's `.safetensors` shards, nothing else), where they come from, and how a
-//  failure maps back onto the errors the bridge's existing catch arms already understand.
+//  resumable path (a pinned repo's weight files, `WeightIntegrity.isWeightFile`: MLX `.safetensors` shards and a
+//  LiteRT `.litertlm` bundle, nothing else), where they come from, and how a failure maps back onto the errors
+//  the bridge's existing catch arms already understand.
 //
 //  It runs BEFORE `hub.snapshot`. When it has put a shard in place at its pinned size and written Hub's own
 //  `.metadata` for it, Hub finds the file present and matching and skips it, then fetches the small files
@@ -16,6 +17,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `resumableShards` picks weights by `WeightIntegrity.isWeightFile`, the
 //  rule `fetchedCut` and the quarantine reclaim read too. Still `.safetensors` only: no behaviour change.
 //  Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the rule now takes `.litertlm` too, so LiteRT's 2.5–3.5 GB bundle
+//  (pinned in LiteRTCatalogue, handed in per call) resumes with Range instead of restarting from zero, and gets Hub's
+//  `.metadata` with its sha256 as the etag. `enforce` still judges it before the load returns. Confidence 0.8 — the
+//  kill-at-half-and-relaunch drill is a launch check owed.
 //
 
 import Foundation

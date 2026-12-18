@@ -64,6 +64,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `PinnedFilesIncomplete`: a pinned file still missing after a download,
 //  for a caller that needs every one (LiteRT, via `WeightIntegrityScan.requireVerified`). `.incomplete` stays benign
 //  for `enforce`, as the header says: absent mid-download is not tampering. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `isWeightFile` also accepts `.litertlm`: LiteRT's bundle is its whole
+//  model, so it now resumes after an interruption (it restarted from zero), stands as its own cut, and a verified
+//  bundle pin reclaims a quarantine. No PinnedWeights pin holds one, so MLX downloads are unchanged (guarded by
+//  `noMLXPinHoldsABundle`). Confidence 0.85 — the resumed bundle download is a launch check owed.
 //
 
 import Foundation
@@ -175,9 +179,11 @@ public enum WeightIntegrity {
     /// Whether `name` is a weight file: the bytes a model runs, as opposed to the tokenizer, template and config
     /// files beside them. One rule for every place that asks: which pinned files a download's cut must keep
     /// (`HubApiDownloader.fetchedCut`), which take the resumable path (`resumableShards`), and whether a verified
-    /// pin is evidence enough to reclaim a quarantined partial (`WeightIntegrityScan.enforce`).
+    /// pin is evidence enough to reclaim a quarantined partial (`WeightIntegrityScan.enforce`). An MLX shard
+    /// (`.safetensors`) or a LiteRT-LM bundle (`.litertlm`, the whole model in one multi-GB file). No PinnedWeights
+    /// pin holds a `.litertlm`, so the second suffix changes nothing for an MLX download.
     public static func isWeightFile(_ name: String) -> Bool {
-        name.hasSuffix(".safetensors")
+        name.hasSuffix(".safetensors") || name.hasSuffix(".litertlm")
     }
 
     /// What a receipt attests to for one file. Size alone is not enough: a

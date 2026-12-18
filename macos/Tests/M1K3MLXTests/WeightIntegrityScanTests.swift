@@ -21,6 +21,9 @@
 //  quarantined partial; a pin holding a weight file still does; and the `isWeightFile` truth table. Then
 //  `requireVerified`: a pinned file still missing is refused by name (`PinnedFilesIncomplete`), wrong bytes are
 //  still tampering and deleted, and a whole folder passes. Confidence 0.85. Prior: Unknown.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — a `.litertlm` bundle is a weight file: a verified bundle pin reclaims
+//  the quarantine, and enforce leaves nothing of ours inside the repo folder (the receipt sits beside it, where
+//  LiteRTFileCheck's retired marker did not). Confidence 0.85.
 //
 
 import Foundation
@@ -388,6 +391,53 @@ struct WeightIntegrityScanTests {
         #expect(!FileManager.default.fileExists(atPath: quarantine.path))
     }
 
+    /// A LiteRT bundle is the whole model in one file, so a verified bundle pin is weight evidence like a shard.
+    @Test("a verified pin holding only a .litertlm bundle reclaims the quarantine")
+    func bundlePinReclaimsTheQuarantine() throws {
+        let sandbox = try Sandbox()
+        let (repo, quarantine) = try Self.repoWithQuarantine(in: sandbox)
+        try Data("bundle".utf8).write(to: repo.appendingPathComponent("gemma.litertlm"))
+
+        try WeightIntegrityScan.enforce(
+            directory: repo, pin: Self.pin(contents: ["gemma.litertlm": "bundle"]), repoID: "org/repo"
+        )
+
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: repo))
+        #expect(!FileManager.default.fileExists(atPath: quarantine.path))
+    }
+
+    /// The receipt lives beside the repo folder, never in it: a verified bundle leaves nothing of ours inside, so
+    /// Hub's offline walk (which needs a `.metadata` for every visible file) never trips on a marker of ours.
+    @Test("a verified bundle leaves only its pinned files in the repo folder: the receipt sits outside it")
+    func verifiedBundleLeavesNoMarkerInside() throws {
+        let sandbox = try Sandbox()
+        let repo = sandbox.url.appendingPathComponent("org/repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try Data("bundle".utf8).write(to: repo.appendingPathComponent("gemma.litertlm"))
+
+        try WeightIntegrityScan.enforce(
+            directory: repo, pin: Self.pin(contents: ["gemma.litertlm": "bundle"]), repoID: "org/repo"
+        )
+
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: repo))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: repo.path).sorted() == ["gemma.litertlm"])
+    }
+
+    /// LiteRTFileCheck only refused a bundle that failed its pin. Through the shared seam ADR 0002's delete-and-retry
+    /// applies to it as to MLX weights: the bad bytes go, so the next online load fetches a fresh copy.
+    @Test("a same-size bundle with the wrong bytes is deleted and refused as tampering")
+    func wrongBundleIsDeleted() throws {
+        let sandbox = try Sandbox()
+        try sandbox.write("bundlf", to: "gemma.litertlm")
+
+        #expect(throws: WeightTamperError.self) {
+            try WeightIntegrityScan.requireVerified(
+                directory: sandbox.url, pin: Self.pin(contents: ["gemma.litertlm": "bundle"]), repoID: "org/repo"
+            )
+        }
+        #expect(!FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("gemma.litertlm").path))
+    }
+
     // MARK: - 2026-12-18: a caller that needs every pinned file (LiteRT)
 
     private static let tokenizerContents = [
@@ -456,12 +506,13 @@ struct WeightIntegrityScanTests {
         #expect(FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("tokenizer.json").path))
     }
 
-    @Test("a weight file is a .safetensors shard; tokenizer, template and config files are not")
+    @Test("a weight file is a .safetensors shard or a .litertlm bundle; tokenizer, template and config files are not")
     func weightFileRule() {
         #expect(WeightIntegrity.isWeightFile("model.safetensors"))
         #expect(WeightIntegrity.isWeightFile("model-00001-of-00002.safetensors"))
+        #expect(WeightIntegrity.isWeightFile("gemma-4-E4B-it.litertlm"))
         let others = ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "config.json", "README.md"]
-        for name in others + ["model.safetensors.index.json"] {
+        for name in others + ["model.safetensors.index.json", "gemma-4-E2B-it.litertlm.verified"] {
             #expect(!WeightIntegrity.isWeightFile(name), "\(name)")
         }
     }

@@ -9,6 +9,9 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-11-30, Confidence 0.8 (a stub is only as honest as its author:
 //  real huggingface.co redirects and Range on the CDN are device checks owed). Prior: none (new file).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — a pinned `.litertlm` bundle takes the resumable path (LiteRT's 3.5 GB
+//  file restarted from zero before); `shardSelection` is retitled to the weight-file rule; and a guard that no
+//  PinnedWeights pin holds a `.litertlm`, so MLX downloads are unchanged. Confidence 0.85.
 //
 
 import Foundation
@@ -880,7 +883,7 @@ struct ResumablePartialsTests {
         #expect(ModelCacheIntegrity.scan(directory: repo) == .empty)
     }
 
-    @Test("only a pinned repo's .safetensors shards take the resumable path")
+    @Test("only a pinned repo's weight files take the resumable path: .safetensors shards, not the small files")
     func shardSelection() {
         let pin = WeightIntegrity.Pin(revision: "r", files: [
             "model.safetensors": .init(size: 10, sha256: "a"),
@@ -891,6 +894,26 @@ struct ResumablePartialsTests {
         #expect(shards.map(\.name) == ["model.safetensors"])
         #expect(HubApiDownloader.resumableShards(pin: nil, patterns: ["*.safetensors"]).isEmpty)
         #expect(HubApiDownloader.resumableShards(pin: pin, patterns: ["*.json"]).isEmpty)
+    }
+
+    /// LiteRT's bundle is one 2.5–3.5 GB file. Before 2026-12-18 only `.safetensors` resumed, so an interrupted
+    /// bundle download started again from zero.
+    @Test("a pinned .litertlm bundle takes the resumable path; the config beside it does not")
+    func litertBundleResumes() {
+        let pin = WeightIntegrity.Pin(revision: "r", files: [
+            "gemma.litertlm": .init(size: 10, sha256: "a"),
+            "config.json": .init(size: 5, sha256: "b"),
+        ])
+        let shards = HubApiDownloader.resumableShards(pin: pin, patterns: ["gemma.litertlm", "config.json"])
+        #expect(shards.map(\.name) == ["gemma.litertlm"])
+    }
+
+    /// Widening the weight-file rule must change nothing for the MLX brains: none of them ships a `.litertlm`.
+    @Test("no shipped MLX pin holds a .litertlm, so the wider rule leaves every MLX download as it was")
+    func noMLXPinHoldsABundle() {
+        for (repo, pin) in PinnedWeights.all {
+            #expect(!pin.files.keys.contains { $0.hasSuffix(".litertlm") }, "\(repo)")
+        }
     }
 
     @Test("a 403 maps to the Hub error the bridge already falls back on; a 404 to file-not-found")

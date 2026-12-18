@@ -19,8 +19,12 @@
 //  fallback can't hand LiteRT a half-complete folder. That closes the 2026-12-17 narrowing: the pins live in
 //  LiteRTCatalogue, not PinnedWeights (ADR 0013 says why). Confidence 0.85 — the zero-network load is owed a
 //  launch check.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `localFolder(repo:)`: the store folder a download fills, so LiteRT can
+//  clear the retired LiteRTFileCheck's `.verified` marker from its bundle folder before the download. Path only.
+//  Confidence 0.9.
 
 import Foundation
+import Hub
 import M1K3Inference
 import MLXLMCommon
 
@@ -74,6 +78,12 @@ package enum MLXPathShared {
         )
         try WeightIntegrityScan.requireVerified(directory: folder, pin: pin, repoID: repo)
         return folder
+    }
+
+    /// The repo's folder in the app's model store: where `download(repo:pin:)` puts its files, whether or not they
+    /// are there yet. Path resolution only, nothing is created or read.
+    package static func localFolder(repo: String) -> URL {
+        HubApiDownloader.llmDefault.hub.localRepoLocation(Hub.Repo(id: repo))
     }
 
     /// The tokenizer the MLX path loads for a folder (swift-transformers' AutoTokenizer).
