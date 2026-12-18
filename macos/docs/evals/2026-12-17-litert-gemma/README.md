@@ -168,7 +168,7 @@ The levers, ranked (what each buys is measured where it says so, modelled otherw
 
 1. **A 16K window, not 32K** (small). Measured standalone: +33% decode, +14% prefill, 1.36 GB less footprint
    (next section). Modelled in-app median: about 6.5–6.7 s. Lil's largest turn (8,000 history + 3,000 reserve
-   + answer) still fits. Being measured in-app now (below).
+   + answer) still fits. **Measured in-app since (below): 17% faster, 1.4–1.5 GB less footprint, no quality change.**
 2. **Pin the bundle and its tokenizer files** so a load makes no network call (small, blocks shipping).
 3. **A token check before each send**, a typed context-too-long error, and Lil's budget sized to the engine's
    real window (small to medium, blocks shipping). v0.20.1 refuses an over-long prompt before prefill
@@ -184,7 +184,45 @@ The levers, ranked (what each buys is measured where it says so, modelled otherw
    thinning the 141 MB Mac dylib to arm64 (about 70 MB). Leave alone: the CPU knobs (`.cpu(threadCount:)` is
    silently dropped), int8 KV and ring-buffer attention (another backend), MTP on M1.
 
-Projected medians all lean on models; the in-app A/B below replaces the first one with a measurement.
+Projected medians all lean on models; the in-app A/B below replaces the first one with a measurement (6.3 s
+measured against 6.5–6.7 s modelled).
+
+## The window A/B, in-app (17–18 Dec, night)
+
+Kev: "Happy to test against this." One signed Release eval app for all four arms, built from `a3b6c5c5` (the window
+knob plus per-send timings on the `litert send` log line), LiteRT Gemma 4 E4B in the Lil seat, all 241 fixtures,
+`--router dispatch`, on AC, the live M1K3 quit. A-B-B-A: 16,384, 32,000, 32,000, 16,384. Per-send figures come
+from the app's own log (`window/sends.tsv`); the analysis is `window/analyse.py`.
+
+| Arm | Window | Passed | Median answer | Own footprint | Own resident | First token (median) | Decode | Prefill |
+|---|---|---|---|---|---|---|---|---|
+| C1 | 16,384 | 214/241 | 6.29 s | 3,070 MB | 3,796 MB (first load) | 1.60 s | 47.3 tok/s | 1,162 tok/s |
+| D1 | 32,000 | 209/241 | 7.58 s | 4,589 MB | 1,392 MB | 1.87 s | 36.4 tok/s | 996 tok/s |
+| D2 | 32,000 | 217/241 | 7.53 s | 4,467 MB | 1,944 MB | 1.87 s | 36.3 tok/s | 997 tok/s |
+| C2 | 16,384 | 213/241 | 6.36 s | 3,069 MB | 1,899 MB | 1.59 s | 46.3 tok/s | 1,171 tok/s |
+
+- **Quality doesn't move:** 427 against 426 of 482. D1 to C1 moved 10 up and 5 down (sign p 0.30), D2 to C2
+  8 up and 12 down (p 0.50); the 32K arms against each other moved 16 up and 8 down (p 0.15). Routing was
+  identical in all four.
+- **Faster:** per fixture, 16K is quicker on 216 of 241, by a median 1.19 s; the whole suite takes 1,596 s against
+  1,923 s (17% less). The median answer falls from 7.5–7.6 s to 6.3–6.4 s, against Qwen's 4.6 s.
+- **The log agrees with the standalone sweep:** decode 46–47 against 36 tok/s (the sweep: 48.7 and 36.7), prefill
+  about 1,165 against 997 tok/s. Pieces per second are read as tokens per second because they match the sweep.
+- **Lighter:** own footprint 3,069–3,070 MB against 4,467–4,589 MB, 1.4–1.5 GB less. C1's resident peak is its
+  first load at a new window (the GPU cache compiles and the whole bundle is read); C2, warm, is 1,899 MB.
+- **Nothing failed or overflowed:** no agent fallback, no failed stream, no 3 s purge stall in any arm; LiteRT's
+  own log confirms each window (`target_number=16384`). The largest KV was 4,359 tokens, so this audition never
+  came near 16K. Single-turn fixtures again: a long chat would, and needs owed item 3 (a token check before
+  each send) before 16K is the default.
+- **The Mac was shared:** another session's Android emulator and iOS Simulator ran throughout (`window/watch.log`,
+  every 30 s). Other processes averaged 152% CPU during C1, 68% during D1, 33% during D2 and 24% during C2. The
+  heaviest-loaded arm was a 16K one, and the two 16K arms agree within 0.07 s, so the load didn't make the
+  result. The watcher stopped at its 2-hour limit about a minute before C2 ended.
+
+**Read: 16K should be the Lil seat's window.** It takes 17% off every answer and 1.4 GB off the footprint for
+nothing in quality. It ships with the send guard and an engine-aware budget (ADR 0013), and once, because each
+window size leaves its own GPU cache behind. The next lever is the persona prefix (about 1.4 s of the remaining
+1.7 s gap).
 
 ## The KV window, swept (E4B, standalone)
 
@@ -274,3 +312,6 @@ runs better on it. Added: where the audition's time goes and the ranked levers (
 adversarial check), the E4B window sweep, and 12B against MLX. Corrected: Gemma is not slower in every kind
 (vision is faster), and the E2B "497 MB" is the card's Neural Engine row. Confidence 0.8 for the measured rows;
 0.5 for the modelled medians, which the in-app window A/B is there to replace.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the in-app window A/B ran (A-B-B-A, 964 fixture runs): 16K is 17%
+faster and 1.4–1.5 GB lighter than 32K with no quality change, measured from the app's own per-send log. A
+shared Mac is recorded, not hidden. Confidence 0.85 for the A/B.

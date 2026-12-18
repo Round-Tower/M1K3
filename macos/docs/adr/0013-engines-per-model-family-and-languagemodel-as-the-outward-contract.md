@@ -111,6 +111,8 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   empty answer. Owed: a token count before each send, a typed context-too-long error, and Lil's budget sized to
   the engine's real window. Choose the shipping window once, before the first release: each new size leaves its
   own GPU weight cache behind (the disk item).
+  Measured in the app since (A-B-B-A, all kinds): 16,384 is 17% faster per answer and 1.4–1.5 GB lighter than
+  32,000, with no quality change (427 against 426 of 482). 16K is the recommended Lil window, shipped with the guard.
 - **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
   is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
   on multi-turn chats until the extra tokens are accounted for exactly.
@@ -184,3 +186,5 @@ Review: Kev + claude-opus-5-5, 2026-12-17 (night, the investigation): owed items
 overflow, the persona prefix and v0.21.0, and the per-window GPU cache; the tokenizer-pin home is flagged as
 Kev's call (the lenses found `PinnedWeights` a poor fit). 12B on LiteRT, asked by Kev, is not better on today's
 code (eval README). Decisions unchanged. Confidence unchanged.
+Review: Kev + claude-opus-5-5, 2026-12-18: the window item now carries the in-app A/B's result. Decisions
+unchanged. Confidence unchanged.
