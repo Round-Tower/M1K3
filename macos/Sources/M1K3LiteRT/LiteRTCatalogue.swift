@@ -10,7 +10,18 @@
 //  The tokenizer and chat template come from the mlx-community repo of the same model,
 //  because Gemma4TemplateFix already heals that repo's stale template to Google's canonical
 //  one (sha256 0a2c8073…): the LiteRT brain renders its prompt with exactly the template the
-//  MLX gemma-4 path renders with, and LiteRT only runs it (ADR 0013).
+//  MLX gemma-4 path renders with, and LiteRT only runs it (ADR 0013). The bundle's own
+//  SentencePiece tokenizer and 8,681-byte template can't stand in: swift-transformers reads only
+//  tokenizer.json, and LiteRT-LM's Swift API has no tokenize call.
+//
+//  EVERY LiteRT pin lives here, and reaches the downloader per call (`MLXPathShared.download(repo:pin:)`),
+//  never through PinnedWeights: the tokenizer repos are MLX eval brains too, so a four-file PinnedWeights entry
+//  would cut those loads to four files and load no weights (ADR 0013 lists the other reasons). Two pins per brain:
+//  `bundlePin`, built from the bundle fields above it so those values live in one place, and `tokenizerPin`, the
+//  four files the tokenizer reader opens (tokenizer.json, tokenizer_config.json, the HEALED chat_template.jinja,
+//  config.json). The template is pinned at its healed hash, never upstream's stale one, or the check would delete
+//  the healed template on every load. Hand-typed, not generated: before a LiteRT brain ships they belong in
+//  weights-manifest.json too, so a mirror can check them.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8. Prior: Unknown (new file).
 //  Context: revisions, sizes and digests read from the Hugging Face API on 2026-12-17 and
@@ -25,8 +36,15 @@
 //  resolves to it, not to `max`. This supersedes the 2026-12-17 line that the provider's default is its max. The
 //  in-app A/B measured 16K 17% faster and 1.4–1.5 GB lighter with no quality change; 32,000 stays reachable as
 //  an explicit window. Eval-only until ADR 0013's send guard lands. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the catalogue holds LiteRT's pins: `bundlePin` (from the bundle fields)
+//  and `tokenizerPin` (tokenizer.json, tokenizer_config.json and the healed template, byte-identical in both
+//  mlx-community repos, plus each model's config.json), handed to the downloader per call. Values from the 2026-12-18
+//  re-check (sizes and sha256 of the local E2B copy and the E4B config.json fetched at 475b9088); the template pin
+//  re-checked here against Gemma4TemplateFix's vendored resource (18,569 B, 0a2c8073…). Confidence 0.85 — the
+//  tokenizer.json, tokenizer_config.json and config.json values are carried from the plan, not re-hashed here.
 
 import Foundation
+import M1K3MLX
 
 /// One LiteRT-LM brain: where its single model file lives and what it must hash to.
 public struct LiteRTModel: Sendable, Equatable {
@@ -42,11 +60,44 @@ public struct LiteRTModel: Sendable, Equatable {
     public let tokenizerRepo: String
     /// The pinned commit of `tokenizerRepo`: it is the prompt contract, so never `main`.
     public let tokenizerRevision: String
+    /// `tokenizerRepo`'s config.json at `tokenizerRevision`: the one tokenizer-side file that differs per model.
+    /// The reader parses it whenever it's in the folder (it decides the tokenizer class only as a fallback), so it
+    /// is pinned with the rest.
+    public let configJSON: WeightIntegrity.PinnedFile
     /// Whether the bundle carries a vision encoder M1K3 feeds images to.
     public let seesImages: Bool
+
+    /// The bundle, as the downloader checks it: the fields above, so its values live in one place.
+    public var bundlePin: WeightIntegrity.Pin {
+        WeightIntegrity.Pin(revision: revision, files: [file: .init(size: bytes, sha256: sha256)])
+    }
+
+    /// Every file the tokenizer reader opens, at `tokenizerRevision`: the shared Gemma 4 E-series files plus this
+    /// model's config.json.
+    public var tokenizerPin: WeightIntegrity.Pin {
+        var files = LiteRTCatalogue.gemma4TokenizerFiles
+        files["config.json"] = configJSON
+        return WeightIntegrity.Pin(revision: tokenizerRevision, files: files)
+    }
 }
 
 public enum LiteRTCatalogue {
+    /// tokenizer.json, tokenizer_config.json and chat_template.jinja: byte-identical in mlx-community's
+    /// gemma-4-e2b-it-4bit (at 23876752) and gemma-4-e4b-it-4bit (at 475b9088). The template is the HEALED canonical
+    /// (Gemma4TemplateFix's vendored gemma4-e4b-chat-template-canonical.jinja), never upstream's stale 17,336-byte
+    /// file: the downloader heals before it checks, so a stale pin would delete the healed file on every load.
+    static let gemma4TokenizerFiles: [String: WeightIntegrity.PinnedFile] = [
+        "tokenizer.json": .init(
+            size: 32_169_626, sha256: "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+        ),
+        "tokenizer_config.json": .init(
+            size: 2740, sha256: "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656"
+        ),
+        "chat_template.jinja": .init(
+            size: 18569, sha256: "0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5"
+        ),
+    ]
+
     public static let gemma4E4B = LiteRTModel(
         id: "litert-community/gemma-4-E4B-it-litert-lm",
         revision: "80a37bb066c198b9464c839124b8541c33d5463f",
@@ -55,6 +106,7 @@ public enum LiteRTCatalogue {
         bytes: 3_486_040_064,
         tokenizerRepo: "mlx-community/gemma-4-e4b-it-4bit",
         tokenizerRevision: "475b9088d29754a3379866cf5aeb6b41acd313c2",
+        configJSON: .init(size: 6628, sha256: "780ccb3a514a5f1ced161d383f948fc22eca9b84b752ca19494f625bd9bad7a6"),
         seesImages: true
     )
 
@@ -66,6 +118,7 @@ public enum LiteRTCatalogue {
         bytes: 2_481_831_936,
         tokenizerRepo: "mlx-community/gemma-4-e2b-it-4bit",
         tokenizerRevision: "238767527555cb75a05732a84dff5d6ba0dd6809",
+        configJSON: .init(size: 6395, sha256: "6397cb6eca41b911d1dcab74e17941351057bd759284052a2331918ff6f9246c"),
         seesImages: true
     )
 

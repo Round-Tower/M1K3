@@ -18,8 +18,9 @@
 //
 //  Signed (this contribution only): Kev + claude-opus-5-5, 2026-12-18 — the quarantine gate: a verified pin
 //  with no weight file (the LiteRT tokenizer files) writes its receipt but never reclaims the folder's
-//  quarantined partial; a pin holding a weight file still does; and the `isWeightFile` truth table.
-//  Confidence 0.85. Prior: Unknown.
+//  quarantined partial; a pin holding a weight file still does; and the `isWeightFile` truth table. Then
+//  `requireVerified`: a pinned file still missing is refused by name (`PinnedFilesIncomplete`), wrong bytes are
+//  still tampering and deleted, and a whole folder passes. Confidence 0.85. Prior: Unknown.
 //
 
 import Foundation
@@ -385,6 +386,74 @@ struct WeightIntegrityScanTests {
 
         #expect(WeightIntegrityScan.receiptExists(forModelAt: repo))
         #expect(!FileManager.default.fileExists(atPath: quarantine.path))
+    }
+
+    // MARK: - 2026-12-18: a caller that needs every pinned file (LiteRT)
+
+    private static let tokenizerContents = [
+        "tokenizer.json": "{\"model\":{}}",
+        "tokenizer_config.json": "{\"tokenizer_class\":\"GemmaTokenizer\"}",
+        "chat_template.jinja": "{{ bos_token }}",
+        "config.json": "{\"model_type\":\"gemma4\"}",
+    ]
+
+    /// `enforce` reads a missing file as a download in flight and returns. An offline fallback could then hand
+    /// LiteRT a half-complete tokenizer folder, so its loads refuse a pinned file that never arrived, by name.
+    @Test("a pinned file still missing after the download is refused by name")
+    func missingTemplateIsRefused() throws {
+        let sandbox = try Sandbox()
+        for (name, body) in Self.tokenizerContents where name != "chat_template.jinja" {
+            try sandbox.write(body, to: name)
+        }
+        let pin = Self.pin(contents: Self.tokenizerContents)
+
+        #expect(throws: PinnedFilesIncomplete(repoID: "org/repo", files: ["chat_template.jinja"])) {
+            try WeightIntegrityScan.requireVerified(directory: sandbox.url, pin: pin, repoID: "org/repo")
+        }
+        #expect(!WeightIntegrityScan.receiptExists(forModelAt: sandbox.url))
+    }
+
+    @Test("a missing tokenizer_config.json is refused too")
+    func missingConfigIsRefused() throws {
+        let sandbox = try Sandbox()
+        for (name, body) in Self.tokenizerContents where name != "tokenizer_config.json" {
+            try sandbox.write(body, to: name)
+        }
+        let pin = Self.pin(contents: Self.tokenizerContents)
+
+        #expect(throws: PinnedFilesIncomplete(repoID: "org/repo", files: ["tokenizer_config.json"])) {
+            try WeightIntegrityScan.requireVerified(directory: sandbox.url, pin: pin, repoID: "org/repo")
+        }
+    }
+
+    @Test("every pinned file present and matching passes, and writes the receipt")
+    func everyFilePresentPasses() throws {
+        let sandbox = try Sandbox()
+        for (name, body) in Self.tokenizerContents {
+            try sandbox.write(body, to: name)
+        }
+
+        try WeightIntegrityScan.requireVerified(
+            directory: sandbox.url, pin: Self.pin(contents: Self.tokenizerContents), repoID: "org/repo"
+        )
+
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: sandbox.url))
+    }
+
+    @Test("a present file with the wrong bytes is refused as tampering and deleted, even with another missing")
+    func wrongBytesBeatMissing() throws {
+        let sandbox = try Sandbox()
+        for (name, body) in Self.tokenizerContents where name != "config.json" {
+            try sandbox.write(body, to: name)
+        }
+        try sandbox.write("{{ bos_tokem }}", to: "chat_template.jinja")
+        let pin = Self.pin(contents: Self.tokenizerContents)
+
+        #expect(throws: WeightTamperError.self) {
+            try WeightIntegrityScan.requireVerified(directory: sandbox.url, pin: pin, repoID: "org/repo")
+        }
+        #expect(!FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("chat_template.jinja").path))
+        #expect(FileManager.default.fileExists(atPath: sandbox.url.appendingPathComponent("tokenizer.json").path))
     }
 
     @Test("a weight file is a .safetensors shard; tokenizer, template and config files are not")

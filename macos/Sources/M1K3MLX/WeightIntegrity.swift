@@ -61,6 +61,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `isWeightFile`: one rule for which pinned files are weights, read by
 //  the download cut, the resumable path and the quarantine reclaim. `.safetensors` only for now, so a pure refactor:
 //  every PinnedWeights pin holds one (`weightsThemselvesArePinned`). Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `PinnedFilesIncomplete`: a pinned file still missing after a download,
+//  for a caller that needs every one (LiteRT, via `WeightIntegrityScan.requireVerified`). `.incomplete` stays benign
+//  for `enforce`, as the header says: absent mid-download is not tampering. Confidence 0.85.
 //
 
 import Foundation
@@ -299,6 +302,35 @@ public struct WeightTamperError: LocalizedError, CustomStringConvertible, Sendab
 
     /// `LocalizedError`: the same text, so `localizedDescription` is not
     /// "The operation couldn't be completed."
+    public var errorDescription: String? {
+        description
+    }
+}
+
+/// Thrown when a pinned file is still missing after a download, for a caller that needs every pinned file
+/// (`WeightIntegrityScan.requireVerified`; LiteRT's tokenizer folder and bundle).
+///
+/// `enforce` reads a missing file as a download still in flight, which is right mid-download and wrong at the end
+/// of one: the offline and auth-required exits hand back whatever is on disk, so a load could go ahead on a
+/// half-complete tokenizer folder. Not a network error by construction, so nothing retries it, and its copy never
+/// reads as "check your connection" for a file that simply isn't there.
+public struct PinnedFilesIncomplete: LocalizedError, CustomStringConvertible, Equatable, Sendable {
+    public let repoID: String
+    public let files: [String]
+
+    public init(repoID: String, files: [String]) {
+        self.repoID = repoID
+        self.files = files
+    }
+
+    public var description: String {
+        """
+        Not loading \(repoID): pinned files are missing after the download \
+        (\(files.joined(separator: ", "))). Every pinned file is needed, so \
+        nothing was loaded. A download that brings them fixes it.
+        """
+    }
+
     public var errorDescription: String? {
         description
     }

@@ -5,14 +5,20 @@
 //  What the LiteRT-LM brain (M1K3LiteRT, ADR 0013) borrows from the MLX path, at `package`
 //  level so nothing outside this Swift package sees it and no MLX file changes shape. A
 //  LiteRT brain renders its prompt with the SAME message mapping, chat template and tool
-//  specs as the MLX gemma-4 brain, downloads through the SAME template-healing downloader (by
-//  pinned revision; hash-checked only once its repos join the ADR 0002 manifest, owed), and parses calls with the SAME mlx-swift-lm processor; only the engine that
-//  runs the prompt differs. One home, so the two engines can never drift on what the model
-//  is shown.
+//  specs as the MLX gemma-4 brain, downloads through the SAME template-healing downloader and
+//  `WeightIntegrityScan` (by commit, size and sha256, with the pin `LiteRTCatalogue` hands over per
+//  call), and parses calls with the SAME mlx-swift-lm processor; only the engine that runs the
+//  prompt differs. One home, so the two engines can never drift on what the model is shown.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8. Prior: Unknown (new file).
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — the pinning claim narrowed: the LiteRT tokenizer repos are pinned
 //  by revision, not yet in PinnedWeights (the review's finding). Confidence 0.8.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `download(repo:pin:)` replaces `download(repo:revision:files:)`: it
+//  asks for exactly the pin's files through the downloader's per-call pin, so they are hash-checked and a verified
+//  load makes no Hub call, then requires every pinned file (`WeightIntegrityScan.requireVerified`), so an offline
+//  fallback can't hand LiteRT a half-complete folder. That closes the 2026-12-17 narrowing: the pins live in
+//  LiteRTCatalogue, not PinnedWeights (ADR 0013 says why). Confidence 0.85 — the zero-network load is owed a
+//  launch check.
 
 import Foundation
 import M1K3Inference
@@ -44,16 +50,30 @@ package enum MLXPathShared {
         ToolTurnDiagnostics.logRejected(rejection, label: label)
     }
 
-    /// Fetch `files` of `repo` at `revision` into the app's model store (the container's
-    /// Application Support, never Caches), through the downloader that pins and hash-checks what
-    /// the PinnedWeights manifest lists and heals a stale Gemma 4 chat template on the way in. Returns the repo's local folder.
+    /// Fetch exactly the files `pin` names, at its commit, into the app's model store (the container's Application
+    /// Support, never Caches), and return the repo's local folder only when every one of them is there and matches.
+    /// It goes through the same downloader and `WeightIntegrityScan` the MLX brains use, with `pin` handed over for
+    /// this call: a verified folder returns before any Hub call, a stale Gemma 4 template is healed on the way in,
+    /// a mismatch is deleted and refused (`WeightTamperError`), and a pinned file still missing is refused by name
+    /// (`PinnedFilesIncomplete`). The pins live in `LiteRTCatalogue`, never in PinnedWeights (ADR 0013).
     package static func download(
-        repo: String, revision: String?, files: [String],
+        repo: String, pin: WeightIntegrity.Pin,
         progress: @escaping @Sendable (Progress) -> Void = { _ in }
     ) async throws -> URL {
-        try await HubApiDownloader.llmDefault.download(
-            id: repo, revision: revision, matching: files, useLatest: false, progressHandler: progress
+        try await download(repo: repo, pin: pin, using: .llmDefault, progress: progress)
+    }
+
+    /// The seam: the same download through any downloader (a test's offline HubApi over a temp folder).
+    static func download(
+        repo: String, pin: WeightIntegrity.Pin, using downloader: HubApiDownloader,
+        progress: @escaping @Sendable (Progress) -> Void = { _ in }
+    ) async throws -> URL {
+        let folder = try await downloader.download(
+            id: repo, revision: pin.revision, matching: pin.files.keys.sorted(), useLatest: false, pin: pin,
+            progressHandler: progress
         )
+        try WeightIntegrityScan.requireVerified(directory: folder, pin: pin, repoID: repo)
+        return folder
     }
 
     /// The tokenizer the MLX path loads for a folder (swift-transformers' AutoTokenizer).

@@ -318,6 +318,25 @@ struct HuggingFaceBridgeTests {
         #expect(WeightIntegrityScan.receiptExists(forModelAt: folder))
     }
 
+    /// The seam LiteRT loads through: the pin's own names, the per-call pin, then every pinned file required.
+    @Test("MLXPathShared hands its pin to the downloader and returns a folder that verifies whole")
+    func sharedDownloadPassesThePin() async throws {
+        let fixture = try FixtureDirectory()
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        let folder = hub.localRepoLocation(Hub.Repo(id: "m1k3-test/litert"))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, body) in Self.tokenizerFiles {
+            try Data(body.utf8).write(to: folder.appendingPathComponent(name))
+        }
+
+        let url = try await MLXPathShared.download(
+            repo: "m1k3-test/litert", pin: Self.fixturePin(contents: Self.tokenizerFiles),
+            using: HubApiDownloader(hub: hub)
+        )
+
+        #expect(url.standardizedFileURL == folder.standardizedFileURL)
+    }
+
     @Test("a pin with no weight file stands whole: it is its own cut and its own judge")
     func weightlessPinIsItsOwnCut() {
         let pin = Self.fixturePin(contents: Self.tokenizerFiles)

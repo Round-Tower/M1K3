@@ -65,6 +65,10 @@
 //  (`WeightIntegrity.isWeightFile`). The receipt is still written. Why: LiteRT checks its four tokenizer files in the
 //  folder an MLX eval brain of the same repo uses, and that check says nothing about the weights a quarantined partial
 //  held. No PinnedWeights pin changes: each holds a `.safetensors`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `requireVerified`: `enforce`, then every pinned file must be on disk,
+//  or `PinnedFilesIncomplete` names the missing ones. For LiteRT's loads (MLXPathShared), where the downloader's
+//  offline fallback could otherwise return a half-complete tokenizer folder. Wrong bytes are judged first, so they
+//  are still tampering. Confidence 0.85.
 //
 
 import CryptoKit
@@ -244,6 +248,24 @@ public enum WeightIntegrityScan {
         }
         let fm = FileManager.default
         return pin.files.keys.allSatisfy { fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
+    }
+
+    /// `enforce`, for a caller that needs EVERY pinned file: a file still missing is refused by name
+    /// (`PinnedFilesIncomplete`) instead of read as a download in flight. Wrong bytes are judged first, by `enforce`,
+    /// so a tampered file is deleted and refused as tampering even when another file is also missing.
+    static func requireVerified(directory: URL, pin: WeightIntegrity.Pin, repoID: String) throws {
+        try enforce(directory: directory, pin: pin, repoID: repoID)
+        let fm = FileManager.default
+        let missing = pin.files.keys.filter { !fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        guard missing.isEmpty else {
+            integrityLog.error(
+                """
+                not loading \(repoID, privacy: .public): pinned files missing after the download \
+                (\(missing.sorted().joined(separator: ", "), privacy: .public))
+                """
+            )
+            throw PinnedFilesIncomplete(repoID: repoID, files: missing.sorted())
+        }
     }
 
     // MARK: - Receipt

@@ -50,6 +50,11 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `defaultWindowTokens` (`LiteRTWindow.standard`, 16,384) is the
 //  convenience init's default window, from the in-app A/B; the clamp stays `maxWindowTokens`, so 32,000 is still
 //  reachable. Eval-only: no send guard yet (ADR 0013). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `ensureLoaded` downloads the tokenizer files and the bundle with the
+//  catalogue's pins (`MLXPathShared.download(repo:pin:)`): every file is hash-checked, a load whose files verify makes
+//  no Hub call (each load received 48,559 B and sent 19,362 B before), and a pinned file still missing is refused by
+//  name. `LiteRTFileCheck` still re-checks the bundle for now. Confidence 0.75 — verified by launch only: the
+//  skip log line twice per load, nettop at 0 bytes, and a load with Wi-Fi off are owed.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -338,14 +343,12 @@
             if let loaded = state.withLock({ $0.loaded }) { return loaded }
             let clock = ContinuousClock()
             let started = clock.now
-            let tokenizerFolder = try await MLXPathShared.download(
-                repo: model.tokenizerRepo, revision: model.tokenizerRevision,
-                files: ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "config.json"]
-            )
+            // Both downloads carry the catalogue's pin, so a folder that already verifies returns before any Hub
+            // call, a mismatch is deleted and refused, and a file still missing is refused by name.
+            let tokenizerFolder = try await MLXPathShared.download(repo: model.tokenizerRepo, pin: model.tokenizerPin)
             let tokenizer = try await MLXPathShared.loadTokenizer(from: tokenizerFolder)
             let bundleFolder = try await MLXPathShared.download(
-                repo: model.id, revision: model.revision, files: [model.file],
-                progress: { progress($0.fractionCompleted * 0.95) }
+                repo: model.id, pin: model.bundlePin, progress: { progress($0.fractionCompleted * 0.95) }
             )
             let file = bundleFolder.appendingPathComponent(model.file)
             try LiteRTFileCheck.verify(file: file, model: model)

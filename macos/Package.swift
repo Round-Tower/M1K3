@@ -70,6 +70,9 @@
 //  >600 MB), the Swift wrapper vendored verbatim as LiteRTLM (Vendor/LiteRTLM/PROVENANCE.md), and the M1K3LiteRT
 //  library (+ tests) behind `#if canImport(LiteRTLM)`. No visionOS slice upstream, so visionOS builds skip it.
 //  Owed before ship: arm64 thinning and mirroring the zips. Confidence 0.7 — the Swift API is Early Preview.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — M1K3LiteRTTests declares M1K3MLX: LiteRTCatalogue now holds LiteRT's
+//  pins as `WeightIntegrity.Pin`s, and its tests read Gemma4TemplateFix and PinnedWeights. No package dependency
+//  moves. Confidence 0.9.
 
 import Foundation
 import PackageDescription
@@ -657,7 +660,9 @@ let package = Package(
         ),
         .testTarget(
             name: "M1K3LiteRTTests",
-            dependencies: ["M1K3LiteRT", "M1K3Inference"],
+            // M1K3MLX: the pin tests judge LiteRTCatalogue's template pin by Gemma4TemplateFix and check that no
+            // LiteRT pin is in PinnedWeights.
+            dependencies: ["M1K3LiteRT", "M1K3Inference", "M1K3MLX"],
             path: "Tests/M1K3LiteRTTests"
         ),
         // MCP server library: knowledge-tool handlers (pure, testable) + the
