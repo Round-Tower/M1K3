@@ -161,6 +161,10 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — `M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW` sets a LiteRT brain's KV window
 //  (`LiteRTWindow.resolve`, unset = the full 32,000) for the window A/B, and the log names the window used.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — an unset `M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW` now takes
+//  `LiteRTWindow.standard` (16,384), the in-app A/B's pick; 32,000 is an explicit window. Comment only: the stage
+//  already passes `LiteRTWindow.resolve`, and run_chateval writes the window into every LiteRT trigger.
+//  Confidence 0.85.
 
 import Foundation
 
@@ -916,7 +920,7 @@ enum ChatEvalStage {
             #if canImport(M1K3LiteRT)
                 guard let model = LiteRTCatalogue.model(for: modelID ?? stockID) else { return nil }
                 // The window A/B (2026-12-17): LiteRT allocates the whole KV window up front and decodes
-                // slower as it grows. Unset keeps the full 32,000 the app would build.
+                // slower as it grows. Unset takes LiteRTWindow.standard (16,384); 32,000 is an explicit window.
                 let window = LiteRTWindow.resolve(SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"))
                 emit("  LiteRT window: \(window) tokens")
                 let lite = LiteRTBrainProvider(

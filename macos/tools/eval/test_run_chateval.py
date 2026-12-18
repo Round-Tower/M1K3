@@ -28,11 +28,15 @@ Review: Kev + claude-fable-5.1, 2026-11-06 — the shipped column: `_shipped` re
 refusal, scored by the stage); the column and the summary figure appear only on a run that carries one.
 Review: Kev + claude-opus-5-5, 2026-11-19 — the reply-language switches: on by default on the live path, off on --bare,
 --device-language only with the clause on.
+Review: Kev + claude-opus-5-5, 2026-12-18 — every LiteRT trigger carries its window: unset writes
+LITERT_WINDOW_DEFAULT (16,384), pinned to LiteRTWindow.standard by reading the Swift source; a run with no selected
+LiteRT brain still carries no key. Confidence 0.85.
 """
 
 import json
 import os
 import plistlib
+import re
 import signal
 import subprocess
 import sys
@@ -130,10 +134,38 @@ def test_litert_window_rides_the_trigger():
     opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=8192)
     trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
     assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "8192"
-    # unset stays unset: the app's own window (LiteRTBrainProvider.maxWindowTokens) decides
+    # unset writes the default (LiteRTWindow.standard), so every LiteRT scorecard records its window: since the
+    # 2026-12-18 flip, a scorecard with no window key ran at 32,000, never "unknown"
     bare = rc.build_trigger(base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm"), container=CONTAINER,
                             power_source="ac", powermode=None, commit=None, mlx_rev=None)
-    assert "M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW" not in bare
+    assert bare["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "16384"
+
+
+@pytest.mark.parametrize("model", ["litert-community/gemma-4-E2B-it-litert-lm",
+                                   "big=mlx-community/gemma-4-12B-it-4bit,lil=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_default_rides_every_litert_trigger(model):
+    trig = rc.build_trigger(base_opts(model=model), container=CONTAINER, power_source="ac", powermode=None,
+                            commit=None, mlx_rev=None)  # brains=["lil"]
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == str(rc.LITERT_WINDOW_DEFAULT)
+
+
+@pytest.mark.parametrize("model", [None, "lil=mlx-community/gemma-4-e4b-it-4bit",
+                                   "big=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_default_stays_off_a_run_with_no_selected_litert_brain(model):
+    # An MLX arm (or LiteRT only in an unselected tier) never reads the window, so it must not carry the label.
+    trig = rc.build_trigger(base_opts(model=model), container=CONTAINER, power_source="ac", powermode=None,
+                            commit=None, mlx_rev=None)  # brains=["lil"]
+    assert "M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW" not in trig
+
+
+def test_litert_window_default_matches_the_app():
+    # The trigger's default must be the window the app takes when unset (LiteRTWindow.standard), or a scorecard
+    # would name one window while the app ran another. swiftformat writes a 5-digit literal without underscores.
+    swift = (Path(__file__).resolve().parents[2] / "Sources/M1K3LiteRT/LiteRTCatalogue.swift").read_text()
+    found = re.search(r"public static let standard = ([0-9_]+)\b", swift)
+    assert found, "LiteRTWindow.standard not found in LiteRTCatalogue.swift"
+    assert rc.LITERT_WINDOW_DEFAULT == int(found.group(1).replace("_", ""))
+    assert rc.LITERT_WINDOW_MIN <= rc.LITERT_WINDOW_DEFAULT <= rc.LITERT_WINDOW_MAX
 
 
 @pytest.mark.parametrize("window", [8192, 32000])

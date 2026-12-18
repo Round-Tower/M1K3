@@ -224,6 +224,11 @@ nothing in quality. It ships with the send guard and an engine-aware budget (ADR
 window size leaves its own GPU cache behind. The next lever is the persona prefix (about 1.4 s of the remaining
 1.7 s gap).
 
+**The flip (2026-12-18): 16,384 is the eval default** (`LiteRTWindow.standard`). 32,000 stays reachable with
+`--litert-window 32000`. run_chateval now writes the window into every LiteRT trigger, set or not, so a scorecard
+with no `M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW` key predates the flip and ran at 32,000 (`window/analyse.py`
+already reads it that way). The shipping window still waits for the send guard.
+
 ## The KV window, swept (E4B, standalone)
 
 LiteRT allocates the whole window when a conversation opens. The probe, GPU, 256-token decode, the first run
@@ -315,3 +320,5 @@ adversarial check), the E4B window sweep, and 12B against MLX. Corrected: Gemma 
 Review: Kev + claude-opus-5-5, 2026-12-18 — the in-app window A/B ran (A-B-B-A, 964 fixture runs): 16K is 17%
 faster and 1.4–1.5 GB lighter than 32K with no quality change, measured from the app's own per-send log. A
 shared Mac is recorded, not hidden. Confidence 0.85 for the A/B.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the flip note: 16,384 is the eval default from today, and every LiteRT
+trigger carries its window, so a scorecard with no window key ran at 32,000. Confidence 0.9.

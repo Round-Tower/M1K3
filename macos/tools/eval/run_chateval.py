@@ -128,6 +128,10 @@ Confidence 0.85.
 Review: Kev + claude-opus-5-5, 2026-12-18 — the code review's folds: the LiteRT check reads --model's tier=id pairs and
 counts only a selected tier (`big=litert…` with --brains lil was let through), and the floor is 8,192 (below it Lil's
 prompt and answer cap don't fit). Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — 16,384 is the LiteRT default (LITERT_WINDOW_DEFAULT, the app's
+LiteRTWindow.standard), and every trigger with a LiteRT brain in a selected tier now carries its window, set or not,
+so a scorecard always names it; one with no window key predates the flip and ran at 32,000. --litert-window 32000
+still works. Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -302,7 +306,7 @@ class RunOptions:
     router_none_agent: bool | None = None  # a picker `none` takes the agent turn (toolNoneToAgent); None → on, like the Mac
     reply_language: bool | None = None  # the reply-language clause (2026-11-19); None → on on the live path, like the app
     device_language: str | None = None  # stands in for the device's language list (the clause's short-turn fallback)
-    litert_window: int | None = None  # a LiteRT brain's KV window in tokens; None → the app's (maxWindowTokens)
+    litert_window: int | None = None  # a LiteRT brain's KV window in tokens; None → LITERT_WINDOW_DEFAULT (16,384)
 
 
 def route_warning(opts: RunOptions) -> str | None:
@@ -400,6 +404,10 @@ def aside_path(log_path: Path, mtime: float) -> Path:
 # A LiteRT brain's KV window (2026-12-17): LiteRT allocates all of it up front and decode slows as it grows.
 # The floor: Lil's prompt (~3.4K) plus its 4,096-token answer cap need about 7.5K (LiteRTWindow.min).
 LITERT_WINDOW_MIN, LITERT_WINDOW_MAX = 8192, 32000
+# The window a LiteRT run takes when --litert-window is unset: LiteRTWindow.standard, the app's own default since
+# 2026-12-18 (the in-app A/B: 17% faster than 32,000, no quality change). Written into every LiteRT trigger, so a
+# scorecard always names its window; one with no window key predates the flip and ran at 32,000.
+LITERT_WINDOW_DEFAULT = 16384
 
 
 def litert_brain_selected(opts: RunOptions) -> bool:
@@ -471,6 +479,8 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         trig["M1K3_SELFTEST_CHATEVAL_FULL_ANSWERS"] = "1"
     if opts.litert_window is not None:
         trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] = str(opts.litert_window)
+    elif litert_brain_selected(opts):
+        trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] = str(LITERT_WINDOW_DEFAULT)
     if opts.router:
         trig["M1K3_SELFTEST_CHATEVAL_ROUTER"] = opts.router
         # Unset means the Mac app's own default: both on (AppEnvironment+ChatHistory.swift, `whenUnset: true`).
@@ -972,8 +982,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="the reply-language clause (default: on on the live path, like the app; --no- for the baseline)")
     ap.add_argument("--device-language", help="the device language the clause falls back to on short turns (default en)")
     ap.add_argument("--litert-window", type=int,
-                    help="a LiteRT brain's KV window in tokens (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW; default: the "
-                         "app's 32,000). Needs a --model naming a litert-community brain")
+                    help="a LiteRT brain's KV window in tokens, 8,192–32,000 (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW; "
+                         "default: 16,384, the app's LiteRTWindow.standard, written into every LiteRT trigger). "
+                         "Needs a --model naming a litert-community brain")
     ap.add_argument("--notes", help="free-text provenance note")
     ap.add_argument("--dump-prompt", action="store_true", help="dump no-call turns' exact prompts")
     ap.add_argument("--app", default=LIVE_APP, help="the M1K3.app bundle to run (default: installed)")
