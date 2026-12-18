@@ -136,7 +136,29 @@ def test_litert_window_rides_the_trigger():
     assert "M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW" not in bare
 
 
-@pytest.mark.parametrize("window", [0, 1023, 32001])
+@pytest.mark.parametrize("window", [8192, 32000])
+def test_litert_window_bounds_are_accepted(window):
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=window)
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == str(window)
+
+
+@pytest.mark.parametrize("model", ["litert-community/gemma-4-E4B-it-litert-lm",
+                                   "big=mlx-community/gemma-4-12B-it-4bit,lil=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_with_a_litert_brain_in_a_selected_tier_is_accepted(model):
+    opts = base_opts(model=model, litert_window=16384)  # brains=["lil"]
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "16384"
+
+
+def test_litert_window_with_litert_only_in_an_unselected_tier_is_refused():
+    # Lil runs stock MLX here; the window would label an MLX arm (the 2026-12-17 review, finding 4).
+    opts = base_opts(model="big=litert-community/gemma-4-E4B-it-litert-lm", litert_window=16384)  # brains=["lil"]
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+
+
+@pytest.mark.parametrize("window", [0, 1023, 4096, 8191, 32001])
 def test_litert_window_out_of_range_is_refused(window):
     opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=window)
     with pytest.raises(ValueError, match="litert-window"):

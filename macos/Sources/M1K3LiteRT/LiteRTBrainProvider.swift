@@ -44,6 +44,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — the `litert send` log line now carries the window and per-send
 //  timings (openMs: retire + purge + open; firstMs: send to first streamed piece, so prefill; sendMs; pieces),
 //  so the window A/B measures prefill and decode instead of modelling them. Log only. Confidence unchanged.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — a failed send now logs `litert send failed` (window, elapsed,
+//  pieces, cause) before it rethrows: the agent's fallback answer is scored like any other, so a failure that
+//  left no line could pass for a fast turn (the code-quality review). Log only. Confidence unchanged.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -430,6 +433,19 @@
                 // A failed or cancelled conversation is never reused (upstream #4612): retire it
                 // and let the next send prefill afresh.
                 retireCurrent()
+                // Logged so a failed send is counted: the agent then falls back to a plain answer, which
+                // the eval scores like any other (the 2026-12-17 review). Cancellation is a stop, not a failure.
+                if !(error is CancellationError) {
+                    let window = windowTokens, chars = text.count, elapsedMs = Self.ms(clock.now - sent)
+                    let cause = String(describing: error)
+                    let streamed = pieces
+                    liteRTLog.error(
+                        """
+                        litert send failed window=\(window) chars=\(chars) elapsedMs=\(elapsedMs) \
+                        pieces=\(streamed): \(cause, privacy: .public)
+                        """
+                    )
+                }
                 throw error
             }
             let done = clock.now

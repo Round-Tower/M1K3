@@ -18,6 +18,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-17 — `LiteRTWindow`: the KV window as an eval knob (the
 //  window A/B Kev approved), parsed and clamped here so it is unit-tested; the provider's default is
 //  its `max`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the floor is 8,192, not 1,024: Lil's prompt plus its 4,096-token
+//  answer cap need about 7.5K, and a send past the window fails into a fallback answer the eval would score as
+//  normal (the code review). Confidence 0.85.
 
 import Foundation
 
@@ -81,8 +84,10 @@ public enum LiteRTWindow {
     /// The E-series bundles' largest window (the cards: "up to 32k"; the engine clamped a 32,768
     /// request to 32,000 on 2026-12-17).
     public static let max = 32000
-    /// The smallest window an eval may ask for: below it the persona and tool list don't fit.
-    public static let min = 1024
+    /// The smallest window an eval may ask for. Lil's prompt (persona, tools, grounding: ~3.4K tokens) plus its
+    /// 4,096-token answer cap need about 7.5K; below that a send fails and the agent falls back to a plain answer,
+    /// which would score as a normal one (the 2026-12-17 review).
+    public static let min = 8192
 
     /// The window an eval setting asks for. Unset or not a number keeps the full window, the app's
     /// default; a number is clamped to `min...max`, never past what the bundle allows.

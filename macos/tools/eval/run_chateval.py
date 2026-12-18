@@ -125,6 +125,9 @@ Review: Kev + claude-opus-5-5, 2026-12-17 — `--litert-window N` (M1K3_SELFTEST
 KV window for the window A/B (LiteRT allocates it all up front; E4B decoded ~52 tok/s at 8K, ~36 at 32K). 1,024–32,000,
 and refused unless --model names a litert-community brain, so an MLX arm can't carry the label. Unset sends nothing.
 Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the code review's folds: the LiteRT check reads --model's tier=id pairs and
+counts only a selected tier (`big=litert…` with --brains lil was let through), and the floor is 8,192 (below it Lil's
+prompt and answer cap don't fit). Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -395,7 +398,19 @@ def aside_path(log_path: Path, mtime: float) -> Path:
 
 
 # A LiteRT brain's KV window (2026-12-17): LiteRT allocates all of it up front and decode slows as it grows.
-LITERT_WINDOW_MIN, LITERT_WINDOW_MAX = 1024, 32000
+# The floor: Lil's prompt (~3.4K) plus its 4,096-token answer cap need about 7.5K (LiteRTWindow.min).
+LITERT_WINDOW_MIN, LITERT_WINDOW_MAX = 8192, 32000
+
+
+def litert_brain_selected(opts: RunOptions) -> bool:
+    """Does a tier this run selects run a LiteRT brain? `--model` is a bare id (the run's one brain) or
+    `tier=id` pairs; only a pair whose tier is in --brains counts."""
+    if not opts.model:
+        return False
+    if "=" not in opts.model:
+        return opts.model.strip().startswith("litert-community/")
+    pairs = (part.split("=", 1) for part in opts.model.split(",") if "=" in part)
+    return any(tier.strip() in opts.brains and repo.strip().startswith("litert-community/") for tier, repo in pairs)
 
 
 def build_trigger(opts: RunOptions, *, container: Path, power_source: str, powermode: int | None,
@@ -414,10 +429,10 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
     if opts.litert_window is not None:
         if not LITERT_WINDOW_MIN <= opts.litert_window <= LITERT_WINDOW_MAX:
             raise ValueError(f"--litert-window {opts.litert_window}: choose {LITERT_WINDOW_MIN}–{LITERT_WINDOW_MAX} "
-                             "(LiteRT's largest E-series window is 32,000)")
-        if not (opts.model and "litert-community/" in opts.model):
+                             "(below 8,192 Lil's prompt and answer cap don't fit; LiteRT's largest E-series window is 32,000)")
+        if not litert_brain_selected(opts):
             # The app reads the window only for a LiteRT brain; an MLX arm would ignore it and still be labelled.
-            raise ValueError("--litert-window needs a --model naming a litert-community brain")
+            raise ValueError("--litert-window needs a --model naming a litert-community brain for a selected tier")
     if opts.router is not None and opts.router not in ROUTER_MODES:
         raise ValueError(f"router {opts.router!r}: choose from {', '.join(ROUTER_MODES)}")
     if (

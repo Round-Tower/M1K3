@@ -66,14 +66,15 @@ struct LiteRTWindowTests {
     func readsANumber() {
         #expect(LiteRTWindow.resolve("8192") == 8192)
         #expect(LiteRTWindow.resolve(" 16384\n") == 16384)
-        #expect(LiteRTWindow.resolve("1024") == 1024)
+        #expect(LiteRTWindow.resolve("32000") == 32000)
     }
 
-    @Test("out of range clamps to LiteRT's own bounds, never past the bundle's 32,000")
+    @Test("out of range clamps to 8,192...32,000: below 8K, Lil's prompt and answer cap don't fit")
     func clamps() {
+        #expect(LiteRTWindow.min == 8192)
         #expect(LiteRTWindow.resolve("32768") == 32000)
-        #expect(LiteRTWindow.resolve("512") == 1024)
-        #expect(LiteRTWindow.resolve("-1") == 1024)
+        #expect(LiteRTWindow.resolve("4096") == 8192)
+        #expect(LiteRTWindow.resolve("-1") == 8192)
     }
 }
 
