@@ -23,6 +23,17 @@ object AudioManners {
     fun stopsSpeech(change: FocusChange): Boolean = change == FocusChange.LOSS || change == FocusChange.LOSS_TRANSIENT
 
     /**
+     * Whether [change] interrupts M1K3: it stops speech, and something was being said ([lease] has a sentence in
+     * flight). The audio still held for a beat after the last word is only handed back: voice mode's own microphone
+     * takes it as it opens, and read as a call it parked the microphone after every hello (Kev's Pixel log,
+     * 2026-12-17). Review: Kev + claude-opus-5.5, 2026-12-17. Confidence 0.8.
+     */
+    fun interrupts(
+        change: FocusChange,
+        lease: FocusLease,
+    ): Boolean = stopsSpeech(change) && lease.inFlight > 0
+
+    /**
      * M1K3's own volume after [change], or null to leave it. Android does not duck
      * speech for another app's short sound (a navigation prompt): it tells the
      * speaking app, which lowers itself. Review: Kev + claude-opus-5.5, 2026-12-05.

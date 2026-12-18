@@ -48,6 +48,9 @@ flagged a clean run on the emulator: the look after the last answer finds the ap
 because it has closed its own screen. Tested in test_run.py; on the emulator a clean run read
 10 looks with none behind and one with Home pressed read 7 of 10. Not seen on the Pixel in
 front: the reading there was only ever "background". Confidence 0.7.
+
+Review: Kev + claude-opus-5.5, 2026-12-17 — `--fixtures read-blind` loads the Mac's read set, converted
+by read_blind.py where it lives (no second copy). Confidence 0.8.
 """
 
 import argparse
@@ -62,6 +65,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import answers
+import read_blind
 
 PACKAGE = "app.m1k3"
 ACTIVITY = f"{PACKAGE}/.ai.assistant.MainActivity"
@@ -216,19 +220,30 @@ def fixture_files(patterns, fixtures_dir=FIXTURES_DIR, note=print, held=False):
     return files
 
 
+READ_BLIND = "read-blind"
+
+
 def load_fixtures(patterns, held=False):
-    files = fixture_files(patterns, held=held)
-    if not files:
+    """The fixtures a run was asked for, merged. `read-blind` is the Mac's read set (read_blind.py),
+    converted here from where it lives, so it is never a second copy in fixtures/."""
+    patterns = list(dict.fromkeys(patterns))
+    read_blind_asked = READ_BLIND in patterns
+    patterns = [p for p in patterns if p != READ_BLIND]
+    files = fixture_files(patterns, held=held) if patterns else []
+    if not files and not read_blind_asked:
         sys.exit(f"no files matched {patterns}")
+    batches = [(path, json.loads(Path(path).read_text())) for path in files]
+    if read_blind_asked:
+        batches.append(("the read-blind set", read_blind.fixtures(read_blind.load_docs())))
     fixtures = []
     seen_ids = set()
-    for path in files:
-        for fixture in json.loads(Path(path).read_text()):
+    for source, batch in batches:
+        for fixture in batch:
             fid = fixture["id"]
             if not is_safe_id(fid):
-                sys.exit(f"fixture id {fid!r} in {path}: use letters, digits, '.', '_' and '-' only")
+                sys.exit(f"fixture id {fid!r} in {source}: use letters, digits, '.', '_' and '-' only")
             if fid in seen_ids:
-                sys.exit(f"duplicate fixture id '{fid}' — first seen before {path}")
+                sys.exit(f"duplicate fixture id '{fid}' — first seen before {source}")
             seen_ids.add(fid)
             fixtures.append(fixture)
     if not fixtures:
@@ -542,7 +557,7 @@ def main():
     ap.add_argument("--models", default="", help="comma list of qwen35_0b8,qwen35_2b,gemma4_e2b (empty = leave the currently-selected tier)")
     ap.add_argument("--thinking", default="", help="comma list of off,on (empty = leave ThinkingPolicy's per-model default)")
     ap.add_argument("--variants", default="", help="comma list, e.g. armv8.6_1,armv9.0_1 (empty = native default order)")
-    ap.add_argument("--fixtures", nargs="+", required=True, help="fixture files or globs, or `standing` (every set but the held-out and tuning ones); a glob never takes a held-out file")
+    ap.add_argument("--fixtures", nargs="+", required=True, help="fixture files or globs, or `standing` (every set but the held-out and tuning ones), or `read-blind` (the Mac's read set, converted; score it with read_blind.py); a glob never takes a held-out file")
     ap.add_argument("--held", action="store_true", help="also run a held-out file (*-held.json) that was named: scored, never read")
     ap.add_argument("--out", required=True, help="local output directory for this run")
     ap.add_argument("--seed-memories", default="", help="a JSON list of one-line memories asked behind every fixture that names none (the with-memories arm)")

@@ -155,7 +155,27 @@ class EvalRunner(
             }
             earlier += EvalExchange(asked = said, answer = viewModel.uiState.value.messages.lastOrNull()?.text ?: gen.finalText)
         }
-        return runQuestion(fixture).copy(earlier = earlier.toList())
+        return readingDocument(fixture) { runQuestion(fixture) }.copy(earlier = earlier.toList())
+    }
+
+    /**
+     * Runs [ask] with the fixture's document (if it has one) put in hand the way a tap on a document in Documents
+     * does it ([ChatScreenViewModel.readDocument]): the question is then read from it by the app's own route. The
+     * text is held under the fixture's id for the length of the question, and the chip is put down after.
+     */
+    private suspend fun <T> readingDocument(
+        fixture: EvalFixture,
+        ask: suspend () -> T,
+    ): T {
+        val document = fixture.document ?: return ask()
+        EvalDocuments.hold(fixture.id, document.text)
+        viewModel.readDocument(fixture.id, document.title)
+        try {
+            return ask()
+        } finally {
+            viewModel.stopReading()
+            EvalDocuments.release(fixture.id)
+        }
     }
 
     private suspend fun runQuestion(fixture: EvalFixture): EvalResult {

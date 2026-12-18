@@ -37,6 +37,11 @@ import app.m1k3.ai.domain.usecases.chat.ProcessLlmOutputUseCase
 import app.m1k3.ai.domain.usecases.chat.ProcessedOutput
 import app.m1k3.ai.domain.usecases.tools.ExecuteToolUseCase
 import app.m1k3.ai.domain.usecases.tools.ParseToolCallUseCase
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadBudget
+import app.m1k3.ai.domain.read.ReadFailureReply
+import app.m1k3.ai.domain.read.ReadPrompt
+import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.voice.SpokenTurn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -396,6 +401,7 @@ class ChatWithToolsUseCaseTest {
     ) : BaseLlmEngine by plain,
         NativeChatCapable {
         val asked = mutableListOf<String>()
+        val thinking = mutableListOf<Boolean>()
 
         override suspend fun generateChatNative(
             messagesJson: String,
@@ -405,6 +411,7 @@ class ChatWithToolsUseCaseTest {
             enableThinking: Boolean,
         ): Result<NativeChatOutput> {
             asked += messagesJson
+            thinking += enableThinking
             return Result.failure(IllegalStateException("no native answer"))
         }
     }
@@ -423,6 +430,36 @@ class ChatWithToolsUseCaseTest {
             assertEquals(1, engine.asked.size, "the native route was not taken")
             assertTrue(engine.asked.none { "vegetarian" in it })
             assertTrue("vegetarian" !in engine.plain.lastPrompt.orEmpty())
+        }
+
+    // Code review of the voice fast path, 2026-12-17: the native route reads whether to think twice, for the
+    // template and for the parser's start state, and a parser that starts inside a thought the template never
+    // opened swallows the whole answer. A spoken tool turn on a thinking brain is told not to think, or to reason.
+    @Test
+    fun `a spoken native tool turn on a thinking brain is told not to think, a typed one is`() =
+        runTest {
+            val registry = MockToolRegistry(tools = mapOf("get_battery_level" to batteryTool))
+            val spokenEngine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val typedEngine = NativeRecorder(MockLlmEngine(response = "75%."))
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor = true
+            try {
+                val spoken = buildUseCase(llmEngine = spokenEngine, toolRegistry = registry, spoken = true)
+                spoken.thinkingEnabled = true
+                spoken.systemPrompt = teaches
+                spoken.execute("Is the battery holding up okay today").toList()
+                val typed = buildUseCase(llmEngine = typedEngine, toolRegistry = registry)
+                typed.thinkingEnabled = true
+                typed.systemPrompt = teaches
+                typed.execute("Is the battery holding up okay today").toList()
+            } finally {
+                app.m1k3.ai.domain.ai.ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(listOf(false), spokenEngine.thinking, "the native route was not taken, or was told to think")
+            assertTrue(spokenEngine.asked.none { "Reason privately" in it })
+            assertEquals(listOf(true), typedEngine.thinking)
+            assertTrue(typedEngine.asked.single().contains("Reason privately"))
         }
 
     @Test
@@ -1591,7 +1628,7 @@ class ChatWithToolsUseCaseTest {
         }
 
     @Test
-    fun `a page asked for aloud, or in words nobody typed, is not written in a chat of its own`() =
+    fun `a page in words nobody typed is not written in a chat of its own`() =
         runTest {
             val engine = MockLlmEngine(response = "Sure.")
             val useCase = buildUseCase(llmEngine = engine)
@@ -1599,11 +1636,52 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("Build me a web page about my dog", ownWords = false).toList()
 
             assertTrue(MakingAsk.BRIEF !in engine.lastPrompt!!)
+        }
 
-            val aloud = MockLlmEngine(response = "Sure.")
-            buildUseCase(llmEngine = aloud, spoken = true).execute("Build me a web page about my dog").toList()
+    // Kev, testing build 19 in voice mode: "Artefacts should automatically open when finished". A page asked for
+    // aloud was answered as a plain turn under a spoken cap, so it was cut and never opened. Voice now says a page
+    // is on screen (SpokenAnswer) instead of reading its tags, which is why it was kept off this route.
+    @Test
+    fun `a page asked for aloud is written in a chat of its own, given a page's room, and opens by itself`() =
+        runTest {
+            val aloud = MockLlmEngine(response = "```html\n<header><h1>Biscuit</h1></header>\n```")
+            val complete =
+                buildUseCase(llmEngine = Metered(aloud, windowTokens = 2048), spoken = true)
+                    .execute("Build me a web page about my dog")
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
 
-            assertTrue(MakingAsk.BRIEF !in aloud.lastPrompt!!)
+            assertTrue(MakingAsk.BRIEF in aloud.lastPrompt!!, aloud.lastPrompt!!)
+            assertTrue(aloud.lastConfig!!.maxTokens!! > SpokenTurn.cap(null), "held to a spoken answer's cap: ${aloud.lastConfig}")
+            assertTrue(complete.response.madePage)
+        }
+
+    // Code review, 2026-12-17: "write me a snake game" said aloud was announced as a minute's work, then held to a
+    // spoken answer's 160 tokens and two or three sentences.
+    @Test
+    fun `code asked for aloud is given a plain turn's room - not a spoken answer's cap`() =
+        runTest {
+            val aloud = MockLlmEngine(response = "```html\n<canvas></canvas>\n```")
+            buildUseCase(llmEngine = aloud, spoken = true).execute("Write me a snake game").toList()
+
+            assertTrue(SpokenTurn.CLAUSE !in aloud.lastPrompt!!, aloud.lastPrompt!!)
+            val given = aloud.lastConfig!!.maxTokens
+            assertTrue(given == null || given > SpokenTurn.MAX_TOKENS, "held to a spoken answer's cap: $given")
+        }
+
+    // The Mac opens the page an answer made whichever way it was asked for. On a plain turn it opens when the person
+    // asked for something to be made and a whole page came back: a game, say, which is not a page's brief.
+    @Test
+    fun `a whole page made for a plain making ask opens by itself - one that turned up in an explanation does not`() =
+        runTest {
+            val game = MockLlmEngine(response = "Here it is.\n```html\n<!DOCTYPE html>\n<html><body><canvas></canvas></body></html>\n```")
+            val made = buildUseCase(llmEngine = game).execute("Write me a snake game").toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertTrue(made.response.madePage)
+
+            val explained = MockLlmEngine(response = "Use a heading:\n```html\n<h1>Sky</h1>\n```")
+            val told = buildUseCase(llmEngine = explained).execute("How do I write a heading in HTML?").toList().filterIsInstance<ChatEvent.Complete>().single()
+            assertFalse(told.response.madePage)
         }
 
     // Second code review, 2026-12-16: the turn read "is this a making ask" from the words, not from the route it
@@ -1611,13 +1689,6 @@ class ChatWithToolsUseCaseTest {
     @Test
     fun `a making ask answered as a plain turn is a plain turn - its budget, its cap and its place in the chat`() =
         runTest {
-            // Said aloud: the question is kept for the next turn, as any spoken question is.
-            val aloud = MockLlmEngine(response = "Mercury is closest to the Sun.")
-            val spoken = buildUseCase(llmEngine = aloud, spoken = true, carriesHistory = true)
-            spoken.execute("Quiz me on the planets").toList()
-            spoken.execute("Jupiter?").toList()
-            assertTrue("Quiz me on the planets" in aloud.lastPrompt!!, aloud.lastPrompt!!)
-
             // Shared in on a "Short" pick: held to the short budget, not given a page's room.
             val shared = MockLlmEngine(response = "Sure.")
             buildUseCase(llmEngine = Metered(shared, windowTokens = 4096), answerStyle = AnswerStyle.SHORT)
@@ -1739,5 +1810,84 @@ class ChatWithToolsUseCaseTest {
             useCase.execute("And at sunset?").toList()
 
             assertEquals(1, Regex("Keep it short").findAll(engine.lastPrompt!!).count(), engine.lastPrompt!!)
+        }
+
+    // Kev, 2026-12-17: "documents M1K3 reads and remembers". A read is the document and the question, nothing else.
+    @Test
+    fun `a question about a document is read from the document alone - fenced, cited, and never said back`() =
+        runTest {
+            val engine = MockLlmEngine(response = "He was born in 2019. See [here](https://example.com).")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 3072), memories = { listOf(vegetarian) }, carriesHistory = true)
+            useCase.systemPrompt = "You are M1K3 (your name), an AI."
+            useCase.execute("What should I cook tonight?").toList()
+
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork. He likes toast and long walks.")!!
+            val complete =
+                useCase
+                    .execute("When was Biscuit born?", document = DocumentAsk(diary, "When was Biscuit born?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+
+            val prompt = engine.lastPrompt!!
+            assertTrue(ReadPrompt.OPEN_MARKER in prompt && "born in 2019 in Cork" in prompt, prompt)
+            assertTrue(ReadPrompt.INSTRUCTIONS in prompt, prompt)
+            assertTrue("You are M1K3" !in prompt, "the persona rode a read")
+            assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat so far rode a read")
+            assertTrue(engine.lastConfig!!.maxTokens!! <= ReadBudget.ANSWER_TOKENS)
+            val shown = complete.response.getDisplayText()
+            assertTrue(shown.endsWith(ReadPrompt.citation("Biscuit's diary", cut = false)), shown)
+            assertTrue(complete.response.readFromText, "a read's answer is not marked as read from a text: the web chip would show")
+            assertTrue("](https" !in shown, "a link in a read answer can be tapped: $shown")
+
+            // A read is not said back: the next plain turn does not carry the document or its answer.
+            useCase.execute("And what about lunch?").toList()
+            // (The mock gives every turn the same words, so it is the document's own words and the read's question that are looked for.)
+            assertTrue("Cork" !in engine.lastPrompt!! && "When was Biscuit born?" !in engine.lastPrompt!!, engine.lastPrompt!!)
+            // ...while the chat before the read still is (else the check above proves nothing).
+            assertTrue("cook tonight" in engine.lastPrompt!!, engine.lastPrompt!!)
+        }
+
+    @Test
+    fun `a read that ends with no words says it could not read, not a bare citation`() =
+        runTest {
+            val engine = MockLlmEngine(response = "   ")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 3072))
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork.")!!
+            val complete =
+                useCase
+                    .execute("When?", document = DocumentAsk(diary, "When?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+            assertEquals(ReadFailureReply.TRY_AGAIN, complete.response.getDisplayText())
+        }
+
+    @Test
+    fun `a brain that does not say its window reads in the smallest phone's`() =
+        runTest {
+            val engine = MockLlmEngine(response = "Nine.")
+            val useCase = buildUseCase(llmEngine = engine)
+            val long = (1..2000).joinToString(" ") { "The ferry leaves the north pier at nine, trip $it." }
+            val notes = ReadSource.create("Ferry notes", long)!!
+            useCase.execute("When does it leave?", document = DocumentAsk(notes, "When does it leave?")).toList()
+            val asked = engine.lastPrompt!!.substringAfter(ReadPrompt.OPEN_MARKER).substringBefore(ReadPrompt.CLOSE_MARKER)
+            assertTrue(asked.length <= ReadBudget.characters(1536, "When does it leave?", asked), "read ${asked.length} chars")
+        }
+
+    @Test
+    fun `a brain with no room to read says so in fixed words and is not asked`() =
+        runTest {
+            val engine = MockLlmEngine(response = "never")
+            val useCase = buildUseCase(llmEngine = Metered(engine, windowTokens = 300))
+            val diary = ReadSource.create("Biscuit's diary", "Biscuit was born in 2019 in Cork.")!!
+            val complete =
+                useCase
+                    .execute("When?", document = DocumentAsk(diary, "When?"))
+                    .toList()
+                    .filterIsInstance<ChatEvent.Complete>()
+                    .single()
+            assertEquals(ReadFailureReply.CANNOT_READ, complete.response.getDisplayText())
+            assertEquals(null, engine.lastPrompt)
         }
 }

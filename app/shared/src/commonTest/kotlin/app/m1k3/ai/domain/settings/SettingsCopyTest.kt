@@ -41,4 +41,12 @@ class SettingsCopyTest {
             SettingsCopy.Section.entries.map { it.title },
         )
     }
+
+    // Kev, 2026-12-17: "voice used to use the fast path for voice", and its switch is on the voice screen ("perhaps
+    // the voice screen should have this toggle"). The Settings line says where it is, by the word on the button.
+    @Test
+    fun `the think first line says voice mode stays quick and where its switch is`() {
+        assertTrue("Voice mode stays quick" in SettingsCopy.THINK_FIRST_DETAIL, SettingsCopy.THINK_FIRST_DETAIL)
+        assertTrue(app.m1k3.ai.domain.voice.VoiceControls.THINK_LABEL in SettingsCopy.THINK_FIRST_DETAIL, SettingsCopy.THINK_FIRST_DETAIL)
+    }
 }

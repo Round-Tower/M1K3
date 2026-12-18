@@ -39,9 +39,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,6 +72,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -90,6 +95,7 @@ import app.m1k3.ai.assistant.voice.VoiceLoopController
 import app.m1k3.ai.domain.avatar.PixelFace
 import app.m1k3.ai.domain.voice.PoliteEndpoint
 import app.m1k3.ai.domain.voice.VoiceControls
+import app.m1k3.ai.domain.voice.VoiceThinkControl
 import app.m1k3.ai.domain.voice.VoiceBars
 import app.m1k3.ai.domain.voice.VoiceLoopState
 import app.m1k3.ai.domain.voice.VoiceMicAction
@@ -116,6 +122,25 @@ internal fun voiceAccessibilityLabel(state: VoiceLoopState): String =
         is VoiceLoopState.AwaitingAnswer -> "Thinking"
         is VoiceLoopState.Speaking -> "Speaking"
         is VoiceLoopState.Ended -> "Voice mode ended"
+    }
+
+/** How long the mouth stays open after a sound ends: longer than the gap between two of M1K3's sentences. */
+private const val SOUND_HOLD_MS = 600L
+
+/**
+ * What the face does for [state]. While an answer is being said it talks only while its voice is heard
+ * ([soundedThisAnswer]: now, or a moment ago) and thinks otherwise: M1K3's voice can take seconds to make, long work
+ * is written for a minute after its heads-up, and the mouth moved through both silences.
+ */
+internal fun voiceFaceActivity(
+    state: VoiceLoopState,
+    soundedThisAnswer: Boolean,
+): AvatarActivity =
+    when (state) {
+        is VoiceLoopState.Listening -> AvatarActivity.LISTENING
+        is VoiceLoopState.AwaitingAnswer -> AvatarActivity.THINKING
+        is VoiceLoopState.Speaking -> if (soundedThisAnswer) AvatarActivity.SPEAKING else AvatarActivity.THINKING
+        VoiceLoopState.Idle, VoiceLoopState.Ended -> AvatarActivity.IDLE
     }
 
 /** Teach the spoken submit button only while it's actionable. */
@@ -168,6 +193,12 @@ internal fun showsPoliteHint(state: VoiceLoopState): Boolean = state is VoiceLoo
  * Review: Kev + claude-opus-5.5, 2026-12-17 — [speechOverNetwork]: while it listens, voice mode says when what is
  * said may leave the phone (SpeechWhere). Kev: "M1K3 should warn on network voice". Confidence 0.75: seen in a
  * preview only; a phone that falls back to the network is not one we have.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 (evening) — [think]: the switch for thinking in voice mode, left of the
+ * mic, there only while the brain thinks. Kev, testing build 18: "perhaps the voice screen should have this toggle -
+ * it is slow". It was a Settings row for an afternoon. Confidence 0.7: seen in a preview; Kev has not tried it.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 (night) — [audible]: the face thinks until M1K3's voice makes its first
+ * sound, then talks ([voiceFaceActivity]). Kev, build 19: "the speaking animation seems to click in too early".
+ * Confidence 0.7: tested as a rule; the timing wants the Pixel.
  */
 @Composable
 fun VoiceScreen(
@@ -190,6 +221,12 @@ fun VoiceScreen(
     welcome: (() -> String?)? = null,
     /** The welcome is being said (it was not refused with the microphone, or skipped). */
     onWelcomed: () -> Unit = {},
+    /** The switch for thinking in voice mode ([VoiceControls.think]); null where the brain does not think. */
+    think: VoiceThinkControl? = null,
+    /** The switch was turned: on, Big thinks before a spoken answer from the next turn. */
+    onThink: (Boolean) -> Unit = {},
+    /** Whether M1K3's voice is making a sound (SpeakingState.audible): the mouth moves only then. Null: always. */
+    audible: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -264,13 +301,23 @@ fun VoiceScreen(
         }
     }
 
+    // The mouth moves while M1K3's voice is heard, held a moment across the gap between two sentences. Not through
+    // the minute of writing after a heads-up, which is still "Speaking" to the loop (code review, 2026-12-17).
+    val soundNow by (audible ?: MutableStateFlow(true)).collectAsState()
+    var sounded by remember { mutableStateOf(soundNow) }
+    LaunchedEffect(soundNow) {
+        if (soundNow) {
+            sounded = true
+        } else {
+            kotlinx.coroutines.delay(SOUND_HOLD_MS)
+            sounded = false
+        }
+    }
     if (avatarVM != null) {
-        LaunchedEffect(state) {
-            when (state) {
-                is VoiceLoopState.Listening -> avatarVM.setActivity(AvatarActivity.LISTENING)
-                is VoiceLoopState.AwaitingAnswer -> avatarVM.startThinking()
-                is VoiceLoopState.Speaking -> avatarVM.startSpeaking()
-                VoiceLoopState.Idle, VoiceLoopState.Ended -> avatarVM.returnToIdle()
+        LaunchedEffect(state, sounded) {
+            when (val activity = voiceFaceActivity(state, sounded)) {
+                AvatarActivity.IDLE -> avatarVM.returnToIdle()
+                else -> avatarVM.setActivity(activity)
             }
         }
     }
@@ -292,6 +339,8 @@ fun VoiceScreen(
         state = state,
         lastError = lastError,
         overNetwork = overNetwork,
+        think = think,
+        onThink = onThink,
         avatarState = avatarState,
         motionAllowed = motionAllowed,
         brainReady = brainReady,
@@ -336,6 +385,9 @@ internal fun VoiceScreenContent(
     bars: List<Float>? = null,
     /** What is said may leave the phone to be recognised: said while listening ([SpeechWhere.NOTICE]). */
     overNetwork: Boolean = false,
+    /** The switch for thinking in voice mode, drawn left of the mic; null draws only the mic and Leave. */
+    think: VoiceThinkControl? = null,
+    onThink: (Boolean) -> Unit = {},
 ) {
     val mic = VoiceControls.mic(state)
     val faceTap = VoiceControls.faceTap(state)
@@ -483,10 +535,29 @@ internal fun VoiceScreenContent(
             Spacer(Modifier.height(20.dp))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP, Alignment.CenterHorizontally),
+                // Three buttons sit closer: the mic stays in the middle, with room for a narrow phone.
+                horizontalArrangement =
+                    Arrangement.spacedBy(
+                        if (think != null) CONTROL_GAP_THREE else CONTROL_GAP,
+                        Alignment.CenterHorizontally,
+                    ),
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                if (think != null) {
+                    VoiceControlButton(
+                        icon = Icons.Default.Psychology,
+                        label = think.label,
+                        accessibilityLabel = think.accessibilityLabel,
+                        enabled = true,
+                        // On fills the button: the state is seen without reading the word.
+                        tint = null,
+                        filled = think.on,
+                        onClick = feel(Touch.QUIET) { onThink(!think.on) },
+                        tag = "voice_think",
+                        switchState = think.stateDescription,
+                    )
+                }
                 VoiceControlButton(
                     icon =
                         when {
@@ -532,6 +603,10 @@ internal fun VoiceControlButton(
     tint: Color?,
     onClick: () -> Unit,
     tag: String,
+    /** Set for a switch: what it is set to, read after its name ("On, slower answers"). */
+    switchState: String? = null,
+    /** A switch that is on: the button is filled with the accent, and read as checked. */
+    filled: Boolean = false,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -541,13 +616,24 @@ internal fun VoiceControlButton(
         FilledTonalIconButton(
             onClick = onClick,
             enabled = enabled,
+            colors =
+                if (filled) {
+                    IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaColors.accent(), contentColor = MaColors.onAccent())
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
             modifier =
                 Modifier
                     .size(CONTROL_SIZE)
                     .testTag(tag)
                     .semantics {
                         contentDescription = accessibilityLabel
-                        role = Role.Button
+                        role = if (switchState != null) Role.Switch else Role.Button
+                        if (switchState != null) {
+                            // Checkable, so TalkBack says on or off as a switch's state, and then what it costs.
+                            toggleableState = ToggleableState(filled)
+                            stateDescription = switchState
+                        }
                     },
         ) {
             // The button carries the description; the icon and the word under it are for the eye.
@@ -571,6 +657,9 @@ internal fun VoiceControlButton(
 /** The two buttons: big enough for a thumb, far enough apart not to be confused. */
 internal val CONTROL_SIZE = 64.dp
 internal val CONTROL_GAP = 40.dp
+
+/** The gap with the switch for thinking beside them: three buttons and their words in 360 dp. */
+private val CONTROL_GAP_THREE = 20.dp
 
 /** The caption's block: room for five lines and the hint under them. */
 private val CAPTION_BLOCK_HEIGHT = 156.dp
@@ -645,14 +734,19 @@ private fun VoicePreview(
     activity: AvatarActivity,
     lastError: String? = null,
     overNetwork: Boolean = false,
+    think: VoiceThinkControl? = null,
+    motion: Boolean = false,
+    wants3D: Boolean = false,
 ) {
     MaTheme {
         VoiceScreenContent(
             state = state,
             lastError = lastError,
             overNetwork = overNetwork,
+            think = think,
             avatarState = AvatarState(activity = activity),
-            motionAllowed = false,
+            motionAllowed = motion,
+            wants3D = wants3D,
             onAction = {},
             onLeave = {},
         )
@@ -685,10 +779,29 @@ internal fun VoiceScreenSpeakingPreview() =
         AvatarActivity.SPEAKING,
     )
 
+// The 3D face talking, in motion: its mouth opens and closes while M1K3 speaks. Open it on a device or the
+// emulator with PreviewActivity to watch it (the IDE draws one still frame).
+// Review: Kev + claude-opus-5.5, 2026-12-17 — new, for Kev's "the 3D face doesn't have a proper mouth talking
+// animation like iOS". Six frames on the emulator showed the mouth open and close. Confidence 0.7.
+@Preview
+@Composable
+internal fun VoiceScreenTalkingPreview() =
+    VoicePreview(VoiceLoopState.Speaking("Tomorrow starts dry and bright."), AvatarActivity.SPEAKING, motion = true, wants3D = true)
+
 @Preview
 @Composable
 internal fun VoiceScreenOverNetworkPreview() =
     VoicePreview(VoiceLoopState.Listening("what's on tomorrow"), AvatarActivity.LISTENING, overNetwork = true)
+
+@Preview
+@Composable
+internal fun VoiceScreenThinkOnPreview() =
+    VoicePreview(VoiceLoopState.Idle, AvatarActivity.IDLE, think = VoiceControls.think(brainThinks = true, voiceThinks = true))
+
+@Preview
+@Composable
+internal fun VoiceScreenThinkOffPreview() =
+    VoicePreview(VoiceLoopState.Idle, AvatarActivity.IDLE, think = VoiceControls.think(brainThinks = true, voiceThinks = false))
 
 @Preview
 @Composable

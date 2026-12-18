@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The two folders this FileProvider can hand out, each holding only copies the person asked to
-  share: the log (Settings > Logs) and one chat at a time (Conversations > Share, 2026-12-07).
+  share: the log (Settings > Logs), one chat at a time (Conversations > Share, 2026-12-07), and one
+  page or long block of code at a time (the page sheet's Share, 2026-12-17).
 -->
 <paths>
     <cache-path name="logs" path="shared-logs/" />
     <cache-path name="chats" path="shared-chats/" />
+    <cache-path name="pages" path="shared-pages/" />
 </paths>

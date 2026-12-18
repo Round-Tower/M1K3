@@ -30,6 +30,20 @@ import app.m1k3.ai.domain.status.ChatStatus
  * }
  * ```
  */
+/**
+ * The document the person is asking about (the "Reading" chip in the composer): while it is there, each question is
+ * read from it alone (`DocumentAsk`). Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none.
+ */
+data class ReadingDocument(
+    val id: String,
+    val title: String,
+) {
+    companion object {
+        /** Said when the document was deleted while it was being asked about. */
+        const val GONE = "That document isn't on this phone any more, so I can't read it. Pick another in Documents."
+    }
+}
+
 data class ChatUiState(
     /** All messages in the conversation */
     val messages: List<ChatMessage> = emptyList(),
@@ -38,6 +52,8 @@ data class ChatUiState(
      * rotation does not close it; in memory only (a page never reopens by itself), and cleared by a new chat.
      */
     val openArtifact: CodeArtifact? = null,
+    /** The document each question is read from, while the person asks about one ([ReadingDocument]). */
+    val reading: ReadingDocument? = null,
     /** Current text in the input field */
     val inputText: String = "",
     /** Current generation state (Idle, Thinking, Streaming, Complete, Failed) */
@@ -275,6 +291,8 @@ data class ChatMessage(
      * In memory only, like [plainTurn].
      */
     val searchWithheld: Boolean = false,
+    /** Read from a document in hand ([app.m1k3.ai.domain.chat.events.ChatResponse.readFromText]): no web chip. In memory only. */
+    val readFromText: Boolean = false,
     /** Thinking content from <think>...</think> block. Shown in collapsible ThinkingPill. */
     val thinkingContent: String? = null,
     /** How long the model spent thinking in milliseconds. Shown as "Thought for Xs". */

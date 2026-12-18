@@ -13,12 +13,26 @@ import kotlin.test.assertTrue
  * 16/24) and 4.3x slower (53.9s vs 12.6s), and leaked its <|channel>thought
  * reasoning into answers. So no tier thinks by default now; the [override]
  * seam still lets the eval harness force it either way.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a spoken turn's own rule ([ThinkingPolicy.thinksThisTurn]).
  */
 class ThinkingPolicyTest {
     @AfterTest
     fun resetOverride() {
         ThinkingPolicy.override = null
         ThinkingPolicy.askedFor = false
+        ThinkingPolicy.voiceThinks = false
+    }
+
+    // Kev, 2026-12-17, after voice said nothing with thinking on: "voice used to use the fast path for voice". On the
+    // Mac and iPhone voice mode does not think unless its own switch is on (VoiceThinkingPolicy): latency is the UX.
+    @Test
+    fun `a spoken turn does not think unless the person asked for thinking in voice mode too`() {
+        assertTrue(ThinkingPolicy.thinksThisTurn(brainThinks = true, spoken = false, voiceThinks = false), "typed: as the brain")
+        assertFalse(ThinkingPolicy.thinksThisTurn(brainThinks = true, spoken = true, voiceThinks = false), "spoken: fast")
+        assertTrue(ThinkingPolicy.thinksThisTurn(brainThinks = true, spoken = true, voiceThinks = true), "spoken, asked for")
+        assertFalse(ThinkingPolicy.thinksThisTurn(brainThinks = false, spoken = true, voiceThinks = true), "a brain that never thinks")
+        assertFalse(ThinkingPolicy.thinksThisTurn(brainThinks = false, spoken = false, voiceThinks = false))
     }
 
     @Test

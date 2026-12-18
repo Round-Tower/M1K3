@@ -10,10 +10,16 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.MediaPrompts
 import app.m1k3.ai.domain.ai.PromptMeter
 import app.m1k3.ai.domain.ai.ThinkingPolicy
+import app.m1k3.ai.domain.system.MaSystemPromptBuilder
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
 import app.m1k3.ai.domain.memory.SaidToRemember
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadBudget
+import app.m1k3.ai.domain.read.ReadFailureReply
+import app.m1k3.ai.domain.read.ReadPlan
+import app.m1k3.ai.domain.read.ReadPrompt
 import app.m1k3.ai.domain.tools.ToolError
 import app.m1k3.ai.domain.tools.services.ToolExecutor
 import app.m1k3.ai.domain.tools.web.PageAsk
@@ -27,6 +33,7 @@ import app.m1k3.ai.domain.home.withTurnFacts
 import app.m1k3.ai.domain.chat.GenerationStats
 import app.m1k3.ai.domain.chat.LlmOutputSanitizer
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.saidAsTurns
 import app.m1k3.ai.domain.chat.StreamingThinkTagParser
@@ -204,21 +211,40 @@ class ChatWithToolsUseCase(
         var plainContext: EnrichedContext? = null,
         /** How long the person likes answers ([app.m1k3.ai.domain.chat.AnswerStyle]). A voice turn's own rule comes first. */
         val style: AnswerStyle = AnswerStyle.BALANCED,
-        /** Whether this brain reasons before it answers ([thinkingEnabled]): with the person's switch on, its answer is not capped ([capped]). */
-        val thinks: Boolean = false,
+        /** Whether this brain reasons before it answers ([thinkingEnabled]). */
+        val brainThinks: Boolean = false,
+        /** The person asked for thinking in voice mode too ([ThinkingPolicy.voiceThinks]), read as the turn starts. */
+        val voiceThinks: Boolean = false,
     ) {
         val spoken: Boolean get() = trace.spoken
+
+        /**
+         * Whether this turn is thought out first ([ThinkingPolicy.thinksThisTurn]): as the brain, except a spoken
+         * turn, which is answered fast unless thinking in voice mode was asked for (2026-12-17). Not thought out,
+         * it keeps its cap ([capped]).
+         */
+        val thinks: Boolean get() = ThinkingPolicy.thinksThisTurn(brainThinks, spoken, voiceThinks)
+
+        /**
+         * The system prompt for this turn: a turn told not to think is not told to reason either, or the brain
+         * reasons in the answer and it is said aloud (code review of the voice fast path, 2026-12-17).
+         */
+        fun system(prompt: String): String = if (!thinks) MaSystemPromptBuilder.withoutThinking(prompt) else prompt
 
         /** What the question asks to have made, read from its words ([app.m1k3.ai.domain.chat.MakingAsk]). Not the route taken: see [madeHere]. */
         val kind: MakingAsk.Kind? = MakingAsk.kind(question)
         val making: Boolean = kind != null
 
         /**
-         * Whether this turn is the page's own chat (route `make`). A making ask said aloud, or shared in from
-         * another app, is answered as a plain turn: it keeps a plain turn's budget, its cap and its place in the
-         * chat so far (second code review, 2026-12-16: all three read [making], the words, not the route).
+         * Whether this turn is the page's own chat (route `make`). A making ask shared in from another app is answered
+         * as a plain turn: it keeps a plain turn's budget, its cap and its place in the chat so far (second code
+         * review, 2026-12-16: all three read [making], the words, not the route). Said aloud, it is made here
+         * (2026-12-17): voice says a page is on screen, it never reads it.
          */
         var madeHere: Boolean = false
+
+        /** Whether this turn reads one document ([DocumentAsk]): its own prompt, an answer's room, no thinking. */
+        var readHere: Boolean = false
 
         /** The room a page was given to be written in ([capped]), where the window is known: the cut check reads it. */
         var room: Int? = null
@@ -239,7 +265,13 @@ class ChatWithToolsUseCase(
         var carriedMemories: Boolean = false
 
         /** Whether the answer is held short: capped by [capped], unless it is thought out first, and then ended on a sentence. */
-        val held: Boolean get() = spoken || (style == AnswerStyle.SHORT && !madeHere)
+        val held: Boolean get() = !madeHere && !makesCode && (spoken || style == AnswerStyle.SHORT)
+
+        /**
+         * Code asked to be made ([LongWork.Kind.CODE]): never held to a spoken or a "Short" answer's cap, nor told to
+         * answer in a few sentences. It was announced as a minute's work and cut at 160 tokens (code review, 2026-12-17).
+         */
+        val makesCode: Boolean = LongWork.of(question) == LongWork.Kind.CODE
 
         /**
          * The question as the model reads it: with the spoken clause on a voice turn, else the
@@ -255,7 +287,7 @@ class ChatWithToolsUseCase(
             // turn back). It goes right under the ask, so a voice turn's clause or the length pick still comes last.
             val suited = if (carriedMemories && MemoryPick.wantsASuggestion(question)) MemoryLines.suiting(question) else question
             return when {
-                spoken -> SpokenTurn.ask(suited)
+                spoken && !makesCode -> SpokenTurn.ask(suited)
                 styled -> style.ask(suited)
                 // A turn that offers a tool: nothing is added.
                 else -> question
@@ -271,6 +303,11 @@ class ChatWithToolsUseCase(
             /** The prompt this turn sends, in characters, where it is already built: a page's room is what the window has left after it. */
             promptChars: Int = 0,
         ): GenerationConfig {
+            // A read is given an answer's room, and is not thought out: ReadBudget kept exactly that much clear.
+            if (readHere) {
+                val most = config.maxTokens?.takeIf { it > 0 }?.coerceAtMost(ReadBudget.ANSWER_TOKENS) ?: ReadBudget.ANSWER_TOKENS
+                return config.copy(maxTokens = most, thinking = if (brainThinks) false else config.thinking)
+            }
             // A page is given the room its window has: held to a small phone's 768 tokens, one stopped half way down.
             if (madeHere) {
                 // With no window known, or too little of it left, the turn's own budget stands (a 0 would reach an engine as "none at all").
@@ -288,9 +325,16 @@ class ChatWithToolsUseCase(
             // arrived (#986), with the thinking's size unmeasured. Confidence 0.8: pinned in
             // ChatWithToolsWebSearchTest; how long a thought-out spoken answer runs on the phone is not
             // yet heard, and it has no ceiling but the engine's own budget.
-            if (!held || (ThinkingPolicy.askedFor && thinks)) return config
-            cap = if (spoken) SpokenTurn.cap(config.maxTokens) else style.cap(config.maxTokens) ?: return config
-            return config.copy(maxTokens = cap)
+            // Review: Kev + claude-opus-5.5, 2026-12-17 (later) — a spoken turn now thinks only when thinking in voice
+            // mode was asked for too ([thinks], ThinkingPolicy.thinksThisTurn); otherwise it is told not to think and
+            // keeps the cap. Kev: "voice used to use the fast path for voice". Confidence 0.8.
+            // A brain that would think, on a turn that must not (a spoken one, by default): it is told so. Only
+            // LiteRT obeys `thinking`; Big moved to llama.cpp mid-session (fallBackFromLiteRt) is not told, and
+            // is held to the cap with no invitation to reason (system()). Not seen on a phone (code review).
+            val told = if (brainThinks && !thinks) config.copy(thinking = false) else config
+            if (!held || (ThinkingPolicy.askedFor && thinks)) return told
+            cap = if (spoken) SpokenTurn.cap(told.maxTokens) else style.cap(told.maxTokens) ?: return told
+            return told.copy(maxTokens = cap)
         }
     }
 
@@ -324,6 +368,8 @@ class ChatWithToolsUseCase(
         turnFacts: String? = null,
         /** A tap on "Read <site>" under a web answer: [prompt] is then only the chat's line for it. */
         read: PageAsk? = null,
+        /** A question about one of the person's documents: it is read from that document alone ([runDocumentRead]). */
+        document: DocumentAsk? = null,
         /**
          * False for text another app shared into M1K3: nobody typed or said it to M1K3. Such a
          * turn is answered, and that is all: no tool is run from its words (a shared "open
@@ -339,6 +385,8 @@ class ChatWithToolsUseCase(
         }
         // One line per turn under the tag M1K3Turn: route, gate, tools, answer shape. Never words.
         val gate = gateReader.webGate(prompt)
+        val spoken = spokenTurns()
+        val voiceThinks = ThinkingPolicy.voiceThinks
         val box =
             TraceBox(
                 TurnTrace(
@@ -346,20 +394,21 @@ class ChatWithToolsUseCase(
                     engine = aiEngine::class.simpleName ?: "engine",
                     gate = gate,
                     offered = emptyList(),
-                    spoken = spokenTurns(),
-                    thought = thinkingEnabled,
+                    spoken = spoken,
+                    thought = ThinkingPolicy.thinksThisTurn(thinkingEnabled, spoken, voiceThinks),
                     // Another app's text is never a tap on the chip, whatever its wording.
                     reached = if (ownWords) TurnTrace.reachedBy(gate, WebGrounding.isSearchDraft(prompt), chipBefore != null, routeBefore) else null,
                 ),
                 question = prompt,
                 style = answerStyle(),
-                thinks = thinkingEnabled,
+                brainThinks = thinkingEnabled,
+                voiceThinks = voiceThinks,
             ).also {
                 it.window = (aiEngine as? PromptMeter)?.windowTokens
                 it.ownWords = ownWords
             }
         val askedIn = chat
-        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read)
+        return turnFlow(prompt, confirmedToolIds, deviceContext, box, turnFacts, read, document)
             .map { event -> box.endOnSentence(event) }
             .map { event -> box.markPlain(event) }
             .map { event -> box.saysWhenCut(event) }
@@ -375,7 +424,8 @@ class ChatWithToolsUseCase(
                     // person's ask" would ride later turns as if it were theirs. What is noted is
                     // `prompt`, the words as typed: never the ask as sent, which may carry a
                     // style clause or `MemoryLines.SUIT_ME` (a test pins this).
-                    if (!box.madeHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
+                    // Nor a read: the document is the turn's only source, and is never said back (DocumentAsk).
+                    if (!box.madeHere && !box.readHere && box.ownWords) box.answered?.let { history.note(prompt, it, box.trace.route, carriedMemories = box.carriedMemories) }
                 }
             }
             .onCompletion { cause ->
@@ -406,12 +456,18 @@ class ChatWithToolsUseCase(
                 media = MediaPrompts.isShown(question),
                 shared = !ownWords,
             )
-        return event.copy(response = event.response.copy(plainTurn = plain, searchWithheld = webWithheld))
+        return event.copy(response = event.response.copy(plainTurn = plain, searchWithheld = webWithheld, readFromText = readHere))
     }
 
     /** A page that stopped before its end is said to have, in the app's own words ([app.m1k3.ai.domain.chat.MakingAsk.finished]). */
     private fun TraceBox.saysWhenCut(event: ChatEvent): ChatEvent {
-        if (!madeHere || event !is ChatEvent.Complete) return event
+        if (event !is ChatEvent.Complete) return event
+        if (!madeHere) {
+            // A plain turn that asked for something to be made ("write me a snake game") and got a whole page back:
+            // it opens by itself too, as on the Mac. A page that turned up in an explanation does not.
+            val made = ownWords && MakingAsk.asksToMake(question) && ArtifactOpenPolicy.autoOpen(event.response.text) != null
+            return if (made) event.copy(response = event.response.copy(madePage = true)) else event
+        }
         val said = MakingAsk.finished(event.response.text, tokens = event.response.stats.tokenCount.takeIf { room != null }, budget = room)
         // Asked for, written in its own chat, and whole: the app opens it by itself.
         val made = trace.route == MAKE && !MakingAsk.saidCut(said) && ArtifactOpenPolicy.autoOpen(said) != null
@@ -504,6 +560,7 @@ class ChatWithToolsUseCase(
                         webOn = webSearchEnabled(),
                         worldQuestion = trace.runs.isEmpty() && asksAboutTheWorld(question),
                         withheld = webWithheld,
+                        readFromText = readHere,
                     )
                 trace =
                     trace.answered(
@@ -534,11 +591,16 @@ class ChatWithToolsUseCase(
         box: TraceBox,
         turnFacts: String?,
         read: PageAsk? = null,
+        document: DocumentAsk? = null,
     ): Flow<ChatEvent> =
         channelFlow {
             send(ChatEvent.Started)
             // Lengths only: the log can be shared, so a chat's words never go in it (security pass, 2026-12-05).
             logger.i { "Starting chat flow (${prompt.length} chars)" }
+            if (document != null) {
+                runDocumentRead(document, box, scope = this)
+                return@channelFlow
+            }
 
             try {
                 // 1. Retrieve context (RAG + memory + history)
@@ -602,9 +664,10 @@ class ChatWithToolsUseCase(
 
                 // 1·make. An ask for a web page goes to the brain in a chat of its own: a page-writer's
                 // brief and the ask ([MakingAsk.BRIEF]). No persona, no chat so far, nothing kept or
-                // saved rides it, so there is nothing in the prompt for a page to carry. Not a spoken
-                // turn (a page read aloud is a screen of tags), and not words nobody typed.
-                if (box.making && box.ownWords && !box.spoken) {
+                // saved rides it, so there is nothing in the prompt for a page to carry. Not words nobody
+                // typed. Said aloud it comes here too: voice says the page is on screen and never reads
+                // its tags (SpokenAnswer), and a spoken turn's cap cut every page short (Kev, build 19).
+                if (box.making && box.ownWords) {
                     box.madeHere = true
                     box.trace = box.trace.routed(MAKE)
                     answerFromBlock(
@@ -714,7 +777,14 @@ class ChatWithToolsUseCase(
                     }
                 // What rode this turn decides whether its links may be tapped (LinkOpenPolicy).
                 if (relevantTools.isEmpty()) box.plainContext = plainContext
-                val fullPrompt = buildPromptWithTools(question, plainContext, deviceContext, relevantTools)
+                val fullPrompt =
+                    buildPromptWithTools(
+                        question,
+                        plainContext,
+                        deviceContext,
+                        relevantTools,
+                        system = box.system(systemPrompt),
+                    )
 
                 // 3. Build generation config
                 // When tools are in play, attach a GBNF grammar so the llama.cpp sampler
@@ -976,6 +1046,49 @@ class ChatWithToolsUseCase(
     }
 
     /**
+     * A question about one document ([DocumentAsk]), read the way the Mac reads (the read route): the text cleaned,
+     * cut to what the window holds around the passages that bear on the question (BM25), fenced, and asked under the
+     * read's own instructions. Nothing else rides it: no persona, chat, memory, note, Home fact or tool. The answer's
+     * links are shown as words and it says which document it read ([ReadPrompt.citation]). A window with no room for
+     * any text says so in fixed words and asks no brain.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: none. Context: Kev chose "documents M1K3 reads and
+     * remembers" for Android; the Mac's read route scored 50/53 on its blind set with its 12B, and the phone's Big is a
+     * 2B, so the on-device eval decides. Confidence: 0.6.
+     */
+    private suspend fun runDocumentRead(
+        document: DocumentAsk,
+        box: TraceBox,
+        scope: kotlinx.coroutines.channels.ProducerScope<ChatEvent>,
+    ) {
+        val startTime = Clock.System.now().toEpochMilliseconds()
+        box.readHere = true
+        box.trace = box.trace.routed("read-doc")
+        val context = EnrichedContext.empty()
+        val plan = ReadPlan.prepare(document.source, document.question, box.window ?: READ_WINDOW_UNKNOWN)
+        if (plan == null) {
+            scope.send(ChatEvent.Complete(ChatResponse(text = ReadFailureReply.CANNOT_READ, stats = GenerationStats.of(0, 0, context), context = context, toolResults = null)))
+            return
+        }
+        logger.i { "read-doc: ${plan.fit.keptPassages}/${plan.fit.totalPassages} passage(s), cut=${plan.fit.cut}" }
+        answerFromBlock(
+            block = "",
+            question = plan.question,
+            footer = ReadPrompt.citation(document.source.title, plan.fit.cut),
+            toolResults = null,
+            context = context,
+            deviceContext = null,
+            scope = scope,
+            box = box,
+            startTime = startTime,
+            message = plan.prompt,
+            system = plan.instructions,
+            settle = { answer -> ReadPrompt.cleanAnswer(answer) },
+            ifNoAnswer = ReadFailureReply.TRY_AGAIN,
+        )
+    }
+
+    /**
      * A tapped source ("Read <site>"): the page is fetched ([PageFetcher] keeps the address rules),
      * read as text, and the question its answer was for is answered again from the passages that
      * bear on it. A page that cannot be read is said so in fixed words: no brain is asked.
@@ -1114,7 +1227,7 @@ class ChatWithToolsUseCase(
                 context,
                 deviceContext,
                 relevantTools = emptyList(),
-                system = system,
+                system = box.system(system),
             )
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
         val config = box.capped((configBuilder?.build(queryType = queryType) ?: GenerationConfig()).copy(grammar = null), promptChars = fullPrompt.length)
@@ -1151,10 +1264,13 @@ class ChatWithToolsUseCase(
                 val cleaned = cleanAnswer(thinkParser.visibleText).trim()
                 val answer = settle(if (markup) cleaned else WebGrounding.plainAnswer(cleaned))
                 box.htmlStripped = !markup && WebGrounding.hasHtml(cleaned)
+                // No words (a stop before the first, or a brain that spent its budget thinking): the fixed
+                // reply where the turn has one, never a footer standing alone.
+                val shown = if (answer.isBlank() && ifNoAnswer != null) ifNoAnswer else answer + footer
                 scope.send(
                     ChatEvent.Complete(
                         ChatResponse(
-                            text = answer + footer,
+                            text = shown,
                             stats = GenerationStats.of(tokenCount, duration, context),
                             context = context,
                             toolResults = toolResults,
@@ -1199,7 +1315,7 @@ class ChatWithToolsUseCase(
                 asked
             }
 
-        val messagesJson = OaiChatSerializer.messagesJson(systemPrompt.takeIf { it.isNotBlank() }, userContent)
+        val messagesJson = OaiChatSerializer.messagesJson(box.system(systemPrompt).takeIf { it.isNotBlank() }, userContent)
         val toolsJson = OaiChatSerializer.toolsJson(relevantTools)
 
         logger.i { "Native chat: ${relevantTools.size} tools, ${messagesJson.length}c msgs, ${toolsJson.length}c tools" }
@@ -1213,7 +1329,7 @@ class ChatWithToolsUseCase(
         // opener never appears in the token stream. Start the parser already
         // in thinking mode so reasoning routes to thinkingContent and the
         // ThinkingPill gets populated; visible body picks up after </think>.
-        val thinkParser = StreamingThinkTagParser(startInThinking = thinkingEnabled)
+        val thinkParser = StreamingThinkTagParser(startInThinking = box.thinks)
         // Native path ALWAYS has tools here (caller gates on relevantTools.isNotEmpty()).
         // Use the tool-focused config so small models actually trigger <tool_call>.
         val queryType = QueryType.fromIntentCategory(context.intentCategory)
@@ -1227,7 +1343,7 @@ class ChatWithToolsUseCase(
                 messagesJson = messagesJson,
                 toolsJson = toolsJson,
                 config = config,
-                enableThinking = thinkingEnabled,
+                enableThinking = box.thinks,
                 onToken = { token ->
                     if (token.isNotEmpty()) {
                         tokenCount++
@@ -1525,6 +1641,12 @@ class ChatWithToolsUseCase(
 
         /** How many of another app's texts are remembered as such: only the latest can be borrowed by a bare search. */
         const val THEIRS_KEPT = 16
+
+        /**
+         * The window a read assumes when the engine does not say its own (llama.cpp brains): the smallest
+         * phone's (InferenceTuning, LOW_END 1,536; it was 2,048, which overflowed there: code review, 2026-12-17).
+         */
+        const val READ_WINDOW_UNKNOWN = 1536
     }
 }
 

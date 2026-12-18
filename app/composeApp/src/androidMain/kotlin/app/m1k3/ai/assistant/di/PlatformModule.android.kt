@@ -29,6 +29,7 @@ import app.m1k3.ai.assistant.embedding.EmbeddingEngineManager
 import app.m1k3.ai.assistant.embedding.EmbeddingEngineManagerImpl
 import app.m1k3.ai.assistant.embedding.MaEmbeddingEngine
 import app.m1k3.ai.assistant.eval.EvalAudition
+import app.m1k3.ai.assistant.eval.EvalDocuments
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.history.ExportManager
 import app.m1k3.ai.assistant.history.HistoryViewModel
@@ -327,12 +328,13 @@ actual val platformModule =
             val prefs = get<PreferencesStoreInterface>()
             MannerlySpeaker(get<Context>(), setVolume = { get<AudioPlayer>().volume = it }, inner = KokoroOrPlatformSpeaker(
                 kokoro = get<TtsEngine>(),
-                platform = TextToSpeechSpeaker(get<Context>()),
+                // Each sound is [SpeakingState.audible], which the face's mouth follows: not the wait while it is made.
+                platform = get<SpeakingState>().soundingSpeaker(TextToSpeechSpeaker(get<Context>())),
                 playAudio = { audio ->
                     val warmed =
                         get<AudioEffectsProcessor>()
                             .apply(audio, TtsEffect.Chain.M1K3_DEFAULT)
-                    get<AudioPlayer>().playToCompletion(warmed)
+                    get<SpeakingState>().sounding { get<AudioPlayer>().playToCompletion(warmed) }
                 },
                 stopAudio = { get<AudioPlayer>().stop() },
                 voice = {
@@ -743,6 +745,7 @@ actual val platformModule =
                 // (Kev: "a way to stop the auto narration"). Confidence 0.8.
                 onStopSpeech = { get<Speaker>().stop() },
                 playEarcon = { earcon -> get<EarconPlayer>().play(earcon) },
+                backgroundWork = app.m1k3.ai.assistant.work.WorkService.backgroundWork(get<Context>()),
                 // An eval run has no name (EvalAudition.personal): the answers leave the phone.
                 userNameProvider = {
                     EvalAudition.personal {
@@ -768,6 +771,21 @@ actual val platformModule =
                         val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
                         title
                     },
+                // The whole of a document the person chose to ask about, in its own order. Same
+                // rule as the titles: an eval run is handed none of the person's library, only the document
+                // its fixture carries (EvalDocuments). Review: Kev + claude-opus-5.5, 2026-12-17 — the read eval.
+                documentText =
+                    EvalAudition.personal {
+                        val library = get<PassageRepository>()
+                        val text: suspend (String) -> String? = { id ->
+                            library
+                                .getPassages(id)
+                                .sortedBy { it.sequence }
+                                .joinToString("\n\n") { it.content }
+                                .ifBlank { null }
+                        }
+                        text
+                    } ?: EvalDocuments.reader().takeIf { EvalAudition.running },
             )
         }
 

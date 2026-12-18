@@ -27,6 +27,12 @@ sealed interface VoiceLoopEvent {
     data object SpeechFinished : VoiceLoopEvent
     data object Interrupt : VoiceLoopEvent
     data object Mute : VoiceLoopEvent
+
+    /**
+     * Something else took the phone's audio (a call) while M1K3 spoke or listened: voice mode parks, as [Mute] does
+     * for a listen, and stops what it was saying. Android's own, like [Welcome].
+     */
+    data object Pause : VoiceLoopEvent
     data object Exit : VoiceLoopEvent
 }
 
@@ -52,6 +58,8 @@ sealed interface VoiceLoopCommand {
  * Review: Kev + claude-fable-5.2, 2026-12-16. One event the Mac's machine does not have: [VoiceLoopEvent.Welcome]
  * (Kev: "welcome on voice mode"). It is spoken like a one-chunk answer, so its end, a tap and an exit all take
  * the branches an answer takes. Everything else is still the Mac's, transition for transition.
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — a second Android event, [VoiceLoopEvent.Pause]: a call mid-sentence
+ * parks voice mode. [VoiceLoopEvent.Mute] works only from a listen, and an interruption now comes only mid-sentence.
  */
 class VoiceLoopMachine {
     var state: VoiceLoopState = VoiceLoopState.Idle
@@ -137,6 +145,11 @@ class VoiceLoopMachine {
                 if (s !is VoiceLoopState.Listening) return emptyList()
                 state = VoiceLoopState.Idle
                 listOf(VoiceLoopCommand.StopListening)
+            }
+            VoiceLoopEvent.Pause -> {
+                if (s !is VoiceLoopState.Speaking && s !is VoiceLoopState.Listening) return emptyList()
+                state = VoiceLoopState.Idle
+                listOf(VoiceLoopCommand.StopSpeaking, VoiceLoopCommand.StopListening)
             }
             VoiceLoopEvent.Exit -> {
                 state = VoiceLoopState.Ended

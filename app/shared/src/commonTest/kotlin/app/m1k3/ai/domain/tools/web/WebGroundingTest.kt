@@ -685,4 +685,18 @@ class WebGroundingTest {
         val block = WebGrounding.pageBlock("q", "https://a.ie/x", listOf("one\u0085two\u009Bthree\u007Ffour\u2028five\u2029six"))
         assertTrue("- one two three four five six" in block, block)
     }
+
+    @Test
+    fun `an answer read from the person's own document is offered no web search, even about the world`() {
+        val reason =
+            WebGrounding.offerReason(
+                question = "When did the keepers leave the lighthouse?",
+                answer = "The keepers left in 1995.",
+                answerUsedWeb = false,
+                webOn = true,
+                worldQuestion = true,
+                readFromText = true,
+            )
+        assertEquals(null, reason)
+    }
 }

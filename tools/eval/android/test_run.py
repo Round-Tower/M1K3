@@ -108,6 +108,25 @@ class FixtureFilesTest(unittest.TestCase):
         self.assertFalse([f for f in files if f.endswith(("-held.json", "-tuning.json"))])
 
 
+class ReadBlindFixturesTest(unittest.TestCase):
+    """2026-12-17: the Mac's read-blind set runs as `--fixtures read-blind`, converted where it lives."""
+
+    def test_read_blind_is_the_macs_67_questions_each_with_its_document(self):
+        fixtures = run.load_fixtures(["read-blind"])
+        self.assertEqual(len(fixtures), 67)
+        self.assertTrue(all(f["document"]["text"] and f["id"].startswith("rb-") for f in fixtures))
+
+    def test_it_runs_beside_a_fixture_file_and_twice_named_is_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            extra = Path(d) / "one.json"
+            extra.write_text('[{"id": "one", "kind": "open-chat", "prompt": "Hi"}]')
+            fixtures = run.load_fixtures([str(extra), "read-blind", "read-blind"])
+        self.assertEqual(len(fixtures), 68)
+
+    def test_standing_does_not_take_it(self):
+        self.assertNotIn("document", " ".join(Path(f).read_text() for f in run.fixture_files(["standing"])))
+
+
 class SeededMemoriesTest(unittest.TestCase):
     """2026-12-07: the with-memories arm of a run. Every question is asked with the same kept
     memories behind it, to see what carrying them does to answers that have nothing to do with them."""

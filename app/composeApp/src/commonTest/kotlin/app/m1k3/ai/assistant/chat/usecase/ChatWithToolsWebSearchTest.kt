@@ -532,16 +532,104 @@ class ChatWithToolsWebSearchTest {
             val thought = PlainEngine()
             val plain = PlainEngine()
             ThinkingPolicy.askedFor = true
+            ThinkingPolicy.voiceThinks = true
             try {
                 useCase(thought, null, webSearchOn = false, spoken = true).execute("tell me about Cork").toList()
             } finally {
                 ThinkingPolicy.askedFor = false
+                ThinkingPolicy.voiceThinks = false
             }
             useCase(plain, null, webSearchOn = false).execute("tell me about Cork").toList()
 
             // Still asked for a few sentences: the clause is what keeps a thought-out answer short.
             assertTrue(thought.prompts.last().contains(SpokenTurn.CLAUSE))
             assertEquals(plain.configs.last().maxTokens, thought.configs.last().maxTokens)
+            // Voice thinking asked for: the turn leaves thinking to the brain, as a typed one does.
+            assertEquals(null, thought.configs.last().thinking)
+        }
+
+    // The web route answers from a block (answerFromBlock): a fast spoken turn there is told not to think, is not
+    // told to reason, and keeps its spoken cap (code review of the voice fast path, 2026-12-17).
+    @Test
+    fun `a spoken web turn on a thinking brain is fast too`() =
+        runTest {
+            val engine = PlainEngine()
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            ThinkingPolicy.askedFor = true
+            try {
+                val uc = useCase(engine, Executor(twoResults), spoken = true, carriesHistory = true)
+                uc.thinkingEnabled = true
+                uc.systemPrompt = teaches
+                uc.execute("Search the web for Cork events").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(false, engine.configs.last().thinking)
+            assertEquals(SpokenTurn.MAX_TOKENS, engine.configs.last().maxTokens)
+            assertTrue("You are M1K3." in engine.prompts.last(), engine.prompts.last())
+            assertFalse("Reason privately" in engine.prompts.last(), engine.prompts.last())
+        }
+
+    // The trace says whether the turn was thought out: a fast spoken turn on a thinking brain is not
+    // (code review of the voice fast path, 2026-12-17).
+    @Test
+    fun `the trace says think only for a turn that was thought out`() {
+        ThinkingPolicy.askedFor = true
+        val (spoken, typed) =
+            try {
+                traced { useCase(PlainEngine(), null, webSearchOn = false, spoken = true).execute("tell me about Cork").toList() } to
+                    traced { useCase(PlainEngine(), null, webSearchOn = false).execute("tell me about Cork").toList() }
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+        assertFalse("think" in spoken.single().split(" "), spoken.single())
+        assertTrue("think" in typed.single().split(" "), typed.single())
+    }
+
+    // Kev, 2026-12-17: "voice used to use the fast path for voice". With the switch on, a spoken turn does not
+    // think unless thinking in voice mode was asked for too: it is told so, and keeps its short cap.
+    @Test
+    fun `with thinking on, a spoken turn is answered fast and a typed one is left to the brain`() =
+        runTest {
+            val engine = PlainEngine()
+            val typed = PlainEngine()
+            ThinkingPolicy.askedFor = true
+            try {
+                useCase(engine, null, webSearchOn = false, spoken = true).execute("tell me about Cork").toList()
+                useCase(typed, null, webSearchOn = false).execute("tell me about Cork").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertEquals(false, engine.configs.last().thinking, "told not to think")
+            assertEquals(SpokenTurn.MAX_TOKENS, engine.configs.last().maxTokens, "and capped as a fast spoken turn")
+            assertEquals(null, typed.configs.last().thinking, "a typed turn leaves it to the brain")
+        }
+
+    // Code review of the fast path, 2026-12-17: the system prompt of a thinking brain says "Reason privately before
+    // answering". On a spoken turn told not to think, that reasoning would be written into the answer and said aloud.
+    @Test
+    fun `a spoken turn told not to think is not told to reason either`() =
+        runTest {
+            val spokenEngine = PlainEngine()
+            val typedEngine = PlainEngine()
+            val teaches = "You are M1K3." + app.m1k3.ai.domain.system.MaSystemPromptBuilder.TEACHES_THINKING
+            ThinkingPolicy.askedFor = true
+            try {
+                val spoken = useCase(spokenEngine, null, webSearchOn = false, spoken = true, carriesHistory = true)
+                spoken.systemPrompt = teaches
+                spoken.execute("tell me about Cork").toList()
+                val typed = useCase(typedEngine, null, webSearchOn = false, carriesHistory = true)
+                typed.systemPrompt = teaches
+                typed.execute("tell me about Cork").toList()
+            } finally {
+                ThinkingPolicy.askedFor = false
+            }
+
+            assertTrue("You are M1K3." in spokenEngine.prompts.last(), spokenEngine.prompts.last())
+            assertFalse("Reason privately" in spokenEngine.prompts.last(), spokenEngine.prompts.last())
+            assertTrue("Reason privately" in typedEngine.prompts.last(), "a typed turn that thinks keeps it")
         }
 
     // The switch is read once, at launch, whatever the brain; only Big thinks (code review, 2026-12-17).
@@ -569,6 +657,7 @@ class ChatWithToolsWebSearchTest {
             val long = (1..40).joinToString(" ") { "Cork has a fine harbour." } + " And then the"
             val engine = PlainEngine(long)
             ThinkingPolicy.askedFor = true
+            ThinkingPolicy.voiceThinks = true
             val text =
                 try {
                     val uc = useCase(engine, null, webSearchOn = false, spoken = true)
@@ -576,6 +665,7 @@ class ChatWithToolsWebSearchTest {
                     events.filterIsInstance<ChatEvent.Complete>().single().response.text
                 } finally {
                     ThinkingPolicy.askedFor = false
+                    ThinkingPolicy.voiceThinks = false
                 }
 
             assertTrue(text.trimEnd().endsWith("And then the"), text.takeLast(40))

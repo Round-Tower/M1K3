@@ -30,6 +30,7 @@ import app.m1k3.ai.domain.ai.PrefsBrainConfigStore
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatError
+import app.m1k3.ai.domain.chat.LongWork
 import app.m1k3.ai.domain.chat.EnrichedContext
 import app.m1k3.ai.domain.chat.TimeAway
 import app.m1k3.ai.domain.chat.GenerationStats
@@ -63,11 +64,14 @@ import app.m1k3.ai.domain.tools.services.ToolRegistry
 import app.m1k3.ai.domain.tools.web.AskedBefore
 import app.m1k3.ai.domain.tools.web.PageAsk
 import app.m1k3.ai.domain.tools.web.PageFetcher
+import app.m1k3.ai.domain.read.DocumentAsk
+import app.m1k3.ai.domain.read.ReadSource
 import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
-import app.m1k3.ai.domain.voice.SpeechTextPolish
+import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
@@ -154,6 +158,8 @@ class ChatScreenViewModel(
     private val bigEngineMenu: () -> List<BigEngineChoice.Option> = { emptyList() },
     /** Plays one of M1K3's short sounds (platform-injected; the player owns the on/off setting and the never-over-speech rule). */
     private val playEarcon: ((Earcon) -> Unit)? = null,
+    /** Keeps long work going while M1K3 is out of sight, and says when it is ready ([BackgroundWork]). */
+    private val backgroundWork: BackgroundWork? = null,
     /**
      * When the brain sleeps after the chat goes quiet (app-scoped, so it outlives
      * this chat; M1K3 Home, Kev 2026-12-06). Null keeps the brain loaded.
@@ -171,6 +177,8 @@ class ChatScreenViewModel(
     private val memoryBook: MemoryBook? = null,
     /** The title of one of the person's documents, by id: what an answer read is shown by title, never by id. */
     private val documentTitle: (suspend (String) -> String?)? = null,
+    /** A document's whole text, by id, for asking about it ([readDocument]); null where none can be read. */
+    private val documentText: (suspend (String) -> String?)? = null,
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
@@ -604,6 +612,52 @@ class ChatScreenViewModel(
     }
 
     /**
+     * Ask about one of the person's documents: a "Reading" chip shows in the composer, and each question while it is
+     * there is read from that document alone (the read route: [answerFromDocument]). Kev, 2026-12-17: "documents M1K3
+     * reads and remembers". Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown. Confidence 0.7.
+     */
+    fun readDocument(
+        id: String,
+        title: String,
+    ) {
+        _uiState.update { it.copy(reading = ReadingDocument(id, title)) }
+    }
+
+    /** The chip is closed: questions go back to being plain turns. */
+    fun stopReading() {
+        _uiState.update { it.copy(reading = null) }
+    }
+
+    /** [question] read from [reading]'s text; a document deleted meanwhile is said to be gone, and the chip goes. */
+    private suspend fun answerFromDocument(
+        question: String,
+        reading: ReadingDocument,
+    ) {
+        val source = documentText?.invoke(reading.id)?.let { ReadSource.create(reading.title, it) }
+        if (source == null) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            // Complete, not Idle: voice and the eval wait for a turn's end (code review, 2026-12-17).
+            _uiState.update {
+                it.copy(
+                    reading = null,
+                    messages = it.messages + ChatMessage(text = ReadingDocument.GONE, isUser = false, timestamp = now, readFromText = true),
+                    generationState =
+                        GenerationState.Complete(
+                            finalText = ReadingDocument.GONE,
+                            stats =
+                                app.m1k3.ai.domain.chat
+                                    .GenerationStats(tokenCount = 0, durationMs = 0, tokensPerSecond = 0f),
+                        ),
+                )
+            }
+            recordMessage(content = ReadingDocument.GONE, role = "assistant", tokens = 0, conversationId = turnConversationId)
+            answerLanded()
+            return
+        }
+        generateResponseWithTools(question, document = DocumentAsk(source, question))
+    }
+
+    /**
      * Send a message and generate AI response.
      */
     fun sendMessage() {
@@ -634,9 +688,22 @@ class ChatScreenViewModel(
 
                 // Record user message
                 recordMessage(inputText, "user", 0, conversationId = chatForNewTurn())
+                val long = LongWork.of(inputText)
+                val ticking = if (long != null) workingSounds() else null
+                if (long != null) backgroundWork?.started(long)
 
-                // Generate AI response
-                generateResponse(inputText)
+                // Generate AI response. Long work's sounds and card end however the turn does: landed, failed or stopped.
+                try {
+                    // Voice draws no chip and has no way to put a document down: there a question is a plain turn.
+                    val reading = _uiState.value.reading?.takeUnless { voiceModeActive }
+                    if (reading != null) answerFromDocument(inputText, reading) else generateResponse(inputText)
+                } finally {
+                    ticking?.cancel()
+                    if (long != null) {
+                        val answer = (_uiState.value.generationState as? GenerationState.Complete)?.finalText
+                        backgroundWork?.finished(long, landed = answer != null && LongWork.landed(long, answer))
+                    }
+                }
             } catch (e: Exception) {
                 logger.e(e) { "Failed to send message" }
                 val error = ChatError.fromException(e)
@@ -1334,11 +1401,10 @@ class ChatScreenViewModel(
                 val me = coroutineContext[Job]
                 try {
                     _uiState.update { it.copy(isLoadingTts = true, isSpeaking = true) }
-                    // The "Web sources" lines are for reading: a list of addresses is not said aloud.
-                    val spoken =
-                        WebGrounding
-                            .withoutFooter(text)
-                    speak(SpeechTextPolish.polish(spoken).ifBlank { spoken })
+                    // Said as voice mode says it (SpokenAnswer): no "Web sources" addresses, and a page or code is
+                    // "on screen", never read out tag by tag (Kev's Pixel log, 2026-12-17: two minutes of HTML).
+                    val said = SpokenAnswer.of(text)
+                    if (said.isNotBlank()) speak(said)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e // a stop, not a failure
                 } catch (e: Exception) {
@@ -1429,6 +1495,24 @@ class ChatScreenViewModel(
     /** One of M1K3's short sounds, if there is one for this moment and a player to play it. */
     private fun cue(earcon: Earcon?) {
         if (earcon != null) playEarcon?.invoke(earcon)
+    }
+
+    /**
+     * Long work ([LongWork]: a page, a quiz, code) takes a minute or more: its working sound plays as it starts and
+     * again every [LongWork.HEARTBEAT_MS] while it is written, so a minute of quiet does not read as a hang. The caller
+     * cancels it when the work ends, however it ends (code review: it ran on into the next answer). Kev, build
+     * 19: "Ear cons / heads up when M1K3 is working or starting something long form". Signed: Kev + claude-opus-5.5,
+     * 2026-12-17. Prior: Unknown. Confidence 0.6: whether a tick every ten seconds is welcome is for the Pixel.
+     */
+    private fun workingSounds(): Job {
+        // In voice mode M1K3 says it is starting (LongWork.headsUp): a sound at the same moment would be said over.
+        if (!voiceModeActive) cue(Earcon.THINKING_TICK)
+        return viewModelScope.launch {
+            while (true) {
+                delay(LongWork.HEARTBEAT_MS)
+                cue(Earcon.THINKING_TICK)
+            }
+        }
     }
 
     private fun autoSpeakIfEnabled() {
@@ -1570,7 +1654,7 @@ class ChatScreenViewModel(
         chatWithTools.resume(
             messages
                 .zipWithNext()
-                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() }
+                .filter { (asked, answered) -> asked.isUser && !answered.isUser && !answered.isError && answered.ragSources.isNullOrBlank() && !answered.readFromText }
                 .map { (asked, answered) -> asked.text to answered.text },
         )
     }
@@ -1857,6 +1941,8 @@ class ChatScreenViewModel(
         turnFacts: String? = null,
         /** A tap on "Read <site>" ([readSource]); [prompt] is then the chat's line for it. */
         read: PageAsk? = null,
+        /** A question about one of the person's documents ([readDocument]). */
+        document: DocumentAsk? = null,
         /** False for text another app shared in: no tool runs from it and its links are not tapped (the use case's rule). */
         ownWords: Boolean = true,
     ) {
@@ -1893,7 +1979,7 @@ class ChatScreenViewModel(
         }
 
         try {
-            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, ownWords = ownWords).collect { event ->
+            useCase.execute(prompt, confirmedToolIds, deviceContext, turnFacts, read, document = document, ownWords = ownWords).collect { event ->
                 when (event) {
                     is ChatEvent.Started -> {
                         _uiState.update { it.copy(generationState = GenerationState.Thinking) }
@@ -2105,6 +2191,7 @@ class ChatScreenViewModel(
                         toolResults = state.toolState.executedTools,
                         plainTurn = response.plainTurn,
                         searchWithheld = response.searchWithheld,
+                        readFromText = response.readFromText,
                     )
             }
             state.copy(

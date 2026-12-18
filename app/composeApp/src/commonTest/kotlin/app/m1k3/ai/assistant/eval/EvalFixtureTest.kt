@@ -165,6 +165,25 @@ class EvalFixtureTest {
     }
 
     @Test
+    fun `a fixture can carry the document its question is about, pushed with it`() {
+        val parsed =
+            parseFixtures(
+                """[{"id":"rb-q1","kind":"read-lookup","prompt":"When is the visit?","document":{"title":"fiber-support-chat","text":"Visit is Thursday."}},
+                   {"id":"one","kind":"open-chat","prompt":"Hello"}]""",
+            )
+        assertEquals("fiber-support-chat", parsed[0].document?.title)
+        assertEquals("Visit is Thursday.", parsed[0].document?.text)
+        assertNull(parsed[1].document)
+    }
+
+    @Test
+    fun `a fixture that carries a document cannot also carry earlier turns`() {
+        assertFailsWith<IllegalArgumentException> {
+            parseFixtures("""[{"id":"x","kind":"read-lookup","prompt":"Q?","before":["Hi"],"document":{"title":"t","text":"body"}}]""")
+        }
+    }
+
+    @Test
     fun `a mistyped answer length is refused, not quietly balanced`() {
         assertFailsWith<IllegalArgumentException> {
             parseFixtures("""[{"id":"s","kind":"open-chat","prompt":"Hello","style":"shrot"}]""")

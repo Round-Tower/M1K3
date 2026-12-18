@@ -59,6 +59,7 @@ import app.m1k3.ai.assistant.passages.NotesSearchStore
 import app.m1k3.ai.assistant.sound.MannerlySpeaker
 import app.m1k3.ai.assistant.sound.SpeakingState
 import app.m1k3.ai.assistant.stt.AndroidSttEngine
+import app.m1k3.ai.assistant.ui.ArtifactSheet
 import app.m1k3.ai.assistant.ui.BrainFetchAsk
 import app.m1k3.ai.assistant.ui.ChatScreen
 import app.m1k3.ai.assistant.ui.DocumentsScreen
@@ -75,6 +76,7 @@ import app.m1k3.ai.assistant.voice.Speaker
 import app.m1k3.ai.assistant.voice.VoiceLoopController
 import app.m1k3.ai.assistant.voice.runVoiceTurn
 import app.m1k3.ai.domain.ai.BrainConfig
+import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.chat.ReadingMode
 import app.m1k3.ai.domain.home.HomeAsk
 import app.m1k3.ai.domain.launch.LaunchShortcut
@@ -82,6 +84,7 @@ import app.m1k3.ai.domain.launch.SharedIn
 import app.m1k3.ai.domain.memory.MemoryRide
 import app.m1k3.ai.domain.platform.PreferenceKeys
 import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.voice.VoiceControls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -598,8 +601,10 @@ private fun MaAppContent() {
                                         uiState = chatViewModel.uiState,
                                         updateInputText = chatViewModel::updateInputText,
                                         sendMessage = chatViewModel::sendMessage,
+                                        early = ::sayEarly,
                                     )
                                 },
+                                stopTurn = chatViewModel::stopGeneration,
                                 scope = scope,
                             )
                         }
@@ -616,7 +621,7 @@ private fun MaAppContent() {
                     LaunchedEffect(controller) { controller.state.collect { hud.voice.value = it } }
                     // A call or headphones out stopped M1K3: pause, rather than reopen the mic as if it had been heard.
                     val mannerly = koinInject<MannerlySpeaker>()
-                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.mute() } }
+                    LaunchedEffect(controller) { mannerly.interruptions.collect { controller.pause() } }
                     DisposableEffect(controller) {
                         hud.controls =
                             object : VoiceHudHub.VoiceControls {
@@ -647,6 +652,9 @@ private fun MaAppContent() {
                     val helloPrefs: PreferencesStoreInterface = koinInject()
                     val voiceGreeter = remember(helloPrefs) { greeterOnThisPhone(helloPrefs) }
                     val chatState by chatViewModel.collectAsState()
+                    // Thinking in voice mode, switched on the screen itself and only while the brain thinks
+                    // (VoiceControls.think). Each turn reads it as it starts, so a switch takes the next answer.
+                    var voiceThinks by remember { mutableStateOf(ThinkingPolicy.voiceThinks) }
                     VoiceScreen(
                         controller = controller,
                         onExit = { navController.navigateUp() },
@@ -661,7 +669,21 @@ private fun MaAppContent() {
                                 { voiceGreeter.voice(helloPrefs.getString(PreferenceKeys.USER_NAME, null)) }
                             },
                         onWelcomed = voiceGreeter::said,
+                        think =
+                            VoiceControls.think(
+                                brainThinks = ThinkingPolicy.enabled(chatState.currentModel),
+                                voiceThinks = voiceThinks,
+                            ),
+                        onThink = { on ->
+                            voiceThinks = on
+                            ThinkingPolicy.voiceThinks = on
+                            helloPrefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
+                        },
+                        audible = koinInject<SpeakingState>().audible,
                     )
+                    // A page a spoken ask made opens over voice mode, as it would over the chat (madePage): voice
+                    // says it is on screen, so it has to be. Kev, build 19: "Artefacts should automatically open".
+                    chatState.openArtifact?.let { page -> ArtifactSheet(artifact = page, onClose = chatViewModel::closeArtifact) }
                 }
 
                 screen(Screen.Settings.route) {
@@ -712,7 +734,19 @@ private fun MaAppContent() {
                 }
 
                 screen(Screen.Documents.route) {
-                    DocumentsScreen(onBack = { navController.navigateUp() })
+                    // "Ask about this" puts the document in the chat's hand and goes back to the
+                    // chat, past Settings: every question there is read from it until it is put down.
+                    val chatViewModel =
+                        koinViewModel<ChatScreenViewModel>(
+                            viewModelStoreOwner = navController.getBackStackEntry(Screen.Chat.route),
+                        ) { parametersOf("default") }
+                    DocumentsScreen(
+                        onBack = { navController.navigateUp() },
+                        onAsk = { id, title ->
+                            chatViewModel.readDocument(id, title)
+                            navController.popBackStack(Screen.Chat.route, inclusive = false)
+                        },
+                    )
                 }
 
                 // The recorder (Kev, 2026-12-09: "would love a recorder with a beautiful visualizer,

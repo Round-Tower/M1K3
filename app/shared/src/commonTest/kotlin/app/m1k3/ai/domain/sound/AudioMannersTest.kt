@@ -80,4 +80,26 @@ class AudioMannersTest {
         assertEquals(null, AudioManners.volumeAfter(FocusChange.LOSS), "a stop, not a volume change")
         assertTrue(AudioManners.DUCKED_VOLUME in 0.1f..0.5f)
     }
+
+    // Kev's Pixel log, 2026-12-17: "Audio taken (LOSS_TRANSIENT): M1K3 stops" a moment after each hello, as the
+    // microphone opened. M1K3 still held the audio for a beat after speaking ([FocusLease.RELEASE_DELAY_MS]), the
+    // phone's recogniser took it, and voice mode read that as a call and parked the microphone.
+    @Test
+    fun `losing the audio while saying something is an interruption`() {
+        val speaking = FocusLease().started().first
+        assertTrue(AudioManners.interrupts(FocusChange.LOSS_TRANSIENT, speaking))
+        assertTrue(AudioManners.interrupts(FocusChange.LOSS, speaking))
+    }
+
+    @Test
+    fun `losing the audio after the last word, while it is still held, is no interruption`() {
+        val after = FocusLease().started().first.ended(nowMs = 1_000)
+        assertFalse(AudioManners.interrupts(FocusChange.LOSS_TRANSIENT, after))
+        assertFalse(AudioManners.interrupts(FocusChange.LOSS, after))
+    }
+
+    @Test
+    fun `a duck is never an interruption`() {
+        assertFalse(AudioManners.interrupts(FocusChange.LOSS_TRANSIENT_CAN_DUCK, FocusLease().started().first))
+    }
 }

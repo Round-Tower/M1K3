@@ -508,7 +508,8 @@ data class LiteRtRequest(
             repetitionPenalty = config.repetitionPenalty,
             // 0 is the chat's "engine decides" (GenerationConfigBuilder); LiteRT-LM throws on it.
             maxOutputTokens = config.maxTokens?.takeIf { it > 0 } ?: defaultMaxTokens,
-            thinking = thinking,
+            // The turn's own word first (a spoken turn says false), else the brain's policy (2026-12-17).
+            thinking = config.thinking ?: thinking,
         )
     }
 }

@@ -10,6 +10,9 @@ import kotlin.test.assertTrue
  * Pinning tests for [PixelFace], ported 1:1 from the Mac's PixelFaceTests
  * (macos/Tests/M1K3ScreensaverCoreTests/M1K3ScreensaverCoreTests.swift) so
  * both surfaces are provably drawing the same face.
+ *
+ * Review: Kev + claude-opus-5.5, 2026-12-17 — the talking mouth (Kev: "the 3D face doesn't have a proper mouth
+ * talking animation like iOS"). Prior: Unknown (the file was unsigned).
  */
 class PixelFaceTest {
     @Test
@@ -98,6 +101,50 @@ class PixelFaceTest {
                 assertTrue(cell.col in 0 until PixelFace.COLS)
                 assertTrue(cell.row in 0 until PixelFace.ROWS)
             }
+        }
+    }
+
+    // Kev, 2026-12-17, testing voice mode: "the 3D face doesn't have a proper mouth talking animation like iOS".
+    // The Mac and iPhone open the mouth below its curve while M1K3 speaks
+    // (FaceExpression.mouthRows: 1 + round(1.5 * (0.5 + 0.5 * sin(t * 9)))).
+    @Test
+    fun `speaking opens the mouth below the smile, and it moves`() {
+        val rest = PixelFace.litCells(0.3)
+        val opens = (0 until 40).map { PixelFace.litCells(it * 0.05, speaking = true) }
+
+        for (cells in opens) {
+            assertTrue(cells.containsAll(rest.filter { it.row >= PixelFace.MOUTH_ROW - 1 }), "the smile stays")
+            assertTrue(cells.size > rest.size, "it opens")
+            assertTrue(cells.all { it.row in 0 until PixelFace.ROWS && it.col in 0 until PixelFace.COLS }, "inside the grid")
+        }
+        assertTrue(opens.map { it.size }.toSet().size > 1, "it opens and closes as M1K3 talks")
+    }
+
+    // The Mac's rhythm, in the rows this grid has: its smile dips to row 8 of 11, so two rows fit below it, and a
+    // third would be cut off by the chin (code review, 2026-12-17). Every row the mouth opens is drawn.
+    @Test
+    fun `the open mouth keeps the Mac's rhythm in the rows below the smile`() {
+        for (t in listOf(0.0, 0.1, 0.17, 0.35, 0.52)) {
+            val open = PixelFace.mouthOpen(t)
+            assertTrue(open in 1..2, "$open at $t")
+        }
+        assertEquals(2, PixelFace.mouthOpen(kotlin.math.PI / 18))
+        assertEquals(1, PixelFace.mouthOpen(3 * kotlin.math.PI / 18))
+    }
+
+    @Test
+    fun `the middle of the mouth opens by exactly as many rows as it says`() {
+        for (t in listOf(0.0, kotlin.math.PI / 18, 3 * kotlin.math.PI / 18, 0.35)) {
+            val rest = PixelFace.litCells(t).count { it.col == 6 }
+            val talking = PixelFace.litCells(t, speaking = true).count { it.col == 6 }
+            assertEquals(rest + PixelFace.mouthOpen(t), talking, "at $t")
+        }
+    }
+
+    @Test
+    fun `not speaking, the face is the screensaver's, unchanged`() {
+        for (t in listOf(0.0, 1.3, 4.25, 7.0)) {
+            assertEquals(PixelFace.litCells(t), PixelFace.litCells(t, speaking = false))
         }
     }
 }

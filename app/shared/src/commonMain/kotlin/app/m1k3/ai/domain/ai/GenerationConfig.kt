@@ -37,5 +37,11 @@ data class GenerationConfig(
     val topK: Int? = 64,
     val minP: Float? = 0.0f,
     val repetitionPenalty: Float? = 1.1f,
-    val grammar: String? = null
+    val grammar: String? = null,
+    /**
+     * Whether the brain thinks before this turn's answer; null leaves it to the brain's own policy
+     * (ThinkingPolicy.enabled). A spoken turn sends false (ThinkingPolicy.thinksThisTurn). Only engines that switch
+     * thinking per turn act on it (LiteRT); the others ignore it. Kev + claude-opus-5.5, 2026-12-17.
+     */
+    val thinking: Boolean? = null,
 )
