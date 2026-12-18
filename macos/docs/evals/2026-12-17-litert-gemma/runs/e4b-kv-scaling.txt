@@ -1,0 +1,12 @@
+## E4B kv=16384 run 1
+BENCH backend=gpu prefillTok=1024 decodeTok=64 kv=16384 init=5.82s ttft=0.816s prefill=1286.5 tok/s decode=48.9 tok/s wall=8.1s
+MEM end footprint=68MB footprintPeak=2233MB resident=443MB residentPeak=3274MB
+## E4B kv=16384 run 2
+BENCH backend=gpu prefillTok=1024 decodeTok=64 kv=16384 init=0.42s ttft=0.833s prefill=1261.2 tok/s decode=47.8 tok/s wall=2.7s
+MEM end footprint=243MB footprintPeak=1854MB resident=511MB residentPeak=766MB
+## E4B kv=32768 run 1
+BENCH backend=gpu prefillTok=1024 decodeTok=64 kv=32000 init=6.43s ttft=1.190s prefill=880.8 tok/s decode=36.8 tok/s wall=9.5s
+MEM end footprint=73MB footprintPeak=3455MB resident=445MB residentPeak=3308MB
+## E4B kv=32768 run 2
+BENCH backend=gpu prefillTok=1024 decodeTok=64 kv=32000 init=0.42s ttft=0.990s prefill=1064.6 tok/s decode=35.7 tok/s wall=3.3s
+MEM end footprint=242MB footprintPeak=3063MB resident=523MB residentPeak=797MB

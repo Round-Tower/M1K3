@@ -1,0 +1,30 @@
+{
+ "app": "~/eval-dd/m1k3-engines/Build/Products/Release/M1K3.app",
+ "outDir": ".",
+ "notes": "LiteRT window A/B, A-B-B-A: Gemma 4 E4B as Lil at a 16,384 KV window vs the shipped 32,000, same build (a3b6c5c5: window knob + per-send timings), all kinds, router dispatch, Release, AC, M1 Max 64 GB. Kev 2026-12-17: 'Happy to test against this'",
+ "args": [
+  "--brains",
+  "lil",
+  "--router",
+  "dispatch",
+  "--full-answers",
+  "--model",
+  "lil=litert-community/gemma-4-E4B-it-litert-lm"
+ ],
+ "arms": [
+  {
+   "name": "lil-litert-e4b-w16k-c1",
+   "timeoutMin": 80,
+   "notes": "16K window, arm C1",
+   "args": [
+    "--litert-window",
+    "16384"
+   ]
+  },
+  {
+   "name": "lil-litert-e4b-w32k-d1",
+   "timeoutMin": 80,
+   "notes": "32K window (the app's default), arm D1"
+  }
+ ]
+}

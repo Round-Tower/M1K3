@@ -68,6 +68,9 @@ Review: Kev + claude-fable-5.1, 2026-10-09 — `kind_rows` / `kind_table`: a per
 latency-only and content columns (step 5 of the Qwen3.5 stream read "code-gen 24/30" off the JSON by hand).
 Review: Kev + claude-fable-5.1, 2026-10-09 — `over_lil_own_peak_cap`: the summary flags a lil run whose own peak
 exceeds the signed 5 GB cap (BrainTier.lilOwnPeakCapGB); the bake-off had applied it by eye.
+Review: Kev + claude-opus-5-5, 2026-12-17 — `process_own_peaks`: a run that records BrainRun.processMemory is gated
+on BOTH its own footprint and resident peaks (Kev), since MLX's counter can't see a LiteRT brain. Old reports keep
+the MLX rule. Confidence 0.85.
 Review: Kev + claude-fable-5.1, 2026-10-10 — `--think-steer` (the think-phase A/B clause) and two think columns
 in `kind_rows` / `kind_table` (median ~tokens and ms of the think block, from the new score fields).
 Review: Kev + claude-opus-5-5, 2026-10-10 — `--router off` (the live path, no route: the arm's like-for-like
@@ -118,6 +121,13 @@ the puzzle-shape A/B arms. Unset sends nothing, so older runs are unchanged. Con
 Review: Kev + claude-opus-5-5, 2026-11-28 — every direct launch passes `-ApplePersistenceIgnoreState YES`
 (NO_WINDOW_RESTORE): a closed live window had kept SelfTest from starting (0% CPU, empty log). Not doubled when a
 caller passes it. Confidence 0.9.
+Review: Kev + claude-opus-5-5, 2026-12-17 — `--litert-window N` (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW): a LiteRT brain's
+KV window for the window A/B (LiteRT allocates it all up front; E4B decoded ~52 tok/s at 8K, ~36 at 32K). 1,024–32,000,
+and refused unless --model names a litert-community brain, so an MLX arm can't carry the label. Unset sends nothing.
+Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the code review's folds: the LiteRT check reads --model's tier=id pairs and
+counts only a selected tier (`big=litert…` with --brains lil was let through), and the floor is 8,192 (below it Lil's
+prompt and answer cap don't fit). Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -229,7 +239,7 @@ def extract_fenced_json(text: str) -> dict | None:
         raise ValueError(f"a fenced block was there but is not JSON: {e}") from e
 
 
-def direct_outcome(doc: dict | None, returncode: int | None, log_path: "Path") -> tuple[int, str]:
+def direct_outcome(doc: dict | None, returncode: int | None, log_path: Path) -> tuple[int, str]:
     """The exit code and the one line that explains it, for a direct run. A fenced document with a
     clean exit is 0; a document beside a non-zero exit is 8 (the scorecard is complete — a SelfTest
     writes it as its last act — but the process then died, and that is worth a look); no document
@@ -292,6 +302,7 @@ class RunOptions:
     router_none_agent: bool | None = None  # a picker `none` takes the agent turn (toolNoneToAgent); None → on, like the Mac
     reply_language: bool | None = None  # the reply-language clause (2026-11-19); None → on on the live path, like the app
     device_language: str | None = None  # stands in for the device's language list (the clause's short-turn fallback)
+    litert_window: int | None = None  # a LiteRT brain's KV window in tokens; None → the app's (maxWindowTokens)
 
 
 def route_warning(opts: RunOptions) -> str | None:
@@ -386,6 +397,22 @@ def aside_path(log_path: Path, mtime: float) -> Path:
     return log_path.with_name(f"{log_path.stem}.{stamp}{log_path.suffix}")
 
 
+# A LiteRT brain's KV window (2026-12-17): LiteRT allocates all of it up front and decode slows as it grows.
+# The floor: Lil's prompt (~3.4K) plus its 4,096-token answer cap need about 7.5K (LiteRTWindow.min).
+LITERT_WINDOW_MIN, LITERT_WINDOW_MAX = 8192, 32000
+
+
+def litert_brain_selected(opts: RunOptions) -> bool:
+    """Does a tier this run selects run a LiteRT brain? `--model` is a bare id (the run's one brain) or
+    `tier=id` pairs; only a pair whose tier is in --brains counts."""
+    if not opts.model:
+        return False
+    if "=" not in opts.model:
+        return opts.model.strip().startswith("litert-community/")
+    pairs = (part.split("=", 1) for part in opts.model.split(",") if "=" in part)
+    return any(tier.strip() in opts.brains and repo.strip().startswith("litert-community/") for tier, repo in pairs)
+
+
 def build_trigger(opts: RunOptions, *, container: Path, power_source: str, powermode: int | None,
                   commit: str | None, mlx_rev: str | None) -> dict[str, str]:
     """The trigger map SelfTestEnv reads. Absent options stay absent so the
@@ -399,6 +426,13 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         raise ValueError("repeats must be ≥ 1")
     if opts.thinking is not None and opts.thinking not in THINKING_MODES:
         raise ValueError(f"thinking {opts.thinking!r}: choose from {', '.join(THINKING_MODES)}")
+    if opts.litert_window is not None:
+        if not LITERT_WINDOW_MIN <= opts.litert_window <= LITERT_WINDOW_MAX:
+            raise ValueError(f"--litert-window {opts.litert_window}: choose {LITERT_WINDOW_MIN}–{LITERT_WINDOW_MAX} "
+                             "(below 8,192 Lil's prompt and answer cap don't fit; LiteRT's largest E-series window is 32,000)")
+        if not litert_brain_selected(opts):
+            # The app reads the window only for a LiteRT brain; an MLX arm would ignore it and still be labelled.
+            raise ValueError("--litert-window needs a --model naming a litert-community brain for a selected tier")
     if opts.router is not None and opts.router not in ROUTER_MODES:
         raise ValueError(f"router {opts.router!r}: choose from {', '.join(ROUTER_MODES)}")
     if (
@@ -435,6 +469,8 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         trig["M1K3_SELFTEST_CHATEVAL_CALCULATOR"] = "1"
     if opts.full_answers:
         trig["M1K3_SELFTEST_CHATEVAL_FULL_ANSWERS"] = "1"
+    if opts.litert_window is not None:
+        trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] = str(opts.litert_window)
     if opts.router:
         trig["M1K3_SELFTEST_CHATEVAL_ROUTER"] = opts.router
         # Unset means the Mac app's own default: both on (AppEnvironment+ChatHistory.swift, `whenUnset: true`).
@@ -752,6 +788,15 @@ def over_lil_own_peak_cap(brain_id: str, own_mb: int | None) -> bool:
     return brain_id == "lil" and own_mb is not None and own_mb > LIL_OWN_PEAK_CAP_GB * 1024
 
 
+def process_own_peaks(run: dict) -> tuple[int, int] | None:
+    """The run's own phys_footprint and resident peaks (BrainRun.processMemory, 2026-12-17), never negative."""
+    pm = run.get("processMemory")
+    if not pm:
+        return None
+    return (max(0, pm["peakFootprintMB"] - pm["footprintAtStartMB"]),
+            max(0, pm["peakResidentMB"] - pm["residentAtStartMB"]))
+
+
 def summarise(doc_path: Path) -> str:
     doc = json.loads(doc_path.read_text())
     lines = []
@@ -767,14 +812,22 @@ def summarise(doc_path: Path) -> str:
         # Same rule as BrainRun.ownPeakMemoryMB: peak below resident means no number.
         own_mb = peak - resident if peak is not None and resident is not None and peak >= resident else None
         own = f" (own {own_mb} MB)" if own_mb is not None else ""
-        if over_lil_own_peak_cap(label, own_mb):
+        process = process_own_peaks(run)
+        if process is not None:
+            # Kev, 2026-12-17: with the process's own peaks recorded, those two are Lil's gate, on every
+            # arm alike. MLX's own peak is still printed but no longer gates (it can't see a LiteRT brain).
+            footprint, resident_own = process
+            own += f", process own: footprint {footprint} MB, resident {resident_own} MB"
+            if over_lil_own_peak_cap(label, max(footprint, resident_own)):
+                own += f" ⚠ OVER the Lil RAM cap ({LIL_OWN_PEAK_CAP_GB} GB own footprint or resident)"
+        elif over_lil_own_peak_cap(label, own_mb):
             own += f" ⚠ OVER the Lil RAM cap ({LIL_OWN_PEAK_CAP_GB} GB own peak)"
         shipped = sum(1 for s in scores if _shipped(s)) if _has_shipped(scores) else None
         lines.append(f"  {label} [{model}]: {passed}/{len(scores)} trials passed" + (f" ({na} n/a)" if na else "")
                      + (f", {latency_only} latency-only (content {passed + latency_only}/{len(scores)})"
                         if latency_only else "")
                      + (f", shipped {shipped}/{len(scores)} (the leak guard applied)" if shipped is not None else "")
-                     + (f", peak {peak} MB{own}" if peak is not None else ""))
+                     + (f", peak {peak} MB{own}" if peak is not None else (own if process is not None else "")))
         if scores:
             lines.append(kind_table(kind_rows(everything), shipped=shipped is not None))
     prov = doc.get("provenance", {})
@@ -802,7 +855,7 @@ def caffeinate_argv(pid: int) -> list[str]:
     return ["/usr/bin/caffeinate", "-dis", "-w", str(pid)]
 
 
-def run_direct(args, app: Path, trig: dict[str, str], plan: "InstancePlan") -> int:
+def run_direct(args, app: Path, trig: dict[str, str], plan: InstancePlan) -> int:
     """Direct mode: the binary, the env, stdout. Returns like main(). main() has already quit the live app, so every
     way out of here — a return, an exception, Ctrl-C, a SIGTERM to the runner — stops the app this launched and
     reopens the live one (the finally)."""
@@ -918,6 +971,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reply-language", action=argparse.BooleanOptionalAction, default=None,
                     help="the reply-language clause (default: on on the live path, like the app; --no- for the baseline)")
     ap.add_argument("--device-language", help="the device language the clause falls back to on short turns (default en)")
+    ap.add_argument("--litert-window", type=int,
+                    help="a LiteRT brain's KV window in tokens (M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW; default: the "
+                         "app's 32,000). Needs a --model naming a litert-community brain")
     ap.add_argument("--notes", help="free-text provenance note")
     ap.add_argument("--dump-prompt", action="store_true", help="dump no-call turns' exact prompts")
     ap.add_argument("--app", default=LIVE_APP, help="the M1K3.app bundle to run (default: installed)")
@@ -955,6 +1011,7 @@ def main(argv: list[str] | None = None) -> int:
         router=args.router, router_head=args.router_head, router_chain=args.router_chain,
         router_search=args.router_search, router_none_agent=args.router_none_agent,
         reply_language=args.reply_language, device_language=args.device_language,
+        litert_window=args.litert_window,
     )
     if args.app_arg and not args.direct:
         print("✗ --app-arg needs --direct (an `open -a` launch carries no argv)", file=sys.stderr)

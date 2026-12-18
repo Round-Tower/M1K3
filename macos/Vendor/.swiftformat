@@ -1,0 +1,2 @@
+# Vendored upstream source stays byte-for-byte (LiteRTLM/PROVENANCE.md).
+--exclude LiteRTLM

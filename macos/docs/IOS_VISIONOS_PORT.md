@@ -19,6 +19,7 @@ shell — **not** in the library graph. After declaring `.iOS(.v26)` + `.visionO
 |---|---|---|
 | M1K3Knowledge, M1K3Memory, M1K3Inference | ✅ | pure logic + GRDB; `MemoryStore` was pre-annotated "works unchanged on iOS" |
 | M1K3MLX | ✅ | the full MLX/Metal graph cross-compiles |
+| M1K3LiteRT | ✅ iOS, ✘ visionOS | LiteRT-LM ships no visionOS slice, so the product is macOS + iOS only (ADR 0013); no iOS shell links it yet |
 | M1K3Kokoro | ✅ | MLX backend since 2026-07-18 (was ONNX Runtime); see the RESOLVED note below |
 | M1K3WhisperKit | ✅ | after the M1K3Calls guard |
 | M1K3MemoryViz, M1K3Avatar | ✅ | RealityKit; `ConstellationPalette.materialColor` has a UIKit twin since 2026-09-08 — the memory constellation RENDERS where the screen is regular both ways (`AvatarSurface.offersConstellation`, 2026-11-03: the iPad full or wide, and the iPhone Duo opened; `MemoryConstellationCanvas` in the shell, `ConstellationSeeding` shared with the Mac); phones, a folded Duo and a compact iPad window fall through to the pixel face, and behind the chat an empty store is an empty sky |

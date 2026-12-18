@@ -24,10 +24,20 @@ The strategic unlock from exploration: we are **not** building this from scratch
 The "Update —" log below is an append-only historical record (signed; not rewritten). This block
 is the **current truth** where the log has drifted:
 
-- **LiteRT-LM backend → DROPPED, never built.** The 2026-06-06 "build both MLX *and* LiteRT" decision
-  resolved in MLX's favour. There is no `LiteRTGemmaProvider` in the tree and no scratch spike. The
-  inference layer is **MLX-Swift + Apple Foundation Models** only. Treat LiteRT references below as
-  historical context, not roadmap.
+- **LiteRT-LM backend → back, for the Gemma 4 E-series only (corrected 2026-12-17, ADR 0013).** It was
+  dropped on 2026-06-22, unbuilt, when the June "build both" plan resolved in MLX's favour (its risk list: no
+  official Swift bindings). Google now ships one, and `M1K3LiteRT` runs E2B and E4B behind the same provider
+  seam as MLX, at roughly an eighth to a third of MLX's memory on a Mac
+  (`docs/evals/2026-12-17-litert-gemma/`). MLX stays the default engine. It reaches users only by
+  winning the Lil audition. The older LiteRT lines below (a C-shim, `RuntimeBenchmark`, a runtime
+  picker) are still history: the engine is chosen per model family, not by the person.
+- **M1K3 as a `LanguageModel` for other apps → built, then PARKED (2026-12-17, Kev).** ADR 0001 said other
+  apps could import M1K3 as a local `LanguageModel`. A `LanguageModel` runs in its caller's process, so that
+  has to be a client of the Local API, not the in-app `M1K3FoundationModel`. The client exists, unmerged, on
+  branch `feat/swift-local-model` (#998, closed; ADR 0014 there, never landed): 61 tests, CI green. Kev: "I'm
+  honestly not sure if other apps will use M1K3 as a model provider - so perhaps let's leave it out for now,
+  but note the capability for later." Reopen it when an app asks. Owed then: one run against the app with the
+  real key, and a home for the package (SwiftPM adds a package by URL only from a repository root).
 - **CMUdict TTS swap → SUPERSEDED by misaki.** The recurring "CMUdict dict swap (proper TTS fix)"
   carry-forward is obsolete: the misaki Apache-2.0 G2P dictionary shipped (PR #85, commit f00f5882),
   replacing the espeak GPL path. Only re-open if a concrete gap over misaki is identified.
@@ -956,3 +966,8 @@ PCC wiring behind the FM27 gate) was challenger-tested; two findings flipped the
      wording may place differently. Prior: none (new block). -->
 <!-- Review: Kev + claude-opus-5.5, 2026-10-28 — Phase 21's "Qwen3.6 MoE blocked on upstream" lines note it is unblocked
      (qwen3_5_moe loads at the pin) and lost in-app on 2026-10-25; MoE Big is closed on M1. Confidence 0.9. -->
+<!-- Review: Kev + claude-opus-5-5, 2026-12-17 — the reconciliation's "LiteRT-LM → DROPPED" line is corrected:
+     LiteRT is back for the Gemma 4 E-series behind the provider seam (ADR 0013), eval-only until it wins Lil.
+     Confidence 0.8. -->
+<!-- Review: Kev + claude-opus-5-5, 2026-12-17 (night) — a reconciliation line for the parked LanguageModel client
+     (#998, closed unmerged; Kev's words quoted). Confidence 0.9. -->

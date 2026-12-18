@@ -725,3 +725,47 @@ Signed: Kev + claude-fable-5.1, 2026-10-10, Confidence 0.75 — the ruling is Ke
 are measured but thin; the live precision check (grounded-Q ChatEval on a re-indexed store) is
 the verify owed.
 
+
+## 2026-12-17 — Gemma 4 E-series on LiteRT-LM: an engine, not yet a pick
+
+**What moved:** Gemma 4 E2B and E4B now run on Google's LiteRT-LM as well as MLX (`M1K3LiteRT`, ADR 0013),
+eval-only. On this Mac at an 8,192 window, E4B's peak is 1,613 MB footprint warm (2,000 cold; resident 1,103
+warm, 3,583 cold) on LiteRT against 6,941 MB footprint (5,820 resident) on MLX, same token counts; MLX decodes 15–40% faster, LiteRT prefills E4B ~35% faster
+(`docs/evals/2026-12-17-litert-gemma/`). That reopens the 2026-10-08 Lil call, where E4B tied Qwen3.5-4B on
+quality and lost only on memory (10.3 GB).
+
+**Rules for the Lil audition (Kev, 2026-12-17):**
+
+- **The RAM gate reads both own peaks.** A Lil candidate passes only if its own phys_footprint peak AND its
+  own resident peak are at or under 5 GB, sampled every 20 ms (`BrainRun.processMemory`), on both arms. MLX's
+  own counter can't see LiteRT's memory, so neither arm is judged by it alone.
+- **A tie keeps both.** If LiteRT E4B ties Qwen3.5-4B on the paired per-question chateval, both are offered as
+  Lil and the person picks; Kev picks the default later. A Gemma Lil gives a US open-weight choice that sees.
+
+**Result (2026-12-17, night):** a tie. Release, A-B-B-A, all 241 fixtures, `--router dispatch`: LiteRT E4B
+210 and 213, Qwen3.5-4B 212 and 212 (423 against 424 of 482; the moves sit inside Qwen-against-Qwen noise).
+Both pass the gate on both peaks (Qwen's footprint 4,976–4,978 MB, within 25 MB of the cap; Gemma's
+4,475–4,581 MB, its resident about half of Qwen's). Gemma on LiteRT answers slower: a median of 7.5–7.7 s
+against 4.6 s. By the tie rule both stay as Lil, but nothing user-facing changes until ADR 0013's owed
+items are done (offline-first loading and tokenizer pins first); the default, with the speed gap, is Kev's
+call. The tables are in `docs/evals/2026-12-17-litert-gemma/`.
+
+**Big on LiteRT? (Kev, 2026-12-17: "does Gemma 12B run better on LiteRT also?") Not on today's code.** The
+same 12B, same Mac: MLX decodes about 20% faster (35 against 29 tok/s); LiteRT prefills about 40% faster, so
+its first token comes sooner (3.0 against 4.4 s on a 1K prompt). But MLX Big reuses its cached persona in the
+app and LiteRT re-prefills every turn, which takes that edge away. LiteRT's process footprint is far lower
+(1.5–4.6 GB by window against 8.2–10.1 GB), but it leaves out the 6.9 GB of mapped weights, and each window
+size adds a ~5.7 GB GPU cache on disk. Revisit once LiteRT reuses a persona prefix. Big stays on MLX.
+
+**The window (in-app A/B, 2026-12-18):** at 16,384 instead of 32,000, LiteRT Lil answers 17% faster (a median
+6.3 s against 7.5 s; Qwen is 4.6 s) with a footprint 1.4–1.5 GB lower and no quality change (427 against 426 of
+482). 16K is the recommended LiteRT Lil window once ADR 0013's send guard lands.
+
+Signed: Kev + claude-opus-5-5, 2026-12-17, Confidence 0.8 — the rules are Kev's; the numbers are one Mac,
+Python mlx-vlm for the MLX side.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night) — the audition ran; the Owed line becomes its result.
+Confidence 0.8.
+Review: Kev + claude-opus-5-5, 2026-12-17 (night, later) — Kev's 12B question answered from the same-Mac bench
+(eval README). Big unchanged. Confidence 0.75 for the 12B line: python mlx-vlm, not the app's Swift path, and
+LiteRT's memory accounting is caveated.
+Review: Kev + claude-opus-5-5, 2026-12-18 — the window A/B's result added. Confidence 0.85 for it.

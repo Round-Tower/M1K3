@@ -36,6 +36,12 @@ def test_the_build_turns_git_fsmonitor_off_and_keeps_the_rest():
     assert env["PATH"] == "/bin"
 
 
+def test_an_eval_build_links_the_litert_brain():
+    # ADR 0013: project.litert.yml (the LiteRT-LM brain) is included only when M1K3_LITERT=YES at
+    # generation, so an eval arm can audition it and a shipping build never carries its 141 MB dylib.
+    assert bea.build_env({"PATH": "/bin"})["M1K3_LITERT"] == "YES"
+
+
 def test_build_env_appends_after_git_config_entries_already_set():
     env = bea.build_env({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "x"})
     assert env["GIT_CONFIG_COUNT"] == "2"
@@ -205,8 +211,23 @@ def test_dry_run_prints_both_commands_and_builds_nothing(repo, tmp_path, monkeyp
 
 # ── main's glue, with the build replaced by what xcodebuild leaves behind ──
 
+LITERT_MARKER = b"LiteRT brain ready in"
+
+
+def fake_app(app: Path, litert: str = "linked") -> None:
+    """What xcodebuild leaves in the bundle: the binary, and LiteRT's dylib and eval path when linked.
+    `stale` is the 2026-12-17 trap: the dylib embedded, the eval path compiled without it."""
+    binary = app / "Contents/MacOS/M1K3"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(b"\x00binary\x00" + (LITERT_MARKER if litert == "linked" else b"") + b"\x00")
+    if litert in ("linked", "stale"):
+        dylib = app / "Contents/Frameworks/libCLiteRTLM_mac.dylib"
+        dylib.parent.mkdir(parents=True, exist_ok=True)
+        dylib.write_bytes(b"dylib")
+
+
 def fake_build(stamp: str | None, log_text: str = OK_LOG, dirty_after_xcodegen: bool = False,
-               codes: dict[str, int] | None = None):
+               codes: dict[str, int] | None = None, litert: str = "linked"):
     calls: list[list[str]] = []
 
     def run(cmd: list[str], cwd: Path, log) -> int:
@@ -220,6 +241,7 @@ def fake_build(stamp: str | None, log_text: str = OK_LOG, dirty_after_xcodegen: 
                      / "Contents/Info.plist")
             plist.parent.mkdir(parents=True)
             plist.write_bytes(plistlib.dumps({} if stamp is None else {"GitCommitSHA": stamp}))
+            fake_app(plist.parent.parent, litert)
             log.write(log_text)
         return (codes or {}).get(cmd[0], 0)
     return run, calls
@@ -281,6 +303,35 @@ def test_main_fails_a_non_zero_xcodebuild_even_beside_a_good_log_and_stamp(repo,
     assert bea.main([str(repo), str(tmp_path / "dd")]) == 4
     captured = capsys.readouterr()
     assert captured.out == "" and "xcodebuild exited 65" in captured.err
+
+
+def test_litert_problems_pass_an_app_that_links_and_compiled_the_eval_path(tmp_path):
+    fake_app(tmp_path / "M1K3.app", "linked")
+    assert bea.litert_problems(tmp_path / "M1K3.app") == []
+
+
+def test_litert_problems_name_a_stale_eval_path_and_the_folder_to_delete(tmp_path):
+    # 2026-12-17: an "off" build in the same derived data left ChatEvalStage.o compiled with
+    # canImport(M1K3LiteRT) false. The dylib shipped, and every LiteRT arm loaded through MLX.
+    fake_app(tmp_path / "M1K3.app", "stale")
+    problems = bea.litert_problems(tmp_path / "M1K3.app")
+    assert len(problems) == 1
+    assert "Intermediates.noindex/M1K3.build" in problems[0]
+
+
+def test_litert_problems_name_an_app_that_never_linked_it(tmp_path):
+    fake_app(tmp_path / "M1K3.app", "absent")
+    assert any("libCLiteRTLM_mac.dylib" in problem for problem in bea.litert_problems(tmp_path / "M1K3.app"))
+
+
+@pytest.mark.parametrize("litert", ["stale", "absent"])
+def test_main_fails_a_build_without_a_working_litert_path(repo, tmp_path, monkeypatch, capsys, litert):
+    short = git(repo, "rev-parse", "--short", "HEAD").strip()
+    run, _ = fake_build(short, litert=litert)
+    monkeypatch.setattr(bea, "_run", run)
+    assert bea.main([str(repo), str(tmp_path / "dd")]) == 4
+    captured = capsys.readouterr()
+    assert captured.out == "" and "LiteRT" in captured.err
 
 
 def test_run_sends_the_childs_output_to_the_log_and_never_to_stdout(tmp_path, capfd):

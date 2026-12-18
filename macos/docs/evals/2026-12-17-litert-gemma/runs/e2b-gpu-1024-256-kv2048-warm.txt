@@ -1,0 +1,4 @@
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=2048 init=0.29s ttft=0.314s prefill=3389.5 tok/s decode=85.1 tok/s wall=3.7s
+MEM end footprint=111MB footprintPeak=632MB resident=360MB residentPeak=596MB
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=2048 init=0.28s ttft=0.310s prefill=3432.2 tok/s decode=85.9 tok/s wall=3.7s
+MEM end footprint=108MB footprintPeak=623MB resident=353MB residentPeak=591MB

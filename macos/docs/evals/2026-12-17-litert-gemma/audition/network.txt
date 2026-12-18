@@ -1,0 +1,8 @@
+# Network during the audition (signed Release eval app, 17 Dec 2026)
+# nettop -P -L 1 -p <eval app pid> every 20 s: cumulative bytes since the process launched (every connection,
+# however short). lsof -i every 1 s: live internet sockets. B1 and A1 ran before this watch started.
+lil-qwen35-4b-b2: lsof samples=2863, socket rows=0; nettop readings with traffic=0 (none: no traffic at any reading)
+lil-litert-e4b-a2: lsof samples=1710, socket rows=0; nettop readings with traffic=9 bytes_in=48559 bytes_out=19362
+lil-litert-e4b-a2: every reading with traffic (21:13:19 to 21:16:40, the first four minutes) shows the same totals,
+  bytes_in=48559 bytes_out=19362: all of it at load. After 21:16:40 nettop lists no row for the process (no flows),
+  through to the arm's end at 21:44; lsof saw no internet socket at any sample in either arm.
