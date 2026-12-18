@@ -70,6 +70,8 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.Dispatchers
+import app.m1k3.ai.domain.ai.LlmRuntime
+import app.m1k3.ai.domain.chat.FollowUp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -179,6 +181,8 @@ class ChatScreenViewModel(
     private val documentTitle: (suspend (String) -> String?)? = null,
     /** A document's whole text, by id, for asking about it ([readDocument]); null where none can be read. */
     private val documentText: (suspend (String) -> String?)? = null,
+    /** Whether answers are offered a follow-up ([FollowUp]): off for an eval run, whose timings it would move. */
+    private val offerFollowUps: () -> Boolean = { true },
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
@@ -359,6 +363,7 @@ class ChatScreenViewModel(
      * fetches the brain's file again, or (Big with nothing to read) waits for LiteRT's file.
      */
     fun retryEngineInit() {
+        claimEngine()
         // Big on LiteRT that would not load: the fix is the other engine, never a fresh GGUF.
         if (fallBackFromLiteRt(null)) return
         // Big saved as the brain with nothing to read (settings restored without their files, say):
@@ -476,6 +481,7 @@ class ChatScreenViewModel(
             bigSetUp()?.let { it.engine != BigEngineChoice.LLAMA_CPP && it.fetch == null } == true
 
     fun initializeEngine(force: Boolean = false) {
+        claimEngine()
         // An init already in flight counts as done: ChatScreen's LaunchedEffect
         // re-enters whenever the Failed branch flips back to Loading, which used to
         // fire a second load on top of every retry (two loads per tap on the Pixel).
@@ -580,6 +586,7 @@ class ChatScreenViewModel(
      * Confidence 0.75: pinned in ChatScreenViewModelReadPageTest; real pages are a phone check.
      */
     fun readSource(url: String) {
+        claimEngine()
         if (readOffer() == null) return
         val messages = _uiState.value.messages
         val answer = messages.last()
@@ -616,6 +623,54 @@ class ChatScreenViewModel(
      * there is read from that document alone (the read route: [answerFromDocument]). Kev, 2026-12-17: "documents M1K3
      * reads and remembers". Signed: Kev + claude-opus-5.5, 2026-12-17. Prior: Unknown. Confidence 0.7.
      */
+    /** The follow-up being written after the last answer ([offerFollowUp]), until it lands or the brain is wanted. */
+    private var followUpJob: Job? = null
+
+    /**
+     * The brain is wanted for something else: a follow-up still being written is given up at once, by its own
+     * job (never the engine's shared stop, which could empty the real turn as it wakes: challenger, 2026-12-18).
+     * Every way into the brain calls this first; the follow-up is not a turn, so no isGenerating guard sees it.
+     */
+    private fun claimEngine() {
+        followUpJob?.cancel()
+        followUpJob = null
+    }
+
+    /**
+     * Asks for the one next message ([FollowUp]) a second after an answer lands, and shows it under that answer.
+     * Big on LiteRT only: a llama.cpp brain keeps one prompt prefix for the next turn, and a follow-up's prompt
+     * would throw it away (a second or more before the next first word). Never under a tool's answer or a held
+     * search, never for small talk, and never by waking a brain that has gone to sleep.
+     * Kev + claude-opus-5.5, 2026-12-18 (Kev chose a separate ask, and the chip in voice mode too). Prior: Unknown.
+     */
+    private fun offerFollowUp(searchWithheld: Boolean) {
+        val state = _uiState.value
+        val answer = state.messages.lastOrNull() ?: return
+        val question = state.messages.getOrNull(state.messages.lastIndex - 1)?.takeIf { it.isUser }?.text ?: return
+        if (!offerFollowUps() || state.currentModel.runtime != LlmRuntime.LITERT_LM) return
+        if (answer.isUser || answer.isError || answer.toolResults.isNotEmpty() || searchWithheld) return
+        if (!FollowUp.wanted(question, answer.text)) return
+        claimEngine()
+        val count = state.messages.size
+        followUpJob =
+            viewModelScope.launch {
+                delay(FOLLOW_UP_AFTER_MS)
+                if (!aiEngine.isLoaded || _uiState.value.generationState.isGenerating) return@launch
+                val said = chatWithTools.suggestFollowUp(question, answer.text) ?: return@launch
+                _uiState.update { now ->
+                    val last = now.messages.lastOrNull()
+                    val same = last != null && !last.isUser && now.messages.size == count && last.text == answer.text
+                    if (!same || now.generationState.isGenerating) now else now.copy(messages = now.messages.dropLast(1) + last!!.copy(followUp = said))
+                }
+            }
+    }
+
+    /** A follow-up chip tapped: asked as the next message, as if typed. */
+    fun sendFollowUp(text: String) {
+        updateInputText(text)
+        sendMessage()
+    }
+
     fun readDocument(
         id: String,
         title: String,
@@ -661,6 +716,7 @@ class ChatScreenViewModel(
      * Send a message and generate AI response.
      */
     fun sendMessage() {
+        claimEngine()
         val inputText = _uiState.value.inputText.trim()
         if (inputText.isBlank()) return
         if (_uiState.value.generationState.isGenerating) return
@@ -742,6 +798,7 @@ class ChatScreenViewModel(
      * and re-initializes. Disables input during the switch.
      */
     fun switchModel(model: LlmModel) {
+        claimEngine()
         val factory =
             engineFactory ?: run {
                 logger.w { "No engine factory, cannot switch models" }
@@ -918,6 +975,7 @@ class ChatScreenViewModel(
      * the pick used to be saved and then never read, because the next open was Lil.
      */
     fun pickBigEngine(choice: BigEngineChoice) {
+        claimEngine()
         val factory = engineFactory ?: return
         val menu = bigEngineMenu()
         val row = menu.firstOrNull { it.choice == choice } ?: return
@@ -1237,6 +1295,7 @@ class ChatScreenViewModel(
          */
         ownWords: Boolean = false,
     ) {
+        claimEngine()
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
 
@@ -1281,6 +1340,7 @@ class ChatScreenViewModel(
         question: String = "",
         kind: MediaKind = MediaKind.IMAGE,
     ) {
+        claimEngine()
         if (media.isEmpty()) return
         viewModelScope.launch {
             sharedTextTurns.withLock {
@@ -1670,6 +1730,7 @@ class ChatScreenViewModel(
     }
 
     fun startNewChat() {
+        claimEngine()
         _uiState.update { it.copy(openArtifact = null) }
         viewModelScope.launch {
             currentConversationId = null
@@ -1684,6 +1745,7 @@ class ChatScreenViewModel(
      * caller stays where it is, so a tap on one chat never lands the person in another.
      */
     fun openConversation(conversationId: Long): Boolean {
+        claimEngine()
         if (_uiState.value.generationState.isGenerating) return false
         val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
         currentConversationId = chat.id
@@ -1705,6 +1767,7 @@ class ChatScreenViewModel(
      * screen, so a chat opened from History was left at once. It now reads the time behind other apps, taken once.
      */
     fun freshAfterTimeAway(awayMs: Long) {
+        claimEngine()
         if (currentConversationId == null || voiceModeActive) return
         if (_uiState.value.generationState.isGenerating) return
         if (!TimeAway.awayLongEnough(awayMs)) return
@@ -1749,6 +1812,7 @@ class ChatScreenViewModel(
      * @param confirmationId The ID of the confirmation to approve
      */
     fun confirmTool(confirmationId: String) {
+        claimEngine()
         val confirmation =
             _uiState.value.toolState.pendingConfirmations
                 .find { it.id == confirmationId }
@@ -2215,6 +2279,8 @@ class ChatScreenViewModel(
             conversationId = turnConversationId,
         )
 
+        offerFollowUp(searchWithheld = response.searchWithheld)
+
         // A page the person asked for opens by itself when it is whole (ChatResponse.madePage), and only over the
         // chat it was asked in: a person who moved to another chat while it was written finds it there, unopened.
         if (response.madePage && ArtifactOpenPolicy.opensOver(askedIn = turnConversationId, showing = currentConversationId)) {
@@ -2347,6 +2413,9 @@ class ChatScreenViewModel(
     }
 
     companion object {
+        /** How long after an answer lands its follow-up is asked for: not in the moment a reply is most likely typed. */
+        const val FOLLOW_UP_AFTER_MS = 1_000L
+
         /** Strip format tokens from accumulated text (handles split-token reassembly). */
         private val FORMAT_TOKEN_REGEX =
             Regex(

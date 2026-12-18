@@ -59,6 +59,11 @@ class MockBaseLlmEngine : BaseLlmEngine {
         streamingTokens = text.split(" ")
     }
 
+    /** What a one-off generate returns (a follow-up), leaving the streamed answer as it is. */
+    fun setGenerateText(text: String) {
+        responseText = text
+    }
+
     /**
      * Set specific streaming tokens.
      */
@@ -120,10 +125,24 @@ class MockBaseLlmEngine : BaseLlmEngine {
         return initializeResult
     }
 
+    /** How long a one-off generate takes (a follow-up being written), so a cancel can be seen. */
+    var generateDelayMs: Long = 0
+
+    /** Generates running now: a cancelled one leaves through its finally. */
+    var generatesRunning = 0
+
     override suspend fun generate(prompt: String, config: GenerationConfig): Result<GenerationResult> {
         generateCallCount++
         lastPrompt = prompt
         lastConfig = config
+        if (generateDelayMs > 0) {
+            generatesRunning++
+            try {
+                kotlinx.coroutines.delay(generateDelayMs)
+            } finally {
+                generatesRunning--
+            }
+        }
 
         // Return error if configured
         generateResult?.let { return it }
