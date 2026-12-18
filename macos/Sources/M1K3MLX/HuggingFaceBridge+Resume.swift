@@ -13,6 +13,9 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-11-30, Confidence 0.75 (pure selection and error mapping pinned;
 //  the live Hub handshake is a device check owed). Prior: none (new file).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `resumableShards` picks weights by `WeightIntegrity.isWeightFile`, the
+//  rule `fetchedCut` and the quarantine reclaim read too. Still `.safetensors` only: no behaviour change.
+//  Confidence 0.9.
 //
 
 import Foundation
@@ -28,7 +31,8 @@ extension HubApiDownloader {
         guard let pin else { return [] }
         return pin.files
             .filter { name, _ in
-                name.hasSuffix(".safetensors") && patterns.contains { RepoSizeEstimate.matches(repoPath: name, pattern: $0) }
+                WeightIntegrity.isWeightFile(name)
+                    && patterns.contains { RepoSizeEstimate.matches(repoPath: name, pattern: $0) }
             }
             .map { (name: $0.key, file: $0.value) }
             .sorted { $0.name < $1.name }

@@ -61,6 +61,10 @@
 //  mismatches fails and stops. The "evidence, never retried" paragraphs in the header and in `WeightIntegrity.swift`
 //  describe the retired policy. Confidence 0.8 — the delete is pinned by tests; the loop-freedom rests on nothing
 //  upstream auto-retrying an integrity error (pinned by DownloadErrorsTests).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — a verified pin reclaims the quarantine only when it holds a weight file
+//  (`WeightIntegrity.isWeightFile`). The receipt is still written. Why: LiteRT checks its four tokenizer files in the
+//  folder an MLX eval brain of the same repo uses, and that check says nothing about the weights a quarantined partial
+//  held. No PinnedWeights pin changes: each holds a `.safetensors`. Confidence 0.85.
 //
 
 import CryptoKit
@@ -178,7 +182,12 @@ public enum WeightIntegrityScan {
             // aside has done its job. This is the only moment the old bytes are
             // provably no longer worth keeping — which is exactly why the
             // reclaim hangs off verification rather than off the heal itself.
-            ModelCacheIntegrity.reclaimQuarantine(for: directory)
+            // Only on weight evidence, though: a pin of tokenizer files alone
+            // (LiteRT's, in a folder an MLX eval brain shares) says nothing
+            // about the weights that partial was holding.
+            if pin.files.keys.contains(where: WeightIntegrity.isWeightFile) {
+                ModelCacheIntegrity.reclaimQuarantine(for: directory)
+            }
         }
     }
 

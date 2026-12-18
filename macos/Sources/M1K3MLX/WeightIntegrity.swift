@@ -58,6 +58,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — `Pin.restricted(toFilesMatching:)`: the files a download's patterns
 //  fetch. The verdict rules are unchanged; a file no pattern fetches is never loaded, so cutting it judges nothing
 //  less. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `isWeightFile`: one rule for which pinned files are weights, read by
+//  the download cut, the resumable path and the quarantine reclaim. `.safetensors` only for now, so a pure refactor:
+//  every PinnedWeights pin holds one (`weightsThemselvesArePinned`). Confidence 0.9.
 //
 
 import Foundation
@@ -164,6 +167,14 @@ public enum WeightIntegrity {
     public static func resolveRevision(requested: String?, pin: Pin?) -> String {
         if let pin { return pin.revision }
         return requested ?? "main"
+    }
+
+    /// Whether `name` is a weight file: the bytes a model runs, as opposed to the tokenizer, template and config
+    /// files beside them. One rule for every place that asks: which pinned files a download's cut must keep
+    /// (`HubApiDownloader.fetchedCut`), which take the resumable path (`resumableShards`), and whether a verified
+    /// pin is evidence enough to reclaim a quarantined partial (`WeightIntegrityScan.enforce`).
+    public static func isWeightFile(_ name: String) -> Bool {
+        name.hasSuffix(".safetensors")
     }
 
     /// What a receipt attests to for one file. Size alone is not enough: a

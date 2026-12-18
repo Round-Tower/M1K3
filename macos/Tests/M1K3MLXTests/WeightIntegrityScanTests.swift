@@ -16,6 +16,11 @@
 //  load, which needs the app bundle. Everything below — hashing, the receipt
 //  round-trip, the throw — is ordinary file IO.
 //
+//  Signed (this contribution only): Kev + claude-opus-5-5, 2026-12-18 — the quarantine gate: a verified pin
+//  with no weight file (the LiteRT tokenizer files) writes its receipt but never reclaims the folder's
+//  quarantined partial; a pin holding a weight file still does; and the `isWeightFile` truth table.
+//  Confidence 0.85. Prior: Unknown.
+//
 
 import Foundation
 @testable import M1K3MLX
@@ -336,6 +341,60 @@ struct WeightIntegrityScanTests {
 
         #expect(WeightIntegrityScan.isFullyPresentAndVerified(directory: sandbox.url, pin: pin, repoID: "org/repo"))
         #expect(WeightIntegrityScan.receiptExists(forModelAt: sandbox.url))
+    }
+
+    // MARK: - 2026-12-18: the quarantine is reclaimed only on weight evidence
+
+    /// A Hub-shaped `<org>/<repo>` folder inside the sandbox, with a quarantined partial beside it, so the
+    /// quarantine and the receipt (both siblings of the repo folder) stay inside the sandbox too.
+    private static func repoWithQuarantine(in sandbox: borrowing Sandbox) throws -> (repo: URL, quarantine: URL) {
+        let repo = sandbox.url.appendingPathComponent("org/repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        let quarantine = ModelCacheIntegrity.quarantineURL(for: repo)
+        try FileManager.default.createDirectory(at: quarantine, withIntermediateDirectories: true)
+        try Data("partial".utf8).write(to: quarantine.appendingPathComponent("model-00001-of-00002.safetensors"))
+        return (repo, quarantine)
+    }
+
+    /// The LiteRT tokenizer folder is also an MLX eval brain's folder. A pin of its tokenizer files alone must not
+    /// delete that brain's quarantined partial: nothing in it says a good copy of the weights is in place.
+    @Test("a verified pin with no weight file writes its receipt but leaves the quarantine alone")
+    func tokenizerOnlyPinKeepsTheQuarantine() throws {
+        let sandbox = try Sandbox()
+        let (repo, quarantine) = try Self.repoWithQuarantine(in: sandbox)
+        let contents = ["tokenizer.json": "{\"model\":{}}", "tokenizer_config.json": "{}"]
+        for (name, body) in contents {
+            try Data(body.utf8).write(to: repo.appendingPathComponent(name))
+        }
+
+        try WeightIntegrityScan.enforce(directory: repo, pin: Self.pin(contents: contents), repoID: "org/repo")
+
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: repo))
+        #expect(FileManager.default.fileExists(atPath: quarantine.path))
+    }
+
+    @Test("a verified pin holding a weight file still reclaims the quarantine")
+    func weightPinReclaimsTheQuarantine() throws {
+        let sandbox = try Sandbox()
+        let (repo, quarantine) = try Self.repoWithQuarantine(in: sandbox)
+        try Data("weights".utf8).write(to: repo.appendingPathComponent("model.safetensors"))
+
+        try WeightIntegrityScan.enforce(
+            directory: repo, pin: Self.pin(contents: ["model.safetensors": "weights"]), repoID: "org/repo"
+        )
+
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: repo))
+        #expect(!FileManager.default.fileExists(atPath: quarantine.path))
+    }
+
+    @Test("a weight file is a .safetensors shard; tokenizer, template and config files are not")
+    func weightFileRule() {
+        #expect(WeightIntegrity.isWeightFile("model.safetensors"))
+        #expect(WeightIntegrity.isWeightFile("model-00001-of-00002.safetensors"))
+        let others = ["tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "config.json", "README.md"]
+        for name in others + ["model.safetensors.index.json"] {
+            #expect(!WeightIntegrity.isWeightFile(name), "\(name)")
+        }
     }
 }
 

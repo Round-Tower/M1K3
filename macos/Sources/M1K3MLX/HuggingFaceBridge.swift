@@ -55,6 +55,9 @@
 //  small files and skips a shard that is whole. The bar reads the partial through `directorySizeBytes` (it lives under
 //  `.cache`). A spent retry budget is `ResumeRetriesExhausted`, not transient, so `isFallbackWorthy` is false for it
 //  and the Mac's outer `withRetry` loops don't multiply it. Confidence 0.75 — device checks owed (airplane toggle).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `fetchedCut` names its shards through `WeightIntegrity.isWeightFile`,
+//  the one weight-file rule it now shares with the resumable path and the quarantine reclaim. Same set
+//  (`.safetensors`), so no behaviour change. Confidence 0.9.
 //
 
 import Foundation
@@ -421,7 +424,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
     static func fetchedCut(_ pin: WeightIntegrity.Pin, patterns: [String]) -> WeightIntegrity.Pin? {
         let cut = pin.restricted(toFilesMatching: patterns)
         let shards = { (files: [String: WeightIntegrity.PinnedFile]) in
-            Set(files.keys.filter { $0.hasSuffix(".safetensors") })
+            Set(files.keys.filter(WeightIntegrity.isWeightFile))
         }
         guard !cut.files.isEmpty, shards(cut.files) == shards(pin.files) else { return nil }
         return cut
