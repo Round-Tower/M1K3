@@ -38,7 +38,8 @@ xcodebuild -scheme M1K3 -destination 'platform=macOS' -skipPackagePluginValidati
 - **Landing:** `tools/ci/land.sh <PR> [--passes N]` gates on `tools/ci/pr_watch.py`, whose
   rules are pinned in `test_pr_watch.py`; the pass rules (one by default) are in `tools/ci/LANDING.md`. The
   gate waits on every check master's ruleset requires, read live (#558). Verify a merge by `state` +
-  `mergedAt`, never by an exit code.
+  `mergedAt`, never by an exit code. **A PR that conflicts with master runs no `pull_request` CI and gets no
+  bot pass**, silently: when checks don't appear, read `gh pr view --json mergeable` first.
 
 ## The metallib wall
 
@@ -54,6 +55,10 @@ explains each), launch the `.app`, read the report. Mini (AFM) on macOS 27 is th
 exception: `M1K3_AFM_EVAL=1 swift test --filter MiniLiveEvalTests`. A change touching
 MLX / Metal / RealityKit / voice is **verify-by-launch** — name the verify owed rather than
 claiming it proven from `swift test`.
+An eval arm's app comes from `tools/eval/build_eval_app.py` (signed, from a clean commit): leave the
+worktree untouched until it reports, or the stamp reads `-dirty` and it refuses; trust its report, not a
+wrapper's exit code. The app's own logs: `/usr/bin/log show --predicate 'subsystem == "app.m1k3"'` (in
+zsh, bare `log` is a builtin and finds nothing).
 
 ## Architecture in one breath
 
@@ -68,6 +73,9 @@ protocols in their own targets. `M1K3App/` is a thin shell; `AppEnvironment` (+ 
   checkpoints because its MambaCache never trims),
   Big (`gemma-4-12B-it-4bit`, 16 GB floor, excluded on mobile). First run is Mini-first
   (`HelloView`); Lil/Big are opt-in upgrades. The why: `docs/MODEL_CHOICES.md`.
+- **LiteRT-LM** (`M1K3LiteRT`, ADR 0013) can run the Gemma 4 E-series instead of MLX, eval-only: linked
+  only when `M1K3_LITERT=YES`. Its KV window is allocated up front and sets decode speed (16K answers 17%
+  faster than 32K), and each window size leaves its own GPU cache in `Caches/litert`.
 - **Tool calling** (`LocalAgent.run`): native when the brain has a resolvable tool-call
   format — Qwen3.5 → `.qwen35` (+ `Qwen35CallRepair`), gemma-4 → `.gemma4` — else the ReAct floor.
 - **MCP, two surfaces:** the in-app HTTP server on `127.0.0.1:4242/mcp` while the app
@@ -137,3 +145,5 @@ in-session before they were written down. -->
 Review: Kev + claude-fable-5.1, 2026-11-07 — the two pointers to the root CLAUDE.md's landing rules now name `tools/ci/LANDING.md`, where they moved.
 Review: Kev + claude-opus-5-5, 2026-11-28 — the MLX pin bullet: 3.33.x / 0.33.x (LFM3), and the RawGenerationStream seam that keeps thinking in `.chunk` on 3.33. Confidence 0.8.
 Review: Kev + claude-opus-5-5, 2026-11-29 — the Brains line: Pocket is LFM3-1.7B on the Mac and 6 GB+ phones, LFM2.5-1.2B on 4 GB phones (BrainTier.pocketModelID). Confidence 0.85.
+Review: Kev + claude-opus-5-5, 2026-12-18 — promoted from the LiteRT session: a conflicting PR runs no CI, the eval-app
+build needs a clean tree and `/usr/bin/log` (not zsh's `log`), and a LiteRT line under Architecture. Confidence 0.85.
