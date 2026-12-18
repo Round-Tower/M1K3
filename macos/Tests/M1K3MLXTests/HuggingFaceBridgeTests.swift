@@ -14,6 +14,10 @@
 //  Review: same day (pre-push review fold) — a cut that drops a weight shard never stands for the pin.
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — a pinned repo downloads exactly its pinned files by name, never a
 //  subfolder's copy; unpinned keeps the globs.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the per-call pin: a pin handed to the download that verifies on disk
+//  returns the folder before any Hub call (offline Hub, no `.metadata`, so only the skip can pass); a pin with no
+//  weight file is its own cut; one flipped byte refuses it and deletes the file and its record; an MLX load of a LiteRT
+//  tokenizer repo keeps the loader's globs. Confidence 0.85.
 //
 
 import Foundation
@@ -278,5 +282,88 @@ struct HuggingFaceBridgeTests {
         let enforced = HubApiDownloader.enforcedPin(pin, patterns: Self.loaderPatterns)
         #expect(enforced?.files.keys.sorted() == ["model.safetensors"])
         #expect(enforced?.revision == pin.revision)
+    }
+
+    // MARK: - 2026-12-18: a pin handed in per call (LiteRT's tokenizer files and bundle)
+
+    /// The four files LiteRT's tokenizer reader opens, as small stand-ins.
+    private static let tokenizerFiles = [
+        "tokenizer.json": "{\"model\":{}}",
+        "tokenizer_config.json": "{\"tokenizer_class\":\"GemmaTokenizer\"}",
+        "chat_template.jinja": "{{ bos_token }}",
+        "config.json": "{\"model_type\":\"gemma4\"}",
+    ]
+
+    /// Every LiteRT load received 48,559 bytes and sent 19,362 (the audition's nettop): the downloader skipped the
+    /// network only for repos in PinnedWeights. A pin handed in per call that already verifies on disk returns the
+    /// folder before any Hub call. Hub here is offline and the files carry no Hub `.metadata`, so its offline walk
+    /// would throw for each of them: the only way this returns is the skip.
+    @Test("a per-call pin that verifies on disk returns the folder before any Hub call")
+    func perCallPinSkipsTheHub() async throws {
+        let fixture = try FixtureDirectory()
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        let folder = hub.localRepoLocation(Hub.Repo(id: "m1k3-test/litert"))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, body) in Self.tokenizerFiles {
+            try Data(body.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let pin = Self.fixturePin(contents: Self.tokenizerFiles)
+
+        let url = try await HubApiDownloader(hub: hub).download(
+            id: "m1k3-test/litert", revision: nil, matching: pin.files.keys.sorted(), useLatest: false, pin: pin,
+            progressHandler: { _ in }
+        )
+
+        #expect(url.standardizedFileURL == folder.standardizedFileURL)
+        #expect(WeightIntegrityScan.receiptExists(forModelAt: folder))
+    }
+
+    @Test("a pin with no weight file stands whole: it is its own cut and its own judge")
+    func weightlessPinIsItsOwnCut() {
+        let pin = Self.fixturePin(contents: Self.tokenizerFiles)
+        let names = pin.files.keys.sorted()
+        #expect(HubApiDownloader.fetchedCut(pin, patterns: names) == pin)
+        #expect(HubApiDownloader.enforcedPin(pin, patterns: names) == pin)
+        #expect(HubApiDownloader.snapshotPatterns(names, pin: pin) == names)
+    }
+
+    @Test("a verified tokenizer pin skips the network; one flipped byte refuses it and deletes the file and its record")
+    func weightlessPinSkipsUntilTampered() throws {
+        let fixture = try FixtureDirectory()
+        for (name, body) in Self.tokenizerFiles {
+            try fixture.write(body, to: name)
+        }
+        let metadata = fixture.url.appendingPathComponent(".cache/huggingface/download")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        for name in Self.tokenizerFiles.keys {
+            try Data("abc\netag\n0\n".utf8).write(to: metadata.appendingPathComponent("\(name).metadata"))
+        }
+        let pin = Self.fixturePin(contents: Self.tokenizerFiles)
+        let names = pin.files.keys.sorted()
+        #expect(HubApiDownloader.shouldSkipNetworkFetch(
+            useLatest: false, directory: fixture.url, pin: pin, patterns: names, repoID: "m1k3-test/litert"
+        ))
+
+        // Same size, one byte different: the receipt's mtime moves, so it is hashed again and refused.
+        try fixture.write("{{ bos_tokem }}", to: "chat_template.jinja")
+        #expect(!HubApiDownloader.shouldSkipNetworkFetch(
+            useLatest: false, directory: fixture.url, pin: pin, patterns: names, repoID: "m1k3-test/litert"
+        ))
+        let fm = FileManager.default
+        #expect(!fm.fileExists(atPath: fixture.url.appendingPathComponent("chat_template.jinja").path))
+        #expect(!fm.fileExists(atPath: metadata.appendingPathComponent("chat_template.jinja.metadata").path))
+        #expect(fm.fileExists(atPath: fixture.url.appendingPathComponent("tokenizer.json").path))
+    }
+
+    /// The tokenizer repos are MLX eval brains too (run_chateval's `lil=mlx-community/gemma-4-e2b-it-4bit`). They are
+    /// not in PinnedWeights, so an MLX load of them keeps the loader's globs and still fetches the weights.
+    @Test("an MLX load of a LiteRT tokenizer repo keeps the loader's globs")
+    func mlxLoadOfATokenizerRepoKeepsTheGlobs() {
+        for repo in ["mlx-community/gemma-4-e4b-it-4bit", "mlx-community/gemma-4-e2b-it-4bit"] {
+            #expect(
+                HubApiDownloader.snapshotPatterns(Self.loaderPatterns, pin: PinnedWeights.pin(for: repo))
+                    == Self.loaderPatterns, "\(repo)"
+            )
+        }
     }
 }

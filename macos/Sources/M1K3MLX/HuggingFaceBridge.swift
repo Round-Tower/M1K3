@@ -58,6 +58,12 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `fetchedCut` names its shards through `WeightIntegrity.isWeightFile`,
 //  the one weight-file rule it now shares with the resumable path and the quarantine reclaim. Same set
 //  (`.safetensors`), so no behaviour change. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the download body takes its pin per call (`download(…pin:…)`); the
+//  `Downloader` method mlx-swift-lm calls forwards `PinnedWeights.pin(for: id)`, so every MLX load is unchanged. LiteRT
+//  hands in its own pins (LiteRTCatalogue), so a verified load returns before any Hub call: every LiteRT load received
+//  48,559 B and sent 19,362 B because only PinnedWeights repos could skip. This retires the 2026-10-19 note
+//  "latent: no caller sets a tokenizer source today": LiteRT now does, with a pin of exactly the files it reads, so
+//  that cut stands whole (fetchedCut's doc). Confidence 0.85 — the zero-network load is owed a nettop re-measure.
 //
 
 import Foundation
@@ -207,6 +213,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
     /// embedder weights (Documents/huggingface).
     static let embedderDefault = HubApiDownloader(hub: HubApi(cache: nil))
 
+    /// The `Downloader` seam every mlx-swift-lm load comes through: judged by the shipped manifest's pin for `id`.
     func download(
         id: String,
         revision: String?,
@@ -214,10 +221,27 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         useLatest: Bool,
         progressHandler: @Sendable @escaping (Progress) -> Void
     ) async throws -> URL {
+        try await download(
+            id: id, revision: revision, matching: patterns, useLatest: useLatest, pin: PinnedWeights.pin(for: id),
+            progressHandler: progressHandler
+        )
+    }
+
+    /// The download, judged by `pin`: the shipped manifest's for an MLX load (above), or one the caller owns
+    /// (`MLXPathShared.download(repo:pin:)`: LiteRT's tokenizer files and bundle, pinned in `LiteRTCatalogue`).
+    /// Everything after this point already took the pin as a value; only where it comes from differs. Five of the
+    /// parameters are mlx-swift-lm's `Downloader` shape; the sixth, `pin`, is the reason this overload exists.
+    func download( // swiftlint:disable:this function_parameter_count
+        id: String,
+        revision: String?,
+        matching patterns: [String],
+        useLatest: Bool,
+        pin: WeightIntegrity.Pin?,
+        progressHandler: @Sendable @escaping (Progress) -> Void
+    ) async throws -> URL {
         let repo = Hub.Repo(id: id)
         let localPath = hub.localRepoLocation(repo)
         let startSizeMB = Self.directorySizeMB(localPath)
-        let pin = PinnedWeights.pin(for: id)
         let enforcedPin = Self.enforcedPin(pin, patterns: patterns)
         // What the Hub is asked for: a pinned repo's own files by name, never a subfolder's copy.
         let snapshotPatterns = Self.snapshotPatterns(patterns, pin: pin)
@@ -418,9 +442,12 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
     }
 
     /// The pinned files `patterns` fetches, when that cut may stand for the whole pin: it keeps
-    /// every pinned weight shard. An empty cut, or one that drops a shard (a tokenizer-only
-    /// `*.json` / `*.jinja` list), would read `.verified` with no weight evidence, write that
-    /// receipt and reclaim the quarantine, so it is nil and the full pin judges instead.
+    /// every pinned weight file (`WeightIntegrity.isWeightFile`). An empty cut, or one that drops a
+    /// weight file (a tokenizer-only `*.json` / `*.jinja` list against a weights pin), would read
+    /// `.verified` with no weight evidence and write that receipt, so it is nil and the full pin
+    /// judges instead. A pin with no weight file at all stands whole, by design: the caller handed
+    /// in exactly the files it reads (LiteRT's tokenizer pin), so verifying them is the whole check,
+    /// and `enforce` reclaims a quarantine only on weight evidence (2026-12-18).
     static func fetchedCut(_ pin: WeightIntegrity.Pin, patterns: [String]) -> WeightIntegrity.Pin? {
         let cut = pin.restricted(toFilesMatching: patterns)
         let shards = { (files: [String: WeightIntegrity.PinnedFile]) in
