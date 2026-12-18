@@ -11,6 +11,7 @@ import app.m1k3.ai.domain.ai.GenerationConfig
 import app.m1k3.ai.domain.ai.MediaKind
 import app.m1k3.ai.domain.ai.MediaPrompts
 import app.m1k3.ai.domain.ai.PromptMeter
+import app.m1k3.ai.domain.chat.FollowUp
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.MakingAsk
 import app.m1k3.ai.domain.chat.PersonaLeakGuard
@@ -81,6 +82,7 @@ class ChatWithToolsUseCaseTest {
             config: GenerationConfig,
         ): Result<GenerationResult> {
             lastPrompt = prompt
+            lastConfig = config
             generateCalled = true
             return if (shouldFail) {
                 Result.failure(RuntimeException("Generation failed"))
@@ -1889,5 +1891,36 @@ class ChatWithToolsUseCaseTest {
                     .single()
             assertEquals(ReadFailureReply.CANNOT_READ, complete.response.getDisplayText())
             assertEquals(null, engine.lastPrompt)
+        }
+
+    // Follow-ups, 2026-12-18: asked apart from the answer, with nothing of the person's but the exchange itself.
+    @Test
+    fun `a follow-up is asked for apart - no persona, memory or chat, short, thinking off, and never said back`() =
+        runTest {
+            val engine = MockLlmEngine(response = "And how about by train?")
+            val useCase = buildUseCase(llmEngine = engine, memories = { listOf(vegetarian) }, carriesHistory = true)
+            useCase.systemPrompt = "You are M1K3 (your name), an AI."
+            useCase.execute("What should I cook tonight?").toList()
+
+            val said = useCase.suggestFollowUp("How far is Cork from Dublin?", "It's about 260 kilometres, three hours by car.")
+
+            assertEquals("And how about by train?", said)
+            val prompt = engine.lastPrompt!!
+            assertTrue(FollowUp.INSTRUCTIONS in prompt, prompt)
+            assertTrue("How far is Cork from Dublin?" in prompt && "260 kilometres" in prompt, prompt)
+            assertTrue("You are M1K3" !in prompt, "the persona rode a follow-up")
+            assertTrue("vegetarian" !in prompt && "cook tonight" !in prompt, "a memory or the chat rode a follow-up")
+            assertTrue(engine.lastConfig!!.maxTokens!! <= FollowUp.MAX_TOKENS)
+            assertEquals(false, engine.lastConfig!!.thinking)
+
+            useCase.execute("And what about lunch?").toList()
+            assertTrue("Cork" !in engine.lastPrompt!!, "a follow-up's exchange rode the next turn")
+        }
+
+    @Test
+    fun `a follow-up the brain writes badly, or fails to write, is none`() =
+        runTest {
+            assertEquals(null, buildUseCase(llmEngine = MockLlmEngine(response = "Would you like to know more?")).suggestFollowUp("How far?", "Far, about 260 km by road."))
+            assertEquals(null, buildUseCase(llmEngine = MockLlmEngine(shouldFail = true)).suggestFollowUp("How far?", "Far, about 260 km by road."))
         }
 }
