@@ -13,7 +13,7 @@ class FollowUpTest {
 
     @Test
     fun `a plain line is the follow-up, trimmed`() {
-        assertEquals("And by train?", FollowUp.parse("  And by train?  \n", asked))
+        assertEquals("And how about by train?", FollowUp.parse("  And how about by train?  \n", asked))
     }
 
     @Test
@@ -23,16 +23,16 @@ class FollowUpTest {
 
     @Test
     fun `only the first line counts - a brain that rambles on does not get its second line shown`() {
-        assertEquals("And by train?", FollowUp.parse("And by train?\nOr maybe by bus.", asked))
+        assertEquals("And how about by train?", FollowUp.parse("And how about by train?\nOr maybe by bus.", asked))
     }
 
     @Test
     fun `a label, quotes, a bullet or the iOS trailer around it are taken off`() {
-        assertEquals("And by train?", FollowUp.parse("Their next message: \"And by train?\"", asked))
-        assertEquals("And by train?", FollowUp.parse("- And by train?", asked))
-        assertEquals("And by train?", FollowUp.parse("FOLLOWUPS: [\"And by train?\"]", asked))
-        assertEquals("And by train?", FollowUp.parse("“And by train?”", asked))
-        assertEquals("And by train?", FollowUp.parse("**And by train?**", asked))
+        assertEquals("And how about by train?", FollowUp.parse("Their next message: \"And how about by train?\"", asked))
+        assertEquals("And how about by train?", FollowUp.parse("- And how about by train?", asked))
+        assertEquals("And how about by train?", FollowUp.parse("FOLLOWUPS: [\"And how about by train?\"]", asked))
+        assertEquals("And how about by train?", FollowUp.parse("“And how about by train?”", asked))
+        assertEquals("And how about by train?", FollowUp.parse("**And how about by train?**", asked))
     }
 
     @Test
@@ -62,14 +62,28 @@ class FollowUpTest {
 
     @Test
     fun `too long or too short is dropped, never cut mid-thought`() {
-        assertNull(FollowUp.parse("a".repeat(FollowUp.MAX_LENGTH + 1), asked))
+        val longest = ("abcdefghij ".repeat(12) + "q".repeat(18)) // 13 words, exactly the limit
+        assertEquals(FollowUp.MAX_LENGTH, longest.length)
+        assertEquals(longest, FollowUp.parse(longest, asked))
+        assertNull(FollowUp.parse(longest + "z", asked))
         assertNull(FollowUp.parse("Hm", asked))
-        assertEquals("b".repeat(FollowUp.MAX_LENGTH), FollowUp.parse("b".repeat(FollowUp.MAX_LENGTH), asked))
+    }
+
+    @Test
+    fun `three words or fewer, or more than fourteen, is not a message worth a chip`() {
+        assertNull(FollowUp.parse("Trains as well?", asked))
+        assertEquals("What about the train from Heuston?", FollowUp.parse("What about the train from Heuston?", asked))
+        assertNull(FollowUp.parse("Could you tell me every single thing about all the trains buses and ferries between them please", asked))
+    }
+
+    @Test
+    fun `a line that is mostly the question again is not a follow-up`() {
+        assertNull(FollowUp.parse("So how far is Cork from Dublin exactly?", asked))
     }
 
     @Test
     fun `a thinking block before the line is not read as the line`() {
-        assertEquals("And by train?", FollowUp.parse("<think>they might ask about trains</think>\nAnd by train?", asked))
+        assertEquals("And how about by train?", FollowUp.parse("<think>they might ask about trains</think>\nAnd how about by train?", asked))
     }
 
     // When to ask at all

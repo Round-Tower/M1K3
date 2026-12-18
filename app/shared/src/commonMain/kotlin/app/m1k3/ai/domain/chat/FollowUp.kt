@@ -25,8 +25,12 @@ object FollowUp {
     /** The shortest a suggestion may be. */
     const val MIN_LENGTH = 4
 
+    /** A message of fewer words is filler ("Tell me more"); more is a ramble, not something typed next (challenger, 2026-12-18). */
+    const val MIN_WORDS = 4
+    const val MAX_WORDS = 14
+
     /** Enough for one short message and nothing after it. */
-    const val MAX_TOKENS = 40
+    const val MAX_TOKENS = 32
 
     /** How much of the answer the brain is shown: its start and its end, code taken out. */
     const val ANSWER_CHARS = 1200
@@ -76,7 +80,9 @@ object FollowUp {
                 .trim()
         if (said.trimEnd('.').equals(NONE, ignoreCase = true)) return null
         if (said.length < MIN_LENGTH || said.length > MAX_LENGTH) return null
-        if (squashed(said) == squashed(question)) return null
+        val words = wordsOf(said)
+        if (words.size < MIN_WORDS || words.size > MAX_WORDS) return null
+        if (squashed(said) == squashed(question) || mostlyTheQuestion(words, question)) return null
         if (fromTheAssistant.containsMatchIn(said) || filler.matches(said)) return null
         return said
     }
@@ -89,6 +95,17 @@ object FollowUp {
     }
 
     private fun squashed(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun wordsOf(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotEmpty() }
+
+    /** Three in four of its words are the question's: the question said back with a word or two changed. */
+    private fun mostlyTheQuestion(
+        words: List<String>,
+        question: String,
+    ): Boolean {
+        val asked = wordsOf(question).toSet()
+        return words.count { it in asked } * 4 >= words.size * 3
+    }
 
     private val thinking = Regex("(?s)<think>.*?</think>")
     private val codeBlock = Regex("(?s)```.*?(```|$)")
