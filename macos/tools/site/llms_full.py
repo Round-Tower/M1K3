@@ -43,6 +43,7 @@ PAGES: list[tuple[str, str]] = [
     ("vs-ollama.html", "vs-ollama"),
     ("private-chatgpt-alternative-mac.html", "private-chatgpt-alternative-mac"),
     ("local-llm-mac-guide.html", "local-llm-mac-guide"),
+    ("qwen-gemma-mac-iphone.html", "qwen-gemma-mac-iphone"),
     ("brains.html", "brains"),
     ("weights.html", "weights"),
     ("golden-gate-on-device-ai.html", "golden-gate-on-device-ai"),

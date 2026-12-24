@@ -20,6 +20,9 @@ offline chatbot
 on device llm
 privacy ai
 speech to text
+# the models we ship (2026-12-24): watched, never in the keyword field (2.3.7, other companies' names)
+qwen
+gemma 4
 # competitors (where their users search)
 ollama
 lm studio

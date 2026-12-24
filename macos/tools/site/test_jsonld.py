@@ -18,7 +18,7 @@ SITE = ROOT / "site"
 BLOCK = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.DOTALL)
 APP_ID = "6780230835"
 GUIDES = ("mcp-knowledge-server", "vs-ollama", "private-chatgpt-alternative-mac", "local-llm-mac-guide",
-          "golden-gate-on-device-ai")
+          "golden-gate-on-device-ai", "qwen-gemma-mac-iphone")
 
 
 def blocks(page: pathlib.Path) -> list[dict]:

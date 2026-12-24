@@ -79,6 +79,7 @@ Key facts:
 - [M1K3 vs Ollama](https://m1k3.app/vs-ollama): Ollama is a model server you build on; M1K3 is a finished on-device AI app — fair comparison table
 - [Private ChatGPT alternative for Mac](https://m1k3.app/private-chatgpt-alternative-mac): privacy by architecture vs by policy; M1K3 vs Ollama vs LM Studio vs the ChatGPT desktop app
 - [How to run a local LLM on a Mac](https://m1k3.app/local-llm-mac-guide): hardware needs plus the four routes — Ollama, LM Studio, MLX, M1K3
+- [Run Qwen3.5 and Gemma 4 on a Mac or iPhone](https://m1k3.app/qwen-gemma-mac-iphone): download sizes, memory, and which device runs Qwen3.5 4B, Gemma 4 12B and LFM3 1.7B
 - [Give Claude a local memory with MCP](https://m1k3.app/mcp-knowledge-server): connect Claude Code/Desktop to M1K3's knowledge at http://127.0.0.1:4242/mcp
 - [Install M1K3](https://m1k3.app/install): the two-minute wizard — get the app (Mac App Store / Homebrew / DMG), say hello to Mini, flip the MCP switch, `m1k3 login` with its token, `m1k3 connect <client>`, verify with `m1k3 status`; the same recipe as plain text for agents at https://m1k3.app/install.txt
 - [The Local API](https://m1k3.app/local-api): an OpenAI-compatible server on your Mac — setup, the base URL and key, the model names, a curl and a Python first call, what it serves and refuses, and the opt-in Private Cloud Compute model

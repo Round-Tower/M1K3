@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>M1K3 — Your AI. Your devices. Private by design.</title>
-<meta name="description" content="M1K3 is on-device AI for Mac, iPhone and iPad. Local inference, live voice, a knowledge graph, consent-gated call memory, and an MCP server — on your devices by default, private by design." />
+<meta name="description" content="On-device AI for Mac, iPhone and iPad. Qwen3.5, Gemma 4 and Apple’s own model, sized for your machine, with voice, memory and tools. Private by design." />
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
 <!-- NOTE: canonical domain: m1k3.app (m1k3.ai + m1k3.bot 301-redirect here) (also in sitemap.xml, robots.txt, llms.txt) -->
 <link rel="canonical" href="https://m1k3.app/" />
@@ -296,6 +296,11 @@
   .cell p { font-size: 14px; color: var(--ink-dim); line-height: 1.7; }
   .cell .tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; color: var(--ink-faint); text-transform: uppercase; display: block; margin-top: 16px; }
 
+  /* models: the brain's name, then the model behind it in the pixel face */
+  .cell .model { font-family: var(--pixel); font-size: 26px; line-height: 1.1; color: var(--ink-bright); margin-bottom: 14px; }
+  .models-note { font-size: 14px; color: var(--ink-dim); line-height: 1.7; margin-top: 24px; }
+  .models-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
   /* native section */
   .native { display: grid; grid-template-columns: 1.1fr 1fr; gap: 72px; align-items: center; }
   .term {
@@ -502,6 +507,38 @@
     <div class="stat reveal"><div class="num" data-num="∞">∞</div><div class="desc">is how long it keeps what you give it. Documents, conversations and calls stay searchable until you delete them.</div></div>
   </div>
 </div>
+<hr class="rule" />
+
+<!-- ================= MODELS ================= -->
+<section id="models">
+  <div class="sec-head reveal">
+    <span class="label">// the models</span>
+    <h2>Top models.<br />Hand-picked.</h2>
+    <p>Open-weight Qwen, Gemma and LFM, beside Apple's own. Sized for your machine, with tools, memory and a face. No data centers required.</p>
+  </div>
+  <div class="grid">
+    <div class="cell reveal">
+      <h3>Mini</h3>
+      <p class="model">Apple Foundation Models</p>
+      <p>The model already on your Mac or iPhone. Nothing to download, and quick. On most devices without Apple Intelligence, Liquid AI's open-weight LFM takes the seat.</p>
+      <span class="tag">apple · built in</span>
+    </div>
+    <div class="cell reveal">
+      <h3>Lil</h3>
+      <p class="model">Qwen3.5 4B</p>
+      <p>The everyday brain. It holds the conversation, uses the tools and reads images. For Apple Silicon Macs, and iPhones and iPads with enough memory.</p>
+      <span class="tag">alibaba · about 3 GB</span>
+    </div>
+    <div class="cell reveal">
+      <h3>Big</h3>
+      <p class="model">Gemma 4 12B</p>
+      <p>The deep one, for work worth waiting for. It reads images too. For Macs with 16 GB of memory or more.</p>
+      <span class="tag">google · about 6.7 GB</span>
+    </div>
+  </div>
+  <p class="models-note reveal">We test each one inside M1K3, and publish the misses too: <a href="/brains">how they score</a> · <a href="/weights">where they come from</a> · <a href="/qwen-gemma-mac-iphone">what each one needs</a>. Model names belong to their makers, who don't endorse M1K3.</p>
+</section>
+
 <hr class="rule" />
 
 <!-- ================= FEATURES ================= -->
@@ -716,6 +753,7 @@ the action list?<br />
       <p class="foot-h">Guides</p>
       <ul>
         <li><a href="/local-llm-mac-guide">Local LLMs on a Mac</a></li>
+        <li><a href="/qwen-gemma-mac-iphone">Qwen and Gemma on Apple devices</a></li>
         <li><a href="/vs-ollama">M1K3 vs Ollama</a></li>
         <li><a href="/private-chatgpt-alternative-mac">Private ChatGPT alternative</a></li>
         <li><a href="/mcp-knowledge-server">A local memory for Claude</a></li>
@@ -1221,6 +1259,9 @@ tick();
      Review: Kev + claude-opus-5.5, 2026-12-02 — the footer's four badge images become one line of text links
      (iPip · MacPip · There's An AI For That; Kev: "Noisy - and not our style"); the .featured badge CSS goes too.
      MacPip's link books M1K3's free Mac launch day (2027-01-12). Stamped by tools/site/footer.py.
-     Confidence 0.85. -->
+     Confidence 0.85.
+     Review: Kev + claude-opus-5.6, 2026-12-24 — a models section above the capabilities (Kev: "leaning in on the models
+     we support… sized for your machine, with tools and memory attached"): each brain, its model and its maker, in
+     text, no logos. Sizes and memory floors are BrainTier.swift's. Confidence 0.8. -->
 </body>
 </html>

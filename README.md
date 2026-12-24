@@ -39,9 +39,11 @@ No telemetry. Every network call shows itself and can be switched off.
 
 ## What's inside
 
-- **On-device inference** — three brains: Apple Foundation Models for instant
-  answers, Qwen 3 4B, and Gemma 4 12B via MLX. Chat with Mini from the first
-  second while a bigger brain downloads.
+- **On-device inference** — three brains, hand-picked and sized for your machine:
+  Mini (Apple Foundation Models, or Liquid AI's LFM where Apple Intelligence isn't
+  available), Lil (Qwen3.5 4B, by Alibaba) and Big (Gemma 4 12B, by Google). Chat with
+  Mini from the first second while a bigger brain downloads.
+  [How they score](https://m1k3.app/brains).
 - **Live voice** — sentence-streamed neural TTS + on-device speech-to-text, and
   a full-window voice mode with karaoke captions.
 - **Knowledge + RAG** — drop in notes and PDFs; M1K3 remembers and cites, locally.
@@ -315,4 +317,5 @@ Review: Kev + claude-fable-5.1, 2026-11-07, Confidence 0.9 — a "Rough edges" l
 (the honesty about model limits is a selling point and was unlinked from the README; a reviewer's note, 2026-11-07).
 Review: Kev + claude-fable-5.2, 2026-11-13, Confidence 0.85 — MCP integration gains the Claude Code plugin route
 (the three slash commands, the token prompt, plugin OR connect), as Kev installed it by hand the same day.
+Review: Kev + claude-opus-5.6, 2026-12-24, Confidence 0.9 — the inference line names each brain's model and maker; Lil was still "Qwen 3 4B".
 -->

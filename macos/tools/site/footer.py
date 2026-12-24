@@ -68,6 +68,7 @@ COLUMNS: list[tuple[str, list[tuple[str, str]]]] = [
         "Guides",
         [
             ("/local-llm-mac-guide", "Local LLMs on a Mac"),
+            ("/qwen-gemma-mac-iphone", "Qwen and Gemma on Apple devices"),
             ("/vs-ollama", "M1K3 vs Ollama"),
             ("/private-chatgpt-alternative-mac", "Private ChatGPT alternative"),
             ("/mcp-knowledge-server", "A local memory for Claude"),

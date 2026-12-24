@@ -51,7 +51,7 @@
     { "@type": "HowToStep", "name": "Get the app", "url": "https://m1k3.app/install#get",
       "text": "Mac App Store: https://apps.apple.com/app/id6780230835 — the easy way, and it updates through the store. Homebrew: brew trust round-tower/tap, then brew install --cask round-tower/tap/m1k3 — this also puts the m1k3 command on your PATH. Or download the signed, notarized M1K3.dmg from GitHub Releases and drag it to Applications." },
     { "@type": "HowToStep", "name": "Say hello", "url": "https://m1k3.app/install#hello",
-      "text": "Open M1K3. First run picks Mini. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 630 MB) downloads once first. Ask it anything. Upgrade to Lil (about 3 GB, the brain that fronts the conversation; it reads images too) from the prompt after your first answer or in Settings." },
+      "text": "Open M1K3. First run picks Mini. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 1 GB) downloads once first. Ask it anything. Upgrade to Lil (about 3 GB, the brain that fronts the conversation; it reads images too) from the prompt after your first answer or in Settings." },
     { "@type": "HowToStep", "name": "Connect your agent", "url": "https://m1k3.app/install#connect",
       "text": "Turn the MCP server on once: Settings ▸ Server. It is off by default and serves http://127.0.0.1:4242/mcp only while the app is open. Copy the access token from the same pane and run m1k3 login to paste it; every request carries it. Then run m1k3 connect claude — or codex, cursor, vscode, zed. Add --print to see the config without touching a file. m1k3 agent-notes --write folds the 'M1K3 is the resident' block into your project's AGENTS.md." },
     { "@type": "HowToStep", "name": "Verify", "url": "https://m1k3.app/install#verify",
@@ -69,7 +69,7 @@
     { "@type": "Question", "name": "Do I need an account, a key, or a subscription?",
       "acceptedAnswer": { "@type": "Answer", "text": "None of the three. M1K3 is free for humans — no account, no API key, no subscription, no telemetry. First run works with Apple's on-device model before anything downloads. The source is public under the Functional Source License; organisations that want one shared brain on their own hardware license M1K3 for Teams separately." } },
     { "@type": "Question", "name": "What touches the network during install and use?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 630 MB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 1 GB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else." } },
     { "@type": "Question", "name": "How do I uninstall it cleanly?",
       "acceptedAnswer": { "@type": "Answer", "text": "Homebrew: brew uninstall --cask m1k3, and add --zap to remove its data too. DMG: drag M1K3 from Applications to the Trash. Everything M1K3 stores lives in one sandbox container, ~/Library/Containers/app.m1k3, and the Lil and Big weights are inside it — delete that folder and only M1K3's Keychain items remain (its access tokens and the call-record key; remove them in Keychain Access if you want every trace gone). If you connected an agent, run m1k3 connect <client> --print to see the one entry to remove from that client's config." } },
     { "@type": "Question", "name": "Why does connect only print on the App Store build?",
@@ -231,7 +231,7 @@
 
   <section class="step" id="hello">
     <h2>Say hello</h2>
-    <p>Open M1K3. First run picks <strong>Mini</strong>. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 630 MB) downloads once first. Ask it anything. Type, or hold the mic and talk; ending a spoken sentence on "please" hands it the floor.</p>
+    <p>Open M1K3. First run picks <strong>Mini</strong>. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 1 GB) downloads once first. Ask it anything. Type, or hold the mic and talk; ending a spoken sentence on "please" hands it the floor.</p>
     <p>After your first answer M1K3 offers the upgrade: <strong>Lil</strong> (Qwen3.5, about 3 GB, downloaded once from Hugging Face) is the brain that fronts the conversation on every Mac, and it reads images; <strong>Big</strong> (Gemma 4 12B) is offered on 16 GB Macs and up, and reached by delegation for deep work. Both are a tap away in Settings any time, and <a href="/brains">how they score</a> is public.</p>
     <div class="only-agent">
       <p>From a shell, the same first run: <code>open -a M1K3</code>. The brain choice is a click in the app, on purpose — a download of that size is the user's to start.</p>
@@ -380,7 +380,7 @@ http_headers = { "Authorization" = "Bearer m1k3_…" }</pre></div>
     <div class="term-body"><pre><span class="c"># 1 · get the app (puts `m1k3` on PATH)</span>
 brew trust round-tower/tap
 brew install --cask round-tower/tap/m1k3
-<span class="c"># 2 · open it once — first run is Mini (nothing to download with Apple Intelligence; ~630 MB once without it)</span>
+<span class="c"># 2 · open it once — first run is Mini (nothing to download with Apple Intelligence; ~1 GB once without it)</span>
 open -a M1K3
 <span class="c"># 3 · ask the user to flip the switch: M1K3 ▸ Settings ▸ Server → On,</span>
 <span class="c">#     Copy the token there, and run `m1k3 login` themselves to paste it</span>
@@ -404,7 +404,7 @@ m1k3 ask "what can you do?"</pre></div>
     </details>
     <details>
       <summary>What touches the network during install and use?</summary>
-      <p>Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 630 MB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else.</p>
+      <p>Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 1 GB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else.</p>
     </details>
     <details>
       <summary>How do I uninstall it cleanly?</summary>
@@ -464,6 +464,7 @@ m1k3 ask "what can you do?"</pre></div>
       <p class="foot-h">Guides</p>
       <ul>
         <li><a href="/local-llm-mac-guide">Local LLMs on a Mac</a></li>
+        <li><a href="/qwen-gemma-mac-iphone">Qwen and Gemma on Apple devices</a></li>
         <li><a href="/vs-ollama">M1K3 vs Ollama</a></li>
         <li><a href="/private-chatgpt-alternative-mac">Private ChatGPT alternative</a></li>
         <li><a href="/mcp-knowledge-server">A local memory for Claude</a></li>
@@ -572,6 +573,7 @@ m1k3 ask "what can you do?"</pre></div>
      on the Mac and the iOS door. Confidence 0.85.
      Review: Kev + claude-fable-5.2, 2026-11-13 — the Claude Code panel gains the plugin route under the two terminal lines, as Kev installed it by hand
      the same day. Confidence 0.85. 
-     Review: Kev + claude-fable-5.2, 2026-11-16 — launch pass: four network crossings (was three), Mini's fallback download named, MLX claim limited to the downloadable brains, Lil is a 3 GB download, uninstall names the Keychain items, 19 tools. Confidence 0.85. -->
+     Review: Kev + claude-fable-5.2, 2026-11-16 — launch pass: four network crossings (was three), Mini's fallback download named, MLX claim limited to the downloadable brains, Lil is a 3 GB download, uninstall names the Keychain items, 19 tools. Confidence 0.85.
+     Review: Kev + claude-opus-5.6, 2026-12-24 — the small Mini brain on a Mac is LFM3, about 1 GB (was LFM2.5's 630 MB). Confidence 0.9. -->
 </body>
 </html>
