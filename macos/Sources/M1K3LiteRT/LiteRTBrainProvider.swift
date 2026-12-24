@@ -60,6 +60,9 @@
 //  deleted and refused (ADR 0002), and with `.litertlm` now a weight file an interrupted download resumes. Before the
 //  bundle download, `ensureLoaded` deletes any `<file>.verified` marker an earlier build left in the folder.
 //  Confidence 0.75 — verified by launch only, as above; the kill-at-half resume drill is owed too.
+//  Review: Kev + Claude Code, 2026-12-24 — every send counts its render first (`LiteRTSendBudget`, images included): the
+//  answer is capped to the room left, and a prompt with none is refused as `LiteRTContextTooLong` before a conversation
+//  opens. The agent still falls back as it did; a reply a person reads is owed with the brain itself. Confidence 0.85.
 
 #if canImport(LiteRTLM)
     import Foundation
@@ -322,6 +325,8 @@
             var kvMismatches = 0
             /// The last send's KV count and what its mirror tokenises to.
             var lastKV = (actual: 0, mirror: 0)
+            /// The answer cap the last send was given (`LiteRTSendBudget`).
+            var lastAnswerCap = 0
         }
 
         init(model: LiteRTModel, windowTokens: Int, appendAllowed: Bool) {
@@ -341,6 +346,11 @@
                 let retiredHeld: Int = s.retired.count
                 return (s.appends, s.restarts, s.kvMismatches, retiredHeld, s.lastKV)
             }
+        }
+
+        /// What the last send's answer was held to: read by the drill.
+        var lastAnswerCap: Int {
+            state.withLock { $0.lastAnswerCap }
         }
 
         /// Call inside `gate`.
@@ -393,6 +403,19 @@
             let loaded = try await ensureLoaded(progress: { _ in })
             await purgeRetired()
             try Task.checkCancellation()
+            // Counted on the whole render, appended or not: the window holds all of it either way. Before anything
+            // opens, so a refusal leaves the live conversation as it was.
+            let answerTokens: Int
+            do {
+                answerTokens = try LiteRTSendBudget.answerTokens(
+                    promptTokens: loaded.tokenizer.encode(text: fullRender, addSpecialTokens: true).count,
+                    images: images.count, cap: maxOutputTokens, window: windowTokens
+                )
+            } catch {
+                liteRTLog.error("litert send refused: \(String(describing: error), privacy: .public)")
+                throw error
+            }
+            state.withLock { $0.lastAnswerCap = answerTokens }
             // Only the text: a reference to the live conversation held here across a restart would
             // keep it from ever reading as ours alone, so the purge would wait out its deadline.
             let held = state.withLock { s in
@@ -435,7 +458,7 @@
                 try await withTaskCancellationHandler {
                     let stream = conversation.sendMessageStream(
                         Message(contents: Contents(contents: contents), role: .user),
-                        repetitionPenaltyConfig: repetition, maxOutputTokens: maxOutputTokens
+                        repetitionPenaltyConfig: repetition, maxOutputTokens: answerTokens
                     )
                     if stop.withLock({ $0.started() }) { try? conversation.cancel() }
                     for try await message in stream {
@@ -494,7 +517,8 @@
                 """
                 litert send \(text.count == fullRender.count ? "full" : "append", privacy: .public) \
                 chars=\(text.count)/\(fullRender.count) kv=\(actual) mirror=\(expected) generated=\(generated.count) \
-                appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2) window=\(window) \
+                appends=\(stats.0) restarts=\(stats.1) kvMismatches=\(stats.2) \
+                answerCap=\(answerTokens)/\(maxOutputTokens) window=\(window) \
                 openMs=\(openMs) firstMs=\(firstMs) sendMs=\(sendMs) pieces=\(pieces)
                 """
             )
