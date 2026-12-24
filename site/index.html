@@ -296,9 +296,15 @@
   .cell p { font-size: 14px; color: var(--ink-dim); line-height: 1.7; }
   .cell .tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; color: var(--ink-faint); text-transform: uppercase; display: block; margin-top: 16px; }
 
-  /* models: the brain's name, then the model behind it in the pixel face */
-  .cell .model { font-family: var(--pixel); font-size: 26px; line-height: 1.1; color: var(--ink-bright); margin-bottom: 14px; }
-  .models-note { font-size: 14px; color: var(--ink-dim); line-height: 1.7; margin-top: 24px; }
+  /* models: a pixel face that grows with the brain, then the model behind it */
+  .brain { display: flex; flex-direction: column; }
+  .brain-icon { width: 117px; height: 99px; }
+  .cell .model { font-family: var(--pixel); font-size: 30px; line-height: 1.1; color: var(--ink-bright); }
+  .cell .maker { margin-bottom: 14px; }
+  .brain dl { margin: auto 0 0; padding-top: 20px; font-size: 14px; line-height: 1.6; }
+  .brain dt { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); margin-top: 8px; }
+  .brain dd { margin: 0; color: var(--ink); }
+  .models-note { font-size: 14px; color: var(--ink-dim); line-height: 1.9; margin-top: 24px; }
   .models-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
   /* native section */
@@ -513,30 +519,38 @@
 <section id="models">
   <div class="sec-head reveal">
     <span class="label">// the models</span>
-    <h2>Top models.<br />Hand-picked.</h2>
-    <p>Open-weight Qwen, Gemma and LFM, beside Apple's own. Sized for your machine, with tools, memory and a face. No data centers required.</p>
+    <h2>Top models.<br />Sized for your machine.</h2>
+    <p>Pick a brain, or let M1K3 choose. Each one comes with tools, memory and a face. No data centers required.</p>
   </div>
   <div class="grid">
-    <div class="cell reveal">
+    <div class="cell brain reveal">
+      <img class="brain-icon" src="/icons/brain-mini.svg" alt="" width="117" height="99" />
       <h3>Mini</h3>
-      <p class="model">Apple Foundation Models</p>
-      <p>The model already on your Mac or iPhone. Nothing to download, and quick. On most devices without Apple Intelligence, Liquid AI's open-weight LFM takes the seat.</p>
-      <span class="tag">apple · built in</span>
+      <p class="model">Foundation Models</p>
+      <p class="maker">by Apple</p>
+      <p>Already on your device. Quick, everyday answers.</p>
+      <dl><dt>Runs on</dt><dd>Mac, iPhone, iPad</dd><dt>Download</dt><dd>None</dd></dl>
     </div>
-    <div class="cell reveal">
+    <div class="cell brain reveal">
+      <img class="brain-icon" src="/icons/brain-lil.svg" alt="" width="117" height="99" />
       <h3>Lil</h3>
       <p class="model">Qwen3.5 4B</p>
-      <p>The everyday brain. It holds the conversation, uses the tools and reads images. For Apple Silicon Macs, and iPhones and iPads with enough memory.</p>
-      <span class="tag">alibaba · about 3 GB</span>
+      <p class="maker">by Alibaba</p>
+      <p>The everyday brain. Talks, uses tools and reads images.</p>
+      <dl><dt>Runs on</dt><dd>Mac, and iPhone or iPad with enough memory</dd><dt>Download</dt><dd>About 3 GB, once</dd></dl>
     </div>
-    <div class="cell reveal">
+    <div class="cell brain reveal">
+      <img class="brain-icon" src="/icons/brain-big.svg" alt="" width="117" height="99" />
       <h3>Big</h3>
       <p class="model">Gemma 4 12B</p>
-      <p>The deep one, for work worth waiting for. It reads images too. For Macs with 16 GB of memory or more.</p>
-      <span class="tag">google · about 6.7 GB</span>
+      <p class="maker">by Google</p>
+      <p>The deep thinker, for work worth waiting for. Reads images too.</p>
+      <dl><dt>Runs on</dt><dd>Mac with 16 GB or more</dd><dt>Download</dt><dd>About 6.7 GB, once</dd></dl>
     </div>
   </div>
-  <p class="models-note reveal">We test each one inside M1K3, and publish the misses too: <a href="/brains">how they score</a> · <a href="/weights">where they come from</a> · <a href="/qwen-gemma-mac-iphone">what each one needs</a>. Model names belong to their makers, who don't endorse M1K3.</p>
+  <p class="models-note reveal">No Apple Intelligence? On most devices Liquid AI's open-weight LFM stands in as Mini.<br />
+  <a href="/qwen-gemma-mac-iphone">What each one needs</a> · <a href="/brains">How they score</a> · <a href="/weights">Where they come from</a><br />
+  <small>Model names belong to their makers, who don't endorse M1K3.</small></p>
 </section>
 
 <hr class="rule" />
@@ -1262,6 +1276,9 @@ tick();
      Confidence 0.85.
      Review: Kev + claude-opus-5.6, 2026-12-24 — a models section above the capabilities (Kev: "leaning in on the models
      we support… sized for your machine, with tools and memory attached"): each brain, its model and its maker, in
-     text, no logos. Sizes and memory floors are BrainTier.swift's. Confidence 0.8. -->
+     text, no logos. Sizes and memory floors are BrainTier.swift's. Confidence 0.8.
+     Review: Kev + claude-opus-5.6, 2026-12-24 (later) — the models get faces (Kev: "well communicated and has the icons
+     for visuals"): M1K3's own pixel face at three sizes (tools/site/brain_icons.py), and each card's facts as two
+     labelled lines. The makers' logos stay off: their terms withhold them. Confidence 0.8. -->
 </body>
 </html>
