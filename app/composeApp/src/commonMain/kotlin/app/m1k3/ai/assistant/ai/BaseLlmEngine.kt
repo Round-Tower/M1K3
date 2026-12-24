@@ -159,6 +159,19 @@ interface BaseLlmEngine : LlmEngine {
     val isLoaded: Boolean get() = true
 
     /**
+     * Whether this engine keeps the last prompt it read, so the next turn only reads what is new. A small ask of its own
+     * between two turns (a follow-up, [app.m1k3.ai.domain.chat.FollowUp]) would throw that away, so such an engine is
+     * not given one. The engine says this itself: the brain's name does not, because one brain runs on several engines
+     * and can change engine mid-session. Default true, the careful answer: a new engine is given no extra asks until
+     * it says it can take them.
+     *
+     * Signed (this property only): Kev + Claude Code, 2026-12-24. Prior: Unknown.
+     * Context: Kev: "we need to easily and robustly be able to swap engines". Follow-ups were gated on the brain's model,
+     * which is Big's llama.cpp entry even when LiteRT answers, so none ever showed. Confidence 0.85.
+     */
+    val keepsPromptPrefix: Boolean get() = true
+
+    /**
      * Close engine (alias for release() for AutoCloseable compatibility).
      *
      * Allows use with `use {}` blocks for automatic resource management.

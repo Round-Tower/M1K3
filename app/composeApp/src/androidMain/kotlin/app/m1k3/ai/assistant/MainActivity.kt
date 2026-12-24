@@ -680,6 +680,13 @@ private fun MaAppContent() {
                             helloPrefs.setBoolean(ThinkingPolicy.VOICE_PREF_KEY, on)
                         },
                         audible = koinInject<SpeakingState>().audible,
+                        // The last answer's follow-up, once it is whole (Kev, 2026-12-18: "in chat and voice mode").
+                        followUp =
+                            chatState.messages
+                                .lastOrNull()
+                                ?.takeIf { !it.isUser }
+                                ?.followUp,
+                        onFollowUp = controller::choose,
                     )
                     // A page a spoken ask made opens over voice mode, as it would over the chat (madePage): voice
                     // says it is on screen, so it has to be. Kev, build 19: "Artefacts should automatically open".

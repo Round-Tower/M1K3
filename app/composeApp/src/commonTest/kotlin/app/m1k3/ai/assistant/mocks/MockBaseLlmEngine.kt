@@ -120,13 +120,42 @@ class MockBaseLlmEngine : BaseLlmEngine {
 
     // ===== BaseLlmEngine Implementation =====
 
+    /** How long a load takes, so a swap can land in the middle of one. */
+    var initializeDelayMs: Long = 0
+
+    /** True while [initialize] runs. */
+    private var loading = false
+
+    /** A [release] that came while the model was still loading: on a real engine, a leaked or freed-under model. */
+    var releasedWhileLoading = false
+        private set
+
+    /** A [release] that came while a one-off generate was running. */
+    var releasedWhileGenerating = false
+        private set
+
+    /** As the app's llama.cpp brains are; a test of a LiteRT-shaped engine says false. */
+    override var keepsPromptPrefix: Boolean = true
+
     override suspend fun initialize(): Result<Unit> {
         initializeCallCount++
+        loading = true
+        try {
+            if (initializeDelayMs > 0) kotlinx.coroutines.delay(initializeDelayMs)
+        } finally {
+            loading = false
+        }
         return initializeResult
     }
 
     /** How long a one-off generate takes (a follow-up being written), so a cancel can be seen. */
     var generateDelayMs: Long = 0
+
+    /** Thrown by a one-off generate, past its Result. */
+    var generateThrows: Exception? = null
+
+    /** The token count a one-off generate reports; null counts its words. */
+    var generateTokens: Int? = null
 
     /** Generates running now: a cancelled one leaves through its finally. */
     var generatesRunning = 0
@@ -144,6 +173,7 @@ class MockBaseLlmEngine : BaseLlmEngine {
             }
         }
 
+        generateThrows?.let { throw it }
         // Return error if configured
         generateResult?.let { return it }
 
@@ -151,7 +181,7 @@ class MockBaseLlmEngine : BaseLlmEngine {
         return Result.success(
             GenerationResult(
                 text = responseText,
-                tokensGenerated = responseText.split(" ").size,
+                tokensGenerated = generateTokens ?: responseText.split(" ").size,
                 inferenceTimeMs = 100,
                 tokensPerSecond = 10f
             )
@@ -198,6 +228,8 @@ class MockBaseLlmEngine : BaseLlmEngine {
 
     override fun release() {
         releaseCallCount++
+        if (loading) releasedWhileLoading = true
+        if (generatesRunning > 0) releasedWhileGenerating = true
     }
 
     companion object {

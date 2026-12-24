@@ -15,6 +15,8 @@ package app.m1k3.ai.domain.chat
  * claude-sonnet-5, 2026-07-14) and its one-suggestion rule (2026-10-17); the separate ask is Android's own.
  * Context: Kev, 2026-12-18: "work on followups - we can draw from iOS here - would love them in chat and
  * voice mode"; he chose the separate ask and a chip in voice mode (tap it or say it; M1K3 never speaks it).
+ * Review: Kev + Claude Code, 2026-12-24: the question is shortened too, and a suggestion with a web address is dropped
+ * (a tap sends at once: Kev's call).
  * Confidence: 0.65 — the rules are tested; whether a 2B's suggestions earn their chip is for the eval and
  * Kev's ear.
  */
@@ -38,6 +40,9 @@ object FollowUp {
     /** An answer shorter than this ("Yes.") has nothing to follow. */
     const val MIN_ANSWER = 20
 
+    /** How much of the question the brain is shown: a pasted article would fill its window by itself. */
+    const val QUESTION_CHARS = 400
+
     const val NONE = "NONE"
 
     const val INSTRUCTIONS =
@@ -47,11 +52,11 @@ object FollowUp {
             "If nothing natural follows (small talk, thanks, a refusal, a finished topic), reply $NONE. " +
             "Reply with the message only."
 
-    /** The ask: the question, the answer (in part when long), and where the message goes. */
+    /** The ask: the question and the answer (each in part when long), and where the message goes. */
     fun prompt(
         question: String,
         answer: String,
-    ): String = "They asked: ${question.trim()}\n\nThe answer:\n${shortened(answer)}\n\nTheir next message:"
+    ): String = "They asked: ${shortened(question, QUESTION_CHARS)}\n\nThe answer:\n${shortened(answer, ANSWER_CHARS)}\n\nTheir next message:"
 
     /** Whether an answer is worth a follow-up at all. Small talk and one-word answers are not; the brain is not asked. */
     fun wanted(
@@ -84,14 +89,20 @@ object FollowUp {
         if (words.size < MIN_WORDS || words.size > MAX_WORDS) return null
         if (squashed(said) == squashed(question) || mostlyTheQuestion(words, question)) return null
         if (fromTheAssistant.containsMatchIn(said) || filler.matches(said)) return null
+        if (thanks.containsMatchIn(said) && '?' !in said) return null
+        // A tap sends it at once, and an address a brain made up is not one the person chose.
+        if (address.containsMatchIn(said)) return null
         return said
     }
 
-    private fun shortened(answer: String): String {
-        val text = answer.replace(codeBlock, "(code)").trim()
-        if (text.length <= ANSWER_CHARS) return text
-        val head = ANSWER_CHARS * 2 / 3
-        return text.take(head).trimEnd() + " … " + text.takeLast(ANSWER_CHARS - head).trimStart()
+    private fun shortened(
+        whole: String,
+        most: Int,
+    ): String {
+        val text = whole.replace(codeBlock, "(code)").trim()
+        if (text.length <= most) return text
+        val head = most * 2 / 3
+        return text.take(head).trimEnd() + " … " + text.takeLast(most - head).trimStart()
     }
 
     private fun squashed(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
@@ -111,6 +122,8 @@ object FollowUp {
     private val codeBlock = Regex("(?s)```.*?(```|$)")
     private val label =
         Regex("""(?i)^(?:\*\*)?(?:follow[ \-]?ups?|their next message|next message|suggestion)(?:\*\*)?\s*:\s*(?:\*\*)?""")
+    private val thanks = Regex("""(?i)^(?:thanks|thank you|cheers)\b""")
+    private val address = Regex("""(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.)""")
     private val arrayItem = Regex("""^\[\s*"([^"]*)"""")
     private val bullet = Regex("""^(?:[-*•]|\d+[.)])\s+""")
     private val fromTheAssistant =

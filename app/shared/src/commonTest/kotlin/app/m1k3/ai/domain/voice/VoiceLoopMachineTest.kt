@@ -198,4 +198,13 @@ class VoiceLoopMachineTest {
         m.handle(Ev.SpeechFinished)
         assertEquals(emptyList(), m.handle(Ev.Chosen("   ")))
     }
+
+    @Test
+    fun `a chosen follow-up never cuts off someone who has started speaking`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Partial("actually what"))
+        assertEquals(emptyList(), m.handle(Ev.Chosen("And by train?")))
+        assertEquals(St.Listening("actually what"), m.state)
+    }
 }

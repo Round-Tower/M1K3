@@ -117,7 +117,8 @@ class VoiceLoopMachine {
                 // Never over an answer still being written: the chip only shows once it is whole.
                 val stop =
                     when (s) {
-                        is VoiceLoopState.Listening -> VoiceLoopCommand.StopListening
+                        // Not over someone who has started speaking: the chip has gone (VoiceControls.followUp), a late tap may not have.
+                        is VoiceLoopState.Listening -> if (s.partial.isBlank()) VoiceLoopCommand.StopListening else return emptyList()
                         is VoiceLoopState.Speaking -> if (generationDone) VoiceLoopCommand.StopSpeaking else return emptyList()
                         is VoiceLoopState.Idle -> null
                         else -> return emptyList()

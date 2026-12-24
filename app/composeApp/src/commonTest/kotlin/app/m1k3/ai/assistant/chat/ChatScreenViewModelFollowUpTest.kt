@@ -1,5 +1,6 @@
 package app.m1k3.ai.assistant.chat
 
+import app.m1k3.ai.assistant.ai.BaseLlmEngine
 import app.m1k3.ai.assistant.history.ConversationRepository
 import app.m1k3.ai.assistant.mocks.MockBaseLlmEngine
 import app.m1k3.ai.assistant.mocks.MockDeviceInfoProvider
@@ -22,11 +23,16 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
  * Follow-ups (Kev, 2026-12-18): one next message, asked for after an answer lands, shown under it as a chip.
- * Big on LiteRT only, a second after the answer, and given up the moment the brain is wanted for anything else.
+ * A second after the answer, and given up the moment the brain is wanted for anything else.
+ *
+ * Review: Kev + Claude Code, 2026-12-24: the view model is built as the app builds it, on the TIER's model
+ * (`Gemma4_E2B`, whichever engine reads it). These tests used to hand it `Gemma4_E2B_LiteRt`, which the app never
+ * does, and passed while no chip could show on a phone. What decides is the loaded engine's own word.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatScreenViewModelFollowUpTest {
@@ -47,13 +53,15 @@ class ChatScreenViewModelFollowUpTest {
 
     private fun engine() =
         MockBaseLlmEngine().apply {
+            keepsPromptPrefix = false
             setStreamingTokens(listOf(answer))
             setGenerateText(suggestion)
         }
 
     private fun viewModel(
         engine: MockBaseLlmEngine,
-        model: LlmModel = LlmModel.Gemma4_E2B_LiteRt,
+        model: LlmModel = LlmModel.Gemma4_E2B,
+        factory: ((LlmModel) -> BaseLlmEngine)? = null,
         offer: () -> Boolean = { true },
     ): ChatScreenViewModel {
         val database = TestDatabaseFactory.createInMemoryDatabase()
@@ -68,6 +76,7 @@ class ChatScreenViewModelFollowUpTest {
             projectId = "test_project",
             memoryManager = null,
             initialModel = model,
+            engineFactory = factory,
             offerFollowUps = offer,
         )
     }
@@ -99,10 +108,10 @@ class ChatScreenViewModelFollowUpTest {
         }
 
     @Test
-    fun `a brain on llama dot cpp is not asked - it would lose the prompt it keeps for the next turn`() =
+    fun `an engine that keeps its prompt is not asked - it would lose it for the next turn`() =
         runTest {
-            val engine = engine()
-            val vm = viewModel(engine, model = LlmModel.default)
+            val engine = engine().apply { keepsPromptPrefix = true }
+            val vm = viewModel(engine)
             vm.initializeEngine()
             advanceUntilIdle()
 
@@ -200,5 +209,105 @@ class ChatScreenViewModelFollowUpTest {
 
             val sent = vm.uiState.value.messages.last { it.isUser }
             assertEquals(suggestion, sent.text)
+        }
+
+    @Test
+    fun `after a swap the engine now loaded decides, both ways`() =
+        runTest {
+            val keeps = engine().apply { keepsPromptPrefix = true }
+            val vm = viewModel(engine(), factory = { if (it == LlmModel.default) keeps else engine() })
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.switchModel(LlmModel.default)
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.messages.last().followUp, "the engine swapped in keeps its prompt")
+
+            vm.switchModel(LlmModel.Gemma4_E2B)
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceUntilIdle()
+            assertEquals(suggestion, vm.uiState.value.messages.last().followUp, "the engine swapped back in does not")
+        }
+
+    @Test
+    fun `a swap never frees an engine under a follow-up`() =
+        runTest {
+            val first = engine().apply { generateDelayMs = 5_000 }
+            val vm = viewModel(first, factory = { engine() })
+            vm.initializeEngine()
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceTimeBy(1_500)
+            assertEquals(1, first.generatesRunning)
+
+            vm.switchModel(LlmModel.default)
+            advanceUntilIdle()
+
+            assertEquals(1, first.releaseCallCount)
+            assertFalse(first.releasedWhileGenerating)
+        }
+
+    @Test
+    fun `words another app shared are offered no follow-up - a tap would make them the person's own`() =
+        runTest {
+            val engine = engine()
+            val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+
+            vm.sendSharedText("How far is Cork from Dublin?")
+            advanceUntilIdle()
+
+            assertEquals(answer, vm.uiState.value.messages.last().text)
+            assertNull(vm.uiState.value.messages.last().followUp)
+            assertEquals(0, engine.generateCallCount)
+        }
+
+    @Test
+    fun `sending a follow-up leaves what is typed in the composer`() =
+        runTest {
+            val vm = viewModel(engine())
+            vm.initializeEngine()
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceUntilIdle()
+
+            vm.updateInputText("and what about")
+            vm.sendFollowUp(suggestion)
+            advanceTimeBy(500)
+
+            assertEquals(suggestion, vm.uiState.value.messages.last { it.isUser }.text)
+            assertEquals("and what about", vm.uiState.value.inputText)
+        }
+
+    @Test
+    fun `a follow-up that throws shows no chip and breaks nothing`() =
+        runTest {
+            val engine = engine().apply { generateThrows = IllegalStateException("native") }
+            val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.messages.last().followUp)
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
+    fun `a follow-up that ran out of room is dropped, not shown cut short`() =
+        runTest {
+            val engine = engine().apply { generateTokens = FollowUp.MAX_TOKENS }
+            val vm = viewModel(engine)
+            vm.initializeEngine()
+            advanceUntilIdle()
+            ask(vm, "How far is Cork from Dublin?")
+            advanceUntilIdle()
+
+            assertEquals(1, engine.generateCallCount)
+            assertNull(vm.uiState.value.messages.last().followUp)
         }
 }

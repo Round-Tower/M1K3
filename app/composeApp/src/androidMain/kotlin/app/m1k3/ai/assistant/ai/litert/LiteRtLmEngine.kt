@@ -188,6 +188,9 @@ class LiteRtLmEngine(
 
     override val windowTokens: Int get() = tuning.nCtx
 
+    /** Each answer is a conversation of its own ([LiteRtLoadedModel.answer]), so there is no prompt here to lose. */
+    override val keepsPromptPrefix: Boolean get() = false
+
     override suspend fun initialize(): Result<Unit> = load(encoders = media && encodersAtLoad)
 
     /**

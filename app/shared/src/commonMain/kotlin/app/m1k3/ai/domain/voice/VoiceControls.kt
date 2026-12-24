@@ -112,6 +112,27 @@ object VoiceControls {
             VoiceMicAction.MUTE, VoiceMicAction.NONE -> null
         }
 
+    /**
+     * The follow-up chip's words on the voice screen, or null to draw none. It shows where
+     * [VoiceLoopMachine] takes a tap on it ([VoiceLoopEvent.Chosen]: parked, listening, or saying a whole
+     * answer), and goes once the person has started saying something else: they are no longer choosing.
+     *
+     * Signed: Kev + claude-opus-5.5, 2026-12-24. Prior: none (new function; the rule sat in VoiceScreen).
+     * Context: the follow-ups stream (Kev, 2026-12-18: "in chat and voice mode"). Confidence 0.75: hiding it
+     * under a partial is mine, unseen by Kev.
+     */
+    fun followUp(
+        state: VoiceLoopState,
+        followUp: String?,
+    ): String? {
+        val words = followUp?.takeIf { it.isNotBlank() } ?: return null
+        return when (state) {
+            VoiceLoopState.Idle, is VoiceLoopState.Speaking -> words
+            is VoiceLoopState.Listening -> words.takeIf { state.partial.isBlank() }
+            else -> null
+        }
+    }
+
     fun faceTap(state: VoiceLoopState): VoiceMicAction =
         when (state) {
             VoiceLoopState.Idle -> VoiceMicAction.START_LISTENING

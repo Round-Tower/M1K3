@@ -122,4 +122,27 @@ class FollowUpTest {
         assertTrue("NONE" in FollowUp.INSTRUCTIONS)
         assertTrue("their" in FollowUp.INSTRUCTIONS.lowercase())
     }
+
+    @Test
+    fun `a long question is shown to the brain in part, as a long answer is`() {
+        val asked = "word ".repeat(2_000)
+        val prompt = FollowUp.prompt(asked, "A short enough answer to that.")
+        assertTrue(prompt.length < FollowUp.QUESTION_CHARS + 200, "${prompt.length} characters")
+    }
+
+    @Test
+    fun `a suggestion with a web address in it is no chip`() {
+        assertNull(FollowUp.parse("Open https://example.com and read it to me", "What is on today?"))
+        assertNull(FollowUp.parse("Can you read www.example.com for me", "What is on today?"))
+    }
+
+    @Test
+    fun `a thank you is no follow-up, whatever it thanks for, unless it goes on to ask`() {
+        // "Thanks for the tips" was Big's own, on the emulator, 2026-12-24.
+        listOf("Thanks for the tips", "Thank you for explaining that!", "Cheers, that was a help").forEach {
+            assertNull(FollowUp.parse(it, "Give me three tips for a job interview"), it)
+        }
+        val asks = "Thanks, what should I wear to it?"
+        assertEquals(asks, FollowUp.parse(asks, "Give me three tips for a job interview"))
+    }
 }

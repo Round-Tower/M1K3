@@ -1526,7 +1526,17 @@ class ChatWithToolsUseCase(
                 system = FollowUp.INSTRUCTIONS,
             )
         val config = GenerationConfig(maxTokens = FollowUp.MAX_TOKENS, temperature = 0.7f, thinking = false)
-        return aiEngine.generate(prompt, config).getOrNull()?.let { FollowUp.parse(it.text, question) }
+        val written =
+            try {
+                aiEngine.generate(prompt, config).getOrNull()
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "No follow-up: the brain threw" }
+                null
+            }
+        // One that used all its room was cut, not finished.
+        return written?.takeIf { it.tokensGenerated < FollowUp.MAX_TOKENS }?.let { FollowUp.parse(it.text, question) }
     }
 
     private suspend fun buildPromptWithTools(
