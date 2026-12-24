@@ -1,7 +1,7 @@
 # 0013. Engines are chosen per model family; Apple's `LanguageModel` is the outward contract, not the engine seam
 
 Date: 2026-12-17
-Status: PROPOSED (Kev to decide). Realigns ADR 0001, whose factual premises have moved; its core
+Status: ACCEPTED (Kev, 2026-12-24), eval-only: Qwen3.5-4B stays Lil. Realigns ADR 0001, whose factual premises have moved; its core
 (M1K3 keeps its own tuning and reasoning split below any protocol) stands.
 Proposed by: Kev + claude-opus-5-5 (decider: Kev)
 Came from: the December model and engine review (Kev's upload, 2026-12-17) and Kev's steer the same
@@ -112,6 +112,9 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   Still owed before a LiteRT brain ships: the LiteRT pins are not in `weights-manifest.json`, so a third-party
   mirror can't check them (add an artefacts section with its own drift test), and "Free up space" still
   offers the LiteRT folders for removal.
+- **One tokenizer folder, two readers.** An MLX eval brain of the same mlx-community repo loads `main`, unpinned, into
+  the folder LiteRT's tokenizer pin judges. If `main` moves past the pin, a LiteRT load deletes and refetches those
+  small files (and logs it as tampering), and refuses when offline. Eval-only today: don't alternate the two offline.
 - **The window, and what happens past it.** LiteRT allocates the whole KV window up front, and E4B's decode
   follows the window allocated, not the tokens used (36.7 tok/s at 32K, 48.7 at 16K; the eval README's sweep).
   Lil's budget assumes 32,768 and the provider checks nothing before a send. v0.20.1 refuses an over-long prompt
@@ -205,3 +208,5 @@ and reach the downloader per call (why not `PinnedWeights` is in the item); the 
 tokenizer M1K3 can't use, so the separate download stays, hash-pinned. 16K is the eval default; the send guard
 still gates a LiteRT Lil a person can pick. The network item is fixed in code; the re-measure is owed.
 Confidence 0.8.
+Review: Kev + Claude Code, 2026-12-24 — accepted by Kev: LiteRT-LM lands as an eval-only engine and Qwen3.5-4B stays Lil
+while Gemma is slower. Nothing on the owed list is waived. Confidence unchanged.
