@@ -34,11 +34,14 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the footers that were `Text("…" + "…")` joins (a
 //  verbatim String the catalog never sees) are single literals, so they extract as keys. English unchanged
 //  (a script compared every merged literal with its old join: 0 of 24 differ).
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — sections inside General now, not a pane. The Status section went (two read-outs nobody acts on);
+//  generation stats sit with Diagnostics. Confidence 0.8 (verify-by-launch).
 
 import M1K3Inference
 import SwiftUI
 
-struct AdvancedSettingsPane: View {
+/// Mounted inside General's Form: sections, not a pane.
+struct AdvancedSettingsSections: View {
     @Environment(AppEnvironment.self) private var env
     @AppStorage(AppEnvironment.showGenerationStatsKey) private var showGenerationStats = false
     @AppStorage(AppEnvironment.includeMetricDigestsInIssueKey) private var includeMetricDigests = false
@@ -47,7 +50,7 @@ struct AdvancedSettingsPane: View {
     @State private var issueTruncated = false
     @State private var whatHappened = ""
     var body: some View {
-        Form {
+        Group {
             Section {
                 LabeledContent("Mode",
                                value: env.usingMLXEmbeddings ? "MLX EmbeddingGemma 2 (semantic)" : "Hashing (offline)")
@@ -70,15 +73,10 @@ struct AdvancedSettingsPane: View {
                     }
                 }
             } header: {
-                SettingsHeader("Embeddings", systemImage: "point.3.connected.trianglepath.dotted")
+                SettingsHeader("Search index", systemImage: "point.3.connected.trianglepath.dotted")
             } footer: {
-                Text(
-                    """
-                    Semantic MLX embeddings improve retrieval but download a model on \
-                    first use and re-embed every stored chunk.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("Semantic search finds notes by meaning. It downloads a model once, and switching rebuilds the index.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
 
             Section {
@@ -107,41 +105,12 @@ struct AdvancedSettingsPane: View {
             } header: {
                 SettingsHeader("Call recording", systemImage: "phone.bubble")
             } footer: {
-                Text(
-                    """
-                    Record a call from the chat toolbar (consent-gated). With transcription \
-                    enabled, a stopped recording is transcribed, summarised, encrypted, and \
-                    indexed — on-device.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("With transcription on, calls are summarised and searchable, all on this Mac.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
 
             Section {
-                Toggle("Show generation stats", isOn: $showGenerationStats)
-            } header: {
-                SettingsHeader("Generation stats", systemImage: "gauge.with.dots.needle.33percent")
-            } footer: {
-                Text(
-                    """
-                    A testing aid: shows context tokens and tokens/sec under each answer \
-                    from Lil or Big. Mini (Apple's on-device model) doesn't report \
-                    generation metrics.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
-            }
-
-            Section {
-                LabeledContent("Indexed items", value: "\(env.indexedItemCount)")
-                    .monospacedDigit()
-                LabeledContent("Model availability",
-                               value: env.providerAvailable ? "Ready" : "Unavailable")
-            } header: {
-                SettingsHeader("Status", systemImage: "info.circle")
-            }
-
-            Section {
+                Toggle("Show generation stats (Lil and Big)", isOn: $showGenerationStats)
                 Toggle("Include on-device crash/hang summaries", isOn: $includeMetricDigests)
                 TextField("What happened? (optional)", text: $whatHappened, axis: .vertical)
                     .lineLimit(2 ... 5)
@@ -172,17 +141,14 @@ struct AdvancedSettingsPane: View {
             }
 
             Section {
+                // On the button, not the Group: a Group hands its modifiers to every section.
                 Button("Third-party licenses") { showLicenses = true }
                     .buttonStyle(.glass)
+                    .sheet(isPresented: $showLicenses) { LicensesView() }
             } footer: {
                 Text("M1K3 is built with open-source components. Everything runs on this Mac.")
                     .font(.callout).foregroundStyle(.readableSecondary)
             }
-        }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .sheet(isPresented: $showLicenses) {
-            LicensesView()
         }
     }
 }

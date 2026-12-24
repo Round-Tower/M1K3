@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "More" : {
+
+    },
     "Open" : {
       "shouldTranslate" : true
     },
@@ -5042,6 +5045,9 @@
     "Show exactly what that sends" : {
 
     },
+    "Shows brains that run somewhere else" : {
+
+    },
     "Shows the page beside M1K3" : {
       "localizations" : {
         "de" : {
@@ -6762,15 +6768,6 @@
           }
         }
       }
-    },
-    "Each one gets my tools, your memories and your files." : {
-
-    },
-    "On this device" : {
-
-    },
-    "Somewhere else" : {
-
     }
   },
   "version" : "1.0"

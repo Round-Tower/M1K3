@@ -52,4 +52,23 @@ struct ChatChromeScanTests {
         #expect(group.lowerBound < spacer.lowerBound, "the spacer is not after the chat items")
         #expect(spacer.lowerBound < review.lowerBound, "Review is not after the spacer")
     }
+
+    @Test("the avatar switch and Record call sit in one menu; a live recording keeps its Stop in the toolbar")
+    func toolbarIsShort() throws {
+        let code = try Self.code("M1K3App/ContentView.swift")
+        let items = try #require(code.components(separatedBy: "private var chatToolbarItems: some View {").dropFirst().first)
+        let menu = try #require(items.range(of: "Menu {"), "no More menu")
+        let stop = try #require(items.range(of: "Stop recording"), "a live recording lost its Stop")
+        #expect(stop.lowerBound < menu.lowerBound, "Stop recording is buried in the menu")
+        for moved in ["Record call", "avatarDisplay.toggled"] {
+            let at = try #require(items.range(of: moved), "\(moved) is gone")
+            #expect(at.lowerBound > menu.lowerBound, "\(moved) is back in the toolbar")
+        }
+    }
+
+    @Test("auto-speak is a Settings switch; the message box shows it only while it is on, as the way to stop it")
+    func autoSpeakLeavesTheMessageBox() throws {
+        #expect(try Self.code("M1K3App/ContentView.swift").contains("if autoSpeakEnabled {\n                    Button {"))
+        #expect(try Self.code("M1K3App/Settings/M1K3SettingsPane.swift").contains("Toggle(\"Auto-speak answers\""))
+    }
 }

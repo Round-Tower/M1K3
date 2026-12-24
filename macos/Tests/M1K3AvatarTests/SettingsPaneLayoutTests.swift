@@ -44,10 +44,10 @@ struct SettingsPaneLayoutTests {
         #expect(downloads.contains("retiredWeights"))
     }
 
-    @Test("the pane list is M1K3, Brains & downloads, You, Privacy, Brain at Home, Server, General, Advanced — in that order")
+    @Test("the pane list is M1K3, Brains & downloads, You, Privacy, Brain at Home, Server, General — in that order")
     func paneOrder() throws {
         let code = try Self.code("M1K3App/SettingsView.swift")
-        #expect(code.contains("case m1k3, downloads, you, privacy, brainAtHome, mcp, general, advanced"))
+        #expect(code.contains("case m1k3, downloads, you, privacy, brainAtHome, mcp, general"))
         #expect(code.contains("case .downloads: Text(\"Brains & downloads\")"))
         #expect(code.contains("case .downloads: \"arrow.down.circle\""))
         #expect(code.contains("case .downloads: DownloadsSettingsPane()"))
@@ -57,10 +57,22 @@ struct SettingsPaneLayoutTests {
         #expect(code.contains("case .mcp: MCPServerSettingsPane()"))
     }
 
+    @Test("Advanced is folded into General, whole: the call model, the index, diagnostics and the licences")
+    func generalHoldsAdvanced() throws {
+        let general = try Self.code("M1K3App/Settings/GeneralSettingsPane.swift")
+        #expect(general.contains("AdvancedSettingsSections()"))
+        let advanced = try Self.code("M1K3App/Settings/AdvancedSettingsPane.swift")
+        for kept in ["enableCallTranscription()", "switchEmbeddings(", "IssueReporter.reportIssue(", "LicensesView()",
+                     "showGenerationStats"]
+        {
+            #expect(advanced.contains(kept), "the fold lost \(kept)")
+        }
+    }
+
     @Test("Advanced no longer mounts auditions, weight import or the agent log")
     func advancedLostAuditionsAndImport() throws {
         let code = try Self.code("M1K3App/Settings/AdvancedSettingsPane.swift")
-        #expect(code.contains("struct AdvancedSettingsPane"), "scan is not reading the Advanced pane")
+        #expect(code.contains("struct AdvancedSettingsSections"), "scan is not reading the Advanced pane")
         for gone in ["ModelAuditionSection", "weightImportSection", "weightImportState",
                      "Import weights", "NSOpenPanel", "conversationLogSection"]
         {

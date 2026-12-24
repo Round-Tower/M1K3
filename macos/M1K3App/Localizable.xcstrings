@@ -1,6 +1,30 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A short note every couple of hours. Kept on this Mac for a week." : {
+
+    },
+    "Alerts and sound" : {
+
+    },
+    "Auto-route picks the brain that fits the moment." : {
+
+    },
+    "Background alerts say an answer or a brain is ready, never what the answer says." : {
+
+    },
+    "Dyslexia-friendly uses OpenDyslexic. Bionic bolds the start of each word." : {
+
+    },
+    "M1K3 Voice is a one-time download. Character changes its tone." : {
+
+    },
+    "Menu bar only: M1K3 starts quietly, and opens from the menu bar." : {
+
+    },
+    "More" : {
+
+    },
     "Open code block" : {
       "shouldTranslate" : true
     },
@@ -1016,34 +1040,6 @@
     "A serif face; some readers find the strokes easier to track." : {
 
     },
-    "A small pill under your menu bar shows your companion and what M1K3 is saying — even with the window closed. Off by default." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine kleine Kapsel unter deiner Menüleiste zeigt deinen Begleiter und was M1K3 gerade sagt – auch bei geschlossenem Fenster. Standardmäßig aus."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una pequeña píldora bajo la barra de menús muestra a tu compañero y lo que dice M1K3, incluso con la ventana cerrada. Desactivada por defecto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une petite pastille sous ta barre des menus affiche ton compagnon et ce que dit M1K3 — même fenêtre fermée. Désactivée par défaut."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uma pequena pílula sob a barra de menus mostra seu companheiro e o que o M1K3 está dizendo — mesmo com a janela fechada. Desligada por padrão."
-          }
-        }
-      }
-    },
     "A soft halo around the creature while M1K3's voice is speaking. It holds still when Reduce Motion is on." : {
       "localizations" : {
         "de" : {
@@ -1071,9 +1067,6 @@
           }
         }
       }
-    },
-    "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics." : {
-
     },
     "API key" : {
       "localizations" : {
@@ -1819,34 +1812,6 @@
         }
       }
     },
-    "App Store" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store"
-          }
-        }
-      }
-    },
     "Apple Intelligence isn't available here, so I'll fetch my own brain — %@ M1K3, a one-time %@ download. Still fully on this Mac." : {
       "localizations" : {
         "en" : {
@@ -1859,34 +1824,6 @@
     },
     "Apple Intelligence isn’t available on this Mac. M1K3’s own Mini runs here after a one-time download." : {
 
-    },
-    "Apple Speech works by default; WhisperKit is higher accuracy after a one-time download and applies on the next launch. Echo cancellation stops M1K3 hearing itself, at some cost to accuracy in a quiet room." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Speech funktioniert standardmäßig; WhisperKit ist nach einem einmaligen Download genauer und wirkt ab dem nächsten Start. Die Echounterdrückung verhindert, dass M1K3 sich selbst hört, kostet in einem ruhigen Raum aber etwas Genauigkeit."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Speech es la opción predeterminada; WhisperKit es más preciso tras una descarga única y se aplica la próxima vez que abras M1K3. La cancelación de eco evita que M1K3 se oiga a sí mismo, a costa de algo de precisión en una habitación silenciosa."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple Speech fonctionne par défaut ; WhisperKit est plus précis après un téléchargement unique et prend effet au prochain lancement. L’annulation d’écho empêche M1K3 de s’entendre lui-même, au prix d’un peu de précision dans une pièce calme."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Apple Speech funciona por padrão; o WhisperKit tem mais precisão depois de um download único e passa a valer na próxima abertura do app. O cancelamento de eco impede que o M1K3 ouça a si mesmo, com alguma perda de precisão em um ambiente silencioso."
-          }
-        }
-      }
     },
     "Approve" : {
       "localizations" : {
@@ -2507,62 +2444,6 @@
         }
       }
     },
-    "Auto-speak is on — M1K3 reads answers aloud" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisches Vorlesen ist eingeschaltet – M1K3 liest Antworten vor"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lectura automática activada: M1K3 lee las respuestas en voz alta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lecture automatique activée — M1K3 lit les réponses à voix haute"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A fala automática está ligada — o M1K3 lê as respostas em voz alta"
-          }
-        }
-      }
-    },
-    "Auto-speak — M1K3 reads answers aloud as they arrive" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisch vorlesen – M1K3 liest Antworten vor, sobald sie eintreffen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lectura automática: M1K3 lee las respuestas en voz alta a medida que llegan"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lecture automatique — M1K3 lit les réponses à voix haute dès leur arrivée"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fala automática — o M1K3 lê as respostas em voz alta conforme chegam"
-          }
-        }
-      }
-    },
     "Back to the chat (⌘⇧V)" : {
       "localizations" : {
         "de" : {
@@ -2948,9 +2829,6 @@
           }
         }
       }
-    },
-    "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare." : {
-
     },
     "Built-in · no download" : {
       "localizations" : {
@@ -5451,34 +5329,6 @@
     "Email this one exchange to Round Tower — you see the exact text first" : {
 
     },
-    "Embeddings" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Embeddings"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Embeddings"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Embeddings"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Embeddings"
-          }
-        }
-      }
-    },
     "Enable WhisperKit (downloads model)" : {
       "localizations" : {
         "de" : {
@@ -5542,9 +5392,6 @@
 
     },
     "Every couple of hours M1K3 can take stock — what it learned, who called in, how the machine is doing — and write a short note. Turn it on in Settings → M1K3. Kept on this machine only." : {
-
-    },
-    "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts." : {
 
     },
     "Export %@" : {
@@ -6018,34 +5865,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geral"
-          }
-        }
-      }
-    },
-    "Generation stats" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Generierungsstatistik"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estadísticas de generación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistiques de génération"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estatísticas de geração"
           }
         }
       }
@@ -6592,34 +6411,6 @@
         }
       }
     },
-    "How M1K3's replies are typeset. Dyslexia-friendly uses OpenDyslexic; Bionic reader bolds the start of each word to guide the eye." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So werden M1K3s Antworten gesetzt. „Legastheniefreundlich“ nutzt OpenDyslexic; „Bionic Reader“ setzt den Anfang jedes Wortes fett, um das Auge zu führen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cómo se muestra el texto de las respuestas de M1K3. Apto para dislexia usa OpenDyslexic; Lectura biónica pone en negrita el principio de cada palabra para guiar la vista."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La mise en forme des réponses de M1K3. « Adapté à la dyslexie » utilise OpenDyslexic ; « Lecture bionique » met en gras le début de chaque mot pour guider l’œil."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Como as respostas do M1K3 são formatadas. A opção Para dislexia usa a OpenDyslexic; a Leitura biônica põe em negrito o início de cada palavra para guiar o olhar."
-          }
-        }
-      }
-    },
     "How should I sound?" : {
       "localizations" : {
         "de" : {
@@ -6889,34 +6680,6 @@
     },
     "Include on-device crash/hang summaries" : {
 
-    },
-    "Indexed items" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Indexierte Einträge"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elementos indexados"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Éléments indexés"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Itens indexados"
-          }
-        }
-      }
     },
     "Install" : {
       "localizations" : {
@@ -8563,34 +8326,6 @@
         }
       }
     },
-    "Model availability" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modellverfügbarkeit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disponibilidad del modelo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disponibilité du modèle"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disponibilidade do modelo"
-          }
-        }
-      }
-    },
     "Model unavailable" : {
       "localizations" : {
         "de" : {
@@ -8811,34 +8546,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nome"
-          }
-        }
-      }
-    },
-    "Narration HUD" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sprech-HUD"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HUD de narración"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HUD de narration"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HUD de narração"
           }
         }
       }
@@ -9811,34 +9518,6 @@
         }
       }
     },
-    "Notifications" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mitteilungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notificaciones"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notificações"
-          }
-        }
-      }
-    },
     "Notify me in the background" : {
       "localizations" : {
         "de" : {
@@ -10728,9 +10407,6 @@
         }
       }
     },
-    "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself." : {
-
-    },
     "Pixel face" : {
       "localizations" : {
         "de" : {
@@ -11107,33 +10783,8 @@
         }
       }
     },
-    "Ratings are how other people find a small app. This opens the App Store's review sheet; M1K3 himself asks at most once per release, and only after a few days together." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über Bewertungen finden andere Leute eine kleine App. Hier öffnet sich das Bewertungsfenster des App Store; M1K3 selbst fragt höchstens einmal pro Version und erst nach ein paar gemeinsamen Tagen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las valoraciones son lo que permite a otras personas encontrar una app pequeña. Esto abre la hoja de valoración del App Store; el propio M1K3 lo pide como mucho una vez por versión, y solo después de unos días juntos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "C’est grâce aux notes que d’autres découvrent une petite app. Ceci ouvre la fenêtre de notation de l’App Store ; M1K3 lui-même demande au plus une fois par version, et seulement après quelques jours passés ensemble."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "É pelas avaliações que outras pessoas encontram um app pequeno. Isto abre a janela de avaliação da App Store; o próprio M1K3 pede no máximo uma vez por versão, e só depois de alguns dias juntos."
-          }
-        }
-      }
+    "Ratings are how other people find a small app." : {
+
     },
     "Re-approve" : {
       "localizations" : {
@@ -11360,34 +11011,6 @@
         }
       }
     },
-    "Reasoning models think before answering — sharper on hard questions, slower on small talk. Auto decides per turn; voice mode has its own toggle and ignores this setting." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelle, die nachdenken, überlegen vor der Antwort – treffsicherer bei schwierigen Fragen, langsamer beim Smalltalk. „Auto“ entscheidet bei jeder Nachricht neu; der Sprachmodus hat einen eigenen Schalter und ignoriert diese Einstellung."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los modelos de razonamiento piensan antes de responder: más precisos en preguntas difíciles, más lentos en la charla informal. Auto decide en cada turno; el modo de voz tiene su propio interruptor e ignora este ajuste."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les modèles de raisonnement réfléchissent avant de répondre — plus pointus sur les questions difficiles, plus lents pour bavarder. Auto décide à chaque échange ; le mode vocal a son propre réglage et ignore celui-ci."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelos de raciocínio pensam antes de responder — mais afiados em perguntas difíceis, mais lentos em conversas simples. O Automático decide a cada mensagem; o modo de voz tem seu próprio interruptor e ignora este ajuste."
-          }
-        }
-      }
-    },
     "Rebuilding index…" : {
       "localizations" : {
         "de" : {
@@ -11586,9 +11209,6 @@
           }
         }
       }
-    },
-    "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device." : {
-
     },
     "Record call" : {
       "localizations" : {
@@ -12677,6 +12297,9 @@
         }
       }
     },
+    "Search index" : {
+
+    },
     "Search Knowledge" : {
       "localizations" : {
         "de" : {
@@ -12848,33 +12471,8 @@
         }
       }
     },
-    "Semantic MLX embeddings improve retrieval but download a model on first use and re-embed every stored chunk." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Semantische MLX-Embeddings verbessern die Suche, laden aber bei der ersten Nutzung ein Modell herunter und berechnen die Embeddings aller gespeicherten Abschnitte neu."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los embeddings semánticos de MLX mejoran la recuperación, pero descargan un modelo la primera vez que se usan y vuelven a calcular los embeddings de cada fragmento guardado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les embeddings MLX sémantiques améliorent la recherche, mais téléchargent un modèle à la première utilisation et réindexent chaque fragment stocké."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os embeddings semânticos MLX melhoram a recuperação, mas baixam um modelo no primeiro uso e recalculam os embeddings de cada trecho armazenado."
-          }
-        }
-      }
+    "Semantic search finds notes by meaning. It downloads a model once, and switching rebuilds the index." : {
+
     },
     "Send" : {
       "localizations" : {
@@ -13187,7 +12785,7 @@
     "Shared from M1K3 · m1k3.app" : {
 
     },
-    "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops." : {
+    "Show generation stats (Lil and Big)" : {
 
     },
     "Show M1K3's avatar behind the chat" : {
@@ -13363,34 +12961,6 @@
     },
     "Show exactly what that sends" : {
 
-    },
-    "Show generation stats" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Generierungsstatistik anzeigen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar estadísticas de generación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher les statistiques de génération"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar estatísticas de geração"
-          }
-        }
-      }
     },
     "Show in menu bar only (hide Dock icon)" : {
       "localizations" : {
@@ -14039,6 +13609,9 @@
         }
       }
     },
+    "Stop reading answers aloud" : {
+
+    },
     "Stop recording" : {
       "localizations" : {
         "de" : {
@@ -14154,7 +13727,7 @@
         }
       }
     },
-    "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo." : {
+    "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo." : {
 
     },
     "Switch" : {
@@ -14296,6 +13869,9 @@
           }
         }
       }
+    },
+    "Thinking is slower, and better on hard questions. Voice mode has its own switch." : {
+
     },
     "THINKING…" : {
       "localizations" : {
@@ -16418,6 +15994,9 @@
         }
       }
     },
+    "WhisperKit is more accurate, after a one-time download. Keeping other audio out costs a little accuracy in a quiet room." : {
+
+    },
     "WhisperKit ready" : {
       "localizations" : {
         "de" : {
@@ -16445,6 +16024,9 @@
           }
         }
       }
+    },
+    "With transcription on, calls are summarised and searchable, all on this Mac." : {
+
     },
     "Write a short description of this photo and remember it. The description stays on this device." : {
 
@@ -17371,34 +16953,6 @@
     },
     "“%@” wants to pair" : {
 
-    },
-    "“Menu bar only” hides the Dock icon and starts M1K3 quietly — open it anytime from the menu bar." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Nur Menüleiste“ blendet das Dock-Symbol aus und startet M1K3 im Hintergrund – öffne es jederzeit über die Menüleiste."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Solo en la barra de menús” oculta el icono del Dock e inicia M1K3 discretamente: ábrelo cuando quieras desde la barra de menús."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« Uniquement dans la barre des menus » masque l’icône du Dock et lance M1K3 discrètement — ouvre-le quand tu veux depuis la barre des menus."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Só na barra de menus” oculta o ícone do Dock e inicia o M1K3 discretamente — abra-o quando quiser pela barra de menus."
-          }
-        }
-      }
     },
     "•" : {
       "shouldTranslate" : false

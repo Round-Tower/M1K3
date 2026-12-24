@@ -30,6 +30,8 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the footers that were `Text("…" + "…")` joins (a
 //  verbatim String the catalog never sees) are single literals, so they extract as keys. English unchanged
 //  (a script compared every merged literal with its old join: 0 of 24 differ).
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — alerts, the heads-up display and sounds share one section; Advanced's sections live here; one-line footers.
+//  Confidence 0.8 (verify-by-launch).
 
 import AppKit
 import M1K3Inference
@@ -56,19 +58,7 @@ struct GeneralSettingsPane: View {
                     .onChange(of: notifyOnLongTurn) { _, on in
                         Task { await env.setLongTurnNotifications(on) }
                     }
-            } header: {
-                SettingsHeader("Notifications", systemImage: "bell")
-            } footer: {
-                Text(
-                    """
-                    Pings you when a long reply finishes or a brain loads — only \
-                    while M1K3's in the background, never with the reply itself.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
-            }
-
-            Section {
+                Toggle("Show a heads-up display while M1K3 talks", isOn: $notchHUDEnabled)
                 Toggle("Sound effects", isOn: $soundEffectsEnabled)
                     .onChange(of: soundEffectsEnabled) { _, on in
                         env.soundEffects.isEnabled = on
@@ -81,31 +71,13 @@ struct GeneralSettingsPane: View {
                     }
                     .disabled(!soundEffectsEnabled)
             } header: {
-                SettingsHeader("Sound effects", systemImage: "speaker.wave.2")
+                SettingsHeader("Alerts and sound", systemImage: "bell")
             } footer: {
-                Text(
-                    """
-                    Short earcons for errors, saved memories, and voice mode waking \
-                    up — never over M1K3's voice. The dial-up sound plays while a \
-                    brain loads and has its own switch since it loops.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("Background alerts say an answer or a brain is ready, never what the answer says.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
 
-            Section {
-                Toggle("Show a heads-up display while M1K3 talks", isOn: $notchHUDEnabled)
-            } header: {
-                SettingsHeader("Narration HUD", systemImage: "text.bubble")
-            } footer: {
-                Text(
-                    """
-                    A small pill under your menu bar shows your companion and what \
-                    M1K3 is saying — even with the window closed. Off by default.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
-            }
+            AdvancedSettingsSections()
 
             Section {
                 // User-initiated: bypasses ReviewPromptLedger on purpose (no
@@ -114,17 +86,9 @@ struct GeneralSettingsPane: View {
                     NSWorkspace.shared.open(ReviewPromptPolicy.writeReviewURL(storefront: .macAppStore))
                 }
                 .buttonStyle(.glass)
-            } header: {
-                SettingsHeader("App Store", systemImage: "star")
             } footer: {
-                Text(
-                    """
-                    Ratings are how other people find a small app. This opens the \
-                    App Store's review sheet; M1K3 himself asks at most once per release, \
-                    and only after a few days together.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("Ratings are how other people find a small app.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
         }
         .formStyle(.grouped)
@@ -174,13 +138,8 @@ struct GeneralSettingsPane: View {
         } header: {
             SettingsHeader("Startup", systemImage: "power")
         } footer: {
-            Text(
-                """
-                \u{201C}Menu bar only\u{201D} hides the Dock icon and starts M1K3 quietly \
-                — open it anytime from the menu bar.
-                """
-            )
-            .font(.callout).foregroundStyle(.readableSecondary)
+            Text("Menu bar only: M1K3 starts quietly, and opens from the menu bar.")
+                .font(.callout).foregroundStyle(.readableSecondary)
         }
     }
 

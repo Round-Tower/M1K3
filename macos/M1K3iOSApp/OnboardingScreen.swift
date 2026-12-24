@@ -49,6 +49,7 @@
 //  Review: Kev + claude-opus-5.6, 2026-12-24 (later) — the brain step, redrawn (Kev: "happy for you to overhaul the UI
 //  here"): the model is each card's headline (`BrainCardWords`), one line replaces the paragraph, and the brains on this
 //  device sit apart from Home and Private Cloud. Confidence 0.8 (seen on the Simulator, not a phone).
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — less on the first screen: only the brains on this device, with Home and Private Cloud behind "More". Confidence 0.8.
 
 import M1K3Avatar
 import M1K3Inference
@@ -68,6 +69,9 @@ struct OnboardingScreen: View {
 
     @State private var step: Step = .brain
     @State private var pairing = false
+    /// Home and Private Cloud, folded behind "More" where the device has a brain of its own.
+    @State private var showsElsewhere = false
+    @AccessibilityFocusState private var homeFocused: Bool
     /// A creature's USDZ takes a beat to load on an A12 — say so (QA round 2).
     @State private var faceLoading = false
 
@@ -195,22 +199,26 @@ struct OnboardingScreen: View {
     private var brainStep: some View {
         VStack(spacing: 12) {
             if menu.hasLocalBrain {
-                VStack(alignment: .leading, spacing: 4) {
-                    groupTitle("On this device")
-                    Text("Each one gets my tools, your memories and your files.")
-                        .font(.callout)
-                        .foregroundStyle(Self.copy)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(menu.options) { option in
                     if case let .tier(tier) = option { brainCard(tier) }
                 }
-                groupTitle("Somewhere else").padding(.top, 12)
             }
-            if menu.options.contains(.brainAtHome) { homeCard }
-            if privateCloudCard != .hidden {
-                privateCloudBrainCard
+            if showsElsewhere || !menu.hasLocalBrain {
+                // "More" is gone once tapped, so VoiceOver lands on what it opened.
+                homeCard.accessibilityFocused($homeFocused)
+                if privateCloudCard != .hidden { privateCloudBrainCard }
+            } else {
+                // Home and Private Cloud think somewhere else: one tap away, not four cards at once.
+                Button("More") {
+                    withAnimation(.easeInOut(duration: 0.25)) { showsElsewhere = true }
+                    homeFocused = true
+                }
+                .font(.callout)
+                .foregroundStyle(Self.copy)
+                .frame(minWidth: 88, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows brains that run somewhere else")
             }
         }
         .padding(.horizontal, 20)
@@ -304,14 +312,6 @@ struct OnboardingScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             footnoteLine(footnote)
         }
-    }
-
-    private func groupTitle(_ words: LocalizedStringKey) -> some View {
-        Text(words)
-            .font(.headline)
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private func footnoteLine(_ words: String) -> some View {

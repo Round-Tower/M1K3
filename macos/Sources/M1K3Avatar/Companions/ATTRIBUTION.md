@@ -21,7 +21,7 @@ and `PhosphorFox/` are M1K3's own, keyed on tomkranis's rig in headless Blender
 model and the three original animations are unchanged.
 
 CC BY 4.0 attribution for the Fox rig and animations is carried here, in the
-repository `NOTICE`, in the app's Settings → Advanced → Third-party licenses
+repository `NOTICE`, in the app's Settings → General → Third-party licenses
 screen, and in the footer of m1k3.app.
 
 *Signed: Kev + claude-fable-5.1, 2026-09-09, Confidence 0.85 (authors and

@@ -40,6 +40,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`withModel`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — the Energy section (EnergySettingsSection, #696 Phase 3) sits after Reasoning.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — auto-speak moves here from the message box; one-line footers. Confidence 0.8 (verify-by-launch).
+
 import M1K3Chat
 import M1K3Inference
 import M1K3MLX
@@ -54,6 +56,7 @@ struct M1K3SettingsPane: View {
     @SceneStorage("settings.pane") private var paneRaw = SettingsView.Pane.m1k3.rawValue
     @AppStorage(AppEnvironment.thinkingModeKey) private var thinkingMode = ThinkingMode.auto.rawValue
     @AppStorage(AppEnvironment.voiceEchoCancellationKey) private var preferEchoCancellation = true
+    @AppStorage(VoiceModeDefaults.autoSpeakKey) private var autoSpeak = false
 
     var body: some View {
         Form {
@@ -80,18 +83,7 @@ struct M1K3SettingsPane: View {
             } header: {
                 SettingsHeader("Brain", systemImage: "brain")
             } footer: {
-                // A multiline literal (no `+` chain) keeps this copy out of the
-                // ViewBuilder's overload resolution — the old 7-segment `String`
-                // concatenation tripped "unable to type-check in reasonable time",
-                // which then cascaded into phantom "cannot find … in scope" errors
-                // elsewhere in the file. `\` joins wrapped lines; blank-free line
-                // breaks become the paragraph `\n`s.
-                let copy = """
-                Mini is Apple's built-in model (instant). Lil and Big download once and \
-                run entirely on this Mac. Auto-route picks the model that fits the \
-                moment, and M1K3 eases off on its own when your Mac runs hot.
-                """
-                Text(copy)
+                Text("Auto-route picks the brain that fits the moment.")
                     .font(.callout)
                     .foregroundStyle(.readableSecondary)
             }
@@ -109,14 +101,8 @@ struct M1K3SettingsPane: View {
                 } header: {
                     SettingsHeader("Reasoning", systemImage: "lightbulb")
                 } footer: {
-                    Text(
-                        """
-                        Reasoning models think before answering — sharper on hard \
-                        questions, slower on small talk. Auto decides per turn; voice \
-                        mode has its own toggle and ignores this setting.
-                        """
-                    )
-                    .font(.callout).foregroundStyle(.readableSecondary)
+                    Text("Thinking is slower, and better on hard questions. Voice mode has its own switch.")
+                        .font(.callout).foregroundStyle(.readableSecondary)
                 }
             }
 
@@ -142,20 +128,20 @@ struct M1K3SettingsPane: View {
                     Text(env.voiceCharacter.summary)
                         .font(.callout).foregroundStyle(.readableSecondary)
                 }
+                Toggle("Auto-speak answers", isOn: $autoSpeak)
+                    .onChange(of: autoSpeak) { _, on in
+                        guard !on else { return }
+                        // Off means quiet now, not after the sentence finishes.
+                        env.cancelAutoSpeak()
+                        Task { await env.stopSpeaking() }
+                    }
                 Button("Hear a sample") { Task { await env.speakSample() } }
                     .buttonStyle(.glass)
             } header: {
                 SettingsHeader("Voice output", systemImage: "waveform")
             } footer: {
-                Text(
-                    """
-                    Built-in is Apple's default voice. M1K3 Voice downloads a neural \
-                    voice model and runs entirely offline. Character shapes the tone \
-                    \u{2014} Clean is the full range, M1K3 is the signature sound, Radio \
-                    leans lo-fi. Hit \u{201C}Hear a sample\u{201D} to compare.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("M1K3 Voice is a one-time download. Character changes its tone.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
 
             voiceInputSection
@@ -274,15 +260,8 @@ struct M1K3SettingsPane: View {
         } header: {
             SettingsHeader("Voice input", systemImage: "mic")
         } footer: {
-            Text(
-                """
-                Apple Speech works by default; WhisperKit is higher accuracy after \
-                a one-time download and applies on the next launch. Echo \
-                cancellation stops M1K3 hearing itself, at some cost to accuracy \
-                in a quiet room.
-                """
-            )
-            .font(.callout).foregroundStyle(.readableSecondary)
+            Text("WhisperKit is more accurate, after a one-time download. Keeping other audio out costs a little accuracy in a quiet room.")
+                .font(.callout).foregroundStyle(.readableSecondary)
         }
     }
 
