@@ -157,6 +157,9 @@ class MockBaseLlmEngine : BaseLlmEngine {
     /** The token count a one-off generate reports; null counts its words. */
     var generateTokens: Int? = null
 
+    /** How long a cancelled generate takes to leave, as a native one does. */
+    var unwindMs: Long = 0
+
     /** Generates running now: a cancelled one leaves through its finally. */
     var generatesRunning = 0
 
@@ -169,6 +172,7 @@ class MockBaseLlmEngine : BaseLlmEngine {
             try {
                 kotlinx.coroutines.delay(generateDelayMs)
             } finally {
+                if (unwindMs > 0) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(unwindMs) }
                 generatesRunning--
             }
         }

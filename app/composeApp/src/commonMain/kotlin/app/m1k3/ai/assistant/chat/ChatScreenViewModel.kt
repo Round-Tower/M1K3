@@ -481,7 +481,6 @@ class ChatScreenViewModel(
             bigSetUp()?.let { it.engine != BigEngineChoice.LLAMA_CPP && it.fetch == null } == true
 
     fun initializeEngine(force: Boolean = false) {
-        claimEngine()
         // An init already in flight counts as done: ChatScreen's LaunchedEffect
         // re-enters whenever the Failed branch flips back to Loading, which used to
         // fire a second load on top of every retry (two loads per tap on the Pixel).
@@ -497,6 +496,7 @@ class ChatScreenViewModel(
             return
         }
         engineInitInFlight = true
+        claimEngine()
 
         loadBrain {
             try {
@@ -602,7 +602,6 @@ class ChatScreenViewModel(
      * Confidence 0.75: pinned in ChatScreenViewModelReadPageTest; real pages are a phone check.
      */
     fun readSource(url: String) {
-        claimEngine()
         if (readOffer() == null) return
         val messages = _uiState.value.messages
         val answer = messages.last()
@@ -640,11 +639,12 @@ class ChatScreenViewModel(
     /**
      * The brain is wanted for something else: a follow-up still being written is given up at once, by its own
      * job (never the engine's shared stop, which could empty the real turn as it wakes: challenger, 2026-12-18).
-     * Every way into the brain calls this first; the follow-up is not a turn, so no isGenerating guard sees it.
+     * Called where the brain is really taken, after a caller's own early returns: the chat screen asks for a load each
+     * time it is shown, and that used to cost the answer its chip. The follow-up is not a turn, so no isGenerating guard
+     * sees it. The job is kept, so a swap can wait for it to be gone ([performModelSwitch]).
      */
     private fun claimEngine() {
         followUpJob?.cancel()
-        followUpJob = null
     }
 
     /**
@@ -662,6 +662,8 @@ class ChatScreenViewModel(
         val engine = aiEngine
         if (!plainTurn || engine.keepsPromptPrefix || !offerFollowUps()) return
         val state = _uiState.value
+        // With a document in hand the next message is read from it, not asked as this chip means it.
+        if (state.reading != null) return
         val answer = state.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
         val question = state.messages.getOrNull(state.messages.lastIndex - 1)?.takeIf { it.isUser }?.text ?: return
         if (!FollowUp.wanted(question, answer.text)) return
@@ -742,9 +744,9 @@ class ChatScreenViewModel(
         inputText: String,
         fromComposer: Boolean,
     ) {
-        claimEngine()
         if (inputText.isBlank()) return
         if (_uiState.value.generationState.isGenerating) return
+        claimEngine()
         // A new question silences the answer still being read: the person has moved on.
         stopSpeaking()
 
@@ -823,7 +825,6 @@ class ChatScreenViewModel(
      * and re-initializes. Disables input during the switch.
      */
     fun switchModel(model: LlmModel) {
-        claimEngine()
         val factory =
             engineFactory ?: run {
                 logger.w { "No engine factory, cannot switch models" }
@@ -1000,7 +1001,6 @@ class ChatScreenViewModel(
      * the pick used to be saved and then never read, because the next open was Lil.
      */
     fun pickBigEngine(choice: BigEngineChoice) {
-        claimEngine()
         val factory = engineFactory ?: return
         val menu = bigEngineMenu()
         val row = menu.firstOrNull { it.choice == choice } ?: return
@@ -1232,6 +1232,7 @@ class ChatScreenViewModel(
         /** Also kept when the brain being loaded is the one the chat is already on (a refetch). */
         keepChat: Boolean = notice != null,
     ) {
+        claimEngine()
         // The brain is changing another way: an ask still up is about a world that has moved on.
         declineFetch()
         // From here a brain IS loading, so a wait for a file is over whatever fetch started it.
@@ -1322,9 +1323,9 @@ class ChatScreenViewModel(
          */
         ownWords: Boolean = false,
     ) {
-        claimEngine()
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
+        claimEngine()
 
         viewModelScope.launch {
             // Shares and home asks queue: each waits for a loaded, idle brain, so two asks
@@ -1367,8 +1368,8 @@ class ChatScreenViewModel(
         question: String = "",
         kind: MediaKind = MediaKind.IMAGE,
     ) {
-        claimEngine()
         if (media.isEmpty()) return
+        claimEngine()
         viewModelScope.launch {
             sharedTextTurns.withLock {
                 val ready =
@@ -1773,9 +1774,9 @@ class ChatScreenViewModel(
      * caller stays where it is, so a tap on one chat never lands the person in another.
      */
     fun openConversation(conversationId: Long): Boolean {
-        claimEngine()
         if (_uiState.value.generationState.isGenerating) return false
         val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
+        claimEngine()
         currentConversationId = chat.id
         _uiState.update { it.copy(openArtifact = null) }
         showMessagesOf(chat.id)
@@ -1839,7 +1840,6 @@ class ChatScreenViewModel(
      * @param confirmationId The ID of the confirmation to approve
      */
     fun confirmTool(confirmationId: String) {
-        claimEngine()
         val confirmation =
             _uiState.value.toolState.pendingConfirmations
                 .find { it.id == confirmationId }

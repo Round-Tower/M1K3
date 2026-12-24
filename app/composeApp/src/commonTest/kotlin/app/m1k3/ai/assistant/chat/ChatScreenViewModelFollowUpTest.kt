@@ -180,7 +180,7 @@ class ChatScreenViewModelFollowUpTest {
                 { it.sendSharedText("Some shared words about trains.") },
             ).forEachIndexed { i, claim ->
                 val engine = engine().apply { generateDelayMs = 5_000 }
-                val vm = viewModel(engine)
+                val vm = viewModel(engine, factory = { engine() })
                 vm.initializeEngine()
                 advanceUntilIdle()
                 ask(vm, "How far is Cork from Dublin?")
@@ -235,7 +235,11 @@ class ChatScreenViewModelFollowUpTest {
     @Test
     fun `a swap never frees an engine under a follow-up`() =
         runTest {
-            val first = engine().apply { generateDelayMs = 5_000 }
+            val first =
+                engine().apply {
+                    generateDelayMs = 5_000
+                    unwindMs = 500
+                }
             val vm = viewModel(first, factory = { engine() })
             vm.initializeEngine()
             advanceUntilIdle()
@@ -309,5 +313,26 @@ class ChatScreenViewModelFollowUpTest {
 
             assertEquals(1, engine.generateCallCount)
             assertNull(vm.uiState.value.messages.last().followUp)
+        }
+
+    @Test
+    fun `a call that does nothing leaves the follow-up being written alone`() =
+        runTest {
+            listOf<Pair<String, (ChatScreenViewModel) -> Unit>>(
+                "the chat screen shown again" to { it.initializeEngine() },
+                "send on an empty composer" to { it.sendMessage() },
+                "the brain already loaded, picked again" to { it.switchModel(LlmModel.Gemma4_E2B) },
+            ).forEach { (what, call) ->
+                val vm = viewModel(engine().apply { generateDelayMs = 2_000 }, factory = { engine() })
+                vm.initializeEngine()
+                advanceUntilIdle()
+                ask(vm, "How far is Cork from Dublin?")
+                advanceTimeBy(1_500)
+
+                call(vm)
+                advanceUntilIdle()
+
+                assertEquals(suggestion, vm.uiState.value.messages.last().followUp, what)
+            }
         }
 }
