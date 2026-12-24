@@ -85,6 +85,11 @@ class LiteRtLmEngineTest {
     }
 
     @Test
+    fun `it keeps no prompt between answers, so a small ask in between costs the next turn nothing`() {
+        kotlin.test.assertFalse(engine().keepsPromptPrefix)
+    }
+
+    @Test
     fun `a model file cut short is refused before the runtime is asked to load it`() =
         runTest {
             // Seven bytes under the model's own name: not the pinned 2.6 GB file.

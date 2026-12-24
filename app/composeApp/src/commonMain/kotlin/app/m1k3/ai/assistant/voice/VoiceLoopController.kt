@@ -153,6 +153,9 @@ class VoiceLoopController(
 
     fun mute() = dispatch(VoiceLoopEvent.Mute)
 
+    /** A follow-up chip tapped: its words run as the next turn, as if said ([VoiceLoopEvent.Chosen]). */
+    fun choose(words: String) = dispatch(VoiceLoopEvent.Chosen(words))
+
     /**
      * Something else took the phone's audio (a call) while M1K3 spoke or listened: voice mode parks and says nothing
      * more of this answer. The answer itself is let finish: it lands in the chat, where it can be read.

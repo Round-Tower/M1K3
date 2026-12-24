@@ -19,6 +19,9 @@ sealed interface VoiceLoopEvent {
     data class Welcome(val text: String) : VoiceLoopEvent
     data class Partial(val text: String) : VoiceLoopEvent
     data class Endpointed(val text: String) : VoiceLoopEvent
+
+    /** A follow-up chip tapped on the voice screen: asked as if it were said (Android only, 2026-12-18). */
+    data class Chosen(val text: String) : VoiceLoopEvent
     /** Whole-answer path ≡ one chunk + completion. */
     data class AnswerReady(val answer: String) : VoiceLoopEvent
     data class AnswerChunk(val chunk: String) : VoiceLoopEvent
@@ -60,6 +63,9 @@ sealed interface VoiceLoopCommand {
  * the branches an answer takes. Everything else is still the Mac's, transition for transition.
  * Review: Kev + claude-opus-5.5, 2026-12-17 — a second Android event, [VoiceLoopEvent.Pause]: a call mid-sentence
  * parks voice mode. [VoiceLoopEvent.Mute] works only from a listen, and an interruption now comes only mid-sentence.
+ * Review: Kev + claude-opus-5.5, 2026-12-18 — a third, [VoiceLoopEvent.Chosen]: a follow-up chip tapped on the voice
+ *   screen runs as a turn from listening, a finished answer being said, or a paused loop; never over an answer
+ *   still being written. Confidence 0.8, tested.
  */
 class VoiceLoopMachine {
     var state: VoiceLoopState = VoiceLoopState.Idle
@@ -104,6 +110,24 @@ class VoiceLoopMachine {
                 generationDone = false
                 state = VoiceLoopState.AwaitingAnswer(trimmed)
                 listOf(VoiceLoopCommand.StopListening, VoiceLoopCommand.RunTurn(trimmed))
+            }
+            is VoiceLoopEvent.Chosen -> {
+                val trimmed = event.text.trim()
+                if (trimmed.isEmpty()) return emptyList()
+                // Never over an answer still being written: the chip only shows once it is whole.
+                val stop =
+                    when (s) {
+                        // Not over someone who has started speaking: the chip has gone (VoiceControls.followUp), a late tap may not have.
+                        is VoiceLoopState.Listening -> if (s.partial.isBlank()) VoiceLoopCommand.StopListening else return emptyList()
+                        is VoiceLoopState.Speaking -> if (generationDone) VoiceLoopCommand.StopSpeaking else return emptyList()
+                        is VoiceLoopState.Idle -> null
+                        else -> return emptyList()
+                    }
+                consecutiveEmptyListens = 0
+                unspokenChunks = 0
+                generationDone = false
+                state = VoiceLoopState.AwaitingAnswer(trimmed)
+                listOfNotNull(stop, VoiceLoopCommand.RunTurn(trimmed))
             }
             is VoiceLoopEvent.AnswerReady -> {
                 if (s !is VoiceLoopState.AwaitingAnswer) return emptyList()

@@ -158,4 +158,53 @@ class VoiceLoopMachineTest {
         assertEquals(St.Idle, m.state)
         assertEquals(emptyList(), m.handle(Ev.Pause))
     }
+
+    // Follow-ups, 2026-12-18: a tapped chip is asked as if it were said, from wherever the loop stands.
+    @Test
+    fun `a chosen follow-up runs as a turn from listening, stopping the microphone`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        assertEquals(listOf(Cmd.StopListening, Cmd.RunTurn("And by train?")), m.handle(Ev.Chosen("And by train?")))
+        assertEquals(St.AwaitingAnswer("And by train?"), m.state)
+    }
+
+    @Test
+    fun `a chosen follow-up stops the answer still being said once it is all written`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Endpointed("how far is cork"))
+        m.handle(Ev.AnswerReady("About three hours."))
+        assertEquals(listOf(Cmd.StopSpeaking, Cmd.RunTurn("And by train?")), m.handle(Ev.Chosen("And by train?")))
+        assertEquals(St.AwaitingAnswer("And by train?"), m.state)
+    }
+
+    @Test
+    fun `a chosen follow-up runs from a paused loop`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Mute)
+        assertEquals(listOf(Cmd.RunTurn("And by train?")), m.handle(Ev.Chosen("And by train?")))
+    }
+
+    @Test
+    fun `a chosen follow-up is ignored while an answer is still being written, and when blank`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Endpointed("tell me a story"))
+        assertEquals(emptyList(), m.handle(Ev.Chosen("And then?")))
+        m.handle(Ev.AnswerChunk("Once."))
+        assertEquals(emptyList(), m.handle(Ev.Chosen("And then?")))
+        m.handle(Ev.AnswerCompleted)
+        m.handle(Ev.SpeechFinished)
+        assertEquals(emptyList(), m.handle(Ev.Chosen("   ")))
+    }
+
+    @Test
+    fun `a chosen follow-up never cuts off someone who has started speaking`() {
+        val m = VoiceLoopMachine()
+        m.handle(Ev.Begin)
+        m.handle(Ev.Partial("actually what"))
+        assertEquals(emptyList(), m.handle(Ev.Chosen("And by train?")))
+        assertEquals(St.Listening("actually what"), m.state)
+    }
 }

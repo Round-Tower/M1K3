@@ -39,7 +39,7 @@ object SpokenAnswer {
             RegexOption.IGNORE_CASE,
         )
     private val anyTag = Regex("""</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?/?>""")
-    private val oneLineRule = Regex("""^[ \t]*[^\s{}][^{}\n]*\{[^{}\n]*}[ \t]*$""")
+    private val oneLineRule = Regex("""^[ \t]*[^\s{}][^{}\n]*\{[^{}\n]*\}[ \t]*$""")
     private val ruleOpens = Regex("""^[ \t]*[^\s{}][^{}\n]*\{[ \t]*$""")
     private val repeatedOnScreen = Regex("""(${Regex.escape(ON_SCREEN)})(?:\s*${Regex.escape(ON_SCREEN)})+""")
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SuggestionChip
@@ -20,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.m1k3.ai.assistant.chat.ChatMessage
 import app.m1k3.ai.assistant.chat.GenerationState
@@ -57,6 +62,8 @@ fun ChatMessageList(
     webSearchOn: Boolean = false,
     /** Reads the tapped source and answers again from it; null hides the "Read <site>" chip. */
     onReadPage: ((String) -> Unit)? = null,
+    /** Sends a follow-up chip's words as the next message ([app.m1k3.ai.domain.chat.FollowUp]); null shows none. */
+    onFollowUp: ((String) -> Unit)? = null,
     /** Said beside the dots while the first word is awaited, for a wait that is long on purpose; null says nothing. */
     waitingLabel: String? = null,
     modifier: Modifier = Modifier,
@@ -167,6 +174,19 @@ fun ChatMessageList(
             }
         }
 
+        // The one next message, under the last answer, in the person's words: a tap sends it. Only when no
+        // search or read is offered (one chip at a time), and never while a turn is running.
+        val followUp = lastAnswer?.followUp?.takeIf { searchOffer == null && readOffer == null }
+        if (followUp != null && onFollowUp != null) {
+            item(key = "follow-up") {
+                FollowUpChip(
+                    text = followUp,
+                    onSend = { onFollowUp(followUp) },
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("follow_up"),
+                )
+            }
+        }
+
         // Typing indicator while AI is generating
         if (isGenerating) {
             item {
@@ -250,3 +270,29 @@ private fun ChatMessageListGeneratingPreview() {
 private const val FRESH_MS = 1_500L
 private const val ENTER_MS = 260
 private const val ENTER_RISE_DP = 10f
+
+/**
+ * A follow-up ([app.m1k3.ai.domain.chat.FollowUp]): the person's next message, offered as a chip. A tap sends
+ * it (it is their own words: fewer keystrokes is the point, unlike the search chip, which only drafts). Read
+ * by TalkBack as "Ask: <words>". Shared by the chat and the voice screen.
+ * Kev + claude-opus-5.5, 2026-12-18. Prior: Unknown.
+ */
+@Composable
+fun FollowUpChip(
+    text: String,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SuggestionChip(
+        onClick = app.m1k3.ai.assistant.design.feedback.feel(touch = app.m1k3.ai.domain.sound.Touch.SEND, onClick = onSend),
+        // Whole, however large the text is set: a tap sends every word, so every word shows.
+        label = { Text(text) },
+        icon = { Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null) },
+        // It lands a few seconds after the answer: said when it does, politely.
+        modifier =
+            modifier.semantics {
+                contentDescription = "Ask: $text"
+                liveRegion = LiveRegionMode.Polite
+            },
+    )
+}
