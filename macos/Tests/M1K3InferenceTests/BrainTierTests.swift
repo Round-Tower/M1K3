@@ -38,6 +38,8 @@
 //  5 GB mobile floor both sides, and `pocketLineage` pins the LFM2.5 → LFM3 update path.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — `modelName` (Kev: "name the models on each brain tier - at least in
 //  Debug"): the repo without its org, Apple's for Mini. Confidence 0.9.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — the names are for everyone now (`BrainModel`: name and maker), so the
+//  Debug-only tests are gone; the name table is tested in BrainModelTests. Confidence 0.9.
 //
 
 import Foundation
@@ -45,40 +47,32 @@ import Foundation
 import Testing
 
 struct BrainTierTests {
-    @Test("each tier names the model behind it: the repo without its org, Apple's own for Mini")
-    func modelNames() {
-        #expect(BrainTier.mini.modelName == "Apple Foundation Models")
-        #expect(BrainTier.lil.modelName == "Qwen3.5-4B-MLX-4bit")
-        #expect(BrainTier.big.modelName == "gemma-4-12B-it-4bit")
-        // Pocket names whichever repo this device resolves to.
-        #expect(BrainTier.modelName(forModelID: BrainTier.pocketLFM3) == "LFM3-1.7B-MLX-4bit")
-        #expect(BrainTier.modelName(forModelID: BrainTier.pocketLFM25) == "LFM2.5-1.2B-Instruct-4bit")
+    @Test("each tier names the model behind it, and who made it")
+    func models() {
+        #expect(BrainTier.mini.model == BrainModel(name: "Apple Foundation Models", maker: nil))
+        #expect(BrainTier.lil.model == BrainModel(name: "Qwen3.5 4B", maker: "Alibaba"))
+        #expect(BrainTier.big.model == BrainModel(name: "Gemma 4 12B", maker: "Google"))
         // Pocket follows the repo each device resolves to.
-        #expect(BrainTier.modelName(forModelID: BrainTier.pocketModelID(platform: .mac, physicalMemoryGB: 16))
-            == "LFM3-1.7B-MLX-4bit")
-        #expect(BrainTier.modelName(forModelID: BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 3.8))
-            == "LFM2.5-1.2B-Instruct-4bit")
-        // A bare id (no org) is shown as it is.
-        #expect(BrainTier.modelName(forModelID: "local-model") == "local-model")
+        #expect(BrainModel(modelID: BrainTier.pocketModelID(platform: .mac, physicalMemoryGB: 16))
+            == BrainModel(name: "LFM3 1.7B", maker: "Liquid AI"))
+        #expect(BrainModel(modelID: BrainTier.pocketModelID(platform: .mobile, physicalMemoryGB: 3.8))
+            == BrainModel(name: "LFM2.5 1.2B", maker: "Liquid AI"))
     }
 
     @Test("a menu title takes the model straight after the brain's name, ahead of any note")
     func titleWithModel() {
-        let model = "Qwen3.5-4B-MLX-4bit"
-        #expect(BrainTier.title("Lil", withModel: model) == "Lil · Qwen3.5-4B-MLX-4bit")
-        #expect(BrainTier.title("Lil · ~2.9 GB download", withModel: model)
-            == "Lil · Qwen3.5-4B-MLX-4bit · ~2.9 GB download")
-        #expect(BrainTier.title("Mini (M1K3's own) · needs 8GB+", withModel: "LFM3-1.7B-MLX-4bit")
-            == "Mini (M1K3's own) · LFM3-1.7B-MLX-4bit · needs 8GB+")
+        let model = "Qwen3.5 4B"
+        #expect(BrainTier.title("Lil", withModel: model) == "Lil · Qwen3.5 4B")
+        #expect(BrainTier.title("Lil · ~2.9 GB download", withModel: model) == "Lil · Qwen3.5 4B · ~2.9 GB download")
+        #expect(BrainTier.title("Mini (M1K3's own) · needs 8GB+", withModel: "LFM3 1.7B")
+            == "Mini (M1K3's own) · LFM3 1.7B · needs 8GB+")
         #expect(BrainTier.title("Lil · ~2.9 GB download", withModel: nil) == "Lil · ~2.9 GB download")
     }
 
-    @Test("the model line shows in a Debug build only, and never while store art is being captured")
-    func debugModelLine() {
-        #expect(BrainTier.lil.debugModelLine(debugBuild: true, capturingStoreArt: false) == "Qwen3.5-4B-MLX-4bit")
-        #expect(BrainTier.lil.debugModelLine(debugBuild: false, capturingStoreArt: false) == nil)
-        // The store plates are captured from Debug builds: a model id must never reach store art.
-        #expect(BrainTier.lil.debugModelLine(debugBuild: true, capturingStoreArt: true) == nil)
+    @Test("the model shows to everyone, and never while store art is being captured")
+    func shownModel() {
+        #expect(BrainTier.lil.shownModel(capturingStoreArt: false) == BrainTier.lil.model)
+        #expect(BrainTier.lil.shownModel(capturingStoreArt: true) == nil)
     }
 
     @Test("there are exactly four tiers, mini/pocket/lil/big — pocket is the Mini for devices without Apple Intelligence")
@@ -91,7 +85,7 @@ struct BrainTierTests {
         for tier in BrainTier.allCases {
             #expect(!tier.displayName.isEmpty)
             #expect(!tier.tagline.isEmpty)
-            #expect(!tier.detail.isEmpty)
+            #expect(!tier.pitch.isEmpty)
             #expect(!tier.glyph.isEmpty)
         }
     }
@@ -102,26 +96,15 @@ struct BrainTierTests {
         #expect(BrainTier.pocket.tagline == "Fast and focused")
         #expect(BrainTier.lil.tagline == "Sharp and capable")
         #expect(BrainTier.big.tagline == "Full intelligence")
-        #expect(BrainTier.mini.detail == "Apple's built-in on-device model. No download. The quickest way to start.")
-        #expect(BrainTier.big.detail == "Maximum capability, fully local. The full M1K3.")
-        #expect(BrainTier.pocket.detail == "A small brain of M1K3's own, for devices without Apple Intelligence. "
-            + "One-time download. Runs entirely on \(HostPlatform.yourDevice).")
-        #expect(BrainTier.lil.detail == "A fully local engine — multi-turn conversation, memory, and "
-            + "reasoning that keeps up with you. Runs entirely on \(HostPlatform.yourDevice).")
+        #expect(BrainTier.mini.pitch == "My quickest brain, for everyday questions.")
+        #expect(BrainTier.pocket.pitch == BrainTier.mini.pitch, "one Mini to the person, whichever model serves")
+        #expect(BrainTier.lil.pitch == "My everyday brain: quick, and it sees pictures.")
+        #expect(BrainTier.big.pitch == "The deep thinker. Slower, sharper, for the hard questions.")
     }
 
     @Test("Mini wears the Apple Intelligence symbol — it is Apple Intelligence")
     func miniGlyph() {
         #expect(BrainTier.mini.glyph == "apple.intelligence")
-    }
-
-    @Test("macOS keeps Lil's exact card copy — the platform-honesty byte freeze")
-    func lilDetailMacOSBytesFrozen() {
-        #if os(macOS)
-            #expect(BrainTier.lil.detail.hasSuffix("Runs entirely on your machine."))
-        #else
-            #expect(!BrainTier.lil.detail.contains("Mac"))
-        #endif
     }
 
     @Test("display names follow the M1K3 family naming")

@@ -21,6 +21,7 @@
 //  join), and a brain card's size line is whole with or without the memory note (no `+=` fragment). English unchanged.
 //  Review: claude-opus-5-5, 2026-11-20 — user-visible English reaches the string catalog; English unchanged. Confidence 0.8.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now; the card's words are `BrainCardWords`, the model first.
 
 import M1K3Inference
 import SwiftUI
@@ -67,20 +68,7 @@ struct BrainCard: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tier.displayName).font(.pixelTitle)
-                        .padding(.bottom, 2)
-                    Text(tier.tagline)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.tint)
-                    if let model = tier.debugModelName {
-                        Text(verbatim: model)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.readableSecondary)
-                    }
-                    Text(tier.detail)
-                        .font(.callout)
-                        .foregroundStyle(.readableSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    BrainCardWords(tier: tier)
                     Text(sizeLabel)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.readableSecondary)
@@ -101,8 +89,14 @@ struct BrainCard: View {
         .buttonStyle(.plain)
         .disabled(isLocked)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(tier.displayName), \(tier.tagline). \(sizeLabel)")
+        .accessibilityLabel(Text(verbatim: spokenLabel))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    /// "Lil. Qwen3.5 4B, Alibaba. My everyday brain… ~3.1 GB · one-time download": no bare "·" between the names.
+    private var spokenLabel: String {
+        let model = tier.shownModel.map { [$0.name, $0.maker].compactMap(\.self).joined(separator: ", ") + ". " } ?? ""
+        return "\(tier.displayName). \(model)\(tier.pitch) \(sizeLabel)"
     }
 
     private var sizeLabel: String {

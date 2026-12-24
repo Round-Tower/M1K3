@@ -69,6 +69,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — the Reading preview line is `ReadingText(localized:)`, so the catalog sees it
 //  (the String init rendered it verbatim). English unchanged.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`modelLine`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — EnergyReceiptSection after Brain at Home (#696 Phase 3: no number on a phone).
 
 #if canImport(DeclaredAgeRange)
@@ -148,8 +149,8 @@ struct SettingsScreen: View {
                         detail: !(core.homeBrainActive || core.privateCloudArming.isOn)
                             && BrainRetryPolicy.rowStatus(tier: tier, selected: core.selectedBrain, load: core.brainLoad)
                             == .failedTryAgain
-                            ? String(localized: "Couldn't finish — tap to try again")
-                            : tier.withDebugModel(tier.tagline, separator: "\n"),
+                            ? tier.modelLine(above: String(localized: "Couldn't finish — tap to try again"))
+                            : tier.modelLine(above: tier.tagline),
                         isChosen: core.selectedBrain == tier && !core.homeBrainActive && !core.privateCloudArming.isOn
                     ) {
                         core.pickPrivateCloud(false)

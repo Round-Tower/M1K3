@@ -45,6 +45,10 @@
 //  Review: claude-opus-5-5, 2026-11-19 — build stage: Int arguments go in as String, because a localized Int
 //  interpolation groups digits ("3,060") where the old plain String did not.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 (later) — the brain step, redrawn (Kev: "happy for you to overhaul the UI
+//  here"): the model is each card's headline (`BrainCardWords`), one line replaces the paragraph, and the brains on this
+//  device sit apart from Home and Private Cloud. Confidence 0.8 (seen on the Simulator, not a phone).
 
 import M1K3Avatar
 import M1K3Inference
@@ -190,12 +194,21 @@ struct OnboardingScreen: View {
 
     private var brainStep: some View {
         VStack(spacing: 12) {
-            ForEach(menu.options) { option in
-                switch option {
-                case let .tier(tier): brainCard(tier)
-                case .brainAtHome: homeCard
+            if menu.hasLocalBrain {
+                VStack(alignment: .leading, spacing: 4) {
+                    groupTitle("On this device")
+                    Text("Each one gets my tools, your memories and your files.")
+                        .font(.callout)
+                        .foregroundStyle(Self.copy)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(menu.options) { option in
+                    if case let .tier(tier) = option { brainCard(tier) }
+                }
+                groupTitle("Somewhere else").padding(.top, 12)
             }
+            if menu.options.contains(.brainAtHome) { homeCard }
             if privateCloudCard != .hidden {
                 privateCloudBrainCard
             }
@@ -234,20 +247,12 @@ struct OnboardingScreen: View {
             core.selectBrain(tier)
             step = .face
         } label: {
-            cardBody(
-                glyph: tier.glyph,
-                title: tier.displayName,
-                detail: tier.withDebugModel(cardDetail(tier), separator: "\n"),
-                footnote: cardFootnote(tier)
-            )
+            card(glyph: tier.glyph) {
+                BrainCardWords(tier: tier, quiet: Self.copy).foregroundStyle(.white)
+                footnoteLine(cardFootnote(tier))
+            }
         }
         .buttonStyle(.plain)
-    }
-
-    /// Apple's Mini while Apple Intelligence is still getting ready (#919): no "quickest way to start".
-    private func cardDetail(_ tier: BrainTier) -> String {
-        guard tier == .mini, MiniCardNote(availability: core.miniAvailability) == .gettingReady else { return tier.detail }
-        return String(localized: "Apple's built-in on-device model. No download needed.")
     }
 
     /// The download starts at the tap (`selectBrain`), so the footnote says so rather than "on first use".
@@ -290,29 +295,49 @@ struct OnboardingScreen: View {
     private func cardBody(
         glyph: String, title: String, detail: String, footnote: String
     ) -> some View {
+        card(glyph: glyph) {
+            Text(title).font(.headline).foregroundStyle(.white)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(Self.copy)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            footnoteLine(footnote)
+        }
+    }
+
+    private func groupTitle(_ words: LocalizedStringKey) -> some View {
+        Text(words)
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func footnoteLine(_ words: String) -> some View {
+        Text(words)
+            .font(.caption)
+            .foregroundStyle(Self.quietCopy)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The glass every pick sits on: a glyph, the words, a chevron.
+    private func card(glyph: String, @ViewBuilder words: () -> some View) -> some View {
         // At the accessibility text sizes the glyph sits above the copy: beside it, the copy was
         // left a column a few letters wide (verified on a Simulator at the largest size).
         let stacked = typeSize.isAccessibilitySize
         let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 14))
+            : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             Image(systemName: glyph)
-                .font(.largeTitle)
+                .font(.title2)
                 .foregroundStyle(.tint)
-                .frame(width: stacked ? nil : 44)
+                .frame(width: stacked ? nil : 30)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(.white)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(Self.copy)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(footnote)
-                    .font(.caption)
-                    .foregroundStyle(Self.quietCopy)
-                    .fixedSize(horizontal: false, vertical: true)
+                words()
             }
             if !stacked {
                 Spacer(minLength: 0)

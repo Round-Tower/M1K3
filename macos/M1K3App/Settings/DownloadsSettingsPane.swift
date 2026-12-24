@@ -24,6 +24,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the footers that were `Text("…" + "…")` joins (a
 //  verbatim String the catalog never sees) are single literals, so they extract as keys. English unchanged
 //  (a script compared every merged literal with its old join: 0 of 24 differ).
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — a brain's row names its model and maker (`shownModel`). Confidence 0.85.
 
 import M1K3Inference
 import M1K3MLX
@@ -128,6 +129,9 @@ struct DownloadsSettingsPane: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.name).font(.headline)
                     Text(sizeLabel(item)).font(.callout.monospacedDigit()).foregroundStyle(.readableSecondary)
+                }
+                if let model = item.kind.brainTier?.shownModel {
+                    Text(verbatim: model.byline).font(.callout.weight(.medium)).foregroundStyle(.readableSecondary)
                 }
                 Text(item.purpose).font(.callout).foregroundStyle(.readableSecondary)
                 status(of: item)

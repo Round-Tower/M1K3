@@ -38,6 +38,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — "Active voice" shows `VoiceTier.localizedName`; MCP get_status keeps
 //  `displayName` (plain English). English unchanged.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`withModel`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — the Energy section (EnergySettingsSection, #696 Phase 3) sits after Reasoning.
 import M1K3Chat
 import M1K3Inference
@@ -58,7 +59,7 @@ struct M1K3SettingsPane: View {
         Form {
             Section {
                 LabeledContent {
-                    Text(env.selectedBrain.withDebugModel(env.selectedBrain.tagline)).foregroundStyle(.readableSecondary)
+                    Text(env.selectedBrain.shownModel?.byline ?? env.selectedBrain.tagline).foregroundStyle(.readableSecondary)
                 } label: {
                     Label(env.selectedBrain.displayName, systemImage: env.selectedBrain.glyph)
                         .symbolRenderingMode(.hierarchical)

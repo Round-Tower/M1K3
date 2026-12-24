@@ -356,7 +356,8 @@ no new policy logic:
   and never sends. Plain cards and bordered buttons, no glass: `glassEffect` is
   unavailable on visionOS. Verify-owed: the cards and VoiceOver on iPhone.
 - **Platform-honest copy**: `BrainTier.detail` for Lil said "Runs entirely on
-  your Mac" on an iPhone (caught on-simulator) — now `#if os(macOS)` branched.
+  your Mac" on an iPhone (caught on-simulator) — `#if os(macOS)` branched, then
+  replaced on 2026-12-24 by `BrainTier.pitch`, one line that names no device.
 
 Review folds (multi-lens review, all adversarially confirmed): chip taps now
 share the input bar's `isResponding` gate (a mid-stream tap was silently eaten
