@@ -18,7 +18,10 @@
   # site/site/ and site/netlify.toml (neither exists), matched nothing, and
   # SKIPPED EVERY DEPLOY (2026-07-10 → 07-11: the GEO pages 404'd on prod).
   # The `:/` magic prefix anchors pathspecs to the repo top level, cwd-proof.
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ':/site' ':/netlify.toml'"
+  # ⚠️ With no build cache Netlify sets CACHED_COMMIT_REF to COMMIT_REF, so the diff is
+  # always empty: #1003's pages were skipped on 2026-12-24, 20 days after the last deploy.
+  # Two equal refs mean "unknown", so build. Both cases: macos/tools/site/test_netlify_ignore.py.
+  ignore = "test $CACHED_COMMIT_REF != $COMMIT_REF && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ':/site' ':/netlify.toml'"
 
 # No CSP yet. The type is self-hosted now (site/fonts.css), so nothing external
 # needs whitelisting — a strict CSP is a follow-up; the inline scripts and the
