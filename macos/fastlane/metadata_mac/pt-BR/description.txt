@@ -7,7 +7,7 @@ O QUE EU FAÇO
 • Ler um texto: solte um arquivo .txt, .md, .csv ou .log com uma pergunta, e a resposta fica presa ao arquivo.
 • Eu falo a sua língua: o app em inglês, alemão, francês, espanhol e português do Brasil, e respondo no idioma em que você escreve.
 • Lembro do que importa para você — um grafo de conhecimento temporal que você pode ver, buscar e apagar a qualquer momento.
-• Três níveis de cérebro — Mini (instantâneo em Macs com Apple Intelligence, um download pequeno nos outros), Lil (4B) e Big (12B) — escolha o que se encaixa na sua máquina.
+• Três níveis de cérebro — Mini (instantâneo em Macs com Apple Intelligence, um download pequeno nos outros), Lil (Qwen3.5 4B) e Big (Gemma 4 12B) — escolha o que se encaixa na sua máquina.
 • Me mostre coisas: Lil e Big leem imagens. Anexe uma foto, uma captura de tela ou um quadro branco e pergunte sobre isso. Um toque guarda na minha memória uma legenda privada, para você perguntar depois.
 • Um simpático companheiro 3D e um rosto pixel, se quiser.
 • Brain at Home: conecte seu iPhone ou iPad via LAN e use o grande cérebro do seu Mac do sofá.

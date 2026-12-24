@@ -122,6 +122,7 @@
 //  check). The root's floor rises to chatDetail's 520, so the smallest window no longer clips the composer.
 //  Confidence 0.8 once re-measured by launch.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`withModel`).
 //  Review: Kev + claude-opus-5.5, 2026-11-03 — a web search toggle beside the brain switcher (Kev: "a toggle on the
 //  chat screen to enable web search, just so it's clear, like the brain toggle"). Same key as Settings ▸ Privacy
 //  and the menu bar. Confidence 0.8 (verify-by-launch).
@@ -1801,7 +1802,7 @@ struct ContentView: View {
                     }
                 } label: {
                     Label(
-                        row.tier.withDebugModel(inTitle: row.menuTitle),
+                        row.tier.withModel(inTitle: row.menuTitle),
                         systemImage: row.isActive && !privateCloudArming.isOn ? "checkmark" : row.tier.glyph
                     )
                 }

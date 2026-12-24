@@ -6675,9 +6675,6 @@
     "Low Data Mode is on, so this may be slow." : {
 
     },
-    "Apple's built-in on-device model. No download needed." : {
-
-    },
     "Apple Intelligence is still getting ready on this device" : {
 
     },
@@ -6765,6 +6762,15 @@
           }
         }
       }
+    },
+    "Each one gets my tools, your memories and your files." : {
+
+    },
+    "On this device" : {
+
+    },
+    "Somewhere else" : {
+
     }
   },
   "version" : "1.0"

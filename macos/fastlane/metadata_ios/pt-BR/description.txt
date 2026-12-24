@@ -1,7 +1,7 @@
 Meus amigos me chamam de Mike. Sou um agente de IA local que vive no seu iPhone e iPad — sem conta, sem cadastro, sem telemetria. Suas conversas, notas e documentos ficam no aparelho por padrão; as exceções são os downloads que você escolher, a busca na web (um interruptor nos Ajustes) e o cérebro opcional Private Cloud Compute, que você escolhe e autoriza uma única vez.
 
 O QUE EU FAÇO
-• Converse com um cérebro no aparelho — o Mini começa na hora em aparelhos com Apple Intelligence (nos outros, um download pequeno), e o Lil (4B) roda totalmente offline em iPhones e iPads com 8 GB de memória.
+• Converse com um cérebro no aparelho — o Mini começa na hora em aparelhos com Apple Intelligence (nos outros, um download pequeno), e o Lil (Qwen3.5 4B) roda totalmente offline em iPhones e iPads com 8 GB de memória.
 • Me mostre coisas (com o Lil, ou o Mini no iOS 27): toque no olho e aponte a câmera, ou anexe uma foto, e pergunte sobre ela. Eu leio no seu aparelho e não envio para lugar nenhum, e um toque guarda uma legenda privada de uma imagem anexada, para você perguntar depois.
 • Fale comigo: reconhecimento de voz no aparelho e uma voz neural natural.
 • Traga seu próprio conhecimento: adicione PDFs e arquivos de texto e eu respondo a partir deles, no aparelho.

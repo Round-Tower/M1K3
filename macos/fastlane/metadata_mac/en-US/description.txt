@@ -15,8 +15,8 @@ A FACE, NOT A TEXT BOX
 
 THREE BRAINS, PICK YOUR SIZE
 • Mini: instant on Apple Intelligence Macs, a small download on others.
-• Lil (4B): fast, sees images, and thinks a puzzle through step by step.
-• Big (12B): the deep one, for Macs with 16 GB or more.
+• Lil (Qwen3.5 4B): fast, sees images, and thinks a puzzle through step by step.
+• Big (Gemma 4 12B): the deep one, for Macs with 16 GB or more.
 • Optimized for Apple Silicon (Metal and MLX), from MacBook Air to Mac Studio.
 
 FOR DEVELOPERS

@@ -151,6 +151,11 @@ struct BrainPickerView: View {
 
     private var brainPicker: some View {
         VStack(spacing: 16) {
+            Text("Each one gets my tools, your memories and your files.")
+                .font(.callout)
+                .foregroundStyle(.readableSecondary)
+                .multilineTextAlignment(.center)
+
             AutoBrainCard(isSelected: autoSelected) { autoSelected = true }
 
             // One Mini per Mac: AFM's when it can serve, pocket when it is blocked.

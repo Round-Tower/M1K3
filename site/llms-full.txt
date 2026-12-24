@@ -6,7 +6,7 @@
 > on-device — local brains, live voice, a knowledge graph, a memory graph, and an
 > MCP server on loopback. Made by Round Tower, Ireland.
 
-Sources, in order: https://m1k3.app/install, https://m1k3.app/agents, https://m1k3.app/local-api, https://m1k3.app/privacy, https://m1k3.app/terms, https://m1k3.app/mcp-knowledge-server, https://m1k3.app/vs-ollama, https://m1k3.app/private-chatgpt-alternative-mac, https://m1k3.app/local-llm-mac-guide, https://m1k3.app/brains, https://m1k3.app/weights, https://m1k3.app/golden-gate-on-device-ai, https://m1k3.app/teams, https://m1k3.app/companions, https://m1k3.app/install.txt.
+Sources, in order: https://m1k3.app/install, https://m1k3.app/agents, https://m1k3.app/local-api, https://m1k3.app/privacy, https://m1k3.app/terms, https://m1k3.app/mcp-knowledge-server, https://m1k3.app/vs-ollama, https://m1k3.app/private-chatgpt-alternative-mac, https://m1k3.app/local-llm-mac-guide, https://m1k3.app/qwen-gemma-mac-iphone, https://m1k3.app/brains, https://m1k3.app/weights, https://m1k3.app/golden-gate-on-device-ai, https://m1k3.app/teams, https://m1k3.app/companions, https://m1k3.app/install.txt.
 
 ---
 
@@ -54,7 +54,7 @@ Check: M1K3 is in Applications. Nothing has been downloaded but the app itself.
 
 ### Say hello
 
-Open M1K3. First run picks Mini. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 630 MB) downloads once first. Ask it anything. Type, or hold the mic and talk; ending a spoken sentence on "please" hands it the floor.
+Open M1K3. First run picks Mini. With Apple Intelligence that is Apple's on-device model, already on your Mac, so there is nothing to download and nothing to sign in to; without it, a small Mini brain (about 1 GB) downloads once first. Ask it anything. Type, or hold the mic and talk; ending a spoken sentence on "please" hands it the floor.
 
 After your first answer M1K3 offers the upgrade: Lil (Qwen3.5, about 3 GB, downloaded once from Hugging Face) is the brain that fronts the conversation on every Mac, and it reads images; Big (Gemma 4 12B) is offered on 16 GB Macs and up, and reached by delegation for deep work. Both are a tap away in Settings any time, and how they score is public.
 
@@ -175,7 +175,7 @@ The same four steps as a file your agent can fetch and follow — m1k3.app/insta
 # 1 · get the app (puts `m1k3` on PATH)
 brew trust round-tower/tap
 brew install --cask round-tower/tap/m1k3
-# 2 · open it once — first run is Mini (nothing to download with Apple Intelligence; ~630 MB once without it)
+# 2 · open it once — first run is Mini (nothing to download with Apple Intelligence; ~1 GB once without it)
 open -a M1K3
 # 3 · ask the user to flip the switch: M1K3 ▸ Settings ▸ Server → On,
 #     Copy the token there, and run `m1k3 login` themselves to paste it
@@ -198,7 +198,7 @@ None of the three. M1K3 is free for humans — no account, no API key, no subscr
 
 **Q: What touches the network during install and use?**
 
-Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 630 MB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else.
+Four documented things: the download of the app itself and its updates (the Mac App Store, Homebrew or GitHub Releases); one-time model downloads from Hugging Face when you ask for them (the Lil or Big brain; on a Mac without Apple Intelligence a small Mini brain, about 1 GB, on first run); web search, which is on by default so answers can be current, with one switch in Settings ▸ Privacy to turn it off; and Apple's Private Cloud Compute, only if you switch it on. Documents, voice and memories never leave the Mac; with web search on, a question M1K3 looks up goes out as a search. The MCP server binds to 127.0.0.1 and nothing else.
 
 **Q: How do I uninstall it cleanly?**
 
@@ -598,7 +598,7 @@ one sandboxed app · apple silicon · works offline
 
 the complete list of crossings
 
-- Model downloads, once each When you ask for them: the Lil or Big brain, semantic memory, sharper speech recognition (WhisperKit) and the M1K3 Voice, from Hugging Face — the voice also fetches one small voice-styles file from GitHub. On a Mac without Apple Intelligence the first run downloads a small Mini brain (about 630 MB) instead; with Apple Intelligence, the default Mini is Apple's built-in model and needs nothing.
+- Model downloads, once each When you ask for them: the Lil or Big brain, semantic memory, sharper speech recognition (WhisperKit) and the M1K3 Voice, from Hugging Face — the voice also fetches one small voice-styles file from GitHub. On a Mac without Apple Intelligence the first run downloads a small Mini brain (about 1 GB) instead; with Apple Intelligence, the default Mini is Apple's built-in model and needs nothing.
 
 - Web search & page reading (on by default) Agent tools behind one privacy toggle, so answers can be current. Web off means web off. From 1.5, a chat with an attached file keeps the web off.
 
@@ -614,7 +614,7 @@ every crossing above is documented in the repo
 
 A privacy page earns its keep in the exceptions, so here they are, plainly:
 
-- Model downloads (one-time, when you ask). M1K3 starts on Mini — with Apple Intelligence that is Apple's on-device Foundation Model, instant, nothing to download; on a Mac without it, a small Mini brain (about 630 MB) downloads on first run instead. Beyond that, the Lil or Big brain, semantic memory (the embedder), on-device Whisper speech models and the M1K3 Voice each download once from Hugging Face (huggingface.co); the voice also fetches one voice-styles file from github.com. After that, inference and voice run fully offline. The app's outbound-network entitlement exists for these downloads and the web tools below — the entitlements file (https://github.com/Round-Tower/M1K3/blob/master/macos/M1K3App/M1K3.entitlements) says so in a signed comment. Which models, from which repositories, under which licences, and how each file is checked before it loads: Where the brains come from.
+- Model downloads (one-time, when you ask). M1K3 starts on Mini — with Apple Intelligence that is Apple's on-device Foundation Model, instant, nothing to download; on a Mac without it, a small Mini brain (about 1 GB) downloads on first run instead. Beyond that, the Lil or Big brain, semantic memory (the embedder), on-device Whisper speech models and the M1K3 Voice each download once from Hugging Face (huggingface.co); the voice also fetches one voice-styles file from github.com. After that, inference and voice run fully offline. The app's outbound-network entitlement exists for these downloads and the web tools below — the entitlements file (https://github.com/Round-Tower/M1K3/blob/master/macos/M1K3App/M1K3.entitlements) says so in a signed comment. Which models, from which repositories, under which licences, and how each file is checked before it loads: Where the brains come from.
 
 - The web tools (on by default, one switch to turn them off). The local agent has web-search and page-reading tools so answers can be current. One toggle in Settings ▸ Privacy turns them off; when it is off, the agent has no web tools at all — it can't quietly decide to search. When it is on, your search queries go to the web, as searches do. From 1.5, a chat with an attached file keeps the web off, whatever the toggle says, so nothing from the file can end up in a search.
 
@@ -1223,6 +1223,68 @@ Structurally yes — inference happens on your hardware. Model downloads use the
 **Q: Do these tools cost anything?**
 
 All four routes are free. Ollama and MLX are open source (MIT); M1K3 is source-available (FSL-1.1-ALv2 — the repo is public, personal and internal use are free, competing commercial use is not); LM Studio's desktop app is free but proprietary.
+
+---
+
+## Source: https://m1k3.app/qwen-gemma-mac-iphone
+
+## Run Qwen3.5 and Gemma 4 on a Mac or iPhone
+
+Updated 2026-12-24 · By Round Tower, the makers of M1K3, which runs both. Other good routes are named below.
+
+Short answer: Qwen3.5 4B runs on any Apple Silicon Mac and on iPhones and iPads with enough memory. Gemma 4 12B needs a Mac with 16 GB or more. Both are open-weight models: you download them once and they run on your own device, with no account. The simplest way is M1K3, a free app that shows you which ones fit your machine.
+
+### What does each model need?
+
+| Model | Made by | Download | Runs on | In M1K3 |
+
+| Qwen3.5 4B | Alibaba | about 3 GB | Apple Silicon Macs; iPhones and iPads with enough memory | Lil, the everyday brain |
+
+| Gemma 4 12B | Google | about 6.7 GB | Macs with 16 GB or more (24 GB recommended) | Big, for deeper work |
+
+| LFM3 1.7B | Liquid AI | about 1 GB | Macs, and iPhones and iPads with 6 GB or more | Mini, where Apple Intelligence isn’t available |
+
+Sizes are for the 4-bit versions M1K3 downloads. Other versions of the same models differ. Exact files and licences: where the brains come from.
+
+### Qwen3.5 or Gemma 4: which should you pick?
+
+Start with Qwen3.5 4B. It is the smaller of the two, holds a conversation, uses tools and reads images. Pick Gemma 4 12B when you have the memory and would rather wait for a deeper answer. We run both through the same tests inside M1K3 and publish the results, failures included: how they score.
+
+### How do you run them on a Mac?
+
+- Install M1K3. It needs an Apple Silicon Mac on macOS 26 or later.
+
+- Say hello to Mini. On a Mac with Apple Intelligence there is nothing to download.
+
+- Open Settings and choose Change brain…, then pick Lil (Qwen3.5 4B) or Big (Gemma 4 12B). It downloads once.
+
+Prefer to build it yourself? Ollama, LM Studio and Apple’s MLX run Qwen and Gemma models too, with far more versions to choose from: running a local LLM on a Mac compares them. They give you the model. M1K3 adds the voice, the memory, your documents and the tools.
+
+### How do you run them on an iPhone or iPad?
+
+Install M1K3 from the App Store (https://apps.apple.com/app/id6780230835?pt=120784482&ct=site-qwen-gemma-ios&mt=8) (iOS or iPadOS 26 or later), open Settings, and pick Lil under Brain. If Lil isn’t listed, the device doesn’t have the memory for it, and most devices have Mini instead. To use Gemma 4 12B from your phone, pair it with your Mac using Brain at Home.
+
+### Frequently asked questions
+
+**Q: Can I run Qwen3.5 on an iPhone?**
+
+Yes, if the iPhone has enough memory. In M1K3 the brain called Lil is Qwen3.5 4B, a one-time download of about 3 GB that then runs on the phone, offline. The app checks the memory first and only offers Lil where it fits. A 12 GB iPhone 17 Pro has room.
+
+**Q: Can I run Gemma 4 on an iPhone?**
+
+Not the 12B size in M1K3: it is too big for a phone’s memory. You can use it from your iPhone, though: Brain at Home pairs the phone with your Mac over your own network, and the Mac does the thinking. For a smaller Gemma running on the phone itself, try Google’s own AI Edge Gallery app.
+
+**Q: How much memory does Gemma 4 12B need on a Mac?**
+
+M1K3 needs 16 GB of memory for it and recommends 24 GB. The download is about 6.7 GB, and the model takes about 7.4 GB of memory while it answers, so on a 16 GB Mac expect to close a few things.
+
+**Q: Do Qwen3.5 and Gemma 4 work offline?**
+
+Yes. Once a model is downloaded, it answers with no connection. In M1K3 web search is on by default so answers can be current, and one switch in Settings turns it off.
+
+**Q: Can they read images?**
+
+Yes. In M1K3 both Lil (Qwen3.5 4B) and Big (Gemma 4 12B) read photos and screenshots on the device.
 
 ---
 

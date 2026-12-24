@@ -56,11 +56,11 @@ def test_every_download_host_in_the_crossings_list_is_named_on_the_privacy_page(
 
 def test_the_privacy_page_names_every_kind_of_download():
     page = _visible(PRIVACY)
-    for needle in ("semantic memory", "WhisperKit", "M1K3 Voice", "voice-styles", "630 MB", "without Apple Intelligence"):
+    for needle in ("semantic memory", "WhisperKit", "M1K3 Voice", "voice-styles", "about 1 GB", "without Apple Intelligence"):
         assert needle in page, needle
     answers = _jsonld_answers()
     both = answers["Is M1K3 really private?"] + answers["Does M1K3 ever connect to the internet?"]
-    for needle in ("semantic memory", "M1K3 Voice", "GitHub", "630 MB"):
+    for needle in ("semantic memory", "M1K3 Voice", "GitHub", "about 1 GB"):
         assert needle in both, needle
 
 
@@ -128,7 +128,7 @@ def test_the_entitlements_comment_no_longer_claims_weights_are_the_only_reason()
 
 
 def test_no_page_claims_nothing_to_download_without_the_apple_intelligence_qualifier():
-    """Mini needs Apple Intelligence to be instant; on a Mac without it, a ~630 MB brain downloads (C2/C3)."""
+    """Mini needs Apple Intelligence to be instant; on a Mac without it, an about-1-GB brain downloads (C2/C3)."""
     claim = re.compile(r"(nothing to download|no download)", re.IGNORECASE)
     pages = sorted((ROOT / "site").glob("*.html")) + sorted((ROOT / "site").glob("*.txt"))
     pages = [p for p in pages if p.name != "llms-full.txt"]  # generated from the pages below

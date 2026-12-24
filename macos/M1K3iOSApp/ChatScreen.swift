@@ -121,6 +121,7 @@
 //  photo" (the next send looks at the same stored frame, shown as a pill over the composer) and "Search the web for
 //  this" (drafts a query INTO the composer; the user sends it). Confidence 0.6: untried in the hand.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`withModel`).
 //  Review: Kev + claude-fable-5.2, 2026-11-10 — Kev, in the hand: the eye "is cluttering the chat input space". It
 //  moves to the top bar beside voice mode. Confidence 0.7.
 //  Review: Kev + claude-fable-5.2, 2026-11-10 — Kev's screenshot: the two look actions wrapped and sat at different
@@ -1113,7 +1114,7 @@ struct ChatScreen: View {
                         core.selectBrain(tier)
                     } label: {
                         Label(
-                            tier.withDebugModel(tier.displayName),
+                            tier.withModel(inTitle: tier.displayName),
                             systemImage: brainChecked(tier: tier) ? "checkmark" : tier.glyph
                         )
                     }

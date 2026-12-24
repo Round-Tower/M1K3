@@ -85,6 +85,10 @@
 //  Confidence 0.8: the Mac numbers are measured; a 6 GB phone is inferred from the 2,126 MB Mac peak; 4 GB keeps LFM2.5.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — `modelName`, the model behind a tier, for the Debug builds' brain rows
 //  (Kev: "name the models on each brain tier - at least in Debug so it's easy for me to see"). Confidence 0.9.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — `model` (`BrainModel`: name and maker) replaces `modelName`; shown in every build, still
+//  never in store art. Confidence 0.9.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 (later) — `pitch`, one line, replaces the cards' `detail` paragraphs and
+//  their per-platform variants (Kev: "happy for you to overhaul the UI here"). Confidence 0.85.
 
 import Foundation
 
@@ -191,79 +195,16 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
         }
     }
 
-    /// The longer capability description shown on the brain card. Display-only (the
-    /// onboarding cards on both shells), so it resolves from M1K3Inference's catalog.
-    public var detail: String {
+    /// What the brain is for, in M1K3's own words: the one line on a brain card, under the model's name.
+    public var pitch: String {
         switch self {
-        case .mini:
-            String(
-                localized: "Apple's built-in on-device model. No download. The quickest way to start.",
-                bundle: .module,
-                comment: "Brain card copy for Mini (Apple's on-device model)."
-            )
-        case .pocket:
-            Self.pocketDetail
+        case .mini, .pocket:
+            String(localized: "My quickest brain, for everyday questions.", bundle: .module, comment: "Brain card line for Mini.")
         case .lil:
-            Self.lilDetail
+            String(localized: "My everyday brain: quick, and it sees pictures.", bundle: .module)
         case .big:
-            String(
-                localized: "Maximum capability, fully local. The full M1K3.",
-                bundle: .module,
-                comment: "Brain card copy for Big. M1K3 is the app's name."
-            )
+            String(localized: "The deep thinker. Slower, sharper, for the hard questions.", bundle: .module)
         }
-    }
-
-    /// Platform-honest wording: the same card renders in the iOS/visionOS shell,
-    /// where "your Mac" would be a lie on an iPhone (caught on-simulator,
-    /// 2026-07-18; consolidated onto HostPlatform same-day — macOS bytes frozen,
-    /// pinned in BrainTierTests). One whole sentence per platform, so a translation
-    /// carries its own device noun; the English matches `HostPlatform.yourDevice`,
-    /// which stays the prompt surface's English.
-    private static var lilDetail: String {
-        #if os(macOS)
-            String(
-                localized: "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-                bundle: .module,
-                comment: "Brain card copy for Lil, on a Mac (\"your machine\" is the Mac)."
-            )
-        #elseif os(visionOS)
-            String(
-                localized: "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
-                bundle: .module,
-                comment: "Brain card copy for Lil, on Apple Vision Pro. Vision Pro is Apple's product name: keep it untranslated."
-            )
-        #else
-            String(
-                localized: "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
-                bundle: .module,
-                comment: "Brain card copy for Lil, on an iPhone or iPad (\"your device\")."
-            )
-        #endif
-    }
-
-    /// Pocket's card (shown as Mini where Apple Intelligence is unavailable), one sentence
-    /// per platform for the same reason as `lilDetail`.
-    private static var pocketDetail: String {
-        #if os(macOS)
-            String(
-                localized: "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your machine.",
-                bundle: .module,
-                comment: "Brain card copy for Mini without Apple Intelligence, on a Mac (\"your machine\" is the Mac). M1K3 is the app's name."
-            )
-        #elseif os(visionOS)
-            String(
-                localized: "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your Vision Pro.",
-                bundle: .module,
-                comment: "Brain card copy for Mini without Apple Intelligence, on Apple Vision Pro. M1K3 is the app's name; Vision Pro is Apple's product name: keep both untranslated."
-            )
-        #else
-            String(
-                localized: "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your device.",
-                bundle: .module,
-                comment: "Brain card copy for Mini without Apple Intelligence, on an iPhone or iPad (\"your device\"). M1K3 is the app's name."
-            )
-        #endif
     }
 
     /// SF Symbol for the brain card. Mini wears Apple Intelligence's own mark
@@ -329,29 +270,23 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
         Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
     }
 
-    /// The model behind the tier as a person reads it: the repo without its org ("Qwen3.5-4B-MLX-4bit"), or Apple's
-    /// for Mini. Pocket names the repo this device resolves to. Shown on the brain rows of Debug builds only.
-    public var modelName: String {
-        mlxModelID.map(Self.modelName(forModelID:)) ?? "Apple Foundation Models"
+    /// The model behind the tier as a person reads it. Pocket names the repo this device resolves to.
+    public var model: BrainModel {
+        mlxModelID.map(BrainModel.init(modelID:)) ?? .apple
     }
 
-    /// The model line a brain row shows: the model's name in a Debug build, nil in a release, and nil while the
-    /// screengrab harness captures store art (the plates are shot from Debug builds; a model id never goes in).
-    public func debugModelLine(debugBuild: Bool, capturingStoreArt: Bool) -> String? {
-        debugBuild && !capturingStoreArt ? modelName : nil
+    /// The model a brain row shows, nil while the screengrab harness captures store art: no other company's name
+    /// goes into a store plate.
+    public func shownModel(capturingStoreArt: Bool) -> BrainModel? {
+        capturingStoreArt ? nil : model
     }
 
     /// `title` with `model` after the brain's own name and ahead of any note ("Lil · ~2.9 GB download" →
-    /// "Lil · Qwen3.5-4B-MLX-4bit · ~2.9 GB download"); `title` alone when there is no model line.
+    /// "Lil · Qwen3.5 4B · ~2.9 GB download"); `title` alone when there is no model line.
     public static func title(_ title: String, withModel model: String?) -> String {
         guard let model else { return title }
         guard let note = title.range(of: " · ") else { return title + " · " + model }
         return title[..<note.lowerBound] + " · " + model + title[note.lowerBound...]
-    }
-
-    /// A HuggingFace id without its org; a bare id as it is.
-    public static func modelName(forModelID modelID: String) -> String {
-        modelID.split(separator: "/").last.map(String.init) ?? modelID
     }
 
     /// The HuggingFace model id for an MLX-backed tier, or `nil` for Mini (Apple).
