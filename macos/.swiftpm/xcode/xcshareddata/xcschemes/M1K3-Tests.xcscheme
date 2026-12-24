@@ -80,6 +80,9 @@
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "M1K3MLXTests" BuildableName = "M1K3MLXTests" BlueprintName = "M1K3MLXTests" ReferencedContainer = "container:"></BuildableReference>
          </TestableReference>
          <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "M1K3LiteRTTests" BuildableName = "M1K3LiteRTTests" BlueprintName = "M1K3LiteRTTests" ReferencedContainer = "container:"></BuildableReference>
+         </TestableReference>
+         <TestableReference skipped = "NO">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "M1K3MCPKitTests" BuildableName = "M1K3MCPKitTests" BlueprintName = "M1K3MCPKitTests" ReferencedContainer = "container:"></BuildableReference>
          </TestableReference>
          <TestableReference skipped = "NO">

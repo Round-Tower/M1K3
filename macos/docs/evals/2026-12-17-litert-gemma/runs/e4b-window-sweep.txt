@@ -1,0 +1,160 @@
+## E4B p1500-kv4096-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=0.42s ttft=1.246s prefill=1220.8 tok/s decode=59.3 tok/s wall=6.1s
+MEM end footprint=235MB footprintPeak=1019MB resident=506MB residentPeak=776MB
+exit=0
+## E4B p1500-kv4096-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=0.40s ttft=1.235s prefill=1231.0 tok/s decode=60.7 tok/s wall=5.9s
+MEM end footprint=237MB footprintPeak=1016MB resident=503MB residentPeak=772MB
+exit=0
+## E4B p1500-kv4096-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=0.75s ttft=1.301s prefill=1169.7 tok/s decode=53.1 tok/s wall=6.9s
+MEM end footprint=236MB footprintPeak=995MB resident=487MB residentPeak=753MB
+exit=0
+## E4B p1500-kv4096-r4
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=0.42s ttft=1.249s prefill=1217.0 tok/s decode=59.8 tok/s wall=6.0s
+MEM end footprint=251MB footprintPeak=1021MB resident=511MB residentPeak=778MB
+exit=0
+## E4B p1500-kv4096-r5
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=0.41s ttft=1.250s prefill=1216.6 tok/s decode=60.0 tok/s wall=6.0s
+MEM end footprint=251MB footprintPeak=1016MB resident=506MB residentPeak=772MB
+exit=0
+## E4B p1500-kv4096-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=4096 init=5.15s ttft=1.717s prefill=882.3 tok/s decode=58.1 tok/s wall=11.4s
+MEM end footprint=72MB footprintPeak=1423MB resident=461MB residentPeak=3276MB
+exit=0
+## E4B p1500-kv8192-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=0.41s ttft=1.284s prefill=1185.2 tok/s decode=54.1 tok/s wall=6.5s
+MEM end footprint=242MB footprintPeak=1345MB resident=512MB residentPeak=785MB
+exit=0
+## E4B p1500-kv8192-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=0.81s ttft=1.359s prefill=1120.4 tok/s decode=50.2 tok/s wall=7.3s
+MEM end footprint=239MB footprintPeak=1327MB resident=500MB residentPeak=773MB
+exit=0
+## E4B p1500-kv8192-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=0.36s ttft=1.292s prefill=1178.6 tok/s decode=52.8 tok/s wall=6.6s
+MEM end footprint=242MB footprintPeak=1344MB resident=510MB residentPeak=784MB
+exit=0
+## E4B p1500-kv8192-r4
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=0.36s ttft=1.377s prefill=1105.0 tok/s decode=51.6 tok/s wall=6.8s
+MEM end footprint=239MB footprintPeak=1348MB resident=514MB residentPeak=788MB
+exit=0
+## E4B p1500-kv8192-r5
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=0.38s ttft=1.299s prefill=1170.9 tok/s decode=55.3 tok/s wall=6.4s
+MEM end footprint=242MB footprintPeak=1352MB resident=518MB residentPeak=792MB
+exit=0
+## E4B p1500-kv8192-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=8192 init=5.57s ttft=1.260s prefill=1208.9 tok/s decode=52.4 tok/s wall=11.9s
+MEM end footprint=71MB footprintPeak=1732MB resident=448MB residentPeak=3273MB
+exit=0
+## E4B p1500-kv12288-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=0.39s ttft=1.338s prefill=1137.3 tok/s decode=52.9 tok/s wall=6.6s
+MEM end footprint=248MB footprintPeak=1724MB resident=515MB residentPeak=789MB
+exit=0
+## E4B p1500-kv12288-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=0.36s ttft=1.344s prefill=1132.4 tok/s decode=51.4 tok/s wall=6.8s
+MEM end footprint=248MB footprintPeak=1728MB resident=519MB residentPeak=793MB
+exit=0
+## E4B p1500-kv12288-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=0.38s ttft=1.336s prefill=1139.7 tok/s decode=49.4 tok/s wall=7.0s
+MEM end footprint=248MB footprintPeak=1729MB resident=519MB residentPeak=793MB
+exit=0
+## E4B p1500-kv12288-r4
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=0.43s ttft=1.530s prefill=993.4 tok/s decode=49.7 tok/s wall=7.2s
+MEM end footprint=242MB footprintPeak=1714MB resident=332MB residentPeak=785MB
+exit=0
+## E4B p1500-kv12288-r5
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=0.36s ttft=1.341s prefill=1136.1 tok/s decode=49.3 tok/s wall=7.0s
+MEM end footprint=247MB footprintPeak=1725MB resident=515MB residentPeak=789MB
+exit=0
+## E4B p1500-kv12288-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=12288 init=10.18s ttft=1.310s prefill=1163.7 tok/s decode=48.3 tok/s wall=16.9s
+MEM end footprint=66MB footprintPeak=2104MB resident=448MB residentPeak=3277MB
+exit=0
+## E4B p1500-kv16384-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=16384 init=0.41s ttft=1.383s prefill=1100.8 tok/s decode=49.6 tok/s wall=7.0s
+MEM end footprint=253MB footprintPeak=2086MB resident=523MB residentPeak=801MB
+exit=0
+## E4B p1500-kv16384-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=16384 init=0.36s ttft=1.378s prefill=1104.8 tok/s decode=48.4 tok/s wall=7.1s
+MEM end footprint=45MB footprintPeak=2090MB resident=433MB residentPeak=805MB
+exit=0
+## E4B p1500-kv16384-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=16384 init=0.36s ttft=1.389s prefill=1096.0 tok/s decode=48.7 tok/s wall=7.1s
+MEM end footprint=253MB footprintPeak=2081MB resident=518MB residentPeak=796MB
+exit=0
+## E4B p1500-kv16384-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=16384 init=7.60s ttft=1.368s prefill=1113.1 tok/s decode=48.2 tok/s wall=14.4s
+MEM end footprint=70MB footprintPeak=2467MB resident=451MB residentPeak=3288MB
+exit=0
+## E4B p1500-kv20480-cachetest
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=20480 init=6.72s ttft=2.181s prefill=695.0 tok/s decode=43.9 tok/s wall=15.0s
+MEM end footprint=71MB footprintPeak=2816MB resident=324MB residentPeak=3087MB
+exit=0
+## E4B p1500-kv24576-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=24576 init=0.40s ttft=1.496s prefill=1019.3 tok/s decode=41.3 tok/s wall=8.2s
+MEM end footprint=255MB footprintPeak=2799MB resident=528MB residentPeak=814MB
+exit=0
+## E4B p1500-kv24576-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=24576 init=0.41s ttft=1.511s prefill=1008.9 tok/s decode=41.3 tok/s wall=8.2s
+MEM end footprint=261MB footprintPeak=2799MB resident=528MB residentPeak=814MB
+exit=0
+## E4B p1500-kv24576-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=24576 init=0.37s ttft=1.490s prefill=1023.7 tok/s decode=41.0 tok/s wall=8.2s
+MEM end footprint=261MB footprintPeak=2800MB resident=529MB residentPeak=815MB
+exit=0
+## E4B p1500-kv24576-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=24576 init=5.34s ttft=1.571s prefill=969.4 tok/s decode=42.7 tok/s wall=13.0s
+MEM end footprint=72MB footprintPeak=3177MB resident=448MB residentPeak=3286MB
+exit=0
+## E4B p1500-kv32000-r1
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=32000 init=0.37s ttft=1.572s prefill=971.3 tok/s decode=36.6 tok/s wall=9.0s
+MEM end footprint=272MB footprintPeak=3443MB resident=536MB residentPeak=822MB
+exit=0
+## E4B p1500-kv32000-r2
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=32000 init=0.40s ttft=1.585s prefill=962.4 tok/s decode=38.0 tok/s wall=8.8s
+MEM end footprint=271MB footprintPeak=3446MB resident=539MB residentPeak=825MB
+exit=0
+## E4B p1500-kv32000-r3
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=32000 init=0.36s ttft=1.577s prefill=967.8 tok/s decode=36.7 tok/s wall=9.0s
+MEM end footprint=271MB footprintPeak=3451MB resident=545MB residentPeak=830MB
+exit=0
+## E4B p1500-kv32000-warmup
+BENCH backend=gpu prefillTok=1500 decodeTok=256 kv=32000 init=7.66s ttft=2.265s prefill=670.2 tok/s decode=36.7 tok/s wall=17.0s
+MEM end footprint=71MB footprintPeak=3835MB resident=322MB residentPeak=3340MB
+exit=0
+## E4B p6000-kv8192-r1
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=8192 init=0.36s ttft=4.526s prefill=1331.6 tok/s decode=50.5 tok/s wall=10.0s
+MEM end footprint=236MB footprintPeak=1885MB resident=506MB residentPeak=1374MB
+exit=0
+## E4B p6000-kv8192-r2
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=8192 init=0.37s ttft=4.523s prefill=1332.1 tok/s decode=52.3 tok/s wall=9.9s
+MEM end footprint=234MB footprintPeak=1880MB resident=501MB residentPeak=1369MB
+exit=0
+## E4B p6000-kv8192-warmup
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=8192 init=0.41s ttft=4.509s prefill=1336.4 tok/s decode=51.9 tok/s wall=9.9s
+MEM end footprint=235MB footprintPeak=1871MB resident=492MB residentPeak=1359MB
+exit=0
+## E4B p6000-kv16384-r1
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=16384 init=0.38s ttft=4.892s prefill=1232.0 tok/s decode=46.4 tok/s wall=10.9s
+MEM end footprint=242MB footprintPeak=2555MB resident=516MB residentPeak=1425MB
+exit=0
+## E4B p6000-kv16384-r2
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=16384 init=0.38s ttft=4.892s prefill=1231.9 tok/s decode=47.5 tok/s wall=10.7s
+MEM end footprint=244MB footprintPeak=2550MB resident=512MB residentPeak=1420MB
+exit=0
+## E4B p6000-kv16384-warmup
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=16384 init=0.50s ttft=4.923s prefill=1224.1 tok/s decode=46.4 tok/s wall=11.0s
+MEM end footprint=243MB footprintPeak=2548MB resident=510MB residentPeak=1418MB
+exit=0
+## E4B p6000-kv32000-r1
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=32000 init=0.38s ttft=5.602s prefill=1076.2 tok/s decode=37.6 tok/s wall=12.9s
+MEM end footprint=258MB footprintPeak=3842MB resident=532MB residentPeak=1516MB
+exit=0
+## E4B p6000-kv32000-r2
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=32000 init=0.37s ttft=5.607s prefill=1075.5 tok/s decode=35.5 tok/s wall=13.3s
+MEM end footprint=255MB footprintPeak=3835MB resident=526MB residentPeak=1509MB
+exit=0
+## E4B p6000-kv32000-warmup
+BENCH backend=gpu prefillTok=6000 decodeTok=256 kv=32000 init=0.36s ttft=5.730s prefill=1052.0 tok/s decode=37.0 tok/s wall=13.1s
+MEM end footprint=260MB footprintPeak=3839MB resident=529MB residentPeak=1513MB
+exit=0

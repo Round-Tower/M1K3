@@ -1,0 +1,42 @@
+{
+  "app": "~/eval-dd/m1k3-engines/Build/Products/Release/M1K3.app",
+  "outDir": ".",
+  "notes": "Lil audition A-B-B-A: LiteRT-LM Gemma 4 E4B vs stock Lil Qwen3.5-4B (MLX), all kinds, wired like the app (router dispatch), Release, AC, M1 Max 64 GB, E4B bundle already on disk",
+  "args": [
+    "--brains",
+    "lil",
+    "--router",
+    "dispatch",
+    "--full-answers"
+  ],
+  "arms": [
+    {
+      "name": "lil-litert-e4b-a1",
+      "timeoutMin": 150,
+      "notes": "LiteRT E4B, arm A1",
+      "args": [
+        "--model",
+        "lil=litert-community/gemma-4-E4B-it-litert-lm"
+      ]
+    },
+    {
+      "name": "lil-qwen35-4b-b1",
+      "timeoutMin": 150,
+      "notes": "stock Lil Qwen3.5-4B, arm B1"
+    },
+    {
+      "name": "lil-qwen35-4b-b2",
+      "timeoutMin": 150,
+      "notes": "stock Lil Qwen3.5-4B, arm B2"
+    },
+    {
+      "name": "lil-litert-e4b-a2",
+      "timeoutMin": 150,
+      "notes": "LiteRT E4B, arm A2",
+      "args": [
+        "--model",
+        "lil=litert-community/gemma-4-E4B-it-litert-lm"
+      ]
+    }
+  ]
+}

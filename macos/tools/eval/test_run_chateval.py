@@ -28,11 +28,15 @@ Review: Kev + claude-fable-5.1, 2026-11-06 — the shipped column: `_shipped` re
 refusal, scored by the stage); the column and the summary figure appear only on a run that carries one.
 Review: Kev + claude-opus-5-5, 2026-11-19 — the reply-language switches: on by default on the live path, off on --bare,
 --device-language only with the clause on.
+Review: Kev + claude-opus-5-5, 2026-12-18 — every LiteRT trigger carries its window: unset writes
+LITERT_WINDOW_DEFAULT (16,384), pinned to LiteRTWindow.standard by reading the Swift source; a run with no selected
+LiteRT brain still carries no key. Confidence 0.85.
 """
 
 import json
 import os
 import plistlib
+import re
 import signal
 import subprocess
 import sys
@@ -124,6 +128,82 @@ def test_trigger_candidate_run():
     assert trig["M1K3_SELFTEST_NOTES"] == "small-gemma audition"
     assert "M1K3_SELFTEST_POWERMODE" not in trig  # unknown is omitted, never 0
     assert "M1K3_SELFTEST_APP_COMMIT" not in trig
+
+
+def test_litert_window_rides_the_trigger():
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=8192)
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "8192"
+    # unset writes the default (LiteRTWindow.standard), so every LiteRT scorecard records its window: since the
+    # 2026-12-18 flip, a scorecard with no window key ran at 32,000, never "unknown"
+    bare = rc.build_trigger(base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm"), container=CONTAINER,
+                            power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert bare["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "16384"
+
+
+@pytest.mark.parametrize("model", ["litert-community/gemma-4-E2B-it-litert-lm",
+                                   "big=mlx-community/gemma-4-12B-it-4bit,lil=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_default_rides_every_litert_trigger(model):
+    trig = rc.build_trigger(base_opts(model=model), container=CONTAINER, power_source="ac", powermode=None,
+                            commit=None, mlx_rev=None)  # brains=["lil"]
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == str(rc.LITERT_WINDOW_DEFAULT)
+
+
+@pytest.mark.parametrize("model", [None, "lil=mlx-community/gemma-4-e4b-it-4bit",
+                                   "big=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_default_stays_off_a_run_with_no_selected_litert_brain(model):
+    # An MLX arm (or LiteRT only in an unselected tier) never reads the window, so it must not carry the label.
+    trig = rc.build_trigger(base_opts(model=model), container=CONTAINER, power_source="ac", powermode=None,
+                            commit=None, mlx_rev=None)  # brains=["lil"]
+    assert "M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW" not in trig
+
+
+def test_litert_window_default_matches_the_app():
+    # The trigger's default must be the window the app takes when unset (LiteRTWindow.standard), or a scorecard
+    # would name one window while the app ran another. swiftformat writes a 5-digit literal without underscores.
+    swift = (Path(__file__).resolve().parents[2] / "Sources/M1K3LiteRT/LiteRTCatalogue.swift").read_text()
+    found = re.search(r"public static let standard = ([0-9_]+)\b", swift)
+    assert found, "LiteRTWindow.standard not found in LiteRTCatalogue.swift"
+    assert rc.LITERT_WINDOW_DEFAULT == int(found.group(1).replace("_", ""))
+    assert rc.LITERT_WINDOW_MIN <= rc.LITERT_WINDOW_DEFAULT <= rc.LITERT_WINDOW_MAX
+
+
+@pytest.mark.parametrize("window", [8192, 32000])
+def test_litert_window_bounds_are_accepted(window):
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=window)
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == str(window)
+
+
+@pytest.mark.parametrize("model", ["litert-community/gemma-4-E4B-it-litert-lm",
+                                   "big=mlx-community/gemma-4-12B-it-4bit,lil=litert-community/gemma-4-E4B-it-litert-lm"])
+def test_litert_window_with_a_litert_brain_in_a_selected_tier_is_accepted(model):
+    opts = base_opts(model=model, litert_window=16384)  # brains=["lil"]
+    trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert trig["M1K3_SELFTEST_CHATEVAL_LITERT_WINDOW"] == "16384"
+
+
+def test_litert_window_with_litert_only_in_an_unselected_tier_is_refused():
+    # Lil runs stock MLX here; the window would label an MLX arm (the 2026-12-17 review, finding 4).
+    opts = base_opts(model="big=litert-community/gemma-4-E4B-it-litert-lm", litert_window=16384)  # brains=["lil"]
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+
+
+@pytest.mark.parametrize("window", [0, 1023, 4096, 8191, 32001])
+def test_litert_window_out_of_range_is_refused(window):
+    opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=window)
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+
+
+@pytest.mark.parametrize("model", [None, "lil=mlx-community/gemma-4-e4b-it-4bit"])
+def test_litert_window_without_a_litert_brain_is_refused(model):
+    # The app reads the window only for a LiteRT brain: an MLX arm would run at its own context and the
+    # scorecard would still say 8K.
+    opts = base_opts(model=model, litert_window=8192)
+    with pytest.raises(ValueError, match="litert-window"):
+        rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
 
 
 def test_battery_is_stamped_into_the_notes():
@@ -1094,3 +1174,39 @@ def test_thinking_shape_arm_reaches_the_app_and_unset_sends_nothing():
     trig = rc.build_trigger(base_opts(), container=CONTAINER, power_source="ac", powermode=None, commit=None,
                             mlx_rev=None)
     assert "M1K3_SELFTEST_CHATEVAL_THINKING_SHAPE" not in trig
+
+
+def _pm(fp_start, fp_peak, rs_start, rs_peak):
+    return {"footprintAtStartMB": fp_start, "peakFootprintMB": fp_peak,
+            "residentAtStartMB": rs_start, "peakResidentMB": rs_peak, "samples": 400}
+
+
+def test_summary_gates_lil_on_both_process_peaks_when_recorded(tmp_path):
+    # Kev, 2026-12-17: a Lil arm passes only if its own phys_footprint AND own resident peaks fit 5 GB.
+    # A LiteRT brain is invisible to MLX's counter, so the process peaks are the gate when present.
+    ok = {"fixtureID": "chat-x", "kind": "open-chat", "latencyMS": 9, "checks": [{"name": "non-empty", "outcome": "pass"}]}
+    fits = tmp_path / "fits.json"
+    fits.write_text(json.dumps({"runs": [{"brainID": "lil", "scores": [ok], "peakMemoryMB": 0,
+                                          "residentMemoryMBAtStart": 900, "processMemory": _pm(400, 2400, 600, 4183)}],
+                                "provenance": {}}))
+    summary = rc.summarise(fits)
+    assert "process own: footprint 2000 MB, resident 3583 MB" in summary
+    assert "RAM cap" not in summary
+    resident_over = tmp_path / "resident_over.json"
+    resident_over.write_text(json.dumps({"runs": [{"brainID": "lil", "scores": [ok],
+                                                   "processMemory": _pm(400, 2400, 600, 5800)}], "provenance": {}}))
+    assert "OVER the Lil RAM cap (5 GB own footprint or resident)" in rc.summarise(resident_over)
+    footprint_over = tmp_path / "footprint_over.json"
+    footprint_over.write_text(json.dumps({"runs": [{"brainID": "lil", "scores": [ok],
+                                                    "processMemory": _pm(100, 5300, 600, 1600)}], "provenance": {}}))
+    assert "OVER the Lil RAM cap (5 GB own footprint or resident)" in rc.summarise(footprint_over)
+
+
+def test_process_peaks_never_read_negative_and_other_brains_are_not_capped(tmp_path):
+    ok = {"fixtureID": "chat-x", "kind": "open-chat", "latencyMS": 9, "checks": [{"name": "non-empty", "outcome": "pass"}]}
+    doc = tmp_path / "run.json"
+    doc.write_text(json.dumps({"runs": [{"brainID": "big", "scores": [ok],
+                                         "processMemory": _pm(900, 800, 9000, 16000)}], "provenance": {}}))
+    summary = rc.summarise(doc)
+    assert "process own: footprint 0 MB, resident 7000 MB" in summary
+    assert "RAM cap" not in summary

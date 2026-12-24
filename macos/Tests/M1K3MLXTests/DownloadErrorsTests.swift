@@ -10,6 +10,9 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-11, Confidence 0.8. Prior: none (new file).
 //  Review: Kev + claude-opus-5.5, 2026-10-11 (pre-push review fold) — C1 cancelled-not-offline and C2 type-based disk-full / error matrix. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `PinnedFilesIncomplete` joins the integrity refusals: classified as
+//  integrity with its own sentence, never retried, and its log text names the repo and the missing files.
+//  Confidence 0.85.
 
 import Foundation
 import Hub
@@ -118,6 +121,7 @@ struct DownloadErrorsTests {
             WeightTamperError(repoID: "a/b", files: ["model.safetensors"]),
             WeightsStaleError(repoID: "a/b", localRevision: "aaaaaaaaaaaaaaaa", pinnedRevision: "bbbbbbbbbbbbbbbb"),
             WeightUnverifiableError(repoID: "a/b", files: ["model.safetensors"]),
+            PinnedFilesIncomplete(repoID: "a/b", files: ["chat_template.jinja"]),
         ]
         for error in errors {
             #expect(!RetryPolicy.isTransientNetworkError(error))
@@ -128,6 +132,20 @@ struct DownloadErrorsTests {
             }
             #expect(!message.isEmpty && !message.contains("sha256"))
         }
+    }
+
+    /// A pinned file still missing after a download (offline, or dropped upstream) is an integrity refusal: offline
+    /// would retry it and say "check your connection", when the fix is a download that brings the file.
+    @Test("a pinned file still missing is an integrity refusal: named in the log text, never retried")
+    func pinnedFilesIncomplete() {
+        let error = PinnedFilesIncomplete(repoID: "mlx-community/gemma-4-e2b-it-4bit", files: ["chat_template.jinja"])
+        #expect(DownloadFailureCopy.kind(of: error) == .integrity(message: """
+        Some of this brain's files are missing, so I didn't load it. Connect to the internet and try again.
+        """))
+        #expect(!RetryPolicy.isTransientNetworkError(error))
+        #expect(error.localizedDescription == error.description)
+        #expect(error.localizedDescription.contains("mlx-community/gemma-4-e2b-it-4bit"))
+        #expect(error.localizedDescription.contains("chat_template.jinja"))
     }
 
     @Test("the weight errors speak through LocalizedError with their existing text")

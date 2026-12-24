@@ -1,0 +1,20 @@
+##### E2B vision, long prompt, run 1
+MEM after-init footprint=335MB footprintPeak=335MB resident=509MB residentPeak=509MB
+The total on the receipt is 12.40 EUR, and it is from CAFE LUNA.
+CHAT ttft=1.240s stream=0.29s chunks=23 kvTokens=3386 chunks/s=76.3
+MEM end-all footprint=1684MB footprintPeak=1945MB resident=797MB residentPeak=1062MB
+##### E2B vision, long prompt, run 2
+MEM after-init footprint=334MB footprintPeak=334MB resident=508MB residentPeak=508MB
+The total on the receipt is 12.40 EUR, and it is from CAFE LUNA.
+CHAT ttft=1.174s stream=0.28s chunks=23 kvTokens=3386 chunks/s=78.6
+MEM end-all footprint=1686MB footprintPeak=1947MB resident=800MB residentPeak=1064MB
+##### E4B vision, long prompt, run 1
+MEM after-init footprint=439MB footprintPeak=439MB resident=638MB residentPeak=638MB
+The total is 12.40 EUR and it is from CAFE LUNA.
+CHAT ttft=2.817s stream=0.33s chunks=19 kvTokens=3382 chunks/s=54.0
+MEM end-all footprint=1888MB footprintPeak=2243MB resident=1105MB residentPeak=1457MB
+##### E4B vision, long prompt, run 2
+MEM after-init footprint=437MB footprintPeak=437MB resident=641MB residentPeak=641MB
+The total is 12.40 EUR and it is from CAFE LUNA.
+CHAT ttft=2.815s stream=0.34s chunks=19 kvTokens=3382 chunks/s=52.5
+MEM end-all footprint=1858MB footprintPeak=2217MB resident=926MB residentPeak=1278MB

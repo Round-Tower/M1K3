@@ -17,6 +17,9 @@
 //  changed a verdict (`BrainRun.hasShippedVerdicts`); every other run's cell is byte-identical to before. Confidence 0.9.
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — doc only: the embedder warms before the first brain now, so it shows
 //  in `residentMemoryMBAtStart`, not the first brain's peak.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — `BrainRun.processMemory` (optional): the process's footprint and
+//  resident peaks per brain, sampled every 20 ms, so a LiteRT-LM brain (which MLX's peak cannot see) gates on Lil's cap
+//  the same way as the MLX arm. Kev: both peaks under 5 GB. Confidence 0.85.
 
 import Foundation
 
@@ -42,16 +45,23 @@ public enum ChatEvalReport {
         /// 2026-10-06 put Big at 13.5 GB against its 7.4 GB alone; this is the
         /// part that wasn't Big's.
         public let residentMemoryMBAtStart: Int?
+        /// The whole process's phys_footprint and resident peaks over this brain's run, sampled
+        /// every 20 ms (`ProcessMemorySampler`): the one RAM record that sees a non-MLX engine,
+        /// and Lil's gate since 2026-12-17 (both own peaks under the cap). Optional: reports
+        /// recorded before it decode with nil.
+        public let processMemory: ProcessMemoryPeak?
 
         public init(
             brainID: String, modelID: String? = nil, scores: [ChatEvalScore],
-            peakMemoryMB: Int? = nil, residentMemoryMBAtStart: Int? = nil
+            peakMemoryMB: Int? = nil, residentMemoryMBAtStart: Int? = nil,
+            processMemory: ProcessMemoryPeak? = nil
         ) {
             self.brainID = brainID
             self.modelID = modelID
             self.scores = scores
             self.peakMemoryMB = peakMemoryMB
             self.residentMemoryMBAtStart = residentMemoryMBAtStart
+            self.processMemory = processMemory
         }
 
         /// What the brain itself added over what was resident — the RAM gate's

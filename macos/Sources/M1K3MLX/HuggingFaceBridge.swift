@@ -55,6 +55,17 @@
 //  small files and skips a shard that is whole. The bar reads the partial through `directorySizeBytes` (it lives under
 //  `.cache`). A spent retry budget is `ResumeRetriesExhausted`, not transient, so `isFallbackWorthy` is false for it
 //  and the Mac's outer `withRetry` loops don't multiply it. Confidence 0.75 — device checks owed (airplane toggle).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `fetchedCut` names its shards through `WeightIntegrity.isWeightFile`,
+//  the one weight-file rule it now shares with the resumable path and the quarantine reclaim. Same set
+//  (`.safetensors`), so no behaviour change. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — the download body takes its pin per call (`download(…pin:…)`); the
+//  `Downloader` method mlx-swift-lm calls forwards `PinnedWeights.pin(for: id)`, so every MLX load is unchanged. LiteRT
+//  hands in its own pins (LiteRTCatalogue), so a verified load returns before any Hub call: every LiteRT load received
+//  48,559 B and sent 19,362 B because only PinnedWeights repos could skip. This retires the 2026-10-19 note
+//  "latent: no caller sets a tokenizer source today": LiteRT now does, with a pin of exactly the files it reads, so
+//  that cut stands whole (fetchedCut's doc). Confidence 0.85 — the zero-network load is owed a nettop re-measure.
+//  Review: Kev + Claude Code, 2026-12-24 — `tempDirectory` and `treeEntries` are values a test can hand in (the 12-18
+//  review); the defaults are what the app always used, so no download changes. Confidence 0.9.
 //
 
 import Foundation
@@ -188,6 +199,16 @@ enum RepoSizeEstimate {
 /// snapshot + offline-fallback behaviour of mlx-swift-lm 2.x's `downloadModel`.
 struct HubApiDownloader: MLXLMCommon.Downloader {
     let hub: HubApi
+    /// Where URLSession leaves dead attempts' `CFNetworkDownload_*.tmp` files, which `download` clears first: the
+    /// process's own temp folder. A test hands in a fixture's, so an unsandboxed `swift test` never sweeps the
+    /// developer's real $TMPDIR (the 2026-12-18 review).
+    var tempDirectory: URL = FileManager.default.temporaryDirectory
+    /// The repo tree the size estimate reads (`RepoSizeEstimate.fetchEntries`, best-effort): a real request to
+    /// huggingface.co whatever Hub's offline mode says. A test hands in one that asks nothing, so it can run the body
+    /// past the skip without the network.
+    var treeEntries: @Sendable (_ repoID: String, _ revision: String) async -> [RepoTreeEntry]? = {
+        await RepoSizeEstimate.fetchEntries(repoID: $0, revision: $1)
+    }
 
     /// LLM weights base: Application Support since 2026-07-31 — the 2.x
     /// Caches default was purge-eligible and macOS DID purge multi-GB brains
@@ -204,6 +225,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
     /// embedder weights (Documents/huggingface).
     static let embedderDefault = HubApiDownloader(hub: HubApi(cache: nil))
 
+    /// The `Downloader` seam every mlx-swift-lm load comes through: judged by the shipped manifest's pin for `id`.
     func download(
         id: String,
         revision: String?,
@@ -211,14 +233,31 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         useLatest: Bool,
         progressHandler: @Sendable @escaping (Progress) -> Void
     ) async throws -> URL {
+        try await download(
+            id: id, revision: revision, matching: patterns, useLatest: useLatest, pin: PinnedWeights.pin(for: id),
+            progressHandler: progressHandler
+        )
+    }
+
+    /// The download, judged by `pin`: the shipped manifest's for an MLX load (above), or one the caller owns
+    /// (`MLXPathShared.download(repo:pin:)`: LiteRT's tokenizer files and bundle, pinned in `LiteRTCatalogue`).
+    /// Everything after this point already took the pin as a value; only where it comes from differs. Five of the
+    /// parameters are mlx-swift-lm's `Downloader` shape; the sixth, `pin`, is the reason this overload exists.
+    func download( // swiftlint:disable:this function_parameter_count
+        id: String,
+        revision: String?,
+        matching patterns: [String],
+        useLatest: Bool,
+        pin: WeightIntegrity.Pin?,
+        progressHandler: @Sendable @escaping (Progress) -> Void
+    ) async throws -> URL {
         let repo = Hub.Repo(id: id)
         let localPath = hub.localRepoLocation(repo)
         let startSizeMB = Self.directorySizeMB(localPath)
-        let pin = PinnedWeights.pin(for: id)
         let enforcedPin = Self.enforcedPin(pin, patterns: patterns)
         // What the Hub is asked for: a pinned repo's own files by name, never a subfolder's copy.
         let snapshotPatterns = Self.snapshotPatterns(patterns, pin: pin)
-        Self.removeStrayTempFiles()
+        Self.removeStrayTempFiles(in: tempDirectory)
 
         // #72 item 1: when the caller does not want a refresh and the cache
         // already verifies fully against the pinned manifest, the network
@@ -257,7 +296,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         // Expected byte total from the repo tree (best-effort) — the basis for
         // an HONEST progress bar. HubApi's own fraction is file-weighted, so
         // onboarding sat at "25%" for minutes while one safetensors streamed.
-        let expectedBytes = await RepoSizeEstimate.fetchEntries(repoID: id, revision: resolvedRevision)
+        let expectedBytes = await treeEntries(id, resolvedRevision)
             .flatMap { RepoSizeEstimate.expectedBytes(entries: $0, matching: snapshotPatterns) }
         if let expectedBytes {
             let expectedMB = expectedBytes / 1_048_576
@@ -415,13 +454,16 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
     }
 
     /// The pinned files `patterns` fetches, when that cut may stand for the whole pin: it keeps
-    /// every pinned weight shard. An empty cut, or one that drops a shard (a tokenizer-only
-    /// `*.json` / `*.jinja` list), would read `.verified` with no weight evidence, write that
-    /// receipt and reclaim the quarantine, so it is nil and the full pin judges instead.
+    /// every pinned weight file (`WeightIntegrity.isWeightFile`). An empty cut, or one that drops a
+    /// weight file (a tokenizer-only `*.json` / `*.jinja` list against a weights pin), would read
+    /// `.verified` with no weight evidence and write that receipt, so it is nil and the full pin
+    /// judges instead. A pin with no weight file at all stands whole, by design: the caller handed
+    /// in exactly the files it reads (LiteRT's tokenizer pin), so verifying them is the whole check,
+    /// and `enforce` reclaims a quarantine only on weight evidence (2026-12-18).
     static func fetchedCut(_ pin: WeightIntegrity.Pin, patterns: [String]) -> WeightIntegrity.Pin? {
         let cut = pin.restricted(toFilesMatching: patterns)
         let shards = { (files: [String: WeightIntegrity.PinnedFile]) in
-            Set(files.keys.filter { $0.hasSuffix(".safetensors") })
+            Set(files.keys.filter(WeightIntegrity.isWeightFile))
         }
         guard !cut.files.isEmpty, shards(cut.files) == shards(pin.files) else { return nil }
         return cut
@@ -487,9 +529,9 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         directorySizeBytes(url) + DownloadTempFiles.liveBytes(DownloadTempFiles.scan(), now: Date())
     }
 
-    /// Clear what dead attempts left in tmp. They can't be resumed, and they hold real storage.
-    private static func removeStrayTempFiles() {
-        let directory = FileManager.default.temporaryDirectory
+    /// Clear what dead attempts left in `directory` (the downloader's `tempDirectory`). They can't be resumed, and they
+    /// hold real storage.
+    private static func removeStrayTempFiles(in directory: URL) {
         let strays = DownloadTempFiles.strays(DownloadTempFiles.scan(directory), now: Date())
         guard !strays.isEmpty else { return }
         for stray in strays {

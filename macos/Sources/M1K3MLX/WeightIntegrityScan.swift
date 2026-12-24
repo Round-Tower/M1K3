@@ -61,6 +61,14 @@
 //  mismatches fails and stops. The "evidence, never retried" paragraphs in the header and in `WeightIntegrity.swift`
 //  describe the retired policy. Confidence 0.8 — the delete is pinned by tests; the loop-freedom rests on nothing
 //  upstream auto-retrying an integrity error (pinned by DownloadErrorsTests).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — a verified pin reclaims the quarantine only when it holds a weight file
+//  (`WeightIntegrity.isWeightFile`). The receipt is still written. Why: LiteRT checks its four tokenizer files in the
+//  folder an MLX eval brain of the same repo uses, and that check says nothing about the weights a quarantined partial
+//  held. No PinnedWeights pin changes: each holds a `.safetensors`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `requireVerified`: `enforce`, then every pinned file must be on disk,
+//  or `PinnedFilesIncomplete` names the missing ones. For LiteRT's loads (MLXPathShared), where the downloader's
+//  offline fallback could otherwise return a half-complete tokenizer folder. Wrong bytes are judged first, so they
+//  are still tampering. Confidence 0.85.
 //
 
 import CryptoKit
@@ -178,7 +186,12 @@ public enum WeightIntegrityScan {
             // aside has done its job. This is the only moment the old bytes are
             // provably no longer worth keeping — which is exactly why the
             // reclaim hangs off verification rather than off the heal itself.
-            ModelCacheIntegrity.reclaimQuarantine(for: directory)
+            // Only on weight evidence, though: a pin of tokenizer files alone
+            // (LiteRT's, in a folder an MLX eval brain shares) says nothing
+            // about the weights that partial was holding.
+            if pin.files.keys.contains(where: WeightIntegrity.isWeightFile) {
+                ModelCacheIntegrity.reclaimQuarantine(for: directory)
+            }
         }
     }
 
@@ -235,6 +248,24 @@ public enum WeightIntegrityScan {
         }
         let fm = FileManager.default
         return pin.files.keys.allSatisfy { fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
+    }
+
+    /// `enforce`, for a caller that needs EVERY pinned file: a file still missing is refused by name
+    /// (`PinnedFilesIncomplete`) instead of read as a download in flight. Wrong bytes are judged first, by `enforce`,
+    /// so a tampered file is deleted and refused as tampering even when another file is also missing.
+    static func requireVerified(directory: URL, pin: WeightIntegrity.Pin, repoID: String) throws {
+        try enforce(directory: directory, pin: pin, repoID: repoID)
+        let fm = FileManager.default
+        let missing = pin.files.keys.filter { !fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        guard missing.isEmpty else {
+            integrityLog.error(
+                """
+                not loading \(repoID, privacy: .public): pinned files missing after the download \
+                (\(missing.sorted().joined(separator: ", "), privacy: .public))
+                """
+            )
+            throw PinnedFilesIncomplete(repoID: repoID, files: missing.sorted())
+        }
     }
 
     // MARK: - Receipt

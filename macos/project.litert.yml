@@ -1,0 +1,7 @@
+# Eval-only (ADR 0013): adds the LiteRT-LM brain to the Mac app. Included by project.yml only when
+# M1K3_LITERT=YES at `xcodegen generate`; tools/eval/build_eval_app.py sets it for eval arms.
+targets:
+  M1K3:
+    dependencies:
+      - package: M1K3
+        product: M1K3LiteRT

@@ -12,8 +12,9 @@
 //      honours that by type. One honest exception: `downloadError` carries only a string, so a
 //      full disk is told apart from a network blip by matching the system's "no space left"
 //      wording in that string, the one string-match in the path; everything else is by type.
-//   2. The three weight-integrity refusals classify as `.integrity` with a short sentence for a
-//      person (their `LocalizedError` text stays the long, evidence-minded one).
+//   2. The weight-integrity refusals (tampered, stale, unverifiable, and since 2026-12-18 a pinned
+//      file still missing) classify as `.integrity` with a short sentence for a person (their
+//      `LocalizedError` text stays the long, evidence-minded one).
 //   3. Pinned-manifest sizes (`PinnedWeights.totalBytes`, `DownloadSizes.manifest`) so the
 //      catalogue shows exact bytes, and the embedder's inventory root (Documents/huggingface).
 //
@@ -26,6 +27,9 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the three integrity sentences stay plain English:
 //  DownloadFailureCopy.knownMessage feeds AppStateLine's model line (plan §4; fenced in DoNotTranslateFenceTests).
 //  English unchanged.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `PinnedFilesIncomplete` classifies as `.integrity` ("Some of this
+//  brain's files are missing…"), so `RetryPolicy` never retries it and the copy never reads as a connection problem
+//  for a file that isn't there. Plain English, like the other three. Confidence 0.85.
 
 import Foundation
 import Hub
@@ -88,6 +92,16 @@ extension WeightUnverifiableError: DownloadFailureClassifying {
         .integrity(message: """
         I couldn't read those files to check them, so I didn't use them. Try again; if it \
         keeps happening, remove the download and fetch it fresh.
+        """)
+    }
+}
+
+extension PinnedFilesIncomplete: DownloadFailureClassifying {
+    public var downloadFailureKind: DownloadFailureKind? {
+        // model-facing: knownMessage feeds AppStateLine (plan §4), stays English. Integrity, not offline: offline
+        // would be retried and read as a connection problem, when the fix is a download that brings the files.
+        .integrity(message: """
+        Some of this brain's files are missing, so I didn't load it. Connect to the internet and try again.
         """)
     }
 }

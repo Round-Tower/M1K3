@@ -1,0 +1,78 @@
+## 12B LiteRT p1024-kv4096 warmup (first load at this window: compiles)
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=4096 init=15.17s ttft=3.037s prefill=340.9 tok/s decode=30.1 tok/s wall=26.9s
+MEM end footprint=225MB footprintPeak=2430MB resident=496MB residentPeak=7660MB
+exit=0
+## 12B LiteRT p1024-kv4096 r1
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=4096 init=0.84s ttft=3.027s prefill=342.1 tok/s decode=29.5 tok/s wall=12.7s
+MEM end footprint=126MB footprintPeak=1466MB resident=459MB residentPeak=689MB
+exit=0
+## 12B LiteRT p1024-kv4096 r2
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=4096 init=0.82s ttft=3.028s prefill=342.0 tok/s decode=29.6 tok/s wall=12.6s
+MEM end footprint=109MB footprintPeak=1471MB resident=451MB residentPeak=695MB
+exit=0
+## 12B LiteRT p1024-kv16384 warmup (first load at this window: compiles)
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=16384 init=13.07s ttft=3.221s prefill=321.4 tok/s decode=29.0 tok/s wall=25.4s
+MEM end footprint=264MB footprintPeak=3902MB resident=461MB residentPeak=7620MB
+exit=0
+## 12B LiteRT p1024-kv16384 r1
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=16384 init=0.82s ttft=3.135s prefill=330.2 tok/s decode=29.4 tok/s wall=12.8s
+MEM end footprint=109MB footprintPeak=2856MB resident=448MB residentPeak=714MB
+exit=0
+## 12B LiteRT p1024-kv16384 r2
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=16384 init=0.85s ttft=3.156s prefill=328.1 tok/s decode=28.0 tok/s wall=13.3s
+MEM end footprint=109MB footprintPeak=2845MB resident=450MB residentPeak=716MB
+exit=0
+## 12B LiteRT p4096-kv16384 warmup
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=16384 init=0.80s ttft=12.643s prefill=324.8 tok/s decode=29.3 tok/s wall=22.3s
+MEM end footprint=110MB footprintPeak=3071MB resident=451MB residentPeak=899MB
+exit=0
+## 12B LiteRT p4096-kv16384 r1
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=16384 init=0.88s ttft=12.691s prefill=323.6 tok/s decode=28.6 tok/s wall=22.7s
+MEM end footprint=127MB footprintPeak=3080MB resident=473MB residentPeak=909MB
+exit=0
+## 12B LiteRT p4096-kv16384 r2
+BENCH backend=gpu prefillTok=4096 decodeTok=256 kv=16384 init=0.87s ttft=12.639s prefill=324.9 tok/s decode=29.2 tok/s wall=22.4s
+MEM end footprint=109MB footprintPeak=3068MB resident=448MB residentPeak=896MB
+exit=0
+## 12B LiteRT p1024-kv32000 warmup (first load at this window: compiles)
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=32000 init=16.33s ttft=3.694s prefill=280.1 tok/s decode=26.1 tok/s wall=30.2s
+MEM end footprint=251MB footprintPeak=5654MB resident=404MB residentPeak=7215MB
+exit=0
+## 12B LiteRT p1024-kv32000 r1
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=32000 init=0.87s ttft=3.294s prefill=314.2 tok/s decode=28.5 tok/s wall=13.3s
+MEM end footprint=109MB footprintPeak=4613MB resident=449MB residentPeak=746MB
+exit=0
+## 12B LiteRT p1024-kv32000 r2
+BENCH backend=gpu prefillTok=1024 decodeTok=256 kv=32000 init=0.85s ttft=3.298s prefill=313.8 tok/s decode=28.3 tok/s wall=13.4s
+MEM end footprint=111MB footprintPeak=4624MB resident=460MB residentPeak=758MB
+exit=0
+## 12B MLX p1024 warmup (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=1028 load=1.94s ttft=5.558s prefill=186.7 tok/s decode=35.1 tok/s genTok=257 mlxPeak=7472MB
+          7704166400  maximum resident set size
+          8640501928  peak memory footprint
+exit=0
+## 12B MLX p1024 r1 (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=1028 load=1.87s ttft=4.406s prefill=236.7 tok/s decode=35.2 tok/s genTok=257 mlxPeak=7472MB
+          7696891904  maximum resident set size
+          8636455032  peak memory footprint
+exit=0
+## 12B MLX p1024 r2 (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=1028 load=2.06s ttft=4.406s prefill=236.9 tok/s decode=35.2 tok/s genTok=257 mlxPeak=7472MB
+          7702151168  maximum resident set size
+          8633096360  peak memory footprint
+exit=0
+## 12B MLX p4096 warmup (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=4100 load=1.87s ttft=17.422s prefill=236.3 tok/s decode=34.7 tok/s genTok=257 mlxPeak=8454MB
+          7698956288  maximum resident set size
+         10614397072  peak memory footprint
+exit=0
+## 12B MLX p4096 r1 (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=4100 load=1.89s ttft=17.185s prefill=239.5 tok/s decode=34.7 tok/s genTok=257 mlxPeak=8454MB
+          7701102592  maximum resident set size
+         10626291856  peak memory footprint
+exit=0
+## 12B MLX p4096 r2 (LONG=1, venv python under /usr/bin/time -l)
+MLX repo=gemma-4-12B-it-4bit promptTok=4100 load=1.94s ttft=17.228s prefill=238.9 tok/s decode=34.6 tok/s genTok=257 mlxPeak=8454MB
+          7699922944  maximum resident set size
+         10631387328  peak memory footprint
+exit=0

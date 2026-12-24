@@ -65,6 +65,14 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — swift-transformers floor 1.3.4 → 1.4.0 (#912's second pass: a resolve
 //  without the lockfile could fall back to the tokenizer LFM3 refuses and that mis-tokenizes gemma tool blocks).
 //  The 11-28 controls ran (docs/evals/2026-11-28-mlx-333). Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-17 — LiteRT-LM v0.20.1 for Gemma 4 E-series (ADR 0013): two pinned
+//  binaryTargets (iOS framework, macOS dylib; url + checksum, not the upstream git repo, whose LFS mirror clone is
+//  >600 MB), the Swift wrapper vendored verbatim as LiteRTLM (Vendor/LiteRTLM/PROVENANCE.md), and the M1K3LiteRT
+//  library (+ tests) behind `#if canImport(LiteRTLM)`. No visionOS slice upstream, so visionOS builds skip it.
+//  Owed before ship: arm64 thinning and mirroring the zips. Confidence 0.7 — the Swift API is Early Preview.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — M1K3LiteRTTests declares M1K3MLX: LiteRTCatalogue now holds LiteRT's
+//  pins as `WeightIntegrity.Pin`s, and its tests read Gemma4TemplateFix and PinnedWeights. No package dependency
+//  moves. Confidence 0.9.
 
 import Foundation
 import PackageDescription
@@ -109,6 +117,8 @@ let package = Package(
         .library(name: "M1K3Import", targets: ["M1K3Import"]),
         .library(name: "M1K3Voice", targets: ["M1K3Voice"]),
         .library(name: "M1K3MLX", targets: ["M1K3MLX"]),
+        // The LiteRT-LM brain (Gemma 4 E-series on Google's engine, ADR 0013). macOS + iOS only.
+        .library(name: "M1K3LiteRT", targets: ["M1K3LiteRT"]),
         .library(name: "M1K3WhisperKit", targets: ["M1K3WhisperKit"]),
         .library(name: "M1K3Calls", targets: ["M1K3Calls"]),
         .library(name: "M1K3Avatar", targets: ["M1K3Avatar"]),
@@ -607,6 +617,53 @@ let package = Package(
             path: "Tests/M1K3MLXTests",
             // EmbeddingGemma 2 reference vectors (Stream C) — the port's target numbers.
             resources: [.copy("Fixtures")]
+        ),
+        // LiteRT-LM (Google, Apache-2.0): the second inference engine, for Gemma 4 E-series brains only
+        // (ADR 0013, 2026-12-17). Taken WITHOUT the upstream git repo, whose SwiftPM checkout is a >600 MB
+        // git-lfs mirror clone: the release XCFrameworks by URL + checksum, and the Swift wrapper vendored
+        // verbatim from the same tag (Vendor/LiteRTLM/PROVENANCE.md says how to move it). macOS + iOS only:
+        // upstream ships no visionOS slice. The Mac slice is a universal 141 MB dylib; the iOS device slice
+        // a 47.6 MB dynamic framework. Only an eval build of the Mac app links M1K3LiteRT (project.yml includes
+        // project.litert.yml when M1K3_LITERT=YES, which tools/eval/build_eval_app.py sets); shipping builds don't.
+        .binaryTarget(
+            name: "CLiteRTLM",
+            url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM.xcframework.zip",
+            checksum: "f7f688d9e76d3648a947f1fa750b4435798fedb6aa15d02df617ead4ef5c9d28"
+        ),
+        .binaryTarget(
+            name: "CLiteRTLM_mac",
+            url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM_mac.xcframework.zip",
+            checksum: "218b155de9ec297c208033d53644250f535daba7f2338e7830eac4f7c8315095"
+        ),
+        .target(
+            name: "LiteRTLM",
+            dependencies: [
+                .target(name: "CLiteRTLM", condition: .when(platforms: [.iOS])),
+                .target(name: "CLiteRTLM_mac", condition: .when(platforms: [.macOS])),
+            ],
+            path: "Vendor/LiteRTLM",
+            exclude: ["LICENSE", "PROVENANCE.md"],
+            // Upstream's own language mode: the wrapper is vendored byte-for-byte, never edited here.
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "M1K3LiteRT",
+            dependencies: [
+                "M1K3Inference",
+                "M1K3MLX",
+                .target(name: "LiteRTLM", condition: .when(platforms: [.macOS, .iOS])),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                // Gemma4MessageGenerator: the same message shape the MLX gemma-4 processor renders.
+                .product(name: "MLXVLM", package: "mlx-swift-lm"),
+            ],
+            path: "Sources/M1K3LiteRT"
+        ),
+        .testTarget(
+            name: "M1K3LiteRTTests",
+            // M1K3MLX: the pin tests judge LiteRTCatalogue's template pin by Gemma4TemplateFix and check that no
+            // LiteRT pin is in PinnedWeights.
+            dependencies: ["M1K3LiteRT", "M1K3Inference", "M1K3MLX"],
+            path: "Tests/M1K3LiteRTTests"
         ),
         // MCP server library: knowledge-tool handlers (pure, testable) + the
         // stdio server wiring. Split from the executable so the tools can be

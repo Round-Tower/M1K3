@@ -58,6 +58,16 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — `Pin.restricted(toFilesMatching:)`: the files a download's patterns
 //  fetch. The verdict rules are unchanged; a file no pattern fetches is never loaded, so cutting it judges nothing
 //  less. Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `isWeightFile`: one rule for which pinned files are weights, read by
+//  the download cut, the resumable path and the quarantine reclaim. `.safetensors` only for now, so a pure refactor:
+//  every PinnedWeights pin holds one (`weightsThemselvesArePinned`). Confidence 0.9.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `PinnedFilesIncomplete`: a pinned file still missing after a download,
+//  for a caller that needs every one (LiteRT, via `WeightIntegrityScan.requireVerified`). `.incomplete` stays benign
+//  for `enforce`, as the header says: absent mid-download is not tampering. Confidence 0.85.
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `isWeightFile` also accepts `.litertlm`: LiteRT's bundle is its whole
+//  model, so it now resumes after an interruption (it restarted from zero), stands as its own cut, and a verified
+//  bundle pin reclaims a quarantine. No PinnedWeights pin holds one, so MLX downloads are unchanged (guarded by
+//  `noMLXPinHoldsABundle`). Confidence 0.85 — the resumed bundle download is a launch check owed.
 //
 
 import Foundation
@@ -164,6 +174,16 @@ public enum WeightIntegrity {
     public static func resolveRevision(requested: String?, pin: Pin?) -> String {
         if let pin { return pin.revision }
         return requested ?? "main"
+    }
+
+    /// Whether `name` is a weight file: the bytes a model runs, as opposed to the tokenizer, template and config
+    /// files beside them. One rule for every place that asks: which pinned files a download's cut must keep
+    /// (`HubApiDownloader.fetchedCut`), which take the resumable path (`resumableShards`), and whether a verified
+    /// pin is evidence enough to reclaim a quarantined partial (`WeightIntegrityScan.enforce`). An MLX shard
+    /// (`.safetensors`) or a LiteRT-LM bundle (`.litertlm`, the whole model in one multi-GB file). No PinnedWeights
+    /// pin holds a `.litertlm`, so the second suffix changes nothing for an MLX download.
+    public static func isWeightFile(_ name: String) -> Bool {
+        name.hasSuffix(".safetensors") || name.hasSuffix(".litertlm")
     }
 
     /// What a receipt attests to for one file. Size alone is not enough: a
@@ -288,6 +308,35 @@ public struct WeightTamperError: LocalizedError, CustomStringConvertible, Sendab
 
     /// `LocalizedError`: the same text, so `localizedDescription` is not
     /// "The operation couldn't be completed."
+    public var errorDescription: String? {
+        description
+    }
+}
+
+/// Thrown when a pinned file is still missing after a download, for a caller that needs every pinned file
+/// (`WeightIntegrityScan.requireVerified`; LiteRT's tokenizer folder and bundle).
+///
+/// `enforce` reads a missing file as a download still in flight, which is right mid-download and wrong at the end
+/// of one: the offline and auth-required exits hand back whatever is on disk, so a load could go ahead on a
+/// half-complete tokenizer folder. Not a network error by construction, so nothing retries it, and its copy never
+/// reads as "check your connection" for a file that simply isn't there.
+public struct PinnedFilesIncomplete: LocalizedError, CustomStringConvertible, Equatable, Sendable {
+    public let repoID: String
+    public let files: [String]
+
+    public init(repoID: String, files: [String]) {
+        self.repoID = repoID
+        self.files = files
+    }
+
+    public var description: String {
+        """
+        Not loading \(repoID): pinned files are missing after the download \
+        (\(files.joined(separator: ", "))). Every pinned file is needed, so \
+        nothing was loaded. A download that brings them fixes it.
+        """
+    }
+
     public var errorDescription: String? {
         description
     }

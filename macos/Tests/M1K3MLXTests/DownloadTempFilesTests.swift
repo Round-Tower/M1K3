@@ -9,6 +9,9 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-30, Confidence 0.85 (pure; measured on the device first).
 //  Prior: none (new file).
+//  Review: Kev + claude-opus-5-5, 2026-12-18 — `clearsBeforeTheFastPath` anchors on the sweep of the downloader's own
+//  `tempDirectory`: the per-call pin tests run the real download body, and the sweep they reach must stay in a test's
+//  folder, never the developer's $TMPDIR (the review). Same order checked. Confidence 0.9.
 //
 
 import Foundation
@@ -77,7 +80,7 @@ struct DownloadTempFilesTests {
         let source = try String(
             contentsOf: root.appendingPathComponent("Sources/M1K3MLX/HuggingFaceBridge.swift"), encoding: .utf8
         )
-        let clear = try #require(source.range(of: "Self.removeStrayTempFiles()"))
+        let clear = try #require(source.range(of: "Self.removeStrayTempFiles(in: tempDirectory)"))
         let exit = try #require(source.range(of: "if Self.shouldSkipNetworkFetch("))
         #expect(clear.lowerBound < exit.lowerBound)
     }
