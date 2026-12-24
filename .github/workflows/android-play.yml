@@ -178,7 +178,7 @@ jobs:
           jarsigner -verify "bundle/m1k3-$CODE.aab" | grep -q "jar verified" || { echo "error: the signed bundle does not verify"; exit 1; }
       - name: The bundle, judged before Play is asked anything
         run: python3 tools/play/play.py check --aab "bundle/m1k3-$CODE.aab"
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
@@ -219,7 +219,7 @@ jobs:
           python3 -m pip install --quiet --require-hashes --only-binary=:all: -r tools/play/requirements.txt
       - name: The words and pictures, judged before Play is asked anything
         run: python3 tools/play/listing.py --check
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
