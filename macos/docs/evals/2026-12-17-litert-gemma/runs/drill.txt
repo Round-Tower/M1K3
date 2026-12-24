@@ -1,0 +1,13 @@
+# tools/eval/litert_drill.py, 2026-12-24, M1 Max, macOS 27.2.1, Xcode 27.3, Gemma 4 E2B, LiteRT-LM 0.20.1
+     killed at 1,357,924,242 of 2,481,831,936 bytes
+PASS resume: picked up at 1,356,875,666; saw 1,044,122,676 bytes arrive, 1,123,907,694 were missing
+     DRILL fetch ok bytes=2481831936 seconds=36
+PASS tampered: file on disk after: False
+     DRILL tampered refused with Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted" UserInfo={_NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <267D5C56-1711-4ED9-9CAF-8380D37D09E7>.<1>, _kCFStreamErrorDomainKey=1, _kCFS
+PASS network: 0 bytes in, 0 out; the downloader skipped the network: True
+     DRILL load ok answer=4
+PASS offline: 0 bytes in, 0 out; the downloader skipped the network: True
+     DRILL load ok answer=4
+PASS overlong: past the window
+     DRILL overlong context too long for LiteRT: 13580 prompt tokens in a window of 8192 crowdedCap=574 crowdedChars=763 after=4
+exit=0

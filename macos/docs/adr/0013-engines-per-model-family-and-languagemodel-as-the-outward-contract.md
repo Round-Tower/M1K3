@@ -117,10 +117,9 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   small files (and logs it as tampering), and refuses when offline. Eval-only today: don't alternate the two offline.
 - **The window, and what happens past it.** LiteRT allocates the whole KV window up front, and E4B's decode
   follows the window allocated, not the tokens used (36.7 tok/s at 32K, 48.7 at 16K; the eval README's sweep).
-  Lil's budget assumes 32,768 and the provider checks nothing before a send. v0.20.1 refuses an over-long prompt
-  before prefill; today the agent then falls back to RAG with no history, and a plain generation returns an
-  empty answer. Owed: a token count before each send, a typed context-too-long error, and Lil's budget sized to
-  the engine's real window. Choose the shipping window once, before the first release: each new size leaves its
+  Lil's budget assumes 32,768 and the provider checked nothing before a send until 2026-12-24. v0.20.1 refuses an over-long prompt
+  before prefill; the agent then falls back to RAG with no history, and a plain generation returns an
+  empty answer. Choose the shipping window once, before the first release: each new size leaves its
   own GPU weight cache behind (the disk item).
   Measured in the app since (A-B-B-A, all kinds): 16,384 is 17% faster per answer and 1.4–1.5 GB lighter than
   32,000, with no quality change (427 against 426 of 482). 16K is the recommended Lil window, shipped with the guard.
@@ -128,6 +127,11 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   (`--litert-window 32000`), and run_chateval writes the window into every LiteRT trigger, so a scorecard with
   no window key ran at 32,000. The guard must also count images: each adds 251–276 KV tokens the render never
   sees (`window/sends.tsv`).
+  **The guard is in (2026-12-24, `LiteRTSendBudget`):** every send counts its render and 280 tokens an image, caps the
+  answer to the room left, and refuses a prompt that leaves under 256 tokens (after 32 kept clear; less when the cap itself is smaller) as `LiteRTContextTooLong`, before a
+  conversation opens. Lil's own budget fits 16,384 as it stands (8,000 history + 3,000 prompt + 4,096 answer).
+  Still owed: words a person reads when that happens (the agent falls back to RAG, a plain stream ends empty), and the
+  budget sized from the engine's window rather than the tier's 32,768 if either number moves.
 - **Appending after a text answer.** A finished text turn's KV sits past M1K3's mirror, so every text turn
   is sent as a full prefill (the eval README has the measurement). Correct, but it gives up the delta saving
   on multi-turn chats until the extra tokens are accounted for exactly.
@@ -145,8 +149,10 @@ So M1K3's tool loop, reasoning split and grounding run unchanged on top of it.
   `PinnedWeights`, so every LiteRT load listed both repos and checked file heads on Hugging Face (metadata, no
   prompt text). Fixed in code (2026-12-18): both downloads now carry a `LiteRTCatalogue` pin that
   `HuggingFaceBridge.shouldSkipNetworkFetch` can see, so a load whose files verify returns before any Hugging
-  Face call. Owed: the nettop re-measure on the eval app (expect 0 bytes per LiteRT load), one load with Wi-Fi
-  off, and a phone's App Privacy Report. The dylib imports socket, connect and getaddrinfo (a closed binary);
+  Face call. **Measured 2026-12-24** (`tools/eval/litert_drill.py`, E2B, the package's live test process, not the
+  signed app): the downloader skipped the Hub for both repos, nettop (sampled twice a
+  second) saw 0 bytes in and out for a load and an answer, and the same load and answer with the network denied to
+  the process. Owed: the same on the signed eval app, and a phone's App Privacy Report. The dylib imports socket, connect and getaddrinfo (a closed binary);
   sampled sockets saw none in the live tests, and LiteRT's cache folder held no prompt text, only compiled GPU
   programs and weight caches. The dylib is re-signed with the app, so library validation holds.
 - **Disk.** LiteRT writes a GPU weight cache beside its programs: 1.6 GB for E2B, on top of the 2.5 GB
@@ -210,3 +216,10 @@ still gates a LiteRT Lil a person can pick. The network item is fixed in code; t
 Confidence 0.8.
 Review: Kev + Claude Code, 2026-12-24 — accepted by Kev: LiteRT-LM lands as an eval-only engine and Qwen3.5-4B stays Lil
 while Gemma is slower. Nothing on the owed list is waived. Confidence unchanged.
+Review: Kev + Claude Code, 2026-12-24 (later) — the launch checks ran (`tools/eval/litert_drill.py`, all five pass; the output
+is in the eval folder's `runs/drill.txt`): a
+fetch killed at 1.6 of 2.5 GB picked up there and verified; a spoiled byte was never loaded and the file
+deleted (offline that ends in a refusal; online the same call fetches it afresh); a load made
+no network traffic and worked with none; an over-long prompt was refused and the brain answered the next. The send guard
+is in. The E4B tokenizer pins were re-hashed from Hugging Face at the pinned commit and match; E2B's verified in the load.
+Confidence 0.85.
