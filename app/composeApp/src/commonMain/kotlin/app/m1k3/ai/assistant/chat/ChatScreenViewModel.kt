@@ -70,7 +70,9 @@ import app.m1k3.ai.domain.tools.web.WebGrounding
 import app.m1k3.ai.domain.usecases.chat.LlmOutputProcessor
 import app.m1k3.ai.domain.voice.SpokenAnswer
 import kotlinx.coroutines.Dispatchers
+import app.m1k3.ai.domain.chat.FollowUp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -179,6 +181,8 @@ class ChatScreenViewModel(
     private val documentTitle: (suspend (String) -> String?)? = null,
     /** A document's whole text, by id, for asking about it ([readDocument]); null where none can be read. */
     private val documentText: (suspend (String) -> String?)? = null,
+    /** Whether answers are offered a follow-up ([FollowUp]): off for an eval run, whose timings it would move. */
+    private val offerFollowUps: () -> Boolean = { true },
     /** The time now, in epoch milliseconds: what [TimeAway] reads. A test runs it ahead. */
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
@@ -359,6 +363,7 @@ class ChatScreenViewModel(
      * fetches the brain's file again, or (Big with nothing to read) waits for LiteRT's file.
      */
     fun retryEngineInit() {
+        claimEngine()
         // Big on LiteRT that would not load: the fix is the other engine, never a fresh GGUF.
         if (fallBackFromLiteRt(null)) return
         // Big saved as the brain with nothing to read (settings restored without their files, say):
@@ -491,8 +496,9 @@ class ChatScreenViewModel(
             return
         }
         engineInitInFlight = true
+        claimEngine()
 
-        viewModelScope.launch {
+        loadBrain {
             try {
                 logger.i { "Initializing AI engine..." }
                 _uiState.update { it.copy(engineState = EngineState.Loading) }
@@ -528,6 +534,22 @@ class ChatScreenViewModel(
     }
 
     private var engineInitInFlight = false
+
+    /** One load or swap at a time ([loadBrain]). */
+    private val brainLoads = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Every load and every swap runs here, one after the other. A brain still loading cannot be freed (its handle is
+     * not set yet), and a file can land while another brain loads: the swap then freed a half-loaded model, and the old
+     * load's end was read as the new brain's ("ready" with nothing loaded, or "failed" over a brain that was fine).
+     * A swap that arrives mid-load now waits. A fallback starts its own load from inside one: it queues, and runs next.
+     *
+     * Signed: Kev + Claude Code, 2026-12-24. Prior: Unknown (the rest of this file is unsigned).
+     * Context: Kev: "we need to easily and robustly be able to swap engines". Confidence 0.8: unit-tested, seen red first.
+     */
+    private fun loadBrain(load: suspend () -> Unit) {
+        viewModelScope.launch { brainLoads.withLock { load() } }
+    }
 
     /**
      * The chat's brain has no file to read and a fetch is bringing it ([retryEngineInit] on a Big
@@ -611,6 +633,62 @@ class ChatScreenViewModel(
         }
     }
 
+    /** The follow-up being written after the last answer ([offerFollowUp]), until it lands or the brain is wanted. */
+    private var followUpJob: Job? = null
+
+    /**
+     * The brain is wanted for something else: a follow-up still being written is given up at once, by its own
+     * job (never the engine's shared stop, which could empty the real turn as it wakes: challenger, 2026-12-18).
+     * Called where the brain is really taken, after a caller's own early returns: the chat screen asks for a load each
+     * time it is shown, and that used to cost the answer its chip. The follow-up is not a turn, so no isGenerating guard
+     * sees it. The job is kept, so a swap can wait for it to be gone ([performModelSwitch]).
+     */
+    private fun claimEngine() {
+        followUpJob?.cancel()
+    }
+
+    /**
+     * Asks for the one next message ([FollowUp]) a second after an answer lands, and shows it under that answer.
+     * The loaded ENGINE says whether it can take a small ask between turns ([BaseLlmEngine.keepsPromptPrefix]), never
+     * the brain's name: Big is one model here whichever engine reads it. Only under a plain turn
+     * ([app.m1k3.ai.domain.chat.LinkOpenPolicy.plainTurn]): a tap sends the words as the person's own, so nothing from
+     * another app, a page, a document, a note or a tool may have had a hand in them. Never for small talk, and never
+     * by waking a brain that has gone to sleep.
+     * Kev + claude-opus-5.5, 2026-12-18 (Kev chose a separate ask, and the chip in voice mode too). Prior: Unknown.
+     * Review: Kev + Claude Code, 2026-12-24: it read the brain's model, so it never ran on a phone; and it ran under
+     * shared text and pages. Confidence 0.8.
+     */
+    private fun offerFollowUp(plainTurn: Boolean) {
+        val engine = aiEngine
+        if (!plainTurn || engine.keepsPromptPrefix || !offerFollowUps()) return
+        val state = _uiState.value
+        // With a document in hand the next message is read from it, not asked as this chip means it.
+        if (state.reading != null) return
+        val answer = state.messages.lastOrNull()?.takeIf { !it.isUser } ?: return
+        val question = state.messages.getOrNull(state.messages.lastIndex - 1)?.takeIf { it.isUser }?.text ?: return
+        if (!FollowUp.wanted(question, answer.text)) return
+        claimEngine()
+        val count = state.messages.size
+        followUpJob =
+            viewModelScope.launch {
+                delay(FOLLOW_UP_AFTER_MS)
+                // Another engine may have been swapped in while this waited.
+                if (aiEngine !== engine || !engine.isLoaded || _uiState.value.generationState.isGenerating) return@launch
+                val said = chatWithTools.suggestFollowUp(question, answer.text) ?: return@launch
+                _uiState.update { now ->
+                    val last = now.messages.lastOrNull()
+                    val same = last != null && !last.isUser && now.messages.size == count && last.text == answer.text
+                    if (!same || now.generationState.isGenerating) now else now.copy(messages = now.messages.dropLast(1) + last!!.copy(followUp = said))
+                }
+            }
+    }
+
+    /**
+     * A follow-up chip tapped: sent at once as the person's next message (Kev, 2026-12-24: "send straight away").
+     * What they have half typed stays in the composer.
+     */
+    fun sendFollowUp(text: String) = send(text.trim(), fromComposer = false)
+
     /**
      * Ask about one of the person's documents: a "Reading" chip shows in the composer, and each question while it is
      * there is read from that document alone (the read route: [answerFromDocument]). Kev, 2026-12-17: "documents M1K3
@@ -660,10 +738,15 @@ class ChatScreenViewModel(
     /**
      * Send a message and generate AI response.
      */
-    fun sendMessage() {
-        val inputText = _uiState.value.inputText.trim()
+    fun sendMessage() = send(_uiState.value.inputText.trim(), fromComposer = true)
+
+    private fun send(
+        inputText: String,
+        fromComposer: Boolean,
+    ) {
         if (inputText.isBlank()) return
         if (_uiState.value.generationState.isGenerating) return
+        claimEngine()
         // A new question silences the answer still being read: the person has moved on.
         stopSpeaking()
 
@@ -679,7 +762,7 @@ class ChatScreenViewModel(
 
                 _uiState.update {
                     it.copy(
-                        inputText = "",
+                        inputText = if (fromComposer) "" else it.inputText,
                         messages = it.messages + userMessage,
                         generationState = GenerationState.Thinking,
                         error = null,
@@ -1149,17 +1232,20 @@ class ChatScreenViewModel(
         /** Also kept when the brain being loaded is the one the chat is already on (a refetch). */
         keepChat: Boolean = notice != null,
     ) {
+        claimEngine()
         // The brain is changing another way: an ask still up is about a world that has moved on.
         declineFetch()
         // From here a brain IS loading, so a wait for a file is over whatever fetch started it.
         // Cleared before the launch: the next tap must already find a load it has to wait for.
         brainAwaitsFile = false
-        viewModelScope.launch {
+        loadBrain {
             try {
                 // A download can finish while a turn is decoding, and release() takes no engine
                 // lock: freeing the brain under a turn (a look can run for tens of seconds) is a
                 // native use-after-free. The switch waits for the turn (pre-push review, 2026-12-06).
                 _uiState.first { !it.generationState.isGenerating }
+                // Nor under a follow-up, which is no turn: given up, and waited for.
+                followUpJob?.cancelAndJoin()
                 logger.i { "Switching model to ${model.displayName}" }
                 _uiState.update {
                     it.copy(
@@ -1239,6 +1325,7 @@ class ChatScreenViewModel(
     ) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
+        claimEngine()
 
         viewModelScope.launch {
             // Shares and home asks queue: each waits for a loaded, idle brain, so two asks
@@ -1282,6 +1369,7 @@ class ChatScreenViewModel(
         kind: MediaKind = MediaKind.IMAGE,
     ) {
         if (media.isEmpty()) return
+        claimEngine()
         viewModelScope.launch {
             sharedTextTurns.withLock {
                 val ready =
@@ -1289,6 +1377,7 @@ class ChatScreenViewModel(
                         it.engineState is EngineState.Failed ||
                             (it.engineState is EngineState.Ready && !it.generationState.isGenerating)
                     }
+                claimEngine()
                 val eyes = (aiEngine as? MediaCapable)?.takeIf { it.projectorReady() }
                 if (ready.engineState !is EngineState.Ready || eyes == null) {
                     val why =
@@ -1670,6 +1759,7 @@ class ChatScreenViewModel(
     }
 
     fun startNewChat() {
+        claimEngine()
         _uiState.update { it.copy(openArtifact = null) }
         viewModelScope.launch {
             currentConversationId = null
@@ -1686,6 +1776,7 @@ class ChatScreenViewModel(
     fun openConversation(conversationId: Long): Boolean {
         if (_uiState.value.generationState.isGenerating) return false
         val chat = conversationRepo.getConversationById(conversationId)?.takeIf { it.projectId == projectId } ?: return false
+        claimEngine()
         currentConversationId = chat.id
         _uiState.update { it.copy(openArtifact = null) }
         showMessagesOf(chat.id)
@@ -1946,6 +2037,8 @@ class ChatScreenViewModel(
         /** False for text another app shared in: no tool runs from it and its links are not tapped (the use case's rule). */
         ownWords: Boolean = true,
     ) {
+        // Here too: a queued share claimed on arrival, before the answer ahead of it had a follow-up to give up.
+        claimEngine()
         // No turn runs unprimed, by any way in (a read, a confirmed tool, a rebuilt use case).
         if (chatWithTools.systemPrompt.isBlank()) primeSystemPrompt()
         val useCase = chatWithTools
@@ -2215,6 +2308,8 @@ class ChatScreenViewModel(
             conversationId = turnConversationId,
         )
 
+        offerFollowUp(plainTurn = response.plainTurn)
+
         // A page the person asked for opens by itself when it is whole (ChatResponse.madePage), and only over the
         // chat it was asked in: a person who moved to another chat while it was written finds it there, unopened.
         if (response.madePage && ArtifactOpenPolicy.opensOver(askedIn = turnConversationId, showing = currentConversationId)) {
@@ -2347,6 +2442,9 @@ class ChatScreenViewModel(
     }
 
     companion object {
+        /** How long after an answer lands its follow-up is asked for: not in the moment a reply is most likely typed. */
+        const val FOLLOW_UP_AFTER_MS = 1_000L
+
         /** Strip format tokens from accumulated text (handles split-token reassembly). */
         private val FORMAT_TOKEN_REGEX =
             Regex(

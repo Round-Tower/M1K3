@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -254,6 +255,43 @@ class ChatScreenViewModelBrainSwitchTest {
         }
 
     // ===== Helper Methods =====
+
+    /**
+     * A brain still loading cannot be freed (its handle is not set yet), and the old load's end used to be read as the
+     * new brain's: "ready" with nothing loaded, or "failed" over a brain that was fine. Found 2026-12-24.
+     */
+    @Test
+    fun `a file that lands while another brain loads waits for that load, then swaps`() =
+        runTest {
+            val callbacks = mutableMapOf<LlmModel, (ModelDownloadState) -> Unit>()
+            val first = MockBaseLlmEngine().apply { initializeDelayMs = 5_000 }
+            val second = MockBaseLlmEngine().apply { initializeDelayMs = 5_000 }
+            val viewModel =
+                createViewModel(
+                    preferences = TestPreferencesStore(),
+                    aiEngine = first,
+                    engineFactory = { second },
+                    isModelDownloaded = { false },
+                    downloadModel = { model, onProgress ->
+                        callbacks[model] = onProgress
+                        DownloadHandle { }
+                    },
+                )
+            viewModel.initializeEngine()
+            advanceTimeBy(1_000)
+            viewModel.switchModel(LlmModel.Qwen35_0B8)
+            callbacks.getValue(LlmModel.Qwen35_0B8)(ModelDownloadState.Complete(LlmModel.Qwen35_0B8.displayName))
+            advanceTimeBy(5_000)
+
+            assertEquals(false, first.releasedWhileLoading, "freed while it was still loading")
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Loading, "called ready before the new brain was up")
+
+            advanceUntilIdle()
+            assertEquals(LlmModel.Qwen35_0B8, viewModel.uiState.value.currentModel)
+            assertTrue(viewModel.uiState.value.engineState is EngineState.Ready)
+            assertEquals(1, first.releaseCallCount)
+            assertEquals(0, second.releaseCallCount)
+        }
 
     private fun createViewModel(
         preferences: TestPreferencesStore,

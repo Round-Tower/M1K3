@@ -771,6 +771,8 @@ actual val platformModule =
                         val title: suspend (String) -> String? = { id -> library.getSource(id)?.title }
                         title
                     },
+                // Follow-ups move an eval run's timings (a cancel between fixtures), so a run has none.
+                offerFollowUps = { !EvalAudition.running },
                 // The whole of a document the person chose to ask about, in its own order. Same
                 // rule as the titles: an eval run is handed none of the person's library, only the document
                 // its fixture carries (EvalDocuments). Review: Kev + claude-opus-5.5, 2026-12-17 — the read eval.

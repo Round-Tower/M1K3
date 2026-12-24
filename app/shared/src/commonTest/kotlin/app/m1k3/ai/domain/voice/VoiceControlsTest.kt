@@ -123,4 +123,24 @@ class VoiceControlsTest {
         assertTrue("slower" in on.stateDescription.lowercase(), on.stateDescription)
         assertTrue("quick" in off.stateDescription.lowercase(), off.stateDescription)
     }
+
+    // Kev + claude-opus-5.5, 2026-12-24: the voice screen's follow-up chip shows only where a tap is
+    // taken (VoiceLoopMachine's Chosen), and goes once the person has started saying something else.
+    @Test
+    fun `the follow-up chip shows where a tap on it is taken`() {
+        val words = "What should I pack for it?"
+        assertEquals(words, VoiceControls.followUp(VoiceLoopState.Idle, words))
+        assertEquals(words, VoiceControls.followUp(VoiceLoopState.Listening(""), words))
+        assertEquals(words, VoiceControls.followUp(VoiceLoopState.Speaking("an answer"), words))
+    }
+
+    @Test
+    fun `the follow-up chip goes while a question is heard or answered, and when there is none`() {
+        val words = "What should I pack for it?"
+        assertEquals(null, VoiceControls.followUp(VoiceLoopState.Listening("how about"), words))
+        assertEquals(null, VoiceControls.followUp(VoiceLoopState.AwaitingAnswer("how about"), words))
+        assertEquals(null, VoiceControls.followUp(VoiceLoopState.Ended, words))
+        assertEquals(null, VoiceControls.followUp(VoiceLoopState.Idle, null))
+        assertEquals(null, VoiceControls.followUp(VoiceLoopState.Idle, "  "))
+    }
 }

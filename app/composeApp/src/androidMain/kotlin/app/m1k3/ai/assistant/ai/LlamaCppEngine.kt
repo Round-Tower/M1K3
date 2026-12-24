@@ -71,6 +71,9 @@ class LlamaCppEngine(
 ) : BaseLlmEngine,
     NativeChatCapable,
     MediaCapable {
+    /** The native cache holds the last prompt, and the next turn reads only what is new. */
+    override val keepsPromptPrefix: Boolean get() = true
+
     @Volatile
     private var isInitialized = false
     private val initMutex = Mutex()

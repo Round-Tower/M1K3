@@ -1,16 +1,5 @@
 package app.m1k3.ai.assistant.ui
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import app.m1k3.ai.assistant.avatar.LifeBackdrop
-import app.m1k3.ai.assistant.sound.EarconPlayer
-import app.m1k3.ai.domain.avatar.FaceChoice
-import app.m1k3.ai.domain.platform.PreferencesStoreInterface
-import app.m1k3.ai.domain.sound.EarconCues
-import app.m1k3.ai.domain.sound.Touch
-import app.m1k3.ai.domain.stt.SpeechWhere
-import app.m1k3.ai.assistant.design.feedback.clickableFelt
-import app.m1k3.ai.assistant.design.feedback.feel
-import app.m1k3.ai.assistant.design.feedback.feelChange
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,9 +41,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -64,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -81,24 +71,34 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.m1k3.ai.assistant.avatar.AvatarActivity
 import app.m1k3.ai.assistant.avatar.AvatarState
-import app.m1k3.ai.assistant.avatar.LocalSharedAvatarState
-import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.FoxForce
 import app.m1k3.ai.assistant.avatar.FoxSteer
+import app.m1k3.ai.assistant.avatar.LifeBackdrop
+import app.m1k3.ai.assistant.avatar.LocalSharedAvatarState
+import app.m1k3.ai.assistant.avatar.LocalSharedAvatarVM
 import app.m1k3.ai.assistant.avatar.PhosphorFoxHero
 import app.m1k3.ai.assistant.avatar.foxSteering
 import app.m1k3.ai.assistant.avatar.lifeMood
+import app.m1k3.ai.assistant.design.feedback.clickableFelt
+import app.m1k3.ai.assistant.design.feedback.feel
+import app.m1k3.ai.assistant.design.feedback.feelChange
 import app.m1k3.ai.assistant.design.theme.MaTheme
 import app.m1k3.ai.assistant.design.tokens.MaColors
 import app.m1k3.ai.assistant.design.tokens.MaTypography
+import app.m1k3.ai.assistant.sound.EarconPlayer
 import app.m1k3.ai.assistant.voice.VoiceLoopController
+import app.m1k3.ai.domain.avatar.FaceChoice
 import app.m1k3.ai.domain.avatar.PixelFace
+import app.m1k3.ai.domain.platform.PreferencesStoreInterface
+import app.m1k3.ai.domain.sound.EarconCues
+import app.m1k3.ai.domain.sound.Touch
+import app.m1k3.ai.domain.stt.SpeechWhere
 import app.m1k3.ai.domain.voice.PoliteEndpoint
-import app.m1k3.ai.domain.voice.VoiceControls
-import app.m1k3.ai.domain.voice.VoiceThinkControl
 import app.m1k3.ai.domain.voice.VoiceBars
+import app.m1k3.ai.domain.voice.VoiceControls
 import app.m1k3.ai.domain.voice.VoiceLoopState
 import app.m1k3.ai.domain.voice.VoiceMicAction
+import app.m1k3.ai.domain.voice.VoiceThinkControl
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -227,6 +227,10 @@ fun VoiceScreen(
     onThink: (Boolean) -> Unit = {},
     /** Whether M1K3's voice is making a sound (SpeakingState.audible): the mouth moves only then. Null: always. */
     audible: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
+    /** The last answer's follow-up ([app.m1k3.ai.domain.chat.FollowUp]): a chip under the caption, to tap or simply say. */
+    followUp: String? = null,
+    /** The chip was tapped: its words are asked as if they were said ([VoiceLoopController.choose]). */
+    onFollowUp: (String) -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
     val facePrefs: PreferencesStoreInterface = org.koin.compose.koinInject()
@@ -324,7 +328,10 @@ fun VoiceScreen(
 
     val motionAllowed =
         remember(context, state) {
-            !app.m1k3.ai.assistant.avatar.animationsOff(context) && !app.m1k3.ai.assistant.avatar.powerSaving(context)
+            !app.m1k3.ai.assistant.avatar
+                .animationsOff(context) &&
+                !app.m1k3.ai.assistant.avatar
+                    .powerSaving(context)
         }
     val startListening: () -> Unit = {
         // The mic is the retry path too: a denied permission re-asks
@@ -341,6 +348,8 @@ fun VoiceScreen(
         overNetwork = overNetwork,
         think = think,
         onThink = onThink,
+        followUp = followUp,
+        onFollowUp = onFollowUp,
         avatarState = avatarState,
         motionAllowed = motionAllowed,
         brainReady = brainReady,
@@ -388,6 +397,9 @@ internal fun VoiceScreenContent(
     /** The switch for thinking in voice mode, drawn left of the mic; null draws only the mic and Leave. */
     think: VoiceThinkControl? = null,
     onThink: (Boolean) -> Unit = {},
+    /** The last answer's follow-up, a chip under the caption; null draws none. */
+    followUp: String? = null,
+    onFollowUp: (String) -> Unit = {},
 ) {
     val mic = VoiceControls.mic(state)
     val faceTap = VoiceControls.faceTap(state)
@@ -409,7 +421,15 @@ internal fun VoiceScreenContent(
         LifeBackdrop(
             mood = avatarState.activity.lifeMood(),
             animate = motionAllowed,
-            keepClearOf = faceBounds?.let { if (solidFace) app.m1k3.ai.assistant.avatar.pixelFaceSolidBounds(it) else it },
+            keepClearOf =
+                faceBounds?.let {
+                    if (solidFace) {
+                        app.m1k3.ai.assistant.avatar
+                            .pixelFaceSolidBounds(it)
+                    } else {
+                        it
+                    }
+                },
             keepClearToCorners = solidFace,
         )
         Column(
@@ -520,6 +540,15 @@ internal fun VoiceScreenContent(
                         // Not the accent: with Material You that can be green, and an error must not read as good news.
                         color = MaColors.Error,
                         textAlign = TextAlign.Center,
+                    )
+                }
+                // Never spoken: the chip is the person's words, and saying them works as well as a tap.
+                val shownFollowUp = VoiceControls.followUp(state, followUp)
+                if (shownFollowUp != null) {
+                    app.m1k3.ai.assistant.ui.components.FollowUpChip(
+                        text = shownFollowUp,
+                        onSend = { onFollowUp(shownFollowUp) },
+                        modifier = Modifier.testTag("voice_follow_up"),
                     )
                 }
                 if (showsPoliteHint(state)) {

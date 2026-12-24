@@ -11,6 +11,7 @@ import app.m1k3.ai.domain.ai.MediaPrompts
 import app.m1k3.ai.domain.ai.PromptMeter
 import app.m1k3.ai.domain.ai.ThinkingPolicy
 import app.m1k3.ai.domain.system.MaSystemPromptBuilder
+import app.m1k3.ai.domain.chat.FollowUp
 import app.m1k3.ai.domain.chat.AnswerStyle
 import app.m1k3.ai.domain.chat.ChatHistory
 import app.m1k3.ai.domain.chat.artifact.ArtifactOpenPolicy
@@ -1503,6 +1504,40 @@ class ChatWithToolsUseCase(
                     null
                 }
             }
+        }
+
+    /**
+     * The one message the person might send next ([FollowUp]), asked of the loaded brain apart from the
+     * answer: its own short instructions, the question and the answer, and nothing else of theirs (no
+     * persona, memory, note, tool or chat). Never noted into the history: only a follow-up the person sends
+     * is a turn. Null when the brain writes none worth a chip, or fails; a cancel ends it at once.
+     * Kev + claude-opus-5.5, 2026-12-18. Prior: Unknown.
+     */
+    suspend fun suggestFollowUp(
+        question: String,
+        answer: String,
+    ): String? =
+        try {
+            val prompt =
+                buildPromptWithTools(
+                    FollowUp.prompt(question, answer),
+                    EnrichedContext.empty(),
+                    deviceContext = null,
+                    relevantTools = emptyList(),
+                    system = FollowUp.INSTRUCTIONS,
+                )
+            val config = GenerationConfig(maxTokens = FollowUp.MAX_TOKENS, temperature = 0.7f, thinking = false)
+            aiEngine
+                .generate(prompt, config)
+                .getOrNull()
+                // One that used all its room was cut, not finished.
+                ?.takeIf { it.tokensGenerated < FollowUp.MAX_TOKENS }
+                ?.let { FollowUp.parse(it.text, question) }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.w(e) { "No follow-up: it threw" }
+            null
         }
 
     private suspend fun buildPromptWithTools(

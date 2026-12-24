@@ -118,4 +118,9 @@ class LlamaCppEngineSleepTest {
                 assertEquals("freed twice on round $it", 1, backend.releaseCallCount)
             }
         }
+
+    @Test
+    fun `it keeps the last prompt for the next turn, so it is not asked for anything in between`() {
+        kotlin.test.assertTrue(engine.keepsPromptPrefix)
+    }
 }

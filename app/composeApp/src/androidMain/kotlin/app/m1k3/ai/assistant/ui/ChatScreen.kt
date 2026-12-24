@@ -632,6 +632,10 @@ fun ChatScreen(
                             onSearchWeb = { text -> viewModel.updateInputText(text) },
                             webSearchOn = viewModel.isWebSearchOn(),
                             onReadPage = if (viewModel.canReadPages) { url -> viewModel.readSource(url) } else null,
+                            onFollowUp = { words ->
+                                avatarVM?.processMessage(words, isUserMessage = true)
+                                viewModel.sendFollowUp(words)
+                            },
                             // Not while a search or a page is being fetched: nothing is thinking yet
                             // (review, 2026-12-15: Kev + claude-opus-5.5).
                             waitingLabel =
