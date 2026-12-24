@@ -5,8 +5,8 @@
 //  Settings as a SCREEN in the main window (2026-09-23, Kev: "not a pop-up
 //  modal, a screen in its own right"): a sidebar destination like Memories or
 //  the Heartbeat, reached from the sidebar's pinned Settings button, ⌘, and
-//  every "Open Settings" link. The eight panes — M1K3 (brain,
-//  reasoning, companion, voice), Brains & downloads, You, Privacy, Brain at Home, MCP Server, General, Advanced — still
+//  every "Open Settings" link. The seven panes — M1K3 (brain,
+//  reasoning, companion, voice), Brains & downloads, You, Privacy, Brain at Home, Server, General — still
 //  own their own @AppStorage/@State; this file is the shell around them:
 //
 //    • an identity card (the app icon, who's thinking, what version) over a
@@ -52,13 +52,14 @@
 //  Review: claude-opus-5-5, 2026-11-19 — l10n phase 0: `Pane.title` is a Text and `SettingsHeader` takes a
 //  LocalizedStringKey (plus `init(verbatim:)` for the Brain at Home brand), so the pane names and 34 of the 35 section
 //  titles reach the string catalog. M1K3 and Brain at Home stay verbatim. English renders unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — seven panes: Advanced folded into General (Kev: "a minimal / reducation pass on everything"). Confidence 0.8.
 
 import M1K3Screengrab
 import SwiftUI
 
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Hashable {
-        case m1k3, downloads, you, privacy, brainAtHome, mcp, general, advanced
+        case m1k3, downloads, you, privacy, brainAtHome, mcp, general
 
         /// The pane's name in the list. The brand names (M1K3, Brain at Home) stay verbatim, out of the catalog.
         var title: Text {
@@ -70,7 +71,6 @@ struct SettingsView: View {
             case .brainAtHome: Text(verbatim: "Brain at Home")
             case .mcp: Text("Server")
             case .general: Text("General")
-            case .advanced: Text("Advanced")
             }
         }
 
@@ -83,7 +83,6 @@ struct SettingsView: View {
             case .brainAtHome: "house"
             case .mcp: "network"
             case .general: "gearshape"
-            case .advanced: "wrench.and.screwdriver"
             }
         }
     }
@@ -231,7 +230,6 @@ struct SettingsView: View {
         case .brainAtHome: BrainAtHomeSettingsPane()
         case .mcp: MCPServerSettingsPane()
         case .general: GeneralSettingsPane()
-        case .advanced: AdvancedSettingsPane()
         }
     }
 }

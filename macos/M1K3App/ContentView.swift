@@ -159,6 +159,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 28) — dropped and picked files ingest one
 //  after another in one task, where a task per file let them interleave at every await. Confidence 0.8, not tried
 //  by launch.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — a shorter chat: the avatar switch and Record call fold into a More menu (a live recording
+//  keeps its Stop in the toolbar), and auto-speak leaves the message box unless it is on. Confidence 0.75 (verify-by-launch).
 
 import M1K3Avatar
 import M1K3Chat
@@ -1218,30 +1220,25 @@ struct ContentView: View {
                     .transition(.scale.combined(with: .opacity))
                 }
 
-                Button {
-                    autoSpeakEnabled.toggle()
-                    if !autoSpeakEnabled {
+                // The switch lives in Settings ▸ M1K3; while it is on, this is the way to hush it.
+                if autoSpeakEnabled {
+                    Button {
+                        autoSpeakEnabled = false
                         // Off means quiet NOW, not after the sentence finishes.
                         env.cancelAutoSpeak()
                         Task { await env.stopSpeaking() }
+                    } label: {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .imageScale(.large)
+                            .fontWeight(.semibold)
+                            .frame(width: 22, height: 22)
                     }
-                } label: {
-                    Image(systemName: autoSpeakEnabled ? "speaker.wave.2.fill" : "speaker.slash")
-                        .imageScale(.large)
-                        .fontWeight(.semibold)
-                        .frame(width: 22, height: 22)
-                        .contentTransition(.symbolEffect(.replace))
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .tint(.accentColor)
+                    .help("Stop reading answers aloud")
+                    .accessibilityLabel("Stop reading answers aloud")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .tint(autoSpeakEnabled ? .accentColor : nil)
-                .help(
-                    autoSpeakEnabled
-                        ? "Auto-speak is on — M1K3 reads answers aloud"
-                        : "Auto-speak — M1K3 reads answers aloud as they arrive"
-                )
-                .accessibilityLabel("Auto-speak answers")
-                .accessibilityValue(autoSpeakEnabled ? "On" : "Off")
 
                 Button { env.toggleDictation() } label: {
                     Image(systemName: env.isListening ? "mic.fill" : "mic")
@@ -1893,43 +1890,40 @@ struct ContentView: View {
             .accessibilityLabel("Web search")
             .accessibilityValue(web.webSearchOn ? "On" : "Off")
 
-            // One toggle for the avatar: the window backdrop <-> off.
-            Button {
-                avatarDisplayRaw = avatarDisplay.toggled.rawValue
-            } label: {
-                Label(
-                    avatarDisplay == .background
-                        ? String(localized: "Hide avatar")
-                        : String(localized: "Show avatar"),
-                    systemImage: avatarDisplay.systemImage
-                )
+            // A live recording keeps its Stop in plain sight; starting one is in the menu.
+            if env.isRecording {
+                Button { Task { await env.stopRecording() } } label: {
+                    Label("Stop recording", systemImage: "stop.circle.fill")
+                }
+                .tint(.red)
             }
-            .help(avatarDisplay == .background
-                ? String(localized: "Hide M1K3's avatar behind the chat")
-                : String(localized: "Show M1K3's avatar behind the chat"))
 
-            // The Import toolbar button retired 2026-07-25 (Kev's call): drop-
-            // to-ingest covers the whole window, the GreetingCard's drop zone
-            // teaches it, and Documents keeps its own Import button for the
-            // deliberate path. Fewer items also keeps the review-panel toggle
-            // out of the ">>" toolbar overflow. `showImporter`/.fileImporter
-            // stay — the GreetingCard buttons still drive them.
-
-            Button {
-                if env.isRecording {
-                    Task { await env.stopRecording() }
-                } else if env.recordingPreAuthorised {
-                    Task { await env.startRecording() }
-                } else {
-                    showConsentDialog = true
+            Menu {
+                Button {
+                    avatarDisplayRaw = avatarDisplay.toggled.rawValue
+                } label: {
+                    Label(
+                        avatarDisplay == .background
+                            ? String(localized: "Hide avatar")
+                            : String(localized: "Show avatar"),
+                        systemImage: avatarDisplay.systemImage
+                    )
+                }
+                if !env.isRecording {
+                    Button {
+                        if env.recordingPreAuthorised {
+                            Task { await env.startRecording() }
+                        } else {
+                            showConsentDialog = true
+                        }
+                    } label: {
+                        Label("Record call", systemImage: "record.circle")
+                    }
                 }
             } label: {
-                Label(env.isRecording ? "Stop recording" : "Record call",
-                      systemImage: env.isRecording ? "stop.circle.fill" : "record.circle")
-                    .contentTransition(.symbolEffect(.replace))
-                    .animation(.default, value: env.isRecording)
+                Label("More", systemImage: "ellipsis.circle")
             }
-            .tint(env.isRecording ? .red : nil)
+            .help("More")
         }
     }
 }

@@ -23,6 +23,7 @@
 //  (a script compared every merged literal with its old join: 0 of 24 differ).
 //  Review: claude-opus-5-5, 2026-11-19 — the Reading preview line is `ReadingText(localized:)`, so the catalog sees it
 //  (the String init rendered it verbatim). English unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-24 — one-line footers for reading and todos; what M1K3 knows and remembers keep their full words. Confidence 0.9.
 
 import M1K3Inference
 import SwiftUI
@@ -59,13 +60,8 @@ struct YouSettingsPane: View {
             } header: {
                 SettingsHeader("Reading", systemImage: "text.book.closed")
             } footer: {
-                Text(
-                    """
-                    How M1K3's replies are typeset. Dyslexia-friendly uses OpenDyslexic; \
-                    Bionic reader bolds the start of each word to guide the eye.
-                    """
-                )
-                .font(.callout).foregroundStyle(.readableSecondary)
+                Text("Dyslexia-friendly uses OpenDyslexic. Bionic bolds the start of each word.")
+                    .font(.callout).foregroundStyle(.readableSecondary)
             }
         }
         .formStyle(.grouped)
@@ -139,13 +135,8 @@ struct YouSettingsPane: View {
         } header: {
             SettingsHeader("Todos", systemImage: "checklist")
         } footer: {
-            Text(
-                """
-                Suggestions from M1K3 and connected agents land in your inbox as pending. \
-                Only you can accept or close a todo.
-                """
-            )
-            .font(.callout).foregroundStyle(.readableSecondary)
+            Text("Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.")
+                .font(.callout).foregroundStyle(.readableSecondary)
         }
     }
 }
