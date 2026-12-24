@@ -64,6 +64,8 @@
 //  48,559 B and sent 19,362 B because only PinnedWeights repos could skip. This retires the 2026-10-19 note
 //  "latent: no caller sets a tokenizer source today": LiteRT now does, with a pin of exactly the files it reads, so
 //  that cut stands whole (fetchedCut's doc). Confidence 0.85 — the zero-network load is owed a nettop re-measure.
+//  Review: Kev + Claude Code, 2026-12-24 — `tempDirectory` and `treeEntries` are values a test can hand in (the 12-18
+//  review); the defaults are what the app always used, so no download changes. Confidence 0.9.
 //
 
 import Foundation
@@ -197,6 +199,16 @@ enum RepoSizeEstimate {
 /// snapshot + offline-fallback behaviour of mlx-swift-lm 2.x's `downloadModel`.
 struct HubApiDownloader: MLXLMCommon.Downloader {
     let hub: HubApi
+    /// Where URLSession leaves dead attempts' `CFNetworkDownload_*.tmp` files, which `download` clears first: the
+    /// process's own temp folder. A test hands in a fixture's, so an unsandboxed `swift test` never sweeps the
+    /// developer's real $TMPDIR (the 2026-12-18 review).
+    var tempDirectory: URL = FileManager.default.temporaryDirectory
+    /// The repo tree the size estimate reads (`RepoSizeEstimate.fetchEntries`, best-effort): a real request to
+    /// huggingface.co whatever Hub's offline mode says. A test hands in one that asks nothing, so it can run the body
+    /// past the skip without the network.
+    var treeEntries: @Sendable (_ repoID: String, _ revision: String) async -> [RepoTreeEntry]? = {
+        await RepoSizeEstimate.fetchEntries(repoID: $0, revision: $1)
+    }
 
     /// LLM weights base: Application Support since 2026-07-31 — the 2.x
     /// Caches default was purge-eligible and macOS DID purge multi-GB brains
@@ -245,7 +257,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         let enforcedPin = Self.enforcedPin(pin, patterns: patterns)
         // What the Hub is asked for: a pinned repo's own files by name, never a subfolder's copy.
         let snapshotPatterns = Self.snapshotPatterns(patterns, pin: pin)
-        Self.removeStrayTempFiles()
+        Self.removeStrayTempFiles(in: tempDirectory)
 
         // #72 item 1: when the caller does not want a refresh and the cache
         // already verifies fully against the pinned manifest, the network
@@ -284,7 +296,7 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         // Expected byte total from the repo tree (best-effort) — the basis for
         // an HONEST progress bar. HubApi's own fraction is file-weighted, so
         // onboarding sat at "25%" for minutes while one safetensors streamed.
-        let expectedBytes = await RepoSizeEstimate.fetchEntries(repoID: id, revision: resolvedRevision)
+        let expectedBytes = await treeEntries(id, resolvedRevision)
             .flatMap { RepoSizeEstimate.expectedBytes(entries: $0, matching: snapshotPatterns) }
         if let expectedBytes {
             let expectedMB = expectedBytes / 1_048_576
@@ -517,9 +529,9 @@ struct HubApiDownloader: MLXLMCommon.Downloader {
         directorySizeBytes(url) + DownloadTempFiles.liveBytes(DownloadTempFiles.scan(), now: Date())
     }
 
-    /// Clear what dead attempts left in tmp. They can't be resumed, and they hold real storage.
-    private static func removeStrayTempFiles() {
-        let directory = FileManager.default.temporaryDirectory
+    /// Clear what dead attempts left in `directory` (the downloader's `tempDirectory`). They can't be resumed, and they
+    /// hold real storage.
+    private static func removeStrayTempFiles(in directory: URL) {
         let strays = DownloadTempFiles.strays(DownloadTempFiles.scan(directory), now: Date())
         guard !strays.isEmpty else { return }
         for stray in strays {

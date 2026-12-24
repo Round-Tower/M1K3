@@ -22,6 +22,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — `localFolder(repo:)`: the store folder a download fills, so LiteRT can
 //  clear the retired LiteRTFileCheck's `.verified` marker from its bundle folder before the download. Path only.
 //  Confidence 0.9.
+//  Review: Kev + Claude Code, 2026-12-24 — a download cancelled between files throws `CancellationError` before
+//  `requireVerified`, so a deliberate stop never reads as missing pinned files. Confidence 0.9.
 
 import Foundation
 import Hub
@@ -76,6 +78,9 @@ package enum MLXPathShared {
             id: repo, revision: pin.revision, matching: pin.files.keys.sorted(), useLatest: false, pin: pin,
             progressHandler: progress
         )
+        // Hub's snapshot returns early, without throwing, when the task is cancelled between files: the files that leaves
+        // missing are a stop, not a refusal.
+        try Task.checkCancellation()
         try WeightIntegrityScan.requireVerified(directory: folder, pin: pin, repoID: repo)
         return folder
     }

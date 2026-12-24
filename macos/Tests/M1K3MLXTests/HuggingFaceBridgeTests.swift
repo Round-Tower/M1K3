@@ -23,10 +23,13 @@
 //  Review: Kev + claude-opus-5-5, 2026-12-18 — LiteRTFileCheck retired: a bundle through the shared seam returns its
 //  folder with only the bundle in it (the receipt is outside), and `MLXPathShared.localFolder` is the store folder
 //  LiteRT clears the old marker from. Confidence 0.85.
+//  Review: Kev + Claude Code, 2026-12-24 — the seam's own refusals: a missing pinned file by name, a cancel as a cancel,
+//  and the stray-temp sweep kept inside a test's folder. Confidence 0.9.
 //
 
 import Foundation
 import Hub
+import M1K3Inference
 @testable import M1K3MLX
 import MLXLMCommon
 import Testing
@@ -299,6 +302,104 @@ struct HuggingFaceBridgeTests {
         "config.json": "{\"model_type\":\"gemma4\"}",
     ]
 
+    /// A downloader over `hub` that stays inside the fixture: `download` sweeps stray CFNetwork temp files first, and
+    /// under unsandboxed `swift test` the default folder is the developer's own $TMPDIR; and past the skip it asks
+    /// huggingface.co for the repo tree (the size estimate) whatever Hub's offline mode says. Both reviews, 2026-12-18.
+    private static func fixtureDownloader(_ hub: HubApi, base: URL) -> HubApiDownloader {
+        HubApiDownloader(
+            hub: hub, tempDirectory: base.appendingPathComponent("tmp", isDirectory: true), treeEntries: { _, _ in nil }
+        )
+    }
+
+    /// The tokenizer files with `chat_template.jinja` gone, each left with a Hub record at the fixture pin's commit: a
+    /// folder Hub's offline walk hands back whole, and `enforce` reads as a download in flight.
+    private static func writeTokenizerFolderMissingTheTemplate(hub: HubApi) throws -> URL {
+        var present = tokenizerFiles
+        present["chat_template.jinja"] = nil
+        let folder = try writeRepo(present, repo: "m1k3-test/litert", hub: hub)
+        let metadata = folder.appendingPathComponent(".cache/huggingface/download")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        for name in present.keys {
+            try Data("abc\netag\n0\n".utf8).write(to: metadata.appendingPathComponent("\(name).metadata"))
+        }
+        return folder
+    }
+
+    /// ADR 0013's "a pinned file still missing after a download is refused by name" is one line in the seam
+    /// (`requireVerified`). Past the skip, Hub's offline walk returns any folder whose present files have records, and
+    /// `enforce` lets `.incomplete` through, so without that line LiteRT would load a tokenizer with no template.
+    @Test("the LiteRT seam refuses by name a folder the downloader returns with a pinned file missing")
+    func sharedDownloadRefusesAMissingPinnedFile() async throws {
+        let fixture = try FixtureDirectory()
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        _ = try Self.writeTokenizerFolderMissingTheTemplate(hub: hub)
+
+        await #expect(throws: PinnedFilesIncomplete(repoID: "m1k3-test/litert", files: ["chat_template.jinja"])) {
+            try await MLXPathShared.download(
+                repo: "m1k3-test/litert", pin: Self.fixturePin(contents: Self.tokenizerFiles),
+                using: Self.fixtureDownloader(hub, base: fixture.url)
+            )
+        }
+    }
+
+    /// Hub's snapshot returns the folder early, without throwing, when the task is cancelled between files
+    /// (`if Task.isCancelled { return repoDestination }`). The missing files that leaves are a cancel, not an
+    /// integrity refusal: the eval would log a deliberate stop as "pinned files are missing".
+    @Test("a LiteRT download cancelled mid-way surfaces as a cancel, never as missing pinned files")
+    func cancelledSharedDownloadIsACancel() async throws {
+        let fixture = try FixtureDirectory()
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        _ = try Self.writeTokenizerFolderMissingTheTemplate(hub: hub)
+        let downloader = Self.fixtureDownloader(hub, base: fixture.url)
+        let pin = Self.fixturePin(contents: Self.tokenizerFiles)
+
+        let outcome = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await MLXPathShared.download(repo: "m1k3-test/litert", pin: pin, using: downloader)
+        }.result
+
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        if case let .failure(error) = outcome {
+            #expect(DownloadFailureCopy.kind(of: error) == .cancelled)
+        }
+    }
+
+    /// `files` written into `repo`'s folder under `hub`, with no Hub `.metadata`.
+    private static func writeRepo(_ files: [String: String], repo: String, hub: HubApi) throws -> URL {
+        let folder = hub.localRepoLocation(Hub.Repo(id: repo))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, body) in files {
+            try Data(body.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        return folder
+    }
+
+    /// `download` clears CFNetwork temp files over an hour old before anything else (2026-10-30), so a test that runs
+    /// the real body hands the downloader a temp folder of its own.
+    @Test("the stray-temp sweep clears the downloader's own temp folder, and only what is over an hour old")
+    func straySweepStaysInItsTempFolder() async throws {
+        let fixture = try FixtureDirectory()
+        let fm = FileManager.default
+        let temp = fixture.url.appendingPathComponent("tmp", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let stray = temp.appendingPathComponent("CFNetworkDownload_stray.tmp")
+        let live = temp.appendingPathComponent("CFNetworkDownload_live.tmp")
+        try Data("old".utf8).write(to: stray)
+        try Data("new".utf8).write(to: live)
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 3600)], ofItemAtPath: stray.path)
+        let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
+        _ = try Self.writeRepo(Self.tokenizerFiles, repo: "m1k3-test/litert", hub: hub)
+        let pin = Self.fixturePin(contents: Self.tokenizerFiles)
+
+        _ = try await HubApiDownloader(hub: hub, tempDirectory: temp).download(
+            id: "m1k3-test/litert", revision: nil, matching: pin.files.keys.sorted(), useLatest: false, pin: pin,
+            progressHandler: { _ in }
+        )
+
+        #expect(!fm.fileExists(atPath: stray.path))
+        #expect(fm.fileExists(atPath: live.path))
+    }
+
     /// Every LiteRT load received 48,559 bytes and sent 19,362 (the audition's nettop): the downloader skipped the
     /// network only for repos in PinnedWeights. A pin handed in per call that already verifies on disk returns the
     /// folder before any Hub call. Hub here is offline and the files carry no Hub `.metadata`, so its offline walk
@@ -307,14 +408,10 @@ struct HuggingFaceBridgeTests {
     func perCallPinSkipsTheHub() async throws {
         let fixture = try FixtureDirectory()
         let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
-        let folder = hub.localRepoLocation(Hub.Repo(id: "m1k3-test/litert"))
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, body) in Self.tokenizerFiles {
-            try Data(body.utf8).write(to: folder.appendingPathComponent(name))
-        }
+        let folder = try Self.writeRepo(Self.tokenizerFiles, repo: "m1k3-test/litert", hub: hub)
         let pin = Self.fixturePin(contents: Self.tokenizerFiles)
 
-        let url = try await HubApiDownloader(hub: hub).download(
+        let url = try await Self.fixtureDownloader(hub, base: fixture.url).download(
             id: "m1k3-test/litert", revision: nil, matching: pin.files.keys.sorted(), useLatest: false, pin: pin,
             progressHandler: { _ in }
         )
@@ -328,15 +425,11 @@ struct HuggingFaceBridgeTests {
     func sharedDownloadPassesThePin() async throws {
         let fixture = try FixtureDirectory()
         let hub = HubApi(downloadBase: fixture.url, cache: nil, useOfflineMode: true)
-        let folder = hub.localRepoLocation(Hub.Repo(id: "m1k3-test/litert"))
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, body) in Self.tokenizerFiles {
-            try Data(body.utf8).write(to: folder.appendingPathComponent(name))
-        }
+        let folder = try Self.writeRepo(Self.tokenizerFiles, repo: "m1k3-test/litert", hub: hub)
 
         let url = try await MLXPathShared.download(
             repo: "m1k3-test/litert", pin: Self.fixturePin(contents: Self.tokenizerFiles),
-            using: HubApiDownloader(hub: hub)
+            using: Self.fixtureDownloader(hub, base: fixture.url)
         )
 
         #expect(url.standardizedFileURL == folder.standardizedFileURL)
@@ -354,7 +447,7 @@ struct HuggingFaceBridgeTests {
 
         let url = try await MLXPathShared.download(
             repo: "m1k3-test/bundle", pin: Self.fixturePin(contents: ["x.litertlm": "bundle"]),
-            using: HubApiDownloader(hub: hub)
+            using: Self.fixtureDownloader(hub, base: fixture.url)
         )
 
         #expect(url.standardizedFileURL == folder.standardizedFileURL)
