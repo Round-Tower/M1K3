@@ -1,7 +1,7 @@
 Meine Freunde nennen mich Mike. Ich bin ein lokaler KI-Agent, der auf deinem iPhone und iPad lebt — kein Konto, keine Anmeldung, keine Telemetrie. Deine Chats, Notizen und Dokumente bleiben standardmäßig auf dem Gerät; Ausnahmen sind Downloads, die du auswählst, die Websuche (ein Schalter in den Einstellungen) und das optionale Private-Cloud-Compute-Hirn, das du selbst auswählst und einmal bestätigst.
 
 WAS ICH KANN
-• Chatte mit einem Gehirn auf dem Gerät — Mini startet sofort auf Geräten mit Apple Intelligence (sonst mit einem kleinen Download), und Lil (4B) läuft komplett offline auf iPhones und iPads mit 8 GB Arbeitsspeicher.
+• Chatte mit einem Gehirn auf dem Gerät — Mini startet sofort auf Geräten mit Apple Intelligence (sonst mit einem kleinen Download), und Lil (Qwen3.5 4B) läuft komplett offline auf iPhones und iPads mit 8 GB Arbeitsspeicher.
 • Zeig mir Dinge (mit Lil, oder Mini ab iOS 27): Tippe auf das Auge und richte deine Kamera darauf, oder häng ein Foto an, und frag mich dazu. Ich lese es auf deinem Gerät und sende es nirgendwohin, und mit einem Fingertipp halte ich eine private Bildunterschrift zu einem angehängten Bild für später fest.
 • Sprich mit mir: Spracherkennung auf dem Gerät und eine natürliche neuronale Stimme.
 • Bring dein eigenes Wissen mit: Füge PDFs und Textdateien hinzu, und ich antworte auf ihrer Grundlage — auf dem Gerät.

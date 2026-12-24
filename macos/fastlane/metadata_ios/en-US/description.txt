@@ -16,7 +16,7 @@ A FACE, NOT A TEXT BOX
 
 TWO BRAINS ON THE DEVICE
 • Mini starts instantly on Apple Intelligence devices (a small download everywhere else).
-• Lil (4B) runs fully offline on iPhones and iPads with 8 GB of memory, and thinks a puzzle through step by step.
+• Lil (Qwen3.5 4B) runs fully offline on iPhones and iPads with 8 GB of memory, and thinks a puzzle through step by step.
 
 PRIVATE BY DESIGN
 • No account, no sign-up, no analytics, no tracking. No data collected.

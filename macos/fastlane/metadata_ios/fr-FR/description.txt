@@ -1,7 +1,7 @@
 Mes amis m’appellent Mike. Je suis un agent IA local qui vit sur ton iPhone et ton iPad — pas de compte, pas d’inscription, pas de télémétrie. Tes conversations, notes et documents restent sur l’appareil par défaut ; les exceptions sont les téléchargements que tu choisis, la recherche web (un interrupteur dans les Réglages) et le cerveau optionnel Private Cloud Compute, que tu choisis et autorises une seule fois.
 
 CE QUE JE FAIS
-• Discute avec un cerveau sur l’appareil — Mini démarre instantanément sur les appareils compatibles Apple Intelligence (ailleurs, un petit téléchargement), et Lil (4B) tourne entièrement hors ligne sur les iPhone et iPad dotés de 8 Go de mémoire.
+• Discute avec un cerveau sur l’appareil — Mini démarre instantanément sur les appareils compatibles Apple Intelligence (ailleurs, un petit téléchargement), et Lil (Qwen3.5 4B) tourne entièrement hors ligne sur les iPhone et iPad dotés de 8 Go de mémoire.
 • Montre-moi des choses (avec Lil, ou Mini sous iOS 27) : touche l’œil et pointe ta caméra, ou joins une photo, et pose-moi des questions dessus. Je la lis sur ton appareil et je ne l’envoie nulle part, et un geste garde une légende privée d’une image jointe, pour plus tard.
 • Parle-moi : reconnaissance vocale sur l’appareil et une voix neuronale naturelle.
 • Apporte tes connaissances : ajoute des PDF et des fichiers texte, et je réponds à partir d’eux, sur l’appareil.
