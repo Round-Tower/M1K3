@@ -14,6 +14,8 @@
 //
 //  Signed: Kev + claude-fable-5.1, 2026-10-25, Confidence 0.75 (glue over TDD'd parsing; the OSLogStore
 //  read is verify-by-launch, as ChatCurveStage's was). Prior: none (new file; lifted from ChatCurveStage).
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the store filters the entries (`metricLines`, computed because NSPredicate is not Sendable), so a trial no longer
+//  waits on the whole log. A probe returned the same lines both ways. Confidence 0.85.
 //
 
 import Foundation
@@ -26,11 +28,16 @@ enum MetricLogReader {
     /// because the position was not honoured, #530).
     static func entries(since date: Date) -> [ChatCurveLogEntry] {
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
-              let entries = try? store.getEntries(at: store.position(date: date))
+              let entries = try? store.getEntries(at: store.position(date: date), matching: metricLines)
         else { return [] }
         return entries.compactMap { $0 as? OSLogEntryLog }
-            .filter { $0.subsystem == "app.m1k3" && ($0.category == "ttft" || $0.category == "mlx-load") }
             .map { ChatCurveLogEntry(date: $0.date, message: $0.composedMessage) }
+    }
+
+    /// Asked of the store, not filtered here: unfiltered, each read decodes everything the process ever logged,
+    /// and two reads a trial cost 8.4 s of a 241-trial run's every question (2026-12-25, 33 of its 53 minutes).
+    private static var metricLines: NSPredicate {
+        NSPredicate(format: "subsystem == %@ AND category IN %@", "app.m1k3", ["ttft", "mlx-load"])
     }
 
     /// One turn's figures: poll until its generation lines have landed (a tool turn logs one per
