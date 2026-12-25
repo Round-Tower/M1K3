@@ -772,3 +772,14 @@ LiteRT's memory accounting is caveated.
 Review: Kev + claude-opus-5-5, 2026-12-18 — the window A/B's result added. Confidence 0.85 for it.
 Review: Kev + claude-opus-5-5, 2026-12-18 — 16K is the eval default (`LiteRTWindow.standard`); 32,000 stays
 reachable. The shipping window still waits for the send guard. Confidence 0.85.
+
+## 2026-12-25 — Unloop 4B and Neutrino-2 against Lil: no change
+
+Unloop 4B ties Lil (417 against 423 of 482). Neutrino-2 thinking gets 123 of 126 at a 3.8 s median, against Lil's 125
+at 10.1 s thinking, but Big gets 242 of 252 at 0.54 s without thinking, and Neutrino-2 can't see, runs only in its
+makers' closed runtime, and carries a licence that would reach M1K3's users. The same day's logs show Lil's wait is
+mostly Apple's model picking a tool (3.0 s of a 3.6 s first word, on 266 of 482 turns), which no engine swap touches.
+Tables: `docs/evals/2026-12-25-lil-auditions/`.
+
+Review: Kev + claude-opus-5-6, 2026-12-25 — the 12-25 section added. Confidence 0.85 for the scores; 0.75 that the tool
+pick is the wait people feel, since the timings come from the eval suite and not from real chats.
