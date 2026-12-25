@@ -485,3 +485,64 @@ def test_nothing_in_common_is_not_a_comparison(tmp_path, capsys):
     b = write(tmp_path, "B.json", doc(*runs(True, fixture="y")))
     assert ca.main([str(a), str(b)]) == 1
     assert "no fixtures in common" in capsys.readouterr().err
+
+
+# ── loops, pooled runs and resolution (2026-12-25, the Unloop audition) ─────
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("The answer is 15 candles.", False),
+    ("Wait, let me check. " * 6, True),
+    ("ok then " + "ありがとう" * 8, True),  # no spaces to split on
+    ("so " * 12, True),
+    ("<div>x" + "</div>" * 6, False),  # structure closing
+    ("| a | b |\n" + "|------" * 6 + "|", False),  # a table rule
+    ("ha ha ha", False),  # a laugh, not a loop
+    ("Wait, let me check. " * 6 + "Right: 15.", False),  # it got out
+    ("", False),
+])
+def test_looping_reads_the_tail(text, expected):
+    assert ca.looping(text) is expected
+
+
+def test_arm_stats_count_loops_in_the_answer_or_the_thought_and_the_tokens_written():
+    loop = "Hmm, or is it? " * 5
+    arm = trials(score("a", preview=loop, generation={"decodeTokens": 900}),
+                 score("b", preview="fine", thought=loop, generation={"decodeTokens": 30}),
+                 score("c", preview="fine", generation={"decodeTokens": 40}), score("d"))
+    stats = ca.arm_stats(arm)
+    assert stats["loops"] == 2 and stats["tokens"] == 40
+
+
+def test_a_turn_that_ran_to_its_brains_token_cap_counts_as_a_loop():
+    capped = score("snail", preview="Let height at start of day be h.", generation={"decodeTokens": 4096, "generations": 1})
+    long = score("page", preview="</html>", generation={"decodeTokens": 2240, "generations": 1})
+    steps = score("tools", preview="Done.", generation={"decodeTokens": 5000, "generations": 4})  # a sum, not a run
+    assert [t.loops for t in ca.trials_from_doc(doc(capped, long, steps))] == [True, False, False]
+    assert [t.loops for t in ca.trials_from_doc(doc(capped, long, steps, brain="big"))] == [True, True, False]
+
+
+@pytest.mark.parametrize(("moved", "net"), [(0, None), (5, None), (6, 6), (18, 10)])
+def test_net_to_call_is_the_smallest_split_the_sign_test_accepts(moved, net):
+    assert ca.net_to_call(moved) == net
+
+
+def test_runs_of_one_arm_pool_as_repeats(tmp_path, capsys):
+    paths = []
+    for name, passes in (("a1", True), ("a2", False), ("b1", True), ("b2", True)):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(doc(*runs(passes))))
+        paths.append(str(path))
+    assert ca.main([",".join(paths[:2]), ",".join(paths[2:])]) == 0
+    out = capsys.readouterr().out
+    assert "a1.json + a2.json" in out
+    assert "1/2 → 2/2" in out
+    assert "A 1/1 · B 0/1" in out  # the two baseline runs disagree, so there is a noise floor
+    assert "what this run can call: nothing overall" in out
+
+
+def test_a_pooled_run_wired_differently_is_flagged(tmp_path, capsys):
+    ac, battery = tmp_path / "ac.json", tmp_path / "battery.json"
+    ac.write_text(json.dumps(doc(*runs(True))))
+    battery.write_text(json.dumps(doc(*runs(True), powerSource="battery")))
+    assert ca.main([f"{ac},{battery}", str(ac)]) == 0
+    assert "! battery.json is not wired like ac.json: power" in capsys.readouterr().out
