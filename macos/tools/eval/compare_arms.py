@@ -65,6 +65,10 @@ stage scored the leak guard's refusal (run_chateval's `_shipped`); every trial w
 Review: claude-opus-5-5, 2026-11-20 — a "!" line per arm with `picker-failed` turns (the app now records a pick that
 threw): a profile switch made Apple's model modelNotReady and three arms measured the agent fallback unseen.
 Confidence 0.85.
+Review: Kev + claude-opus-5.6, 2026-12-25 — three gaps the Unloop audition showed (Kev: "is our eval the problem?"):
+answers that end in a loop or run to the token cap are counted per arm, with the median tokens written; an arm can
+be several runs (`A1.json,A2.json`), pooled as repeats; and a line says the smallest gap the run could have called.
+Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -76,7 +80,7 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from run_chateval import (  # one rule per count across the eval tools
@@ -89,6 +93,9 @@ from run_chateval import (  # one rule per count across the eval tools
 )
 
 PREVIEW_CHARS = 70
+# The live path's answer cap: 2,048 on the clamped-context tiers (HistoryBudgetPolicy.generationTokenCap in Swift).
+TOKEN_CAP, CLAMPED_CAP, CLAMPED_BRAINS = 4096, 2048, ("big", "pocket")
+CLOSING_TAGS = re.compile(r"</[\w-]+>")
 SCORES = ("content", "strict")
 # NoWait's openers (ThinkBudget.NoWait.words in Swift), counted as whole words in a kept thought.
 REFLECTION = re.compile(r"\b(?:wait|hmm|alternatively)\b", re.IGNORECASE)
@@ -109,7 +116,35 @@ class Trial:
     route_stage: str | None = None
     fixture_hash: str | None = None
     reflections: int | None = None  # REFLECTION hits in the kept thought; None when the score kept none
+    tokens: int | None = None  # decodeTokens: what the turn wrote, thinking included
+    loops: bool = False  # the answer or the kept thought ends on one phrase going round, or ran to the cap
     shipped: bool = False  # content as the app would ship it (the leak guard applied); run_chateval's `_shipped`
+
+
+def looping(text: str) -> bool:
+    """True when the text ENDS on one phrase repeated: four times or more, and 24 characters or more. Read on
+    characters, not words, so a run with no spaces counts. A report without --full-answers holds only an
+    answer's first 240 characters, so its loops go unseen. A phrase with no words in it (a table rule, closing
+    tags) is structure, not a loop."""
+    tail = text.rstrip()[-1200:]
+    return any(tail.endswith(tail[-n:] * max(4, -(-24 // n))) and any(map(str.isalnum, CLOSING_TAGS.sub("", tail[-n:] * 2)))
+               for n in range(1, min(200, len(tail) // 4) + 1))
+
+
+def ran_on(generation: dict | None, brain: str) -> bool:
+    """True when the turn's one generation ran to the brain's token cap: a thought restarting itself in new words,
+    which `looping` cannot see and which can still pass its check (the snail puzzle, 54 s, 2026-12-25). A turn of
+    several generations records only their sum, so it is never counted."""
+    if not generation or generation.get("generations") != 1:
+        return False
+    return (generation.get("decodeTokens") or 0) >= (CLAMPED_CAP if brain in CLAMPED_BRAINS else TOKEN_CAP)
+
+
+def net_to_call(moved: int) -> int | None:
+    """The smallest net move (up minus down, either way) that reaches p < .05 when `moved` fixtures moved;
+    None when no split can."""
+    return next((net for net in range(moved % 2, moved + 1, 2)
+                 if sign_test_p((moved + net) // 2, (moved - net) // 2) < 0.05), None)
 
 
 def _strict_shipped(score: dict) -> bool:
@@ -146,6 +181,9 @@ def trials_from_doc(doc: object, brain: str | None = None, shipped: bool = False
                       preview=s.get("answerPreview") or "", empty=_empty(s), think_chars=s.get("thinkChars"),
                       route_stage=s.get("routeStage") or None, fixture_hash=s.get("fixtureHash") or None,
                       reflections=None if s.get("thought") is None else len(REFLECTION.findall(s["thought"])),
+                      tokens=(s.get("generation") or {}).get("decodeTokens"),
+                      loops=looping(s.get("answerPreview") or "") or looping(s.get("thought") or "")
+                      or ran_on(s.get("generation"), str(run.get("brainID"))),
                       shipped=_shipped(s))
                 for run in _pick_runs(doc, brain) for s in _applicable(run["scores"])]
     except (AttributeError, KeyError, TypeError) as e:
@@ -211,6 +249,22 @@ def load_report(path: Path, brain: str | None = None, shipped: bool = False) -> 
         return wiring(doc, brain), trials
     except ValueError as e:
         raise ValueError(f"{path}: {e}") from e
+
+
+def load_arm(paths: str, brain: str | None = None, shipped: bool = False) -> tuple[dict, list[Trial], list[str]]:
+    """One arm from one report or several (comma list): the runs pool as repeats of each fixture, in the order
+    given. Returns the first run's wiring, every trial, and a "!" line per run wired unlike the first."""
+    wirings, trials, flags = [], [], []
+    for n, path in enumerate(_split(paths)):
+        run_wiring, run_trials = load_report(Path(path), brain, shipped=shipped)
+        wirings.append(run_wiring)
+        trials += [replace(t, repeat=t.repeat + n * 1000) for t in run_trials]
+        unlike = [k for k, v in run_wiring.items() if v != wirings[0][k]]
+        if unlike:
+            flags.append(f"! {Path(path).name} is not wired like {Path(_split(paths)[0]).name}: {', '.join(unlike)}")
+    if not wirings:
+        raise ValueError("no report named")
+    return wirings[0], trials, flags
 
 
 def by_fixture(trials: list[Trial]) -> dict[str, list[Trial]]:
@@ -323,6 +377,8 @@ def arm_stats(trials: list[Trial]) -> dict:
     return {"trials": len(trials),
             "median_ms": _median([t.latency_ms for t in trials if t.latency_ms is not None]),
             "empties": sum(t.empty for t in trials),
+            "loops": sum(t.loops for t in trials),
+            "tokens": _median([t.tokens for t in trials if t.tokens is not None]),
             "think_chars": _median(think), "think_n": len(think),
             "reflections": _median(reflections), "thought_n": len(reflections),
             "routes": dict(Counter(t.route_stage for t in trials)) if any(t.route_stage for t in trials) else None}
@@ -368,6 +424,16 @@ def dropped_line(pairing: Pairing) -> str:
     return "dropped: " + (" · ".join(parts) if parts else "none")
 
 
+def resolution_line(total: dict) -> str:
+    """What this run could and could not have shown, so "no difference" is not read as "the same"."""
+    moved = total["content"]["up"] + total["content"]["down"]
+    net = net_to_call(moved)
+    if net is None:
+        return f"what this run can call: nothing overall ({moved} moved; p < .05 needs 6 or more, all one way)"
+    return (f"what this run can call: with {moved} moved, p < .05 needs a net of {net} fixtures of {total['fixtures']} "
+            f"({100 * net / total['fixtures']:.1f}%); a smaller real gap would read as noise")
+
+
 def noise_line(pairing: Pairing) -> str:
     label = "repeat disagreement (content)"
     noise_a, noise_b, n = noise_floor(pairing)
@@ -407,6 +473,7 @@ def render(names: tuple[str, str], wirings: tuple[dict, dict], pairing: Pairing,
                "that moved"),
               (f"a row with ≤ {UNRESOLVED_MOVES} fixtures moved cannot reach p < .05: read its p as unresolved, "
                "not as no change"),
+              resolution_line(rows[-1]),
               (f"{len(rows) * len(SCORES)} p-values in this table, uncorrected: at .05 about one in twenty crosses "
                "by chance, so the row that decides is named before the run")]
 
@@ -415,11 +482,12 @@ def render(names: tuple[str, str], wirings: tuple[dict, dict], pairing: Pairing,
     lines += ["", noise_line(pairing)]
 
     stats = {"A": arm_stats(a_trials), "B": arm_stats(b_trials)}
-    lines += ["", "arm  trials   median  empties  think chars (n)  reflections (n)  routeStage"]
+    lines += ["", "arm  trials   median  empties  loops  tokens  think chars (n)  reflections (n)  routeStage"]
     for arm, st in stats.items():
         think = "—" if st["think_chars"] is None else f"{st['think_chars']:,} ({st['think_n']})"
         reflect = "—" if st["reflections"] is None else f"{st['reflections']} ({st['thought_n']})"
         lines.append(f"{arm:<3}  {st['trials']:>6}  {_secs(st['median_ms']):>7}  {st['empties']:>7}  "
+                     f"{st['loops']:>5}  {'—' if st['tokens'] is None else st['tokens']:>6}  "
                      f"{think:>15}  {reflect:>15}  {_route_tally(st['routes'])}")
     lines += wiring_flags(*wirings, stats["A"]["routes"], stats["B"]["routes"])
 
@@ -448,8 +516,8 @@ def _split(value: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("a", help="arm A, the baseline: a ChatEval JSON")
-    ap.add_argument("b", help="arm B, the change: a ChatEval JSON")
+    ap.add_argument("a", help="arm A, the baseline: a ChatEval JSON, or a comma list of re-runs to pool as repeats")
+    ap.add_argument("b", help="arm B, the change: the same")
     ap.add_argument("--kinds", default="", help="comma list of task kinds (default: every kind)")
     ap.add_argument("--bucket-prefix", default="",
                     help="comma list: fixtures whose id starts with one get their own bucket (reason-hard)")
@@ -461,11 +529,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     try:
-        loaded = [load_report(Path(p), args.brain, shipped=args.shipped) for p in (args.a, args.b)]
+        loaded = [load_arm(p, args.brain, shipped=args.shipped) for p in (args.a, args.b)]
     except (OSError, ValueError) as e:
         print(f"✗ {e}", file=sys.stderr)
         return 2
-    (wiring_a, a), (wiring_b, b) = loaded
+    (wiring_a, a, flags_a), (wiring_b, b, flags_b) = loaded
     kinds = _split(args.kinds)
     pairing = pair(a, b, kinds=kinds, exclude=_split(args.exclude))
     if not pairing.pairs:
@@ -473,7 +541,10 @@ def main(argv: list[str] | None = None) -> int:
         scope = f" for --kinds {','.join(kinds)} (the reports hold: {', '.join(held)})" if kinds else ""
         print(f"✗ no fixtures in common{scope} · {dropped_line(pairing)}", file=sys.stderr)
         return 1
-    print(render((Path(args.a).name, Path(args.b).name), (wiring_a, wiring_b), pairing, _split(args.bucket_prefix)))
+    names = tuple(" + ".join(Path(p).name for p in _split(arm)) for arm in (args.a, args.b))
+    print(render(names, (wiring_a, wiring_b), pairing, _split(args.bucket_prefix)))
+    if flags_a or flags_b:
+        print("\n".join(["", *flags_a, *flags_b]))
     return 0
 
 
