@@ -70,6 +70,14 @@ extension AppEnvironment {
     /// An imported audition WINS over the hub id of the same name, and says so in the log,
     /// so an A/B never quietly compares a local copy against itself.
     nonisolated static func evalMLXBrain(modelID: String, maxTokens: Int, thinkingEnabled: Bool = true) -> MLXBrainProvider {
+        // Eval arm only (`-evalBrainFolder <name>`): weights embedded in this eval app, in a folder that ends in the
+        // seat's own org/repo, so every name-keyed decision is the incumbent's. Missing folder: stop, never the stock brain.
+        if let arm = UserDefaults.standard.string(forKey: "evalBrainFolder") {
+            let folder = Bundle.main.resourceURL!.appendingPathComponent("EvalBrains/\(arm)/\(modelID)", isDirectory: true)
+            precondition(FileManager.default.fileExists(atPath: folder.appendingPathComponent("config.json").path), "no eval brain")
+            print("  EVAL BRAIN FOLDER: \(arm) stands in for \(modelID)")
+            return MLXBrainProvider(modelDirectory: folder, maxTokens: maxTokens, thinkingEnabled: thinkingEnabled)
+        }
         if let folder = auditionStore?.directory(for: modelID) {
             auditionLog.notice("eval \(modelID, privacy: .public) loads the imported audition folder, not the hub")
             return MLXBrainProvider(modelDirectory: folder, maxTokens: maxTokens, thinkingEnabled: thinkingEnabled)
