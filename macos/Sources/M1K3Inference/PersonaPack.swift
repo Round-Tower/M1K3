@@ -17,6 +17,8 @@
 //  which retires the 10-28 "one persona for now". `.plain` is the off switch, not a second character. A pack now
 //  also owns the opening's last beat (`manner`), because "be curious back" and "let your character breathe" sat
 //  outside it. Confidence 0.75 (the wording is new; docs/evals/2026-12-25-persona-setting has what was measured).
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — Plain's steps line reworded after three runaway puzzle turns; the new
+//  wording is not measured yet. Confidence 0.7.
 //
 
 /// The part of the persona a pack may change, and nothing else.
@@ -82,7 +84,9 @@ public struct PersonaPack: Hashable, Identifiable, Sendable {
     /// The same assistant without the character. Said as what an answer GETS, never as bans on jokes or
     /// warmth: a small model replays the words it is told not to use (the planting lesson, 2026-09-23).
     /// Working is asked for outright, because Lil's reasoning fell from 23/26 to 15 on a bare prompt
-    /// (2026-11-10). Each sentence stays under the leak guard's 60-character floor.
+    /// (2026-11-10). "Show the steps" beside "lead with the answer" had Lil re-check its answer aloud to the
+    /// token cap in 3 of 52 puzzle turns, against 0 of 52 as M1K3 (2026-12-25), so the steps come first and end.
+    /// Each sentence stays under the leak guard's 60-character floor.
     public static let plain = PersonaPack(
         id: "plain",
         name: "Plain",
@@ -90,7 +94,7 @@ public struct PersonaPack: Hashable, Identifiable, Sendable {
         voice: """
         - Plain, polite and neutral. Lead with the answer.
         - Then add only what helps: a reason, a step, a caveat.
-        - When a question needs working out, show the steps.
+        - A question to work out gets a few short steps, then the answer, once.
         - \(M1K3Persona.plainShapeBullet)
         - A greeting gets a short, friendly hello.
         - Asked what you think, say so in a line, with the reason.

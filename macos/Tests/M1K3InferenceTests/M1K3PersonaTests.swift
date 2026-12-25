@@ -58,6 +58,7 @@
 //  `miniSystemPrompt` re-pin, the rules-are-byte-equal check expects that one sentence gone from Mini's renders, and
 //  the standing-persona anchor now starts at WIRING so every render still carries it. Every other render is
 //  unchanged. Evidence: docs/evals/2026-11-10-system-prompt-cost/. Confidence 0.8.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — How M1K3 talks: the anchor and `wiringText` re-pinned, no brain's prompt moved. Confidence 0.85.
 
 import CryptoKit
 import Foundation
@@ -810,7 +811,7 @@ struct M1K3PersonaTests {
         "miniCorePrompt": ("0602ad70acbe64b819a42ddd229f040f252bd4a14c2421576307250c0d23b439", 4765),
         "standingPersonaAnchor": ("5360688cb4cbb66423e8e9bd983d2912361ca238ad720a6c8c771fc890990a93", 966),
         "privateCloudSharedSections": ("3f2a49a91a1fef388fa67713f27bc115c64f258097ae3a519201e30a5aba2a79", 4387),
-        "wiringText": ("07f6ba2562c9296161f75c9ea84068bb3a77cacbe3d6d2828cf28d67d6d58ba6", 12125),
+        "wiringText": ("277b1f6f0a7c6666bd7d6aaefecfd94f9f3add2f6b74ee660998f2ddaf1c8f11", 12144),
         "voiceExemplarMoves": ("eed5dd7c4770bb3039dcd3c8af3baa41f4014e7c92a0a599ec3549a416de7b25", 743),
         "voiceExemplars": ("e9e3610a7913fd0085a8a993dd3c82302b9674eb4db26667f7fcaf5c9e6a00b3", 1030),
         "exemplars(.standard)": ("0324ad1b32242301a609d1bfb09175439c201da10b6e62ae49dbc3eebac9d229", 1256),
