@@ -53,6 +53,7 @@
 //  `TodoProposalLine.extract`. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-10-11 — the pulse generation runs `withThinking(false)` and the output passes
 //  `ReasoningSplit` before `FollowUpSplit` (a thinking-on build stored "<think>…"). Confidence 0.8.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the note's manner comes from the chosen persona pack. Confidence 0.85.
 
 import AppKit
 import Foundation
@@ -354,7 +355,8 @@ extension AppEnvironment {
         }
         let prompt = HeartbeatPrompt.render(
             digest: digest, earlierToday: earlierToday, recentPulses: recentPulses,
-            mayProposeTodo: mayProposeTodo, mayAuthorChips: mayAuthorChips
+            mayProposeTodo: mayProposeTodo, mayAuthorChips: mayAuthorChips,
+            manner: M1K3Persona.pack.noteManner
         )
         // Marked background like the titler and the distiller (2026-08-12): nobody
         // is waiting on a pulse. Unmarked, it was the one background generate that

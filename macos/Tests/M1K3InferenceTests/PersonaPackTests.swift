@@ -191,6 +191,20 @@ struct PersonaPackTests {
         }
     }
 
+    @Test("every brain on this Mac follows the setting (only a 4 GB phone's LFM2.5 does not)")
+    func everyMacBrainFollowsTheSetting() {
+        for tier in BrainTier.allCases {
+            #expect(tier.followsPersonaPack, "\(tier)")
+        }
+        #expect(!BrainTier.followsPersonaPack(modelID: BrainTier.pocketLFM25))
+    }
+
+    @Test("the machine notes follow the choice, and M1K3's own wording is the prompt's default")
+    func notesFollowThePack() {
+        #expect(PersonaPack.default.noteManner == "Warm, dry, brief")
+        #expect(PersonaPack.plain.noteManner == "Plain, neutral, brief")
+    }
+
     @Test("plain costs no more tokens than M1K3 does, so no budget moves")
     func plainFitsEveryBudget() {
         #expect(M1K3Persona.systemPrompt(variant: .standard, pack: .plain).count

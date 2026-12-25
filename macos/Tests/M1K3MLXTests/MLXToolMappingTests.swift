@@ -31,6 +31,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 (#913) — the arm's tests give way to one pin of the measured standard
 //  wiring; lfm3CallReplay covers nested objects; the replay-site scan says why its count is a trip-wire.
 //  Confidence 0.9.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — `followsPersonaPack` agrees with the variant each Mini repo gets. Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -681,6 +682,11 @@ struct LFM2ToolBlockTests {
         // The pocket shape cost LFM3 190 → 174 of 225 (docs/evals/2026-11-29-lfm3-pocket); LFM2.5 keeps it.
         #expect(MLXBrainProvider.personaVariant(forDialect: .xmlFunction) == .standard)
         #expect(MLXBrainProvider.personaVariant(forDialect: .lfm2) == .pocket)
+        // The settings screen says which brain ignores How M1K3 talks; it must be the one on the frozen persona.
+        for id in [BrainTier.pocketLFM3, BrainTier.pocketLFM25] {
+            let frozen = MLXBrainProvider(modelID: id).personaVariant == .pocket
+            #expect(BrainTier.followsPersonaPack(modelID: id) == !frozen, "\(id)")
+        }
     }
 
     @Test("lfm3 replays a past call byte-for-byte as its template's render_tool_calls writes it")

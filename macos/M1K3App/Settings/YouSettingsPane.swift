@@ -116,7 +116,7 @@ struct YouSettingsPane: View {
                 Text(verbatim: "M1K3").tag(PersonaPack.default.id)
                 Text("Plain").tag(PersonaPack.plain.id)
             }
-            .onChange(of: personaID) { _, id in M1K3Persona.setPack(.named(id)) }
+            .onChange(of: personaID) { _, id in env.setPersona(.named(id)) }
         } header: {
             SettingsHeader("How M1K3 talks", systemImage: "bubble.left")
         } footer: {

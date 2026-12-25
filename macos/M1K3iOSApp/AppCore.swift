@@ -1502,6 +1502,14 @@ final class AppCore {
         }
     }
 
+    /// Settings ▸ How M1K3 talks. Mini's measured reserve is the old persona's size, and too small a reserve
+    /// overflows its window silently, so it goes back to the conservative budget until re-measured.
+    func setPersona(_ pack: PersonaPack) {
+        M1K3Persona.setPack(pack)
+        Self.measuredMiniReserve.withLock { $0 = nil }
+        measureMiniTokenBudgetIfSupported()
+    }
+
     /// Measure Mini's fixed instructions using the platform tokenizer. This is
     /// intentionally detached: prompt accounting must not delay launch or a
     /// brain switch, and HistoryBudgetPolicy safely uses its conservative

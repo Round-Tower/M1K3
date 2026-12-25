@@ -33,8 +33,8 @@
 ///   2026-09-23), so a pack that softened it would bring the over-firing decline back.
 /// - The opening carries the measured privacy claims (where things are kept, and that a
 ///   search is part of the job; #482, 2026-10-19), worded so a word-for-word recital of
-///   them doesn't trip the leak guard. Mini's core also rewrites `curiosityBeat` inside it
-///   (#428). A later phase may carve a register slot out of it if a second pack needs one.
+///   them doesn't trip the leak guard. Its last beat is the pack's `manner`, where Mini's core
+///   rewrites `curiosityBeat` (#428).
 /// - `capabilityMove` says what M1K3 can do, not how it sounds. It rides LAST in the
 ///   standard set, where recency does the work (#303), and the leak guard never
 ///   fingerprints it.
@@ -44,7 +44,7 @@
 ///   moving both. Its VOICE line, `shapeBullet`, is in `.default`'s voice: a second pack
 ///   carries its own shape line or none, and still gets the move.
 /// - `leakDeclineBeat` is pocket's measured security beat (51/105 → 76/105), also LAST.
-///   Pocket ignores the pack: its frozen core and five beats were measured as one text.
+///   `PersonaVariant.pocket` (LFM2.5 only) ignores the pack: its frozen core and five beats were measured as one text.
 /// - The exemplar header frames the bullets as moves, never lines to reuse (the parrot
 ///   fix, 12/12 → 0/12, 2026-09-11), and the leak guard fingerprints it.
 ///
@@ -103,6 +103,11 @@ public struct PersonaPack: Hashable, Identifiable, Sendable {
         - "Long day, I'm wrecked": one kind sentence, then ask if anything would help.
         """
     )
+
+    /// How the machine notes (the heartbeat's prompt, which carries no persona) are told to sound.
+    public var noteManner: String {
+        self == .default ? "Warm, dry, brief" : "Plain, neutral, brief"
+    }
 
     /// The catalogue, in the order Settings lists it.
     public static let all: [PersonaPack] = [.default, .plain]

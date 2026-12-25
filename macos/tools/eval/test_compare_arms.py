@@ -298,7 +298,8 @@ def test_a_document_with_several_brains_needs_brain():
 def test_wiring_reads_provenance_and_the_driver_power():
     w = ca.wiring(doc(*runs(True), driver={"power": {"start": "battery", "end": "ac", "mixed": True}}), None)
     assert w == {"brain": "lil", "model": "mlx-community/Qwen3.5-4B-MLX-4bit", "commit": "abc12345",
-                 "power": "ac", "powermode": 0, "power_mixed": True, "config": None}
+                 "power": "ac", "powermode": 0, "power_mixed": True, "config": None,
+                     "persona": "default"}
     assert ca.wiring(doc(*runs(True)), None)["power_mixed"] is False  # older reports carry no driver block
     assert ca.wiring(doc(*runs(True), buildConfiguration="Release"), None)["config"] == "Release"
 
@@ -494,6 +495,8 @@ def test_nothing_in_common_is_not_a_comparison(tmp_path, capsys):
     ("Wait, let me check. " * 6, True),
     ("ok then " + "ありがとう" * 8, True),  # no spaces to split on
     ("so " * 12, True),
+    ("<div>x" + "</div>" * 6, False),  # structure closing
+    ("| a | b |\n" + "|------" * 6 + "|", False),  # a table rule
     ("ha ha ha", False),  # a laugh, not a loop
     ("Wait, let me check. " * 6 + "Right: 15.", False),  # it got out
     ("", False),
@@ -511,10 +514,23 @@ def test_arm_stats_count_loops_in_the_answer_or_the_thought_and_the_tokens_writt
     assert stats["loops"] == 2 and stats["tokens"] == 40
 
 
-def test_a_turn_that_ran_to_the_token_cap_counts_as_a_loop():
-    capped = score("snail", preview="Let height at start of day be h.", generation={"decodeTokens": 4096})
-    long = score("page", preview="</html>", generation={"decodeTokens": 2240})
-    assert ca.arm_stats(trials(capped, long))["loops"] == 1
+def test_a_turn_that_ran_to_its_brains_token_cap_counts_as_a_loop():
+    capped = score("snail", preview="Let height at start of day be h.", generation={"decodeTokens": 4096, "generations": 1})
+    long = score("page", preview="</html>", generation={"decodeTokens": 2240, "generations": 1})
+    steps = score("tools", preview="Done.", generation={"decodeTokens": 5000, "generations": 4})  # a sum, not a run
+    assert [t.loops for t in ca.trials_from_doc(doc(capped, long, steps))] == [True, False, False]
+    assert [t.loops for t in ca.trials_from_doc(doc(capped, long, steps, brain="big"))] == [True, True, False]
+
+
+def test_the_persona_arm_is_named_and_never_pools_unseen_with_the_default(tmp_path, capsys):
+    own, plain = tmp_path / "own.json", tmp_path / "plain.json"
+    own.write_text(json.dumps(doc(*runs(True), driver={"env": {}})))
+    plain.write_text(json.dumps(doc(*runs(True), driver={"env": {"M1K3_SELFTEST_CHATEVAL_PERSONA": "plain"}})))
+    assert ca.main([str(own), str(plain)]) == 0
+    a_line, b_line = capsys.readouterr().out.splitlines()[:2]
+    assert "persona" not in a_line and b_line.endswith("persona plain")
+    assert ca.main([f"{own},{plain}", str(own)]) == 0
+    assert "! plain.json is not wired like own.json: persona" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("moved", "net"), [(0, None), (5, None), (6, 6), (18, 10)])

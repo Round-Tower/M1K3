@@ -29,6 +29,7 @@
 //  Confidence 0.6 on the wording, 0.9 on the plumbing.
 //  Review: Kev + claude-fable-5.1, 2026-09-18 (4) — PR #382 second-pass fold: "under N characters" → "at most N" — the guard admits exactly N. Wording only; still a draft
 //  to measure. Confidence 0.6 on the wording.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — `manner`: the note follows How M1K3 talks; the default wording is unchanged. Confidence 0.85.
 
 import Foundation
 
@@ -59,14 +60,15 @@ public enum HeartbeatPrompt {
         earlierToday: [String],
         recentPulses: [String] = [],
         mayProposeTodo: Bool = false,
-        mayAuthorChips: Bool = false
+        mayAuthorChips: Bool = false,
+        manner: String = "Warm, dry, brief"
     ) -> String {
         var sections: [String] = []
         sections.append(
             """
             You are M1K3, a private machine-resident companion, writing a short \
-            heartbeat note about what's been happening on this machine. Warm, dry, \
-            brief — two to four sentences of plain prose, first person.
+            heartbeat note about what's been happening on this machine. \(manner) \
+            — two to four sentences of plain prose, first person.
 
             Retell ONLY the facts in the digest below. Do not add facts, numbers, \
             events, or guesses. Lead with the news; mention the ambient machine \

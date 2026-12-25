@@ -89,6 +89,7 @@
 //  never in store art. Confidence 0.9.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 (later) — `pitch`, one line, replaces the cards' `detail` paragraphs and
 //  their per-platform variants (Kev: "happy for you to overhaul the UI here"). Confidence 0.85.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — `followsPersonaPack(modelID:)`: only LFM2.5 ignores How M1K3 talks. Confidence 0.85.
 
 import Foundation
 
@@ -258,6 +259,17 @@ public enum BrainTier: String, CaseIterable, Identifiable, Sendable, Comparable 
     /// Pocket's repo on `platform` with `physicalMemoryGB` of RAM. Pure; `backing` passes the live values.
     public static func pocketModelID(platform: DevicePlatform, physicalMemoryGB: Double) -> String {
         platform == .mac || physicalMemoryGB >= pocketLFM3MinimumMobileGB ? pocketLFM3 : pocketLFM25
+    }
+
+    /// Whether a brain on this repo follows the How M1K3 talks setting (`PersonaPack`). Only LFM2.5's frozen
+    /// persona ignores it (`PersonaVariant.pocket`); a test holds this to the variant the MLX provider picks.
+    public static func followsPersonaPack(modelID: String) -> Bool {
+        modelID != pocketLFM25
+    }
+
+    /// The same, for the brain in this tier's seat on this device. Mini (no MLX repo) follows it.
+    public var followsPersonaPack: Bool {
+        mlxModelID.map(Self.followsPersonaPack(modelID:)) ?? true
     }
 
     /// Pocket's approximate download for one of its repos: LFM3's shard is 973 MB (the pin), LFM2.5's 630.

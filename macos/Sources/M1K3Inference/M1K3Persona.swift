@@ -206,8 +206,8 @@
 //  the ABSOLUTE RULES "stay in character" line, a security-span change for Kev to call. Confidence 0.8.
 //  Review: Kev + claude-opus-5.6, 2026-12-25 — how M1K3 talks is a setting: every render takes a `PersonaPack`
 //  (`pack` is the user's choice), pocket's frozen one apart. The default pack's renders are byte-identical to the
-//  pins; `standingPersonaAnchor` narrows to the rules, because VOICE is now a slot, and `wiringText` carries every
-//  pack's words so the leak guard watches them too. Confidence 0.85.
+//  pins; `standingPersonaAnchor` narrows to the rules, because VOICE is now a slot. `wiringText` carries every
+//  pack's words, though Plain's sentences are all under the guard's 60-character span today. Confidence 0.85.
 
 import Foundation
 import Synchronization

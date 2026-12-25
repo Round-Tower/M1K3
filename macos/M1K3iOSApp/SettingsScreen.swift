@@ -71,7 +71,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`modelLine`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — EnergyReceiptSection after Brain at Home (#696 Phase 3: no number on a phone).
-//  Review: Kev + claude-opus-5.6, 2026-12-25 — "How M1K3 talks": M1K3 or Plain (`PersonaPack`); the footer says Pocket ignores it. Confidence 0.85.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — "How M1K3 talks": M1K3 or Plain (`PersonaPack`); the footer says when this device's Mini ignores it. Confidence 0.85.
 
 #if canImport(DeclaredAgeRange)
     @preconcurrency import DeclaredAgeRange
@@ -443,20 +443,20 @@ struct SettingsScreen: View {
         }
     }
 
-    /// How M1K3 talks (Kev, 2026-12-25). Pocket's prompt is frozen, so on a phone that runs it the setting
-    /// would do nothing: it says so rather than pretending.
+    /// How M1K3 talks (Kev, 2026-12-25). LFM2.5, the Mini of a 4 GB phone, has a frozen persona: there the
+    /// setting would do nothing, so the footer says so. Every other brain follows it.
     private var personaSection: some View {
         Section {
             Picker("Personality", selection: $personaID) {
                 Text(verbatim: "M1K3").tag(PersonaPack.default.id)
                 Text("Plain").tag(PersonaPack.plain.id)
             }
-            .onChange(of: personaID) { _, id in M1K3Persona.setPack(.named(id)) }
+            .onChange(of: personaID) { _, id in core.setPersona(.named(id)) }
         } header: {
             Text("How M1K3 talks")
         } footer: {
-            if brains.contains(.pocket) {
-                Text("Plain drops the jokes and the character. It starts with your next message. Pocket always sounds like M1K3.")
+            if brains.contains(.pocket), !BrainTier.pocket.followsPersonaPack {
+                Text("Plain drops the jokes and the character. It starts with your next message. Mini always sounds like M1K3 on this device.")
             } else {
                 Text("Plain drops the jokes and the character. It starts with your next message.")
             }

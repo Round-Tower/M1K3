@@ -296,6 +296,7 @@
 //  facts handed over (Pocket only), a plain "what leaves?" ask in English is answered with `EgressDisclosure.answer`,
 //  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
 //  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the small-talk rule follows the chosen persona pack; M1K3's own stays byte-identical. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -2128,7 +2129,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The RULES block for a palette — offered-only routing lines, the carve,
     /// the loop-specific format lines. Depends on nothing but the palette and
     /// the style, which is what lets the ReAct floor prewarm it.
-    static func rules(toolNames: Set<String>, style: PromptStyle) -> String {
+    static func rules(
+        toolNames: Set<String>, style: PromptStyle, pack: PersonaPack = M1K3Persona.pack
+    ) -> String {
         let hasWebSearch = toolNames.contains("web_search")
         // Every routing line names only tools actually offered THIS turn —
         // the self-query gate withholds search_knowledge, and a rule that
@@ -2170,6 +2173,15 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // them, the hour)". Lil and Big read it against a real history; Mini, handed small
         // talk here instead of the plain route, would invent a past again (#428). If the
         // router's chat verdict ever loosens, take the clause out for Mini here too.
+        // It is M1K3's own greeting move, so Plain gets its own (2026-12-25): these rules sit nearer the
+        // question than the persona, and the nearer line wins.
+        let ownVoice = pack == .default
+        let reactSmallTalk = ownVoice
+            ? "in your own voice, picking up one real thread (what they said, a memory of them, the hour)."
+            : "short and friendly."
+        let nativeSmallTalk = ownVoice
+            ? "reply in your own voice and pick up one real thread (what they said, a memory of them, the hour)."
+            : "just give a short, friendly reply."
         return switch style {
         case .react:
             """
@@ -2179,8 +2191,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             search, or check — call the tool rather than guessing. Combine multiple \
             tool calls across iterations when the question has several parts.
             - Pure small talk — greetings, banter — needs no tools or knowledge: \
-            reply starting with "CONCLUSION:", in your own voice, picking up one \
-            real thread (what they said, a memory of them, the hour). A question about the \
+            reply starting with "CONCLUSION:", \(reactSmallTalk) A question about the \
             current world is NOT small talk, even phrased casually.
             - If the KNOWLEDGE already fully answers the question, reply \
             starting with "CONCLUSION:" — citing it directly.
@@ -2202,9 +2213,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             - Use tools proactively. When a question could benefit from a lookup, \
             search, or check — call the tool rather than guessing. Call multiple \
             tools in a single turn when the question has several parts.
-            - Pure small talk — greetings, banter — needs no tools or knowledge — reply in \
-            your own voice and pick up one real thread (what they said, a memory of them, the \
-            hour). A question about the current world is NOT small talk, even phrased casually.
+            - Pure small talk — greetings, banter — needs no tools or knowledge — \
+            \(nativeSmallTalk) A question about the current world is NOT small talk, even phrased casually.
             - If the KNOWLEDGE above fully answers the question, answer from it directly.
             - Cite knowledge sources inline with citation tokens like \
             [Title §heading]; never invent citations.

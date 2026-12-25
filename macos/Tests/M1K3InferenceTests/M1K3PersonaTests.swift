@@ -673,7 +673,7 @@ struct M1K3PersonaTests {
         #expect(!core.contains("not a results page"))
         #expect(core.contains("Be good company, not a search engine"))
         #expect(core.contains("never pad, never recap"))
-        // Mini inherits exactly this one line (VOICE rides every render — the standing anchor spans it);
+        // Mini inherits exactly this one line (VOICE rides every render);
         // pocket's frozen core keeps the old line and never sees the bullet.
         let mini = M1K3Persona.miniSystemPrompt
         #expect(mini.components(separatedBy: bullet).count == 2)

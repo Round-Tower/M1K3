@@ -2603,6 +2603,14 @@ extension AppEnvironment {
         }
     }
 
+    /// Settings ▸ You ▸ How M1K3 talks. Mini's measured reserve is the old persona's size, and too small a
+    /// reserve overflows its window silently, so it goes back to the conservative budget until re-measured.
+    func setPersona(_ pack: PersonaPack) {
+        M1K3Persona.setPack(pack)
+        Self.measuredMiniReserve.withLock { $0 = nil }
+        if selectedBrain.backing == .appleFoundationModels { prewarmMini(measuringBudgetFirst: true) }
+    }
+
     /// Warm the restored brain's model on launch so readiness can reach `.ready`
     /// without the user having to fire a turn first. An MLX brain restored from
     /// defaults is assigned directly in `init`, which SKIPS `selectedRuntime`'s

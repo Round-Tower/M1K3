@@ -19,6 +19,7 @@
 //  this year's results and unrecognised names (Kev: "isn't searching the internet much").
 //  Review: Kev + claude-opus-5, 2026-09-14, Confidence 0.85 — the ReAct pin's web route reads "even
 //  when notes appear below": the floor's rules now ride its stable head, above the turn's notes.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — Plain moves the small-talk rule and nothing else. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -147,6 +148,23 @@ struct MemoryGroundingTests {
             chunks: [docHit()], toolNames: allTools, style: .react
         )
         #expect(actual == expected)
+    }
+
+    @Test("on Plain the small-talk rule stops asking for M1K3's greeting; no other rule moves", arguments: [
+        AgentRAGResponder.PromptStyle.react, .native,
+    ])
+    func plainRulesDropTheGreetingMove(style: AgentRAGResponder.PromptStyle) {
+        func lines(_ pack: PersonaPack) -> [String] {
+            AgentRAGResponder.rules(toolNames: allTools, style: style, pack: pack).components(separatedBy: "\n")
+        }
+        let (own, plain) = (lines(.default), lines(.plain))
+        #expect(own.count == plain.count)
+        let moved = zip(own, plain).filter { $0 != $1 }
+        #expect(moved.count == 1)
+        #expect(moved.first?.0.contains("one real thread") == true)
+        #expect(moved.first?.1.contains("real thread") == false)
+        #expect(moved.first?.1.contains("friendly") == true)
+        #expect(moved.first?.1.contains("NOT small talk, even phrased casually") == true)
     }
 
     @Test("native grounding with no chunks and no memories is byte-identical to the pre-memory output")
