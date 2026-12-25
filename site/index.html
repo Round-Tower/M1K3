@@ -296,9 +296,8 @@
   .cell p { font-size: 14px; color: var(--ink-dim); line-height: 1.7; }
   .cell .tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; color: var(--ink-faint); text-transform: uppercase; display: block; margin-top: 16px; }
 
-  /* models: a pixel face that grows with the brain, then the model behind it */
+  /* models: the brain, then the model behind it */
   .brain { display: flex; flex-direction: column; }
-  .brain-icon { width: 117px; height: 99px; }
   .cell .model { font-family: var(--pixel); font-size: 30px; line-height: 1.1; color: var(--ink-bright); }
   .cell .maker { margin-bottom: 14px; }
   .brain dl { margin: auto 0 0; padding-top: 20px; font-size: 14px; line-height: 1.6; }
@@ -524,7 +523,6 @@
   </div>
   <div class="grid">
     <div class="cell brain reveal">
-      <img class="brain-icon" src="/icons/brain-mini.svg" alt="" width="117" height="99" />
       <h3>Mini</h3>
       <p class="model">Foundation Models</p>
       <p class="maker">by Apple</p>
@@ -532,7 +530,6 @@
       <dl><dt>Runs on</dt><dd>Mac, iPhone, iPad</dd><dt>Download</dt><dd>None</dd></dl>
     </div>
     <div class="cell brain reveal">
-      <img class="brain-icon" src="/icons/brain-lil.svg" alt="" width="117" height="99" />
       <h3>Lil</h3>
       <p class="model">Qwen3.5 4B</p>
       <p class="maker">by Alibaba</p>
@@ -540,7 +537,6 @@
       <dl><dt>Runs on</dt><dd>Mac, and iPhone or iPad with enough memory</dd><dt>Download</dt><dd>About 3 GB, once</dd></dl>
     </div>
     <div class="cell brain reveal">
-      <img class="brain-icon" src="/icons/brain-big.svg" alt="" width="117" height="99" />
       <h3>Big</h3>
       <p class="model">Gemma 4 12B</p>
       <p class="maker">by Google</p>
@@ -1279,6 +1275,8 @@ tick();
      text, no logos. Sizes and memory floors are BrainTier.swift's. Confidence 0.8.
      Review: Kev + claude-opus-5.6, 2026-12-24 (later) — the models get faces (Kev: "well communicated and has the icons
      for visuals"): M1K3's own pixel face at three sizes (tools/site/brain_icons.py), and each card's facts as two
-     labelled lines. The makers' logos stay off: their terms withhold them. Confidence 0.8. -->
+     labelled lines. The makers' logos stay off: their terms withhold them. Confidence 0.8.
+     Review: Kev + claude-opus-5.6, 2026-12-25 — the faces come off the model cards (Kev: "they take away from the
+     content"): the model's name leads again. Confidence 0.85. -->
 </body>
 </html>
