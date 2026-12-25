@@ -636,7 +636,7 @@ extension AppEnvironment {
             // What's true about M1K3 right now (a brain downloading, loading, just ready); nil when steady.
             appStateProvider: { AppEnvironment.appStateLine() },
             // The tool router: a turn it reads as plain chat skips the palette for one streamed
-            // generation; a tool turn tries the group head, then Apple's pick, and the app runs
+            // generation; a tool turn tries the quick pick, the group head, then Apple's pick, and the app runs
             // the read-only tool(s). Every tier, the head and chains are ON on the Mac since the
             // 2026-10-10 router arm (Lil 38/48 → 48/48 at half the latency, Big 3× faster, Mini's
             // head 0.6 s faster; docs/adr/0009); an explicit setting still wins. iOS routes every

@@ -15,7 +15,7 @@ import Testing
 
 struct QuickPickTests {
     /// One axis per label; a scale of 10 puts a clean axis near 1 and a split pair near 0.5.
-    private static let labels = ["none", "datetime", "knowledge", "web", "script", "unsure"]
+    private static let labels = ["none", "datetime", "knowledge", "activity", "web", "script", "unsure"]
     private let head = QuickPick.Head(
         fingerprint: "test/space", labels: labels,
         weights: labels.indices.map { row in labels.indices.map { $0 == row ? 10 : 0 } },
@@ -56,7 +56,7 @@ struct QuickPickTests {
         #expect(pick("tell me a joke", axis("none"), space: "hashing") == nil)
         #expect(pick("tell me a joke", [1, 0]) == nil)
         #expect(pick("tell me a joke", Self.labels.map { _ in 0 }) == nil)
-        #expect(pick("tell me a joke", [.nan, 0, 0, 0, 0, 0]) == nil)
+        #expect(pick("tell me a joke", [.nan, 0, 0, 0, 0, 0, 0]) == nil)
     }
 
     @Test("the user's own words win: a web ask or a now-word never reads as no tool", arguments: [
@@ -70,11 +70,25 @@ struct QuickPickTests {
     func webHalfKeepsTheOtherPicker() {
         #expect(pick("check my notes and search the web for the part", axis("knowledge")) == nil)
         #expect(pick("the time and the weather", axis("datetime")) == nil)
+        #expect(pick("what time is it, and will it rain", axis("datetime")) == nil)
     }
 
-    @Test("\"what's on today\" is the calendar's own word, not the web's")
+    @Test("two device asks in one turn go to the pickers that can chain them")
+    func twoDeviceAsksAreAChain() {
+        #expect(pick("what's the time and my battery", axis("datetime")) == nil)
+        #expect(pick("what's the time", axis("datetime"))?.tool == "datetime")
+    }
+
+    @Test("\"today\" beside a local ask is not a web word")
     func todayStaysLocal() {
         #expect(pick("what date is it today", axis("datetime"))?.tool == "datetime")
+    }
+
+    @Test("a look-back keeps its day, and one that counts days goes to the picker that can write the window")
+    func lookBackWindow() {
+        #expect(pick("what did we talk about yesterday?", axis("activity")) == ToolPick(tool: "recent_activity", query: "yesterday"))
+        #expect(pick("what have we been chatting about", axis("activity")) == ToolPick(tool: "recent_activity", query: ""))
+        #expect(pick("what did we do in the last 3 days", axis("activity")) == nil)
     }
 
     @Test("a write is never answered with a read", arguments: [
@@ -89,6 +103,25 @@ struct QuickPickTests {
         for (label, tool) in QuickPick.tools {
             #expect(ToolDispatch.dispatchable.contains(tool), "\(label)")
             #expect(!ToolDispatch.webSourced.contains(tool), "\(label)")
+        }
+    }
+
+    private struct Check: Decodable {
+        let prompt: String
+        let label: String
+        let vector: [Float]
+    }
+
+    @Test("the shipped rows sit under the right labels: real vectors, one per label, name their own tool")
+    func shippedLabelsAreInOrder() throws {
+        let data = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../tools/router/data")
+        let checks = try JSONDecoder().decode(
+            [Check].self, from: Data(contentsOf: data.appending(path: "pick_head_check.json"))
+        )
+        #expect(Set(checks.map(\.label)) == Set(QuickPick.tools.keys).union(["none"]))
+        for check in checks {
+            let reading = try #require(QuickPick.read(check.vector, head: .shipping))
+            #expect(reading.label == check.label, "\(check.prompt)")
         }
     }
 

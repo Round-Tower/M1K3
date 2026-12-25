@@ -11,7 +11,9 @@
 //  say `none`. Quiet means the turn goes on exactly as before, so silence costs time and a wrong pick costs an answer:
 //    · `web` never speaks. A wrong web pick sends the user's words off the device (#510).
 //    · `script` (anything that acts or writes) and `unsure` (two asks in one, a follow-up that needs the chat) never speak.
-//    · The user's own words win. A web or now word keeps it from saying `none`; a write word keeps it from a read.
+//    · The user's own words win, in English: a web or now word keeps it from saying `none`, a write word keeps it from
+//      a read, and two device words leave the turn to the pickers that can chain. The cue lists are English, so in any
+//      other language only the head's own `web`, `script` and `unsure` labels stand guard.
 //    · The weights belong to one vector space. Any other embedder's fingerprint is silence.
 //
 //  Trained by tools/router/train_pick_head.py, scored once on a blind set by another model.
@@ -91,9 +93,14 @@ public enum QuickPick {
         }
         guard let tool = tools[reading.label], reading.probability >= head.toolFloor,
               !ToolGroupRouter.memoryWrite(question), !ToolGroupRouter.schedulesSomething(question),
-              !namesTheWeb(question)
+              !namesTheWeb(question), ToolGroupRouter.deviceTools(question).count < 2
         else { return nil }
-        return ToolPick(tool: tool, query: "")
+        guard tool == "recent_activity" else { return ToolPick(tool: tool, query: "") }
+        // The look-back's window rides in the query, and only these words change it from the last week
+        // (ActivityWindow.parse). A count ("the last 3 days") is left to the picker that can write one.
+        guard !question.contains(where: \.isNumber) else { return nil }
+        let day = ["yesterday", "today"].first { ToolGroupRouter.mentions(question, any: [$0]) }
+        return ToolPick(tool: tool, query: day ?? "")
     }
 
     /// A second ask for the web beside a local one ("my notes and search the web", "the time and the weather"): the
@@ -101,7 +108,7 @@ public enum QuickPick {
     static func namesTheWeb(_ question: String) -> Bool {
         ToolDispatch.namesWebAddress(question, suffixes: ToolDispatch.guardSuffixes)
             || ToolGroupRouter.mentions(question, any: ToolDispatch.webAskCues + [
-                "weather", "forecast", "price", "prices", "score", "scores", "news", "traffic",
+                "weather", "forecast", "rain", "price", "prices", "score", "scores", "news", "traffic",
             ])
     }
 }

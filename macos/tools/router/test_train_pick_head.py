@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import train_pick_head as pick
+from train_search_head import fixture_prompts, held_out_lines
 
 
 def test_floor_is_the_lowest_that_holds_the_precision():
@@ -17,6 +18,15 @@ def test_floor_is_the_lowest_that_holds_the_precision():
     assert pick.floor_for(p, np.array([False, True, True, True])) == 0.6
     assert pick.floor_for(p, np.array([True, True, True, False])) == 2.0
     assert pick.floor_for(np.array([]), np.array([], dtype=bool)) == 2.0
+
+
+def test_none_may_take_only_its_share_of_the_web_turns():
+    p = np.array([0.99, 0.95, 0.9, 0.85, 0.99])
+    none = np.array([True, True, True, True, False])
+    web = np.array([True, True, True, False, True])
+    assert pick.leak_floor(p, none, web, leak=0) > 0.99
+    assert 0.95 < pick.leak_floor(p, none, web, leak=0.25) < 0.951
+    assert pick.leak_floor(p, none, web, leak=1) == 0
 
 
 def test_quiet_labels_never_speak_and_each_kind_has_its_floor():
@@ -53,8 +63,10 @@ def test_the_swift_names_its_space_and_carries_every_row():
     assert "1, 0" in swift and "0, 1" in swift
 
 
-def test_the_committed_data_is_labelled_and_the_blind_set_is_apart():
+def test_the_committed_data_is_labelled_and_keeps_every_test_set_out():
+    # Chateval fixtures and rig lines added later count too: a fixture that lands on a training line fails here.
     train, blind = (json.loads(path.read_text())["items"] for path in (pick.DATA, pick.BLIND))
     assert {i["label"] for i in train} == {i["label"] for i in blind}
     assert set(pick.QUIET) < {i["label"] for i in train}
-    assert not {i["prompt"].casefold() for i in train} & {i["prompt"].casefold() for i in blind}
+    held_out = fixture_prompts() + held_out_lines() + [i["prompt"] for i in blind]
+    assert pick.near_copies([i["prompt"] for i in train], held_out) == []

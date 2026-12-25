@@ -8,6 +8,7 @@ fixture" is read as a fixture-level majority count with a one-fixture tolerance)
 Review: same day, code-quality fold — the tool-chain-* fixtures are out of the verdict and in their own column.
 Review: Kev + claude-opus-5-5, 2026-10-10 — route stages, the untested-head verdict, Mini's baseline.
 Review: Kev + claude-opus-5-5, 2026-10-10 — the `all` config and a row per config.
+Review: Kev + claude-opus-5-6, 2026-12-25 — the quick pick shows in the stage column and never reads as the head.
 """
 
 import json
@@ -170,6 +171,14 @@ def test_mini_is_measured_against_its_shipping_route_not_off(tmp_path):
     table = ras.render(ras.load_dir(tmp_path, "2026-10-10"))
     assert "| mini | routing |" in table and "baseline |" in table.split("| mini | routing |")[1].split("\n")[0]
     assert "head 12" in table
+
+
+def test_the_quick_pick_shows_in_the_stage_column_and_never_reads_as_the_head(tmp_path):
+    # 2026-12-25: the quick pick answers before the head; an arm that forgot --no-router-quick must say so.
+    write_cell(tmp_path, "lil", "off", fixtures({"a", "b", "c", "d"}, 3000))
+    write_cell(tmp_path, "lil", "head", [staged(n, 1000, "quick", repeat=r) for n in "abcd" for r in range(3)])
+    row = next(r for r in ras.render(ras.load_dir(tmp_path, "2026-10-10")).splitlines() if r.startswith("| lil | head |"))
+    assert "quick 12" in row and "untested" in row
 
 
 def test_the_stage_column_reads_dash_when_nothing_routed(tmp_path):

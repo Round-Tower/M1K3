@@ -491,12 +491,12 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_HEAD"] = "1"
         if opts.router == "dispatch" and opts.router_chain is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN"] = "1"
+        if opts.router == "dispatch" and opts.router_quick is not False:
+            trig["M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"] = "1"
         # The search head ships ON on the Mac too (Kev, 2026-10-27; `whenUnset: true`), as its untrained stub.
         if opts.router == "dispatch" and opts.router_search is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_SEARCH"] = "1"
         # A picker `none` takes the agent turn on the Mac (2026-11-19, `toolNoneToAgent`, `whenUnset: true`).
-        if opts.router == "dispatch" and opts.router_quick is not False:
-            trig["M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"] = "1"
         if opts.router == "dispatch" and opts.router_none_agent is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT"] = "1"
     # The Mac and iPhone wire the clause on when unset (`ReplyLanguage.liveClause`); the bare arm has no responder.

@@ -444,7 +444,8 @@ enum ChatEvalStage {
         // Lil/Big cell measures `toolRouterAllTiers`. `_ROUTER_HEAD=1` puts the group
         // head in front of the pick (`toolGroupRouter`); `_ROUTER_CHAIN=1` lets a pick run
         // two read-only tools (`toolChain`); `_ROUTER_SEARCH=1` lets the search head veto a web
-        // read on a turn it reads as local (`toolSearchHead`, #713).
+        // read on a turn it reads as local (`toolSearchHead`, #713); `_ROUTER_QUICK=1` lets the quick pick answer
+        // before all of them (`toolQuickPick`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? [] : toolPalette
         // A seeded turn reads its document with the app's own corpus tools (the palette's three store
         // readers, AppEnvironment+ChatHistory): a dispatched search_knowledge answers from the tool's

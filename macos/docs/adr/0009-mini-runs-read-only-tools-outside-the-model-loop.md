@@ -136,3 +136,13 @@ notes, not their calendar. Which tool is a finer decision than whether a tool is
 <!-- Review: Kev + claude-opus-5.5, 2026-10-27, Confidence 0.85 — Kev flipped `toolSearchHead` on for the Mac
      (`whenUnset: true`; iOS stays off). The head ships as its untrained stub, which never vetoes, so no turn's tools
      change until trained weights pass the #713 gate; the eval driver's `--router-search` follows (on under dispatch). -->
+<!-- Review: Kev + claude-opus-5-6, 2026-12-25, Confidence 0.8 — the quick pick (`toolQuickPick`, on for the Mac, off on
+     iOS and on Mini): a softmax over the EmbeddingGemma vector the turn already has, in front of the group head and
+     Apple's picker. This ADR found a per-group router too loose to pick alone. What changed is the vector (multilingual,
+     where Apple's reads English) and the data (2,877 prompts, was 393). It may name an on-device read or `none`, never a
+     web tool or an action, so the egress line stands. Quiet leaves the turn as it was.
+     `none` is the label that can hurt: that turn's agent loses its web tools. So its floor also lets it take at most 1%
+     of the turns that need the web, whatever their share of the data, and a blind round by a third model, aimed at
+     questions whose answer changes, asked without web words, had it take 0 of 142.
+     It never sees the menu, so a pick this turn doesn't offer is its silence. Two device asks, a count of days, and any
+     web or write word (English lists) are its silence too. -->

@@ -643,9 +643,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             (chunks, memories) = ([], [])
         } else {
             onActivity(.retrieving)
+            // Read before the await: a swap mid-embed must not name the new space for the old one's vector.
+            let space = embedder.fingerprint
             let queryVector = try await embedder.embedQuery(question)
             phases.embedded(at: phaseClock.now)
-            turnVector = (queryVector, embedder.fingerprint)
+            turnVector = (queryVector, space)
             // Two-lane retrieval: documents and memories get SEPARATE top-K budgets
             // so the larger document corpus can't crowd short memory facts out of a
             // single ranking (the open-chat recall miss — M1K3 forgot the user's
@@ -829,12 +831,15 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let turnChunks = routesPlain ? [] : cappedChunks
         // Router-invoked tools: on a tools verdict, a picker may name ONE read-only
         // tool that the app runs itself (ToolDispatch); nil keeps the agent turn.
-        var picker = decision?.verdict == .tools ? plainRoute?.pick : nil
-        // The quick pick answers first, off the vector retrieval already paid for; quiet keeps the slower picker.
-        if picker != nil, let turnVector,
-           let quick = plainRoute?.quickPick?(question, turnVector.values, turnVector.space)
-        {
-            Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)")
+        let slowPicker = decision?.verdict == .tools ? plainRoute?.pick : nil
+        // The quick pick answers first, off the vector retrieval already paid for. It never sees the menu, so a tool
+        // this turn doesn't offer is its silence, not a plain turn: the slow picker may name one that is offered.
+        let quick = slowPicker == nil ? nil : turnVector
+            .flatMap { plainRoute?.quickPick?(question, $0.values, $0.space) }
+            .flatMap { pick in pick.tool == ToolPick.noTool || tools.contains { $0.name == pick.tool } ? pick : nil }
+        if let quick { Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)") }
+        var picker = slowPicker
+        if let quick {
             picker = { _, _ in
                 ToolRouterWiring.pickRecorder?.record(.quick)
                 return quick

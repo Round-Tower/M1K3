@@ -128,6 +128,7 @@
 //  every other kind scores as before. Confidence 0.8 (the recogniser misreads very short answers; the fixtures ask
 //  for a sentence or more).
 //  Review: claude-opus-5-5, 2026-11-20 — `routeStages` doc names `picker-failed` (a pick that threw). Doc only.
+//  Review: claude-opus-5-6, 2026-12-25 — `routeStages` doc names `quick`. Doc only.
 
 import Foundation
 import M1K3Inference
@@ -171,7 +172,7 @@ public struct EvalObservation: Sendable, Equatable {
     public let validCitationCount: Int
     /// Wall-clock for the turn, milliseconds.
     public let latencyMS: Int
-    /// The router's stages for this turn, in order (`PickStage` raw values: head / picker /
+    /// The router's stages for this turn, in order (`PickStage` raw values: quick / head / picker /
     /// agent / picker-failed, …). Empty when the turn never reached a pick: a chat verdict, or no router at all.
     /// `picker-failed` means Apple's pick threw and the agent route answered: the turn measured the fallback.
     public let routeStages: [String]

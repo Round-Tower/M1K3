@@ -209,6 +209,17 @@ struct QuickPickTurnTests {
         #expect(calls.log.withLock { $0 }.count == 1)
     }
 
+    @Test("a quick pick of a tool this turn doesn't offer is silence: the slow picker sees the menu and names one that is")
+    func offMenuQuickPickIsSilence() async throws {
+        let asked = Calls()
+        _ = try await run(
+            Scripted(["Quarter past eight."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
+            asked: asked, quickPick: { _, _, _ in ToolPick(tool: "recent_activity", query: "") }
+        )
+        #expect(asked.log.withLock { $0 } == ["slow picker"])
+        #expect(calls.log.withLock { $0 } == ["datetime(what time is it?)"])
+    }
+
     @Test("a quick none is a none: no tool runs, and the plain turn answers")
     func quickNone() async throws {
         let asked = Calls()
