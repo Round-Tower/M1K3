@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-Review: Kev + claude-opus-5.6, 2026-12-25 — `--persona default|plain`: the "How M1K3 talks" setting as an arm. Confidence 0.85.
 """run_chateval.py — one command from "evaluate model X" to a provenance-stamped
 ChatEvalDocument, driven through the REAL app bundle (the only honest runtime:
 the sandbox container, the pinned weights store, the live prompt path).
@@ -133,6 +132,7 @@ Review: Kev + claude-opus-5-5, 2026-12-18 — 16,384 is the LiteRT default (LITE
 LiteRTWindow.standard), and every trigger with a LiteRT brain in a selected tier now carries its window, set or not,
 so a scorecard always names it; one with no window key predates the flip and ran at 32,000. --litert-window 32000
 still works. Confidence 0.85.
+Review: Kev + claude-opus-5.6, 2026-12-25 — `--persona default|plain`: the "How M1K3 talks" setting as an arm. Confidence 0.85.
 """
 
 from __future__ import annotations

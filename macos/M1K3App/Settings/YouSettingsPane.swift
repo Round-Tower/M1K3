@@ -24,6 +24,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — the Reading preview line is `ReadingText(localized:)`, so the catalog sees it
 //  (the String init rendered it verbatim). English unchanged.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — one-line footers for reading and todos; what M1K3 knows and remembers keep their full words. Confidence 0.9.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — "How M1K3 talks": M1K3 or Plain (`PersonaPack`). Confidence 0.85.
 
 import M1K3Inference
 import SwiftUI
@@ -33,12 +34,15 @@ struct YouSettingsPane: View {
     @AppStorage(AppEnvironment.memoryAutoCaptureKey) private var memoryAutoCapture = true
     @AppStorage(AppEnvironment.todoSuggestionsKey) private var todoSuggestions = true
     @AppStorage(ReadingMode.storageKey) private var readingMode: ReadingMode = .standard
+    @AppStorage(PersonaPack.storageKey) private var personaID = PersonaPack.default.id
     @State private var showMemories = false
     @State private var profileDraft = ""
 
     var body: some View {
         Form {
             aboutYouSection
+
+            personaSection
 
             memorySection
 
@@ -103,6 +107,22 @@ struct YouSettingsPane: View {
             .font(.callout).foregroundStyle(.readableSecondary)
         }
         .onAppear { profileDraft = M1K3Persona.userProfile ?? "" }
+    }
+
+    /// How M1K3 talks (Kev, 2026-12-25). The rules, tools and honesty are the same for both.
+    private var personaSection: some View {
+        Section {
+            Picker("Personality", selection: $personaID) {
+                Text(verbatim: "M1K3").tag(PersonaPack.default.id)
+                Text("Plain").tag(PersonaPack.plain.id)
+            }
+            .onChange(of: personaID) { _, id in M1K3Persona.setPack(.named(id)) }
+        } header: {
+            SettingsHeader("How M1K3 talks", systemImage: "bubble.left")
+        } footer: {
+            Text("Plain drops the jokes and the character. It starts with your next message.")
+                .font(.callout).foregroundStyle(.readableSecondary)
+        }
     }
 
     /// Memory auto-capture consent + the door to the review/forget surface.

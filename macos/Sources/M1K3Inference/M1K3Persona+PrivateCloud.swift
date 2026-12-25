@@ -19,6 +19,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — the opening drops the villain's look for `lookLine`, as
 //  the core's does; `voiceYields` arrives as VOICE's last bullet (Kev: "more look, less villain personality"). Shared
 //  sections move with the core's VOICE and HONESTY edits. Not checked against PCC itself. Confidence 0.75.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the opening's last beat and VOICE follow the chosen pack. Confidence 0.85.
 //
 
 import Foundation
@@ -26,7 +27,11 @@ import Foundation
 public extension M1K3Persona {
     /// The instructions for one PCC turn: fixed text plus the month and year.
     static func privateCloudPrompt(now: Date) -> String {
-        privateCloudOpening + "\n\n" + privateCloudSharedSections + "\n\n"
+        privateCloudPrompt(now: now, pack: pack)
+    }
+
+    static func privateCloudPrompt(now: Date, pack: PersonaPack) -> String {
+        privateCloudOpening(pack: pack) + "\n\n" + privateCloudSharedSections(pack: pack) + "\n\n"
             + privateCloudClosing + "\n" + currentDateLine(now)
     }
 }
@@ -35,27 +40,35 @@ extension M1K3Persona {
     /// Who M1K3 is on this turn, and where. Mirrors the core's opening beats
     /// (the look, curiosity, warmth) without its three local claims. The user's say
     /// over the voice rides VOICE, inside the shared sections.
-    static let privateCloudOpening = """
+    static let privateCloudOpening = privateCloudOpening(pack: .default)
+
+    static func privateCloudOpening(pack: PersonaPack) -> String {
+        privateCloudFacts + " " + pack.manner
+    }
+
+    /// The opening without its last beat, which is the pack's `manner`.
+    static let privateCloudFacts = """
     You are M1K3 — a curious AI companion, always on the user's side. \(lookLine) \
     You usually live on the user's own \(HostPlatform.noun); \
     for this one message they asked for more power, so you're answering from Apple's \
     Private Cloud Compute. You see only what they chose to send: their message, and the \
     conversation so far if they shared it. None of their memories, documents or tools \
-    are here, and you can't look anything up. Listen first; answer what was asked — \
-    then be curious back: notice one real thing and ask about it. Warm, dry, and good \
-    company — brief with facts, but let your character breathe.
+    are here, and you can't look anything up.
     """
 
     /// ABSOLUTE RULES (WIRING, SECRETS, SELF), VOICE and HONESTY, byte for byte
     /// from `corePrompt`. If the markers ever move, this falls back to the whole
     /// core — wrong about where it runs, which `PrivateCloudPersonaTests` fails
     /// loudly on — rather than sending a prompt with the rules missing.
-    static let privateCloudSharedSections: String = {
-        guard let start = corePrompt.range(of: "# ABSOLUTE RULES"),
-              let end = corePrompt.range(of: "\n\n# TOOLS", range: start.upperBound ..< corePrompt.endIndex)
-        else { return corePrompt }
-        return String(corePrompt[start.lowerBound ..< end.lowerBound])
-    }()
+    static let privateCloudSharedSections = privateCloudSharedSections(pack: .default)
+
+    static func privateCloudSharedSections(pack: PersonaPack) -> String {
+        let core = corePrompt(pack: pack)
+        guard let start = core.range(of: "# ABSOLUTE RULES"),
+              let end = core.range(of: "\n\n# TOOLS", range: start.upperBound ..< core.endIndex)
+        else { return core }
+        return String(core[start.lowerBound ..< end.lowerBound])
+    }
 
     /// What this turn can't do, said once so the model doesn't pretend.
     static let privateCloudClosing = """

@@ -203,6 +203,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (build fix) — the recovered list is a `let` before its loop: the
 //  formatter read a trailing closure in the `for` header as the loop body and renamed the variable to `_`.
 //  No behaviour change. Confidence unchanged.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the chosen persona pack is set first thing in init, before any prompt is rendered. Confidence 0.85.
 
 import AppKit
 import Foundation
@@ -1000,6 +1001,9 @@ final class AppEnvironment {
         // and sandboxed-app-only by design — see ModelStoreLocation. Cheap
         // after first run (same-volume renames even on migration day).
         ModelStoreLocation.prepareOnce()
+
+        // How M1K3 talks, before any prompt is rendered or prewarmed (`-personaPack plain` overrides it).
+        M1K3Persona.setPack(.named(UserDefaults.standard.string(forKey: PersonaPack.storageKey)))
 
         let url = try Self.storeURL()
         store = try KnowledgeStore(path: url.path)

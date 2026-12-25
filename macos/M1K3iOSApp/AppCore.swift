@@ -245,6 +245,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 31) — `ingest(url:)` hands the URL to the
 //  ingester, which reads the file off the main actor; the read used to block the UI for a large file. Confidence
 //  0.8, not tried on a device.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the chosen persona pack is set before the stores open, ahead of any prompt. Confidence 0.85.
 
 import AVFoundation
 #if os(iOS)
@@ -915,6 +916,9 @@ final class AppCore {
             // next launch's "didn't close cleanly" report says what failed (2026-11-21: 15 crash logs, none did).
             MLXGuardedEvaluation.installRecordingHandler()
         }
+
+        // How M1K3 talks, before any prompt is rendered or prewarmed.
+        M1K3Persona.setPack(.named(UserDefaults.standard.string(forKey: PersonaPack.storageKey)))
 
         let base = try Self.appSupportDirectory()
         store = try KnowledgeStore(path: base.appendingPathComponent("knowledge.sqlite").path)

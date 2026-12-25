@@ -71,6 +71,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`modelLine`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — EnergyReceiptSection after Brain at Home (#696 Phase 3: no number on a phone).
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — "How M1K3 talks": M1K3 or Plain (`PersonaPack`); the footer says Pocket ignores it. Confidence 0.85.
 
 #if canImport(DeclaredAgeRange)
     @preconcurrency import DeclaredAgeRange
@@ -91,6 +92,7 @@ struct SettingsScreen: View {
     @State private var ageRangeFailure: AgeRangeRequestFailure?
     @AppStorage(ReadingMode.storageKey) private var readingModeRaw = ReadingMode.standard.rawValue
     @AppStorage(AppCore.avatarBackdropKey) private var avatarBackdrop = true
+    @AppStorage(PersonaPack.storageKey) private var personaID = PersonaPack.default.id
 
     /// What THIS device may list — Mini only where Apple Intelligence runs, Lil only
     /// above its memory floor, Brain at Home always (MobileBrainMenu).
@@ -184,6 +186,8 @@ struct SettingsScreen: View {
             CompanionPickerSection()
 
             VoiceOutputSection()
+
+            personaSection
 
             contentControlsSection
 
@@ -435,6 +439,26 @@ struct SettingsScreen: View {
                         .font(.caption)
                         .foregroundStyle(.readableSecondary)
                 }
+            }
+        }
+    }
+
+    /// How M1K3 talks (Kev, 2026-12-25). Pocket's prompt is frozen, so on a phone that runs it the setting
+    /// would do nothing: it says so rather than pretending.
+    private var personaSection: some View {
+        Section {
+            Picker("Personality", selection: $personaID) {
+                Text(verbatim: "M1K3").tag(PersonaPack.default.id)
+                Text("Plain").tag(PersonaPack.plain.id)
+            }
+            .onChange(of: personaID) { _, id in M1K3Persona.setPack(.named(id)) }
+        } header: {
+            Text("How M1K3 talks")
+        } footer: {
+            if brains.contains(.pocket) {
+                Text("Plain drops the jokes and the character. It starts with your next message. Pocket always sounds like M1K3.")
+            } else {
+                Text("Plain drops the jokes and the character. It starts with your next message.")
             }
         }
     }

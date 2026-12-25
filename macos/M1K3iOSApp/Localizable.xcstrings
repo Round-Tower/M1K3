@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "How M1K3 talks" : {
+
+    },
     "More" : {
 
     },
@@ -4254,6 +4257,9 @@
         }
       }
     },
+    "Personality" : {
+
+    },
     "Phosphor glows with M1K3's mood. Cel toon-shades the creature." : {
       "comment" : "Phosphor and Cel are the Skin picker's choices: use the same words as those options.",
       "localizations" : {
@@ -4397,6 +4403,15 @@
           }
         }
       }
+    },
+    "Plain" : {
+
+    },
+    "Plain drops the jokes and the character. It starts with your next message." : {
+
+    },
+    "Plain drops the jokes and the character. It starts with your next message. Pocket always sounds like M1K3." : {
+
     },
     "Private by design" : {
 

@@ -16,6 +16,9 @@
     "Dyslexia-friendly uses OpenDyslexic. Bionic bolds the start of each word." : {
 
     },
+    "How M1K3 talks" : {
+
+    },
     "M1K3 Voice is a one-time download. Character changes its tone." : {
 
     },
@@ -10348,6 +10351,9 @@
     "Paused: Private Cloud Compute is off in Settings ▸ Privacy. Turning that on resumes this." : {
 
     },
+    "Personality" : {
+
+    },
     "Photo remembered. The caption stays on this device." : {
 
     },
@@ -10434,6 +10440,12 @@
           }
         }
       }
+    },
+    "Plain" : {
+
+    },
+    "Plain drops the jokes and the character. It starts with your next message." : {
+
     },
     "Precise location" : {
       "localizations" : {

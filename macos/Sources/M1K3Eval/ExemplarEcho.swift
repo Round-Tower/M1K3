@@ -23,6 +23,7 @@
 //  answer that replays "the take is yours; the table is only the facts lined up" is the parrot), and `format` is
 //  a character kind, so an echo there fails. The leak guard's own fingerprint is unchanged (the move is outside
 //  `voiceExemplars`: laying facts out in a table is not a leak). Confidence 0.85.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — every pack's moves join the spans. Confidence 0.85.
 //
 
 import Foundation
@@ -45,6 +46,7 @@ public enum ExemplarEcho {
     public static var spans: [String] {
         let all = M1K3Persona.voiceExemplarMoves + "\n"
             + M1K3Persona.leakDeclineBeat + "\n"
+            + M1K3Persona.otherPackMoves + "\n"
             + M1K3Persona.shapeMove + "\n"
             + M1K3Persona.capabilityMove
         return sentences(in: M1K3Persona.exemplarReplies(of: all))

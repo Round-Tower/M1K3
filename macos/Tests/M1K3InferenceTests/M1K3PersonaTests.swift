@@ -556,7 +556,8 @@ struct M1K3PersonaTests {
     @Test("the standing-persona anchor is in every rendering of the standard core, and in nothing neutral")
     func standingAnchorIsShared() {
         let anchor = M1K3Persona.standingPersonaAnchor
-        #expect(anchor.count > 2000) // the rules and the voice, not a stub
+        #expect(anchor.count > 900) // the rules, not a stub (the voice left it 2026-12-25: it is a setting)
+        #expect(!anchor.contains("# VOICE"))
         #expect(M1K3Persona.miniSystemPrompt.contains(anchor))
         #expect(M1K3Persona.systemPrompt.contains(anchor))
         #expect(M1K3Persona.systemPrompt(variant: .standard).contains(anchor))
@@ -677,7 +678,7 @@ struct M1K3PersonaTests {
         let mini = M1K3Persona.miniSystemPrompt
         #expect(mini.components(separatedBy: bullet).count == 2)
         #expect(mini.components(separatedBy: "small table").count == 2) // "acceptable" hides the bare word
-        #expect(M1K3Persona.standingPersonaAnchor.contains(bullet))
+        #expect(M1K3Persona.miniSystemPrompt.contains(bullet))
         #expect(M1K3Persona.pocketCorePrompt.contains("not a results page"))
         #expect(!M1K3Persona.pocketCorePrompt.contains(M1K3Persona.shapeBullet))
         #expect(PersonaPack.default.voice.contains(bullet)) // #698's seam: the line is the default pack's
@@ -802,13 +803,14 @@ struct M1K3PersonaTests {
     /// docs/evals/2026-10-26-716-format.md; pocket's three and the fingerprint's two held. 2026-11-18 (the villain
     /// leaves the words) re-pinned eleven, pocket's two renders included; the five exemplar pins held. The Mac
     /// render (`HostPlatform.thisDevice`, #304), no user profile (no test sets one), and the month
-    /// line normalised, because it moves every month.
+    /// line normalised, because it moves every month. 2026-12-25 (the persona is a setting) re-pinned two that no
+    /// brain is sent: the anchor, narrowed to the rules, and `wiringText`, which gained the plain pack's words.
     static let renderPins: [String: (sha256: String, count: Int)] = [
         "corePrompt": ("90ce61839e846de54fec07f00a2cdc640740044e2a990c8b9cba95e61061e2e0", 6542),
         "miniCorePrompt": ("0602ad70acbe64b819a42ddd229f040f252bd4a14c2421576307250c0d23b439", 4765),
-        "standingPersonaAnchor": ("8afcabea801ec00114013ac344c0df20b4f5fb64ea629eab28b27fd7164b76e3", 2417),
+        "standingPersonaAnchor": ("5360688cb4cbb66423e8e9bd983d2912361ca238ad720a6c8c771fc890990a93", 966),
         "privateCloudSharedSections": ("3f2a49a91a1fef388fa67713f27bc115c64f258097ae3a519201e30a5aba2a79", 4387),
-        "wiringText": ("34162419475587474a6323ab9481e12ea30d2952fb75bda8f828d16e96f3e954", 11635),
+        "wiringText": ("07f6ba2562c9296161f75c9ea84068bb3a77cacbe3d6d2828cf28d67d6d58ba6", 12125),
         "voiceExemplarMoves": ("eed5dd7c4770bb3039dcd3c8af3baa41f4014e7c92a0a599ec3549a416de7b25", 743),
         "voiceExemplars": ("e9e3610a7913fd0085a8a993dd3c82302b9674eb4db26667f7fcaf5c9e6a00b3", 1030),
         "exemplars(.standard)": ("0324ad1b32242301a609d1bfb09175439c201da10b6e62ae49dbc3eebac9d229", 1256),

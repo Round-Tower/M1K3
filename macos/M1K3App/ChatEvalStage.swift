@@ -165,6 +165,7 @@
 //  `LiteRTWindow.standard` (16,384), the in-app A/B's pick; 32,000 is an explicit window. Comment only: the stage
 //  already passes `LiteRTWindow.resolve`, and run_chateval writes the window into every LiteRT trigger.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — `M1K3_SELFTEST_CHATEVAL_PERSONA=plain` runs every arm on that pack; an id no build ships stops the run. Confidence 0.85.
 
 import Foundation
 
@@ -644,6 +645,15 @@ enum ChatEvalStage {
             // A SelfTest launch never builds AppEnvironment, so nothing else sets it.
             M1K3Persona.setUserStyle([style])
             emit("• chateval style: \"\(style)\" rides every local brain's persona (M1K3_SELFTEST_CHATEVAL_STYLE)")
+        }
+        if let id = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_PERSONA"), !id.isEmpty {
+            // An id this build doesn't ship would silently measure the default against itself.
+            guard let pack = PersonaPack.all.first(where: { $0.id == id }) else {
+                emit("✗ chateval: no persona pack \"\(id)\" (ships: \(PersonaPack.all.map(\.id).joined(separator: ", ")))")
+                return
+            }
+            M1K3Persona.setPack(pack)
+            emit("• chateval persona: \(pack.id) (M1K3_SELFTEST_CHATEVAL_PERSONA)")
         }
         let kinds = selectedKinds()
         let fixtureCount = ChatEvalFixtures.all.count(where: { kinds?.contains($0.kind) ?? true })

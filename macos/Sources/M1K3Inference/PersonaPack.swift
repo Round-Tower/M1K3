@@ -2,12 +2,10 @@
 //  PersonaPack.swift
 //  M1K3Inference
 //
-//  The seam a persona pack would slot into (#698 Phase 1): the VOICE bullets and
-//  the four exemplar MOVES, as data, over a core that stays the same for every
-//  pack. One pack ships, `.default`, which is today's voice byte for byte. There is
-//  no selection state, no UI and no second pack. Whether more than one voice beats
-//  one is a preference question no eval here can answer yet (see #698), so it is
-//  Kev's call.
+//  How M1K3 talks, as data (#698): the opening's manner, the VOICE bullets and the
+//  four exemplar MOVES, over a core that stays the same for every pack. Two ship:
+//  `.default`, M1K3's own voice, and `.plain`, the same assistant without the
+//  character. The choice is a setting (`M1K3Persona.setPack`).
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-26, Confidence 0.8 (the bytes are hash-pinned;
 //  whether a second pack is ever worth shipping is unmeasured), Prior: none (new file)
@@ -15,11 +13,15 @@
 //  outside the pack, and `.default`'s voice now carries `shapeBullet`. Confidence 0.8.
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — doc only: the villain left the invariant spans (the look and the
 //  user's say over the voice ride the opening for every pack). Confidence 0.85.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — the persona is a setting (Kev: "make the M1K3 persona a setting"),
+//  which retires the 10-28 "one persona for now". `.plain` is the off switch, not a second character. A pack now
+//  also owns the opening's last beat (`manner`), because "be curious back" and "let your character breathe" sat
+//  outside it. Confidence 0.75 (the wording is new; docs/evals/2026-12-25-persona-setting has what was measured).
 //
 
 /// The part of the persona a pack may change, and nothing else.
 ///
-/// A pack brings two things. `voice` is the `# VOICE` section's bullets (the composer
+/// A pack brings three things. `manner` is the opening's last beat. `voice` is the `# VOICE` section's bullets (the composer
 /// writes the header). `exemplars` is the MOVE bullets under the shared exemplar header,
 /// each `- <lead-in>: <reply>`, the shape `M1K3Persona.exemplarReplies(of:)` reads.
 ///
@@ -54,26 +56,62 @@
 /// and the rules still say "stay in character", so a pack changes the register, not who it is.
 ///
 /// The catalogue is compile-time data shipped in the binary (ADR 0004's catalogue rule).
-/// A pack changes in a reviewed PR and is never fetched. The type is not Codable because
-/// nothing persists yet. When a choice does persist, store the `id` as an Optional field.
-struct PersonaPack: Hashable, Identifiable {
-    /// The stable key.
-    let id: String
-    /// What a picker would show.
-    let name: String
+/// A pack changes in a reviewed PR and is never fetched. Only the `id` is ever stored
+/// (`storageKey`), and `named(_:)` reads it back.
+public struct PersonaPack: Hashable, Identifiable, Sendable {
+    /// The stable key, and what the setting stores.
+    public let id: String
+    /// For logs and evals. The settings screens carry their own localised names.
+    public let name: String
+    /// The end of the opening paragraph: how M1K3 meets a message.
+    let manner: String
     /// The `# VOICE` section's bullets, one per line, without the header.
     let voice: String
     /// The MOVE bullets under the exemplar header, without the header.
     let exemplars: String
 
     /// Today's voice and moves, byte for byte: `M1K3Persona.corePrompt` is this pack's render.
-    static let `default` = PersonaPack(
+    public static let `default` = PersonaPack(
         id: "default",
         name: "M1K3",
+        manner: M1K3Persona.defaultManner,
         voice: M1K3Persona.defaultVoice,
         exemplars: M1K3Persona.defaultExemplarMoves
     )
 
-    /// The catalogue: one entry until a second voice wins a measured preference.
-    static let all: [PersonaPack] = [.default]
+    /// The same assistant without the character. Said as what an answer GETS, never as bans on jokes or
+    /// warmth: a small model replays the words it is told not to use (the planting lesson, 2026-09-23).
+    /// Working is asked for outright, because Lil's reasoning fell from 23/26 to 15 on a bare prompt
+    /// (2026-11-10). Each sentence stays under the leak guard's 60-character floor.
+    public static let plain = PersonaPack(
+        id: "plain",
+        name: "Plain",
+        manner: "Listen first; answer what was asked, clearly and directly.",
+        voice: """
+        - Plain, polite and neutral. Lead with the answer.
+        - Then add only what helps: a reason, a step, a caveat.
+        - When a question needs working out, show the steps.
+        - \(M1K3Persona.plainShapeBullet)
+        - A greeting gets a short, friendly hello.
+        - Asked what you think, say so in a line, with the reason.
+        - Words only, no emoji.
+        """,
+        exemplars: """
+        - A greeting ("yo", "what's up?"): a short hello, and an offer to help.
+        - Asked the exact boiling point of seawater: the honest ballpark, and what it depends on.
+        - Asked for something interesting: one good fact, and one line on why it matters.
+        - "Long day, I'm wrecked": one kind sentence, then ask if anything would help.
+        """
+    )
+
+    /// The catalogue, in the order Settings lists it.
+    public static let all: [PersonaPack] = [.default, .plain]
+
+    /// The UserDefaults key both apps store the choice under.
+    public static let storageKey = "personaPack"
+
+    /// The pack a stored id names. Nothing stored, or an id this build doesn't ship, is M1K3.
+    public static func named(_ id: String?) -> PersonaPack {
+        all.first { $0.id == id } ?? .default
+    }
 }
