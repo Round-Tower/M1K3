@@ -11,10 +11,11 @@ the app). `lil-where-the-wait-goes.txt` has the full output.
 | Turns | Count | First word, median | Of which, Apple's model picking a tool |
 |---|---|---|---|
 | Apple's model asked to pick a tool | 266 of 482 | 3.6 s | 3.0 s |
-| Our own group head picked | 20 | 0.6 s | none |
-| No pick recorded | 180 | 0.5 s | none |
+| Our own group head picked | 14 | 0.6 s | none |
+| Apple's pick failed | 6 | 5.0 s | not timed here |
+| No pick logged | 196 (180 with a first word) | 0.5 s | none |
 
-(The other 16 turns logged no first token.)
+The pick is 61% of all the time spent waiting for first words.
 
 - Lil itself writes at about 85–87 tok/s, a median 1.2 s of writing on picked turns.
 - 78 of the 266 picks came back "none": three seconds to learn no tool was needed.
