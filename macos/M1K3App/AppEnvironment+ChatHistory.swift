@@ -78,6 +78,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 (Kev: "Fixed true answer") — `fixedEgressFactsProvider`: on Pocket the
 //  chat responder answers a plain "what leaves?" ask with `egressFacts()` itself (LFM3 denied it on 3 of 10 runs).
 //  The delegation responder is left without it. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — the quick pick is on (`-toolQuickPick NO` is the off arm). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -653,7 +654,9 @@ extension AppEnvironment {
                     chain: ToolRouterWiring.chainEnabled(whenUnset: true),
                     searchHead: ToolRouterWiring.searchHeadEnabled(whenUnset: true),
                     // A picker `none` takes the agent turn (2026-11-19 route control); `-toolNoneToAgent NO` is off.
-                    noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true)
+                    noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true),
+                    // The quick pick, before Apple's 3 s one (2026-12-25); `-toolQuickPick NO` is off.
+                    quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true)
                 )
             },
             excludedKinds: excludedKinds

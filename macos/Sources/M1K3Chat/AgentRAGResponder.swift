@@ -296,6 +296,7 @@
 //  facts handed over (Pocket only), a plain "what leaves?" ask in English is answered with `EgressDisclosure.answer`,
 //  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
 //  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — the retrieval vector is kept for the quick pick, which answers before the slow picker. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -635,6 +636,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let isSelfQuery = SelfQueryGate.isSelfQuery(question)
         var chunks: [ChunkHit]
         var memories: [ChunkHit]
+        // The retrieval vector and its space, read again by the quick pick; nil on a self-query, which embeds nothing.
+        var turnVector: (values: [Float], space: String)?
         if isSelfQuery {
             Self.log.notice("self-query gate: retrieval skipped, corpus tools withheld")
             (chunks, memories) = ([], [])
@@ -642,6 +645,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             onActivity(.retrieving)
             let queryVector = try await embedder.embedQuery(question)
             phases.embedded(at: phaseClock.now)
+            turnVector = (queryVector, embedder.fingerprint)
             // Two-lane retrieval: documents and memories get SEPARATE top-K budgets
             // so the larger document corpus can't crowd short memory facts out of a
             // single ranking (the open-chat recall miss — M1K3 forgot the user's
@@ -825,7 +829,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let turnChunks = routesPlain ? [] : cappedChunks
         // Router-invoked tools: on a tools verdict, a picker may name ONE read-only
         // tool that the app runs itself (ToolDispatch); nil keeps the agent turn.
-        let picker = decision?.verdict == .tools ? plainRoute?.pick : nil
+        var picker = decision?.verdict == .tools ? plainRoute?.pick : nil
+        // The quick pick answers first, off the vector retrieval already paid for; quiet keeps the slower picker.
+        if picker != nil, let turnVector,
+           let quick = plainRoute?.quickPick?(question, turnVector.values, turnVector.space)
+        {
+            Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)")
+            picker = { _, _ in
+                ToolRouterWiring.pickRecorder?.record(.quick)
+                return quick
+            }
+        }
 
         // One reasoning decision for the WHOLE turn (#555): the plain route and the
         // post-tool synthesis generate through `provider.generateStreaming`, which

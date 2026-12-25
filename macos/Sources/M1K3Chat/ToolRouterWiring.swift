@@ -70,6 +70,7 @@
 //  or an error's type and case only, never a payload (a framework context can carry the prompt). Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-21 (pre-push review fold) — a cancelled pick is a stopped turn, not an outage: no failure
 //  line and no picker-failed stage. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — `toolQuickPick` (QuickPick) in front of the cascade on every brain but Mini; `PickStage.quick`. Confidence 0.85.
 //
 
 import Foundation
@@ -162,6 +163,15 @@ public enum ToolRouterWiring {
         flag(noneToAgentKey, defaults, whenUnset: whenUnset)
     }
 
+    /// The quick pick in front of the group head and Apple's picker, on a brain that isn't Mini (`QuickPick`).
+    /// Absent = the shell's default: ON on the Mac (`M1K3 -toolQuickPick NO` is the off arm), OFF on iOS, which
+    /// embeds with another model.
+    public static let quickPickKey = "toolQuickPick"
+
+    public static func quickPickEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
+        flag(quickPickKey, defaults, whenUnset: whenUnset)
+    }
+
     /// An explicit setting wins; absent, the shell's default (`whenUnset`). The shells choose:
     /// the Mac turns the router flags on (the 2026-10-10 arm); iOS turns `allTiers` on (2026-11-02)
     /// and keeps the head and chains off until a phone run.
@@ -197,11 +207,12 @@ public enum ToolRouterWiring {
     public static func route(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false
+        noneToAgent: Bool = false, quickPick: Bool = false
     ) -> PlainTurnRoute? {
         compose(
             provider: provider, enabled: enabled, dispatch: dispatch, groupRouter: groupRouter,
-            allTiers: allTiers, chain: chain, searchHead: searchHead, noneToAgent: noneToAgent, embedder: turnEmbedder
+            allTiers: allTiers, chain: chain, searchHead: searchHead, noneToAgent: noneToAgent, quickPick: quickPick,
+            embedder: turnEmbedder
         )
     }
 
@@ -210,7 +221,7 @@ public enum ToolRouterWiring {
     static func compose(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false, embedder: OneTurnEmbedder
+        noneToAgent: Bool = false, quickPick: Bool = false, embedder: OneTurnEmbedder
     ) -> PlainTurnRoute? {
         guard enabled else { return nil }
         let mini = servedMini(provider)
@@ -234,6 +245,11 @@ public enum ToolRouterWiring {
         if dispatch, searchHead {
             staysLocal = { SearchRouter.decide(for: $0, embed: embedder.vector) }
         }
+        // Not on Mini: its own pick is faster and its turns weren't measured with this one (2026-12-25).
+        var quick: (@Sendable (String, [Float], String) -> ToolPick?)?
+        if dispatch, quickPick, mini == nil {
+            quick = { QuickPick.pick(for: $0, vector: $1, fingerprint: $2) }
+        }
         return PlainTurnRoute(
             decide: { ToolNeedRouter.decide(for: $0, embed: embedder.vector) },
             instructions: nil,
@@ -242,7 +258,8 @@ public enum ToolRouterWiring {
             // Mini keeps its plain turn: offered the palette, its native session overflowed its window (#427).
             // LFM2.5 shown as Mini is MLX, so it counts here; where it serves, Apple's picker isn't ready and
             // every tools verdict already takes the agent turn.
-            noneTakesAgent: dispatch && noneToAgent && mini == nil
+            noneTakesAgent: dispatch && noneToAgent && mini == nil,
+            quickPick: quick
         )
     }
 
@@ -381,6 +398,8 @@ final class OneTurnEmbedder: Sendable {
 /// `pickedNone` (a plain turn answered) or `noneToAgent` (the agent turn did): before 2026-11-19 a `none` and a
 /// tool pick both read `picker`, so a plain-turn miss and a tool-grounded one looked alike.
 public enum PickStage: String, Sendable, Codable {
+    /// The quick pick named the tool, or none, and nobody else was asked.
+    case quick
     case head
     case picker
     case agent

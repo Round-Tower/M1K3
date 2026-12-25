@@ -132,6 +132,8 @@ Review: Kev + claude-opus-5-5, 2026-12-18 — 16,384 is the LiteRT default (LITE
 LiteRTWindow.standard), and every trigger with a LiteRT brain in a selected tier now carries its window, set or not,
 so a scorecard always names it; one with no window key predates the flip and ran at 32,000. --litert-window 32000
 still works. Confidence 0.85.
+Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` (M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK), on under dispatch like the Mac app.
+Confidence 0.85.
 """
 
 from __future__ import annotations
@@ -303,6 +305,7 @@ class RunOptions:
     router_head: bool | None = None  # the group head (toolGroupRouter); None → on under dispatch, like the Mac app
     router_chain: bool | None = None  # two-tool chains (toolChain); None → on under dispatch, like the Mac app
     router_search: bool | None = None  # the search head's veto (toolSearchHead, #713); None → on, like the Mac app
+    router_quick: bool | None = None  # the quick pick before Apple's (toolQuickPick); None → on, like the Mac app
     router_none_agent: bool | None = None  # a picker `none` takes the agent turn (toolNoneToAgent); None → on, like the Mac
     reply_language: bool | None = None  # the reply-language clause (2026-11-19); None → on on the live path, like the app
     device_language: str | None = None  # stands in for the device's language list (the clause's short-turn fallback)
@@ -444,10 +447,10 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
     if opts.router is not None and opts.router not in ROUTER_MODES:
         raise ValueError(f"router {opts.router!r}: choose from {', '.join(ROUTER_MODES)}")
     if (
-        opts.router_head or opts.router_chain or opts.router_search or opts.router_none_agent
+        opts.router_head or opts.router_chain or opts.router_search or opts.router_none_agent or opts.router_quick
     ) and opts.router != "dispatch":
         # An explicit off is fine anywhere.
-        raise ValueError("router head/chain/search/none-agent need --router dispatch (the app reads them only there)")
+        raise ValueError("router head/chain/search/quick/none-agent need --router dispatch (the app reads them only there)")
     if opts.device_language and opts.reply_language is False:
         raise ValueError("--device-language needs the reply-language clause on (it is the clause's fallback)")
     report = out_path(container, opts.name)
@@ -492,6 +495,8 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         if opts.router == "dispatch" and opts.router_search is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_SEARCH"] = "1"
         # A picker `none` takes the agent turn on the Mac (2026-11-19, `toolNoneToAgent`, `whenUnset: true`).
+        if opts.router == "dispatch" and opts.router_quick is not False:
+            trig["M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"] = "1"
         if opts.router == "dispatch" and opts.router_none_agent is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT"] = "1"
     # The Mac and iPhone wire the clause on when unset (`ReplyLanguage.liveClause`); the bare arm has no responder.
@@ -975,6 +980,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--router-search", action=argparse.BooleanOptionalAction, default=None,
                     help="with --router dispatch: the search head vetoes a web read on a turn it reads as local "
                          "(toolSearchHead, #713; default on, as the Mac app)")
+    ap.add_argument("--router-quick", action=argparse.BooleanOptionalAction, default=None,
+                    help="with --router dispatch: the quick pick answers before Apple's picker (toolQuickPick, on in "
+                         "the Mac app); --no-router-quick is the off arm")
     ap.add_argument("--router-none-agent", action=argparse.BooleanOptionalAction, default=None,
                     help="with --router dispatch: a picker `none` takes the agent turn, not a plain turn "
                          "(toolNoneToAgent; default on, as the Mac app)")
@@ -1020,7 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
         thinking=args.thinking, think_steer=args.think_steer, thinking_shape=args.thinking_shape, full_answers=args.full_answers,
         calculator=args.calculator,
         router=args.router, router_head=args.router_head, router_chain=args.router_chain,
-        router_search=args.router_search, router_none_agent=args.router_none_agent,
+        router_search=args.router_search, router_none_agent=args.router_none_agent, router_quick=args.router_quick,
         reply_language=args.reply_language, device_language=args.device_language,
         litert_window=args.litert_window,
     )

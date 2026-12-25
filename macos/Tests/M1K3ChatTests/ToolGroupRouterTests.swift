@@ -29,6 +29,7 @@
 //  `noneToAgentNeedsDispatchFlagAndNotMini` pins where a none pick may take the agent turn. Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-21 (pre-push review fold) — the stub pickers fail with a real error, and a cancelled pick is
 //  pinned as the agent turn, not picker-failed. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — `quickPickWiring`: on for the Mac, off by default, never on Mini. Confidence 0.85.
 
 import Foundation
 @testable import M1K3Chat
@@ -418,6 +419,34 @@ struct ToolPickCascadeTests {
         #expect(try !takes(OtherBrain(), dispatch: true, flag: false))
         #expect(try !takes(OtherBrain(), dispatch: false, flag: true), "no picker, no none pick")
         #expect(try !takes(AppleFoundationModelsProvider(), dispatch: true, flag: true), "Mini keeps the plain turn")
+    }
+
+    @Test("the Mac ships the quick pick on, iOS stays off, and it needs dispatch, its flag and a brain that isn't Mini")
+    func quickPickWiring() throws {
+        var root = URL(filePath: #filePath).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: root.appending(path: "Package.swift").path) {
+            root = root.deletingLastPathComponent()
+            try #require(root.path != "/", "no Package.swift above \(#filePath)")
+        }
+        let shell = try String(
+            contentsOf: root.appending(path: "M1K3App/AppEnvironment+ChatHistory.swift"), encoding: .utf8
+        )
+        #expect(shell.contains("quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true)"))
+        let suite = "QuickPickWiring.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(!ToolRouterWiring.quickPickEnabled(defaults))
+        defaults.set(false, forKey: ToolRouterWiring.quickPickKey)
+        #expect(!ToolRouterWiring.quickPickEnabled(defaults, whenUnset: true))
+        let mini = AppleFoundationModelsProvider(), lil = OtherBrain()
+        func has(_ provider: any InferenceProvider, dispatch: Bool, quick: Bool) -> Bool {
+            ToolRouterWiring.route(
+                provider: provider, enabled: true, dispatch: dispatch, allTiers: true, quickPick: quick
+            )?.quickPick != nil
+        }
+        #expect(has(lil, dispatch: true, quick: true))
+        #expect(!has(lil, dispatch: false, quick: true) && !has(lil, dispatch: true, quick: false))
+        #expect(!has(mini, dispatch: true, quick: true))
     }
 
     /// Kev, 2026-10-27: the Mac ships the search head ON. The head itself ships as the untrained stub, which never

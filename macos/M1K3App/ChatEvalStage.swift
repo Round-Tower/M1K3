@@ -165,6 +165,7 @@
 //  `LiteRTWindow.standard` (16,384), the in-app A/B's pick; 32,000 is an explicit window. Comment only: the stage
 //  already passes `LiteRTWindow.resolve`, and run_chateval writes the window into every LiteRT trigger.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — `_ROUTER_QUICK=1` puts the quick pick on the dispatch route, as the Mac app does. Confidence 0.85.
 
 import Foundation
 
@@ -472,7 +473,8 @@ enum ChatEvalStage {
                 groupRouter: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_HEAD") == "1", allTiers: true,
                 chain: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN") == "1",
                 searchHead: searchHead,
-                noneToAgent: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT") == "1"
+                noneToAgent: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT") == "1",
+                quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1"
             )
             plainRoute = { route }
         default:

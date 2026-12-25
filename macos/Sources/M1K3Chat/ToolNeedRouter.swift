@@ -66,6 +66,7 @@
 //  bare "the" (a chat verdict drops the excerpts, #430), no "remind me what" carve-out, no non-English list, no firing
 //  on an unscored turn; storeCues gain what the user keeps (saved, photo, screenshot, pdf…). Confidence 0.75 (word
 //  cues; scored on a blind set written without the cue list, and on the soak replay).
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — `PlainTurnRoute.quickPick`: a pick off the retrieval vector, asked before `pick`. Confidence 0.85.
 //
 
 import Foundation
@@ -315,19 +316,24 @@ public struct PlainTurnRoute: Sendable {
     /// A picker `none` takes the agent turn (the whole palette) instead of a plain turn (`toolNoneToAgent`).
     /// A pick the search head emptied stays plain either way: the agent could search again.
     public let noneTakesAgent: Bool
+    /// The quick pick (`toolQuickPick`): this turn's question, the vector it was embedded to for retrieval and that
+    /// vector's space → a pick, or nil to ask `pick` as before.
+    public let quickPick: (@Sendable (String, [Float], String) -> ToolPick?)?
 
     public init(
         decide: @escaping @Sendable (String) -> ToolNeedRouter.Decision,
         instructions: String?,
         pick: (@Sendable (String, String) async -> ToolPick?)? = nil,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil,
-        noneTakesAgent: Bool = false
+        noneTakesAgent: Bool = false,
+        quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
     ) {
         self.decide = decide
         self.instructions = instructions
         self.pick = pick
         self.staysLocal = staysLocal
         self.noneTakesAgent = noneTakesAgent
+        self.quickPick = quickPick
     }
 }
 

@@ -43,6 +43,7 @@
 //  Confidence 0.8 (app glue; verify-by-launch is the run itself).
 //  Review: same day — the history gets the answer only (ReasoningSplit + FollowUpSplit, as ChatSession keeps it). The
 //  first replay appended the raw stream, and from message 13 Pocket answered the message before. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — the dispatch arm carries the quick pick, like the app. Confidence 0.85.
 //
 
 import Darwin
@@ -148,7 +149,7 @@ enum ChatCurveStage {
             if routerArm == "dispatch" {
                 let route = ToolRouterWiring.route(
                     provider: provider, enabled: true, dispatch: true, groupRouter: true, allTiers: true, chain: true,
-                    noneToAgent: true
+                    noneToAgent: true, quickPick: true
                 )
                 plainRoute = { route }
             }
