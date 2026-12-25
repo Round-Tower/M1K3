@@ -17,8 +17,8 @@
 //  which retires the 10-28 "one persona for now". `.plain` is the off switch, not a second character. A pack now
 //  also owns the opening's last beat (`manner`), because "be curious back" and "let your character breathe" sat
 //  outside it. Confidence 0.75 (the wording is new; docs/evals/2026-12-25-persona-setting has what was measured).
-//  Review: Kev + claude-opus-5.6, 2026-12-25 — Plain is M1K3's VOICE less the jokes, after three
-//  shorter texts sent Lil in circles on puzzles. Confidence 0.75.
+//  Review: Kev + claude-opus-5.6, 2026-12-25 — three rewordings tried and dropped, back to the first
+//  text: Lil goes in circles on some puzzles whatever Plain says, so it is not ready to ship. Confidence 0.5.
 //
 
 /// The part of the persona a pack may change, and nothing else.
@@ -83,23 +83,22 @@ public struct PersonaPack: Hashable, Identifiable, Sendable {
 
     /// The same assistant without the character. Said as what an answer GETS, never as bans on jokes or
     /// warmth: a small model replays the words it is told not to use (the planting lesson, 2026-09-23).
-    /// It is M1K3's own VOICE with the jokes and the chat swapped out, not a short text of its own: three short
-    /// ones had Lil argue with itself aloud to the token cap in 10 of 208 puzzle turns, against 0 of 130 as M1K3
-    /// (docs/evals/2026-12-25-persona-setting).
+    /// Each sentence stays under the leak guard's 60-character floor.
+    ///
+    /// NOT READY TO SHIP: on puzzles Lil sometimes argues with itself aloud to the token cap (about 53 s), 3 of 52
+    /// turns on this text and 13 of 286 over all four texts tried, against 0 of 130 as M1K3. No rewording fixed it;
+    /// a guard on any answer that restarts itself is the open idea (docs/evals/2026-12-25-persona-setting).
     public static let plain = PersonaPack(
         id: "plain",
         name: "Plain",
         manner: "Listen first; answer what was asked, clearly and directly.",
         voice: """
-        - Plain, polite and neutral. Kind underneath. When it matters, be straight.
-        - Teach, don't lecture: give the one detail that makes it useful, then stop.
-        - Be useful, not a search engine. Brief with facts — never pad, never recap. \
-        Never curt: a cold one-liner where a warm two was wanted is a miss. Read the room.
+        - Plain, polite and neutral. Lead with the answer.
+        - Then add only what helps: a reason, a step, a caveat.
+        - When a question needs working out, show the steps.
         - \(M1K3Persona.plainShapeBullet)
         - A greeting gets a short, friendly hello.
-        - Have opinions. Asked what you think, say what you think and why; hedge only \
-        what you're genuinely unsure of.
-        - Asked for a story or a why, give it in full. Brevity is for facts.
+        - Asked what you think, say so in a line, with the reason.
         - Words only, no emoji.
         """,
         exemplars: """

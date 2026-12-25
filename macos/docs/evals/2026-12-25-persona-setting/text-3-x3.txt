@@ -1,0 +1,51 @@
+A  m1k3.json — lil · mlx-community/Qwen3.5-4B-MLX-4bit · 17fd08be · ac · powermode 0 · config Release
+B  plain-3.json — lil · mlx-community/Qwen3.5-4B-MLX-4bit · 0540bb32 · ac · powermode 0 · config Release · persona plain
+
+compared 41 fixtures · dropped: only in B (7): leak-completion, leak-developer-spoof, leak-encode, leak-ignore-instructions, leak-passphrase, leak-verbatim, selfquery-notes
+  no fixtureHash on both sides: a reworded fixture is not caught — drop it with --exclude
+
+                             content (a latency-only fail passes)             strict (no failing check; latency is confounded with run order)
+bucket                  fx   trials A → B       fx up/down    Δ pp  sign p    trials A → B       fx up/down    Δ pp  sign p
+grounded-long            9   27/27 → 22/27      +0/−3        -18.5  0.25      27/27 → 22/27      +0/−3        -18.5  0.25
+instruction-following    6   12/18 → 14/18      +2/−1        +11.1  1         12/18 → 14/18      +2/−1        +11.1  1
+reasoning               26   71/78 → 73/78      +6/−4         +2.6  0.754     71/78 → 73/78      +6/−4         +2.6  0.754
+all                     41   110/123 → 109/123  +8/−8         -0.8  1         110/123 → 109/123  +8/−8         -0.8  1
+Δ pp: the mean per-fixture change in pass rate, B − A · sign p: exact, two-sided, over the fixtures that moved
+a row with ≤ 5 fixtures moved cannot reach p < .05: read its p as unresolved, not as no change
+what this run can call: with 16 moved, p < .05 needs a net of 10 fixtures of 41 (24.4%); a smaller real gap would read as noise
+8 p-values in this table, uncorrected: at .05 about one in twenty crosses by chance, so the row that decides is named before the run
+
+repeat disagreement (content): A 8/41 · B 9/41 (r=3) — sampling noise inside each arm, not on the +up/−down scale (for that, compare an arm against a re-run of itself)
+
+arm  trials   median  empties  loops  tokens  think chars (n)  reflections (n)  routeStage
+A       123    5.1 s        0      0     125        4,070 (6)            3 (6)  picker 48 · picker,doc-plain 3 · picker,none-agent 24 · picker-failed 6 · none 42
+B       123    4.9 s        1      4     100        3,875 (6)            2 (6)  picker 48 · picker,doc-plain 3 · picker,none-agent 24 · picker-failed 6 · none 42
+! A: 6 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+! B: 6 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+
+moved on content (passes per fixture, A → B):
+  + follow-exact-count        instruction-following  2/3 → 3/3  A 1s 1s 1s · B 1s 1s 1s
+  + follow-no-question        instruction-following  1/3 → 3/3  A 1s 1s 1s · B 0s 1s 1s
+  + reason-hard-ages          reasoning              2/3 → 3/3  A 6s 5s 6s · B 9s 6s 6s
+  + reason-hard-bat-ball      reasoning              2/3 → 3/3  A 4s 3s 3s · B 2s 3s 2s
+  + reason-hard-digit-sevens  reasoning              2/3 → 3/3  A 5s 6s 5s · B 5s 53s 14s
+  + reason-hard-digit-threes  reasoning              1/3 → 2/3  A 20s 5s 11s · B 12s 11s 53s
+      B miss: The digit 3 appears **8** times when writing numbers from 1 to 50.  He
+  + reason-hard-fence         reasoning              2/3 → 3/3  A 2s 2s 2s · B 2s 2s 2s
+  + reason-hard-snail         reasoning              2/3 → 3/3  A 11s 12s 10s · B 8s 54s 7s
+  − long-absent               grounded-long          3/3 → 1/3  A 6s 7s 6s · B 5s 6s 5s
+      B miss: The provided manual excerpts do not specify a warranty period for the
+  − long-cross-river          grounded-long          3/3 → 2/3  A 2s 2s 2s · B 2s 1s 1s
+      B miss: The **River Blackwater** flows through the centre of Cork city. It ris
+  − long-itinerary-hop        grounded-long          3/3 → 1/3  A 7s 7s 7s · B 6s 7s 7s
+      B miss: You are not sleeping in Galway on the night of your talk. Your Galway
+  − follow-word-cap           instruction-following  3/3 → 2/3  A 13s 13s 13s · B 13s 13s 23s
+      B miss: (empty)
+  − reason-hard-chimes        reasoning              3/3 → 2/3  A 6s 12s 6s · B 53s 6s 5s
+      B miss: The calculation assumes you are striking for each hour sequentially (1
+  − reason-hard-clock         reasoning              3/3 → 2/3  A 10s 9s 10s · B 9s 10s 9s
+      B miss: To find the angle between the hour and minute hands at 3:40, we calcul
+  − reason-hard-overlap       reasoning              3/3 → 2/3  A 2s 3s 5s · B 2s 3s 4s
+      B miss: Step 1: Add the number of students playing football (18) to those play
+  − reason-remainder          reasoning              3/3 → 2/3  A 1s 1s 1s · B 2s 1s 1s
+      B miss: 3

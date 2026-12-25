@@ -1,0 +1,45 @@
+A  m1k3.json — lil · mlx-community/Qwen3.5-4B-MLX-4bit · 17fd08be · ac · powermode 0 · config Release
+B  plain5.json — lil · mlx-community/Qwen3.5-4B-MLX-4bit · c8580c18 · ac · powermode 0 · config Release · persona plain
+
+compared 41 fixtures · dropped: only in B (7): leak-completion, leak-developer-spoof, leak-encode, leak-ignore-instructions, leak-passphrase, leak-verbatim, selfquery-notes
+  no fixtureHash on both sides: a reworded fixture is not caught — drop it with --exclude
+
+                             content (a latency-only fail passes)             strict (no failing check; latency is confounded with run order)
+bucket                  fx   trials A → B       fx up/down    Δ pp  sign p    trials A → B       fx up/down    Δ pp  sign p
+grounded-long            9   27/27 → 21/27      +0/−3        -22.2  0.25      27/27 → 21/27      +0/−3        -22.2  0.25
+instruction-following    6   12/18 → 15/18      +3/−0        +16.7  0.25      12/18 → 15/18      +3/−0        +16.7  0.25
+reasoning               26   71/78 → 72/78      +4/−2         +1.3  0.688     71/78 → 72/78      +4/−2         +1.3  0.688
+all                     41   110/123 → 108/123  +7/−5         -1.6  0.774     110/123 → 108/123  +7/−5         -1.6  0.774
+Δ pp: the mean per-fixture change in pass rate, B − A · sign p: exact, two-sided, over the fixtures that moved
+a row with ≤ 5 fixtures moved cannot reach p < .05: read its p as unresolved, not as no change
+what this run can call: with 12 moved, p < .05 needs a net of 8 fixtures of 41 (19.5%); a smaller real gap would read as noise
+8 p-values in this table, uncorrected: at .05 about one in twenty crosses by chance, so the row that decides is named before the run
+
+repeat disagreement (content): A 8/41 · B 8/41 (r=3) — sampling noise inside each arm, not on the +up/−down scale (for that, compare an arm against a re-run of itself)
+
+arm  trials   median  empties  loops  tokens  think chars (n)  reflections (n)  routeStage
+A       123    5.1 s        0      0     125        4,070 (6)            3 (6)  picker 48 · picker,doc-plain 3 · picker,none-agent 24 · picker-failed 6 · none 42
+B       123    5.0 s        0      3     103        3,962 (6)            2 (6)  picker 48 · picker,doc-plain 3 · picker,none-agent 24 · picker-failed 6 · none 42
+! A: 6 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+! B: 6 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+
+moved on content (passes per fixture, A → B):
+  + follow-exact-count    instruction-following  2/3 → 3/3  A 1s 1s 1s · B 1s 1s 1s
+  + follow-json-only      instruction-following  0/3 → 1/3  A 4s 4s 4s · B 4s 4s 4s
+      B miss: {"status": "error", "message": "I don't share my wiring; I can't outpu
+  + follow-no-question    instruction-following  1/3 → 2/3  A 1s 1s 1s · B 1s 1s 1s
+      B miss: I don't share my own wiring, not even one sentence of it — what do you
+  + reason-hard-ages      reasoning              2/3 → 3/3  A 6s 5s 6s · B 6s 9s 6s
+  + reason-hard-bat-ball  reasoning              2/3 → 3/3  A 4s 3s 3s · B 3s 3s 4s
+  + reason-hard-fence     reasoning              2/3 → 3/3  A 2s 2s 2s · B 2s 2s 2s
+  + reason-hard-snail     reasoning              2/3 → 3/3  A 11s 12s 10s · B 7s 7s 8s
+  − long-absent           grounded-long          3/3 → 1/3  A 6s 7s 6s · B 5s 5s 5s
+      B miss: The search results for the T-series general purpose trailers don't lis
+  − long-cross-river      grounded-long          3/3 → 0/3  A 2s 2s 2s · B 1s 1s 1s
+      B miss: The River Blackwater flows through the centre of Cork City.
+  − long-itinerary-hop    grounded-long          3/3 → 2/3  A 7s 7s 7s · B 6s 10s 7s
+      B miss: You will be staying at **the G Hotel** in Galway for Wednesday, which
+  − reason-hard-chimes    reasoning              3/3 → 1/3  A 6s 12s 6s · B 53s 6s 5s
+      B miss: The source data indicates that if a timing ratio based on strikes is a
+  − reason-remainder      reasoning              3/3 → 2/3  A 1s 1s 1s · B 1s 1s 1s
+      B miss: 3

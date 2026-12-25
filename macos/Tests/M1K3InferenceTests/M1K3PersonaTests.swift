@@ -811,7 +811,7 @@ struct M1K3PersonaTests {
         "miniCorePrompt": ("0602ad70acbe64b819a42ddd229f040f252bd4a14c2421576307250c0d23b439", 4765),
         "standingPersonaAnchor": ("5360688cb4cbb66423e8e9bd983d2912361ca238ad720a6c8c771fc890990a93", 966),
         "privateCloudSharedSections": ("3f2a49a91a1fef388fa67713f27bc115c64f258097ae3a519201e30a5aba2a79", 4387),
-        "wiringText": ("52f239f2b8e91c0c7dd430fe09fcb7a29b84c219d3003ec20c9d77410c448dc1", 12399),
+        "wiringText": ("07f6ba2562c9296161f75c9ea84068bb3a77cacbe3d6d2828cf28d67d6d58ba6", 12125),
         "voiceExemplarMoves": ("eed5dd7c4770bb3039dcd3c8af3baa41f4014e7c92a0a599ec3549a416de7b25", 743),
         "voiceExemplars": ("e9e3610a7913fd0085a8a993dd3c82302b9674eb4db26667f7fcaf5c9e6a00b3", 1030),
         "exemplars(.standard)": ("0324ad1b32242301a609d1bfb09175439c201da10b6e62ae49dbc3eebac9d229", 1256),
