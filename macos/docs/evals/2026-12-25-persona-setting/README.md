@@ -40,6 +40,18 @@ little for it to fix. The 0.8B is the interesting one, for Android; not measured
 
 ## Neutrino-2, for the craic
 
-A text-only 26B at 4.8 GB in its makers' own runtime, 42 of our questions once, no persona, both on battery:
-40/42 thinking (4 s median puzzle, 6 GB) against Lil's 41/42 (12.5 s, 2.5 GB); 31/42 against 34/42 without thinking.
-It thinks in far fewer tokens. No vision, so no seat.
+A text-only 26B at 4.8 GB in its makers' own runtime. 42 of our questions, three goes each, no persona, all on mains:
+
+| Brain | Thinking | Right | Median answer | Peak memory |
+|---|---|---|---|---|
+| Neutrino-2 | on | 123/126 | 3.8 s | 6.1 GB |
+| Neutrino-2 | off | 94/126 | 0.9 s | 6.1 GB |
+| Lil | on | 125/126 | 10.1 s | 2.8 GB |
+| Lil | off | 97/126 | 0.8 s | 2.8 GB |
+| Big | never | 242/252 | 0.54 s | 7.3 GB |
+
+Neutrino's memory was read once at the end, not at its peak. Its marking script first failed every correct answer to
+"List exactly three fruits" (a whole-word match on a comma); the table is corrected. An earlier single pass on battery
+read 40/42 for the same reason and was 41/42. Tool picking: 24/24 thinking, 18/24 not (Lil and Big not run on those eight).
+Under Lil's system prompt, 0 of 21 security answers leaked. Not run: the app's agent route, long documents, other languages.
+No vision, so no seat.
