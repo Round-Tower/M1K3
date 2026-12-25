@@ -1,0 +1,14 @@
+Stock Lil, two full runs of 241 questions (lil-stock-a1, a2; build f19fe57e). Read from the app's log between each
+'fixture start' and 'fixture done': subsystem app.m1k3, categories eval, responder, route, ttft. Medians, in seconds.
+
+who picked the tool        turns  with a first word  first word  the pick  writing
+Apple's model picked         266                266        3.61      2.98     1.24
+our group head picked         14                 14        0.56      0.00     0.91
+Apple's pick failed            6                  6        5.02      0.00     0.78
+no pick logged               196                180        0.47      0.00     1.08
+
+The pick as a share of all time to the first word: 61%; of first word plus writing: 35%
+First word plus writing, median: 4.54; with the pick subtracted (arithmetic, not a run): 2.01
+
+What Apple's model picked: none 78, lookup_fact 56, web_search 38, datetime 34, search_knowledge 20, recent_activity 16, system_status 12, calendar_peek 4, fetch_page 4, list_documents 2, action 2
+What our head picked: datetime 6, search_knowledge 4, recent_activity 4
