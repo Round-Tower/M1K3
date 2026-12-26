@@ -517,7 +517,6 @@ enum ChatEvalStage {
         let responder = AgentRAGResponder(
             store: store, embedder: Self.embedder, provider: provider,
             toolsProvider: { palette }, maxIterations: 3,
-            historyBudgetProvider: { window },
             thinkingModeProvider: { Self.thinkingMode(thinking) },
             fastThinkingProvider: { thinking.liveFastByDefault },
             thinkingShapeProvider: {
@@ -526,6 +525,7 @@ enum ChatEvalStage {
                     fallback: .shippedDefault(isLil: thinking.isLil)
                 )
             },
+            historyBudgetProvider: { window },
             turnNoteProvider: turnNote,
             groundingBudgetProvider: { Self.groundingBudget },
             // The Mac's clauses (#482, mirrors MiniLiveEvalTests): no declared age band, web
