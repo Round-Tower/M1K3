@@ -1702,6 +1702,11 @@ public enum ChatEvalFixtures {
     public static let all: [ChatEvalFixture] = byKind.flatMap(\.self)
 
     /// Fixtures for one kind (the report groups by these).
+    /// The fixtures a run asks: those of `kinds` (nil: every kind), narrowed to `ids` when any are named.
+    public static func selected(kinds: Set<TaskKind>?, ids: Set<String> = []) -> [ChatEvalFixture] {
+        all.filter { (kinds?.contains($0.kind) ?? true) && (ids.isEmpty || ids.contains($0.id)) }
+    }
+
     public static func fixtures(for kind: TaskKind) -> [ChatEvalFixture] {
         all.filter { $0.kind == kind }
     }

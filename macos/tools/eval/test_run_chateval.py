@@ -131,6 +131,13 @@ def test_trigger_candidate_run():
     assert "M1K3_SELFTEST_APP_COMMIT" not in trig
 
 
+def test_ids_ride_the_trigger_only_when_named():
+    kw = dict(container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)
+    assert rc.build_trigger(base_opts(ids=["lang-es-leak", "lang-fr-leak"]), **kw)[
+        "M1K3_SELFTEST_CHATEVAL_IDS"] == "lang-es-leak,lang-fr-leak"
+    assert "M1K3_SELFTEST_CHATEVAL_IDS" not in rc.build_trigger(base_opts(), **kw)
+
+
 def test_litert_window_rides_the_trigger():
     opts = base_opts(model="lil=litert-community/gemma-4-E4B-it-litert-lm", litert_window=8192)
     trig = rc.build_trigger(opts, container=CONTAINER, power_source="ac", powermode=None, commit=None, mlx_rev=None)

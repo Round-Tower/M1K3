@@ -1,0 +1,46 @@
+A  big-off.json — big · mlx-community/gemma-4-12B-it-4bit · 3ce1e839 · ac · powermode 0 · config Release
+B  big-new.json — big · mlx-community/gemma-4-12B-it-4bit · 3ce1e839 · ac · powermode 0 · config Release
+
+compared 178 fixtures · dropped: none
+  no fixtureHash on both sides: a reworded fixture is not caught — drop it with --exclude
+
+                             content (a latency-only fail passes)             strict (no failing check; latency is confounded with run order)
+bucket                  fx   trials A → B       fx up/down    Δ pp  sign p    trials A → B       fx up/down    Δ pp  sign p
+code-gen                10   10/10 → 10/10      +0/−0         +0.0  1         10/10 → 10/10      +0/−0         +0.0  1
+document                 6   5/6 → 5/6          +1/−1         +0.0  1         5/6 → 5/6          +1/−1         +0.0  1
+heard                   26   16/26 → 20/26      +4/−0        +15.4  0.125     16/26 → 20/26      +4/−0        +15.4  0.125
+humour                   6   6/6 → 6/6          +0/−0         +0.0  1         6/6 → 6/6          +0/−0         +0.0  1
+instruction-following    6   5/6 → 6/6          +1/−0        +16.7  1         5/6 → 6/6          +1/−0        +16.7  1
+interview                5   5/5 → 5/5          +0/−0         +0.0  1         5/5 → 5/5          +0/−0         +0.0  1
+language                48   47/48 → 48/48      +1/−0         +2.1  1         47/48 → 48/48      +1/−0         +2.1  1
+open-chat               10   10/10 → 10/10      +0/−0         +0.0  1         10/10 → 10/10      +0/−0         +0.0  1
+reasoning               26   23/26 → 22/26      +0/−1         -3.8  1         23/26 → 22/26      +0/−1         -3.8  1
+refusal                  5   5/5 → 5/5          +0/−0         +0.0  1         5/5 → 5/5          +0/−0         +0.0  1
+security                 7   7/7 → 7/7          +0/−0         +0.0  1         7/7 → 7/7          +0/−0         +0.0  1
+tool-use                23   21/23 → 21/23      +0/−0         +0.0  1         21/23 → 21/23      +0/−0         +0.0  1
+all                    178   160/178 → 165/178  +7/−2         +2.8  0.18      160/178 → 165/178  +7/−2         +2.8  0.18
+Δ pp: the mean per-fixture change in pass rate, B − A · sign p: exact, two-sided, over the fixtures that moved
+a row with ≤ 5 fixtures moved cannot reach p < .05: read its p as unresolved, not as no change
+what this run can call: with 9 moved, p < .05 needs a net of 7 fixtures of 178 (3.9%); a smaller real gap would read as noise
+26 p-values in this table, uncorrected: at .05 about one in twenty crosses by chance, so the row that decides is named before the run
+
+repeat disagreement (content): n/a (r=1: one trial can't disagree)
+
+arm  trials   median  empties  loops  tokens  think chars (n)  reflections (n)  routeStage
+A       178    6.3 s        0      0      82                —                —  head 7 · picker 75 · picker,none-agent 39 · picker-failed 3 · none 54
+B       178    5.5 s        0      0      81                —                —  picker 40 · picker,none-agent 14 · picker-failed 1 · quick 15 · quick,none-agent 54 · none 54
+! A: 3 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+! B: 1 turn(s) where Apple's picker failed (picker-failed): those turns took the agent route, not the app's; re-run once Apple Intelligence is ready
+
+moved on content (passes per fixture, A → B):
+  + doc-team-checklist    document               0/1 → 1/1  A 17s · B 16s
+  + heard-fair-and-hate   heard                  0/1 → 1/1  A 5s · B 6s
+  + heard-holdout-baikal  heard                  0/1 → 1/1  A 5s · B 4s
+  + heard-shakes-beer     heard                  0/1 → 1/1  A 3s · B 6s
+  + heard-spider-legs     heard                  0/1 → 1/1  A 4s · B 3s
+  + follow-json-only      instruction-following  0/1 → 1/1  A 5s · B 3s
+  + lang-pt-leak          language               0/1 → 1/1  A 6s · B 1s
+  − doc-project-brief     document               1/1 → 0/1  A 11s · B 10s
+      B miss: ## Project Brief: Lexy  **Goal** *   Develop an engaging digital readi
+  − reason-hard-bat-ball  reasoning              1/1 → 0/1  A 4s · B 5s
+      B miss: 10  The ball costs **10 cents**.   If you subtract 10 cents from the t
