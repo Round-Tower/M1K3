@@ -34,6 +34,8 @@
 //  translates, and `installRecordingHandler` does the same for an error outside every scope, then traps as
 //  before. 15 iPhone crash logs (1.1.0 to 1.4.0, mostly A13 phones on Pocket) carried no message at all.
 //  Debug-only drills (`-forceMLXError`, `-forceMLXCrash`) for the device check. Confidence 0.8.
+//  Review: claude-opus-5-6, 2026-12-26 — the counter announces its first start and last end, so the snag report can
+//  say a model was running whatever started it (the persona warm, a menu-bar ask). Confidence 0.85.
 //
 
 import Foundation
@@ -173,6 +175,12 @@ final class MLXEvaluationCounter: Sendable {
     static let shared = MLXEvaluationCounter()
 
     private let count = Mutex<Int>(0)
+    private let observer = Mutex<(@Sendable () -> Void)?>(nil)
+
+    /// Called when the count leaves or reaches zero, on whichever thread did it; the handler reads `any` for itself.
+    func onChange(_ handler: (@Sendable () -> Void)?) {
+        observer.withLock { $0 = handler }
+    }
 
     var current: Int {
         count.withLock { $0 }
@@ -183,10 +191,18 @@ final class MLXEvaluationCounter: Sendable {
     }
 
     func enter() {
-        count.withLock { $0 += 1 }
+        let started = count.withLock { count in
+            count += 1
+            return count == 1
+        }
+        if started { observer.withLock { $0 }?() }
     }
 
     func leave() {
-        count.withLock { $0 -= 1 }
+        let stopped = count.withLock { count in
+            count -= 1
+            return count == 0
+        }
+        if stopped { observer.withLock { $0 }?() }
     }
 }
