@@ -18,6 +18,8 @@
 //  answer is ready" notification (decisions in TurnNoticePolicy); a tap opens the chat via m1k3://chat.
 //  Review: Kev + claude-opus-5.5, 2026-11-17 — start and update write a stale date for a working card
 //  (TurnActivityStaleness). Owed on a phone: kill the app from Xcode mid-turn in the background, wait two minutes.
+//  Review: claude-opus-5-6, 2026-12-26 — `clearDelivered` goes through `NoticeClearing`, off the main thread: it runs
+//  on every return to the front and froze the launch while the system answered. Confidence 0.8.
 
 import Foundation
 import M1K3Chat
@@ -166,8 +168,7 @@ extension TurnActivityDriver {
         }
 
         func clearDelivered() async {
-            center.removeDeliveredNotifications(withIdentifiers: [TurnNoticePolicy.identifier])
-            center.removePendingNotificationRequests(withIdentifiers: [TurnNoticePolicy.identifier])
+            await NoticeClearing.clear(TurnNoticePolicy.identifier)
         }
     }
 
