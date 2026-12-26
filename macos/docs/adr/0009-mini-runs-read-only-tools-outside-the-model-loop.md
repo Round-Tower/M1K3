@@ -145,4 +145,6 @@ notes, not their calendar. Which tool is a finer decision than whether a tool is
      of the turns that need the web, whatever their share of the data, and a blind round by a third model, aimed at
      questions whose answer changes, asked without web words, had it take 0 of 142.
      It never sees the menu, so a pick this turn doesn't offer is its silence. Two device asks, a count of days, and any
-     web or write word (English lists) are its silence too. -->
+     web or write word (English lists) are its silence too. On against off, 241 questions twice each (12-26,
+     `docs/evals/2026-12-25-quick-pick/`): it took 60, whose median answer fell from 4.6 s to 1.6 s; passes 434 of 482
+     against 428, which is no change this run can call. -->
