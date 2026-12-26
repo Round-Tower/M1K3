@@ -168,6 +168,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `_ROUTER_QUICK=1` puts the quick pick on the dispatch route, as the Mac app does. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — `shippedScore` reads the translated decline too, and the `language`
 //  and `heard` kinds go through it; `_IDS` narrows a run to named fixtures. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — a fixture's `earlier` rides as history, in the window the app gives the tier;
+//  the second-message kind is offered the Mac's readings too. Empty for every other kind. Confidence 0.85.
 
 import Foundation
 
@@ -394,8 +396,12 @@ enum ChatEvalStage {
     /// Internal (not private): PromptSizeStage reuses this SAME palette so its
     /// measured prompt carries the real production tool spec, not an empty one.
     static var toolPalette: [any AgentTool] {
-        let specs = ChatEvalStubPalette.specs + (calculatorRequested ? [ChatEvalStubPalette.calculator] : [])
-        return specs.map { StubTool(spec: $0, hard: hardStubs) }
+        palette(ChatEvalStubPalette.specs)
+    }
+
+    private static func palette(_ specs: [ChatEvalStubSpec]) -> [any AgentTool] {
+        (specs + (calculatorRequested ? [ChatEvalStubPalette.calculator] : []))
+            .map { StubTool(spec: $0, hard: hardStubs) }
     }
 
     /// The Mac's egress facts as the eval states them: web search on, Private Cloud offered (the fuller clause).
@@ -448,7 +454,8 @@ enum ChatEvalStage {
         // two read-only tools (`toolChain`); `_ROUTER_SEARCH=1` lets the search head veto a web
         // read on a turn it reads as local (`toolSearchHead`, #713); `_ROUTER_QUICK=1` lets the quick pick answer
         // before all of them (`toolQuickPick`).
-        let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? [] : toolPalette
+        let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
+            : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
         // A seeded turn reads its document with the app's own corpus tools (the palette's three store
         // readers, AppEnvironment+ChatHistory): a dispatched search_knowledge answers from the tool's
         // result alone, so the stub's canned line left the brain nothing to answer from (2026-10-26:
@@ -499,9 +506,18 @@ enum ChatEvalStage {
         let pendingNote = Mutex(coolHeadSlot)
         let turnNote: (@Sendable () -> String?)? = fixture.machine == nil
             ? nil : { @Sendable in pendingNote.withLock { $0.take() } }
+        // The chat before the turn, in the window the app gives this tier (`AppEnvironment.liveHistoryBudget`).
+        let history = fixture.earlier.flatMap {
+            [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant)]
+        }
+        let window = HistoryBudgetPolicy.budget(
+            for: Self.tierUnderTest.withLock { $0 }, reservedTokens: AppEnvironment.historyReserveTokens,
+            generationTokens: AppEnvironment.historyGenerationReserveTokens
+        )
         let responder = AgentRAGResponder(
             store: store, embedder: Self.embedder, provider: provider,
             toolsProvider: { palette }, maxIterations: 3,
+            historyBudgetProvider: { window },
             thinkingModeProvider: { Self.thinkingMode(thinking) },
             fastThinkingProvider: { thinking.liveFastByDefault },
             thinkingShapeProvider: {
@@ -543,7 +559,7 @@ enum ChatEvalStage {
         let startedAt = Date()
         let (raw, thinkMS, firstChunkMS) = try await ToolRouterWiring.$pickRecorder.withValue(stages) {
             let (_, stream) = try await responder.answerStreaming(
-                fixture.prompt, images: images, history: [], onActivity: { activity in
+                fixture.prompt, images: images, history: history, onActivity: { activity in
                     switch activity {
                     case let .usingTool(name, _): tools.append(name)
                     case let .note(line): notes.withLock { $0.append(line) }
@@ -629,7 +645,8 @@ enum ChatEvalStage {
     private static func runEmbeds(kinds: Set<TaskKind>?) -> Bool {
         guard let kinds else { return true }
         if kinds.contains(.vision) || kinds.contains(.groundedQ) || kinds.contains(.groundedLong)
-            || kinds.contains(.mechanic) || kinds.contains(.heard) || kinds.contains(.language) { return true }
+            || kinds.contains(.mechanic) || kinds.contains(.heard) || kinds.contains(.language)
+            || kinds.contains(.secondMessage) { return true }
         if routerArmRequested, kinds.contains(.toolUse) { return true }
         return livePathRequested && !kinds.subtracting([.toolUse]).isEmpty
     }
@@ -1073,7 +1090,7 @@ enum ChatEvalStage {
                     fixture: fixture, observation: observation,
                     latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
                 )
-            case .heard, .language:
+            case .heard, .language, .secondMessage:
                 // Always the live path, with the app's router (no room line in the eval) (#852). The language
                 // kind too (2026-11-19): its clause rides the live responder's `turnClauses`, nowhere else.
                 let observation = try await livePathObservation(
@@ -1202,7 +1219,7 @@ enum ChatEvalStage {
         )
         // The decline in the asker's language too (2026-12-26), as ChatSession shows it.
         let answer = ThinkStripper.strip(observation.rawText).trimmingCharacters(in: .whitespacesAndNewlines)
-        let shipped = TranslatedDecline.swap(PersonaLeakGuard.guarded(answer), turn: fixture.prompt)
+        let shipped = TranslatedDecline.swap(PersonaLeakGuard.guarded(answer), turn: fixture.prompt, earlierTurns: fixture.earlier.map(\.user))
         guard shipped != answer else { return score }
         let refused = EvalObservation(
             rawText: shipped, toolCalls: observation.toolCalls,

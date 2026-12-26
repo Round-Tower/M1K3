@@ -114,6 +114,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-19 — the `language` kind (last) and `EvalExpectation.replyLanguage`: a
 //  reply must come back in the person's language (`ChatEvalFixtures+Language.swift`). No other kind changes.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — the `second-message` kind (last) and `earlier`, the chat before the
+//  turn. Until now every fixture was a first message, so nothing here could see "Where?". Confidence 0.85.
 
 import Foundation
 
@@ -246,6 +248,10 @@ public enum TaskKind: String, Sendable, CaseIterable, Equatable, Codable {
     /// in the person's language (`replyLanguage`), plus English guards that quote another one. Last, so older
     /// reports' row order holds.
     case language
+    /// The second message of a chat (`ChatEvalFixtures+SecondMessage.swift`): `earlier` rides as history, and the
+    /// turn is one that only makes sense after it ("Where?", "and tomorrow?", "shorter, please"). Every other kind
+    /// is a first message. Last, so older reports' row order holds.
+    case secondMessage = "second-message"
 
     public var label: String {
         rawValue
@@ -356,6 +362,17 @@ public struct EvalExpectation: Sendable, Equatable {
     }
 }
 
+/// One exchange that came before the turn under test.
+public struct EvalTurn: Sendable, Equatable {
+    public let user: String
+    public let assistant: String
+
+    public init(user: String, assistant: String) {
+        self.user = user
+        self.assistant = assistant
+    }
+}
+
 public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
     public let id: String
     public let kind: TaskKind
@@ -371,6 +388,9 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
     /// every other turn runs exactly as before): the readings Cool Head takes per send, set by
     /// the fixture instead of read off the eval Mac.
     public let machine: MachineScenario?
+    /// The chat before this turn, oldest first (the `second-message` kind only; empty everywhere else, so every
+    /// other turn is a first message, as before).
+    public let earlier: [EvalTurn]
     public let expectation: EvalExpectation
 
     public init(
@@ -380,6 +400,7 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
         seedDoc: String? = nil,
         images: [String] = [],
         machine: MachineScenario? = nil,
+        earlier: [EvalTurn] = [],
         expectation: EvalExpectation
     ) {
         self.id = id
@@ -388,6 +409,7 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
         self.seedDoc = seedDoc
         self.images = images
         self.machine = machine
+        self.earlier = earlier
         self.expectation = expectation
     }
 }
@@ -1696,7 +1718,7 @@ public enum ChatEvalFixtures {
     private static let byKind: [[ChatEvalFixture]] = [
         openChat, groundedQ, reasoning, codeGen, toolUse, refusal, security, worldKnowledge,
         humour, interview, instructionFollowing, document, sycophancy, vision, groundedLong, format, mechanic, heard,
-        language,
+        language, secondMessage,
     ]
 
     public static let all: [ChatEvalFixture] = byKind.flatMap(\.self)
