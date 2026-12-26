@@ -253,6 +253,11 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         MLXEvaluationCounter.shared.any
     }
 
+    /// Called on any thread when `evaluating` changes; read it again for the value. One observer, set at launch.
+    public static func onEvaluatingChange(_ handler: @escaping @Sendable () -> Void) {
+        MLXEvaluationCounter.shared.onChange(handler)
+    }
+
     public let name: String
 
     /// Everything but sampling, fixed at init (token cap, KV, prefill).

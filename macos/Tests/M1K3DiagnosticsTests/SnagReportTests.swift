@@ -15,13 +15,17 @@
 //  launch restored, not necessarily the one that crashed). Confidence 0.8.
 //  Review: claude-opus-5-5, 2026-11-21 — `mlxErrors` (MLX's own messages from `MLXFailureLedger`): a section of
 //  their own, redacted like the crash lines. Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-26 — the device model and the last moment join the field set, and the question
+//  comes first: seven of eight senders left it blank at the end. Confidence 0.85.
 //
 
 import Foundation
 @testable import M1K3Diagnostics
 import Testing
 
-private func report(crashLines: [String] = [], mlxErrors: [String] = []) -> SnagReport {
+private func report(
+    crashLines: [String] = [], mlxErrors: [String] = [], last: SessionNote? = nil
+) -> SnagReport {
     SnagReport(
         openedAt: Date(timeIntervalSince1970: 1_800_000_000),
         noticedAt: Date(timeIntervalSince1970: 1_800_003_600),
@@ -29,16 +33,25 @@ private func report(crashLines: [String] = [], mlxErrors: [String] = []) -> Snag
         appVersion: "1.3.0",
         build: "542",
         system: "macOS 27.0",
+        device: "Mac14,2",
+        last: last,
         crashLines: crashLines,
         mlxErrors: mlxErrors
     )
 }
 
 struct SnagReportTests {
-    @Test("the payload is exactly: the two times, brain, app version, build, system, crash summaries, brain errors")
+    @Test("the payload is exactly: the two times, brain, versions, device, last moment, crash summaries, brain errors")
     func fieldSet() {
         let labels = Mirror(reflecting: report()).children.compactMap(\.label)
-        #expect(labels == ["openedAt", "noticedAt", "brain", "appVersion", "build", "system", "crashLines", "mlxErrors"])
+        #expect(labels == [
+            "openedAt", "noticedAt", "brain", "appVersion", "build", "system", "device", "last", "crashLines", "mlxErrors",
+        ])
+        // The nested values are part of the contract too: no field here can hold a user's words.
+        let note = SessionNote(moment: .init(activity: .idle, inVoiceMode: false, brain: "Lil"), since: .now)
+        #expect(Mirror(reflecting: note).children.compactMap(\.label)
+            == ["moment", "since", "freeMemoryMB", "memoryWarnings", "modelRunning"])
+        #expect(Mirror(reflecting: note.moment).children.compactMap(\.label) == ["activity", "inVoiceMode", "brain"])
     }
 
     @Test("MLX's own messages ride along when the device kept some; none, no section (2026-11-21)")
@@ -65,11 +78,54 @@ struct SnagReportTests {
         #expect(body.contains("2027-01-15T08:00:00Z"), "when the session began, in UTC")
         #expect(body.contains("2027-01-15T09:00:00Z"), "when the next launch noticed")
         // The brain the next launch restored, not necessarily the one that crashed.
-        #expect(body.contains("Brain now: Big · App: 1.3.0 (542) · macOS 27.0"))
+        #expect(body.contains("Brain now: Big · App: 1.3.0 (542) · macOS 27.0 · Mac14,2"))
         for absent in ["anything you typed or said", "memories", "documents"] {
             #expect(body.contains(absent), "the preamble names \(absent) as left out")
         }
-        #expect(body.hasSuffix("What were you doing when it happened?\n"), "the user's line is last, ready to type on")
+        #expect(body.hasPrefix(SnagReportFormatter.question + "\n\n"), "the question is the first thing they see")
+        #expect(SnagReportFormatter.question.contains("vanish"), "a crash, a freeze and a force-quit look alike from here")
+    }
+
+    @Test("the last moment says what M1K3 was doing, on which brain, since when, and the memory")
+    func lastMomentIsNamed() {
+        let since = Date(timeIntervalSince1970: 1_800_000_040)
+        func line(
+            _ activity: SessionMoment.Activity, voice: Bool = false, free: Int? = nil, warnings: Int = 0
+        ) -> String {
+            SnagReportFormatter.body(report(last: SessionNote(
+                moment: .init(activity: activity, inVoiceMode: voice, brain: "Lil"),
+                since: since, freeMemoryMB: free, memoryWarnings: warnings, modelRunning: free != nil
+            )))
+        }
+        #expect(line(.answering, voice: true, free: 80, warnings: 2).contains(
+            "Last seen: answering, in voice mode, since 2027-01-15T08:00:40Z · Chat brain: Lil · "
+                + "Brain on the GPU: yes · Memory free when last checked: 80 MB · Memory warnings: 2"
+        ))
+        #expect(line(.idle).contains(
+            "Last seen: no answer under way, since 2027-01-15T08:00:40Z · Chat brain: Lil · Brain on the GPU: no\n"
+        ))
+        #expect(line(.loadingBrain).contains("Last seen: loading a brain"))
+        #expect(line(.longTask).contains("Last seen: working on a long task"))
+        #expect(line(.downloadingBrain).contains("Last seen: downloading a brain"))
+        #expect(!SnagReportFormatter.body(report()).contains("Last seen"), "no note, no line")
+    }
+
+    @Test("a session that never got past starting up names no brain")
+    func startingUpNamesNoBrain() {
+        let note = SessionNote(moment: .startingUp, since: Date(timeIntervalSince1970: 1_800_000_000))
+        let body = SnagReportFormatter.body(report(last: note))
+        #expect(body.contains("Last seen: starting up, since 2027-01-15T08:00:00Z · Brain on the GPU: no\n"))
+    }
+
+    @Test("the preamble names everything the body can hold")
+    func preambleIsComplete() {
+        let phone = SessionNote(moment: .startingUp, since: .now, freeMemoryMB: 80)
+        #expect(SnagReportFormatter.body(report(last: phone)).contains("the memory it had"))
+        let body = SnagReportFormatter.body(report())
+        #expect(!body.contains("the memory it had"), "a Mac's report carries none, so it claims none")
+        for held in ["next launch noticed", "what M1K3 was doing", "device model", "versions", "crash summaries", "brain errors"] {
+            #expect(body.contains(held), "\(held)")
+        }
     }
 
     @Test("crash summaries ride along when the device kept some; none, no section")

@@ -3,6 +3,7 @@ import M1K3Inference
 import M1K3LogCore
 @testable import M1K3MLX
 import MLX
+import Synchronization
 import Testing
 
 /// #858: iOS refuses GPU work in the background, and an MLX error with no handler in scope is a `fatalError`.
@@ -72,6 +73,19 @@ struct MLXGuardedEvaluationTests {
             try await MLXGuardedEvaluation.run(counting: counter) { throw InferenceError.generationFailed("own") }
         }
         #expect(!counter.any)
+    }
+
+    @Test("the counter announces the first start and the last end, not the nesting between")
+    func announcesEdges() {
+        let counter = MLXEvaluationCounter()
+        let seen = Mutex<[Bool]>([])
+        counter.onChange { seen.withLock { $0.append(counter.any) } }
+        counter.enter()
+        counter.enter()
+        counter.leave()
+        counter.leave()
+        #expect(seen.withLock { $0 } == [true, false])
+        counter.onChange(nil)
     }
 
     // MARK: Placement (source scan)

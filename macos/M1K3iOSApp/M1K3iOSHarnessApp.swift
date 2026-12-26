@@ -41,6 +41,7 @@
 
 import M1K3Avatar
 import M1K3Diagnostics
+import M1K3MLX
 import SwiftUI
 import UIKit
 
@@ -52,7 +53,7 @@ struct M1K3iOSApp: App {
     /// Did the last session close cleanly? (#750) Owned here, like the Mac's delegate owns its
     /// guard, so the mark is set before AppCore builds: a crash while building still leaves it.
     @State private var sessionGuard = SessionGuard(
-        storage: UserDefaults.standard, inert: AppCore.sessionGuardInert
+        storage: UserDefaults.standard, inert: AppCore.sessionGuardInert, freeMemoryMB: AppCore.freeMemoryMB
     )
     /// A standing mark found before AppCore existed, handed over once it does.
     @State private var pendingUnclean: Date?
@@ -83,6 +84,10 @@ struct M1K3iOSApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            // A session that ends soon after one of these was probably killed for memory, which no crash report says.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                sessionGuard.noteMemoryWarning()
+            }
             .onChange(of: scenePhase) { previous, phase in
                 // Shed MLX weights on a true background (jetsam hygiene), re-warm on
                 // return. `.inactive` (Control Center, an alert) never sheds the model, so a transient
@@ -138,8 +143,12 @@ struct M1K3iOSApp: App {
         do {
             let built = try AppCore()
             core = built
+            sessionGuard.watch { built.sessionMoment }
+            MLXBrainProvider.onEvaluatingChange { [sessionGuard] in
+                Task { @MainActor in sessionGuard.noteModelRunning(MLXBrainProvider.evaluating) }
+            }
             if let pendingUnclean {
-                built.noteUncleanExit(openedAt: pendingUnclean)
+                built.noteUncleanExit(openedAt: pendingUnclean, last: sessionGuard.previousNote)
                 self.pendingUnclean = nil
             }
         } catch {
@@ -152,7 +161,11 @@ struct M1K3iOSApp: App {
     @MainActor
     private func markSessionActive() {
         guard let since = sessionGuard.begin() else { return }
-        if let core { core.noteUncleanExit(openedAt: since) } else { pendingUnclean = since }
+        if let core {
+            core.noteUncleanExit(openedAt: since, last: sessionGuard.previousNote)
+        } else {
+            pendingUnclean = since
+        }
     }
 
     private var bootLoadingView: some View {

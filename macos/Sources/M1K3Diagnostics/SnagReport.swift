@@ -8,7 +8,7 @@
 //  stored properties are the whole of what leaves, pinned by reflection in SnagReportTests: when
 //  the session began, when the next launch noticed, the brain, the app and system versions, and
 //  any MetricKit crash summaries the device kept (`MetricPayloadSummary.line`, never raw payload
-//  JSON). The body ends on "What were you doing when it happened?", the one line that can lead
+//  JSON). The body opens on "What were you doing when it happened?", the one line that can lead
 //  to a fix; the user types it or not.
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-29, Confidence 0.8 (pure, TDD-pinned; the sheet and
@@ -22,6 +22,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-30 — `subject(system:version:)`, for BrainFailureReport too. Confidence 0.8.
 //  Review: claude-opus-5-5, 2026-11-21 — `mlxErrors`: MLX's own messages from `MLXFailureLedger`, a section of their
 //  own and redacted like the crash lines (15 iPhone crash logs carried no message; the next report will). Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-26 — the device model and the last moment (`SessionNote`); the question moves to
+//  the top and asks which of a crash, a freeze or a force-quit it was. Confidence 0.85.
 //
 
 import Foundation
@@ -48,10 +50,13 @@ public struct SnagNote: Sendable, Equatable {
     public let openedAt: Date
     /// When this launch noticed.
     public let noticedAt: Date
+    /// What that session was last doing, when its version kept a note.
+    public let last: SessionNote?
 
-    public init(openedAt: Date, noticedAt: Date) {
+    public init(openedAt: Date, noticedAt: Date, last: SessionNote? = nil) {
         self.openedAt = openedAt
         self.noticedAt = noticedAt
+        self.last = last
     }
 }
 
@@ -66,6 +71,10 @@ public struct SnagReport: Sendable, Equatable {
     public var build: String
     /// "macOS 27.0", "iOS 27.0": one build ships to both, so the version alone can't say which.
     public var system: String
+    /// "iPhone17,1", "Mac14,2" (`DeviceModel`).
+    public var device: String
+    /// What that session was last doing; nil when its version kept no note.
+    public var last: SessionNote?
     /// MetricKit digest lines for crashes this device kept, newest first. Often empty.
     public var crashLines: [String]
     /// MLX's own error messages this device kept (`MLXFailureLedger.lines`), newest first: the line a crash
@@ -74,7 +83,7 @@ public struct SnagReport: Sendable, Equatable {
 
     public init(
         openedAt: Date, noticedAt: Date, brain: String, appVersion: String, build: String, system: String,
-        crashLines: [String], mlxErrors: [String] = []
+        device: String, last: SessionNote?, crashLines: [String], mlxErrors: [String] = []
     ) {
         self.openedAt = openedAt
         self.noticedAt = noticedAt
@@ -82,6 +91,8 @@ public struct SnagReport: Sendable, Equatable {
         self.appVersion = appVersion
         self.build = build
         self.system = system
+        self.device = device
+        self.last = last
         self.crashLines = crashLines
         self.mlxErrors = mlxErrors
     }
@@ -95,27 +106,58 @@ public enum SnagReportFormatter {
         return formatter
     }()
 
+    /// First in the body, with room under it: at the end, seven of eight senders left it blank.
+    public static let question = "What were you doing when it happened? "
+        + "And did M1K3 vanish by itself, freeze, or did you close it?"
+
+    /// "Last seen: answering, in voice mode, since … · Chat brain: Lil · Brain on the GPU: yes · Memory free when last
+    /// checked: 80 MB · Memory warnings: 2"
+    private static func lastSeen(_ note: SessionNote) -> String {
+        let doing = switch note.moment.activity {
+        case .startingUp: "starting up"
+        case .idle: "no answer under way"
+        case .downloadingBrain: "downloading a brain"
+        case .loadingBrain: "loading a brain"
+        case .longTask: "working on a long task"
+        case .answering: "answering"
+        }
+        var parts = ["Last seen: \(doing)\(note.moment.inVoiceMode ? ", in voice mode" : ""), "
+            + "since \(timestamp.string(from: note.since))"]
+        if let brain = note.moment.brain { parts.append("Chat brain: \(brain)") }
+        parts.append("Brain on the GPU: \(note.modelRunning ? "yes" : "no")")
+        if let free = note.freeMemoryMB { parts.append("Memory free when last checked: \(free) MB") }
+        if note.memoryWarnings > 0 { parts.append("Memory warnings: \(note.memoryWarnings)") }
+        return parts.joined(separator: " · ")
+    }
+
     /// The email body. Plain text: mail clients render mailto bodies verbatim.
     public static func body(_ report: SnagReport) -> String {
+        let memory = report.last?.saysMemory == true ? "the memory it had, " : ""
         var lines = [
-            "This email says M1K3 didn't close cleanly last time. It holds when that session began, the brain, "
-                + "the app and system versions, any crash summaries and brain errors this device kept, and anything "
-                + "you add below.",
+            question,
+            "",
+            "",
+            "This email says M1K3 didn't close cleanly last time. It holds when that session began and the next "
+                + "launch noticed, what M1K3 was doing, the brain, \(memory)the device model, "
+                + "the app and system versions, any crash summaries and brain errors this device kept, and anything you add.",
             "It does not hold anything you typed or said, or your memories and documents.",
             "",
             "What happened: M1K3 didn't close cleanly. That session began \(timestamp.string(from: report.openedAt)); "
                 + "the next launch noticed at \(timestamp.string(from: report.noticedAt)).",
-            // The brain the next launch restored: the one that crashed is not recorded.
-            "Brain now: \(report.brain) · App: \(report.appVersion) (\(report.build)) · \(report.system)",
         ]
+        if let last = report.last { lines.append(lastSeen(last)) }
+        // The brain the next launch restored, which may not be the one that was running.
+        lines.append(
+            "Brain now: \(report.brain) · App: \(report.appVersion) (\(report.build)) · "
+                + "\(report.system) · \(report.device)"
+        )
         if !report.crashLines.isEmpty {
             lines += ["", "Crash summaries this device kept:"] + report.crashLines
         }
         if !report.mlxErrors.isEmpty {
             lines += ["", "Brain errors this device kept:"] + report.mlxErrors
         }
-        lines += ["", "What were you doing when it happened?", ""]
-        return lines.joined(separator: "\n")
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// The body as the sheet shows it. `DiagnosticRedactor` runs over the crash lines only (a
