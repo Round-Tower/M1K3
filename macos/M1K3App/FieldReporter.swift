@@ -30,6 +30,7 @@
 //  SnagReport for the same sheet and send. Confidence 0.8.
 //  Review: claude-opus-5-5, 2026-11-21 — the snag report carries `MLXFailureLedger`'s lines (MLX's own message,
 //  written before the trap). Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-26 — and the Mac's model and the last moment. Confidence 0.85.
 //
 
 import AppKit
@@ -97,6 +98,8 @@ enum FieldReporter {
             appVersion: infoString("CFBundleShortVersionString"),
             build: infoString("CFBundleVersion"),
             system: "macOS \(os.majorVersion).\(os.minorVersion)",
+            device: DeviceModel.identifier,
+            last: note.last,
             crashLines: crashLines,
             mlxErrors: MLXFailureLedger.standard.lines()
         )

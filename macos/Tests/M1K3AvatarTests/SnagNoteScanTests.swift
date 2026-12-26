@@ -16,6 +16,7 @@
 //  the scrub and the canary pass, the Mac sheet's snag kind, and visionOS-safe glass. Confidence 0.65.
 //  Review: Kev + claude-opus-5.5, 2026-10-30 — pins the banner out of the window's sizing and the root's floor at
 //  chatDetail's 520 (the overflow Kev found on the Mac check). Confidence 0.65.
+//  Review: claude-opus-5-6, 2026-12-26 — pins the note beside the mark in both shells. Confidence 0.65.
 //
 
 import Foundation
@@ -158,6 +159,32 @@ struct SnagNoteScanTests {
         let sheet = try Self.code("M1K3App/FieldReportSheet.swift")
         let snagCase = try #require(sheet.range(of: "case .snag:"))
         #expect(sheet[snagCase.upperBound...].contains("Nothing you typed"))
+    }
+
+    @Test("both shells keep the note beside the mark, and hand the last session's to the report")
+    func shellsKeepTheNote() throws {
+        let mac = try Self.code("M1K3App/M1K3App.swift")
+        let ios = try Self.code("M1K3iOSApp/M1K3iOSHarnessApp.swift")
+        for app in [mac, ios] {
+            #expect(app.contains("sessionGuard.watch {"))
+            #expect(app.contains("last: sessionGuard.previousNote"))
+            #expect(app.contains("sessionGuard.noteModelRunning(MLXBrainProvider.evaluating)"))
+        }
+        #expect(ios.contains("UIApplication.didReceiveMemoryWarningNotification"))
+        #expect(ios.contains("sessionGuard.noteMemoryWarning()"))
+        for draft in try [
+            Self.body(of: "snagDraft", in: Self.code("M1K3App/FieldReporter.swift")),
+            Self.body(of: "snagDraft", in: Self.code("M1K3iOSApp/AppCore+Snag.swift")),
+        ] {
+            #expect(draft.contains("last: note.last"))
+            #expect(draft.contains("device: DeviceModel.identifier"))
+        }
+        // The sheets promise "the whole message": they name what the note added.
+        for path in ["M1K3App/FieldReportSheet.swift", "M1K3iOSApp/AppCore+Snag.swift"] {
+            let sheet = try Self.code(path)
+            #expect(sheet.contains("what M1K3 was doing"), "\(path)")
+            #expect(sheet.contains("the model"), "\(path)")
+        }
     }
 
     /// The guard is inert under the harness and in Debug unless argv arms it, and LIVE in Release:

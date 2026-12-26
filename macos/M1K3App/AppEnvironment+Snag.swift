@@ -16,12 +16,15 @@
 //  Signed: Kev + claude-opus-5.5, 2026-10-29, Confidence 0.75 (verify-by-launch owed: a kill -9
 //  then a relaunch shows the banner; a ⌘Q, or a log out or restart, then a relaunch does not).
 //  Prior: none (new file).
+//  Review: claude-opus-5-6, 2026-12-26 — `sessionMoment` feeds the note beside the mark. Confidence 0.8.
 //  Known gap (after the freeze): if AppEnvironment() throws at the launch that found the mark, the
 //  snag is consumed and never offered; the ledger and the banner both live on the environment.
 //
 
 import Foundation
 import M1K3Diagnostics
+import M1K3Inference
+import M1K3LanguageModel
 import M1K3LogCore
 import M1K3Screengrab
 
@@ -39,11 +42,30 @@ extension AppEnvironment {
         #endif
     }
 
+    /// What this Mac is doing now, for the note beside the session's mark. The brain's name is read when the rest
+    /// changes: Mini stands in for a downloading Lil, and Private Cloud may be the pick.
+    var sessionMoment: SessionMoment {
+        let downloading = if case .downloading = modelLoad { true } else { false }
+        // The background upgrade never touches `modelLoad`.
+        let upgrading = if case .fetching = brainUpgrade { true } else { false }
+        return SessionMoment(
+            activity: .init(
+                answering: chat.isResponding, longTask: deepDelegationTaskLabel != nil,
+                downloading: downloading || upgrading, loading: modelLoad.isActive
+            ),
+            inVoiceMode: isVoiceModeActive,
+            brain: SessionMoment.brainLabel(
+                Self.answeringBrainName(persisted: selectedBrain.displayName),
+                privateCloudPicked: UserDefaults.standard.bool(forKey: PrivateCloudArming.selectedDefaultsKey)
+            )
+        )
+    }
+
     /// The previous session began at `openedAt` and never closed: hold the rating ask, and raise
     /// the offer for the chat surface (ContentView decides whether this band may see it).
-    func noteUncleanExit(openedAt: Date, now: Date = Date()) {
+    func noteUncleanExit(openedAt: Date, last: SessionNote?, now: Date = Date()) {
         reviewLedger.recordCrash(at: now)
-        snag = SnagNote(openedAt: openedAt, noticedAt: now)
+        snag = SnagNote(openedAt: openedAt, noticedAt: now, last: last)
         M1K3Log.logger(.launch)
             .notice("session: the last one didn't close cleanly (began \(openedAt, privacy: .public))")
     }

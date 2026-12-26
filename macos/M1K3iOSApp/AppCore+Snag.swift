@@ -22,11 +22,15 @@
 //  iOS 27), so it clears the mark. Confidence 0.75.
 //  Review: claude-opus-5-5, 2026-11-21 — both reports carry `MLXFailureLedger`'s lines: the snag report after a
 //  trap, the brain report when a brain keeps failing (the A13 phones on Pocket). Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-26 — `sessionMoment` feeds the note beside the mark; the snag report carries it
+//  with the device model, and the sheet's sentence names both. Confidence 0.8 (a device kill is still owed).
 //
 
 import Foundation
 import M1K3Chat
 import M1K3Diagnostics
+import M1K3Inference
+import M1K3LanguageModel
 import M1K3LogCore
 import M1K3Screengrab
 import OSLog
@@ -57,11 +61,30 @@ extension AppCore {
 
     /// The previous session began at `openedAt` and never closed (the app struct's SessionGuard
     /// says so): hold the rating ask, and raise the offer for the chat screen.
-    func noteUncleanExit(openedAt: Date, now: Date = Date()) {
+    func noteUncleanExit(openedAt: Date, last: SessionNote?, now: Date = Date()) {
         reviewLedger.recordCrash(at: now)
-        snag = SnagNote(openedAt: openedAt, noticedAt: now)
+        snag = SnagNote(openedAt: openedAt, noticedAt: now, last: last)
         Logger(subsystem: "app.m1k3", category: "launch")
             .notice("session: the last one didn't close cleanly (began \(openedAt, privacy: .public))")
+    }
+
+    /// What this phone is doing now, for the note beside the session's mark. Every read is observable.
+    var sessionMoment: SessionMoment {
+        SessionMoment(
+            activity: .init(
+                answering: chat.isResponding || isLooking,
+                downloading: isDownloadingBrain,
+                loading: brainLoad.isActive
+            ),
+            inVoiceMode: isVoiceModeActive,
+            brain: SessionMoment.brainLabel(answeringBrainName, privateCloudPicked: privateCloudArming.isOn)
+        )
+    }
+
+    /// Memory iOS would still give this process before it ends it. Nil on the Simulator, which answers 0.
+    nonisolated static func freeMemoryMB() -> Int? {
+        let bytes = os_proc_available_memory()
+        return bytes > 0 ? Int(bytes / 1_048_576) : nil
     }
 
     /// The redacted report for the sheet: SnagReportFormatter's scrub, then the canary pass,
@@ -75,6 +98,8 @@ extension AppCore {
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
             build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
             system: "\(device.systemName) \(device.systemVersion)",
+            device: DeviceModel.identifier,
+            last: note.last,
             crashLines: MobileMetricKitCollector.shared.recentCrashLines(),
             mlxErrors: MLXFailureLedger.standard.lines()
         )
@@ -86,11 +111,12 @@ extension AppCore {
         )
         return SnagDraft(
             intro: String(localized: """
-            This is the whole message: that M1K3 didn't close cleanly last time, when that session began, \
-            the brain, the app and system versions, and any crash summaries and brain errors this device kept. \
+            This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next \
+            launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system \
+            versions, and any crash summaries and brain errors this device kept. \
             Nothing you typed or said goes with it. It goes to \(RoundTowerReports.recipient) from your own mail app, \
             which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went \
-            wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that \
+            wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that \
             helps most.
             """),
             subject: SnagReportFormatter.subject(report),

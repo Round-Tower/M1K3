@@ -42,6 +42,7 @@ import M1K3Avatar
 import M1K3Diagnostics
 import M1K3Inference
 import M1K3Launch
+import M1K3MLX
 import M1K3Screengrab
 import os
 import SwiftUI
@@ -376,7 +377,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 env.mainWindowOnScreen = mainWindowOnScreen // replay the pre-launch report
                 environment = env
                 AppEnvironment.registerShared(env)
-                if let uncleanSince { env.noteUncleanExit(openedAt: uncleanSince) }
+                if let uncleanSince {
+                    env.noteUncleanExit(openedAt: uncleanSince, last: sessionGuard.previousNote)
+                }
+                sessionGuard.watch { env.sessionMoment }
+                MLXBrainProvider.onEvaluatingChange { [sessionGuard] in
+                    Task { @MainActor in sessionGuard.noteModelRunning(MLXBrainProvider.evaluating) }
+                }
                 // Read the disk facts once, off the main thread (refreshDownloads scans detached), so the
                 // semantic-memory offer's `scanned` is usually true before a picker or card renders (O4).
                 env.refreshDownloads()

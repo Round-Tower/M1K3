@@ -27,7 +27,9 @@ project:
   off; model downloads the user asks for; a user-initiated Private Cloud
   Compute turn; one exchange the user chooses to email us from a thumbs-down,
   or, after a session that didn't close cleanly, a short report of when it
-  began, the brain, the app and system versions and any crash summaries, or,
+  began and the next launch noticed, what M1K3 was doing (never what was
+  said), the brain, the memory it had, the device model, the app and system
+  versions and any crash summaries and brain errors, or,
   on a phone whose brain won't get ready, a short report of what M1K3 showed,
   the versions and its download log — each
   shown in full and editable before their own mail app opens it — M1K3 itself
@@ -102,4 +104,6 @@ turns those off yet.
      Teams needs one is Kev's call on #708). Confidence 0.85.
      Review: Kev + claude-opus-5.5, 2026-10-29 — #750: the list and the Teams paragraph name the short report M1K3
      offers once after a session that didn't close cleanly, sent the same way as an exchange. Confidence 0.85.
-     Review: Kev + claude-opus-5.5, 2026-10-30 — and the report a phone offers when a brain won't get ready. Confidence 0.85. -->
+     Review: Kev + claude-opus-5.5, 2026-10-30 — and the report a phone offers when a brain won't get ready. Confidence 0.85.
+     Review: claude-opus-5-6, 2026-12-26 — the snag report also says what M1K3 was doing, the memory it had and the
+     device model. Confidence 0.85. -->
