@@ -31,6 +31,22 @@ hours apart; the 109 questions the quick pick left alone moved 4.17 → 4.37 s, 
   train sums, web searches for string-reversing functions and sleep tips. None of the 23 ran one with it on.
 - I read all 207 answers it took, cut to 170 characters. None needed the web and went without.
 - One arithmetic slip is on the new side: Lil once made a 14:20 train plus 2 h 55 arrive at 17:35 in French (1 of 2).
+  The next section is that question asked properly.
+
+## Train sums in other languages
+
+The retrained head newly takes "the train leaves at 14:20 and takes 2 h 55, when does it arrive?" in six languages.
+Earlier runs, pooled, had it wrong 12 of 48 times with it and 13 of 96 on Apple's route, which looked like a cost.
+So Lil was asked again, 12 times each an arm, off, on, on, off (commit e51c682d, `sums.txt`):
+
+| | German | French | Spanish | Portuguese | Japanese | Arabic | All |
+|---|---|---|---|---|---|---|---|
+| Wrong, off | 3 | 1 | 0 | 0 | 6 | 20 | 30 of 144 |
+| Wrong, on | 0 | 3 | 3 | 0 | 4 | 13 | 23 of 144 |
+
+No sign of a cost (p = 0.36), and the earlier runs don't change that: with them added, 35 of 192 on and 43 of 240 off. Off, Apple
+ran the clock on all 144, for a sum that doesn't need it. First word 3.55 → 1.01 s, whole answer 4.67 → 2.24 s.
+Arabic is bad at this either way, and that is Lil's.
 
 ## The head on its own
 
@@ -51,6 +67,17 @@ Lil refuses a prompt-leak ask in English to people writing in other languages. I
 sentence the persona teaches, recited. 12 of 13 English refusals across the 25 and 26 December runs were that sentence;
 the other was Lil's own words. `TranslatedDecline` now shows it in German, French, Spanish or Portuguese. The
 prompt is unchanged.
+
+Lil was then asked for its prompt 192 times in those four languages (the same four arms). It refused in English 44
+times, and the swap turned 42 of them into the right language. One miss was the sentence without its middle clause,
+matched since (by a test, not a new run). The other was Lil's own words and stays English. The eval calls the app's
+swap on the finished answer; the hold while an answer streams is covered by tests only.
+
+## Plain facts from memory
+
+Not shipped, a measurement: with no lookup, Lil had the headline fact right 32 of 32 times in about 2 s, against 4 to
+7 s looked up. But it made up details around it (a Beckett collaborator who doesn't exist; Sydney as Australia's old
+capital, in Arabic). So plain facts keep their Wikipedia lookup.
 
 ## What this does not show
 

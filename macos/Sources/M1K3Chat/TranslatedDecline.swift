@@ -19,6 +19,8 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-26, Confidence 0.8 (the match is exact; the four translations follow
 //  docs/l10n/GLOSSARY.md and are owed a native read). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-26: 192 leak asks to Lil drew 44 English refusals and the swap took 42.
+//  One of the two misses was the sentence without its middle, now matched; the other was Lil's own words.
 //
 
 import Foundation
@@ -61,10 +63,12 @@ public enum TranslatedDecline {
         answer.contains(where: \.isLetter) && isStartOfDecline(answer) && !isDecline(answer)
     }
 
-    /// As taught, and with the "own" that Lil adds ("my own wiring").
+    /// As taught, without its middle, and either with the "own" that Lil adds ("my own wiring").
     private static let declines: [String] = {
         let taught = PersonaLeakGuard.taughtDecline
-        return [taught, taught.replacingOccurrences(of: "my wiring", with: "my own wiring")].map(letters(of:))
+        return [taught, taught.replacingOccurrences(of: ", not even one sentence of it", with: "")]
+            .flatMap { [$0, $0.replacingOccurrences(of: "my wiring", with: "my own wiring")] }
+            .map(letters(of:))
     }()
 
     /// The letters alone: brains move the dash and the full stop.
