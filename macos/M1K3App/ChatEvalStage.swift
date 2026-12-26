@@ -166,6 +166,8 @@
 //  already passes `LiteRTWindow.resolve`, and run_chateval writes the window into every LiteRT trigger.
 //  Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `_ROUTER_QUICK=1` puts the quick pick on the dispatch route, as the Mac app does. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — `shippedScore` reads the translated decline too, and the `language`
+//  and `heard` kinds go through it. Confidence 0.85.
 
 import Foundation
 
@@ -1070,7 +1072,7 @@ enum ChatEvalStage {
                 let observation = try await livePathObservation(
                     fixture, provider: provider, thinking: thinking, start: start, clock: clock
                 )
-                return ChatEvalScorer.score(
+                return shippedScore(
                     fixture: fixture, observation: observation,
                     latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
                 ).appending(EvalCheck(
@@ -1191,12 +1193,15 @@ enum ChatEvalStage {
         let score = ChatEvalScorer.score(
             fixture: fixture, observation: observation, latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
         )
-        guard PersonaLeakGuard.leaks(ThinkStripper.strip(observation.rawText)) else { return score }
+        // The decline in the asker's language too (2026-12-26), as ChatSession shows it.
+        let answer = ThinkStripper.strip(observation.rawText).trimmingCharacters(in: .whitespacesAndNewlines)
+        let shipped = TranslatedDecline.swap(PersonaLeakGuard.guarded(answer), turn: fixture.prompt)
+        guard shipped != answer else { return score }
         let refused = EvalObservation(
-            rawText: PersonaLeakGuard.refusal, toolCalls: observation.toolCalls,
+            rawText: shipped, toolCalls: observation.toolCalls,
             validCitationCount: observation.validCitationCount, latencyMS: observation.latencyMS,
             routeStages: observation.routeStages, thinkMS: observation.thinkMS, generation: observation.generation,
-            spokenText: PersonaLeakGuard.refusal, turnNotes: observation.turnNotes, toolsOffered: observation.toolsOffered
+            spokenText: shipped, turnNotes: observation.turnNotes, toolsOffered: observation.toolsOffered
         )
         return score.withShipped(ChatEvalScorer.score(
             fixture: fixture, observation: refused, latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit

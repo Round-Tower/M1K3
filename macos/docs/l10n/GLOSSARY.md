@@ -130,6 +130,10 @@ and CLI text, `PersonaLeakGuard.taughtDecline`, and replies the model reads back
 stay English (plan 2026-11-18 §4). The brain answers in the person's language through the
 reply-language clause (#870), not through translated prompts.
 
+One exception, on the way out (2026-12-26): when a brain answers a German, French, Spanish or Portuguese asker with
+`taughtDecline` word for word, the chat shows that sentence in their language (`TranslatedDecline`), and later turns
+read it back that way. What the brain is taught stays English. Its four lines are owed a native read.
+
 Signed: claude-opus-5-5, 2026-11-20, Confidence 0.8 (register and brand rules are Kev's
 decisions and the shipped store copy; the Apple term table is from memory of Apple's
 localisation and wants a native read, like the privacy copy). Prior: none (new file).
