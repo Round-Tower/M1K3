@@ -16,10 +16,15 @@
 //      other language only the head's own `web`, `script` and `unsure` labels stand guard.
 //    · The weights belong to one vector space. Any other embedder's fingerprint is silence.
 //
-//  Trained by tools/router/train_pick_head.py, scored once on a blind set by another model.
+//  Trained by tools/router/train_pick_head.py and scored on blind rounds other models wrote.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-25, Confidence 0.8 (pure and pinned; the training data is synthetic).
 //  Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — retrained on 6,808 prompts, now with the second message of a chat (it
+//  still reads that message alone), puzzles that name times, privacy, prices and transport; the web rule is tighter.
+//  Head alone, on 4,480 blind prompts: 1,265 spoken and 24 wrong, was 1,188 and 26; web questions taken 6 of 1,140,
+//  was 15. The floors were set on five of those six rounds; the sixth reads 286 spoken, 8 wrong. `bareWhere` added.
+//  Confidence 0.85 (synthetic prompts still; second messages have no chateval).
 
 import Foundation
 
@@ -95,12 +100,23 @@ public enum QuickPick {
               !ToolGroupRouter.memoryWrite(question), !ToolGroupRouter.schedulesSomething(question),
               !namesTheWeb(question), ToolGroupRouter.deviceTools(question).count < 2
         else { return nil }
+        if tool == "current_location", bareWhere(question) { return nil }
         guard tool == "recent_activity" else { return ToolPick(tool: tool, query: "") }
         // The look-back's window rides in the query, and only these words change it from the last week
         // (ActivityWindow.parse). A count ("the last 3 days") is left to the picker that can write one.
         guard !question.contains(where: \.isNumber) else { return nil }
         let day = ["yesterday", "today"].first { ToolGroupRouter.mentions(question, any: [$0]) }
         return ToolPick(tool: tool, query: day ?? "")
+    }
+
+    /// "Where?" after "when was Jane Austen born?": the head reads one message, not the chat, and heard "where am I"
+    /// (blind round 4). Retrained it reads that at 0.92 under a 0.94 floor, so this is the margin. An English where
+    /// that asks about neither the user nor this Mac is about something else.
+    static func bareWhere(_ question: String) -> Bool {
+        ToolGroupRouter.mentions(question, any: ["where", "wheres"]) && !ToolGroupRouter.mentions(question, any: [
+            "am i", "i am", "im", "i m", "are we", "we are", "find me", "my location", "here",
+            "mac", "macbook", "imac", "computer", "machine", "laptop", "pc", "device",
+        ])
     }
 
     /// A second ask for the web beside a local one ("my notes and search the web", "the time and the weather"): the

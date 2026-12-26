@@ -12,12 +12,17 @@ app itself (M1K3_SELFTEST_QVEC, QueryVectorStage.swift), so the head trains on t
 point: train_tool_router.py rewrites the gate and the group head on every run (#631).
 
 Two floors, one for `none` and one for a tool, are the lowest at which the cross-validated picks that would speak are
-PRECISION right; `none` must also take no more than WEB_LEAK of the turns that need the web (challenger, 2026-12-25). The folds are grouped by kind and language, so a fold never trains on its own paraphrases. The blind sets
+PRECISION right; `none` must also take no more than WEB_LEAK of the turns that need the web, on the folds and again on the blind rounds
+already read (SPENT_ROUNDS) (challenger, 2026-12-25). The folds are grouped by kind and language, so a fold never trains on its own paraphrases. The blind sets
 (data/pick_head_blind.json) were written by models that wrote none of the training set, and are scored after the
-floors are fixed: never tune on them, and write a new round when one has been read. Chateval fixtures and near-copies of them or of the blind set may not train.
+floors are fixed: once one has been read it is spent (it joins SPENT_ROUNDS), so write a new round to judge by. Through round 5 the labeller was the
+model that wrote the training set, and items the two disagreed on were dropped (web ones kept from round 2 on, round 4
+aside), so those rounds read high. Round 6 shares no model with the training set. Chateval fixtures and near-copies of them or of the blind set may not train.
 
 Signed: Kev + claude-opus-5-6, 2026-12-25, Confidence 0.8 (the group head's recipe on a better vector; synthetic data).
 Prior: none (new file).
+Review: Kev + claude-opus-5-6, 2026-12-26 — WEB_LEAK 1% → 0.5%, chosen after blind rounds 1-4 had been read. A
+review found round 5 held no second messages, so round 6 was written before the last training. Confidence 0.85.
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 import warnings
 from collections import Counter
 from pathlib import Path
@@ -43,12 +49,23 @@ CHECK = HERE / "data" / "pick_head_check.json"
 OUT = MACOS / "Sources" / "M1K3Chat" / "QuickPickWeights.swift"
 PRECISION = 0.98
 # The most `none` may take of the turns that need the web: that answer loses its web tools, so the user hears stale news.
-WEB_LEAK = 0.01
+WEB_LEAK = 0.005
 C = 30.0
 WIDTH = 512
 # Labels that never speak (QuickPick.tools leaves them out): a web read, anything that acts, a turn it can't settle.
 QUIET = ("web", "script", "unsure")
 NEAR_COPY = 0.5
+# Rounds that have been read can't judge a head any more, so they set the web floor beside the practice folds: the folds
+# hold easier web questions than people ask (7 of round 5's 355 got past them, 2026-12-26). The last round judges.
+SPENT_ROUNDS = (1, 2, 3, 4, 5)
+BLIND_ROUNDS = {
+    1: "by a second model",
+    2: "by a third, aimed at the web, two asks in one and indirect writes",
+    3: "by the third, puzzles that name times, privacy, greetings, writing and web questions that look timeless",
+    4: "by the third, the second message of a chat, read without the first",
+    5: "by the third, single messages, prices and transport added, written after the web rule was set",
+    6: "by a fourth model and labelled by a fifth, second messages, where, calendar, system and two asks in one",
+}
 
 
 def grams(text: str) -> set[str]:
@@ -110,7 +127,7 @@ def render_swift(
         chunks = [", ".join(f"{v:.6g}" for v in values[i : i + 10]) for i in range(0, len(values), 10)]
         return "[\n            " + ",\n            ".join(chunks) + ",\n        ]"
 
-    header = "\n".join(f"//  {note}" for note in notes)
+    header = "\n".join(line for note in notes for line in textwrap.wrap(note, 112, initial_indent="//  ", subsequent_indent="//    "))
     return f"""//
 //  QuickPickWeights.swift
 //  M1K3Chat
@@ -124,7 +141,7 @@ enum QuickPickWeights {{
     static let fingerprint = "{fingerprint}"
     /// Row order of `weights` and `biases`.
     static let labels: [String] = [{", ".join(f'"{label}"' for label in labels)}]
-    /// Each the lowest floor at which cross-validated picks were {PRECISION:.0%} right.
+    /// Each the lowest floor at which cross-validated picks were {PRECISION:.0%} right; `none` also has the web rule's.
     static let noneFloor: Float = {none_floor:.6g}
     static let toolFloor: Float = {tool_floor:.6g}
     static let biases: [Float] = [{", ".join(f"{b:.6g}" for b in biases)}]
@@ -187,21 +204,28 @@ def main(argv: list[str]) -> int:
     none, tool = top == "none", ~np.isin(top, ("none", *QUIET))
     floors = [floor_for(confidence[mask], (top == truth)[mask]) for mask in (none, tool)]
     floors[0] = max(floors[0], leak_floor(confidence, none, truth == "web"))
-    says = spoken(top, confidence, *floors)
     model.fit(x, truth)
     read = model.predict_proba(held)
     blind_top, blind_confidence = labels[read.argmax(1)], read.max(1)
+    spent = np.array([i["round"] in SPENT_ROUNDS for i in blind])
+    floors[0] = max(floors[0], leak_floor(blind_confidence[spent], (blind_top == "none")[spent], (want == "web")[spent]))
+    says = spoken(top, confidence, *floors)
     blind_says = spoken(blind_top, blind_confidence, *floors)
     notes = [
         f"Trained on {len(items)} synthetic prompts in ten languages (tools/router/data/pick_head_train.json).",
         f"Cross-validated: speaks on {says.sum()} of {len(items)}, {(top == truth)[says].sum()} right.",
     ]
+    notes.append("The head alone, before QuickPick.swift's word guards. Rounds "
+                 f"{SPENT_ROUNDS[0]}-{SPENT_ROUNDS[-1]} have been read and set the web floor; the last is the judge:")
     rounds = np.array([i["round"] for i in blind])
-    for number, what in ((1, "by a second model"), (2, "by a third, aimed at the web, two asks in one and indirect writes")):
+    disputed = np.array([i.get("disputed", False) for i in blind])
+    for number, what in BLIND_ROUNDS.items():
         side = blind_says & (rounds == number)
         web = (rounds == number) & (want == "web")
+        lost = side & web & (blind_top == "none")
         notes.append(f"Blind {number}, {what}: speaks on {side.sum()} of {(rounds == number).sum()}, "
-                     f"{(blind_top == want)[side].sum()} right; {(side & web).sum()} of {web.sum()} web questions taken.")
+                     f"{(blind_top == want)[side].sum()} right; of {web.sum()} web questions, {lost.sum()} read as none "
+                     f"({(lost & disputed).sum()} disputed) and {(side & web & ~lost).sum()} as a tool.")
     args.out.write_text(render_swift(fingerprint, list(labels), model.coef_, model.intercept_, *floors, notes))
     if args.out == OUT:
         checks = []

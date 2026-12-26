@@ -15,7 +15,7 @@ import Testing
 
 struct QuickPickTests {
     /// One axis per label; a scale of 10 puts a clean axis near 1 and a split pair near 0.5.
-    private static let labels = ["none", "datetime", "knowledge", "activity", "web", "script", "unsure"]
+    private static let labels = ["none", "datetime", "knowledge", "activity", "location", "web", "script", "unsure"]
     private let head = QuickPick.Head(
         fingerprint: "test/space", labels: labels,
         weights: labels.indices.map { row in labels.indices.map { $0 == row ? 10 : 0 } },
@@ -56,7 +56,7 @@ struct QuickPickTests {
         #expect(pick("tell me a joke", axis("none"), space: "hashing") == nil)
         #expect(pick("tell me a joke", [1, 0]) == nil)
         #expect(pick("tell me a joke", Self.labels.map { _ in 0 }) == nil)
-        #expect(pick("tell me a joke", [.nan, 0, 0, 0, 0, 0, 0]) == nil)
+        #expect(pick("tell me a joke", [.nan, 0, 0, 0, 0, 0, 0, 0]) == nil)
     }
 
     @Test("the user's own words win: a web ask or a now-word never reads as no tool", arguments: [
@@ -96,6 +96,27 @@ struct QuickPickTests {
     ])
     func writesStayQuiet(question: String) {
         #expect(pick(question, axis("knowledge")) == nil)
+    }
+
+    @Test("a bare where, asked about something else in the chat, is not where this Mac is", arguments: [
+        "Where?", "Where is it?", "And where was that?", "wheres that", "Where was this filmed?",
+        "Where in the US was he born?", "Where can I buy it?", "Where's my package?",
+    ])
+    func bareWhereStaysQuiet(question: String) {
+        #expect(pick(question, axis("location")) == nil)
+    }
+
+    @Test("a where about the user's own papers is still a notes read")
+    func whereInMyNotes() {
+        #expect(pick("Where's the lease?", axis("knowledge"))?.tool == "search_knowledge")
+    }
+
+    @Test("where the user is keeps its tool", arguments: [
+        "where am I", "where the heck are we right now", "can you tell me where I am", "Where's the MacBook right now?",
+        "where is this machine", "¿Dónde estoy?", "what city is my laptop in",
+    ])
+    func whereAmIIsTheLocation(question: String) {
+        #expect(pick(question, axis("location"))?.tool == "current_location")
     }
 
     @Test("every tool a label names is one the app may run by itself")
