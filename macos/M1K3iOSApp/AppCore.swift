@@ -245,6 +245,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 31) — `ingest(url:)` hands the URL to the
 //  ingester, which reads the file off the main actor; the read used to block the UI for a large file. Confidence
 //  0.8, not tried on a device.
+//  Review: claude-opus-5-6, 2026-12-26 — `readout`: which answer is being read, for its Stop. Confidence 0.85.
 
 import AVFoundation
 #if os(iOS)
@@ -515,8 +516,17 @@ final class AppCore {
     @ObservationIgnored var autoSpeakGeneration = 0
     /// An auto-spoken answer holds the ducking speech session (taken at its first sentence, released at its end).
     @ObservationIgnored var answerAudioHeld = false
-    /// An answer is being read aloud: the Send button shows Stop until it's done.
-    var isSpeakingAnswer = false
+    /// The answer being auto-spoken (AppCore+AutoSpeak); nil when none is.
+    var autoSpokenMessage: UUID?
+    /// An answer is being auto-spoken: the Send button shows Stop until it's done.
+    var isSpeakingAnswer: Bool {
+        autoSpokenMessage != nil
+    }
+
+    /// The answer whose speaker button was tapped, until its reading ends (AppCore+VoiceOutput).
+    var readout = ReadoutState()
+    /// The last hand-back of the speech session. The next reading waits for it, so it can't land underneath.
+    @ObservationIgnored var speechRelease: Task<Void, Never>?
     /// Set when voice mode opens on its chime: the first listen then skips its tick (VoiceModeEarcons).
     @ObservationIgnored var voiceFirstListenPending = false
     /// iOS is carrying the brain download (a continued-processing task): the person may leave the app, the screen may

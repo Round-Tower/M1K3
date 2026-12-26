@@ -45,6 +45,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-14 — `onKeep`: a read's answer offers "Keep this" (files its text in Documents).
 //  Review: claude-opus-5-5, 2026-11-21 — `onReportFailure`: "Send a report" under a failed answer, the brain
 //  report saying "couldn't answer" with MLX's own messages. Verify-by-launch (`-forceMLXError`). Confidence 0.75.
+//  Review: claude-opus-5-6, 2026-12-26 — `isSpoken`: the speaker button is Stop while this answer is spoken.
 
 import M1K3AnswerBlocks
 import M1K3Chat
@@ -64,6 +65,8 @@ struct MessageBubble: View {
     /// transcript can't hold a sheet through the keyboard (Kev, 11-02).
     var onNeedsWork: () -> Void = {}
     var onSpeak: (String) -> Void = { _ in }
+    /// This answer is being spoken: its speaker button is Stop.
+    var isSpoken = false
     /// "Keep this": file the text this read answered about in Documents. nil hides the button.
     var onKeep: (() async -> Bool)?
     /// "Send a report" under a failed answer (nil hides it): a ready brain that fails turns, as Pocket does on the
@@ -151,8 +154,8 @@ struct MessageBubble: View {
     /// commits with it on Done. A tap on thumbs-down alone never clobbers a saved note.
     private var answerActions: some View {
         HStack(spacing: 6) {
-            Button { onSpeak(message.text) } label: { actionIcon("speaker.wave.2") }
-                .accessibilityLabel("Speak this answer")
+            Button { onSpeak(message.text) } label: { actionIcon(isSpoken ? "stop.fill" : "speaker.wave.2") }
+                .accessibilityLabel(isSpoken ? "Stop speaking" : "Speak this answer")
             Button { copyAnswer() } label: { actionIcon(didCopy ? "checkmark" : "doc.on.doc") }
                 .accessibilityLabel(didCopy ? "Copied" : "Copy this answer")
             ShareLink(item: message.text + ShareSignature.answerSuffix) { actionIcon("square.and.arrow.up") }

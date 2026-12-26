@@ -101,6 +101,21 @@ struct SpeechEntryGateTests {
         #expect(ranCurrent.value == true)
     }
 
+    @Test("stopped before the first audio: reported as handled, so no fallback voice reads the whole answer")
+    func stoppedBeforeFirstChunk() async {
+        // Kokoro takes a moment to make its first sentence, and the speaker button is Stop from the tap (2026-12-26).
+        // `false` means "nothing could be spoken, use the Apple voice": a stop must never say that.
+        let provider = EffectfulSpeechProvider()
+        let (stream, feed) = AsyncThrowingStream<TimedPCMChunk, Error>.makeStream()
+        let speaking = Task { await provider.speak(stream: stream, sampleRate: 24000) }
+        while await !provider.isSpeaking() {
+            await Task.yield()
+        }
+        await provider.stop()
+        feed.finish()
+        #expect(await speaking.value)
+    }
+
     /// The other way to be stale, and the one that used to sail straight through:
     /// nothing superseded this entry, the user just said stop while it was queued
     /// behind another render. `stop()` only ever interrupted the render already

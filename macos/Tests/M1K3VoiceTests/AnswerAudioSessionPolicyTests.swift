@@ -14,29 +14,38 @@ import M1K3Voice
 import Testing
 
 struct AnswerAudioSessionPolicyTests {
-    @Test("an utterance's end releases the session, unless voice mode has it or an auto-spoken answer holds it")
+    @Test("an utterance's end releases the session, unless voice mode, an auto-spoken answer or the next readout has it")
     func utteranceEnd() {
-        // A readout or the Settings sample ending: the music comes back up.
-        #expect(AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(voiceModeActive: false, answerHoldsSession: false))
-        // One sentence of an auto-spoken answer: the next sentence follows; the answer releases at its own end.
-        #expect(!AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(voiceModeActive: false, answerHoldsSession: true))
-        // Voice mode's echo-cancelled session: releasing it would kill the mic.
-        #expect(!AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(voiceModeActive: true, answerHoldsSession: false))
-        #expect(!AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(voiceModeActive: true, answerHoldsSession: true))
+        for voice in [false, true] {
+            for holds in [false, true] {
+                for waiting in [false, true] {
+                    let release = AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(
+                        voiceModeActive: voice, answerHoldsSession: holds, readoutWaiting: waiting
+                    )
+                    // Only one row releases, so the music comes back: a readout or the sample simply ending. Voice
+                    // mode's session carries the mic, an auto-spoken answer has more sentences, and a tap on
+                    // another answer's speaker has asked for the session next.
+                    let row: Comment = "voice \(voice) holds \(holds) waiting \(waiting)"
+                    #expect(release == (!voice && !holds && !waiting), row)
+                }
+            }
+        }
     }
 
-    @Test("an answer's end releases only when it is still the current answer, took the session, and voice mode didn't")
+    @Test("an answer's end releases only when it is current, took the session, and nothing else has claimed it")
     func answerEnd() {
         for isCurrent in [false, true] {
             for holds in [false, true] {
                 for voice in [false, true] {
-                    let release = AnswerAudioSessionPolicy.releaseWhenAnswerEnds(
-                        isCurrent: isCurrent, holdsSession: holds, voiceModeActive: voice
-                    )
-                    // Only one row releases: a superseded answer's late end belongs to its successor, an answer
-                    // that never spoke holds nothing, and voice mode keeps the session it took.
-                    let row: Comment = "current \(isCurrent) holds \(holds) voice \(voice)"
-                    #expect(release == (isCurrent && holds && !voice), row)
+                    for waiting in [false, true] {
+                        let release = AnswerAudioSessionPolicy.releaseWhenAnswerEnds(
+                            isCurrent: isCurrent, holdsSession: holds, voiceModeActive: voice, readoutWaiting: waiting
+                        )
+                        // Only one row releases: a superseded answer's late end belongs to its successor, an answer
+                        // that never spoke holds nothing, and voice mode or the next readout keeps the session.
+                        let row: Comment = "current \(isCurrent) holds \(holds) voice \(voice) waiting \(waiting)"
+                        #expect(release == (isCurrent && holds && !voice && !waiting), row)
+                    }
                 }
             }
         }
