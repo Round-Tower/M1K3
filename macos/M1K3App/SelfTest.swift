@@ -47,6 +47,7 @@
 //  the blind read set on stdin through an MLX brain's TextReading seam.
 //  Review: Kev + claude-opus-5.5, 2026-11-15 (#838) — dispatches the Kokoro → Whisper round trip
 //  (M1K3_SELFTEST_TTSRT=1, TTSRoundTripStage.swift); no other change. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — dispatches QueryVectorStage (M1K3_SELFTEST_QVEC=1); no other change. Confidence 0.85.
 
 import Foundation
 import M1K3Chat
@@ -510,6 +511,11 @@ enum SelfTest {
         //     the metallib wall keeps out of `swift test`. EmbeddingGemma2RefStage.swift.
         if EmbeddingGemma2RefStage.isRequested {
             await EmbeddingGemma2RefStage.run(emit: emit)
+        }
+
+        // 8e. Optional query vectors for training a head (M1K3_SELFTEST_QVEC=1, prompts on stdin). QueryVectorStage.swift.
+        if QueryVectorStage.isRequested {
+            await QueryVectorStage.run(emit: emit)
         }
 
         // 11. Optional vision-chat probe (M1K3_SELFTEST_VISIONCHAT=1 +

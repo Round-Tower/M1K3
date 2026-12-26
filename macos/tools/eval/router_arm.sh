@@ -12,6 +12,8 @@
 #   head     --router dispatch --router-head --no-router-chain    (+ toolGroupRouter)
 #   chain    --router dispatch --no-router-head --router-chain    (+ toolChain)
 #   all      --router dispatch --router-head --router-chain       (all three: what the Mac ships, 2026-10-10)
+# The first three also pass --no-router-quick (2026-12-25): the quick pick sits in front of the head and would take
+# its fixtures. `all` keeps it on, because the Mac ships it on (toolQuickPick).
 # Since 2026-10-24 a bare `--router dispatch` means `all` (the Mac app's wiring), so each partial cell names its offs.
 # Each cell is saved to docs/evals/<date>-router-arm-<brain>-<config>-x3-ac.json (full answers).
 # A cell whose file already exists is skipped, so an interrupted evening resumes where it stopped.
@@ -35,6 +37,8 @@
 # Review: Kev + claude-opus-5-5, 2026-10-10 — `all`: the three flags together, the combination a flip ships.
 # Review: Kev + claude-opus-5.5, 2026-10-24 — run_chateval's dispatch now defaults head + chain on (the app's wiring), so
 # `routing`, `head` and `chain` pass --no-router-head / --no-router-chain to keep measuring what they always did.
+# Review: Kev + claude-opus-5-6, 2026-12-25 — `routing`, `head` and `chain` turn the quick pick off, to keep measuring
+# what they always did.
 
 setopt PIPE_FAIL NO_UNSET
 
@@ -64,9 +68,9 @@ done
 configs=(off routing head chain all)
 typeset -A flags
 flags[off]="--router off"
-flags[routing]="--router dispatch --no-router-head --no-router-chain"
-flags[head]="--router dispatch --router-head --no-router-chain"
-flags[chain]="--router dispatch --no-router-head --router-chain"
+flags[routing]="--router dispatch --no-router-quick --no-router-head --no-router-chain"
+flags[head]="--router dispatch --no-router-quick --router-head --no-router-chain"
+flags[chain]="--router dispatch --no-router-quick --no-router-head --router-chain"
 flags[all]="--router dispatch --router-head --router-chain"
 
 for b in $brains; do

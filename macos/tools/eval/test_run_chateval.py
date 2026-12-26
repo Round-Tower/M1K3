@@ -31,6 +31,7 @@ Review: Kev + claude-opus-5-5, 2026-11-19 — the reply-language switches: on by
 Review: Kev + claude-opus-5-5, 2026-12-18 — every LiteRT trigger carries its window: unset writes
 LITERT_WINDOW_DEFAULT (16,384), pinned to LiteRTWindow.standard by reading the Swift source; a run with no selected
 LiteRT brain still carries no key. Confidence 0.85.
+Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` pins. Confidence 0.85.
 """
 
 import json
@@ -721,6 +722,30 @@ def test_main_threads_router_search_to_the_trigger(tmp_path, monkeypatch, capsys
     assert f'{key}: "1"' in capsys.readouterr().out
     assert rc.main([*base, "--no-router-search"]) == 0
     assert key not in capsys.readouterr().out
+
+
+def test_main_threads_router_quick_to_the_trigger(tmp_path, monkeypatch, capsys):
+    app = tmp_path / "M1K3.app"
+    (app / "Contents").mkdir(parents=True)
+    with open(app / "Contents/Info.plist", "wb") as handle:
+        plistlib.dump({"CFBundleIdentifier": rc.BUNDLE_ID}, handle)
+    monkeypatch.setattr(rc, "sh", lambda *cmd: BATT_AC if cmd[-1] == "batt" else PMSET_G)
+    monkeypatch.setattr(rc, "running_instances", list)
+    base = ["--name", "x", "--brains", "big", "--app", str(app), "--dry-run", "--router", "dispatch"]
+    key = '"M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"'
+    assert rc.main(base) == 0
+    assert f'{key}: "1"' in capsys.readouterr().out
+    assert rc.main([*base, "--no-router-quick"]) == 0
+    assert key not in capsys.readouterr().out
+
+
+def test_router_quick_follows_the_mac_default_under_dispatch():
+    key = "M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"
+    assert _trig(router="dispatch")[key] == "1"
+    assert key not in _trig(router="dispatch", router_quick=False)
+    assert key not in _trig(router="off")
+    with pytest.raises(ValueError):
+        _trig(router="off", router_quick=True)
 
 
 def test_router_none_agent_follows_the_mac_default_under_dispatch():

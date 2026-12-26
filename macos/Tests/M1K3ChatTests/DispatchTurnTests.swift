@@ -43,6 +43,7 @@
 //  control), and the eval reads a none pick apart from a tool pick; `lookupOnTheUsersDocumentIsPlain` stays plain under
 //  the flag and records `doc-plain`; `nonePickAgentStaysOffTheWeb`: the none pick's agent gets no web tools.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -135,14 +136,20 @@ private func run(
     _ provider: Scripted, tools: [any AgentTool], pick: ToolPick?, hasPicker: Bool = true,
     activity: Activity = Activity(), question: String = "what time is it?", ageClause: String? = nil,
     egress: String? = nil, store: KnowledgeStore? = nil, history: [ChatTurn] = [],
-    staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false
+    staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
+    verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil,
+    quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
 ) async throws -> String {
     let route = PlainTurnRoute(
-        decide: { _ in .init(verdict: .tools, probability: 0.9) },
+        decide: { _ in .init(verdict: verdict, probability: 0.9) },
         instructions: nil,
-        pick: hasPicker ? { @Sendable _, _ in pick } : nil,
+        pick: hasPicker ? { @Sendable _, _ in
+            asked?.log.withLock { $0.append("slow picker") }
+            return pick
+        } : nil,
         staysLocal: staysLocal,
-        noneTakesAgent: noneTakesAgent
+        noneTakesAgent: noneTakesAgent,
+        quickPick: quickPick
     )
     let responder = try AgentRAGResponder(
         store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
@@ -158,6 +165,84 @@ private func run(
         text = StreamFold.fold(current: text, chunk: piece)
     }
     return text
+}
+
+/// The quick pick in the responder (2026-12-25): it reads the retrieval vector, answers before the slow picker, and
+/// its silence leaves the turn as it was.
+struct QuickPickTurnTests {
+    private let calls = Calls()
+    private var clock: Recording {
+        Recording(name: "datetime", output: "Friday 25 December 2026, 20:14", calls: calls)
+    }
+
+    @Test("a quick pick runs its tool and the slow picker is never asked; the eval sees `quick`")
+    func quickPickAnswersFirst() async throws {
+        let asked = Calls()
+        let seen = Mutex<[(String, Int, String)]>([])
+        let recorder = PickStageRecorder()
+        let text = try await ToolRouterWiring.$pickRecorder.withValue(recorder) {
+            try await run(
+                Scripted(["Quarter past eight."]), tools: [clock], pick: nil, asked: asked,
+                quickPick: { question, vector, space in
+                    seen.withLock { $0.append((question, vector.count, space)) }
+                    return ToolPick(tool: "datetime", query: "")
+                }
+            )
+        }
+        #expect(text == "Quarter past eight.")
+        #expect(calls.log.withLock { $0 } == ["datetime(what time is it?)"])
+        #expect(asked.log.withLock { $0 }.isEmpty)
+        #expect(recorder.stages == [.quick])
+        let embedder = HashingEmbeddingService()
+        let one = try #require(seen.withLock { $0.first })
+        #expect(one.0 == "what time is it?" && one.1 == embedder.dimension && one.2 == embedder.fingerprint)
+    }
+
+    @Test("a quiet quick pick asks the slow picker, as before")
+    func quietAsksTheSlowPicker() async throws {
+        let asked = Calls()
+        _ = try await run(
+            Scripted(["Quarter past eight."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
+            asked: asked, quickPick: { _, _, _ in nil }
+        )
+        #expect(asked.log.withLock { $0 } == ["slow picker"])
+        #expect(calls.log.withLock { $0 }.count == 1)
+    }
+
+    @Test("a quick pick of a tool this turn doesn't offer is silence: the slow picker sees the menu and names one that is")
+    func offMenuQuickPickIsSilence() async throws {
+        let asked = Calls()
+        _ = try await run(
+            Scripted(["Quarter past eight."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
+            asked: asked, quickPick: { _, _, _ in ToolPick(tool: "recent_activity", query: "") }
+        )
+        #expect(asked.log.withLock { $0 } == ["slow picker"])
+        #expect(calls.log.withLock { $0 } == ["datetime(what time is it?)"])
+    }
+
+    @Test("a quick none is a none: no tool runs, and the plain turn answers")
+    func quickNone() async throws {
+        let asked = Calls()
+        let text = try await run(
+            Scripted(["A joke."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
+            question: "tell me a joke", asked: asked, quickPick: { _, _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
+        )
+        #expect(text == "A joke.")
+        #expect(asked.log.withLock { $0 }.isEmpty && calls.log.withLock { $0 }.isEmpty)
+    }
+
+    @Test("a chat verdict never asks it")
+    func chatVerdictSkipsIt() async throws {
+        let asked = Calls()
+        _ = try await run(
+            Scripted(["Hello."]), tools: [clock], pick: nil, question: "hello there", verdict: .chat,
+            quickPick: { _, _, _ in
+                asked.log.withLock { $0.append("quick") }
+                return nil
+            }
+        )
+        #expect(asked.log.withLock { $0 }.isEmpty)
+    }
 }
 
 struct DispatchTurnTests {

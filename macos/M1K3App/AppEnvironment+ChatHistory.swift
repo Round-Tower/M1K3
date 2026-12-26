@@ -78,6 +78,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 (Kev: "Fixed true answer") — `fixedEgressFactsProvider`: on Pocket the
 //  chat responder answers a plain "what leaves?" ask with `egressFacts()` itself (LFM3 denied it on 3 of 10 runs).
 //  The delegation responder is left without it. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-25 — the quick pick is on (`-toolQuickPick NO` is the off arm). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -635,7 +636,7 @@ extension AppEnvironment {
             // What's true about M1K3 right now (a brain downloading, loading, just ready); nil when steady.
             appStateProvider: { AppEnvironment.appStateLine() },
             // The tool router: a turn it reads as plain chat skips the palette for one streamed
-            // generation; a tool turn tries the group head, then Apple's pick, and the app runs
+            // generation; a tool turn tries the quick pick, the group head, then Apple's pick, and the app runs
             // the read-only tool(s). Every tier, the head and chains are ON on the Mac since the
             // 2026-10-10 router arm (Lil 38/48 → 48/48 at half the latency, Big 3× faster, Mini's
             // head 0.6 s faster; docs/adr/0009); an explicit setting still wins. iOS routes every
@@ -653,7 +654,9 @@ extension AppEnvironment {
                     chain: ToolRouterWiring.chainEnabled(whenUnset: true),
                     searchHead: ToolRouterWiring.searchHeadEnabled(whenUnset: true),
                     // A picker `none` takes the agent turn (2026-11-19 route control); `-toolNoneToAgent NO` is off.
-                    noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true)
+                    noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true),
+                    // The quick pick, before Apple's 3 s one (2026-12-25); `-toolQuickPick NO` is off.
+                    quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true)
                 )
             },
             excludedKinds: excludedKinds
