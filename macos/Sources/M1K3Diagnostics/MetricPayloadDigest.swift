@@ -22,6 +22,8 @@
 //  against hand-built fixtures shaped like Apple's documented/sampled JSON —
 //  the exact real-device shape is verify-by-crash, not provable from here).
 //  Prior: Unknown.
+//  Review: claude-opus-5-6, 2026-12-26 — read against real payloads off an iPhone (iOS 27.3): the date carries no time
+//  zone, so every crash line went out undated and old crashes read as the latest one. Confidence 0.9; the line says no zone was given.
 //
 
 import Foundation
@@ -49,12 +51,17 @@ public enum MetricPayloadKind: String, Sendable, Equatable, CaseIterable {
 public struct MetricPayloadSummary: Sendable, Equatable {
     public let kind: MetricPayloadKind
     public let date: Date?
+    /// The payload gave no time zone, so `date` is its clock time read as UTC; `line` says so.
+    public let zoneAssumed: Bool
     public let appVersion: String?
     public let topFrame: String?
 
-    public init(kind: MetricPayloadKind, date: Date?, appVersion: String?, topFrame: String?) {
+    public init(
+        kind: MetricPayloadKind, date: Date?, zoneAssumed: Bool = false, appVersion: String?, topFrame: String?
+    ) {
         self.kind = kind
         self.date = date
+        self.zoneAssumed = zoneAssumed
         self.appVersion = appVersion
         self.topFrame = topFrame
     }
@@ -74,7 +81,11 @@ public struct MetricPayloadSummary: Sendable, Equatable {
     /// field that couldn't be read. Never the payload's raw text.
     public var line: String {
         var parts = [kind.rawValue]
-        if let date { parts.append(Self.lineFormatter.string(from: date)) }
+        if let date {
+            let stamp = Self.lineFormatter.string(from: date)
+            // No "Z" on a time whose zone is a guess: the report prints true UTC times beside it.
+            parts.append(zoneAssumed ? "\(stamp.dropLast()) (no time zone given)" : stamp)
+        }
         if let appVersion { parts.append("v\(appVersion)") }
         if let topFrame { parts.append(topFrame) }
         return parts.joined(separator: " · ")
@@ -109,6 +120,17 @@ public enum MetricPayloadDigest {
         return formatter
     }()
 
+    /// What a real iPhone writes ("2026-12-06 11:11:34", iOS 27.3), with no time zone. Whether it is UTC or
+    /// the phone's own clock is unknown (the payloads seen were from an Irish winter, where the two agree), so the
+    /// line carries the clock time and says no zone was given.
+    private nonisolated(unsafe) static let zonelessShape: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter
+    }()
+
     /// Summarize one payload's raw JSON. Malformed/non-object data degrades
     /// to `.unknown` with every field nil — never throws.
     public static func summarize(_ data: Data) -> MetricPayloadSummary {
@@ -118,9 +140,11 @@ public enum MetricPayloadDigest {
             return MetricPayloadSummary(kind: .unknown, date: nil, appVersion: nil, topFrame: nil)
         }
 
+        let stamp = date(in: root)
         return MetricPayloadSummary(
             kind: kind(of: root),
-            date: date(in: root),
+            date: stamp?.date,
+            zoneAssumed: stamp?.zoneAssumed ?? false,
             // Each key gets its OWN full-tree search, in preference order —
             // a shallow appBuildVersion in one array element must never win
             // over an appVersion that appears deeper/later in the tree.
@@ -140,11 +164,12 @@ public enum MetricPayloadDigest {
         return .unknown
     }
 
-    private static func date(in root: [String: Any]) -> Date? {
+    private static func date(in root: [String: Any]) -> (date: Date, zoneAssumed: Bool)? {
         guard let raw = (root["timeStampBegin"] as? String) ?? (root["timeStampEnd"] as? String) else {
             return nil
         }
-        return isoDate.date(from: raw) ?? nsDateDescriptionShape.date(from: raw)
+        if let date = isoDate.date(from: raw) ?? nsDateDescriptionShape.date(from: raw) { return (date, false) }
+        return zonelessShape.date(from: raw).map { ($0, true) }
     }
 
     /// Depth-bounded search for the first string value at `key`, anywhere in
