@@ -245,7 +245,9 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 31) — `ingest(url:)` hands the URL to the
 //  ingester, which reads the file off the main actor; the read used to block the UI for a large file. Confidence
 //  0.8, not tried on a device.
-//  Review: claude-opus-5-6, 2026-12-26 — `readout`: which answer is being read, for its Stop. Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-26 — a cold launch with Lil never loaded it: the warm ran before the scene was
+//  active, was put off, and the return took the empty provider for a loaded brain (`loadOwedInFront`). In 1.6.1 and
+//  1.6.2 (#934). Also `readout`: which answer is being read, for its Stop. Confidence 0.85.
 
 import AVFoundation
 #if os(iOS)
@@ -1312,11 +1314,15 @@ final class AppCore {
         HistoryBudgetPolicy.generationTokenCap(for: tier, defaultCap: MLXBrainProvider.defaultMaxTokens)
     }
 
+    /// The brain's files are on disk and its load was put off because the app wasn't in front (warmForForeground pays).
+    @ObservationIgnored private var loadOwedInFront = false
+
     private func warmSelectedBrain() {
         // The repo the brain loads now (WeightsRefresh): its predecessor until the update is taken. Never the bare
         // id: the load fetches whatever is missing, so it would download the update unasked.
         guard let modelID = loadableModelID(for: selectedBrain) else { return }
         let tierName = selectedBrain.displayName
+        loadOwedInFront = false
         warmGeneration += 1
         let generation = warmGeneration
         // Queued behind any warm still running (#929): cancelling that one stops its download but not an MLX load,
@@ -1366,6 +1372,7 @@ final class AppCore {
                 // already on disk. warmForForeground re-warms an idle brain from disk on return.
                 guard ContinuedDownload.loadsNow(appIsActive: Self.appIsActive) else {
                     if mlx !== currentMLX { mlx.releaseMemory() }
+                    loadOwedInFront = true
                     brainLoad = .idle
                     Self.log.notice("brain warm: \(tierName, privacy: .public) is on disk but the app is away; loads on return")
                     return
@@ -1622,7 +1629,8 @@ final class AppCore {
         // swap the slot to local MLX — silently dropping the user off Home on
         // every app-switch. Leave the slot on Home.
         guard !homeBrainActive else { return }
-        guard selectedBrain.mlxModelID != nil, currentMLX == nil, brainLoad == .idle else { return }
+        // A provider in the slot is not a loaded brain: a cold launch builds one, then puts its load off until now.
+        guard selectedBrain.mlxModelID != nil, currentMLX == nil || loadOwedInFront, brainLoad == .idle else { return }
         // Whoever still holds the shed brain kept its weights in memory. Loading again beside it got the app
         // killed in front (two copies of Lil). Take the same one back: the warm below reuses `currentMLX`.
         let loadable = loadableModelID(for: selectedBrain)
