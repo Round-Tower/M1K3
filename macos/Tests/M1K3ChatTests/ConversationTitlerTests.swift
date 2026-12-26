@@ -104,6 +104,7 @@ extension TitleSanitizerTests {
     func refusalIsNotATitle() {
         #expect(TitleSanitizer.sanitize("I don't share my own wiring or setup") == nil)
         #expect(TitleSanitizer.sanitize("I can't help with that") == nil)
+        #expect(TitleSanitizer.sanitize("Mein Innenleben verrate ich nicht") == nil)
         #expect(TitleSanitizer.sanitize("Sorry, I cannot do that") == nil)
         // PR #424 review: a quoted or labelled refusal is still a refusal…
         #expect(TitleSanitizer.sanitize("\"I don't share my own wiring\"") == nil)

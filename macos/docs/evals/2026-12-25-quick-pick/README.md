@@ -1,5 +1,7 @@
 # 2026-12-25: the quick pick, on against off
 
+> These are the first weights. The retrained ones, and Big, are in `../2026-12-26-quick-pick-follow-ups/`.
+
 Lil, `mlx-community/Qwen3.5-4B-MLX-4bit`, M1 Max 64 GB, macOS 27.2.1, on mains, Release, commit 5e60c9c8. One binary,
 the arms differ only by `--no-router-quick`. 241 questions, off-on-on-off, `--router dispatch` so it is wired like the
 app. The question it answers: does naming the tool from the retrieval vector (`toolQuickPick`) save the three-second

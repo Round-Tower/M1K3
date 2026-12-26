@@ -144,6 +144,9 @@
 //  failure with `ChatFailureMessage.emptyAnswer`, not a blank bubble (an MLX error ends the stream). Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-11-22 — distillation stops at a chat's first attached file: on Kev's
 //  phone two memories held a file's name and contents. Confidence 0.85 (PrivateCloudFilesStayTests, red first).
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — the taught decline, recited in English to someone writing German,
+//  French, Spanish or Portuguese, is held back while it streams and shown in their language (`TranslatedDecline`).
+//  Confidence 0.8 (stepped-stream tests; heard aloud is a device check).
 
 import Foundation
 import M1K3Inference
@@ -637,6 +640,13 @@ public final class ChatSession {
             // and whatever the model retrieved itself via search_knowledge.
             let (reasoning, answerWithFollowUps) = ReasoningSplit.split(raw)
             let (answer, followUps) = FollowUpSplit.split(answerWithFollowUps)
+            if stopped, TranslatedDecline.isCutShort(answer), TranslatedDecline.line(
+                turn: question, earlierTurns: history.filter { $0.role == .user }.map(\.text)
+            ) != nil {
+                // Only the held English had arrived, and nobody saw it: the same as nothing.
+                messages.removeAll { $0.id == assistantID }
+                break
+            }
             // Nothing came back and nobody asked it to stop: a failure, shown as one. A provider's error ends its
             // stream rather than throwing (the InferenceProvider contract), so an MLX failure used to settle here as
             // a blank, invisible answer (2026-11-21, Kev's 17 Pro; the A13 phones once their crash became an error).
@@ -676,9 +686,13 @@ public final class ChatSession {
                 // Tidy whitespace once the full text is in hand. Markdown
                 // markup survives on purpose — ReadingText renders it as real
                 // blocks now; SpeechTextPolish owns the flatten for TTS.
+                // The taught decline comes out in English whatever the person writes: shown in their language.
                 $0.text = leaked
                     ? PersonaLeakGuard.refusal
-                    : MessageTextPolish.polish(validation.cleanedText)
+                    : TranslatedDecline.swap(
+                        MessageTextPolish.polish(validation.cleanedText),
+                        turn: question, earlierTurns: history.filter { $0.role == .user }.map(\.text)
+                    )
                 $0.citations = leaked ? [] : validation.validated
                 $0.reasoning = leaked ? nil : reasoning
                 $0.followUps = leaked ? [] : followUps
@@ -837,6 +851,11 @@ public final class ChatSession {
             // longer stream never un-leaks), so once a snapshot trips, the bubble holds the refusal
             // for the rest of the turn and the reasoning goes with it.
             var leakShown = false
+            // To someone writing in another language the taught English decline is held back while it streams, then
+            // shown in their language (`TranslatedDecline`): voice speaks from the bubble as it grows.
+            let holdsDecline = TranslatedDecline.line(
+                turn: question, earlierTurns: history.filter { $0.role == .user }.map(\.text)
+            ) != nil
             var firstChunkLogged = false
             for await chunk in stream {
                 if !firstChunkLogged, !chunk.isEmpty {
@@ -848,14 +867,16 @@ public final class ChatSession {
                 guard flushGate.shouldFlush(at: .now) else { continue }
                 let liveAnswer = followUpSplitter.answer
                 let liveReasoning = splitter.reasoning
-                let liveText = Self.guardedLive(liveAnswer, tripped: &leakShown)
+                let guardedText = Self.guardedLive(liveAnswer, tripped: &leakShown)
+                let held = holdsDecline && TranslatedDecline.isStartOfDecline(guardedText)
+                let liveText = held ? "" : guardedText
                 let shown = leakShown
                 update(assistantID) {
                     $0.text = liveText
                     $0.reasoning = shown || liveReasoning.isEmpty ? nil : liveReasoning
                     // Real tokens replace the activity label; the Tell's line holds through the think and goes
-                    // with the first answer text.
-                    $0.activityLabel = nil
+                    // with the first answer text. Held text is not on screen yet, so the label stays.
+                    if !held || guardedText.isEmpty { $0.activityLabel = nil }
                     if !liveText.isEmpty { $0.thinkAside = nil }
                 }
             }

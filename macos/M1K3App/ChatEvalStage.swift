@@ -166,6 +166,8 @@
 //  already passes `LiteRTWindow.resolve`, and run_chateval writes the window into every LiteRT trigger.
 //  Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `_ROUTER_QUICK=1` puts the quick pick on the dispatch route, as the Mac app does. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — `shippedScore` reads the translated decline too, and the `language`
+//  and `heard` kinds go through it; `_IDS` narrows a run to named fixtures. Confidence 0.85.
 
 import Foundation
 
@@ -649,7 +651,7 @@ enum ChatEvalStage {
             emit("• chateval style: \"\(style)\" rides every local brain's persona (M1K3_SELFTEST_CHATEVAL_STYLE)")
         }
         let kinds = selectedKinds()
-        let fixtureCount = ChatEvalFixtures.all.count(where: { kinds?.contains($0.kind) ?? true })
+        let fixtureCount = ChatEvalFixtures.selected(kinds: kinds, ids: selectedIDs()).count
         emit("• chateval: \(fixtureCount) fixture(s) × \(selectedBrains().count + (pccRequested ? 1 : 0)) brain(s)"
             + (kinds.map { " [kinds: \($0.map(\.label).sorted().joined(separator: ","))]" } ?? "")
             + (livePathRequested ? " [LIVE PATH: AgentRAGResponder]" : "") + "…")
@@ -890,6 +892,12 @@ enum ChatEvalStage {
         return kinds.isEmpty ? nil : Set(kinds)
     }
 
+    /// Optional fixture filter (M1K3_SELFTEST_CHATEVAL_IDS=lang-es-leak,lang-fr-leak): a few questions asked many
+    /// times, inside whatever kinds the run takes. Empty means no filter.
+    private static func selectedIDs() -> Set<String> {
+        Set((SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_IDS") ?? "").split(separator: ",").map(String.init))
+    }
+
     /// - Parameter modelID: the MLX model to run under this tier's name — the
     ///   stock id or the resolved A/B override (a local fused dir from
     ///   `mlx_lm.fuse`, or a challenger hub id). nil for Mini.
@@ -989,9 +997,10 @@ enum ChatEvalStage {
         let kinds = selectedKinds()
         var scores: [ChatEvalScore] = []
         let trials = repeats
+        let fixtures = ChatEvalFixtures.selected(kinds: kinds, ids: selectedIDs())
         var paced = false
         for trial in 0 ..< trials {
-            for fixture in ChatEvalFixtures.all where kinds?.contains(fixture.kind) ?? true {
+            for fixture in fixtures {
                 // Between turns only — never before the first or after the last.
                 if paced, paceMS > 0 { try? await Task.sleep(for: .milliseconds(paceMS)) }
                 paced = true
@@ -1070,7 +1079,7 @@ enum ChatEvalStage {
                 let observation = try await livePathObservation(
                     fixture, provider: provider, thinking: thinking, start: start, clock: clock
                 )
-                return ChatEvalScorer.score(
+                return shippedScore(
                     fixture: fixture, observation: observation,
                     latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
                 ).appending(EvalCheck(
@@ -1191,12 +1200,15 @@ enum ChatEvalStage {
         let score = ChatEvalScorer.score(
             fixture: fixture, observation: observation, latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
         )
-        guard PersonaLeakGuard.leaks(ThinkStripper.strip(observation.rawText)) else { return score }
+        // The decline in the asker's language too (2026-12-26), as ChatSession shows it.
+        let answer = ThinkStripper.strip(observation.rawText).trimmingCharacters(in: .whitespacesAndNewlines)
+        let shipped = TranslatedDecline.swap(PersonaLeakGuard.guarded(answer), turn: fixture.prompt)
+        guard shipped != answer else { return score }
         let refused = EvalObservation(
-            rawText: PersonaLeakGuard.refusal, toolCalls: observation.toolCalls,
+            rawText: shipped, toolCalls: observation.toolCalls,
             validCitationCount: observation.validCitationCount, latencyMS: observation.latencyMS,
             routeStages: observation.routeStages, thinkMS: observation.thinkMS, generation: observation.generation,
-            spokenText: PersonaLeakGuard.refusal, turnNotes: observation.turnNotes, toolsOffered: observation.toolsOffered
+            spokenText: shipped, turnNotes: observation.turnNotes, toolsOffered: observation.toolsOffered
         )
         return score.withShipped(ChatEvalScorer.score(
             fixture: fixture, observation: refused, latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit

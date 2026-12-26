@@ -109,6 +109,8 @@ public enum TitleSanitizer {
     static func isRefusal(_ line: String) -> Bool {
         let straight = line.replacingOccurrences(of: "’", with: "'")
         return refusalOpenings.contains { straight.hasPrefix($0) }
+            // The translated decline too: a title is often the answer's own first words.
+            || TranslatedDecline.lines.values.contains { $0.hasPrefix(straight) }
     }
 
     /// A STORED title as the history lists it: nil when it carries a reasoning tag (any think or channel open or

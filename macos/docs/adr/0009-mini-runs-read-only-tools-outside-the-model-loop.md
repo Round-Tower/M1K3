@@ -148,3 +148,8 @@ notes, not their calendar. Which tool is a finer decision than whether a tool is
      web or write word (English lists) are its silence too. On against off, 241 questions twice each (12-26,
      `docs/evals/2026-12-25-quick-pick/`): it took 60, whose median answer fell from 4.6 s to 1.6 s; passes 434 of 482
      against 428, which is no change this run can call. -->
+<!-- Review: Kev + claude-opus-5-6, 2026-12-26, Confidence 0.85 — the quick pick retrained the same night (6,808 prompts),
+     so the 2,877, the 1% and the 0 of 142 above are the first head's. Its miss was the second message of a chat, which
+     it reads without the first: "Where?" after a question about a writer ran `current_location`. `none` may now take at
+     most 0.5% of web turns, on the practice folds and again on the blind rounds already read. Web questions taken,
+     over six blind rounds: 6 of 1,140, was 15. -->

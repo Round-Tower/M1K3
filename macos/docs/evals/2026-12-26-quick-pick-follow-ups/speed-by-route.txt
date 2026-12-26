@@ -1,0 +1,18 @@
+{'offA': 241, 'offB': 241, 'oldA': 241, 'oldB': 241, 'newA': 178, 'newB': 178, 'bigoff': 178, 'bignew': 178} shared 178
+quick lil new 69 old 60 big 69 lil consistent 178 gained ['code-landing-page', 'lang-ar-reasoning', 'lang-de-reasoning', 'lang-en-guard-good-morning', 'lang-es-reasoning', 'lang-fr-reasoning', 'lang-pt-reasoning', 'reason-hard-average-speed', 'reason-hard-chimes', 'reason-hard-stairs', 'reason-hard-weekday', 'tool-head-insurance-file'] lost ['lang-de-list', 'lang-fr-joke', 'lang-pt-list']
+LIL all           off     n= 356 first med 3.48 mean 2.68 | ans med 4.52 mean 5.10 | pass 317
+LIL all           old     n= 356 first med 0.62 mean 1.73 | ans med 2.78 mean 3.90 | pass 322
+LIL all           new     n= 356 first med 0.67 mean 1.63 | ans med 2.59 mean 3.75 | pass 327
+LIL taken         off     n= 138 first med 3.62 mean 3.36 | ans med 4.60 mean 6.54 | pass 128
+LIL taken         old     n= 138 first med 0.55 mean 1.07 | ans med 1.98 mean 2.88 | pass 130
+LIL taken         new     n= 138 first med 0.57 mean 0.65 | ans med 1.68 mean 2.71 | pass 134
+LIL not taken     off     n= 218 first med 3.12 mean 2.25 | ans med 4.17 mean 4.19 | pass 189
+LIL not taken     old     n= 218 first med 0.95 mean 2.15 | ans med 3.95 mean 4.55 | pass 192
+LIL not taken     new     n= 218 first med 3.12 mean 2.25 | ans med 4.37 mean 4.41 | pass 193
+BIG all           off     n= 178 first med 4.32 mean 3.76 | ans med 6.34 mean 6.78 | pass 160
+BIG all           new     n= 178 first med 1.50 mean 2.63 | ans med 5.56 mean 5.69 | pass 165
+BIG taken         off     n=  69 first med 4.46 mean 4.35 | ans med 6.91 mean 7.54 | pass 65
+BIG taken         new     n=  69 first med 1.45 mean 1.44 | ans med 3.65 mean 4.56 | pass 68
+BIG not taken     off     n= 109 first med 3.36 mean 3.39 | ans med 6.07 mean 6.30 | pass 95
+BIG not taken     new     n= 109 first med 3.31 mean 3.38 | ans med 6.37 mean 6.40 | pass 97
+offA Counter({'picker': 75, '-': 54, 'picker,none-agent': 39, 'head': 7, 'picker-failed': 3})

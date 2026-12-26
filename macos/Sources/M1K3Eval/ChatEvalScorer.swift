@@ -392,7 +392,7 @@ public struct ChatEvalScore: Sendable, Equatable, Codable {
         // The guard's verdict beside the raw one, only when it would have changed the answer.
         let shipped = shippedChecks.map { checks -> String in
             let failing = checks.filter { $0.outcome == .fail }.map(\.name).joined(separator: ", ")
-            return "\n    ⇒ shipped: \(shippedPassed ? "PASS" : "FAIL") — the leak guard refuses this answer"
+            return "\n    ⇒ shipped: \(shippedPassed ? "PASS" : "FAIL") — the app shows its own line instead"
                 + (failing.isEmpty ? "" : " (\(failing))")
         } ?? ""
         return "  \(fixtureID) [\(kind.label)]: \(verdict) (\(latencyMS)ms)\n"

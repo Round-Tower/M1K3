@@ -132,6 +132,7 @@ Review: Kev + claude-opus-5-5, 2026-12-18 — 16,384 is the LiteRT default (LITE
 LiteRTWindow.standard), and every trigger with a LiteRT brain in a selected tier now carries its window, set or not,
 so a scorecard always names it; one with no window key predates the flip and ran at 32,000. --litert-window 32000
 still works. Confidence 0.85.
+Review: Kev + claude-opus-5-6, 2026-12-26 — `--ids`: a few fixtures asked many times (minutes, not the whole kind).
 Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` (M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK), on under dispatch like the Mac app.
 Confidence 0.85.
 """
@@ -291,6 +292,7 @@ class RunOptions:
     brains: list[str]
     model: str | None = None
     kinds: list[str] = field(default_factory=list)
+    ids: list[str] = field(default_factory=list)
     repeats: int = 1
     live_path: bool = True
     notes: str | None = None
@@ -468,6 +470,8 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
         trig["M1K3_SELFTEST_CHATEVAL_MLX_MODEL"] = opts.model
     if opts.kinds:
         trig["M1K3_SELFTEST_CHATEVAL_KINDS"] = ",".join(opts.kinds)
+    if opts.ids:
+        trig["M1K3_SELFTEST_CHATEVAL_IDS"] = ",".join(opts.ids)
     if opts.repeats > 1:
         trig["M1K3_SELFTEST_CHATEVAL_REPEATS"] = str(opts.repeats)
     if opts.thinking:
@@ -958,6 +962,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="add Apple's Private Cloud Compute as a column (needs an entitled M1K3_FM27 build)")
     ap.add_argument("--model", help="override: a bare id (one MLX brain) or lil=<id>,big=<id>")
     ap.add_argument("--kinds", default="", help="comma list of task kinds (default: all)")
+    ap.add_argument("--ids", default="", help="comma list of fixture ids, inside --kinds (default: all of them)")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--bare", action="store_true", help="bare provider.generate instead of the live path")
     ap.add_argument("--think-steer", choices=["none", "terse", "emoji", "softcap", "reread", "trap", "working", "budget"],
@@ -1023,7 +1028,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     opts = RunOptions(
         name=args.name, brains=[b for b in args.brains.split(",") if b], model=args.model,
-        kinds=[k for k in args.kinds.split(",") if k], repeats=args.repeats,
+        kinds=[k for k in args.kinds.split(",") if k], ids=[i for i in args.ids.split(",") if i], repeats=args.repeats,
         live_path=not args.bare, notes=args.notes, dump_prompt=args.dump_prompt, pcc=args.pcc,
         thinking=args.thinking, think_steer=args.think_steer, thinking_shape=args.thinking_shape, full_answers=args.full_answers,
         calculator=args.calculator,
