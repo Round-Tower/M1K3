@@ -174,7 +174,7 @@ def test_nothing_ships_yet():
 def test_the_walk_finds_catalogs_and_skips_build_products(tmp_path):
     (tmp_path / "App").mkdir()
     (tmp_path / "App" / "Localizable.xcstrings").write_text(json.dumps(catalog({"Done": {}})))
-    for skipped in (".build/x", "M1K3.xcodeproj", ".dd-l10n/Build"):
+    for skipped in (".build/x", ".build-ios-device/x", ".spm-cache/x", ".deriveddata/x", "M1K3.xcodeproj", ".dd-l10n/Build"):
         (tmp_path / skipped).mkdir(parents=True)
         (tmp_path / skipped / "Localizable.xcstrings").write_text("{}")
     assert [p.replace(str(tmp_path), "") for p in m.catalog_paths(str(tmp_path))] == ["/App/Localizable.xcstrings"]

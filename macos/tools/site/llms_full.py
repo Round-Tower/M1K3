@@ -202,7 +202,7 @@ def page_text(source: str) -> str:
         else:
             out.append(line)
             out.append("")
-    text = "\n".join(out)
+    text = "\n".join(line.rstrip() for line in out)
     return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
 
 
@@ -229,7 +229,8 @@ def build(site_dir: Path) -> str:
     for file, slug in present:
         parts.append(f"\n---\n\n## Source: {SITE_ROOT}/{slug}\n\n{page_text((site_dir / file).read_text())}")
     if recipe.exists():
-        parts.append(f"\n---\n\n## Source: {SITE_ROOT}/install.txt (verbatim)\n\n```\n{recipe.read_text().rstrip()}\n```\n")
+        recipe_lines = "\n".join(line.rstrip() for line in recipe.read_text().splitlines())
+        parts.append(f"\n---\n\n## Source: {SITE_ROOT}/install.txt (verbatim)\n\n```\n{recipe_lines}\n```\n")
     return "".join(parts)
 
 

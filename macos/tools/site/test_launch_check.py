@@ -4,14 +4,15 @@ import launch_check as lc
 
 
 def test_check_store_reads_version_and_ratings():
-    lookup = {"results": [{"version": "1.3", "averageUserRating": 3.0, "userRatingCount": 1}]}
+    v = lc.EXPECTED["store.version"]
+    lookup = {"results": [{"version": v, "averageUserRating": 3.0, "userRatingCount": 1}]}
     checks = lc.check_store(lookup)
-    assert checks[0].ok and checks[0].actual == "1.3"
+    assert checks[0].ok and checks[0].actual == v
     assert checks[1].actual == "1 × 3.0" and checks[1].ok
 
 
 def test_check_store_flags_a_new_version():
-    checks = lc.check_store({"results": [{"version": "1.3.1"}]})
+    checks = lc.check_store({"results": [{"version": "9.9.9"}]})
     assert not checks[0].ok
 
 
@@ -21,9 +22,11 @@ def test_check_issues_requires_open():
 
 
 def test_check_counts_tolerates_small_test_drift_only():
-    ok = lc.check_counts(lc.EXPECTED["tests.count"] + 40, 33, 18)
+    targets = lc.EXPECTED["targets.count"]
+    mcp = lc.EXPECTED["mcp.tools"]
+    ok = lc.check_counts(lc.EXPECTED["tests.count"] + 40, targets, mcp)
     assert all(c.ok for c in ok)
-    bad = lc.check_counts(lc.EXPECTED["tests.count"] + 400, 32, 17)
+    bad = lc.check_counts(lc.EXPECTED["tests.count"] + 400, targets - 1, mcp - 1)
     assert [c.ok for c in bad] == [False, False, False]
 
 
