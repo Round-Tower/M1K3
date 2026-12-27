@@ -32,7 +32,7 @@ struct ChatEvalFixturesWebAnswerTests {
 
     @Test("a right answer's facts are in the page, and a silent page holds none")
     func factsComeFromThePage() {
-        for fixture in ChatEvalFixtures.webAnswer {
+        for fixture in ChatEvalFixtures.fixtures(for: .webAnswer) {
             let facts = fixture.expectation.mustContainAny
             #expect(facts.isEmpty == fixture.id.hasPrefix("web-silent"), "\(fixture.id)")
             let page = (fixture.webText ?? "").lowercased()

@@ -709,10 +709,20 @@ struct ToolDispatchCalendarTests {
         "Quelle météo, et mon agenda demain ?",
         "Wie wird das Wetter und welche Termine habe ich?",
         "Como está o tempo e a minha agenda?",
+        "What's the weather and what's on today?",
+        "will it rain during the standup?",
+        "Steht bei mir heute was an, und regnet es?",
+        "¿Estoy libre el jueves y va a llover?",
         "今天天气怎么样，我有什么安排？",
     ])
     func ownDay(question: String) {
         #expect(ToolDispatch.calendarCorrected(Self.webThenCalendar, question: question) == Self.webThenCalendar)
+    }
+
+    @Test("only a calendar read beside a web read moves")
+    func otherChains() {
+        let clock = ToolPick(tool: "calendar_peek", query: "", then: [ToolPick(tool: "datetime", query: "")])
+        #expect(ToolDispatch.calendarCorrected(clock, question: "what's happening tomorrow and what's the date?") == clock)
     }
 
     @Test("a lone calendar pick is left alone, and a follow-up reads what was said before")

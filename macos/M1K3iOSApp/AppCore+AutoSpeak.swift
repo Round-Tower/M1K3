@@ -148,6 +148,8 @@ extension AppCore {
         pendingSpeak?.cancel()
         pendingSpeak = nil
         await speech.stop()
+        // Stopped before a sentence made a sound, no utterance ends, so nothing else puts the speaking look down.
+        if avatar.state.activity == .speaking, voiceLoop == nil { avatar.resetToIdle() }
         resumePendingSpeech()
     }
 

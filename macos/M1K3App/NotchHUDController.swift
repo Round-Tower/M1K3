@@ -139,7 +139,8 @@ final class NotchHUDController {
         }
     }
 
-    /// Suspend until `env.speechHighlight.isActive` changes, the wake valve
+    /// Suspend until `env.speechHighlight.isActive`, the main window's visibility
+    /// or the auto-spoken answer changes, the wake valve
     /// elapses (`NotchHUDVisibility.wakeValve`: 1 s while speech is live so a
     /// Settings toggle flip lands within a second, 30 s idle as a safety net),
     /// or the drive task is cancelled — `ObservedSignal` (M1K3Voice,

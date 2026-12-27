@@ -115,8 +115,8 @@ public struct WebSearchTool: AgentTool {
     /// Deterministic search→read chain: small models won't call fetch_page on
     /// their own (seen live — gemma searches, then concludes with filler), so
     /// when a deep reader is wired we fetch the top result's text and append it
-    /// to the SAME observation the model reliably triggers. Tries the first two
-    /// results (the top hit is often a JS aggregator with no static text) and
+    /// to the SAME observation the model reliably triggers. Tries up to four
+    /// results (the top hits are often JS aggregators with no static text) and
     /// degrades to snippets-only when nothing is readable.
     private func deepened(_ results: [WebSearchResult]) async -> String {
         let base = WebSearchFormatter.format(results, limit: maxResults)
@@ -126,6 +126,8 @@ public struct WebSearchTool: AgentTool {
         // Two at a time, the next two only when neither of the last two could be read: the usual search costs the
         // same two reads, and a page of script-only sites gets a second chance.
         for start in stride(from: 0, to: candidates.count, by: Self.readTogether) {
+            // Stop makes the first two come back empty: that is no reason to go and read two more.
+            if Task.isCancelled { break }
             let batch = Array(candidates[start ..< min(start + Self.readTogether, candidates.count)])
             guard let (result, content) = await firstReadable(batch, with: deepReader) else { continue }
             // The page that answered is always in the list: the Sources footer reads its address there.

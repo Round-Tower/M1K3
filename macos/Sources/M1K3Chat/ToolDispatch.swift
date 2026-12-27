@@ -411,14 +411,14 @@ public enum ToolDispatch {
     /// Apple's picker added it to "who's playing in the English premier league today?" on the word "today". With the
     /// web page unreadable, an all-day event was the one fact in the prompt, and Lil answered that there were no games.
     ///
-    /// Only a chain moves: a lone calendar pick may be all the person meant ("what's on tomorrow?"). The cues are the
-    /// first person and the calendar's own nouns, in the Latin-script languages the app ships; any other script keeps
+    /// Only a chain with a web read moves: a lone calendar pick may be all the person meant ("what's on tomorrow?"). The
+    /// cues are the first person, the calendar's own nouns and a bare "what's on today" (not "what's on TV today"), in the Latin-script languages the app ships; any other script keeps
     /// its pick. A kept link is today's behaviour, so the cues are generous. "me" and "us" are left out
     /// ("tell me who won", "the US open").
     public static func calendarCorrected(_ pick: ToolPick, question: String, before: String? = nil) -> ToolPick {
         let links = [pick] + pick.then
         let kept = links.filter { $0.tool != "calendar_peek" }
-        guard let head = kept.first, kept.count < links.count, !aboutOwnDay(question),
+        guard let head = kept.first, kept.count < links.count, readsTheWeb(pick), !aboutOwnDay(question),
               before.map(aboutOwnDay) != true
         else { return pick }
         return ToolPick(tool: head.tool, query: head.query, then: Array(kept.dropFirst()))
@@ -435,13 +435,16 @@ public enum ToolDispatch {
     static let ownDayCues: [String] = [
         // en
         "i", "my", "mine", "we", "our", "calendar", "agenda", "schedule", "diary", "meeting", "meetings",
-        "appointment", "appointments", "plans", "event", "events", "free", "busy",
+        "appointment", "appointments", "plans", "event", "events", "free", "busy", "standup", "interview",
+        "what s on today", "what s on tonight", "what s on tomorrow", "what s on this", "what s on next",
+        "whats on today", "whats on tonight", "whats on tomorrow",
         // es
         "mi", "mis", "tengo", "tenemos", "nuestro", "nuestra", "calendario", "cita", "citas", "reunion", "reuniones",
+        "estoy", "libre",
         // fr
         "j", "je", "mon", "ma", "mes", "nous", "notre", "nos", "calendrier", "reunions", "rendez",
         // de
-        "ich", "mein", "meine", "meinen", "meinem", "wir", "unser", "unsere", "kalender", "termin", "termine",
+        "ich", "mir", "mich", "mein", "meine", "meinen", "meinem", "wir", "unser", "unsere", "kalender", "termin", "termine",
         // pt
         "eu", "meu", "minha", "meus", "minhas", "tenho", "temos", "nosso", "nossa", "compromisso", "compromissos",
         "reuniao", "reunioes",

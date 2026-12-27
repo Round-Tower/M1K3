@@ -240,6 +240,28 @@ struct WebSearchToolTests {
         #expect(try await run(readable: "site5.example").pages.contains("site5.example") == false)
     }
 
+    /// A stopped read comes back empty, which looks just like an unreadable page. Without the check, Stop sent M1K3 on
+    /// to two more sites.
+    @Test("a stopped search reads no further pages")
+    func stopEndsTheReading() async {
+        let two = "<html><body><table>" + (1 ... 2).map { index in
+            "<tr><td><a rel=\"nofollow\" href=\"https://site\(index).example/a\" class='result-link'>Hit \(index)</a></td></tr>"
+        }.joined() + "</table></body></html>"
+        let fetcher = FakeHTTPFetcher { request in
+            switch request.url?.host {
+            case "api.duckduckgo.com": Data(emptyIA.utf8)
+            case "lite.duckduckgo.com": Data(two.utf8)
+            default: Data("<html><body><p>Readable.</p></body></html>".utf8)
+            }
+        }
+        let tool = WebSearchTool(fetcher: fetcher, deepReader: FetchPageTool(fetcher: fetcher, resolver: publicDNS))
+        await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try? await tool.execute(input: ["query": "fixtures"])
+        }.value
+        #expect(!fetcher.requests.contains { $0.url?.host?.hasPrefix("site") == true })
+    }
+
     /// 2026-10-27 web sample: an Instant Answer's related topics link to DuckDuckGo's own topic pages, and
     /// the deepen read spent its second fetch on one. It reads the first two pages that aren't the engine's.
     @Test("deep mode never reads the search engine's own topic pages")

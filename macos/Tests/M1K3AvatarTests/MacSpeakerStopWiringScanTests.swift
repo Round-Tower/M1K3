@@ -71,6 +71,15 @@ struct MacSpeakerStopWiringScanTests {
             let cancel = try #require(auto.components(separatedBy: "func cancelAutoSpeak()").dropFirst().first)
             #expect(cancel.prefix(260).contains("restAfterAnswer()"), "cancelled in a gap: no utterance is left to end it")
         }
+        // Stopped before a sentence made a sound, nothing "ends": the halt itself puts the look down, on both.
+        for halt in ["M1K3App/AppEnvironment+VoiceMode.swift", "M1K3iOSApp/AppCore+AutoSpeak.swift"] {
+            let body = try #require(try Self.code(halt).components(separatedBy: "func haltSpeech() async {").dropFirst().first)
+            #expect(try #require(body.components(separatedBy: "\n    }").first).contains("avatar.resetToIdle()"), "\(halt)")
+        }
+        // The text finishing is not the reading finishing.
+        let settle = try #require(try Self.code("M1K3iOSApp/AppCore.swift")
+            .components(separatedBy: "func settleTypedTurn() {").dropFirst().first)
+        #expect(settle.prefix(1100).contains("if case .speaking = avatar.state.activity {} else { avatar.resetToIdle() }"))
         let hud = try Self.code("M1K3App/NotchHUDController.swift")
         #expect(hud.contains("NotchHUDDemand.isSpeaking(") && hud.contains("_ = env.autoSpokenMessage"))
         // Built off screen: until AppKit says it is visible, no fox is built for it.
