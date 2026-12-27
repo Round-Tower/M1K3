@@ -21,7 +21,7 @@ import Foundation
 public enum VectorMath {
     /// Precomputed query vector norm so scanning stored blobs computes `normA` once.
     public struct PreparedQuery: Sendable {
-        public let vector: [Float]
+        let vector: [Float]
         let norm: Float
 
         public init(_ vector: [Float]) {
@@ -78,7 +78,8 @@ public enum VectorMath {
     private static func cosine(dotProduct: Float, normA: Float, normB: Float) -> Float {
         let denominator = normA * normB
         guard denominator > 0 else { return 0.0 }
-        return dotProduct / denominator
+        let ratio = dotProduct / denominator
+        return ratio.isFinite ? ratio : 0.0
     }
 
     /// Return `vector` scaled to unit L2 length, preserving direction. A

@@ -98,7 +98,8 @@ Anything a cold session needs on turn one belongs below, not there.
   draft submission has no platform; since #609 (for #605, 2026-10-14) `submit` adopts it as the iOS submission, but the API
   path is unproven: dry-run first, and if it balks, add the iOS version to the draft in the ASC UI.
 - **A phone symptom is read off the phone, not replayed on the Mac (2026-11-05, #780).** Mini on the Mac
-  never showed the iPhone's recited opener (0/24 turns); the phone's `chat-history.sqlite`, copied with
+  never showed the iPhone's recited opener (0/24 turns); the phone's `chat-history.sqlite` (plus its
+  `-wal` and `-shm` sidecars under WAL), copied with
   `devicectl device copy from --domain-type appDataContainer` (payload = messages JSON with `toolsUsed`),
   settled the route in one read. The store build's OSLog never reaches `devicectl … --console`.
 - Store copy: name/subtitle are record-wide, so edit `macos/fastlane/metadata_mac`

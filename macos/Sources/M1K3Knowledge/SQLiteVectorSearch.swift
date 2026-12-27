@@ -46,7 +46,9 @@ public enum SQLiteVectorSearch {
             guard let id: String = row[idColumn],
                   let blob: Data = row[embeddingColumn]
             else { continue }
-            scored.append((id, VectorMath.cosineSimilarity(prepared, rawBlob: blob)))
+            let sim = VectorMath.cosineSimilarity(prepared, rawBlob: blob)
+            guard sim.isFinite else { continue }
+            scored.append((id, sim))
         }
         guard !scored.isEmpty else { return [] }
         scored.sort { $0.similarity > $1.similarity }

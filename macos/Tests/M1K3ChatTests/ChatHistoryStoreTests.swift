@@ -261,4 +261,38 @@ struct ChatHistoryStoreTests {
         }
         #expect(try store.list().count == ids.count)
     }
+
+    @Test("opening an existing rollback-journal SQLite file converts it to WAL and migrates cleanly")
+    func upgradesExistingRollbackJournalStoreToWAL() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("m1k3-wal-upgrade-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("history.sqlite").path
+
+        do {
+            let legacyQueue = try DatabaseQueue(path: path)
+            let beforeMode = try legacyQueue.write { db -> String? in
+                try db.execute(sql: "PRAGMA user_version = 42")
+                return try String.fetchOne(db, sql: "PRAGMA journal_mode")
+            }
+            #expect(beforeMode?.lowercased() == "delete")
+        }
+
+        let upgraded = try GRDBChatHistoryStore(path: path)
+        let id = UUID()
+        try upgraded.save(id: id, messages: sampleMessages(), updatedAt: Date())
+        try upgraded.setTitle(id: id, title: "Upgraded")
+
+        let pool = try DatabasePool(path: path)
+        let (afterMode, userVersion) = try pool.read { db in
+            try (
+                String.fetchOne(db, sql: "PRAGMA journal_mode"),
+                Int.fetchOne(db, sql: "PRAGMA user_version")
+            )
+        }
+        #expect(afterMode?.lowercased() == "wal")
+        #expect(userVersion == 42)
+        #expect(try upgraded.list().first?.title == "Upgraded")
+    }
 }

@@ -104,10 +104,14 @@ struct VectorMathTests {
         let unaligned = (Data([0xAA]) + blob).dropFirst()
         #expect(abs(VectorMath.cosineSimilarity(prepared, rawBlob: unaligned) - expected) < 1e-6)
 
-        // Trailing partial float bytes are ignored safely (matching deserialize), mismatch/zero -> 0.
+        // Trailing partial float bytes are ignored safely (matching deserialize), mismatch/zero/non-finite -> 0.
         let withTrailing = blob + Data([0x01, 0x02])
         #expect(abs(VectorMath.cosineSimilarity(prepared, rawBlob: withTrailing) - expected) < 1e-6)
         #expect(VectorMath.cosineSimilarity([0, 0, 0], rawBlob: VectorMath.serialize([1, 2, 3])) == 0.0)
         #expect(VectorMath.cosineSimilarity([1, 2], rawBlob: blob) == 0.0)
+        let nonFinite = VectorMath.serialize([Float.infinity, 1.0])
+        #expect(VectorMath.cosineSimilarity([1, 1], rawBlob: nonFinite) == 0.0)
+        let nanBlob = VectorMath.serialize([Float.nan, 1.0])
+        #expect(VectorMath.cosineSimilarity([1, 1], rawBlob: nanBlob) == 0.0)
     }
 }

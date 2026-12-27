@@ -129,6 +129,9 @@ def rows_from_jsonl(text: str) -> list[FeedbackRow]:
 
 
 def rows_from_sqlite(path: str) -> list[FeedbackRow]:
+    # Under WAL mode (DatabasePool), reading the container DB in place sees
+    # uncheckpointed frames via its -wal/-shm sidecars; copied DB files must
+    # bring those sidecars along unless checkpointed first.
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         cur = db.execute(
