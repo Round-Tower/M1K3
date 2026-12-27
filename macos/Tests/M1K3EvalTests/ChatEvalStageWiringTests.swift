@@ -26,6 +26,7 @@
 //  tool was offered (`toolsOffered: false`, #713), so its pin names both. Confidence 0.85.
 //  Review: Kev + claude-opus-5-5, 2026-11-19 — the language kind shares heard's live-path arm and warms the
 //  embedder; the reply-language clause is wired from `M1K3_SELFTEST_CHATEVAL_REPLY_LANGUAGE`.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — the second-message kind: its chat reaches the responder as history.
 //
 
 import Foundation
@@ -142,7 +143,7 @@ struct ChatEvalStageWiringTests {
     func heardArmWiring() throws {
         let text = try Self.code(Self.stageSource())
         let run = try Self.body(of: "private static func runFixture(", in: text)
-        let arm = try #require(run.range(of: "case .heard, .language:"), "no heard arm in runFixture")
+        let arm = try #require(run.range(of: "case .heard, .language, .secondMessage:"), "no heard arm in runFixture")
         let next = try #require(run[arm.upperBound...].range(of: "case "))
         #expect(run[arm.upperBound ..< next.lowerBound].contains("livePathObservation("))
         let embeds = try Self.body(of: "private static func runEmbeds(", in: text)
@@ -158,5 +159,19 @@ struct ChatEvalStageWiringTests {
         #expect(embeds.contains("kinds.contains(.language)"), "a language-only run must still warm the embedder")
         #expect(text.contains("M1K3_SELFTEST_CHATEVAL_REPLY_LANGUAGE"))
         #expect(text.contains("replyLanguageClauseProvider:"))
+    }
+
+    /// A dropped `history:` would leave every second message a first one, and the answers would still look like answers.
+    @Test("a second message carries its chat, the app's history window and the Mac's own readings")
+    func secondMessageArmWiring() throws {
+        let text = try Self.code(Self.stageSource())
+        let live = try Self.body(of: "private static func livePathObservation(", in: text)
+        #expect(live.contains("fixture.earlier.flatMap"))
+        #expect(live.contains("history: history"))
+        #expect(live.contains("historyBudgetProvider: { window }"))
+        #expect(live.contains("ChatEvalStubPalette.secondMessageSpecs"))
+        #expect(text.contains("earlierTurns: fixture.earlier.map(\\.user)"))
+        let embeds = try Self.body(of: "private static func runEmbeds(", in: text)
+        #expect(embeds.contains("kinds.contains(.secondMessage)"))
     }
 }

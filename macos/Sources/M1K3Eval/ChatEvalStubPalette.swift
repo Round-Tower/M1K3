@@ -22,6 +22,7 @@
 //  kept out of `specs` so every tool-use cell keeps its shape; the stage adds it only for the probe.
 //  Review: Kev + claude-opus-5-5, 2026-10-19 (pre-push review) — the description says % is a remainder and a
 //  percentage goes in as a decimal ("80 * 15%" was an error the model couldn't read). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — `device`, the Mac's readings, for the second-message kind only.
 //
 
 import Foundation
@@ -149,6 +150,32 @@ public enum ChatEvalStubPalette {
         parameter: ChatEvalStubParameter(name: "expression", description: "the arithmetic expression"),
         canned: "", hardCanned: "", evaluatesArithmetic: true
     )
+
+    /// The Mac's own readings, with the production tools' names, words and ignored `query`. Offered to the
+    /// second-message kind only: a pick of the battery on a question about a car's battery is invisible when no
+    /// battery tool is there to run, and adding them to `specs` would change every tool-use cell.
+    public static let device: [ChatEvalStubSpec] = [
+        reading("battery_status", "Get this Mac's battery health: charge, charging state, time estimate and condition.",
+                "This Mac's battery is at 71%, not charging, about 6 hours left. Condition: normal."),
+        reading("system_status", "Get this Mac's battery, free disk space and uptime.",
+                "Battery 71%. Free disk space: 212 GB of 994 GB. Up 3 days."),
+        reading("calendar_peek", "The user's next few calendar events, today and tomorrow — titles and times.",
+                "Today: 15:30 Dentist. Tomorrow: 10:00 Coffee with Orla."),
+        reading("current_location", "The user's current location — a coarse area by default.",
+                "The user is near Kilkenny, Ireland."),
+    ]
+
+    private static func reading(_ name: String, _ description: String, _ canned: String) -> ChatEvalStubSpec {
+        ChatEvalStubSpec(
+            name: name, description: description + " Argument: optional, ignored.",
+            parameter: ChatEvalStubParameter(name: "query", description: "ignored"), canned: canned, hardCanned: canned
+        )
+    }
+
+    /// What a second-message turn is offered.
+    public static var secondMessageSpecs: [ChatEvalStubSpec] {
+        specs + device
+    }
 
     /// Every tool name a tool-use fixture may legally require.
     public static var names: [String] {

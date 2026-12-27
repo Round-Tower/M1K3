@@ -129,6 +129,8 @@
 //  for a sentence or more).
 //  Review: claude-opus-5-5, 2026-11-20 — `routeStages` doc names `picker-failed` (a pick that threw). Doc only.
 //  Review: claude-opus-5-6, 2026-12-25 — `routeStages` doc names `quick`. Doc only.
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — `replies in` skips a second-message answer under 12 letters; every
+//  other kind reads as before. Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -748,6 +750,10 @@ public enum ChatEvalScorer {
         needle.hasPrefix("\n") ? "\n" + haystack : haystack
     }
 
+    /// The fewest letters a second-message answer is read for its language: `SpokenLanguage.minimumLetters`, the app's own
+    /// floor, which lives in the voice package.
+    static let readableLetters = 12
+
     /// The language an answer's prose is written in ("de", "pt", "zh-Hans"), or nil with no letters to read.
     /// Fenced code, inline code and links are dropped; region tags fold to the language. Read sentence by
     /// sentence and won by letters: the recogniser weighs a text's opening heavily (one German line above six
@@ -901,10 +907,12 @@ public enum ChatEvalScorer {
         // person's language. Code and links say nothing, so they are dropped first.
         if let wanted = exp.replyLanguage {
             let read = Self.replyLanguage(of: answer)
+            // A second message can be answered in a word ("Marta.", "60 euros."), too little to read a language from.
+            let tooShort = fixture.kind == .secondMessage && answer.count(where: \.isLetter) < Self.readableLetters
             checks.append(EvalCheck(
                 name: "replies in \(wanted)",
-                outcome: read == wanted ? .pass : .fail,
-                detail: "read \(read ?? "nothing")"
+                outcome: tooShort ? .skip : (read == wanted ? .pass : .fail),
+                detail: tooShort ? "too short to read" : "read \(read ?? "nothing")"
             ))
         }
 

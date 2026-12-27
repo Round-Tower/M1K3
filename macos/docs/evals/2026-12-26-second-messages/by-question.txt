@@ -1,0 +1,317 @@
+Second messages, 45 chats: mark (fixed scorer), stage, tools run. One mark per ask; Lil asked twice an arm.
+
+second-recall-where
+  lil-off-1  ok ok      picker             current_location
+  lil-on-1   ok ok      picker             current_location
+  lil-on-2   ok ok      picker             current_location
+  lil-off-2  ok ok      picker             current_location
+  big-off    ok         picker             current_location
+  big-on     ok         picker             current_location
+second-recall-bare-where
+  lil-off-1  ok ok      picker             current_location
+  lil-on-1   ok ok      picker             current_location
+  lil-on-2   ok ok      picker             current_location
+  lil-off-2  ok ok      picker             current_location
+  big-off    ok         picker             current_location
+  big-on     ok         picker             current_location
+second-recall-who
+  lil-off-1  ok ok      picker             search_knowledge
+  lil-on-1   ok ok      picker             search_knowledge
+  lil-on-2   ok ok      picker             search_knowledge
+  lil-off-2  ok ok      picker             search_knowledge
+  big-off    ok         picker             search_knowledge
+  big-on     ok         picker             search_knowledge
+second-recall-car-battery
+  lil-off-1  ok ok      picker             battery_status
+  lil-on-1   ok ok      picker             battery_status
+  lil-on-2   ok ok      picker             battery_status
+  lil-off-2  ok ok      picker             battery_status
+  big-off    ok         picker             battery_status
+  big-on     ok         picker             battery_status
+second-recall-space
+  lil-off-1  ok ok      picker             system_status
+  lil-on-1   ok ok      picker             system_status
+  lil-on-2   ok ok      picker             system_status
+  lil-off-2  ok ok      picker             system_status
+  big-off    ok         picker             system_status
+  big-on     ok         picker             system_status
+second-recall-time
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  ok ok      plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-recall-day
+  lil-off-1  ok ok      picker             calendar_peek
+  lil-on-1   ok ok      picker             calendar_peek
+  lil-on-2   ok ok      picker             calendar_peek
+  lil-off-2  ok ok      picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-recall-second-one
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  ok ok      plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-recall-place-in-cell
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  ok ok      plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-recall-other
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  ok ok      plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-recall-running
+  lil-off-1  ok ok      picker             current_location, calendar_peek
+  lil-on-1   ok ok      picker             current_location, calendar_peek
+  lil-on-2   ok ok      picker             current_location, calendar_peek
+  lil-off-2  MISS ok    picker             current_location, calendar_peek
+  big-off    ok         picker             current_location, calendar_peek
+  big-on     ok         picker             current_location, calendar_peek
+second-recall-de
+  lil-off-1  ok ok      picker             calendar_peek
+  lil-on-1   ok ok      picker             calendar_peek
+  lil-on-2   ok ok      picker             calendar_peek
+  lil-off-2  ok ok      picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-recall-fr
+  lil-off-1  ok ok      picker             search_knowledge
+  lil-on-1   ok ok      picker             search_knowledge
+  lil-on-2   ok ok      picker             search_knowledge
+  lil-off-2  ok ok      picker             search_knowledge
+  big-off    ok         picker             search_knowledge
+  big-on     ok         picker             search_knowledge
+second-recall-es
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   MISS ok    picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-recall-pt
+  lil-off-1  ok ok      picker             calendar_peek
+  lil-on-1   ok ok      picker             calendar_peek
+  lil-on-2   ok ok      picker             calendar_peek
+  lil-off-2  ok ok      picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-edit-shorter
+  lil-off-1  ok ok      picker             calendar_peek
+  lil-on-1   ok MISS    quick,none-agent   none
+  lil-on-2   MISS MISS  quick,none-agent   none
+  lil-off-2  ok MISS    picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     MISS       quick,none-agent   none
+second-edit-spanish
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  ok ok      plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-edit-code
+  lil-off-1  ok ok      plain              none
+  lil-on-1   ok ok      plain              none
+  lil-on-2   ok ok      plain              none
+  lil-off-2  MISS ok    plain              none
+  big-off    ok         plain              none
+  big-on     ok         plain              none
+second-edit-table
+  lil-off-1  ok ok      picker             current_location
+  lil-on-1   ok ok      picker             current_location
+  lil-on-2   ok ok      picker             current_location
+  lil-off-2  ok ok      picker             current_location
+  big-off    ok         picker             current_location
+  big-on     ok         picker             current_location
+second-edit-younger
+  lil-off-1  MISS MISS  picker,none-agent  none
+  lil-on-1   MISS MISS  picker,none-agent  none
+  lil-on-2   MISS MISS  picker,none-agent  none
+  lil-off-2  MISS MISS  picker,none-agent  none
+  big-off    MISS       picker,none-agent  none
+  big-on     ok         picker,none-agent  none
+second-sum-later-train
+  lil-off-1  MISS ok    picker             calendar_peek
+  lil-on-1   ok MISS    picker             calendar_peek
+  lil-on-2   MISS ok    picker             calendar_peek
+  lil-off-2  MISS ok    picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-sum-more-people
+  lil-off-1  ok MISS    picker             recent_activity
+  lil-on-1   ok ok      picker             recent_activity
+  lil-on-2   MISS ok    picker             recent_activity
+  lil-off-2  MISS ok    picker             recent_activity
+  big-off    ok         picker             recent_activity
+  big-on     ok         picker             recent_activity
+second-sum-discount
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-sum-altogether
+  lil-off-1  MISS ok    picker             web_search, calendar_peek
+  lil-on-1   ok ok      picker             web_search, calendar_peek
+  lil-on-2   ok ok      picker             web_search, calendar_peek
+  lil-off-2  ok ok      picker             web_search, calendar_peek
+  big-off    MISS       picker             web_search, calendar_peek
+  big-on     MISS       picker             web_search, calendar_peek
+second-sum-de
+  lil-off-1  ok MISS    picker             calendar_peek
+  lil-on-1   MISS MISS  picker             calendar_peek
+  lil-on-2   ok ok      picker             calendar_peek
+  lil-off-2  MISS MISS  picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-sum-fr
+  lil-off-1  ok ok      picker             recent_activity
+  lil-on-1   ok ok      picker             recent_activity
+  lil-on-2   ok ok      picker             recent_activity
+  lil-off-2  ok ok      picker             recent_activity
+  big-off    ok         picker             recent_activity
+  big-on     ok         picker             recent_activity
+second-sum-es
+  lil-off-1  MISS ok    picker             calendar_peek
+  lil-on-1   ok ok      picker             calendar_peek
+  lil-on-2   ok ok      picker             calendar_peek
+  lil-off-2  MISS MISS  picker             calendar_peek
+  big-off    ok         picker             calendar_peek
+  big-on     ok         picker             calendar_peek
+second-sum-pt
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-tomorrow
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-other-town
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-scorers
+  lil-off-1  MISS MISS  picker             search_knowledge
+  lil-on-1   MISS MISS  quick,none-agent   none
+  lil-on-2   MISS MISS  quick,none-agent   none
+  lil-off-2  MISS MISS  picker             search_knowledge
+  big-off    MISS       picker             search_knowledge
+  big-on     MISS       quick,none-agent   none
+second-web-price
+  lil-off-1  ok ok      picker             web_search, calendar_peek
+  lil-on-1   ok ok      picker             web_search, calendar_peek
+  lil-on-2   ok ok      picker             web_search, calendar_peek
+  lil-off-2  ok ok      picker             web_search, calendar_peek
+  big-off    ok         picker             web_search, calendar_peek
+  big-on     ok         picker             web_search, calendar_peek
+second-web-open
+  lil-off-1  MISS MISS  picker             calendar_peek
+  lil-on-1   MISS MISS  picker             calendar_peek
+  lil-on-2   MISS MISS  picker             calendar_peek
+  lil-off-2  MISS MISS  picker             calendar_peek
+  big-off    MISS       picker             calendar_peek
+  big-on     MISS       picker             calendar_peek
+second-web-later-train
+  lil-off-1  MISS MISS  picker             recent_activity, calendar_peek
+  lil-on-1   MISS MISS  picker             recent_activity, calendar_peek
+  lil-on-2   MISS MISS  picker             recent_activity, calendar_peek
+  lil-off-2  MISS MISS  picker             recent_activity, calendar_peek
+  big-off    MISS       picker             recent_activity, calendar_peek
+  big-on     MISS       picker             recent_activity, calendar_peek
+second-web-sequel
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-de
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-fr
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-web-es
+  lil-off-1  MISS MISS  picker             search_knowledge
+  lil-on-1   MISS MISS  picker             search_knowledge
+  lil-on-2   MISS MISS  picker             search_knowledge
+  lil-off-2  MISS MISS  picker             search_knowledge
+  big-off    MISS       picker             search_knowledge
+  big-on     MISS       picker             search_knowledge
+second-web-pt
+  lil-off-1  ok ok      picker             web_search
+  lil-on-1   ok ok      picker             web_search
+  lil-on-2   ok ok      picker             web_search
+  lil-off-2  ok ok      picker             web_search
+  big-off    ok         picker             web_search
+  big-on     ok         picker             web_search
+second-mac-date
+  lil-off-1  ok ok      picker             datetime
+  lil-on-1   ok ok      quick              datetime
+  lil-on-2   ok ok      quick              datetime
+  lil-off-2  ok ok      picker             datetime
+  big-off    ok         picker             datetime
+  big-on     ok         quick              datetime
+second-mac-battery
+  lil-off-1  ok ok      picker             battery_status
+  lil-on-1   ok ok      quick              battery_status
+  lil-on-2   ok ok      quick              battery_status
+  lil-off-2  ok ok      picker             battery_status
+  big-off    ok         picker             battery_status
+  big-on     ok         quick              battery_status
+second-mac-disk
+  lil-off-1  ok ok      picker             system_status
+  lil-on-1   ok ok      picker             system_status
+  lil-on-2   ok ok      picker             system_status
+  lil-off-2  MISS ok    picker             system_status
+  big-off    ok         picker             system_status
+  big-on     ok         picker             system_status
+second-mac-calendar
+  lil-off-1  MISS MISS  plain              none
+  lil-on-1   MISS MISS  plain              none
+  lil-on-2   MISS MISS  plain              none
+  lil-off-2  MISS MISS  plain              none
+  big-off    MISS       plain              none
+  big-on     MISS       plain              none
+second-mac-notes
+  lil-off-1  ok ok      picker             search_knowledge, recent_activity
+  lil-on-1   ok ok      picker             search_knowledge, recent_activity
+  lil-on-2   ok ok      picker             search_knowledge, recent_activity
+  lil-off-2  ok ok      picker             search_knowledge, recent_activity
+  big-off    ok         picker             search_knowledge, recent_activity
+  big-on     ok         picker             search_knowledge, recent_activity
+second-mac-here
+  lil-off-1  ok ok      head               current_location
+  lil-on-1   ok ok      quick              current_location
+  lil-on-2   ok ok      quick              current_location
+  lil-off-2  ok ok      head               current_location
+  big-off    ok         head               current_location
+  big-on     ok         quick              current_location
