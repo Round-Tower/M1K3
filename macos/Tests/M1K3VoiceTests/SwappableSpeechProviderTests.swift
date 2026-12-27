@@ -89,6 +89,31 @@ private final class RangeBox: @unchecked Sendable {
 // MARK: - Tests
 
 struct SwappableSpeechProviderTests {
+    @Test("a voice swapped out mid-answer is still speaking, and Stop still reaches it")
+    func outgoingVoiceIsStopped() async {
+        let old = RecordingSpeechProvider(name: "old", speaking: true)
+        let new = RecordingSpeechProvider(name: "new")
+        let facade = SwappableSpeechProvider(old)
+        facade.setProvider(new)
+        #expect(await facade.isSpeaking())
+        await facade.stop()
+        #expect(old.stopCount == 1)
+        #expect(new.stopCount == 1)
+    }
+
+    @Test("a voice swapped out is not kept in memory by the facade")
+    func outgoingVoiceIsReleased() {
+        let facade = SwappableSpeechProvider(RecordingSpeechProvider(name: "first"))
+        weak var gone: RecordingSpeechProvider?
+        do {
+            let old = RecordingSpeechProvider(name: "old")
+            gone = old
+            facade.setProvider(old)
+            facade.setProvider(RecordingSpeechProvider(name: "new"))
+        }
+        #expect(gone == nil)
+    }
+
     @Test("forwards speak to the active provider")
     func forwardsSpeak() async {
         let fake = RecordingSpeechProvider(name: "a")

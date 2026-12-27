@@ -34,6 +34,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-25 — speech stops at SpokenAnswerEnd: the follow-ups trailer OR a sources
 //  header, whichever is first (voice read "Web sources:" URLs aloud line by line, Kev). Confidence 0.8.
 //  Review: claude-opus-5-5, 2026-11-20 — a non-English answer is spoken by the best installed on-device voice, not Kokoro's English G2P: the language is decided once per answer (SpokenAnswerLanguage) and rides the utterance. English is byte-identical. Confidence 0.7; verify-by-launch owed.
+//  Review: claude-opus-5-6, 2026-12-27 — the session names the answer it speaks (`autoSpokenMessage`), so that answer's
+//  speaker button is Stop, and it lasts until the built-in voice's queue is done. Confidence 0.75.
 
 import Foundation
 import M1K3Chat
@@ -58,7 +60,7 @@ extension AppEnvironment {
         // cross — leave the live session alone instead (review catch, PR #124;
         // reachable via dictation, whose mic button doesn't disable mid-turn).
         guard !chat.isResponding else { return }
-        let superseding = autoSpeakTask != nil
+        let superseding = autoSpeakTask != nil || readout.message != nil
         cancelAutoSpeak()
         let baselineCount = chat.messages.count
         autoSpeakTask = Task { @MainActor [weak self] in
@@ -67,11 +69,16 @@ extension AppEnvironment {
             // needless stopSpeaking (round-2 review nit). Cancellation-guarded:
             // a superseded task was cancelled first, and by then the handle is
             // nil or already the successor's — never clobber that.
-            defer { if let self, !Task.isCancelled { self.autoSpeakTask = nil } }
+            defer {
+                if let self, !Task.isCancelled {
+                    self.autoSpeakTask = nil
+                    self.autoSpokenMessage = nil
+                }
+            }
             // Typing is the barge-in: silence a superseded session's in-flight
             // utterance BEFORE this one speaks, sequenced inside this task so
             // the stop can't race past and kill the new answer's first line.
-            if superseding { await self?.stopSpeaking() }
+            if superseding, !Task.isCancelled { await self?.stopSpeaking() }
             var folder = StreamedAnswerFolder(
                 stopMatcher: { SpokenAnswerEnd.start(in: $0, followUps: FollowUpSplit.trailerStart(in:)) },
                 leakGuard: Self.spokenLeakGuard
@@ -99,6 +106,7 @@ extension AppEnvironment {
                 guard let self, self.autoSpeakWouldServe else { return }
                 let message = pinnedMessage()
                 if let message {
+                    if self.autoSpokenMessage != message.id { self.autoSpokenMessage = message.id }
                     // Speaking inside the poll loop IS the serial drain: the
                     // next fold happens after this sentence finishes, and the
                     // cumulative ingest picks up everything streamed meanwhile.
@@ -121,12 +129,14 @@ extension AppEnvironment {
                         // the pre-swap tail.
                         if !folder.tripped, message.text == PersonaLeakGuard.refusal {
                             if !Task.isCancelled { await self.speak(PersonaLeakGuard.refusal, language: "en") }
+                            await self.builtInVoiceFinished()
                             return
                         }
                         if !Task.isCancelled, let spoken = folder.flush().flatMap(SpeechTextPolish.spokenSentence) {
                             answerLanguage.observe(spoken)
                             await self.speak(spoken, language: answerLanguage.current)
                         }
+                        await self.builtInVoiceFinished()
                         return
                     default:
                         break // still streaming
@@ -147,5 +157,14 @@ extension AppEnvironment {
     func cancelAutoSpeak() {
         autoSpeakTask?.cancel()
         autoSpeakTask = nil
+        autoSpokenMessage = nil
+    }
+
+    /// The built-in voice queues its sentences and returns at once, so the answer is still being read when the last
+    /// one is handed over: Stop stays up, and a new send still hushes it. A visitor's line after it is not the answer.
+    private func builtInVoiceFinished() async {
+        while !Task.isCancelled, speechHighlight.narrator == .m1k3, await speech.isSpeaking() {
+            try? await Task.sleep(for: .milliseconds(150))
+        }
     }
 }

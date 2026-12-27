@@ -19,6 +19,8 @@
 //  Review: Kev + claude-fable-5.1, 2026-10-13 — `defaultVoiceIdentifier` (#584): the voice an utterance
 //  that names none speaks in. The shells set it once at launch from `BestSystemVoice.pick`, so Built-in
 //  is the best installed voice, never the compact default when a better one exists. Confidence 0.85.
+//  Review: claude-opus-5-6, 2026-12-27 — `isSpeaking` is true from the handover, not from the synthesizer's start
+//  (`SpeechHandover`): Stop under an answer gave up while the voice was still starting. Confidence 0.85.
 
 import AVFoundation
 import Foundation
@@ -34,6 +36,8 @@ public final class AVSpeechProvider: NSObject, SpeechProviderWithWordTiming, @un
     private var _onTimelineReady: (@Sendable (SpokenWordTimeline) -> Void)?
     private var _onWordSpoken: (@Sendable (Range<Int>) -> Void)?
     private var _defaultVoiceIdentifier: String?
+    /// Lock-guarded with the callbacks: written on the main actor and in the `nonisolated` delegate.
+    private var handover = SpeechHandover()
 
     /// The voice for utterances that name none; nil keeps the system default.
     /// Resolved once at launch by the shells (`BestSystemVoice`). Lock-guarded
@@ -92,18 +96,22 @@ public final class AVSpeechProvider: NSObject, SpeechProviderWithWordTiming, @un
             {
                 spoken.voice = voice
             }
+            callbackLock.withLock { handover.handedOver(at: Date()) }
             synthesizer.speak(spoken)
         }
     }
 
     public func stop() async {
         await MainActor.run {
+            callbackLock.withLock { handover.settled() }
             _ = synthesizer.stopSpeaking(at: .immediate)
         }
     }
 
     public func isSpeaking() async -> Bool {
-        await MainActor.run { synthesizer.isSpeaking }
+        await MainActor.run {
+            synthesizer.isSpeaking || callbackLock.withLock { handover.isWaiting(at: Date()) }
+        }
     }
 }
 
@@ -116,6 +124,7 @@ extension AVSpeechProvider: AVSpeechSynthesizerDelegate {
         _: AVSpeechSynthesizer,
         didStart _: AVSpeechUtterance
     ) {
+        callbackLock.withLock { handover.settled() }
         let callback = onSpeakingStarted
         Task { @MainActor in callback?() }
     }
@@ -124,6 +133,7 @@ extension AVSpeechProvider: AVSpeechSynthesizerDelegate {
         _: AVSpeechSynthesizer,
         didFinish _: AVSpeechUtterance
     ) {
+        callbackLock.withLock { handover.settled() }
         let callback = onSpeakingEnded
         Task { @MainActor in callback?() }
     }
@@ -132,6 +142,7 @@ extension AVSpeechProvider: AVSpeechSynthesizerDelegate {
         _: AVSpeechSynthesizer,
         didCancel _: AVSpeechUtterance
     ) {
+        callbackLock.withLock { handover.settled() }
         let callback = onSpeakingEnded
         Task { @MainActor in callback?() }
     }

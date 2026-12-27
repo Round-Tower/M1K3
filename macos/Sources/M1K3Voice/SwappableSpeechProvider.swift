@@ -20,6 +20,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-02 (PR #471 round 2) — playbackStallCount is monotonic across tier
 //  swaps (a base offset re-seated at each swap), so `> stallsBefore` can't miss a stall. Residual: a stall on
 //  the OUTGOING tier after a mid-utterance swap is not seen. Confidence now 0.85.
+//  Review: claude-opus-5-6, 2026-12-27 — `stop` and `isSpeaking` reach the voice swapped out mid-sentence too: Stop
+//  under an answer went quiet on screen while the old voice talked on. Confidence 0.85.
 
 import Foundation
 import Synchronization
@@ -29,6 +31,9 @@ public final class SwappableSpeechProvider: SpeechProviderWithWordTiming, Speech
 
     private struct State {
         var current: any SpeechProvider
+        /// The voice before the last swap: it finishes what it was saying, so Stop has to reach it. Weak, so a voice
+        /// that was let go frees its model.
+        weak var outgoing: AnyObject?
         var startedCallback: (@Sendable () -> Void)?
         var endedCallback: (@Sendable () -> Void)?
         var timelineCallback: (@Sendable (SpokenWordTimeline) -> Void)?
@@ -58,6 +63,7 @@ public final class SwappableSpeechProvider: SpeechProviderWithWordTiming, Speech
             let outgoing = ($0.current as? SpeechProviderWithPlaybackHealth)?.playbackStallCount ?? 0
             let incoming = (provider as? SpeechProviderWithPlaybackHealth)?.playbackStallCount ?? 0
             $0.stallBase += outgoing - incoming
+            if $0.current as AnyObject !== provider as AnyObject { $0.outgoing = $0.current as AnyObject }
             $0.current = provider
             Self.applyCallbacks(to: &$0)
         }
@@ -114,10 +120,16 @@ public final class SwappableSpeechProvider: SpeechProviderWithWordTiming, Speech
     }
 
     public func stop() async {
+        await outgoing?.stop()
         await active.stop()
     }
 
     public func isSpeaking() async -> Bool {
-        await active.isSpeaking()
+        if await active.isSpeaking() { return true }
+        return await outgoing?.isSpeaking() ?? false
+    }
+
+    private var outgoing: (any SpeechProvider)? {
+        state.withLock { $0.outgoing as? any SpeechProvider }
     }
 }

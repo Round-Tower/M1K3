@@ -850,7 +850,8 @@ struct ContentView: View {
                                 onKeep: env.chat.readSource(answeredBy: message.id).map { source in
                                     { await env.keep(source) }
                                 },
-                                onSpeak: { text in Task { await env.speak(text) } },
+                                onSpeak: { text in env.readAloud(text, from: message.id) },
+                                isSpoken: env.spokenMessage == message.id,
                                 onOpenLink: { url in env.review.open(url: url) },
                                 onSendFollowUp: { text in
                                     // ChatSession drops a send while a turn responds, but

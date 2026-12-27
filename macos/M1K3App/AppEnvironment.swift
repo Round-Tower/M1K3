@@ -613,9 +613,10 @@ final class AppEnvironment {
     )
 
     /// M1K3's one mouth is spoken for: audio is playing, a voice-mode loop
-    /// holds it, or a chat turn is answering (and about to auto-speak).
+    /// holds it, a chat turn is answering (and about to auto-speak), or an
+    /// answer's speaker button was tapped and its voice is still to begin.
     func isVoiceBusy() async -> Bool {
-        if voiceLoop != nil || chat.isResponding { return true }
+        if voiceLoop != nil || chat.isResponding || readout.message != nil { return true }
         return await speech.isSpeaking()
     }
 
@@ -623,6 +624,12 @@ final class AppEnvironment {
     /// sentence-by-sentence while the transcript renders it. One at a time;
     /// a new send supersedes the old (AppEnvironment+AutoSpeak.swift).
     var autoSpeakTask: Task<Void, Never>?
+    /// The answer auto-speak is reading; nil when none is.
+    var autoSpokenMessage: UUID?
+    /// The answer whose speaker button was tapped, until its reading ends (AppEnvironment+Readout.swift).
+    var readout = ReadoutState()
+    /// The last Stop from a speaker button, so the next reading can wait for it.
+    @ObservationIgnored var readoutHalt: Task<Void, Never>?
     /// Voice-first mode's conversation loop — non-nil while the mode is active.
     /// Written ONLY by enterVoiceMode/exitVoiceMode (AppEnvironment+VoiceMode.swift;
     /// internal because private(set) is file-scoped).
