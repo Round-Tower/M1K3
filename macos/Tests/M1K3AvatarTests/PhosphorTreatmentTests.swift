@@ -55,4 +55,16 @@ struct PhosphorTreatmentTests {
             _ = activity.phosphorTreatment
         }
     }
+
+    /// Kev, 2026-12-27: "shouldn't the glow be red, instead of the yellow?" Every day the creature talks in its resting
+    /// colour, only brighter (mint, then brighter mint); Christmas turned gold.
+    @Test("Christmas talks in its own red: brighter than rest, never another colour")
+    func christmasSpeaksRed() {
+        let rest = AvatarActivity.idle.phosphorTreatment(season: .christmas)
+        let talking = AvatarActivity.speaking.phosphorTreatment(season: .christmas)
+        #expect(talking.red > talking.green * 1.5 && talking.red > talking.blue * 1.5, "red, not gold or pink")
+        #expect(talking.green + talking.blue > rest.green + rest.blue, "brighter than at rest")
+        #expect(talking.fresnelPower < rest.fresnelPower, "and the wider rim every speaking look has")
+        #expect(SpeakingGlow.colour(style: .phosphor, treatment: talking).x == 1)
+    }
 }

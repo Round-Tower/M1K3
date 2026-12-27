@@ -161,6 +161,9 @@
 //  by launch.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — a shorter chat: the avatar switch and Record call fold into a More menu (a live recording
 //  keeps its Stop in the toolbar), and auto-speak leaves the message box unless it is on. Confidence 0.75 (verify-by-launch).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the messages and the spoken line are views of their own (`ChatTranscript`, `SpokenLineBand`):
+//  read from this body, every streamed flush rebuilt the toolbar, half of a saturated main thread. The follow no longer
+//  animates. Confidence 0.85: sampled before, to be sampled again on the build.
 
 import M1K3Avatar
 import M1K3Chat
@@ -242,14 +245,6 @@ struct ContentView: View {
     @State private var attachmentError: String?
     @State private var showConsentDialog = false
     @State private var isDropTargeted = false
-    /// The transcript follows the streaming turn ONLY while the reader is at the
-    /// bottom (#552). Scrolling up to read the live reasoning used to be undone
-    /// ~20 times a second by `followLatest`; now a scroll-up releases the pin and
-    /// a new turn (or scrolling back down) takes it again. The rule is
-    /// `TranscriptFollowPolicy` (pure, tested): content growing under a still
-    /// reader — the reasoning expanding — never unpins.
-    @State private var transcriptPinnedToBottom = true
-    @State private var transcriptScroll: TranscriptScrollSnapshot?
     /// Set by the intro card's "Introduce yourself" — the floor is theirs.
     @FocusState private var inputFocused: Bool
     @AppStorage(AppEnvironment.avatarDisplayKey) private var avatarDisplayRaw = AvatarDisplay.defaultValue.rawValue
@@ -282,7 +277,7 @@ struct ContentView: View {
     /// Readable measure for the chat column on large windows: transcript and
     /// input bar cap at this width and centre, instead of stretching edge to
     /// edge (~90+ chars/line reads badly, and worse in the dyslexia modes).
-    private static let chatContentMaxWidth: CGFloat = 760
+    fileprivate static let chatContentMaxWidth: CGFloat = 760
 
     /// Bridges the persisted preference + the width-driven transient state to
     /// NavigationSplitView's own visibility type. The 07-14 comment here
@@ -748,8 +743,8 @@ struct ContentView: View {
             }
         }
         // The first completed turn retires the full first-session greeting.
-        .onChange(of: env.chat.messages.isEmpty) { _, isEmpty in
-            if !isEmpty { greetingFirstTurnDone = true }
+        .onChange(of: env.chat.hasMessages) { _, hasMessages in
+            if hasMessages { greetingFirstTurnDone = true }
         }
         // Every completed turn re-asks the ledger; it answers yes once per
         // version, and only once the app has lived here a few days.
@@ -769,7 +764,7 @@ struct ContentView: View {
     /// One flag for both consumers (card mount + banner suppression) so the
     /// conditions can't drift apart.
     private var greetingCardVisible: Bool {
-        env.chat.messages.isEmpty
+        !env.chat.hasMessages
     }
 
     /// The rating ask, consumed HERE and nowhere else — this is the view that
@@ -798,7 +793,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var transcript: some View {
-        if env.chat.messages.isEmpty {
+        if !env.chat.hasMessages {
             VStack {
                 Spacer()
                 GreetingCard(
@@ -820,95 +815,12 @@ struct ContentView: View {
                     .padding(.bottom, 16)
             }
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        ForEach(env.chat.messages, id: \.id) { message in
-                            MessageView(
-                                message: message,
-                                verdict: env.chat.feedbackVerdicts[message.id],
-                                existingComment: env.chat.feedbackComments[message.id],
-                                onFeedback: { verdict, comment in
-                                    // Only the transition INTO liked counts — a
-                                    // re-tapped thumb is one opinion, not two.
-                                    let wasLiked = env.chat.feedbackVerdicts[message.id] == .good
-                                    env.chat.recordFeedback(
-                                        messageID: message.id,
-                                        verdict: verdict,
-                                        comment: comment,
-                                        brain: env.selectedBrain.displayName
-                                    )
-                                    // A liked answer is the strongest earned
-                                    // moment the rating ask has.
-                                    if verdict == .good, !wasLiked {
-                                        env.reviewLedger.recordDelight()
-                                        askForRatingIfEarned()
-                                    }
-                                },
-                                onSendExchange: fieldReportAllowed && message.isExchangeAnswer
-                                    ? sendExchange(for: message.id) : nil,
-                                onKeep: env.chat.readSource(answeredBy: message.id).map { source in
-                                    { await env.keep(source) }
-                                },
-                                onSpeak: { text in env.readAloud(text, from: message.id) },
-                                isSpoken: env.spokenMessage == message.id,
-                                onOpenLink: { url in env.review.open(url: url) },
-                                onSendFollowUp: { text in
-                                    // ChatSession drops a send while a turn responds, but
-                                    // env.send's side effects would run first (iOS: brainReady).
-                                    guard !env.chat.isResponding else { return }
-                                    Task { await env.send(text) }
-                                },
-                                acceptsChoices: message.id == env.chat.messages.last?.id && !env.chat.isResponding,
-                                contextWindow: env.selectedBrain.approximateContextTokens
-                            )
-                            .id(message.id)
-                        }
-                        if env.chat.lastRead != nil, !env.chat.isResponding, aboutText == nil {
-                            readActions
-                        }
-                    }
-                    // The messages' own container: unnamed, the Mac audit found it as an element
-                    // with no description sitting between the window and every message.
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Conversation")
-                    // Horizontal > vertical on purpose — flat assistant turns (no
-                    // card, see MessageView's LegibilityScrim) had ZERO inset of
-                    // their own outside this padding, so headings/code blocks sat
-                    // right at the column edge (Kev's catch, 2026-07-22).
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: Self.chatContentMaxWidth)
-                    .frame(maxWidth: .infinity) // centre the capped column
-                }
-                // The reader's scroll is the only thing that releases the pin (see
-                // TranscriptFollowPolicy): a scroll up lets go, near-bottom takes it,
-                // growth under a still reader leaves it alone.
-                .onScrollGeometryChange(for: TranscriptScrollSnapshot.self) { geometry in
-                    TranscriptScrollSnapshot(
-                        offsetY: geometry.contentOffset.y,
-                        containerHeight: geometry.containerSize.height,
-                        contentHeight: geometry.contentSize.height
-                    )
-                } action: { _, snapshot in
-                    transcriptPinnedToBottom = TranscriptFollowPolicy.next(
-                        pinned: transcriptPinnedToBottom, previous: transcriptScroll, current: snapshot
-                    )
-                    transcriptScroll = snapshot
-                }
-                // A new turn always re-pins: the reader asked for it. Unanimated — this
-                // also fires on a history load or a conversation switch.
-                .onChange(of: env.chat.messages.count) { _, _ in
-                    transcriptPinnedToBottom = true
-                    followLatest(proxy, animated: false)
-                }
-                .onChange(of: env.chat.messages.last?.text) { followLatest(proxy) }
-                // Follow the live reasoning too — during the think phase `text` is
-                // empty, so without this the auto-expanded reasoning grows off the
-                // bottom edge. Throttled upstream (~20Hz); no animation here, so the
-                // follow never fights the disclosure's own height animation.
-                .onChange(of: env.chat.messages.last?.reasoning) { followLatest(proxy, animated: false) }
-            }
+            ChatTranscript(
+                aboutText: $aboutText,
+                fieldReportAllowed: fieldReportAllowed,
+                onSendExchange: sendExchange(for:),
+                onDelight: askForRatingIfEarned
+            )
         }
     }
 
@@ -1004,29 +916,9 @@ struct ContentView: View {
 
     private var inputBar: some View {
         VStack(spacing: 8) {
-            // The karaoke follow for auto-speak: the sentence being spoken,
-            // word-highlighted, riding above the input bar (the voice-in-chat
-            // design's band) — read along while M1K3 talks, keep typing.
             // Only when the notch HUD is off: with it on, the same words are
             // already captioned above the window, and two HUDs is one too many.
-            if autoSpeakEnabled, !notchHUDEnabled, env.speechHighlight.isActive,
-               let text = env.speechHighlight.utteranceText
-            {
-                KaraokeReadingText(
-                    text: text,
-                    timeline: env.speechHighlight.timeline,
-                    currentWordRange: env.speechHighlight.currentWordRange,
-                    compact: true
-                )
-                .frame(maxHeight: 110)
-                .clipped()
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
-                .frame(maxWidth: Self.chatContentMaxWidth)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                .accessibilityLabel("M1K3 is speaking")
-            }
+            if autoSpeakEnabled, !notchHUDEnabled { SpokenLineBand(maxWidth: Self.chatContentMaxWidth) }
             if !pendingAttachments.isEmpty {
                 pendingAttachmentsStrip
             }
@@ -1040,7 +932,6 @@ struct ContentView: View {
             }
             inputRow
         }
-        .animation(.easeOut(duration: 0.2), value: env.speechHighlight.isActive)
         .onChange(of: env.chat.activeConversationID) { aboutText = nil }
     }
 
@@ -1085,25 +976,6 @@ struct ContentView: View {
                 pendingAttachments = []
             }
         }
-    }
-
-    /// Under the newest read: the next question goes to the same text.
-    private var readActions: some View {
-        HStack {
-            Button {
-                aboutText = env.chat.lastRead?.source.title
-            } label: {
-                Label("Ask more", systemImage: "doc.text.magnifyingglass")
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .buttonStyle(.glass)
-            .accessibilityLabel("Ask more about this text")
-            .help("Your next message is answered from this text again, on this Mac")
-            Spacer(minLength: 0)
-        }
-        .font(.callout)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Over the composer while the next send is a question about the last read's text.
@@ -1561,7 +1433,7 @@ struct ContentView: View {
         guard !sharedFiles.files.isEmpty else { return }
         switch SharedFileIntake.step(
             isResponding: env.chat.isResponding || env.isVoiceModeActive,
-            hasMessages: !env.chat.messages.isEmpty,
+            hasMessages: env.chat.hasMessages,
             consentPending: privateCloudPending != nil || privateCloudSending
         ) {
         case .wait:
@@ -1654,22 +1526,6 @@ struct ContentView: View {
             live: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         ).appendingPathComponent("attachments")
     )
-
-    /// Keep the newest turn pinned to the bottom as it streams (text or reasoning).
-    /// Paused while voice is active so the transcript becomes the calm scroll-back
-    /// record — the dock's karaoke is the live read — and the user can read earlier
-    /// turns without being yanked to the bottom mid-utterance.
-    private func followLatest(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        guard !env.isVoiceModeActive, transcriptPinnedToBottom,
-              let last = env.chat.messages.last?.id else { return }
-        if animated {
-            withAnimation(.easeOut(duration: 0.15)) {
-                proxy.scrollTo(last, anchor: .bottom)
-            }
-        } else {
-            proxy.scrollTo(last, anchor: .bottom)
-        }
-    }
 
     // MARK: - Toolbar
 
@@ -1930,6 +1786,186 @@ struct ContentView: View {
 }
 
 // MARK: - Supporting views
+
+/// The messages, in a view of their own. The answer's text changes about 20 times a second as it streams, and whatever
+/// reads it is described again each time. Read from `ContentView`'s body that was the whole window: its toolbar was torn
+/// down and rebuilt at every flush, about half of a saturated main thread, and Lil wrote at half speed (Kev's Mac,
+/// 2026-12-27, sampled with the avatar on and off). `ContentView` asks `hasMessages`; only this view reads `messages`.
+private struct ChatTranscript: View {
+    @Environment(AppEnvironment.self) private var env
+    @Binding var aboutText: String?
+    let fieldReportAllowed: Bool
+    let onSendExchange: (UUID) -> (String?) -> Void
+    /// A liked answer: the strongest earned moment the rating ask has.
+    let onDelight: () -> Void
+
+    /// The transcript follows the streaming turn ONLY while the reader is at the
+    /// bottom (#552). Scrolling up to read the live reasoning used to be undone
+    /// ~20 times a second by `followLatest`; now a scroll-up releases the pin and
+    /// a new turn (or scrolling back down) takes it again. The rule is
+    /// `TranscriptFollowPolicy` (pure, tested): content growing under a still
+    /// reader — the reasoning expanding — never unpins.
+    @State private var transcriptPinnedToBottom = true
+    @State private var transcriptScroll: TranscriptScrollSnapshot?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    ForEach(env.chat.messages, id: \.id) { message in
+                        MessageView(
+                            message: message,
+                            verdict: env.chat.feedbackVerdicts[message.id],
+                            existingComment: env.chat.feedbackComments[message.id],
+                            onFeedback: { verdict, comment in
+                                // Only the transition INTO liked counts — a
+                                // re-tapped thumb is one opinion, not two.
+                                let wasLiked = env.chat.feedbackVerdicts[message.id] == .good
+                                env.chat.recordFeedback(
+                                    messageID: message.id,
+                                    verdict: verdict,
+                                    comment: comment,
+                                    brain: env.selectedBrain.displayName
+                                )
+                                // A liked answer is the strongest earned
+                                // moment the rating ask has.
+                                if verdict == .good, !wasLiked {
+                                    env.reviewLedger.recordDelight()
+                                    onDelight()
+                                }
+                            },
+                            onSendExchange: fieldReportAllowed && message.isExchangeAnswer
+                                ? sendExchange(for: message.id) : nil,
+                            onKeep: env.chat.readSource(answeredBy: message.id).map { source in
+                                { await env.keep(source) }
+                            },
+                            onSpeak: { text in env.readAloud(text, from: message.id) },
+                            isSpoken: env.spokenMessage == message.id,
+                            onOpenLink: { url in env.review.open(url: url) },
+                            onSendFollowUp: { text in
+                                // ChatSession drops a send while a turn responds, but
+                                // env.send's side effects would run first (iOS: brainReady).
+                                guard !env.chat.isResponding else { return }
+                                Task { await env.send(text) }
+                            },
+                            acceptsChoices: message.id == env.chat.messages.last?.id && !env.chat.isResponding,
+                            contextWindow: env.selectedBrain.approximateContextTokens
+                        )
+                        .id(message.id)
+                    }
+                    if env.chat.lastRead != nil, !env.chat.isResponding, aboutText == nil {
+                        readActions
+                    }
+                }
+                // The messages' own container: unnamed, the Mac audit found it as an element
+                // with no description sitting between the window and every message.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Conversation")
+                // Horizontal > vertical on purpose — flat assistant turns (no
+                // card, see MessageView's LegibilityScrim) had ZERO inset of
+                // their own outside this padding, so headings/code blocks sat
+                // right at the column edge (Kev's catch, 2026-07-22).
+                .padding(.horizontal, 40)
+                .padding(.vertical, 24)
+                .frame(maxWidth: ContentView.chatContentMaxWidth)
+                .frame(maxWidth: .infinity) // centre the capped column
+            }
+            // The reader's scroll is the only thing that releases the pin (see
+            // TranscriptFollowPolicy): a scroll up lets go, near-bottom takes it,
+            // growth under a still reader leaves it alone.
+            .onScrollGeometryChange(for: TranscriptScrollSnapshot.self) { geometry in
+                TranscriptScrollSnapshot(
+                    offsetY: geometry.contentOffset.y,
+                    containerHeight: geometry.containerSize.height,
+                    contentHeight: geometry.contentSize.height
+                )
+            } action: { _, snapshot in
+                transcriptPinnedToBottom = TranscriptFollowPolicy.next(
+                    pinned: transcriptPinnedToBottom, previous: transcriptScroll, current: snapshot
+                )
+                transcriptScroll = snapshot
+            }
+            // A new turn always re-pins: the reader asked for it. Unanimated — this
+            // also fires on a history load or a conversation switch.
+            .onChange(of: env.chat.messages.count) { _, _ in
+                transcriptPinnedToBottom = true
+                followLatest(proxy)
+            }
+            .onChange(of: env.chat.messages.last?.text) { followLatest(proxy) }
+            // Follow the live reasoning too — during the think phase `text` is
+            // empty, so without this the auto-expanded reasoning grows off the
+            // bottom edge. Throttled upstream (~20Hz); no animation here, so the
+            // follow never fights the disclosure's own height animation.
+            .onChange(of: env.chat.messages.last?.reasoning) { followLatest(proxy) }
+        }
+    }
+
+    private func sendExchange(for messageID: UUID) -> (String?) -> Void {
+        onSendExchange(messageID)
+    }
+
+    /// Under the newest read: the next question goes to the same text.
+    private var readActions: some View {
+        HStack {
+            Button {
+                aboutText = env.chat.lastRead?.source.title
+            } label: {
+                Label("Ask more", systemImage: "doc.text.magnifyingglass")
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .buttonStyle(.glass)
+            .accessibilityLabel("Ask more about this text")
+            .help("Your next message is answered from this text again, on this Mac")
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Keep the newest turn pinned to the bottom as it streams (text or reasoning).
+    /// Paused while voice is active so the transcript becomes the calm scroll-back
+    /// record — the dock's karaoke is the live read — and the user can read earlier
+    /// turns without being yanked to the bottom mid-utterance.
+    ///
+    /// Never animated: text lands every 50 ms, so a 150 ms ease was restarted three times before it could finish,
+    /// and the column shivered instead of gliding (Kev, 2026-12-27).
+    private func followLatest(_ proxy: ScrollViewProxy) {
+        guard !env.isVoiceModeActive, transcriptPinnedToBottom,
+              let last = env.chat.messages.last?.id else { return }
+        proxy.scrollTo(last, anchor: .bottom)
+    }
+}
+
+/// The karaoke follow for auto-speak: the sentence being spoken, word-highlighted, riding above the input bar (the
+/// voice-in-chat design's band). Read along while M1K3 talks, keep typing. Its own view for the reason above: the
+/// highlight moves at every spoken word.
+private struct SpokenLineBand: View {
+    @Environment(AppEnvironment.self) private var env
+    let maxWidth: CGFloat
+
+    var body: some View {
+        Group {
+            if env.speechHighlight.isActive, let text = env.speechHighlight.utteranceText {
+                KaraokeReadingText(
+                    text: text,
+                    timeline: env.speechHighlight.timeline,
+                    currentWordRange: env.speechHighlight.currentWordRange,
+                    compact: true
+                )
+                .frame(maxHeight: 110)
+                .clipped()
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                .frame(maxWidth: maxWidth)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .accessibilityLabel("M1K3 is speaking")
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: env.speechHighlight.isActive)
+    }
+}
 
 // EmptyChatView retired 2026-07-03 — GreetingCard (its own file) owns the
 // empty-transcript slot now, with an actual guided affordance.

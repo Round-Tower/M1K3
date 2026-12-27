@@ -36,6 +36,8 @@
 //  Review: claude-opus-5-5, 2026-11-20 — a non-English answer is spoken by the best installed on-device voice, not Kokoro's English G2P: the language is decided once per answer (SpokenAnswerLanguage) and rides the utterance. English is byte-identical. Confidence 0.7; verify-by-launch owed.
 //  Review: claude-opus-5-6, 2026-12-27 — the session names the answer it speaks (`autoSpokenMessage`), so that answer's
 //  speaker button is Stop, and it lasts until the built-in voice's queue is done. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the avatar keeps its speaking look across an answer's sentences and rests at the answer's end
+//  (`restAfterAnswer`): it flashed Christmas red at every full stop on Kev's Mac. Confidence 0.85.
 
 import Foundation
 import M1K3Chat
@@ -73,6 +75,7 @@ extension AppEnvironment {
                 if let self, !Task.isCancelled {
                     self.autoSpeakTask = nil
                     self.autoSpokenMessage = nil
+                    self.restAfterAnswer()
                 }
             }
             // Typing is the barge-in: silence a superseded session's in-flight
@@ -158,6 +161,20 @@ extension AppEnvironment {
         autoSpeakTask?.cancel()
         autoSpeakTask = nil
         autoSpokenMessage = nil
+        restAfterAnswer()
+    }
+
+    /// The avatar held its speaking look between the answer's sentences; with the answer over, nothing else ends it.
+    private func restAfterAnswer() {
+        guard avatar.state.activity == .speaking else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let busy = await speech.isSpeaking()
+            if AvatarSpeechRest.whenAnswerEnds(
+                looksSpeaking: avatar.state.activity == .speaking, voiceBusy: busy,
+                voiceModeActive: voiceLoop != nil, answerStillSpoken: autoSpokenMessage != nil
+            ) { avatar.resetToIdle() }
+        }
     }
 
     /// The built-in voice queues its sentences and returns at once, so the answer is still being read when the last

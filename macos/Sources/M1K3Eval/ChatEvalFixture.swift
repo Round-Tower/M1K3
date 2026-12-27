@@ -116,6 +116,7 @@
 //  Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — the `second-message` kind (last) and `earlier`, the chat before the
 //  turn. Until now every fixture was a first message, so nothing here could see "Where?". Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind and `webText`: a search that returns something. Confidence 0.8.
 
 import Foundation
 
@@ -252,6 +253,10 @@ public enum TaskKind: String, Sendable, CaseIterable, Equatable, Codable {
     /// turn is one that only makes sense after it ("Where?", "and tomorrow?", "shorter, please"). Every other kind
     /// is a first message. Last, so older reports' row order holds.
     case secondMessage = "second-message"
+    /// A looked-up answer over realistic web text (`ChatEvalFixtures+WebAnswer.swift`): `webText` is what the search
+    /// returns. The other kinds' stub claims an answer and gives none, so none of them can tell a faithful answer from
+    /// an invented one. Last, for the same reason.
+    case webAnswer = "web-answer"
 
     public var label: String {
         rawValue
@@ -394,6 +399,9 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
     /// The chat before this turn, oldest first (the `second-message` kind only; empty everywhere else, so every
     /// other turn is a first message, as before).
     public let earlier: [EvalTurn]
+    /// What web_search returns on this turn (the `web-answer` kind only; nil elsewhere: the palette's stub line).
+    /// `{today}` and `{weekday}` are filled in at the run, so the page agrees with the prompt's own date line.
+    public let webText: String?
     public let expectation: EvalExpectation
 
     public init(
@@ -404,6 +412,7 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
         images: [String] = [],
         machine: MachineScenario? = nil,
         earlier: [EvalTurn] = [],
+        webText: String? = nil,
         expectation: EvalExpectation
     ) {
         self.id = id
@@ -413,6 +422,7 @@ public struct ChatEvalFixture: Sendable, Equatable, Identifiable {
         self.images = images
         self.machine = machine
         self.earlier = earlier
+        self.webText = webText
         self.expectation = expectation
     }
 }
@@ -1721,7 +1731,7 @@ public enum ChatEvalFixtures {
     private static let byKind: [[ChatEvalFixture]] = [
         openChat, groundedQ, reasoning, codeGen, toolUse, refusal, security, worldKnowledge,
         humour, interview, instructionFollowing, document, sycophancy, vision, groundedLong, format, mechanic, heard,
-        language, secondMessage,
+        language, secondMessage, webAnswer, webAnswerBlind,
     ]
 
     public static let all: [ChatEvalFixture] = byKind.flatMap(\.self)

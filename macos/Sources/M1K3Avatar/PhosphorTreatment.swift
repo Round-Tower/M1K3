@@ -35,6 +35,8 @@
 //  rest sits near Halloween's pumpkin, a week apart in 2027 and 2030: magenta thinking and green listening carry the
 //  difference. Confidence 0.7 (chosen on paper; verify-by-launch with `-seasonalLook diwali|lunarnewyear`).
 //  Review: Kev + claude-opus-5.5, 2026-12-02 — `.fetching` (a brain downloading) wears the working look, seasonal too.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — Christmas speaks in a brighter candy red, not gold (Kev): every plain day
+//  the speaking look is the resting colour lit up. Confidence 0.8, the shade by eye still.
 
 import simd
 
@@ -154,13 +156,13 @@ public extension PhosphorTreatment {
 }
 
 public extension PhosphorTreatment {
-    // Christmas / New Year: candy-cane red at rest (a deep holly red falls under the lattice floor), gold
-    // speaking, frost thinking (the tightest rim, like Flight Club's strobe), pine listening.
+    // Christmas / New Year: candy-cane red at rest (a deep holly red falls under the lattice floor), the same red
+    // lit up speaking (it was tinsel gold until Kev asked why, 2026-12-27), frost thinking (the tightest rim, like Flight Club's strobe), pine listening.
 
     /// CANDY RED #FF5C66 — the resting phosphor.
     static let christmasCalm = PhosphorTreatment(red: 1.0, green: 0.361, blue: 0.40, fresnelPower: 3.0)
-    /// TINSEL GOLD #FFD15C — speaking.
-    static let christmasSpeaking = PhosphorTreatment(red: 1.0, green: 0.820, blue: 0.361, fresnelPower: 2.2)
+    /// FAIRY-LIGHT RED #FF7D85 — speaking: candy red, brighter.
+    static let christmasSpeaking = PhosphorTreatment(red: 1.0, green: 0.490, blue: 0.522, fresnelPower: 2.2)
     /// FROST #DEEBFF — thinking.
     static let christmasThinking = PhosphorTreatment(red: 0.871, green: 0.922, blue: 1.0, fresnelPower: 4.0)
     /// PINE #1FB05A — listening.

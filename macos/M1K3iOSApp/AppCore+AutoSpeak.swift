@@ -31,6 +31,7 @@
 //  Review: claude-opus-5-5, 2026-11-20 — a non-English answer is spoken by the best installed on-device voice, not Kokoro's English G2P: the language is decided once per answer (SpokenAnswerLanguage) and rides the utterance. English is byte-identical. Confidence 0.7; verify-by-launch owed.
 //  Review: claude-opus-5-6, 2026-12-26 — the session names the answer it speaks (`autoSpokenMessage`), so that answer's
 //  speaker button shows Stop too; a new send also ends a readout still going. Confidence 0.7.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — as on the Mac, the avatar rests at the answer's end, not each sentence's. Confidence 0.8.
 //
 
 import Foundation
@@ -120,6 +121,20 @@ extension AppCore {
         autoSpeakTask?.cancel()
         autoSpeakTask = nil
         autoSpokenMessage = nil
+        restAfterAnswer()
+    }
+
+    /// The avatar held its speaking look between the answer's sentences; with the answer over, nothing else ends it.
+    private func restAfterAnswer() {
+        guard avatar.state.activity == .speaking else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let busy = await speech.isSpeaking()
+            if AvatarSpeechRest.whenAnswerEnds(
+                looksSpeaking: avatar.state.activity == .speaking, voiceBusy: busy,
+                voiceModeActive: voiceLoop != nil, answerStillSpoken: autoSpokenMessage != nil
+            ) { avatar.resetToIdle() }
+        }
     }
 
     /// Stop whatever M1K3 is saying (Settings' switch, a superseding send, the stop button).
@@ -133,6 +148,8 @@ extension AppCore {
         pendingSpeak?.cancel()
         pendingSpeak = nil
         await speech.stop()
+        // Stopped before a sentence made a sound, no utterance ends, so nothing else puts the speaking look down.
+        if avatar.state.activity == .speaking, voiceLoop == nil { avatar.resetToIdle() }
         resumePendingSpeech()
     }
 
@@ -165,6 +182,7 @@ extension AppCore {
         guard isCurrent else { return }
         autoSpeakTask = nil
         autoSpokenMessage = nil
+        restAfterAnswer()
         // The hold ends with the answer; voice mode, if it has just taken over, keeps the session it activated.
         answerAudioHeld = false
         if release { releaseSpeechSession() }

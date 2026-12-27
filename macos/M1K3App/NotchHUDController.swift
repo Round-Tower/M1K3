@@ -67,6 +67,8 @@
 //  shows the HUD at launch on a chosen screen for hud-capture.sh; Release has none of it. Confidence 0.7.
 //
 //  Review: Kev + claude-opus-5.5, 2026-11-05 — review fold: startDemo logs an out-of-range -hudDemoScreen. Confidence 0.7.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a shown HUD stays up between an answer's sentences: 1 to 1.5 s of synthesis outran the
+//  0.7 s grace and rebuilt the fox each time. Confidence 0.8, by eye still.
 
 import AppKit
 import Foundation
@@ -137,7 +139,8 @@ final class NotchHUDController {
         }
     }
 
-    /// Suspend until `env.speechHighlight.isActive` changes, the wake valve
+    /// Suspend until `env.speechHighlight.isActive`, the main window's visibility
+    /// or the auto-spoken answer changes, the wake valve
     /// elapses (`NotchHUDVisibility.wakeValve`: 1 s while speech is live so a
     /// Settings toggle flip lands within a second, 30 s idle as a safety net),
     /// or the drive task is cancelled — `ObservedSignal` (M1K3Voice,
@@ -148,6 +151,7 @@ final class NotchHUDController {
         await ObservedSignal.waitForChange(valve: NotchHUDVisibility.wakeValve(speaking: signal.isActive)) {
             _ = signal.isActive
             _ = env.mainWindowOnScreen // the window coming or going also wakes the loop
+            _ = env.autoSpokenMessage // and so does the end of an answer it was held up for
         }
     }
 
@@ -167,7 +171,12 @@ final class NotchHUDController {
         let enabled = UserDefaults.standard.bool(forKey: AppEnvironment.notchHUDEnabledKey)
         // One fox at a time: no HUD while the main window (and its avatar) is up.
         let speaking = NotchHUDDemand.wantsHUD(
-            enabled: enabled, speaking: env.speechHighlight.isActive, mainWindowOnScreen: env.mainWindowOnScreen
+            enabled: enabled,
+            speaking: NotchHUDDemand.isSpeaking(
+                utteranceActive: env.speechHighlight.isActive, hudShown: visibility.isShown,
+                answerStillSpoken: env.autoSpokenMessage != nil
+            ),
+            mainWindowOnScreen: env.mainWindowOnScreen
         )
         let now = Date().timeIntervalSince(clockStart)
         guard let action = visibility.update(speaking: speaking, atSeconds: now) else { return }

@@ -38,6 +38,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-01 — `onWindowVisibilityChange` reports a
 //  window's value out of SwiftUI so the notch HUD can stay down while the main
 //  window is on screen (one fox at a time). Confidence now 0.8 (verify-by-launch).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `trackWindowVisibility(initially:)`, for a window built before it is shown. Confidence 0.85.
 //
 
 import AppKit
@@ -52,8 +53,9 @@ extension EnvironmentValues {
 extension View {
     /// Publish the hosting window's occlusion-derived visibility as
     /// `\.windowVisible` to this subtree. Attach ONCE at a window's root.
-    func trackWindowVisibility() -> some View {
-        modifier(WindowVisibilityTracker())
+    /// `initially`: what the subtree reads until the window reports. False for a window built before it is shown.
+    func trackWindowVisibility(initially visible: Bool = true) -> some View {
+        modifier(WindowVisibilityTracker(visible: visible))
     }
 
     /// Report this window's visibility out of SwiftUI (e.g. to the notch HUD).
@@ -77,7 +79,11 @@ private struct WindowVisibilityReporter: ViewModifier {
 }
 
 private struct WindowVisibilityTracker: ViewModifier {
-    @State private var visible = true
+    @State private var visible: Bool
+
+    init(visible: Bool) {
+        _visible = State(initialValue: visible)
+    }
 
     func body(content: Content) -> some View {
         content

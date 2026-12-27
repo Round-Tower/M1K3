@@ -6,6 +6,7 @@
 //  answer is spoken. The rule itself is ReadoutStateTests; the sound is verify-by-launch.
 //
 //  Signed: claude-opus-5-6, 2026-12-27, Confidence 0.6 (text tripwires). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the avatar's hold across sentences, both apps. Confidence 0.85.
 //
 
 import Foundation
@@ -54,6 +55,35 @@ struct MacSpeakerStopWiringScanTests {
         let auto = try Self.code("M1K3App/AppEnvironment+AutoSpeak.swift")
         let cancel = try #require(auto.components(separatedBy: "func cancelAutoSpeak()").dropFirst().first)
         #expect(cancel.contains("autoSpokenMessage = nil"))
+    }
+
+    /// Kev, 2026-12-27: the fox went red to gold and back at every full stop of an auto-spoken answer.
+    @Test("the avatar stays speaking across an answer's sentences, and rests when the answer ends, on both apps")
+    func avatarHoldsAcrossSentences() throws {
+        for (callbacks, session) in [
+            ("M1K3App/AppEnvironment+VoiceMode.swift", "M1K3App/AppEnvironment+AutoSpeak.swift"),
+            ("M1K3iOSApp/AppCore+Voice.swift", "M1K3iOSApp/AppCore+AutoSpeak.swift"),
+        ] {
+            #expect(try Self.code(callbacks)
+                .contains("AvatarSpeechRest.whenUtteranceEnds(answerStillSpoken: autoSpokenMessage != nil)"))
+            let auto = try Self.code(session)
+            #expect(auto.contains("AvatarSpeechRest.whenAnswerEnds("))
+            let cancel = try #require(auto.components(separatedBy: "func cancelAutoSpeak()").dropFirst().first)
+            #expect(cancel.prefix(260).contains("restAfterAnswer()"), "cancelled in a gap: no utterance is left to end it")
+        }
+        // Stopped before a sentence made a sound, nothing "ends": the halt itself puts the look down, on both.
+        for halt in ["M1K3App/AppEnvironment+VoiceMode.swift", "M1K3iOSApp/AppCore+AutoSpeak.swift"] {
+            let body = try #require(try Self.code(halt).components(separatedBy: "func haltSpeech() async {").dropFirst().first)
+            #expect(try #require(body.components(separatedBy: "\n    }").first).contains("avatar.resetToIdle()"), "\(halt)")
+        }
+        // The text finishing is not the reading finishing.
+        let settle = try #require(try Self.code("M1K3iOSApp/AppCore.swift")
+            .components(separatedBy: "func settleTypedTurn() {").dropFirst().first)
+        #expect(settle.prefix(1100).contains("if case .speaking = avatar.state.activity {} else { avatar.resetToIdle() }"))
+        let hud = try Self.code("M1K3App/NotchHUDController.swift")
+        #expect(hud.contains("NotchHUDDemand.isSpeaking(") && hud.contains("_ = env.autoSpokenMessage"))
+        // Built off screen: until AppKit says it is visible, no fox is built for it.
+        #expect(try Self.code("M1K3App/NotchHUDWindow.swift").contains(".trackWindowVisibility(initially: false)"))
     }
 
     @Test("a visiting agent's line waits for an answer that was asked for, even before its voice begins")

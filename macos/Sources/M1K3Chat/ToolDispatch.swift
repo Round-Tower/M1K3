@@ -69,6 +69,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `saidBefore`: the picker reads the user's last message beside the new
 //  one. `keepingPrivate`: those words reach a web query only when they already went to the web; a chat holding a file
 //  still has no web. Confidence 0.8 on the picks (45 chats, two wordings tried on them), 0.9 on the query rule.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `calendarCorrected`: a chain's calendar read needs a question about the person's own day.
+//  Confidence 0.8: the cues are mine and unmeasured; a miss keeps today's route.
 
 import Foundation
 import M1K3Agent
@@ -399,10 +401,56 @@ public enum ToolDispatch {
     ) -> ToolPick {
         let recent = recencyCorrected(pick, palette: palette, question: question, before: before)
         let opened = openCorrected(recent, question: question)
-        let personal = personalCorrected(opened, palette: palette, question: question, before: before)
+        let ownDay = calendarCorrected(opened, question: question, before: before)
+        let personal = personalCorrected(ownDay, palette: palette, question: question, before: before)
         // "And in New York?" after "what time is it in Tokyo?" is still a clock ask.
         return before.map(namesClock) == true ? personal : clockCorrected(personal, question: question)
     }
+
+    /// A chain's calendar read is dropped when the question isn't about the person's own day (Kev's Mac, 2026-12-27):
+    /// Apple's picker added it to "who's playing in the English premier league today?" on the word "today". With the
+    /// web page unreadable, an all-day event was the one fact in the prompt, and Lil answered that there were no games.
+    ///
+    /// Only a chain with a web read moves: a lone calendar pick may be all the person meant ("what's on tomorrow?"). The
+    /// cues are the first person, the calendar's own nouns and a bare "what's on today" (not "what's on TV today"), in the Latin-script languages the app ships; any other script keeps
+    /// its pick. A kept link is today's behaviour, so the cues are generous. "me" and "us" are left out
+    /// ("tell me who won", "the US open").
+    public static func calendarCorrected(_ pick: ToolPick, question: String, before: String? = nil) -> ToolPick {
+        let links = [pick] + pick.then
+        let kept = links.filter { $0.tool != "calendar_peek" }
+        guard let head = kept.first, kept.count < links.count, readsTheWeb(pick), !aboutOwnDay(question),
+              before.map(aboutOwnDay) != true
+        else { return pick }
+        return ToolPick(tool: head.tool, query: head.query, then: Array(kept.dropFirst()))
+    }
+
+    /// Does the turn speak in the first person, or name a calendar (or is it in a script the cues can't read)?
+    static func aboutOwnDay(_ question: String) -> Bool {
+        let folded = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        let latin = folded.unicodeScalars.allSatisfy { !$0.properties.isAlphabetic || $0.value < 0x0250 }
+        return !latin || ToolGroupRouter.mentions(folded, any: ownDayCues)
+    }
+
+    /// Accent-folded, whole words.
+    static let ownDayCues: [String] = [
+        // en
+        "i", "my", "mine", "we", "our", "calendar", "agenda", "schedule", "diary", "meeting", "meetings",
+        "appointment", "appointments", "plans", "event", "events", "free", "busy", "standup", "interview",
+        "what s on today", "what s on tonight", "what s on tomorrow", "what s on this", "what s on next",
+        "whats on today", "whats on tonight", "whats on tomorrow",
+        // es
+        "mi", "mis", "tengo", "tenemos", "nuestro", "nuestra", "calendario", "cita", "citas", "reunion", "reuniones",
+        "estoy", "libre",
+        // fr
+        "j", "je", "mon", "ma", "mes", "nous", "notre", "nos", "calendrier", "reunions", "rendez",
+        // de
+        "ich", "mir", "mich", "mein", "meine", "meinen", "meinem", "wir", "unser", "unsere", "kalender", "termin", "termine",
+        // pt
+        "eu", "meu", "minha", "meus", "minhas", "tenho", "temos", "nosso", "nossa", "compromisso", "compromissos",
+        "reuniao", "reunioes",
+        // vi (folded)
+        "toi", "minh", "chung ta", "lich",
+    ]
 
     /// A clock reading for a turn that names no time or date is dropped (Kev's iPhone soak, 2026-11-29, LFM3 as
     /// Pocket): the picker sent "What did I ask you first in this chat?" (twice) and "Which of those needs the

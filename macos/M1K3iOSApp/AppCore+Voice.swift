@@ -108,6 +108,7 @@
 //  behind the lock resumes the listen, and every exit stops the mic engine the lock kept running. Confidence 0.7:
 //  the phone run is the proof. #909 second pass: the flag clears before the guard and the card ends with the
 //  conversation (VoiceBehindLockWiringScanTests pins both).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — an utterance's end rests the avatar only when the answer is over (`AvatarSpeechRest`). Confidence 0.8.
 
 import AVFoundation
 import Foundation
@@ -154,7 +155,9 @@ extension AppCore {
                     // The loop owns the next state (auto-relisten) — no idle flash.
                     voiceLoop.speechDidEnd()
                 } else {
-                    avatar.resetToIdle()
+                    if AvatarSpeechRest.whenUtteranceEnds(answerStillSpoken: autoSpokenMessage != nil) {
+                        avatar.resetToIdle()
+                    }
                     // A readout or a sample ended outside voice mode: give the audio back so
                     // music ducked by the playback session returns (#597 follow-up). Not between
                     // the sentences of an auto-spoken answer: that session releases itself at the end.

@@ -1823,7 +1823,8 @@ final class AppCore {
             avatar.setActivity(.error)
         } else {
             avatar.setEmotion(.happy)
-            avatar.resetToIdle()
+            // Still reading the answer aloud: the last sentence rests it (`restAfterAnswer`).
+            if case .speaking = avatar.state.activity {} else { avatar.resetToIdle() }
             // A real, unstopped answer counts toward the rating ask;
             // ChatScreen consumes it when it's earned.
             if let answer, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: answer.interrupted == true) {

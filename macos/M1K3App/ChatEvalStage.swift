@@ -170,6 +170,7 @@
 //  and `heard` kinds go through it; `_IDS` narrows a run to named fixtures. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — a fixture's `earlier` rides as history, in the window the app gives the tier;
 //  the second-message kind is offered the Mac's readings too. Empty for every other kind. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind runs the live path with its own search result. Confidence 0.85.
 
 import Foundation
 
@@ -456,6 +457,7 @@ enum ChatEvalStage {
         // before all of them (`toolQuickPick`); `_ROUTER_LAST_MESSAGE=1` tells Apple's picker what the user said before
         // (`toolPickerSeesLastMessage`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
+            : fixture.kind == .webAnswer ? Self.palette(ChatEvalStubPalette.specs(webText: fixture.webText ?? "", now: Date()))
             : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
         // A seeded turn reads its document with the app's own corpus tools (the palette's three store
         // readers, AppEnvironment+ChatHistory): a dispatched search_knowledge answers from the tool's
@@ -649,7 +651,7 @@ enum ChatEvalStage {
         guard let kinds else { return true }
         if kinds.contains(.vision) || kinds.contains(.groundedQ) || kinds.contains(.groundedLong)
             || kinds.contains(.mechanic) || kinds.contains(.heard) || kinds.contains(.language)
-            || kinds.contains(.secondMessage) { return true }
+            || kinds.contains(.secondMessage) || kinds.contains(.webAnswer) { return true }
         if routerArmRequested, kinds.contains(.toolUse) { return true }
         return livePathRequested && !kinds.subtracting([.toolUse]).isEmpty
     }
@@ -1093,7 +1095,7 @@ enum ChatEvalStage {
                     fixture: fixture, observation: observation,
                     latencyCeilingMS: latencyCeilingMS, previewLimit: previewLimit
                 )
-            case .heard, .language, .secondMessage:
+            case .heard, .language, .secondMessage, .webAnswer:
                 // Always the live path, with the app's router (no room line in the eval) (#852). The language
                 // kind too (2026-11-19): its clause rides the live responder's `turnClauses`, nowhere else.
                 let observation = try await livePathObservation(

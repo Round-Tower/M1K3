@@ -42,6 +42,8 @@
 //  Review: claude-opus-5-5, 2026-11-19 — l10n phase 0: `destination(_:systemImage:_:)` takes a LocalizedStringKey, so its
 //  six literal titles reach the string catalog. English renders unchanged.
 //  Review: claude-opus-5-5, 2026-11-20 — user-visible English reaches the string catalog; English unchanged. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — New chat asks `hasMessages`: on `messages`, every streamed flush described
+//  the sidebar again and read the conversation list off the disk twice, a fifth of the main thread. Confidence 0.9.
 
 import M1K3Chat
 import SwiftUI
@@ -75,6 +77,7 @@ struct SidebarView: View {
             }
 
             Section("Conversations") {
+                let summaries = summaries // one read of the store per pass, not one per use
                 if summaries.isEmpty {
                     Text("No conversations yet")
                         .font(.caption)
@@ -110,7 +113,7 @@ struct SidebarView: View {
                 } label: {
                     Label("New chat", systemImage: "square.and.pencil")
                 }
-                .disabled(env.chat.messages.isEmpty || env.chat.isResponding)
+                .disabled(!env.chat.hasMessages || env.chat.isResponding)
                 // ⌘N always reaches New chat even when the sidebar is
                 // collapsed (narrow window) or its toolbar pencil is off-
                 // screen — the input-bar pencil used to cover that, now

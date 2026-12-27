@@ -147,6 +147,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — the taught decline, recited in English to someone writing German,
 //  French, Spanish or Portuguese, is held back while it streams and shown in their language (`TranslatedDecline`).
 //  Confidence 0.8 (stepped-stream tests; heard aloud is a device check).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `hasMessages`, for views that only ask whether the chat is empty. Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -428,7 +429,18 @@ public final class ChatSession {
     /// security event, and it belongs with the other leak tripwires in an
     /// issue-report capture rather than buried in conversation lifecycle.
     private static let leakLog = Logger(subsystem: "app.m1k3", category: "security")
-    public private(set) var messages: [ChatMessage] = []
+    public private(set) var messages: [ChatMessage] = [] {
+        didSet { noteMessages() }
+    }
+
+    /// Whether the chat has any messages, and nothing else. A streaming answer changes `messages` about 20 times a
+    /// second; a view that only asks "is it empty?" reads this, or it is described again at every flush.
+    public private(set) var hasMessages = false
+
+    private func noteMessages() {
+        if hasMessages == messages.isEmpty { hasMessages = !messages.isEmpty }
+    }
+
     public private(set) var isResponding = false
 
     /// The answer streaming right now comes from Private Cloud Compute, not this device. Read off the streaming
@@ -553,6 +565,7 @@ public final class ChatSession {
            let restored = try? history.loadMessages(id: recent.id)
         {
             messages = restored
+            noteMessages() // an initialiser's own write is not promised a didSet
             activeConversationID = recent.id
             activeTitle = recent.title
             feedbackVerdicts = (try? history.feedbackVerdicts(conversationID: recent.id)) ?? [:]

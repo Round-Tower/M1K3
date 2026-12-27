@@ -8,6 +8,7 @@
 //  Signed: Kev + claude-opus-5-5, 2026-11-16, Confidence 0.85. Prior: Unknown.
 //  Review: Kev + claude-opus-5-5, 2026-11-19 — the language kind now sits last; heard is pinned just before it.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — second-message now sits after language.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — web-answer now sits last.
 //
 
 @testable import M1K3Eval
@@ -46,7 +47,7 @@ struct ChatEvalFixturesHeardTests {
         let heard = try #require(kinds.firstIndex(of: .heard))
         #expect(kinds[kinds.index(after: heard)] == .language)
         let lastHeard = try #require(ChatEvalFixtures.all.lastIndex { $0.kind == .heard })
-        #expect(ChatEvalFixtures.all[lastHeard...].dropFirst().allSatisfy { [.language, .secondMessage].contains($0.kind) })
+        #expect(ChatEvalFixtures.all[lastHeard...].dropFirst().allSatisfy { [.language, .secondMessage, .webAnswer].contains($0.kind) })
     }
 
     @Test("at least five guards: a real odd word, a clean turn and a tool turn stay as they are")

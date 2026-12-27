@@ -20,11 +20,13 @@
 //  check runs with the note demonstrably on the answer. Confidence 0.9.
 //  Review: claude-opus-5-5, 2026-11-21 — a stream that ends with nothing, unasked, settles as a visible failure
 //  (an MLX error ends the stream, so it used to read as a blank answer). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `hasMessages` changes once for a whole streamed answer. Confidence 0.9.
 
 import Foundation
 @testable import M1K3Chat
 import M1K3Inference
 import M1K3Knowledge
+import Observation
 import Testing
 
 // MARK: - Fakes conforming to the RAGResponding seam
@@ -185,8 +187,42 @@ private func fixtureSource(_ text: String) -> ChunkHit {
 
 // MARK: - Tests
 
+/// Counts how often a view that reads only `hasMessages` would be described again.
+@MainActor private final class HasMessagesWatch {
+    private(set) var changes = 0
+    private let session: ChatSession
+
+    init(_ session: ChatSession) {
+        self.session = session
+        watch()
+    }
+
+    private func watch() {
+        withObservationTracking { _ = session.hasMessages } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.changes += 1
+                self?.watch()
+            }
+        }
+    }
+}
+
 @MainActor
 struct ChatSessionTests {
+    /// Kev's Mac, 2026-12-27: the chat window asked `messages.isEmpty`, so every streamed word rebuilt its toolbar.
+    @Test("hasMessages changes once for a whole streamed answer, and is right at the end")
+    func hasMessagesIgnoresStreaming() async {
+        let session = ChatSession(responder: DeltaResponder(sources: [], deltas: ["one ", "two ", "three"]))
+        #expect(!session.hasMessages)
+        let watch = HasMessagesWatch(session)
+        await session.send("hi")
+        await Task.yield()
+        #expect(session.hasMessages && session.messages.last?.text == "one two three")
+        #expect(watch.changes == 1)
+        session.startNewConversation()
+        #expect(session.hasMessages == !session.messages.isEmpty)
+    }
+
     @Test("recordMetrics stamps the last assistant message (and no-ops with none)")
     func recordMetricsStampsLastAssistant() async {
         let session = ChatSession(responder: DeltaResponder(sources: [], deltas: ["ok"]))

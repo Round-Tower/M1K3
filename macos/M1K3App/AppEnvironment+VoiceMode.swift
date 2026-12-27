@@ -84,6 +84,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-20 — the line is said only after `ThinkAside.spokenDelay` (6 s) of real quiet
 //  (Kev took the steer); a think that answers sooner is never announced aloud. Confidence 0.75.
 //  Review: Kev + claude-opus-5-5, 2026-11-23 — a landed voice turn opens its page like a typed one (`surfaceLandedAnswerArtifact`). Verify-by-launch. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — an utterance's end rests the avatar only when the answer is over (`AvatarSpeechRest`). Confidence 0.85.
 
 import AppKit
 import AVFoundation
@@ -218,7 +219,7 @@ extension AppEnvironment {
                 if let voiceLoop {
                     // The loop owns the next state (auto-relisten) — no idle flash.
                     voiceLoop.speechDidEnd()
-                } else {
+                } else if AvatarSpeechRest.whenUtteranceEnds(answerStillSpoken: autoSpokenMessage != nil) {
                     avatar.resetToIdle()
                 }
             }
