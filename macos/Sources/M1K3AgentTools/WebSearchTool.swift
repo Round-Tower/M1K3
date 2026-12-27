@@ -39,6 +39,8 @@
 //  persist), and a fetch error logs domain and code only: a URLError's description carries the request URL. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — two unreadable pages no longer end the read: the next two are tried, and the page that
 //  answered is kept in the list. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a page under `thinPage` characters no longer ends the search (premierleague.com is a skip link and a
+//  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
 
 import Foundation
 import M1K3Agent
@@ -123,43 +125,62 @@ public struct WebSearchTool: AgentTool {
         guard let deepReader else { return base }
         // An Instant Answer's related topics link to DuckDuckGo's own topic pages: never the page to read.
         let candidates = Array(results.filter { !Self.isEnginePage($0.url) }.prefix(Self.pagesTried))
-        // Two at a time, the next two only when neither of the last two could be read: the usual search costs the
-        // same two reads, and a page of script-only sites gets a second chance.
+        // A page of a few words ends the search only if nothing better turns up.
+        var best: PageRead?
+        // Two at a time, the next two only when neither of the last two had more than a few words: the usual search
+        // costs the same two reads, and a page of script-only sites gets a second chance.
         for start in stride(from: 0, to: candidates.count, by: Self.readTogether) {
             // Stop makes the first two come back empty: that is no reason to go and read two more.
             if Task.isCancelled { break }
             let batch = Array(candidates[start ..< min(start + Self.readTogether, candidates.count)])
-            guard let (result, content) = await firstReadable(batch, with: deepReader) else { continue }
+            let read = await firstReadable(batch, with: deepReader)
+            if best == nil || read?.isThin == false { best = read ?? best }
+            if let best, !best.isThin { break }
+        }
+        if let best {
             // The page that answered is always in the list: the Sources footer reads its address there.
             var listed = Array(results.prefix(min(maxResults, Self.listedBesideAPage)))
-            if !listed.contains(where: { $0.url == result.url }) { listed[listed.count - 1] = result }
+            if !listed.contains(where: { $0.url == best.result.url }) { listed[listed.count - 1] = best.result }
             return WebSearchFormatter.format(listed, limit: listed.count)
-                + "\n\nPage content from \(result.url):\n\(content)"
+                + "\n\nPage content from \(best.result.url):\n\(best.content)"
         }
         return base
     }
 
+    private struct PageRead {
+        let result: WebSearchResult
+        let content: String
+        let isThin: Bool
+    }
+
     /// Reads `batch` CONCURRENTLY (so the latency is one fetch, not the sum) and takes the highest-ranked page that
-    /// yields text. The deep reader carries a tight, no-retry timeout: a slow or script-only page bails fast.
+    /// yields more than a few words, else the highest-ranked with any. The deep reader carries a tight, no-retry timeout: a slow or script-only page bails fast.
     private func firstReadable(
         _ batch: [WebSearchResult], with reader: FetchPageTool
-    ) async -> (WebSearchResult, String)? {
-        let contents = await withTaskGroup(of: (Int, String?).self) { group in
+    ) async -> PageRead? {
+        let reads = await withTaskGroup(of: (Int, (framed: String, bodyCount: Int)?).self) { group in
             for (index, result) in batch.enumerated() {
                 group.addTask { (index, await reader.readablePage(at: result.url)) }
             }
-            var byIndex: [Int: String] = [:]
-            for await (index, content) in group {
-                if let content { byIndex[index] = content }
+            var byIndex: [Int: PageRead] = [:]
+            for await (index, page) in group {
+                guard let page else { continue }
+                byIndex[index] = PageRead(
+                    result: batch[index], content: page.framed, isThin: page.bodyCount < Self.thinPage
+                )
             }
             return byIndex
         }
-        return batch.indices.lazy.compactMap { index in contents[index].map { (batch[index], $0) } }.first
+        let ranked = batch.indices.compactMap { reads[$0] }
+        return ranked.first { !$0.isThin } ?? ranked.first
     }
 
     /// Pages tried before settling for the snippets. Two was too few (Kev, 2026-12-27): "who's playing in the English
     /// premier league today?" got two script-only sites, no fixtures, and an answer of "none" on a three-game day.
     static let pagesTried = 4
+    /// Characters of a page's own text below which it is a skip link or a cookie line, not a page: premierleague.com
+    /// read as "Skip to main content" (20) and ended the search there (Kev's Mac, 2026-12-27).
+    static let thinPage = 200
     static let readTogether = 2
 
     /// Beside a page read, the list keeps the top three: the page is usually where the answer is, and five

@@ -45,6 +45,7 @@
 //  first replay appended the raw stream, and from message 13 Pocket answered the message before. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the dispatch arm carries the quick pick, like the app. Confidence 0.85.
 //
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `checksLookups` on for Lil, as the Mac app. Confidence 0.85.
 
 import Darwin
 import Foundation
@@ -149,7 +150,7 @@ enum ChatCurveStage {
             if routerArm == "dispatch" {
                 let route = ToolRouterWiring.route(
                     provider: provider, enabled: true, dispatch: true, groupRouter: true, allTiers: true, chain: true,
-                    noneToAgent: true, quickPick: true, seesLastMessage: true
+                    noneToAgent: true, quickPick: true, seesLastMessage: true, checksLookups: tier == .lil
                 )
                 plainRoute = { route }
             }

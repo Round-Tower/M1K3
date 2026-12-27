@@ -11,6 +11,13 @@ struct SpeechTextPolishTests {
         #expect(SpeechTextPolish.polish(text) == "It is 15 degrees in Cork today.")
     }
 
+    @Test("Wikipedia's block goes the same way, on its own or after the web's")
+    func stripsWikipediaSourcesBlock() {
+        let wiki = "\n\nWikipedia sources:\n• https://en.wikipedia.org/wiki/Cork"
+        #expect(SpeechTextPolish.polish("Cork is on the Lee." + wiki) == "Cork is on the Lee.")
+        #expect(SpeechTextPolish.polish("Cork is on the Lee.\n\nWeb sources:\n• https://a.example" + wiki) == "Cork is on the Lee.")
+    }
+
     @Test("Web sources block after a single blank line is stripped")
     func stripsWebSourcesBlockSingleNewline() {
         let text = "Sunny all week.\nWeb sources:\n• https://weather.com"

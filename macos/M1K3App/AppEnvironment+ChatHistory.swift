@@ -81,6 +81,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the quick pick is on (`-toolQuickPick NO` is the off arm). Confidence 0.8.
 //  Review: Kev + antigravity, 2026-12-27 — #721 forwards distilled memory titles via `onWriteTitles` to
 //  `avatar.noteOwnMemoryPocketed`. Confidence 0.8 (verify-by-launch).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a web answer is checked first while Lil answers (`-toolChecksLookups NO` is the off arm). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -661,7 +662,11 @@ extension AppEnvironment {
                     noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true),
                     // The quick pick, before Apple's 3 s one (2026-12-25); `-toolQuickPick NO` is off.
                     quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true),
-                    seesLastMessage: ToolRouterWiring.seesLastMessageEnabled(whenUnset: true)
+                    seesLastMessage: ToolRouterWiring.seesLastMessageEnabled(whenUnset: true),
+                    // "Is the answer in there?", before a web answer (2026-12-27); `-toolChecksLookups NO` is off.
+                    checksLookups: ToolRouterWiring.checksLookupsEnabled(whenUnset: Self.lilIsAnswering(
+                        persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey)
+                    ))
                 )
             },
             excludedKinds: excludedKinds

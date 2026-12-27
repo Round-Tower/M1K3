@@ -182,6 +182,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the controls ran (Big/Lil/Pocket A-B-B-A, thinking on the same
 //  turns, docs/evals/2026-11-28-mlx-333): the seam holds. Both loads take `progress: .download` (the
 //  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — an `InferenceIntent.exact` generation samples `SamplingProfile.exact`. Confidence 0.85.
 import Foundation
 import Hub
 import M1K3Inference
@@ -276,7 +277,9 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     /// thinking decision (`effectiveThinking`, the responder's `InferenceIntent.thinking`).
     var generateParameters: GenerateParameters {
         var params = baseGenerateParameters
-        Self.apply(effectiveThinking ? thinkingSampling : straightSampling, to: &params)
+        Self.apply(
+            InferenceIntent.exact ? .exact : effectiveThinking ? thinkingSampling : straightSampling, to: &params
+        )
         return params
     }
 

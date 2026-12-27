@@ -11,6 +11,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-28 — the deepen read skips the engine's own pages, and beside a page read the
 //  list keeps three results (the 2026-10-27 web sample). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — reads past two unreadable pages. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `thinPageIsNotAnAnswer`, `stopEndsTheReading`. Confidence 0.9.
 
 import Foundation
 @testable import M1K3AgentTools
@@ -223,7 +224,7 @@ struct WebSearchToolTests {
                 switch request.url?.host {
                 case "api.duckduckgo.com": Data(emptyIA.utf8)
                 case "lite.duckduckgo.com": Data(five.utf8)
-                case readable: Data("<html><body><p>United versus Forest, 16:30.</p></body></html>".utf8)
+                case readable: Data("<html><body><p>United versus Forest, 16:30.</p>\(String(repeating: "<p>Another row.</p>", count: 20))</body></html>".utf8)
                 default: Data("<html><body><script>x()</script></body></html>".utf8)
                 }
             }
@@ -238,6 +239,34 @@ struct WebSearchToolTests {
         // A readable top page costs no more reads than before, and the fifth is never tried.
         #expect(try await run(readable: "site1.example").pages == ["site1.example", "site2.example"])
         #expect(try await run(readable: "site5.example").pages.contains("site5.example") == false)
+    }
+
+    /// Kev's Mac, 2026-12-27: premierleague.com read as "Skip to main content" and nothing else, which counted as a page
+    /// read, so the search stopped there. The next site down had every score.
+    @Test("a page that is only a skip link doesn't end the search; with nothing better, what little there is still counts")
+    func thinPageIsNotAnAnswer() async throws {
+        let four = "<html><body><table>" + (1 ... 4).map { index in
+            "<tr><td><a rel=\"nofollow\" href=\"https://site\(index).example/a\" class='result-link'>Hit \(index)</a></td></tr>"
+        }.joined() + "</table></body></html>"
+        let scores = "<p>Manchester United 2, Nottingham Forest 0. Full time.</p>" + String(repeating: "<p>Another fixture row.</p>", count: 20)
+        func run(full: String?) async throws -> String {
+            let fetcher = FakeHTTPFetcher { request in
+                switch request.url?.host {
+                case "api.duckduckgo.com": Data(emptyIA.utf8)
+                case "lite.duckduckgo.com": Data(four.utf8)
+                case full: Data("<html><body>\(scores)</body></html>".utf8)
+                case "site1.example": Data("<html><body><a href='#m'>Skip to main content</a></body></html>".utf8)
+                default: Data("<html><body><script>x()</script></body></html>".utf8)
+                }
+            }
+            let tool = WebSearchTool(fetcher: fetcher, deepReader: FetchPageTool(fetcher: fetcher, resolver: publicDNS))
+            return try await tool.execute(input: ["query": "fixtures"]).output
+        }
+        for site in ["site2.example", "site3.example"] {
+            let output = try await run(full: site)
+            #expect(output.contains("Page content from https://\(site)/a:") && output.contains("Manchester United 2"), "\(site)")
+        }
+        #expect(try await run(full: nil).contains("Page content from https://site1.example/a:"))
     }
 
     /// A stopped read comes back empty, which looks just like an unreadable page. Without the check, Stop sent M1K3 on

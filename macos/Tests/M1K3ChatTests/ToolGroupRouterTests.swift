@@ -30,6 +30,7 @@
 //  Review: claude-opus-5-5, 2026-11-21 (pre-push review fold) — the stub pickers fail with a real error, and a cancelled pick is
 //  pinned as the agent turn, not picker-failed. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `quickPickWiring`: on for the Mac, off by default, never on Mini. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupCheckWiring`: on for the Mac on Lil, never on Mini or the phone. Confidence 0.85.
 
 import Foundation
 @testable import M1K3Chat
@@ -291,6 +292,33 @@ struct ToolPickCascadeTests {
         }
         #expect(sees(lil) == true)
         #expect(sees(lil, flag: false) == false && sees(lil, dispatch: false) == false && sees(mini) == false)
+    }
+
+    @Test("a web answer is checked first on the Mac while Lil answers, off elsewhere and never on Mini")
+    func lookupCheckWiring() throws {
+        var root = URL(filePath: #filePath).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: root.appending(path: "Package.swift").path) {
+            root = root.deletingLastPathComponent()
+            try #require(root.path != "/", "no Package.swift above \(#filePath)")
+        }
+        let shell = try String(contentsOf: root.appending(path: "M1K3App/AppEnvironment+ChatHistory.swift"), encoding: .utf8)
+        #expect(shell.contains("checksLookups: ToolRouterWiring.checksLookupsEnabled(whenUnset: Self.lilIsAnswering("))
+        let phone = try String(contentsOf: root.appending(path: "M1K3iOSApp/AppCore.swift"), encoding: .utf8)
+        #expect(!phone.contains("checksLookups"), "off on iOS until it is timed on a phone")
+        let suite = "ToolPickCascadeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(!ToolRouterWiring.checksLookupsEnabled(defaults))
+        defaults.set(false, forKey: ToolRouterWiring.checksLookupsKey)
+        #expect(!ToolRouterWiring.checksLookupsEnabled(defaults, whenUnset: true))
+        func checks(_ provider: any InferenceProvider, dispatch: Bool = true, flag: Bool = true) -> Bool? {
+            ToolRouterWiring.route(
+                provider: provider, enabled: true, dispatch: dispatch, allTiers: true, checksLookups: flag
+            )?.checksLookups
+        }
+        #expect(checks(OtherBrain()) == true)
+        #expect(checks(OtherBrain(), flag: false) == false && checks(OtherBrain(), dispatch: false) == false)
+        #expect(checks(AppleFoundationModelsProvider()) == false)
     }
 
     @Test("an abstaining or absent head hands over to Apple's pick; a failed pick is the agent's")

@@ -10,6 +10,8 @@
 //  Signed: Kev + claude-opus-5.5, 2026-11-14 (the move only), Confidence 0.9: the code and its
 //  tests moved verbatim; only the access level of four members changed.
 //  Prior: FetchPageTool.swift (Kev + claude-fable-5, 2026-06-10, and its reviews through 2026-10-28)
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — labels side by side get a space between them. Confidence 0.85.
 
 import Foundation
 
@@ -58,6 +60,9 @@ public enum HTMLTextExtractor {
         DroppedPair(open: "<nav", close: "</nav>"),
         DroppedPair(open: "<header", close: "</header>"),
         DroppedPair(open: "<footer", close: "</footer>"),
+        // A drop-down's choices are not the page: ESPN's 223 leagues ran 5,400 characters on one line, ahead of the day's
+        // games, and the read is cut long before that (2026-12-27).
+        DroppedPair(open: "<select", close: "</select>"),
         DroppedPair(open: "<!--", close: "-->", word: false),
     ]
 
@@ -71,6 +76,13 @@ public enum HTMLTextExtractor {
             of: "(?i)</(p|div|h[1-6]|li|tr|td|th|section|article|ul|ol|table)>|<br[^<>]*>",
             with: "\n",
             options: .regularExpression
+        )
+        // Two labels side by side are two words: "12/27" and "7:00pm" came out as "12/277:00pm" (GiveMeSport, 2026-12-27).
+        // Only a letter or digit on each side: "€" "3" "." "49" is one price. A styled first letter (`<span>T</span>he`)
+        // stays in its word, because no opener follows the closer.
+        work = work.replacingOccurrences(
+            of: #"(?i)([\p{L}\p{N}])</(?:span|a|button|label|time)>(?=<(?:span|a|button|label|time)(?:\s[^<>]*)?>[\p{L}\p{N}])"#,
+            with: "$1 ", options: .regularExpression
         )
         work = work.replacingOccurrences(of: tag, with: "", options: .regularExpression)
         work = decodeEntities(work)
@@ -100,7 +112,10 @@ public enum HTMLTextExtractor {
             )
             guard opener.location != NSNotFound else { break }
             let afterOpen = NSMaxRange(opener)
-            if word, afterOpen < source.length, isWordUnit(source.character(at: afterOpen)) {
+            // "-" too: a custom element (`<select-menu>`) is not the element it starts like.
+            if word, afterOpen < source.length,
+               isWordUnit(source.character(at: afterOpen)) || source.character(at: afterOpen) == UInt16(UInt8(ascii: "-"))
+            {
                 searchFrom = afterOpen
                 continue
             }

@@ -43,7 +43,9 @@
 //  control), and the eval reads a none pick apart from a tool pick; `lookupOnTheUsersDocumentIsPlain` stays plain under
 //  the flag and records `doc-plain`; `nonePickAgentStaysOffTheWeb`: the none pick's agent gets no web tools.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `LookupCheckTurnTests`; the fake provider records its task-locals. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `ownAnswersStayOut`. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -59,13 +61,16 @@ private final class Scripted: InferenceProvider, @unchecked Sendable {
     let name = "dispatch-scripted"
     let isAvailable = true
     private let state = Mutex<(responses: [String], prompts: [String])>(([], []))
+    /// The task-locals each generation ran under.
+    let intents = Mutex<[(instructions: String?, thinking: Bool?, exact: Bool)]>([])
 
     init(_ responses: [String]) {
         state.withLock { $0.responses = responses }
     }
 
     private func next(_ prompt: String) -> String {
-        state.withLock {
+        intents.withLock { $0.append((InferenceIntent.instructions, InferenceIntent.thinking, InferenceIntent.exact)) }
+        return state.withLock {
             $0.prompts.append(prompt)
             return $0.responses.isEmpty ? "" : $0.responses.removeFirst()
         }
@@ -138,7 +143,8 @@ private func run(
     egress: String? = nil, store: KnowledgeStore? = nil, history: [ChatTurn] = [],
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
-    quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false
+    quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false,
+    checksLookups: Bool = false
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -152,7 +158,8 @@ private func run(
         staysLocal: staysLocal,
         noneTakesAgent: noneTakesAgent,
         quickPick: quickPick,
-        seesLastMessage: seesLastMessage
+        seesLastMessage: seesLastMessage,
+        checksLookups: checksLookups
     )
     let responder = try AgentRAGResponder(
         store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
@@ -168,6 +175,116 @@ private func run(
         text = StreamFold.fold(current: text, chunk: piece)
     }
     return text
+}
+
+/// "Is the answer in there?", asked before a web answer (`LookupCheck`, 2026-12-27).
+struct LookupCheckTurnTests {
+    private static let page = "1. Fixtures — https://www.league.example/fixtures\n   See every fixture here."
+    private static let search = ToolPick(tool: "web_search", query: "fixtures today")
+
+    private func turn(
+        _ responses: [String], tool: String = "web_search", output: String = page, pick: ToolPick = search,
+        others: [any AgentTool] = [], checks: Bool = true, history: [ChatTurn] = []
+    ) async throws -> (text: String, prompts: [String], calls: [String]) {
+        let provider = Scripted(responses), calls = Calls()
+        let text = try await run(
+            provider, tools: [Recording(name: tool, output: output, calls: calls)] + others, pick: pick,
+            question: "who's playing today?", history: history, checksLookups: checks
+        )
+        return (text, provider.prompts, calls.log.withLock { $0 })
+    }
+
+    @Test("a no: the answer is written under the honest rules, with the text still there, and one search")
+    func notThere() async throws {
+        let result = try await turn(["No", "I couldn't find today's games."])
+        #expect(result.text.hasPrefix("I couldn't find today's games."))
+        #expect(result.calls == ["web_search(fixtures today)"])
+        try #require(result.prompts.count == 2)
+        #expect(result.prompts[0].contains("QUESTION: who's playing today?") && result.prompts[0].contains("See every fixture here."))
+        #expect(result.prompts[1].contains(LookupCheck.missRules) && !result.prompts[1].contains(AgentRAGResponder.dispatchRules))
+        #expect(result.prompts[1].contains("See every fixture here."))
+        #expect(result.text.contains("https://www.league.example/fixtures"), "the sources are still listed")
+    }
+
+    @Test("a yes, a muddle or silence answers exactly as before", arguments: ["Yes.", "Nothing to add", "", "maybe"])
+    func anythingElse(reply: String) async throws {
+        let result = try await turn([reply, "United play Forest."])
+        #expect(result.text.hasPrefix("United play Forest."))
+        #expect(result.prompts.last?.contains(AgentRAGResponder.dispatchRules) == true)
+        #expect(try result.prompts.last == (await turn(["United play Forest."], checks: false)).prompts.last)
+    }
+
+    /// Lil is built thinking-on: without the scope the reply opens "<think>", and the check could never say no.
+    @Test("the check runs without the persona or thinking, and the answer keeps the turn's own")
+    func scoped() async throws {
+        let provider = Scripted(["no", "I couldn't find it."])
+        _ = try await run(
+            provider, tools: [Recording(name: "web_search", output: Self.page, calls: Calls())], pick: Self.search,
+            question: "who's playing today?", checksLookups: true
+        )
+        let seen = provider.intents.withLock { $0 }
+        try #require(seen.count == 2)
+        #expect(seen[0].instructions == LookupCheck.instructions && seen[0].thinking == false && seen[0].exact)
+        #expect(seen[1].instructions == nil && !seen[1].exact)
+        let plain = Scripted(["Answer."])
+        _ = try await run(
+            plain, tools: [Recording(name: "web_search", output: Self.page, calls: Calls())], pick: Self.search,
+            question: "who's playing today?"
+        )
+        #expect(seen[1].thinking == plain.intents.withLock { $0.first?.thinking })
+    }
+
+    @Test("off, or for anything but one web search, nothing is asked")
+    func onlyOneSearch() async throws {
+        #expect(try await turn(["Answer."], checks: false).prompts.count == 1)
+        for tool in ["lookup_fact", "datetime", "search_knowledge"] {
+            let result = try await turn(["Answer."], tool: tool, output: "Some text.", pick: ToolPick(tool: tool, query: "x"))
+            #expect(result.prompts.count == 1, "\(tool)")
+        }
+        let clock = Recording(name: "datetime", output: "Sunday", calls: Calls())
+        let chain = ToolPick(tool: "web_search", query: "x", then: [ToolPick(tool: "datetime", query: "")])
+        #expect(try await turn(["Answer."], pick: chain, others: [clock]).prompts.count == 1)
+        // A chain whose other half found nothing is still a chain.
+        let empty = Recording(name: "datetime", output: "", calls: Calls())
+        #expect(try await turn(["Answer."], pick: chain, others: [empty]).prompts.count == 1)
+    }
+
+    @Test("a no and then no words: the turn says it wasn't there, and never answers from the page after all")
+    func silentAfterNo() async throws {
+        let result = try await turn(["no", ""])
+        #expect(result.text.hasPrefix(LookupCheck.missMessage))
+        #expect(result.prompts.count == 2)
+    }
+
+    @Test("the check reads the last exchange, M1K3's half marked as fallible, and no file's text")
+    func readsTheLastExchange() async throws {
+        let history = [
+            ChatTurn(role: .user, text: "an older one"), ChatTurn(role: .assistant, text: "older reply"),
+            ChatTurn(role: .user, text: "is United\nplaying?"), ChatTurn(role: .assistant, text: String(repeating: "No games. ", count: 90)),
+        ]
+        let check = try #require(try await turn(["yes", "x"], history: history).prompts.first)
+        #expect(check.contains("Person: is United playing?\nAssistant (may be wrong): No games."))
+        #expect(!check.contains("older") && check.count < 1200)
+    }
+
+    /// Kev's Mac, 2026-12-27: "none today" once in the chat, and Lil said it again over a page with the day's games on it.
+    @Test("the answer reads what the person said before, not what M1K3 answered; with the check off it reads both", arguments: ["yes", "no"])
+    func ownAnswersStayOut(verdict: String) async throws {
+        let history = [
+            ChatTurn(role: .user, text: "who's playing in the league today?"), ChatTurn(role: .assistant, text: "There are no games."),
+        ]
+        let prompt = try #require(try await turn([verdict, "United."], history: history).prompts.last)
+        #expect(prompt.contains("USER: who's playing in the league today?") && !prompt.contains("There are no games."))
+        let off = try #require(try await turn(["United."], checks: false, history: history).prompts.last)
+        #expect(off.contains("There are no games."))
+    }
+
+    @Test("the check reads the same words the answer will, cut at the same place")
+    func sameText() async throws {
+        let long = Self.page + "\n\nPage content from https://www.league.example/fixtures:\n" + String(repeating: "row ", count: 2000)
+        let check = try #require(try await turn(["yes", "x"], output: long).prompts.first)
+        #expect(check.contains("Page content from league.example:") && check.count < ToolDispatch.observationBudget + 400)
+    }
 }
 
 /// What the slow picker is told about the chat (2026-12-27): the user's own last words, never M1K3's.

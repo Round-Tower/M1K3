@@ -33,6 +33,7 @@
 //  were the bug path (a `false` the template read can never correct). Confidence 0.9.
 //  Review: Kev + claude-opus-5.5, 2026-11-18 — every repo in Lil's lineage loads through MLXVLM; another org's pack
 //  does not.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `exactSampling`. Confidence 0.9.
 
 import Foundation
 import M1K3Chat
@@ -387,6 +388,15 @@ struct MLXBrainProviderTests {
         #expect(params.presencePenalty == 0.7)
         #expect(params.presenceContextSize == 37)
         #expect(params.frequencyPenalty == nil)
+    }
+
+    /// 2026-12-27: at the chat's temperature a yes-or-no check flipped on close calls.
+    @Test("an exact generation takes the likeliest token, unpenalised; the next one is back to the chat's sampling")
+    func exactSampling() async {
+        let lil = MLXBrainProvider(configuration: ModelConfiguration(id: "mlx-community/Qwen3.5-4B-MLX-4bit"))
+        let exact = await InferenceIntent.withExact { lil.generateParameters }
+        #expect(exact.temperature == 0 && exact.repetitionPenalty == nil && exact.presencePenalty == nil)
+        #expect(lil.generateParameters.temperature == 0.6 && lil.generateParameters.repetitionPenalty == 1.1)
     }
 
     @Test("quantizing families carry kvBits; default-newCache families keep the rotation cap")

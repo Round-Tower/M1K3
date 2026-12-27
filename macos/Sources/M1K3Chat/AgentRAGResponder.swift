@@ -299,6 +299,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the retrieval vector is kept for the quick pick, which answers before the slow picker. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the slow picker is told what the user said before; `keepingPrivate` keeps
 //  those words off the web unless they already went, and a turn it held back has no web in the agent either. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupAnswers`: a lone web search is checked for the answer first, and a
+//  no swaps the turn's rules (`LookupCheck`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a looked-up answer no longer reads M1K3's earlier replies (`LookupCheck.withoutReplies`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -891,8 +894,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 if let picker { // a tools verdict: never after a plain turn
                     let outcome = await runDispatchedTurn(
                         question: question, saidBefore: saidBefore, picker: picker, staysLocal: plainRoute?.staysLocal,
-                        noneTakesAgent: plainRoute?.noneTakesAgent ?? false, tools: tools, chunks: turnChunks,
-                        memories: cappedMemories, history: history, instructions: routeInstructions,
+                        noneTakesAgent: plainRoute?.noneTakesAgent ?? false, checksLookups: plainRoute?.checksLookups ?? false,
+                        tools: tools, chunks: turnChunks, memories: cappedMemories, history: history, instructions: routeInstructions,
                         onActivity: onActivity, continuation: continuation
                     )
                     guard case let .agent(palette) = outcome, !Task.isCancelled else {
@@ -986,6 +989,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         history: [ChatTurn],
         instructions: String?,
         observation: String? = nil,
+        rules: String = Self.dispatchRules,
         onActivity: @escaping @Sendable (ResponderActivity) -> Void,
         continuation: AsyncStream<String>.Continuation
     ) async -> Bool {
@@ -999,7 +1003,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 preamble: ([PromptContext.line(now: Date(), brainName: "")]
                     + turnClauses(for: question, history: history))
                     .compactMap { $0 }.joined(separator: "\n\n"),
-                history: history, historyBudget: historyBudget, observation: observation
+                history: history, historyBudget: historyBudget, observation: observation, rules: rules
             )
         } else {
             // No date line (#428/#349): on small talk it was the one concrete thing in the
@@ -1127,9 +1131,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// match for a web question is noise beside it. MiniDispatchHistoryEvalTests has the A/B.
     static func dispatchTurnPrompt(
         question: String, preamble: String, history: [ChatTurn], historyBudget: HistoryWindow.Budget,
-        observation: String
+        observation: String, rules: String = dispatchRules
     ) -> String {
-        let body = observation + "\n\n" + dispatchRules
+        let body = observation + "\n\n" + rules
         let grounded = HistoryWindow.render(history, budget: historyBudget)
             .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
         return [preamble, grounded, "USER: \(question)"]
@@ -1200,6 +1204,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         picker: @Sendable (String, String, String?) async -> ToolPick?,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
+        checksLookups: Bool,
         tools: [any AgentTool],
         chunks: [ChunkHit],
         memories: [ChunkHit],
@@ -1356,9 +1361,18 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
         let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
+        var notThere = false
+        var replayed = history
+        if checksLookups, plans.count == 1, ran[0].plan.tool.name == "web_search" {
+            replayed = LookupCheck.withoutReplies(history)
+            let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
+            notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])))
+            if Task.isCancelled { return .answered }
+        }
         let answered = await runPlainTurn(
-            question: question, chunks: chunks, memories: memories, history: history,
+            question: question, chunks: chunks, memories: memories, history: replayed,
             instructions: instructions, observation: observation,
+            rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation
         )
         let steps = ran.enumerated().map { index, result in
@@ -1372,6 +1386,15 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // the result in hand, never the whole loop again (it would re-run the tool over
             // the network; PR #420 review).
             if Task.isCancelled { return .answered }
+            // The synthesis step isn't told that the answer is missing, so it would make one up.
+            if notThere {
+                continuation.yield(LookupCheck.missMessage)
+                let sources = provenanceBlocks(for: AgentResult(
+                    conclusion: "", toolsUsed: ran.map { $0.plan.tool.name }, iterations: steps.count, reasoningTrace: steps
+                ))
+                if !sources.isEmpty { continuation.yield(sources) }
+                return .answered
+            }
             Self.log.notice("tool dispatch: empty answer after \(ran.count, privacy: .public) tool(s) — synthesising from the results")
             // The result keeps its framed header (the injection guard) and the age clause
             // rides along: this path once handed the raw web text over bare (PR #424 review).
@@ -1395,6 +1418,29 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let tail = provenanceBlocks(for: trace)
         if !tail.isEmpty { continuation.yield(tail) }
         return .answered
+    }
+
+    /// Asks the brain, in one word and without its persona, whether a web search's text has the answer (`LookupCheck`).
+    private func lookupAnswers(_ question: String, history: [ChatTurn], text: String) async -> Bool {
+        let prompt = LookupCheck.prompt(question: question, history: history, text: text)
+        let started = ContinuousClock.now
+        let reply = await InferenceIntent.withInstructions(LookupCheck.instructions) {
+            await InferenceIntent.withThinking(false) {
+                await InferenceIntent.withExact {
+                    var reply = ""
+                    for await piece in provider.generateStreaming(prompt: prompt) {
+                        reply = StreamFold.fold(current: reply, chunk: piece)
+                        // Leaving the loop ends the stream, and with it the generation.
+                        if Task.isCancelled || LookupCheck.firstWord(reply, ended: false) != nil { break }
+                    }
+                    return reply
+                }
+            }
+        }
+        let missing = LookupCheck.saysNotThere(reply)
+        let took = Int(started.duration(to: .now) / .milliseconds(1))
+        Self.log.notice("lookup check: \(missing ? "not there" : "there", privacy: .public) in \(took, privacy: .public)ms")
+        return !missing
     }
 
     /// Pocket's answer to a plain "what leaves?" ask, or nil to let the model answer (2026-11-29). Read on what the

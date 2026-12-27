@@ -73,6 +73,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `toolQuickPick` (QuickPick) in front of the cascade on every brain but Mini; `PickStage.quick`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolPickerSeesLastMessage`: Apple's pick reads the user's last message too
 //  (`ToolDispatch.saidBefore`). The group head and the gate still read the new one alone. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolChecksLookups`: a web search is checked for the answer (`LookupCheck`). Confidence 0.8.
 //
 
 import Foundation
@@ -183,6 +184,15 @@ public enum ToolRouterWiring {
         flag(seesLastMessageKey, defaults, whenUnset: whenUnset)
     }
 
+    /// A web search is checked for the answer before the brain answers from it (`LookupCheck`), on a brain that isn't
+    /// Mini. Absent = the shell's default: ON on the Mac while Lil answers, the one brain it was measured on
+    /// (`M1K3 -toolChecksLookups NO` is the off arm), OFF on iOS until its wait is timed on a phone.
+    public static let checksLookupsKey = "toolChecksLookups"
+
+    public static func checksLookupsEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
+        flag(checksLookupsKey, defaults, whenUnset: whenUnset)
+    }
+
     /// An explicit setting wins; absent, the shell's default (`whenUnset`). The shells choose:
     /// the Mac turns the router flags on (the 2026-10-10 arm); iOS turns `allTiers` on (2026-11-02)
     /// and keeps the head and chains off until a phone run.
@@ -218,12 +228,12 @@ public enum ToolRouterWiring {
     public static func route(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false
+        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, checksLookups: Bool = false
     ) -> PlainTurnRoute? {
         compose(
             provider: provider, enabled: enabled, dispatch: dispatch, groupRouter: groupRouter,
             allTiers: allTiers, chain: chain, searchHead: searchHead, noneToAgent: noneToAgent, quickPick: quickPick,
-            seesLastMessage: seesLastMessage, embedder: turnEmbedder
+            seesLastMessage: seesLastMessage, checksLookups: checksLookups, embedder: turnEmbedder
         )
     }
 
@@ -232,7 +242,8 @@ public enum ToolRouterWiring {
     static func compose(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, embedder: OneTurnEmbedder
+        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, checksLookups: Bool = false,
+        embedder: OneTurnEmbedder
     ) -> PlainTurnRoute? {
         guard enabled else { return nil }
         let mini = servedMini(provider)
@@ -275,7 +286,9 @@ public enum ToolRouterWiring {
             noneTakesAgent: dispatch && noneToAgent && mini == nil,
             quickPick: quick,
             // Not on Mini: its answers weren't measured with it (2026-12-27).
-            seesLastMessage: dispatch && seesLastMessage && mini == nil
+            seesLastMessage: dispatch && seesLastMessage && mini == nil,
+            // Not on Mini: a second call to Apple's model costs seconds, and it was never measured there.
+            checksLookups: dispatch && checksLookups && mini == nil
         )
     }
 

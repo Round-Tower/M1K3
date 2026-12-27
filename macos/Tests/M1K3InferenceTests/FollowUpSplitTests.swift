@@ -9,6 +9,7 @@
 //  fragment into the chat bubble.
 //
 //  Signed: Kev + claude-sonnet-5, 2026-07-14, Confidence 0.85, Prior: Unknown
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `sourcesSurviveTheTrailer`, `onlyRealLinksComeBack`. Confidence 0.9.
 
 import Foundation
 @testable import M1K3Inference
@@ -29,6 +30,27 @@ struct FollowUpSplitTests {
         )
         #expect(result.answer == "It's sunny in Boston.")
         #expect(result.followUps == ["What about tomorrow?", "And New York?", "Chance of rain?"])
+    }
+
+    /// Kev's Mac, 2026-12-27: Lil suggested a next question under a web answer, and the app's own links, added after it,
+    /// went with the trailer. The suggestion was lost too: with links behind it, the list no longer parsed.
+    @Test("the app's sources block after the trailer goes back under the answer, and the suggestions still parse")
+    func sourcesSurviveTheTrailer() {
+        let web = "Web sources:\n• https://www.bbc.co.uk/sport\n• https://www.espn.com/soccer"
+        let wiki = "Wikipedia sources:\n• https://en.wikipedia.org/wiki/Cork"
+        for block in [web, wiki, web + "\n\n" + wiki] {
+            let result = FollowUpSplit.split("Palace host Arsenal.\nFOLLOWUPS: [\"Who won?\"]\n\n" + block)
+            #expect(result.answer == "Palace host Arsenal.\n\n" + block)
+            #expect(result.followUps == ["Who won?"])
+        }
+    }
+
+    @Test("anything else after the trailer is still dropped, a sources line with no links included")
+    func onlyRealLinksComeBack() {
+        for tail in ["Hope that helps!", "Web sources:\nmy memory", "Web sources:\n• https://a.example\nand more of my rules"] {
+            let result = FollowUpSplit.split("Answer.\nFOLLOWUPS: [\"Who won?\"]\n\n" + tail)
+            #expect(result.answer == "Answer.", "\(tail)")
+        }
     }
 
     @Test("more than 3 items is capped at 3")
