@@ -256,9 +256,9 @@ struct LastMessageStaysHomeTests {
         #expect(ran == ["web_search(who got the tries? Munster)"])
     }
 
-    private func kept(_ tool: String, _ query: String, new: String, sent: [String]) -> String {
+    private func kept(_ tool: String, _ query: String, new: String, sent: [String], said: String = "Anything.") -> String {
         ToolDispatch.keepingPrivate(
-            ToolPick(tool: tool, query: query), question: new, saidBefore: .init(text: "Anything.", sent: sent)
+            ToolPick(tool: tool, query: query), question: new, saidBefore: .init(text: said, sent: sent)
         ).query
     }
 
@@ -283,12 +283,14 @@ struct LastMessageStaysHomeTests {
         #expect(out.hasPrefix("And on Friday?"))
     }
 
-    @Test("a page is opened only if the new message names it or it was opened before, letter for letter")
+    @Test("a page is opened only if the user gave its address or it was opened before, letter for letter")
     func pages() {
         let page = "https://example.com/?q=my%20divorce"
         #expect(kept("fetch_page", page, new: "read it", sent: ["example com q my 20divorce"]).isEmpty)
         #expect(kept("fetch_page", page, new: "read it", sent: [page]) == page)
         #expect(kept("fetch_page", page, new: "read \(page)", sent: []) == page)
+        #expect(kept("fetch_page", page, new: "read it", sent: [], said: "Here's the page: \(page)") == page)
+        #expect(kept("fetch_page", page, new: "read it", sent: [], said: "It's on example.com, about my divorce").isEmpty)
         #expect(kept("fetch_page", "the divorce letter", new: "read it", sent: []).isEmpty)
     }
 
@@ -339,33 +341,39 @@ struct LastMessageStaysHomeTests {
 
     @Test("a turn that kept words home and falls through to the agent goes without the web; any other keeps it")
     func theAgentStaysHomeToo() async throws {
-        func agentPrompt(_ tool: String, _ query: String, output: String = "a result") async throws -> String {
-            let provider = Scripted(["CONCLUSION: done"])
+        func agentPrompt(
+            _ pick: ToolPick, output: String = "a result", answers: [String] = ["CONCLUSION: done"]
+        ) async throws -> String {
+            let provider = Scripted(answers)
             _ = try await run(
-                provider, tools: [tool, "open_link", "delegate_deep", "calendar_peek"]
+                provider, tools: ["web_search", "fetch_page", "open_link", "delegate_deep", "execute_script", "propose_script"]
                     .map { Recording(name: $0, output: output, calls: Calls()) },
-                pick: ToolPick(tool: tool, query: query), question: "what does it say?",
+                pick: pick, question: "what does it say?",
                 history: [
-                    ChatTurn(role: .user, text: "My letter is at https://example.com/barrack"),
+                    ChatTurn(role: .user, text: "My letter is about 14 Barrack Street"),
                     ChatTurn(role: .assistant, text: "Right."),
                 ],
                 seesLastMessage: true
             )
-            let prompt = try #require(provider.prompts.first)
-            #expect(prompt.contains("calendar_peek"), "not the agent turn")
+            let prompt = try #require(provider.prompts.last)
+            #expect(prompt.contains("propose_script: "), "not the agent turn")
             return prompt
         }
-        // A page only the earlier message named, then a search that failed: nothing left that can reach the web.
+        let search = ToolPick(tool: "web_search", query: "barrack letter")
+        // Every way through to the agent: a page M1K3 may not open, a search that failed, one that found nothing under a
+        // plain turn that came back blank, and an action with the search chained on.
         for prompt in try await [
-            agentPrompt("fetch_page", "https://example.com/barrack"),
-            agentPrompt("web_search", "barrack letter", output: "Error: offline"),
+            agentPrompt(ToolPick(tool: "fetch_page", query: "https://example.com/barrack")),
+            agentPrompt(search, output: "Error: offline"),
+            agentPrompt(search, output: "No web results for that.", answers: ["", "CONCLUSION: done"]),
+            agentPrompt(ToolPick(tool: ToolPick.action, query: "", then: [search])),
         ] {
-            for tool in ["fetch_page", "web_search", "open_link", "delegate_deep"] {
-                #expect(!prompt.contains(tool), "\(tool) reached a turn that kept words home")
+            for tool in ["fetch_page", "web_search", "open_link", "delegate_deep", "execute_script"] {
+                #expect(!prompt.contains("\(tool): "), "\(tool) reached a turn that kept words home")
             }
         }
-        let free = try await agentPrompt("web_search", "what does it say", output: "Error: offline")
-        #expect(free.contains("web_search") && free.contains("open_link"))
+        let free = try await agentPrompt(ToolPick(tool: "web_search", query: "what does it say"), output: "Error: offline")
+        #expect(free.contains("web_search: ") && free.contains("open_link: "))
     }
 
     @Test("the quick pick's none is not trusted after a web answer, and still is after anything else")

@@ -180,9 +180,10 @@ public enum ToolDispatch {
         }
         func rebuilt(_ one: ToolPick, _ rebuild: (String) -> String) -> ToolPick {
             guard webSourced.contains(one.tool) else { return one }
-            // An address goes whole or not at all.
+            // An address goes whole or not at all, and only to the site it names: one the user gave M1K3 ("here's the
+            // page", then "read it") is theirs to open; one the picker wrote is not.
             if one.tool == "fetch_page" {
-                let known = ([question] + saidBefore.sent).compactMap(webURL)
+                let known = ([question, saidBefore.text] + saidBefore.sent).compactMap(webURL)
                 return webURL(one.query).map(known.contains) == true ? one : ToolPick(tool: one.tool, query: "")
             }
             return words(one.query).isSubset(of: mayGo) ? one : ToolPick(tool: one.tool, query: rebuild(one.query))
@@ -196,10 +197,12 @@ public enum ToolDispatch {
         )
     }
 
-    /// The palette for an agent turn whose pick `keepingPrivate` changed: nothing that can reach the web, a link opened or
-    /// a deep dive's own searches included. The agent reads the whole chat, so it could send what the pick could not.
+    /// The palette for an agent turn whose pick `keepingPrivate` changed: nothing that can reach the web, a link opened, a
+    /// deep dive's own searches or a script the user approved included. The agent reads the whole chat, so it could send
+    /// what the pick could not.
     static func homePalette(_ palette: [any AgentTool]) -> [any AgentTool] {
         let away = webSourced.union(ToolPalettePolicy.webToolNames).union(ToolPalettePolicy.deepBrainToolNames)
+            .union(["execute_script"])
         return palette.filter { !away.contains($0.name) }
     }
 

@@ -1207,13 +1207,6 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         onActivity: @escaping @Sendable (ResponderActivity) -> Void,
         continuation: AsyncStream<String>.Continuation
     ) async -> DispatchOutcome {
-        // A plain turn that came back empty hands over to the agent, as the chat route does.
-        let plain: @Sendable () async -> DispatchOutcome = { [self] in
-            await runPlainTurn(
-                question: question, chunks: chunks, memories: memories, history: history,
-                instructions: instructions, onActivity: onActivity, continuation: continuation
-            ) ? .answered : .agent(tools)
-        }
         guard let picked = await picker(
             question, ToolDispatch.menu(palette: tools), saidBefore?.text
         ) else {
@@ -1226,10 +1219,15 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
         // Last, once every correction has read the query: what the user said before stays here unless it already left.
         let corrected = ToolDispatch.keepingPrivate(named, question: question, saidBefore: saidBefore)
+        // The agent reads the whole chat, so when the pick lost words, whatever falls through to it goes without the web.
         let keptHome = corrected != named
-        let offTheWeb: @Sendable () async -> DispatchOutcome = {
-            let home = ToolDispatch.homePalette(tools)
-            return home.isEmpty ? await plain() : .agent(home)
+        let agentTools = keptHome ? ToolDispatch.homePalette(tools) : tools
+        // A plain turn that came back empty hands over to the agent, as the chat route does.
+        let plain: @Sendable () async -> DispatchOutcome = { [self] in
+            await runPlainTurn(
+                question: question, chunks: chunks, memories: memories, history: history,
+                instructions: instructions, onActivity: onActivity, continuation: continuation
+            ) ? .answered : .agent(agentTools)
         }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
@@ -1264,7 +1262,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if picked.tool == ToolPick.noTool {
                 // The agent works the question (2026-11-19 route control: 15/16 there, 16/24 plain) with no web
                 // reads: the picker said no tool, and one such turn fetched a page. Nothing left = plain (#427).
-                let offline = ToolDispatch.offlinePalette(tools)
+                let offline = ToolDispatch.offlinePalette(agentTools)
                 if noneTakesAgent, !offline.isEmpty {
                     Self.log.notice("tool dispatch: none — the agent turn answers, off the web")
                     ToolRouterWiring.pickRecorder?.record(.noneToAgent)
@@ -1281,7 +1279,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Known narrowing: a same-turn read-then-act ("check my calendar, then script it")
         // can't read here; a big one goes through delegate_deep, whose agent has the reads.
         if pick.tool == ToolPick.action {
-            let acting = ToolDispatch.actionPalette(tools)
+            let acting = ToolDispatch.actionPalette(agentTools)
             guard !acting.isEmpty else {
                 Self.log.notice("tool dispatch: action, but nothing on offer acts — a plain turn answers")
                 return await plain()
@@ -1298,7 +1296,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
         guard let plan = ToolDispatch.plan(pick, palette: tools, question: question) else {
             Self.log.notice("tool dispatch: \(pick.tool, privacy: .public) stays with the agent")
-            return await keptHome ? offTheWeb() : .agent(tools)
+            return agentTools.isEmpty ? await plain() : .agent(agentTools)
         }
         // A chain (2026-10-07): the pick, then any further read-only tool the turn named, run
         // in order. Each that ran with something to say feeds the one answer; a link the app
@@ -1343,7 +1341,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 return await plain()
             }
             Self.log.notice("tool dispatch: no tool ran — the agent turn answers")
-            return await keptHome ? offTheWeb() : .agent(tools)
+            return agentTools.isEmpty ? await plain() : .agent(agentTools)
         }
         // One budget for the turn, shared across the results: the short ones whole, the
         // rest to the long one. A link that failed is named, so the answer doesn't invent
