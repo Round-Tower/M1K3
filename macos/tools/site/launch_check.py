@@ -4,7 +4,7 @@
   launch_check.py            check everything, print a table, exit 1 on any drift
   launch_check.py --json     the same as JSON (for the board)
 
-What it checks, and against what the posts say (as of 2026-11-09):
+What it checks, and against what the posts say (as of 2026-12-27):
 
   store      iTunes lookup: version 1.6.1 live; rating count (watch it climb). One store record serves
              Mac and iOS, and the lookup returns the same row for both: it cannot tell them apart
