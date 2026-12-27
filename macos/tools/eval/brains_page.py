@@ -893,7 +893,7 @@ def render_html(doc: dict) -> str:
   </div>
 
   <h2>What ships today</h2>
-  <p>Four tiers, three shown per device. Mini answers the quickest turns (Apple's model where it can run, LFM2.5 1.2B where it can't), Lil fronts the conversation, Big is reached by delegation for deep work. Each MLX model is pinned to one Hugging Face revision and every downloaded file is checked against a SHA-256 digest before it loads, so any mirror can serve the bytes. Where each one comes from, its licence, and how the check works: <a href="/weights">Where the brains come from</a>.</p>
+  <p>Four tiers, three shown per device. Mini answers the quickest turns (Apple's model where it can run, LFM3 1.7B where it can't, or LFM2.5 1.2B on 4 GB phones), Lil fronts the conversation, Big is reached by delegation for deep work. Each MLX model is pinned to one Hugging Face revision and every downloaded file is checked against a SHA-256 digest before it loads, so any mirror can serve the bytes. Where each one comes from, its licence, and how the check works: <a href="/weights">Where the brains come from</a>.</p>
   {_brains_table(doc["brains"])}
 
   <h2>The board</h2>

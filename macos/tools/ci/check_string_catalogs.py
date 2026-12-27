@@ -52,7 +52,7 @@ SHIPPED_LOCALES: tuple[str, ...] = ()
 SOURCE_LANGUAGE = "en"
 
 # Folders under ROOT that never hold a shipped catalog.
-SKIP_DIRS = {".build", ".git", "DerivedData", "node_modules", ".swiftpm", "M1K3.xcodeproj"}
+SKIP_DIRS = {".build", ".git", ".spm-cache", ".deriveddata", "DerivedData", "node_modules", ".swiftpm", "M1K3.xcodeproj"}
 
 # printf grammar as Foundation uses it: optional `n$` position, flags, width, precision,
 # length modifier, conversion. No space flag: "100 % sure" in a translation is text.
@@ -208,7 +208,9 @@ def catalog_paths(root: str) -> list[str]:
     """Every .xcstrings under `root`, skipping build products and the generated project."""
     found: list[str] = []
     for directory, subdirs, files in os.walk(root):
-        subdirs[:] = sorted(d for d in subdirs if d not in SKIP_DIRS and not d.startswith(".dd"))
+        subdirs[:] = sorted(
+            d for d in subdirs if d not in SKIP_DIRS and not d.startswith((".build", ".dd"))
+        )
         found.extend(os.path.join(directory, f) for f in sorted(files) if f.endswith(".xcstrings"))
     return found
 

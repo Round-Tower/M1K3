@@ -6,11 +6,11 @@
 
 What it checks, and against what the posts say (as of 2026-11-09):
 
-  store      iTunes lookup: version 1.3 live; rating count (watch it climb). One store record serves
+  store      iTunes lookup: version 1.6.1 live; rating count (watch it climb). One store record serves
              Mac and iOS, and the lookup returns the same row for both: it cannot tell them apart
   issues     #179, #111, #121 still OPEN (the "rough edges" cited in every post)
-  tests      @Test count in macos/Tests ≈ 6,177 ("about 6,200" in the HN comment)
-  targets    non-test SwiftPM targets in macos/Package.swift = 33
+  tests      @Test count in macos/Tests ≈ 7,621
+  targets    non-test SwiftPM targets in macos/Package.swift = 42
   mcp        tool registrations in M1K3MCPKit = 18
   event      the Flight Club in-app event is still PUBLISHED (needs the ASC key; without it the row
              reads `?` UNVERIFIED, which does not fail the run and is not a pass)
@@ -37,13 +37,13 @@ REPO = Path(__file__).resolve().parents[3]   # macos/tools/site/ → the repo ro
 APP_ID = "6780230835"
 GH_REPO = "Round-Tower/M1K3"
 EXPECTED = {
-    "store.version": "1.3",
+    "store.version": "1.6.1",
     "issues.open": ["179", "111", "121"],
-    "tests.count": 6177,
-    "targets.count": 33,
+    "tests.count": 7621,
+    "targets.count": 42,
     "mcp.tools": 18,
 }
-TEST_TOLERANCE = 60   # "about 6,200" survives this much movement
+TEST_TOLERANCE = 150   # survives small PR test growth between releases
 
 
 @dataclass

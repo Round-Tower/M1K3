@@ -77,3 +77,11 @@ def test_check_mode_flags_a_stale_file(tmp_path: Path, capsys):
     assert llms_full.main(["--site-dir", str(tmp_path), "--check"]) == 0
     (tmp_path / "install.html").write_text(PAGE.replace("Get the app", "Fetch the app"))
     assert llms_full.main(["--site-dir", str(tmp_path), "--check"]) == 1
+
+
+def test_output_strips_trailing_whitespace_from_pre_lines(tmp_path: Path):
+    pre_page = '<main><h1>H</h1><pre>notes   trailing   \nline 2  </pre></main>'
+    (tmp_path / "install.html").write_text(pre_page)
+    (tmp_path / "install.txt").write_text("# recipe  \nbrew install m1k3  \n")
+    out = llms_full.build(tmp_path)
+    assert all(not line.endswith((" ", "\t")) for line in out.splitlines())
