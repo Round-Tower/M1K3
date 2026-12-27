@@ -31,6 +31,7 @@
 //  tolerated ("Follow-ups:", "**FOLLOW-UPS:**", a heading), not just the sentinel's spelling —
 //  Golden Gate Mini's variants stayed in the bubble, were read aloud and replayed into the
 //  next turn's history (launch snag list). Test-pinned incl. the mid-sentence non-match.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the app's sources block survives the trailer. Confidence 0.9.
 
 import Foundation
 
@@ -52,9 +53,18 @@ public enum FollowUpSplit {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // The payload begins after the whole label (sentinel or variant,
         // bold markers and colon included).
-        let payload = String(text[label.upperBound...])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (answer, parseFollowUps(payload))
+        let trailer = text[label.upperBound...]
+        // The app adds its links after the model has finished, so on a web answer they sit behind the trailer: they
+        // belong to the answer, and left in the payload they broke the list too.
+        let sources = trailer.firstMatch(of: sourcesBlock)?.range.lowerBound ?? trailer.endIndex
+        let payload = String(trailer[..<sources]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let links = String(trailer[sources...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return ([answer, links].filter { !$0.isEmpty }.joined(separator: "\n\n"), parseFollowUps(payload))
+    }
+
+    /// `AgentRAGResponder.provenanceBlocks`' exact shape, to the end of the text: a header, then nothing but links.
+    private static var sourcesBlock: Regex<Substring> {
+        /(?:\n+(?:Web|Wikipedia) sources:(?:\n• https?:\/\/\S+)+)+\s*$/
     }
 
     /// Where the follow-ups trailer begins, if the text carries one: the exact
