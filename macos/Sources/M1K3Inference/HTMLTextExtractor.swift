@@ -10,6 +10,7 @@
 //  Signed: Kev + claude-opus-5.5, 2026-11-14 (the move only), Confidence 0.9: the code and its
 //  tests moved verbatim; only the access level of four members changed.
 //  Prior: FetchPageTool.swift (Kev + claude-fable-5, 2026-06-10, and its reviews through 2026-10-28)
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
 
 import Foundation
 
@@ -58,6 +59,9 @@ public enum HTMLTextExtractor {
         DroppedPair(open: "<nav", close: "</nav>"),
         DroppedPair(open: "<header", close: "</header>"),
         DroppedPair(open: "<footer", close: "</footer>"),
+        // A drop-down's choices are not the page: ESPN's 223 leagues ran 5,400 characters on one line, ahead of the day's
+        // games, and the read is cut long before that (2026-12-27).
+        DroppedPair(open: "<select", close: "</select>"),
         DroppedPair(open: "<!--", close: "-->", word: false),
     ]
 

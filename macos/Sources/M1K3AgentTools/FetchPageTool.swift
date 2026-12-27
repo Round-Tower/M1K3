@@ -41,6 +41,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-14 — `HTMLTextExtractor` moved verbatim to M1K3Inference
 //  (with its tests) so the read route can clean pasted markup without linking the agent tools. Four
 //  members went public (`text(from:)`, `bounded`, `decodeEntities`, `maxHTMLBytes`); nothing else changed.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `readablePage` says how much text the page itself had. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -186,7 +187,9 @@ public struct FetchPageTool: AgentTool {
     /// or a JS-only/empty body). Never throws — the caller degrades gracefully.
     /// Internal on purpose: the only caller is WebSearchTool's deepen in this
     /// module (110 review nit — no protocol witness forces `public`).
-    func readablePage(at raw: String) async -> String? {
+    ///
+    /// `bodyCount` is the page's own text, before the title and the cap: a script-only site can still serve a skip link.
+    func readablePage(at raw: String) async -> (framed: String, bodyCount: Int)? {
         guard let url = Self.validatedURL(raw), await !resolvesPrivate(url) else { return nil }
         do {
             let (data, response) = try await fetcher.fetch(Self.pageRequest(for: url))
@@ -198,7 +201,7 @@ public struct FetchPageTool: AgentTool {
             guard !text.isEmpty else { return nil }
             // The same titled frame execute() gives — the search-deepen read is
             // the other road to an untitled stats strip (#209 review).
-            return Self.frame(header: Self.header(for: url, html: html), text: text, cap: maxCharacters)
+            return (Self.frame(header: Self.header(for: url, html: html), text: text, cap: maxCharacters), text.count)
         } catch {
             return nil
         }

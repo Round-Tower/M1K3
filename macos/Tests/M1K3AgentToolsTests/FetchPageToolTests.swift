@@ -15,6 +15,7 @@
 //  a `<` inside a tag ends it, and text past the HTML cap is never read. Pre-push review fold: the hang guard covers
 //  every strip pass and the title/meta reads, the cap is in bytes and sits under open_link's brief too, and dropped
 //  pairs keep their meaning. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `readablePage` returns its text as `framed`. Confidence 0.9.
 
 import Foundation
 @testable import M1K3AgentTools
@@ -152,7 +153,7 @@ struct FetchPageToolTests {
         #expect(result.output.contains("private"))
         #expect(fetcher.requests.isEmpty)
         // The search-deepen read shares the gate.
-        #expect(await tool.readablePage(at: "https://metadata.example.com/") == nil)
+        #expect(await tool.readablePage(at: "https://metadata.example.com/")?.framed == nil)
     }
 
     @Test("a read leads with the page's own title and description, then the text")
@@ -179,7 +180,7 @@ struct FetchPageToolTests {
         <html><head><title>M1K3 for Mac</title></head><body><p>0 bytes sent.</p></body></html>
         """)
         let tool = FetchPageTool(fetcher: fetcher, resolver: publicDNS)
-        let read = try #require(await tool.readablePage(at: "https://m1k3.app"))
+        let read = try #require(await tool.readablePage(at: "https://m1k3.app")?.framed)
         #expect(read.hasPrefix("Page: M1K3 for Mac"))
         #expect(read.contains("0 bytes sent."))
     }
