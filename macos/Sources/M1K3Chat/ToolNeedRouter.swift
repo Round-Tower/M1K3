@@ -67,6 +67,7 @@
 //  on an unscored turn; storeCues gain what the user keeps (saved, photo, screenshot, pdf…). Confidence 0.75 (word
 //  cues; scored on a blind set written without the cue list, and on the soak replay).
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `PlainTurnRoute.quickPick`: a pick off the retrieval vector, asked before `pick`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `PlainTurnRoute.checksLookups`. Confidence 0.85.
 //
 
 import Foundation
@@ -321,6 +322,8 @@ public struct PlainTurnRoute: Sendable {
     public let quickPick: (@Sendable (String, [Float], String) -> ToolPick?)?
     /// `pick` is told what the user said before (`toolPickerSeesLastMessage`).
     public let seesLastMessage: Bool
+    /// A web search's text is checked for the answer before the brain answers from it (`toolChecksLookups`, `LookupCheck`).
+    public let checksLookups: Bool
 
     public init(
         decide: @escaping @Sendable (String) -> ToolNeedRouter.Decision,
@@ -329,7 +332,8 @@ public struct PlainTurnRoute: Sendable {
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil,
         noneTakesAgent: Bool = false,
         quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil,
-        seesLastMessage: Bool = false
+        seesLastMessage: Bool = false,
+        checksLookups: Bool = false
     ) {
         self.decide = decide
         self.instructions = instructions
@@ -338,6 +342,7 @@ public struct PlainTurnRoute: Sendable {
         self.noneTakesAgent = noneTakesAgent
         self.quickPick = quickPick
         self.seesLastMessage = seesLastMessage
+        self.checksLookups = checksLookups
     }
 }
 

@@ -34,6 +34,7 @@
 //  read by the MLX and AFM providers, so summaries run persona-free on every brain. Confidence 0.85.
 //  Review: Kev + claude-fable-5.1, 2026-10-11 — `thinking`: the turn's reasoning decision as a task-local, so
 //  every generation of a turn (plain, synthesis, tool session) reads one decision (#555).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `exact`: greedy, penalty-free sampling for a one-word answer. Confidence 0.85.
 
 import Foundation
 
@@ -69,6 +70,16 @@ public enum InferenceIntent {
     /// honour Auto the way the tool session always did (#555: on a thinking-on
     /// build they thought to the 4,096-token cap whatever Auto decided).
     @TaskLocal public static var thinking: Bool?
+
+    /// True for a generation whose exact word matters (a yes or a no): the likeliest token every time, no repetition
+    /// penalty. Under the chat's temperature the lookup check said yes to three pages of four it reads as no (2026-12-27);
+    /// exact, it said no 8 times in 8.
+    /// MLX only: Apple's model and the ReAct floor ignore it.
+    @TaskLocal public static var exact = false
+
+    public static func withExact<T>(_ body: () async throws -> T) async rethrows -> T {
+        try await $exact.withValue(true) { try await body() }
+    }
 
     public static func withThinking<T>(
         _ enabled: Bool, _ body: () async throws -> T

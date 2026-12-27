@@ -34,6 +34,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — comments only: the header names card-mode and scopes card /
 //  card-presence to the retired 2507, and the presence window is dated (64 since df548535, mlx's 20 before, so the
 //  09-23 card-presence cells sampled 20). #643's review.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `exact` (`InferenceIntent.exact`). Confidence 0.85.
 //
 
 public struct SamplingProfile: Sendable, Equatable {
@@ -68,6 +69,9 @@ public struct SamplingProfile: Sendable, Equatable {
 
     /// What every MLX brain sampled before profiles existed.
     public static let house = SamplingProfile(temperature: 0.6, topP: 1.0, topK: 0)
+
+    /// The likeliest token, unpenalised (`InferenceIntent.exact`).
+    public static let exact = SamplingProfile(temperature: 0, topP: 1.0, topK: 0, repetitionPenalty: nil)
 
     /// The `card` / `card-presence` arms' sampling, by model family: only the retired Qwen3-2507 has an entry.
     /// The current families' cards (read 2026-10-18) live in `modeCard`, the card-mode arm.
