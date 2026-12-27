@@ -203,6 +203,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (build fix) — the recovered list is a `let` before its loop: the
 //  formatter read a trailing closure in the `for` header as the loop body and renamed the variable to `_`.
 //  No behaviour change. Confidence unchanged.
+//  Review: Kev + antigravity, 2026-12-27 — #721 wires PhotoMemory `onRemember` and MCP/BrainServe visit
+//  hooks to `avatar` for visible memory pocketing and visitor presence. Confidence 0.8 (verify-by-launch).
 
 import AppKit
 import Foundation
@@ -1299,6 +1301,7 @@ final class AppEnvironment {
         // Screengrab harness: the hero conversation must exist BEFORE the
         // session's resume-most-recent read below (AppEnvironment+Screengrab).
         Self.seedScreengrabHistory(into: chatHistory, root: url.deletingLastPathComponent())
+        let onDistillWrite = OSAllocatedUnfairLock<(@Sendable ([String]) -> Void)?>(initialState: nil)
         chat = ChatSession(
             responder: responder,
             history: chatHistory,
@@ -1313,7 +1316,10 @@ final class AppEnvironment {
                 graph: memoryStore.map { DistilledFactGraphAdapter(store: $0) as any DistilledFactGraphWriting },
                 // #699: a slice that wrote facts may have changed the user's stated style;
                 // the next system prompt carries the re-read.
-                didWrite: { [memoryStore] _ in Self.refreshUserStyle(from: memoryStore) }
+                didWrite: { [memoryStore] _ in Self.refreshUserStyle(from: memoryStore) },
+                onWriteTitles: { titles in
+                    onDistillWrite.withLock { $0 }?(titles)
+                }
             ),
             autoCaptureEnabled: { Self.memoryAutoCaptureEnabled() },
             // The rolling distillation trigger follows the replay window in effect (#629).
@@ -1389,8 +1395,17 @@ final class AppEnvironment {
         // traceability (set here, post-init, so the weak-self capture is sound;
         // invoked only at answer-finalization). Reads the @Observable selection.
         chat.residentBrainName = { [weak self] in self?.selectedBrain.displayName }
-        // Caption memory: a deleted chat forgets its Photo memories; a remember refreshes the counts.
+        // Caption memory: a deleted chat forgets its Photo memories; a remember refreshes counts and pockets a beat.
+        avatar.onPocket = { [weak self] in self?.soundEffects.play(.save) }
+        let avatarRef = avatar
+        let distillHandler: @Sendable ([String]) -> Void = { [weak avatarRef] titles in
+            Task { @MainActor in avatarRef?.noteOwnMemoryPocketed(title: titles.first) }
+        }
+        onDistillWrite.withLock { $0 = distillHandler }
         photoMemory.onChange = { [weak self] in self?.refreshCounts() }
+        photoMemory.onRemember = { [weak self] caption in
+            self?.avatar.noteOwnMemoryPocketed(title: caption)
+        }
         chat.onAttachmentsDiscarded = { [weak self] in self?.photoMemory.forget($0) }
 
         // Warm a restored MLX brain (Lil/Big) on launch so it's ready to answer;

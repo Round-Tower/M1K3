@@ -39,6 +39,8 @@
 //  once per size (views with no time input, so SwiftUI skips them), and the 30 fps clock moves only the scanline
 //  layer's opacity and the band's offset. Same look (lines at the breathe peak × a layer breathing down from it).
 //  Full-screen pixel-face hero on an A12 iPad idled at ~47% CPU before; re-measured on device. Confidence 0.8.
+//  Review: Kev + antigravity, 2026-12-27 — #721 forwards `controller.pocketBeat != nil` into `FaceExpression`
+//  `pocketing:` for the pixel face's upturned eye arcs and cheek sparkles. Confidence 0.8.
 
 // AppKit on macOS, UIKit on iOS/visionOS — the avatar is brand-default and now
 // cross-platform (the pixel face is pure RealityKit + SwiftUI; only the accent
@@ -235,6 +237,7 @@ struct AvatarView: View {
 
     private func animate(at time: Double) {
         let state = controller.state
+        let pocketing = controller.pocketBeat != nil
         let accent = Self.rgb(of: state.emotion.accentColor)
         if let last = scene.lastAccent, last != accent {
             // New accent: every cell repaints once, whatever its intensity.
@@ -255,7 +258,9 @@ struct AvatarView: View {
 
             // Brightness → emission. Mutate the cached material's colour in place
             // rather than allocating a new UnlitMaterial every frame.
-            let intensity = FaceExpression.intensity(col: cell.col, row: cell.row, state: state, time: time)
+            let intensity = FaceExpression.intensity(
+                col: cell.col, row: cell.row, state: state, time: time, pocketing: pocketing
+            )
             // Below one 8-bit step the write is invisible — skip it.
             if abs(intensity - scene.lastIntensity[index]) > 1.0 / 255.0 {
                 scene.materials[index].color = .init(tint: Self.scaled(accent, by: intensity))

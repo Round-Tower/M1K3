@@ -34,6 +34,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-03 — the constellation renders as a backdrop here: an empty store is
 //  an empty sky, matching the iPhone; the Memory Constellation window keeps its message.
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — `spinner` pass-through: the voice-mode hero's creature turns on a drag. Confidence 0.85.
+//  Review: Kev + antigravity, 2026-12-27 — #721 overlays `AvatarPresenceOverlay` (visitor swarm + pocketing
+//  caption pill) and keeps hero/backdrop visible during active beats or visits. Confidence 0.8.
 
 import M1K3Avatar
 import SwiftUI
@@ -49,6 +51,8 @@ struct AvatarSurface: View {
     var framing: CompanionFraming = .window
     /// The turntable (`CompanionSpinner`), for a hero the person can turn. Nil: it doesn't turn.
     var spinner: CompanionSpinner? = nil
+    /// Own-memory caption pills sit cleanly over heroes/cards and off blurred chat backdrops.
+    var showsPocketCaption = true
     @AppStorage(AppEnvironment.voiceCompanionKey) private var companion = CompanionDefaults.houseCompanion.id
     /// Published by `.trackWindowVisibility()` at the window root; `true` where
     /// no root tracks it (today's behaviour for untracked windows).
@@ -68,25 +72,36 @@ struct AvatarSurface: View {
         // the polled model — dropping it would relayout + regrow on every
         // reveal); it drops its own RealityView on `.unmounted`. The creature
         // and the pixel face rebuild cheaply, so they simply go away.
-        if companion == AppEnvironment.voiceCompanionConstellation {
-            MemoryConstellationCanvas(env: env, presence: presence, backdrop: true)
-        } else if !presence.isMounted {
-            // No surface at all: nothing to see, nothing to render.
-            EmptyView()
-        } else if let spec = CompanionSpec.named(companion), CompanionAssets.isInstalled(spec) {
-            // .id(spec.id): a creature→creature switch must REBUILD the RealityView
-            // (fresh identity → fresh CompanionScene + make closure). Without it,
-            // SwiftUI updates the view in place and the previous creature's built
-            // scene survives — the picker appears to do nothing. Pixel↔creature↔
-            // constellation switches change the view TYPE, so only same-type
-            // swaps hit this; it fires only on an actual different companion
-            // (the onboarding per-step-rebuild trap is the opposite failure).
-            CompanionAvatarView(
-                controller: env.avatar, companion: spec, framing: framing, paused: presence.isPaused, spinner: spinner
-            )
-            .id(spec.id)
-        } else {
-            AvatarView(controller: env.avatar, paused: presence.isPaused)
+        ZStack {
+            if companion == AppEnvironment.voiceCompanionConstellation {
+                MemoryConstellationCanvas(env: env, presence: presence, backdrop: true)
+            } else if !presence.isMounted {
+                // No surface at all: nothing to see, nothing to render.
+                EmptyView()
+            } else if let spec = CompanionSpec.named(companion), CompanionAssets.isInstalled(spec) {
+                // .id(spec.id): a creature→creature switch must REBUILD the RealityView
+                // (fresh identity → fresh CompanionScene + make closure). Without it,
+                // SwiftUI updates the view in place and the previous creature's built
+                // scene survives — the picker appears to do nothing. Pixel↔creature↔
+                // constellation switches change the view TYPE, so only same-type
+                // swaps hit this; it fires only on an actual different companion
+                // (the onboarding per-step-rebuild trap is the opposite failure).
+                CompanionAvatarView(
+                    controller: env.avatar, companion: spec, framing: framing, paused: presence.isPaused,
+                    spinner: spinner
+                )
+                .id(spec.id)
+            } else {
+                AvatarView(controller: env.avatar, paused: presence.isPaused)
+            }
+            if presence.isMounted {
+                AvatarPresenceOverlay(
+                    controller: env.avatar,
+                    accent: env.avatar.state.emotion.accentColor,
+                    paused: presence.isPaused,
+                    showsPocketCaption: showsPocketCaption
+                )
+            }
         }
     }
 }

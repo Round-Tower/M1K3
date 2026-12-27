@@ -154,6 +154,25 @@ struct FaceExpressionTests {
         }
     }
 
+    @Test("pocketing activates upturned eye arcs and symmetric cheek sparkles without lighting them at idle")
+    func pocketingSparklesAndEyes() {
+        // Without pocketing, cheek sparkle centres stay dark background (~0.06).
+        #expect(FaceExpression.intensity(col: 1, row: 5, state: neutral(), time: openTime) < 0.2)
+        #expect(FaceExpression.intensity(col: 11, row: 5, state: neutral(), time: openTime) < 0.2)
+
+        // While pocketing cleanly, cheek sparkles shine and eyes curl up (^).
+        #expect(FaceExpression.intensity(col: 1, row: 5, state: neutral(), time: openTime, pocketing: true) > 0.85)
+        #expect(FaceExpression.intensity(col: 11, row: 5, state: neutral(), time: openTime, pocketing: true) > 0.85)
+        #expect(
+            FaceExpression.intensity(
+                col: FaceGrid.leftEye.col, row: FaceGrid.leftEye.row - 1,
+                state: neutral(), time: openTime, pocketing: true
+            ) > 0.85
+        )
+        // Error state suppresses the pocketing sparkle.
+        #expect(FaceExpression.intensity(col: 1, row: 5, state: .error, time: openTime, pocketing: true) < 0.4)
+    }
+
     // MARK: - Helpers
 
     /// The mouth lives below the eyes; scan only the lower band so eye cells (rows
