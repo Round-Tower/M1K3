@@ -747,6 +747,71 @@ struct LocalMCPHTTPServerTests {
         let fresh = try await rawPost(#"{"jsonrpc":"2.0","id":11,"method":"tools/list"}"#, port: port, host: host, extraLines: bearer(second))
         #expect(fresh.status == 200, "status \(fresh.status) body \(fresh.body)")
     }
+
+    @Test("visit hooks fire for admitted requests with client label, never for refused forgeries")
+    func visitHooksSkipRefusals() async throws {
+        let events = VisitLog()
+        let initializeBody = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":"# +
+            #"{"protocolVersion":"2025-03-26","capabilities":{},"# +
+            #""clientInfo":{"name":"Claude Code","version":"1.0"}}}"#
+        let (server, port) = try await startOnFreePort { port in
+            LocalMCPHTTPServer(
+                port: port,
+                access: .token { "secret-tok" },
+                onVisitStart: { label in events.begin(label) },
+                onVisitEnd: { token in events.end(token) },
+                makeSession: {
+                    let registry = MCPToolRegistry([])
+                    let transport = StatelessHTTPServerTransport()
+                    let mcp = await makeM1K3Server(registry: registry)
+                    try await mcp.start(transport: transport)
+                    return (mcp, transport)
+                }
+            )
+        }
+        defer { Task { await server.stop() } }
+        let host = "127.0.0.1:\(port)"
+        let bearer = "Authorization: Bearer secret-tok\r\n"
+
+        // Unauthorized requests must never light up a visitor presence.
+        let unauth = try await rawPost(initializeBody, port: port, host: host)
+        #expect(unauth.status == 401)
+        #expect(events.snapshot().started.isEmpty)
+
+        // Admitted initialize captures client name; subsequent tools/list reuses it cleanly.
+        let okInit = try await rawPost(initializeBody, port: port, host: host, extraLines: bearer)
+        #expect(okInit.status == 200)
+        let listBody = #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#
+        let okList = try await rawPost(listBody, port: port, host: host, extraLines: bearer)
+        #expect(okList.status == 200)
+
+        let snap = events.snapshot()
+        #expect(snap.started == ["Claude Code", "Claude Code"])
+        #expect(snap.ended.count == 2)
+    }
+}
+
+private final class VisitLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var nextToken: UInt64 = 0
+    private var started: [String?] = []
+    private var ended: [UInt64] = []
+
+    func begin(_ label: String?) -> UInt64 {
+        lock.withLock {
+            nextToken += 1
+            started.append(label)
+            return nextToken
+        }
+    }
+
+    func end(_ token: UInt64) {
+        lock.withLock { ended.append(token) }
+    }
+
+    func snapshot() -> (started: [String?], ended: [UInt64]) {
+        lock.withLock { (started, ended) }
+    }
 }
 
 private final class TokenBox: @unchecked Sendable {

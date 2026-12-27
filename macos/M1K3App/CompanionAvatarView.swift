@@ -108,6 +108,9 @@
 //  scanlines and band at the tube's strength. Setting the effect with our camera active traps in RealityKit
 //  (iOS 27.3), so `runTube` steps the camera out for the set. Confidence 0.6 (the look and its cost are
 //  QA_2_0.md checks on the iPhone and Mac).
+//  Review: Kev + antigravity, 2026-12-27 — #721 `sync` triggers `choreographer.pocket(at:)` when
+//  `controller.pocketBeat` advances so companions play the affection/react wake beat on pocketing.
+//  Confidence 0.85 (choreographer rules unit-tested; RealityKit clip playback verify-by-launch).
 
 // AppKit on macOS, UIKit on iOS/visionOS — the companion render path is now
 // cross-platform (shared into the M1K3iOSApp mobile shell). Only the emotion-fill
@@ -220,6 +223,8 @@ final class CompanionScene {
     var lastActivity: AvatarActivity = .idle
     /// Last shading style painted — so switching the style picker repaints live.
     var lastShadingStyle: CompanionShadingStyle = .off
+    /// Last pocket beat id already handed to `choreographer.pocket(at:)`.
+    var lastPocketBeatID: UInt64 = 0
     /// The Tube look the RealityView's post-process runs (nil: none). Setting the effect
     /// re-prepares its GPU state, so it is set only when this changes, never per update.
     var tubeLook: TubeLook?
@@ -875,6 +880,10 @@ struct CompanionAvatarView: View {
         guard scene.choreographer != nil else { return }
         let command = scene.choreographer?.stateChanged(state, at: Self.now())
         execute(command)
+        if let beatID = controller.pocketBeat?.id, beatID != scene.lastPocketBeatID {
+            scene.lastPocketBeatID = beatID
+            execute(scene.choreographer?.pocket(at: Self.now()))
+        }
     }
 
     // MARK: - The speaking glow

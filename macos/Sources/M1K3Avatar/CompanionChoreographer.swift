@@ -48,6 +48,8 @@
 //  now restarts the wait too, as Android does (the pre-push review: a sparkle just before 20 s would land
 //  and sit at once). With a 20 s sit and 12–25 s fidgets, the others fidget at most once before sitting.
 //  Confidence 0.85.
+//  Review: Kev + antigravity, 2026-12-27 — #721 `pocket(at:)`: one-shot affection/react beat that wakes a
+//  resting companion over `ClipMapper.postureFade` and restarts its sit clock. Confidence 0.85.
 
 public struct CompanionChoreographer {
     public enum Command: Equatable, Sendable {
@@ -197,6 +199,29 @@ public struct CompanionChoreographer {
         targetLoop = dialect.clipName(for: .react)
         let fade = wasPosture ? ClipMapper.postureFade : ClipMapper.crossfadeDuration(to: .react)
         return .loop(clip: targetLoop, crossfade: fade)
+    }
+
+    /// Play the one-shot "tuck a memory away" beat (#721), waking a sitting or
+    /// lying companion smoothly over `postureFade`. No-op while paused or in error.
+    public mutating func pocket(at now: Double) -> Command? {
+        guard presence == .animating, ClipMapper.gait(for: state) != .distress else { return nil }
+        let oldGait = currentLoopGait()
+        let resting = Self.isResting(state)
+        if resting {
+            sleeping = false
+            lying = false
+            armRest(at: now)
+        }
+        let gettingUp = Self.isPosture(oldGait) && !Self.isPosture(currentLoopGait())
+        let affection = dialect.clipName(for: .affection)
+        let usesAffection = affection != dialect.clipName(for: .rest)
+        let clip = usesAffection ? affection : dialect.clipName(for: .react)
+        let fade = gettingUp
+            ? ClipMapper.postureFade
+            : ClipMapper.crossfadeDuration(to: usesAffection ? .affection : .react)
+        oneShotActive = true
+        targetLoop = desiredLoop()
+        return .oneShot(clip: clip, thenLoop: targetLoop, crossfade: fade)
     }
 
     /// The surface went live / paused / unmounted. Only `.animating` runs idle

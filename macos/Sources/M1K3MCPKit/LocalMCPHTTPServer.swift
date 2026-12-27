@@ -44,6 +44,8 @@
 //  (503). Before, a connection that had sent half a request stayed open after the server was switched off, and
 //  finishing an initialize on it rebuilt a session. Confidence 0.8: pinned over loopback, not tried from the
 //  app's toggle.
+//  Review: Kev + antigravity, 2026-12-27 — #721 `onVisitStart` / `onVisitEnd` hooks wrap admitted MCP HTTP
+//  dispatches after `LoopbackRequestGate`, passing the declared `lastClientName`. Confidence 0.85.
 //
 
 import Foundation
@@ -63,6 +65,8 @@ public enum LoopbackAccess: Sendable {
 
 public actor LocalMCPHTTPServer {
     public typealias SessionFactory = @Sendable () async throws -> (Server, StatelessHTTPServerTransport)
+    public typealias VisitStartHook = @Sendable (String?) async -> UInt64
+    public typealias VisitEndHook = @Sendable (UInt64) async -> Void
 
     private static let log = Logger(subsystem: "app.m1k3", category: "mcp")
     private let port: UInt16
@@ -76,6 +80,11 @@ public actor LocalMCPHTTPServer {
     /// EVERY initialize, including a re-initialize with no name, so a stale
     /// identity can't outlive its session.
     private let onClientInitialize: (@Sendable (String?) -> Void)?
+    /// Called after the loopback gate admits a request so the avatar can
+    /// mirror live visitor presence (#721); never fires for refused forgeries.
+    private let onVisitStart: VisitStartHook?
+    private let onVisitEnd: VisitEndHook?
+    private var lastClientName: String?
     /// Seconds a connection may take to deliver one complete request. The
     /// clock covers the READ only — a tool call may legitimately run longer.
     private let readDeadline: TimeInterval
@@ -118,6 +127,8 @@ public actor LocalMCPHTTPServer {
         access: LoopbackAccess,
         onAbnormalStop: (@Sendable (String) -> Void)? = nil,
         onClientInitialize: (@Sendable (String?) -> Void)? = nil,
+        onVisitStart: VisitStartHook? = nil,
+        onVisitEnd: VisitEndHook? = nil,
         readDeadline: TimeInterval = 15,
         makeSession: @escaping SessionFactory
     ) {
@@ -125,6 +136,8 @@ public actor LocalMCPHTTPServer {
         self.access = access
         self.onAbnormalStop = onAbnormalStop
         self.onClientInitialize = onClientInitialize
+        self.onVisitStart = onVisitStart
+        self.onVisitEnd = onVisitEnd
         self.readDeadline = readDeadline
         self.makeSession = makeSession
     }
@@ -226,6 +239,7 @@ public actor LocalMCPHTTPServer {
             await session.transport.disconnect()
         }
         session = nil
+        lastClientName = nil
         isRunning = false
     }
 
@@ -301,11 +315,25 @@ public actor LocalMCPHTTPServer {
             Self.log.notice("refused MCP request: \(refusal.description, privacy: .public)")
             return .error(statusCode: refusal.statusCode, MCPError.invalidRequest(refusal.description))
         }
-        // A new client's initialize must land on a FRESH SDK server.
         if let body = request.body, HTTPWireCodec.isInitializeRequest(body: body) {
-            onClientInitialize?(HTTPWireCodec.clientName(fromInitializeBody: body))
+            let client = HTTPWireCodec.clientName(fromInitializeBody: body)
+            lastClientName = client
+            onClientInitialize?(client)
             if let failure = await rebuildSession(accepted: accepted) { return failure }
         }
+        let visitToken: UInt64? = if let onVisitStart {
+            await onVisitStart(lastClientName)
+        } else {
+            nil
+        }
+        let response = await dispatchAdmitted(request)
+        if let visitToken, let onVisitEnd {
+            await onVisitEnd(visitToken)
+        }
+        return response
+    }
+
+    private func dispatchAdmitted(_ request: HTTPRequest) async -> HTTPResponse {
         guard let transport = session?.transport else {
             return .error(statusCode: 500, MCPError.internalError("MCP session unavailable"))
         }

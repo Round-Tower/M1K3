@@ -138,6 +138,9 @@
     "Ramadan Kareem. I'm here whenever you need me, day or night." : {
       "comment" : "Greeting shown during Ramadan. Respectful and warm, NO villain play or jokes; 'Ramadan Kareem' is customary. One line, at most 70 characters."
     },
+    "Remembered: %@" : {
+      "comment" : "Transient caption pill above the avatar when M1K3 pockets a fact from the person's own conversation or intent. The argument is the short fact title."
+    },
     "Tube" : {
       "comment" : "Companion skin picker: the creature glows on an old cathode-ray tube television, with scanlines.",
       "localizations" : {

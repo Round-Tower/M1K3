@@ -18,6 +18,8 @@
 //  `BackdropInk` (the Mac's, verbatim) instead of fixed black; identical under forced dark.
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — takes the chat's `spinner`: the backdrop still never takes a touch, the transcript in
 //  front carries the drag (ChatScreen). Confidence 0.8.
+//  Review: Kev + antigravity, 2026-12-27 — #721 unparks ChatBackdrop on active pocketing beat or visitor
+//  and omits duplicate pocket captions over chat. Confidence 0.8.
 //
 
 import M1K3Avatar
@@ -51,11 +53,13 @@ struct ChatBackdrop: View {
             // paused honors the treatment's promise: recede/still/Reduce Motion
             // render one crisp frame and go QUIET — no 30fps churn under a live
             // blur while MLX is generating, no battery cost under Low Power.
-            AvatarSurface(controller: core.avatar, paused: !resolved.animatesMotion, spinner: spinner)
-                .scaleEffect(resolved.scale)
-                .blur(radius: resolved.blur)
-                .opacity(resolved.opacity)
-                .ignoresSafeArea()
+            AvatarSurface(
+                controller: core.avatar, paused: !resolved.animatesMotion, spinner: spinner, showsPocketCaption: false
+            )
+            .scaleEffect(resolved.scale)
+            .blur(radius: resolved.blur)
+            .opacity(resolved.opacity)
+            .ignoresSafeArea()
             ReadingScrim()
                 .ignoresSafeArea()
         }

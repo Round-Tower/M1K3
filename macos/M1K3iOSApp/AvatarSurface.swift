@@ -34,6 +34,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — the creature takes `paused` at last (the Mac's 09-12 follow-up, never done here: the voice
 //  hero's Low Power / Reduce Motion stop and the backdrop's recede now park it), and `spinner` for the turntable.
 //  Confidence 0.75 (the parked creature on the backdrop is a QA_2_0.md check).
+//  Review: Kev + antigravity, 2026-12-27 — #721 overlays `AvatarPresenceOverlay` (with
+//  `showsPocketCaption` opt-out for ChatBackdrop) and wakes on active beat/visit. Confidence 0.8.
 //
 
 import M1K3Avatar
@@ -48,6 +50,8 @@ struct AvatarSurface: View {
     /// Optional: mirrors a creature's mesh load (true while loading). The pixel
     /// face is instant and never sets it.
     var loading: Binding<Bool>? = nil
+    /// Own-memory caption pills sit cleanly over heroes/cards and off blurred chat backdrops.
+    var showsPocketCaption = true
 
     @AppStorage(CompanionDefaults.companionKey) private var companion = CompanionDefaults.houseCompanion.id
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -68,27 +72,36 @@ struct AvatarSurface: View {
     }
 
     var body: some View {
-        if companion == CompanionDefaults.constellationID,
-           Self.offersConstellation(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
-        {
-            MemoryConstellationCanvas(backdrop: true)
-        } else if let spec = CompanionSpec.named(companion), CompanionAssets.isInstalled(spec) {
-            // Deliberately NO .id(spec.id): on iOS, recreating the RealityView on a
-            // switch left the new one BLACK (the iOS RealityView "swap → black"
-            // lifecycle trap). CompanionAvatarView now reloads the creature IN PLACE
-            // in its update closure (a persistent root, one RealityView), so we keep
-            // the same view identity and let it swap the mesh itself. (The Mac's
-            // AvatarSurface keeps .id — recreation renders fine there.)
-            // `.fitWhole`: a phone is portrait and the perspective field of view is
-            // vertical, so the fixed Mac-window shot clipped a broadside fox's
-            // head at both sides (Kev, 2026-09-12); the plane-only fit still let a
-            // turned fox's nose run off a wide hero, so the near face is framed (#312).
-            CompanionAvatarView(
-                controller: controller, companion: spec, framing: .fitWhole, loading: loading, paused: paused,
-                spinner: spinner
+        let showsConstellation = companion == CompanionDefaults.constellationID && Self.offersConstellation(
+            horizontal: horizontalSizeClass, vertical: verticalSizeClass
+        )
+        ZStack {
+            if showsConstellation {
+                MemoryConstellationCanvas(backdrop: true)
+            } else if let spec = CompanionSpec.named(companion), CompanionAssets.isInstalled(spec) {
+                // Deliberately NO .id(spec.id): on iOS, recreating the RealityView on a
+                // switch left the new one BLACK (the iOS RealityView "swap → black"
+                // lifecycle trap). CompanionAvatarView now reloads the creature IN PLACE
+                // in its update closure (a persistent root, one RealityView), so we keep
+                // the same view identity and let it swap the mesh itself. (The Mac's
+                // AvatarSurface keeps .id — recreation renders fine there.)
+                // `.fitWhole`: a phone is portrait and the perspective field of view is
+                // vertical, so the fixed Mac-window shot clipped a broadside fox's
+                // head at both sides (Kev, 2026-09-12); the plane-only fit still let a
+                // turned fox's nose run off a wide hero, so the near face is framed (#312).
+                CompanionAvatarView(
+                    controller: controller, companion: spec, framing: .fitWhole, loading: loading, paused: paused,
+                    spinner: spinner
+                )
+            } else {
+                AvatarView(controller: controller, paused: paused)
+            }
+            AvatarPresenceOverlay(
+                controller: controller,
+                accent: controller.state.emotion.accentColor,
+                paused: paused,
+                showsPocketCaption: showsPocketCaption
             )
-        } else {
-            AvatarView(controller: controller, paused: paused)
         }
     }
 }

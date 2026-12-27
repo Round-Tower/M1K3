@@ -12,6 +12,8 @@
 //  fully unit-testable with no RealityKit.
 //
 //  Signed: Kev + claude-sonnet-4-6, 2026-06-08, Confidence 0.8, Prior: Unknown
+//  Review: Kev + antigravity, 2026-12-27 — #721 `pocketing:` flag adds upturned happy eye arcs and symmetric
+//  cheek sparkles at `(1,5)`/`(11,5)`. Confidence 0.85 (math unit-tested; RealityKit pixel look verify-by-launch).
 
 import Foundation
 
@@ -24,9 +26,18 @@ public enum FaceExpression {
     /// flicker scaled by brightness, so lit features shimmer like real LEDs while
     /// the dark backdrop stays calm.
     public static func intensity(col: Int, row: Int, state: AvatarState, time: Double) -> Float {
+        intensity(col: col, row: row, state: state, time: time, pocketing: false)
+    }
+
+    public static func intensity(
+        col: Int, row: Int, state: AvatarState, time: Double, pocketing: Bool
+    ) -> Float {
         let feature = max(
-            eyeIntensity(col: col, row: row, state: state, time: time),
-            mouthIntensity(col: col, row: row, state: state, time: time)
+            eyeIntensity(col: col, row: row, state: state, time: time, pocketing: pocketing),
+            max(
+                mouthIntensity(col: col, row: row, state: state, time: time),
+                pocketSparkleIntensity(col: col, row: row, state: state, time: time, pocketing: pocketing)
+            )
         )
         var base = max(background, feature)
         // While erroring, rows the glitch tear is shearing also glow — the whole
@@ -60,25 +71,28 @@ public enum FaceExpression {
 
     // MARK: - Eyes
 
-    private static func eyeIntensity(col: Int, row: Int, state: AvatarState, time: Double) -> Float {
+    private static func eyeIntensity(
+        col: Int, row: Int, state: AvatarState, time: Double, pocketing: Bool
+    ) -> Float {
         max(
-            oneEye(col: col, row: row, anchor: FaceGrid.leftEye, state: state, time: time),
-            oneEye(col: col, row: row, anchor: FaceGrid.rightEye, state: state, time: time)
+            oneEye(col: col, row: row, anchor: FaceGrid.leftEye, state: state, time: time, pocketing: pocketing),
+            oneEye(col: col, row: row, anchor: FaceGrid.rightEye, state: state, time: time, pocketing: pocketing)
         )
     }
 
     private static func oneEye(
         col: Int, row: Int,
         anchor: (col: Int, row: Int),
-        state: AvatarState, time: Double
+        state: AvatarState, time: Double, pocketing: Bool
     ) -> Float {
         // Closed (blink or sleepy): a flat 3-cell line at the eye row.
         if isBlinking(time: time) || state.emotion == .sleepy {
             return (row == anchor.row && abs(col - anchor.col) <= 1) ? 0.9 : 0
         }
 
-        // Happy / love / excited: an upturned arc ^ instead of a round pupil.
-        if state.emotion == .happy || state.emotion == .excited || state.emotion == .love {
+        // Happy / love / excited — or briefly while pocketing a memory: upturned ^ arcs.
+        let happyPocketing = pocketing && state.activity != .error && state.emotion != .angry && state.emotion != .sad
+        if happyPocketing || state.emotion == .happy || state.emotion == .excited || state.emotion == .love {
             let onArc = (row == anchor.row && abs(col - anchor.col) == 1)
                 || (row == anchor.row - 1 && col == anchor.col)
             return onArc ? 1 : 0
@@ -120,6 +134,24 @@ public enum FaceExpression {
         guard phase >= 2.0, phase < 2.5 else { return 0 }
         let cycle = Int((time / period).rounded(.down))
         return cycle.isMultiple(of: 2) ? 1 : -1
+    }
+
+    // MARK: - Memory pocketing sparkle
+
+    /// Symmetric cheek sparkles `(1, 5)` and `(11, 5)` pulsed cleanly outside
+    /// the eye and mouth cells while pocketing a durable memory (#721).
+    private static func pocketSparkleIntensity(
+        col: Int, row: Int, state: AvatarState, time: Double, pocketing: Bool
+    ) -> Float {
+        guard pocketing, state.activity != .error else { return 0 }
+        let centres = [(col: 1, row: 5), (col: 11, row: 5)]
+        let pulse = 0.5 + 0.5 * Float(sin(time * 8.0))
+        for centre in centres {
+            let dist = abs(col - centre.col) + abs(row - centre.row)
+            if dist == 0 { return 1.0 }
+            if dist == 1 { return 0.35 + 0.50 * pulse }
+        }
+        return 0
     }
 
     // MARK: - Glitch (error)

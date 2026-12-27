@@ -23,6 +23,8 @@
 //  remember resets the row to nil instead of `.failed("cancelled")`.
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — `declineReason`: the shell's reason, shown before any caption. The
 //  phone on Brain at Home has no captioner; the slot's throw read "couldn't be completed". Confidence 0.8.
+//  Review: Kev + antigravity, 2026-12-27 — #721 `onRemember` callback fires after a photo memory is stored.
+//  Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -60,6 +62,9 @@ public final class PhotoMemory {
     /// Fired after a remember or a forget changes the store, so the shell can
     /// refresh counts and lists.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    /// Fired when a new photo caption lands in the store, carrying the caption
+    /// so the avatar can celebrate keeping it (#721).
+    @ObservationIgnored public var onRemember: (@MainActor (String) -> Void)?
 
     public convenience init(
         provider: @escaping @MainActor () -> any InferenceProvider,
@@ -129,6 +134,7 @@ public final class PhotoMemory {
             // so a Photo deleted from the Documents list shows the action again.
             transient[key] = nil
             onChange?()
+            onRemember?(caption)
         } catch is CancellationError {
             // Not a failure to show: the row goes back to the plain action.
             transient[key] = nil

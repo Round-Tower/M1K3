@@ -79,6 +79,8 @@
 //  chat responder answers a plain "what leaves?" ask with `egressFacts()` itself (LFM3 denied it on 3 of 10 runs).
 //  The delegation responder is left without it. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the quick pick is on (`-toolQuickPick NO` is the off arm). Confidence 0.8.
+//  Review: Kev + antigravity, 2026-12-27 — #721 forwards distilled memory titles via `onWriteTitles` to
+//  `avatar.noteOwnMemoryPocketed`. Confidence 0.8 (verify-by-launch).
 
 import Foundation
 import M1K3Agent
@@ -220,7 +222,8 @@ extension AppEnvironment {
         ingester: DocumentIngester,
         fallback: any InferenceProvider,
         graph: (any DistilledFactGraphWriting)? = nil,
-        didWrite: (@Sendable (Int) -> Void)? = nil
+        didWrite: (@Sendable (Int) -> Void)? = nil,
+        onWriteTitles: (@Sendable ([String]) -> Void)? = nil
     ) -> MemoryDistillationCoordinator {
         MemoryDistillationCoordinator(
             distiller: ProviderMemoryDistiller(
@@ -233,7 +236,8 @@ extension AppEnvironment {
             store: store,
             embedder: embedder,
             graph: graph,
-            didWrite: didWrite
+            didWrite: didWrite,
+            onWriteTitles: onWriteTitles
         )
     }
 

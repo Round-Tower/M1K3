@@ -70,6 +70,8 @@
 //  a real silent listen are verify-by-launch.
 //  Review: claude-opus-5-5, 2026-11-20 — a failed start (the port taken by another M1K3, a bind error) is logged at
 //  error with the port and `ErrorChain`, not only shown in Settings: agents saw ECONNREFUSED with nothing in the log.
+//  Review: Kev + antigravity, 2026-12-27 — #721 forwards LocalMCPHTTPServer visit lifecycle hooks and clears
+//  active visits on stop. Confidence 0.8 (verify-by-launch).
 
 import Foundation
 import M1K3Agent // PrivateCloudRawChat — ask_private_cloud's one send
@@ -340,9 +342,24 @@ final class MCPHostController {
                     self?.server = nil
                     self?.isRunning = false
                     self?.statusText = "Stopped: \(reason)"
+                    self?.env.avatar.endAllVisits()
                 }
             },
-            onClientInitialize: { name in clientIdentity.set(name) }
+            onClientInitialize: { name in clientIdentity.set(name) },
+            onVisitStart: { [weak self] clientLabel in
+                await MainActor.run { [weak self] in
+                    guard let self else { return 0 }
+                    return self.env.avatar.beginVisit(
+                        seed: VisitorSwarm.seed(from: clientLabel),
+                        clientLabel: clientLabel
+                    )
+                }
+            },
+            onVisitEnd: { [weak self] token in
+                await MainActor.run { [weak self] in
+                    self?.env.avatar.endVisit(token)
+                }
+            }
         ) {
             let transport = StatelessHTTPServerTransport()
             let mcpServer = await makeM1K3Server(registry: registry, version: M1K3ServerVersion.current)

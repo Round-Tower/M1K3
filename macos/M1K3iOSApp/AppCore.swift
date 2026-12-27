@@ -248,6 +248,8 @@
 //  Review: claude-opus-5-6, 2026-12-26 — a cold launch with Lil never loaded it: the warm ran before the scene was
 //  active, was put off, and the return took the empty provider for a loaded brain (`loadOwedInFront`). In 1.6.1 and
 //  1.6.2 (#934). Also `readout`: which answer is being read, for its Stop. Confidence 0.85.
+//  Review: Kev + antigravity, 2026-12-27 — #721 forwards distillation titles, PhotoMemory `onRemember`,
+//  and BrainServe/remember beats to `avatar` on iOS/visionOS. Confidence 0.8 (mobile CI build + verify-on-device).
 
 import AVFoundation
 #if os(iOS)
@@ -1034,6 +1036,7 @@ final class AppCore {
         // adapter). Reuses the SAME baseEmbedder recall queries with, so dedup +
         // graph-node vectors stay in one space (hashing for now; the MLX embedder
         // swap in Phase B must be passed here too). Off if the user opts out.
+        let onDistillWrite = OSAllocatedUnfairLock<(@Sendable ([String]) -> Void)?>(initialState: nil)
         chat = ChatSession(
             responder: responder,
             history: history,
@@ -1045,7 +1048,10 @@ final class AppCore {
                 fallback: slot,
                 graph: memoryStore.map { DistilledFactGraphAdapter(store: $0) as any DistilledFactGraphWriting },
                 // #730: a slice that wrote facts may have changed the stated style; the next prompt carries it.
-                didWrite: { [memoryStore] _ in Self.refreshUserStyle(from: memoryStore) }
+                didWrite: { [memoryStore] _ in Self.refreshUserStyle(from: memoryStore) },
+                onWriteTitles: { titles in
+                    onDistillWrite.withLock { $0 }?(titles)
+                }
             ),
             autoCaptureEnabled: { Self.memoryAutoCaptureEnabled() },
             // The rolling distillation trigger follows the replay window in effect (#629).
@@ -1056,8 +1062,17 @@ final class AppCore {
         // files are now, for the restored chat and every chat opened after it.
         chat.adopt(attachmentStore: Self.attachmentStore)
 
-        // Caption memory: a deleted chat forgets its Photo memories.
+        // Caption memory: a deleted chat forgets its Photo memories; pocketing plays .save across all write paths.
+        avatar.onPocket = { [weak self] in self?.soundEffects.play(.save) }
+        let avatarRef = avatar
+        let distillHandler: @Sendable ([String]) -> Void = { [weak avatarRef] titles in
+            Task { @MainActor in avatarRef?.noteOwnMemoryPocketed(title: titles.first) }
+        }
+        onDistillWrite.withLock { $0 = distillHandler }
         photoMemory.onChange = { [weak self] in self?.refreshCounts() }
+        photoMemory.onRemember = { [weak self] caption in
+            self?.avatar.noteOwnMemoryPocketed(title: caption)
+        }
         chat.onAttachmentsDiscarded = { [weak self] in self?.photoMemory.forget($0) }
         // Stamp each answer with the brain that rendered it, read at finalization (the Mac's
         // AppEnvironment rule), so a rating made later still names who answered. PCC answers
@@ -2070,7 +2085,8 @@ final class AppCore {
         ingester: DocumentIngester,
         fallback: any InferenceProvider,
         graph: (any DistilledFactGraphWriting)?,
-        didWrite: (@Sendable (Int) -> Void)? = nil
+        didWrite: (@Sendable (Int) -> Void)? = nil,
+        onWriteTitles: (@Sendable ([String]) -> Void)? = nil
     ) -> MemoryDistillationCoordinator {
         MemoryDistillationCoordinator(
             distiller: ProviderMemoryDistiller(
@@ -2081,7 +2097,8 @@ final class AppCore {
             store: store,
             embedder: embedder,
             graph: graph,
-            didWrite: didWrite
+            didWrite: didWrite,
+            onWriteTitles: onWriteTitles
         )
     }
 

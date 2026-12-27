@@ -82,6 +82,8 @@
 //  (was `supersedesStyleByAxis`): an import also leaves a live style twin at the bar live (`retirableTwin`), since
 //  filing its asks as preferences turned the kind-blind twin path into a silent demotion of the user's live ask.
 //  The said-order sort moves only facts an ask places. Confidence 0.85.
+//  Review: Kev + antigravity, 2026-12-27 — #721 optional `onWriteTitles` callback reports newly inserted and
+//  reactivated memory titles after distillation commits so the avatar can cue its pocketing beat. Confidence 0.85.
 
 import CryptoKit
 import Foundation
@@ -177,6 +179,9 @@ public struct MemoryDistillationCoordinator: Sendable {
     /// cross-kind supersede included), and a re-read that finds the same rows leaves the
     /// system prompt, and so the prefix cache, as it was.
     private let didWrite: (@Sendable (Int) -> Void)?
+    /// Titles of facts actually written or re-asserted in `store`, in write order,
+    /// so the shell can celebrate a kept own-conversation memory (#721).
+    private let onWriteTitles: (@Sendable ([String]) -> Void)?
     /// The user's own names for the attribution fence — the account's in the
     /// app, `.none` in tests, so a suite never depends on who runs it
     /// (review 10 on #288: a tester surnamed Corkery would have lost "cork").
@@ -206,6 +211,7 @@ public struct MemoryDistillationCoordinator: Sendable {
         rekind: (@Sendable (UUID, KnowledgeKind) throws -> Bool)? = nil,
         auditSink: (@Sendable (String) -> Void)? = nil,
         didWrite: (@Sendable (Int) -> Void)? = nil,
+        onWriteTitles: (@Sendable ([String]) -> Void)? = nil,
         corpusSource: KnowledgeSource = .distilled,
         revivesSupersededFacts: Bool = true,
         retiresLiveStyle: Bool = true,
@@ -219,6 +225,7 @@ public struct MemoryDistillationCoordinator: Sendable {
         self.rekind = rekind
         self.auditSink = auditSink
         self.didWrite = didWrite
+        self.onWriteTitles = onWriteTitles
         self.selfNames = selfNames
         self.corpusSource = corpusSource
         self.revivesSupersededFacts = revivesSupersededFacts
@@ -293,9 +300,15 @@ public struct MemoryDistillationCoordinator: Sendable {
     public func store(_ facts: [DistilledFact]) async throws -> Int {
         guard !facts.isEmpty else { return 0 }
         var written = 0
+        var writtenTitles: [String] = []
         var unplaced: [StyleAxis.Unplaced: Int] = [:]
         // Fires on the throw path too: facts written before a later one threw are in the stores.
-        defer { if written > 0 { didWrite?(written) } }
+        defer {
+            if written > 0 {
+                didWrite?(written)
+                if !writtenTitles.isEmpty { onWriteTitles?(writtenTitles) }
+            }
+        }
         for fact in facts {
             // Embed ONCE: the same vector finds the semantic twin AND seeds
             // the graph node, so the repair costs no extra embed.
@@ -309,18 +322,23 @@ public struct MemoryDistillationCoordinator: Sendable {
             // structurally impossible at this threshold.
             let twin = try vector.flatMap { try semanticTwin($0) }
 
+            let title = Self.title(for: fact.text)
             let result = try await ingester.ingest(
-                title: Self.title(for: fact.text),
+                title: title,
                 text: fact.text,
                 sourceRef: Self.factSourceRef(fact.text),
                 kind: .memory,
                 source: corpusSource
             )
             if result.wasDeduped {
-                if try await reassert(fact, itemID: result.itemID, vector: vector) { written += 1 }
+                if try await reassert(fact, itemID: result.itemID, vector: vector) {
+                    written += 1
+                    writtenTitles.append(title)
+                }
                 continue
             }
             written += 1
+            writtenTitles.append(title)
             if retiresLiveStyle, fact.kind == .style, let why = StyleAxis.unplaced(fact.text) {
                 unplaced[why, default: 0] += 1
             }
