@@ -1187,7 +1187,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// One router-invoked tool turn: the picker names a tool, the app runs it, the
     /// plain route answers with the result. Returns `.agent` (nothing yielded) when the
     /// turn belongs to the agent: a failed pick, a plan it refuses or a tool that errors
-    /// keep the whole palette; an action pick gets only the tools that act (#427).
+    /// keep the whole palette (less the web, when the pick lost words to `keepingPrivate`); an action pick gets only
+    /// the tools that act (#427).
     /// A tool that ran and then got an empty answer synthesises from
     /// its result instead (no second call); if that is empty too, the turn ends on an
     /// honest line, never a blank bubble. A none pick or an empty search answers as

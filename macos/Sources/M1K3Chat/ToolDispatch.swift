@@ -183,8 +183,11 @@ public enum ToolDispatch {
             // An address goes whole or not at all, and only to the site it names: one the user gave M1K3 ("here's the
             // page", then "read it") is theirs to open; one the picker wrote is not.
             if one.tool == "fetch_page" {
-                let known = ([question, saidBefore.text] + saidBefore.sent).compactMap(webURL)
-                return webURL(one.query).map(known.contains) == true ? one : ToolPick(tool: one.tool, query: "")
+                guard let page = webURL(one.query) else {
+                    return words(one.query).isSubset(of: own) ? one : ToolPick(tool: one.tool, query: "")
+                }
+                let known = ([question, saidBefore.text] + saidBefore.sent).flatMap(webURLs)
+                return known.contains(page) ? one : ToolPick(tool: one.tool, query: "")
             }
             return words(one.query).isSubset(of: mayGo) ? one : ToolPick(tool: one.tool, query: rebuild(one.query))
         }
@@ -653,13 +656,18 @@ public enum ToolDispatch {
 
     /// An http(s) URL in `text`, or a bare domain made into one; nil when none.
     static func webURL(_ text: String) -> String? {
+        webURLs(text).first
+    }
+
+    /// Every page address in `text`, in order.
+    static func webURLs(_ text: String) -> [String] {
         // A bare domain must not follow "@" (an email address is not a page).
         let pattern = #"(https?://[^\s"'<>]+)|(?<![@\w.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(/[^\s"'<>]*)?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range, in: text)
-        else { return nil }
-        let found = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
-        return found.lowercased().hasPrefix("http") ? found : "https://" + found
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let range = Range(match.range, in: text) else { return nil }
+            let found = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
+            return found.lowercased().hasPrefix("http") ? found : "https://" + found
+        }
     }
 }

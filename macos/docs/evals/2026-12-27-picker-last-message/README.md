@@ -5,7 +5,8 @@ alone: "Where?" about gannets read the Mac's location. It is now told what the u
 for Lil and Big. Never what M1K3 said.
 
 M1 Max 64 GB, macOS 27.2.1, Release, `--router dispatch`, the same 45 chats, on mains. Off is commit 8b78bdeb with
-`--no-router-last-message`; on is e18b0c61, the code in this PR. Tools are stand-ins with fixed answers.
+`--no-router-last-message`; on is e18b0c61. After it
+only the handling of page addresses changed, and none of the 45 has one. Tools are stand-ins with fixed answers.
 
 **Every web follow-up now reaches the web, and needless tool runs are nearly halved. Beyond the web ones, the answers
 are no better. The first word comes about 0.3 s later.**

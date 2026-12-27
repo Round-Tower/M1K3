@@ -321,6 +321,11 @@ struct LastMessageStaysHomeTests {
         #expect(kept("fetch_page", page, new: "read it", sent: [], said: "Here's the page: \(page)") == page)
         #expect(kept("fetch_page", page, new: "read it", sent: [], said: "It's on example.com, about my divorce").isEmpty)
         #expect(kept("fetch_page", "the divorce letter", new: "read it", sent: []).isEmpty)
+        // Any address the user gave, not only the first; and "the first link" names none, so it is the agent's to work out.
+        let two = "Skip https://a.example/one, https://b.example/two is the one"
+        #expect(kept("fetch_page", "https://b.example/two", new: two, sent: []) == "https://b.example/two")
+        #expect(kept("fetch_page", "https://b.example/two", new: "read the second", sent: [], said: two) == "https://b.example/two")
+        #expect(kept("fetch_page", "the first link", new: "read the first link", sent: ["Munster"]) == "the first link")
     }
 
     @Test("a chain's web half keeps only what may go, and is left out when that is nothing; a reading keeps its own")
