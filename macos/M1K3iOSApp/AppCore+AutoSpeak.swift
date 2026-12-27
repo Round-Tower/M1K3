@@ -29,6 +29,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-25 — speech stops at SpokenAnswerEnd: the follow-ups trailer OR a sources
 //  header, whichever is first (voice read "Web sources:" URLs aloud line by line, Kev). Confidence 0.8.
 //  Review: claude-opus-5-5, 2026-11-20 — a non-English answer is spoken by the best installed on-device voice, not Kokoro's English G2P: the language is decided once per answer (SpokenAnswerLanguage) and rides the utterance. English is byte-identical. Confidence 0.7; verify-by-launch owed.
+//  Review: claude-opus-5-6, 2026-12-26 — the session names the answer it speaks (`autoSpokenMessage`), so that answer's
+//  speaker button shows Stop too; a new send also ends a readout still going. Confidence 0.7.
 //
 
 import Foundation
@@ -49,7 +51,7 @@ extension AppCore {
     /// turn's assistant message (never `messages.last`).
     func beginAutoSpeakSession() {
         guard autoSpeakWouldServe, !chat.isResponding else { return }
-        let superseding = autoSpeakTask != nil
+        let superseding = autoSpeakTask != nil || readout.message != nil
         cancelAutoSpeak()
         autoSpeakGeneration += 1
         let generation = autoSpeakGeneration
@@ -83,7 +85,7 @@ extension AppCore {
                 guard let self, self.autoSpeakWouldServe else { return }
                 if let message = pinnedMessage() {
                     // Stop stays up from the answer's arrival until its last sentence (a refused send never shows it).
-                    if !self.isSpeakingAnswer { self.isSpeakingAnswer = true }
+                    if self.autoSpokenMessage != message.id { self.autoSpokenMessage = message.id }
                     for sentence in folder.ingest(message.text) {
                         guard !Task.isCancelled else { return }
                         await self.speakAnswerSentence(sentence, language: answerLanguage)
@@ -117,11 +119,17 @@ extension AppCore {
     func cancelAutoSpeak() {
         autoSpeakTask?.cancel()
         autoSpeakTask = nil
-        isSpeakingAnswer = false
+        autoSpokenMessage = nil
     }
 
     /// Stop whatever M1K3 is saying (Settings' switch, a superseding send, the stop button).
     func stopSpeakingAnswer() async {
+        readout.clear()
+        await haltSpeech()
+    }
+
+    /// The sound alone: a tap on another answer's speaker stops this one and keeps its own claim (`readAloud`).
+    func haltSpeech() async {
         pendingSpeak?.cancel()
         pendingSpeak = nil
         await speech.stop()
@@ -138,6 +146,7 @@ extension AppCore {
             // talks (the readout's and the sample's session). Marked held BEFORE the hop, so a stop during it
             // still releases.
             answerAudioHeld = true
+            await speechRelease?.value
             await Self.activateSampleAudioSession()
             guard !Task.isCancelled else { return }
         }
@@ -150,14 +159,15 @@ extension AppCore {
     private func autoSpeakSessionEnded(generation: Int) {
         let isCurrent = generation == autoSpeakGeneration
         let release = AnswerAudioSessionPolicy.releaseWhenAnswerEnds(
-            isCurrent: isCurrent, holdsSession: answerAudioHeld, voiceModeActive: voiceLoop != nil
+            isCurrent: isCurrent, holdsSession: answerAudioHeld, voiceModeActive: voiceLoop != nil,
+            readoutWaiting: readout.message != nil
         )
         guard isCurrent else { return }
         autoSpeakTask = nil
-        isSpeakingAnswer = false
+        autoSpokenMessage = nil
         // The hold ends with the answer; voice mode, if it has just taken over, keeps the session it activated.
         answerAudioHeld = false
-        if release { Task { await Self.deactivateVoiceAudioSession() } }
+        if release { releaseSpeechSession() }
     }
 
     /// Let the user's music back up, if an auto-spoken answer holds the session.

@@ -786,7 +786,8 @@ struct ChatScreen: View {
                                     message: message, existing: core.chat.feedbackComments[message.id]
                                 )
                             },
-                            onSpeak: { core.readAloud($0) },
+                            onSpeak: { core.readAloud($0, from: message.id) },
+                            isSpoken: core.spokenMessage == message.id,
                             onKeep: core.chat.readSource(answeredBy: message.id).map { source in
                                 { await core.keep(source) }
                             },
