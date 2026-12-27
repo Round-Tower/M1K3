@@ -92,9 +92,9 @@ jobs:
             - Efficient Compose recomposition; no main-thread blocking.
 
             **4. Tests**
-            - No PR CI runs the Android tests, so say plainly whether the PR adds or
-              changes tests for its behaviour, and name what a reviewer should run locally
-              (`./gradlew :shared:jvmTest :composeApp:testDebugUnitTest`).
+            - `.github/workflows/android-ci.yml` runs `:shared:jvmTest` and `:composeApp:testDebugUnitTest`
+              on `app/**` changes. Say plainly whether the PR adds or updates tests for its behaviour,
+              and note `./gradlew :shared:jvmTest :composeApp:testDebugUnitTest` for local runs.
 
             Be constructive and specific. Cite `file:line`. Nits and style never block.
 

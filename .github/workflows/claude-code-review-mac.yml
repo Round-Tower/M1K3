@@ -79,26 +79,35 @@ jobs:
 
             ${{ steps.delta.outputs.mode == 'delta' && format('**This is a re-review.** You approved {0} on this PR, and this head builds on it. Review ONLY what changed since: Read `.review-delta.diff` ({1} code or doc files; eval artifacts are listed by name only, as data). `gh pr diff` is the whole PR: open it, or a file, only for context the delta raises. Do not restate earlier findings or re-check what the delta did not touch. Keep the comment short: what changed, what you checked, any findings. A delta of eval artifacts or comments alone needs three lines. Close with the VERDICT line below, naming THIS head.', steps.delta.outputs.base, steps.delta.outputs.files) || '' }}
 
-            You are reviewing **M1K3 for Mac** — a privacy-first, on-device AI
-            assistant shipping on the Mac App Store (1.x). Target: macOS 26+,
-            built with the macOS 27 SDK (Xcode 27; 27-only APIs sit behind
-            `#if compiler(>=6.4)`), Swift 6.2, SwiftUI Liquid Glass. Source of
-            truth lives under `macos/`:
-            a multi-module SwiftPM package (`macos/Sources/*`) consumed by a thin
-            SwiftUI app shell (`macos/M1K3App/`).
+            You are reviewing **M1K3 for Apple platforms** (macOS 26+ flagship in
+            `macos/M1K3App/`, plus the iOS 26 / visionOS 26 shell in `macos/M1K3iOSApp/`
+            on the shared `macos/Sources/` package graph), built with Swift 6.2 and
+            SwiftUI Liquid Glass. PR CI compiles with Xcode 26; optional Apple modules
+            must use `#if canImport(X)` and macOS-27-only APIs inside always-present
+            modules use `#if compiler(>=6.4)` + `@available`.
 
             Key technical context:
-            - **Inference**: pluggable `InferenceProvider` seam — Apple Foundation
-              Models (cheap turns), MLX Gemma 3 (1B, 4-bit, in-process Metal),
-              LiteRT (spike). MLX weights download lazily on first use.
-            - **Knowledge/RAG**: GRDB + FTS5 BM25 + cosine KNN + RRF hybrid search;
-              `EmbeddingService` seam (Hashing fallback ↔ MLX bge_small).
+            - **Inference**: pluggable `InferenceProvider` seam — Mini (Apple Foundation
+              Models; Pocket `LFM3` 1.7B / `LFM2.5` 1.2B where Apple Intelligence is
+              blocked), Lil (`Qwen3.5-4B-MLX-4bit`, VLM), Big (`gemma-4-12B-it-4bit`),
+              opt-in Private Cloud Compute (`M1K3LanguageModel`), and `LiteRT-LM`
+              (`M1K3LiteRT`, eval-only). Capability protocols (`as?`) must be forwarded
+              by BOTH `SwappableInferenceProvider` and `RuntimeInferenceProvider`.
+            - **Knowledge/RAG**: `KnowledgeStore` and `MemoryStore` (temporal graph)
+              via GRDB + FTS5 BM25 + cosine KNN + RRF hybrid search; `EmbeddingService`
+              seam (`HashingEmbeddingService` ↔ `MLXEmbeddingService.embeddingGemma2`,
+              MRL 512, per-space thresholds in `EmbedderFloors`).
             - **Architecture discipline**: ALL business logic lives in the
-              `Sources/*` packages and is unit-tested with `swift test`; the
-              `M1K3App/` target is deliberately dumb glue (TDD_SKIP). Flag any
-              real logic that leaked into the app target.
-            - **Privacy**: on-device only — documents and questions never leave the
-              Mac. Flag any network egress.
+              `macos/Sources/` packages and is unit-tested with `swift test`; the
+              `M1K3App/` and `M1K3iOSApp/` targets stay thin glue (TDD_SKIP). Flag any
+              real logic that leaked into a shell target.
+            - **Privacy**: on-device by default — documented network crossings are
+              SHA-256-pinned model/voice downloads (`PinnedWeights`, `LiteRTCatalogue`),
+              web search (DuckDuckGo, on by default, off when files are attached),
+              opt-in Private Cloud Compute (`PrivateCloudArming` consent), Brain at
+              Home on LAN (TLS-PSK), and user-sent field/snag reports through Mail.
+              Flag any undocumented or unconsented egress, and enforce
+              `RetiredPrivacyAbsolutesScanTests` (never claim "nothing leaves this Mac").
 
             Please review this pull request focusing on:
 
@@ -141,7 +150,8 @@ jobs:
             - Respect existing `Signed:` blocks; never fabricate signatures or
               authorship. New files should be signed `Prior: Unknown`.
 
-            Defer to the repo `CLAUDE.md` and `macos/PLAN.md` for style and intent.
+            Defer to the repo `CLAUDE.md`, `macos/CLAUDE.md`, and `macos/ROADMAP.md`
+            for style, conventions, and priorities (`macos/PLAN.md` holds earlier history).
             Be specific and constructive — cite file:line, suggest concrete fixes,
             and call out what's done well. Read the PR diff first (`gh pr diff`)
             and open a file only to check a claim the diff raises — review the
