@@ -6,6 +6,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — the fox sits and lies down (Android's schedule, Kev: "port
 //  the new animations … over to iOS & Mac"); getting up from a posture takes the posture fade.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — `sleepAfter` is `sitAfter` (20 s, every companion).
+//  Review: Kev + antigravity, 2026-12-27 — #721 adds tests for `pocket(at:)` beat selection, waking a
+//  sitting/lying companion over `ClipMapper.postureFade`, and resetting the sit clock. Confidence 0.85.
 //
 
 import M1K3Avatar
@@ -509,6 +511,31 @@ struct CompanionChoreographerTests {
             // Zoomies name only bundled clips, going and coming back.
             check(rest.zoom(at: 10000))
             check(rest.tick(at: 10000 + CompanionChoreographer.zoomSeconds))
+            // Pocketing beats also name only bundled clips.
+            check(rest.pocket(at: 10100))
+            check(rest.oneShotFinished(at: 10101))
         }
+    }
+
+    @Test("pocket(at:) wakes a sitting fox over postureFade, respects paused/error, and returns to rest")
+    func pocketBeatLifecycle() {
+        var fox = make(.fox)
+        _ = fox.stateChanged(.idle, at: 0)
+        // Advance past sitAfter (20 s) so the fox sits.
+        _ = fox.tick(at: CompanionChoreographer.sitAfter + 1)
+        let cmd = fox.pocket(at: CompanionChoreographer.sitAfter + 2)
+        let restClip = CompanionDialect.fox.clipName(for: .rest)
+        #expect(cmd == .oneShot(clip: "Run", thenLoop: restClip, crossfade: ClipMapper.postureFade))
+        let settled = fox.oneShotFinished(at: CompanionChoreographer.sitAfter + 3)
+        #expect(settled == .loop(clip: restClip, crossfade: fade(.rest)))
+
+        var paused = make()
+        _ = paused.stateChanged(.idle, at: 0)
+        paused.presenceChanged(.paused, at: 1)
+        #expect(paused.pocket(at: 2) == nil)
+
+        var err = make()
+        _ = err.stateChanged(.error, at: 0)
+        #expect(err.pocket(at: 1) == nil)
     }
 }

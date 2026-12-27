@@ -29,6 +29,8 @@
 //  Not yet seen by Kev's eye.
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — the Skin caption names Tube (the picker lists it from
 //  allCases). Copy only.
+//  Review: Kev + antigravity, 2026-12-27 — #721 adds `#if DEBUG` "Pocket" and "Visitor" live-preview
+//  buttons beside "Say hi" in the Companion preview pane. Confidence 0.85.
 
 import M1K3Avatar
 import SwiftUI
@@ -120,9 +122,17 @@ struct CompanionSettingsSection: View {
             .frame(maxWidth: .infinity)
             .clipShape(.rect(cornerRadius: 14))
             .overlay(alignment: .bottomTrailing) {
-                Button("Say hi") { sayHi() }
-                    .buttonStyle(.glass)
-                    .padding(10)
+                HStack(spacing: 8) {
+                    #if DEBUG
+                        Button("Pocket") { demoPocket() }
+                            .buttonStyle(.glass)
+                        Button("Visitor") { demoVisitor() }
+                            .buttonStyle(.glass)
+                    #endif
+                    Button("Say hi") { sayHi() }
+                        .buttonStyle(.glass)
+                }
+                .padding(10)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Live preview of the chosen companion face")
@@ -156,4 +166,21 @@ struct CompanionSettingsSection: View {
             }
         }
     }
+
+    #if DEBUG
+        private func demoPocket() {
+            env.avatar.noteOwnMemoryPocketed(title: "Prefers metric units")
+        }
+
+        private func demoVisitor() {
+            let token = env.avatar.beginVisit(
+                seed: VisitorSwarm.seed(from: "Claude Code"),
+                clientLabel: "Claude Code"
+            )
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3.2))
+                env.avatar.endVisit(token)
+            }
+        }
+    #endif
 }

@@ -28,10 +28,13 @@
 //  (the owner's paired devices, by name, would sit in the Brain at Home plate). Confidence now 0.85.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the serving status is one inflected line, not an English
 //  plural ternary. English unchanged.
+//  Review: Kev + antigravity, 2026-12-27 — #721 emits LAN MCP visit start/end callbacks around `handleLANMCP`
+//  dispatches and clears visits on server stop. Confidence 0.8 (verify-by-launch).
 //
 
 import CoreImage.CIFilterBuiltins
 import Foundation
+import M1K3Avatar
 import M1K3BrainLink
 import M1K3BrainServe
 import M1K3Calls // KeychainKeyStore — PSKs at rest (afterFirstUnlock, device-only)
@@ -69,6 +72,8 @@ final class BrainServeController {
     /// paired devices all number their requests from 1, so their ids must be
     /// remapped before the shared transport routes response waiters by id.
     private var lanRequestIDCounter: UInt64 = 0
+    /// Active LAN MCP visit tokens owned by this controller so teardown ends only its own visits.
+    private var activeLANVisitTokens: Set<UInt64> = []
     /// One job store for the controller's lifetime, so a LAN ask_m1k3 job
     /// survives a session rebuild (the loopback server's own rationale).
     private let lanAskJobStore = AskJobStore()
@@ -129,6 +134,7 @@ final class BrainServeController {
             handlers: makeHandlers(),
             onAbnormalStop: { [weak self] reason in
                 Task { @MainActor [weak self] in
+                    self?.endOwnLANVisits()
                     self?.listener = nil
                     self?.isRunning = false
                     self?.statusText = "Stopped: \(reason)"
@@ -154,6 +160,7 @@ final class BrainServeController {
     }
 
     func stopServing() async {
+        endOwnLANVisits()
         advertiser.stop()
         await listener?.stop()
         listener = nil
@@ -294,17 +301,33 @@ final class BrainServeController {
         guard let transport = lanMCPSession?.transport else {
             return .error(statusCode: 500, MCPError.internalError("MCP session unavailable"))
         }
+        let visitToken = env.avatar.beginVisit(seed: VisitorSwarm.seed(from: "Brain at Home"), clientLabel: nil)
+        activeLANVisitTokens.insert(visitToken)
+        defer {
+            activeLANVisitTokens.remove(visitToken)
+            env.avatar.endVisit(visitToken)
+        }
+        let response: HTTPResponse
         // The LAN transport routes response waiters by the client-chosen id
         // GLOBALLY too, and each paired device numbers from 1 — so the #176
         // collision was still live on this route (the loopback fix never reached
         // it). Isolate every request's id, exactly as the loopback server does.
         lanRequestIDCounter &+= 1
-        guard let isolated = MCPRequestIDRemap.isolate(request, as: .string("m1k3-lan#\(lanRequestIDCounter)")) else {
+        if let isolated = MCPRequestIDRemap.isolate(request, as: .string("m1k3-lan#\(lanRequestIDCounter)")) {
+            let reply = await transport.handleRequest(isolated.request)
+            response = MCPRequestIDRemap.restore(reply, to: isolated.clientID)
+        } else {
             Self.log.error("lan id-remap re-encode failed; forwarding un-isolated request (collision risk)")
-            return await transport.handleRequest(request)
+            response = await transport.handleRequest(request)
         }
-        let response = await transport.handleRequest(isolated.request)
-        return MCPRequestIDRemap.restore(response, to: isolated.clientID)
+        return response
+    }
+
+    private func endOwnLANVisits() {
+        for token in activeLANVisitTokens {
+            env.avatar.endVisit(token)
+        }
+        activeLANVisitTokens.removeAll()
     }
 
     // MARK: - Pairing ceremony

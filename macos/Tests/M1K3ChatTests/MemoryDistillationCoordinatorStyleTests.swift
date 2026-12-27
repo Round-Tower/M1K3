@@ -14,6 +14,8 @@
 //  moved here unchanged from MemoryDistillationCoordinatorTests (this PR's earlier commit).
 //  Review: Kev + claude-opus-5.5, 2026-10-27 (merge of master's #711 into #699) — `propose` alone fences an
 //  unasked style fact, and `store` alone fires `didWrite`. Confidence 0.85.
+//  Review: Kev + antigravity, 2026-12-27 — #721 covers `onWriteTitles` firing with newly inserted and
+//  reactivated memory titles while staying silent on pure deduplication/no-op stores. Confidence 0.85.
 //
 
 import Foundation
@@ -66,7 +68,8 @@ private actor GraphSpy: DistilledFactGraphWriting {
 private func makeFixture(
     _ facts: [DistilledFact],
     graph: (any DistilledFactGraphWriting)? = nil,
-    didWrite: (@Sendable (Int) -> Void)? = nil
+    didWrite: (@Sendable (Int) -> Void)? = nil,
+    onWriteTitles: (@Sendable ([String]) -> Void)? = nil
 ) throws -> (MemoryDistillationCoordinator, KnowledgeStore) {
     let store = try KnowledgeStore()
     let embedder = HashingEmbeddingService()
@@ -78,6 +81,7 @@ private func makeFixture(
             embedder: embedder,
             graph: graph,
             didWrite: didWrite,
+            onWriteTitles: onWriteTitles,
             selfNames: .none
         ),
         store
@@ -149,6 +153,25 @@ struct MemoryDistillationCoordinatorStyleTests {
         // The same slice again: both are exact duplicates, nothing is written, nothing fires.
         #expect(try await coordinator.distillAndStore(turns: someTurns) == 0)
         #expect(calls == [2])
+    }
+
+    @Test("onWriteTitles delivers written titles once per write and stays quiet on exact duplicates")
+    func onWriteTitlesMatchesWrittenFacts() async throws {
+        nonisolated(unsafe) var batches: [[String]] = []
+        let (coordinator, _) = try makeFixture(
+            [
+                DistilledFact(text: "Kev's sister is called Aoife.", kind: .profile),
+                DistilledFact(text: "The user prefers metric units.", kind: .preference),
+            ],
+            onWriteTitles: { batches.append($0) }
+        )
+
+        #expect(try await coordinator.distillAndStore(turns: someTurns) == 2)
+        #expect(batches.count == 1)
+        #expect(batches[0].count == 2)
+
+        #expect(try await coordinator.distillAndStore(turns: someTurns) == 0)
+        #expect(batches.count == 1)
     }
 
     @Test("didWrite still fires when a later fact throws after earlier ones landed")

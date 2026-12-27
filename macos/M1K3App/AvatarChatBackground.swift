@@ -38,6 +38,9 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-21 (bot review fold) — a plain hover wakes it: `PointerWake`, an AppKit tracking
 //  area on the backdrop, gets mouse-moved events whatever the window's acceptsMouseMovedEvents says (both passes flagged
 //  the local monitor alone as unproven for hover). Clicks pass through (hitTest nil). Confidence 0.75.
+//  Review: Kev + antigravity, 2026-12-27 — #721 mounts/keeps the chat backdrop awake while `pocketBeat` or
+//  `hasActiveVisitor` is live, suppresses pocketing caption pills on the chat backdrop, and refreshes
+//  presence. Confidence 0.8.
 
 import AppKit
 import Foundation
@@ -75,7 +78,7 @@ struct AvatarChatBackground: View {
         ZStack {
             // Asleep = not in the tree at all: only absence stops the surface's render loop.
             if !asleep {
-                AvatarSurface(env: env, paused: !resolved.animatesMotion)
+                AvatarSurface(env: env, paused: !resolved.animatesMotion, showsPocketCaption: false)
                     .scaleEffect(resolved.scale)
                     .blur(radius: resolved.blur)
                     .opacity(resolved.opacity)
@@ -112,6 +115,14 @@ struct AvatarChatBackground: View {
             input.touch()
             if typing { wake("typing") }
         }
+        .onChange(of: env.avatar.hasActiveVisitor) { _, active in
+            input.touch()
+            if active { wake("visitor") }
+        }
+        .onChange(of: env.avatar.pocketBeat?.id) { _, beat in
+            input.touch()
+            if beat != nil { wake("pocket") }
+        }
         .task(id: asleep) { await sleepWhenIdle() }
         // Decorative here (unlike the voice hero, which IS the
         // content) — VoiceOver has nothing useful to say about a bloom/recede
@@ -132,17 +143,18 @@ struct AvatarChatBackground: View {
         let window = Self.idleAfter
         while !Task.isCancelled {
             let now = Date()
-            if BackdropSleep.isAsleep(
+            let shouldSleep = !env.avatar.hasActiveVisitor && BackdropSleep.isAsleep(
                 activity: env.avatar.state.activity, isTyping: input.typing,
                 lastInput: input.last, now: now, idleAfter: window
-            ) {
+            )
+            if shouldSleep {
                 asleep = true
                 Self.log.notice("backdrop asleep after \(Int(window)) s idle")
                 return
             }
             // Busy or typing: the onChange handlers restart the window when that ends, so look
             // again a whole window later; otherwise exactly when the window closes.
-            let busy = env.avatar.state.activity.isActive || input.typing
+            let busy = env.avatar.state.activity.isActive || env.avatar.hasActiveVisitor || input.typing
             let due = BackdropSleep.nextCheck(lastInput: input.last, now: now, idleAfter: window)
             let wait = busy ? window : max(due.timeIntervalSince(now), 1)
             try? await Task.sleep(for: .seconds(wait))
