@@ -503,18 +503,14 @@ public final class MemoryStore: @unchecked Sendable {
         }
     }
 
-    /// Ids bound per statement, well under SQLite's variable limit.
-    private static let maxBoundIDs = 500
-
     /// THE consent cascade for every id in `ids`, inside the caller's
     /// transaction: the FTS mirror, the vector, every edge touching the row,
     /// the un-supersede of anything it superseded (undo semantics), then the
     /// row. Returns the rows removed.
     private static func cascadeForget(_ db: Database, ids: [String]) throws -> Int {
         var removed = 0
-        for start in stride(from: 0, to: ids.count, by: maxBoundIDs) {
-            let batch = Array(ids[start ..< min(start + maxBoundIDs, ids.count)])
-            let list = Array(repeating: "?", count: batch.count).joined(separator: ", ")
+        for batch in SQLiteVectorSearch.batches(of: ids) {
+            let list = SQLiteVectorSearch.holes(batch.count)
             let arguments = StatementArguments(batch)
             try db.execute(sql: "DELETE FROM memory_fts WHERE id IN (\(list))", arguments: arguments)
             try db.execute(sql: "DELETE FROM memory_embeddings WHERE memory_id IN (\(list))", arguments: arguments)
@@ -589,12 +585,11 @@ public final class MemoryStore: @unchecked Sendable {
         // no-keyword-flood rule survives, now enforced on real scores.
         let unscored = scored.filter { $0.similarity == nil }.map(\.memory.id)
         if !unscored.isEmpty, !queryVector.isEmpty {
+            let preparedQuery = VectorMath.PreparedQuery(queryVector)
             let stored = try storedEmbeddings(forMemoryIDs: unscored)
             for index in scored.indices where scored[index].similarity == nil {
                 guard let blob = stored[scored[index].memory.id] else { continue }
-                scored[index].similarity = VectorMath.cosineSimilarity(
-                    queryVector, VectorMath.deserialize(blob)
-                )
+                scored[index].similarity = VectorMath.cosineSimilarity(preparedQuery, rawBlob: blob)
             }
         }
         let survivors = scored
@@ -688,28 +683,37 @@ public final class MemoryStore: @unchecked Sendable {
     }
 
     private func recallVector(queryVector: [Float], limit: Int) throws -> [MemoryHit] {
-        let rows = try dbQueue.read { db in
-            try Row.fetchAll(
+        guard limit > 0 else { return [] }
+        return try dbQueue.read { db in
+            let winners = try SQLiteVectorSearch.topIDs(
                 db,
                 sql: """
-                SELECT m.*, e.embedding FROM memory_embeddings e
+                SELECT e.memory_id, e.embedding FROM memory_embeddings e
                 JOIN memories m ON m.id = e.memory_id
                 WHERE m.superseded_by IS NULL
-                """
+                """,
+                idColumn: "memory_id",
+                queryVector: queryVector,
+                limit: limit
             )
+            guard !winners.isEmpty else { return [] }
+
+            let rows = try SQLiteVectorSearch.fetchRowsByID(db, ids: winners.map(\.id)) { holes in
+                "SELECT * FROM memories WHERE id IN (\(holes))"
+            }
+            var byID: [UUID: Memory] = [:]
+            byID.reserveCapacity(rows.count)
+            for row in rows {
+                guard let memory = Self.memory(from: row) else { continue }
+                byID[memory.id] = memory
+            }
+            return winners.compactMap { winner in
+                guard let id = UUID(uuidString: winner.id),
+                      let memory = byID[id]
+                else { return nil }
+                return MemoryHit(memory: memory, similarity: winner.similarity)
+            }
         }
-        var scored: [MemoryHit] = []
-        scored.reserveCapacity(rows.count)
-        for row in rows {
-            guard let blob: Data = row["embedding"],
-                  let memory = Self.memory(from: row) else { continue }
-            scored.append(MemoryHit(
-                memory: memory,
-                similarity: VectorMath.cosineSimilarity(queryVector, VectorMath.deserialize(blob))
-            ))
-        }
-        scored.sort { ($0.similarity ?? 0) > ($1.similarity ?? 0) }
-        return Array(scored.prefix(limit))
     }
 
     /// Embedding blobs for specific memories — the hybrid backfill's single read
@@ -717,13 +721,11 @@ public final class MemoryStore: @unchecked Sendable {
     /// an FTS-only hit that ranks outside the vector top-K without re-embedding.
     private func storedEmbeddings(forMemoryIDs ids: [UUID]) throws -> [UUID: Data] {
         try dbQueue.read { db in
-            let placeholders = ids.map { _ in "?" }.joined(separator: ", ")
-            let rows = try Row.fetchAll(
-                db,
-                sql: "SELECT memory_id, embedding FROM memory_embeddings WHERE memory_id IN (\(placeholders))",
-                arguments: StatementArguments(ids.map(\.uuidString))
-            )
+            let rows = try SQLiteVectorSearch.fetchRowsByID(db, ids: ids.map(\.uuidString)) { holes in
+                "SELECT memory_id, embedding FROM memory_embeddings WHERE memory_id IN (\(holes))"
+            }
             var blobs: [UUID: Data] = [:]
+            blobs.reserveCapacity(rows.count)
             for row in rows {
                 guard let raw: String = row["memory_id"], let id = UUID(uuidString: raw),
                       let blob: Data = row["embedding"] else { continue }

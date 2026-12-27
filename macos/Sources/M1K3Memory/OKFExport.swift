@@ -105,8 +105,8 @@ public enum OKFExport {
 
         Each file is one remembered fact in Open Knowledge Format shape —
         markdown with YAML frontmatter; links between files are the memory
-        graph's edges. Inside M1K3 these live encrypted; this folder is
-        plain text and yours to guard.
+        graph's edges. Inside M1K3 these sit in the app's sandboxed SQLite
+        store; this folder is plain text and yours to guard.
         """ + "\n"
     }
 

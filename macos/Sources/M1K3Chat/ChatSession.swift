@@ -1708,18 +1708,10 @@ public final class ChatSession {
     /// overlap and write ordering is preserved. `historyRevision` bumps on the
     /// MainActor after the write completes.
     ///
-    /// Residual (named, not fixed): `GRDBChatHistoryStore` is a `DatabaseQueue`,
-    /// which serialises reads and writes on one queue. The unguarded
-    /// `conversationSummaries()` read (the History drawer, usable mid-send) can
-    /// therefore still block the MainActor behind an in-flight write. This is a
-    /// NARROWER stall than the original (only when the drawer is open during a
-    /// send, and net-lower main-thread time than the old always-on-main write),
-    /// but its full fix is a `DatabasePool`/WAL read-write split — a separate
-    /// store change. (Encode now runs inside the write closure, so on the rare
-    /// contended read the main-thread wait covers encode+insert, not just insert
-    /// — longer per hit, but far rarer than the old every-turn on-main cost.)
+    /// `GRDBChatHistoryStore` uses WAL `DatabasePool` for file-backed stores so
+    /// History-drawer `list()` reads do not block behind an in-flight `saveAsync`.
     /// The mirror-image blocking decode in `switchTo` and the one-time init
-    /// restore likewise stay synchronous (follow-ups).
+    /// restore stay synchronous (follow-ups).
     func persistActiveConversation() async {
         guard let history else { return }
         do {

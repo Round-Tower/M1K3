@@ -719,4 +719,22 @@ struct MemoryStoreConnectedWriteTests {
         #expect(error.localizedDescription.contains(id.uuidString))
         #expect(error.localizedDescription.contains("node written"))
     }
+
+    @Test("recall hydrates >500 live memories across batches and keeps superseded excluded")
+    func recallOverBatchBoundary() throws {
+        let store = try MemoryStore()
+        for idx in 0 ..< 515 {
+            let mem = Memory(kind: .note, text: "fact \(idx)", source: "test")
+            try store.remember(mem, embedding: [1.0 - Float(idx) * 0.001, Float(idx) * 0.001])
+        }
+        let superseded = Memory(kind: .note, text: "old fact", source: "test")
+        let replacement = Memory(kind: .note, text: "new fact", source: "test")
+        try store.remember(superseded, embedding: [1.0, 0.0])
+        try store.remember(replacement, embedding: [0.9, 0.1], supersedes: superseded.id)
+
+        let hits = try store.recall(query: "zzz", queryVector: [1, 0], limit: 512, threshold: 0)
+        #expect(hits.count == 512)
+        #expect(!hits.contains { $0.memory.id == superseded.id })
+        #expect(hits.contains { $0.memory.id == replacement.id })
+    }
 }

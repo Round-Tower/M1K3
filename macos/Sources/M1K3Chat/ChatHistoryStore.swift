@@ -111,16 +111,16 @@ public extension ChatHistoryPersisting {
     }
 }
 
-/// `@unchecked Sendable`: the only mutable state is `dbQueue`, set once in init;
-/// GRDB's `DatabaseQueue` internally serialises all reads/writes on its own
-/// queue, so cross-thread use of the store is safe by the library's contract
-/// (same justification as the KnowledgeStore/MemoryStore GRDB stores).
+/// `@unchecked Sendable`: `dbWriter` is set once in init; GRDB's
+/// `DatabasePool` (file-backed WAL) and `DatabaseQueue` (in-memory) are
+/// internally thread-safe across readers and writers by the library's contract.
 public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Sendable {
-    private let dbQueue: DatabaseQueue
+    private let dbWriter: any DatabaseWriter
 
-    /// - Parameter path: file path, or nil for an in-memory store (tests).
+    /// - Parameter path: file path (opened via WAL `DatabasePool` for non-blocking
+    ///   concurrent reads), or nil for an in-memory `DatabaseQueue` (tests).
     public init(path: String? = nil) throws {
-        dbQueue = try path.map { try DatabaseQueue(path: $0) } ?? DatabaseQueue()
+        dbWriter = try path.map { try DatabasePool(path: $0) } ?? DatabaseQueue()
         try migrate()
     }
 
@@ -162,11 +162,11 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
                 table.column("created_at", .double).notNull()
             }
         }
-        try migrator.migrate(dbQueue)
+        try migrator.migrate(dbWriter)
     }
 
     public func list() throws -> [ConversationSummary] {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             let rows = try Row.fetchAll(
                 db, sql: "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC"
             )
@@ -184,7 +184,7 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func loadMessages(id: UUID) throws -> [ChatMessage]? {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             guard let row = try Row.fetchOne(
                 db, sql: "SELECT payload FROM conversations WHERE id = ?", arguments: [id.uuidString]
             ) else { return nil }
@@ -218,24 +218,25 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func save(id: UUID, messages: [ChatMessage], updatedAt: Date) throws {
-        try dbQueue.write { db in
+        try dbWriter.write { db in
             try Self.upsert(db, id: id, messages: messages, updatedAt: updatedAt)
         }
     }
 
-    /// Native async override of `saveAsync`: GRDB's `dbQueue.write { }` suspends
+    /// Native async override of `saveAsync`: GRDB's `dbWriter.write { }` suspends
     /// the caller on the DB's own writer queue (no parked cooperative-pool thread,
     /// unlike the protocol default), and the shared `upsert` — including the
     /// O(conversation) JSON encode — runs INSIDE the write closure, so it too
-    /// executes off the calling MainActor. The whole point of finding 25/30.
+    /// executes off the calling MainActor. With file-backed `DatabasePool`,
+    /// WAL snapshot readers (`list`) never stall behind an in-flight write.
     public func saveAsync(id: UUID, messages: [ChatMessage], updatedAt: Date) async throws {
-        try await dbQueue.write { db in
+        try await dbWriter.write { db in
             try Self.upsert(db, id: id, messages: messages, updatedAt: updatedAt)
         }
     }
 
     public func setTitle(id: UUID, title: String) throws {
-        try dbQueue.write { db in
+        try dbWriter.write { db in
             try db.execute(
                 sql: "UPDATE conversations SET title = ? WHERE id = ?",
                 arguments: [title, id.uuidString]
@@ -245,14 +246,14 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
 
     @discardableResult
     public func delete(id: UUID) throws -> Bool {
-        try dbQueue.write { db in
+        try dbWriter.write { db in
             try db.execute(sql: "DELETE FROM conversations WHERE id = ?", arguments: [id.uuidString])
             return db.changesCount > 0
         }
     }
 
     public func distilledWatermark(id: UUID) throws -> Int {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             try Int.fetchOne(
                 db,
                 sql: "SELECT distilled_count FROM conversations WHERE id = ?",
@@ -262,7 +263,7 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func setDistilledWatermark(id: UUID, count: Int) throws {
-        try dbQueue.write { db in
+        try dbWriter.write { db in
             try db.execute(
                 sql: "UPDATE conversations SET distilled_count = ? WHERE id = ?",
                 arguments: [count, id.uuidString]
@@ -274,7 +275,7 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
         let toolsJSON = String(
             decoding: (try? JSONEncoder().encode(feedback.toolsUsed)) ?? Data("[]".utf8), as: UTF8.self
         )
-        try dbQueue.write { db in
+        try dbWriter.write { db in
             try db.execute(
                 sql: """
                 INSERT INTO message_feedback
@@ -302,7 +303,7 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func feedbackVerdicts(conversationID: UUID) throws -> [UUID: FeedbackVerdict] {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: "SELECT message_id, verdict FROM message_feedback WHERE conversation_id = ?",
@@ -320,7 +321,7 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func feedbackComments(conversationID: UUID) throws -> [UUID: String] {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: "SELECT message_id, comment FROM message_feedback WHERE conversation_id = ? AND comment IS NOT NULL",
@@ -337,11 +338,11 @@ public final class GRDBChatHistoryStore: ChatHistoryPersisting, @unchecked Senda
     }
 
     public func deleteAllFeedback() throws {
-        try dbQueue.write { db in try db.execute(sql: "DELETE FROM message_feedback") }
+        try dbWriter.write { db in try db.execute(sql: "DELETE FROM message_feedback") }
     }
 
     public func allFeedback() throws -> [AnswerFeedback] {
-        try dbQueue.read { db in
+        try dbWriter.read { db in
             let rows = try Row.fetchAll(
                 db, sql: "SELECT * FROM message_feedback ORDER BY created_at DESC"
             )
