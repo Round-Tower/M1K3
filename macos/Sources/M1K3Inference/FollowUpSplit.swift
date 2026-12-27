@@ -64,7 +64,7 @@ public enum FollowUpSplit {
 
     /// `AgentRAGResponder.provenanceBlocks`' exact shape, to the end of the text: a header, then nothing but links.
     private static var sourcesBlock: Regex<Substring> {
-        /(?:\n+(?:Web|Wikipedia) sources:(?:\n• https?:\/\/\S+)+)+\s*$/
+        /(?:\n{1,3}(?:Web|Wikipedia) sources:(?:\n• https?:\/\/\S+)+)+\s*$/
     }
 
     /// Where the follow-ups trailer begins, if the text carries one: the exact

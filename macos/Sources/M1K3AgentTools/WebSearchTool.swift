@@ -127,8 +127,8 @@ public struct WebSearchTool: AgentTool {
         let candidates = Array(results.filter { !Self.isEnginePage($0.url) }.prefix(Self.pagesTried))
         // A page of a few words ends the search only if nothing better turns up.
         var best: PageRead?
-        // Two at a time, the next two only when neither of the last two could be read: the usual search costs the
-        // same two reads, and a page of script-only sites gets a second chance.
+        // Two at a time, the next two only when neither of the last two had more than a few words: the usual search
+        // costs the same two reads, and a page of script-only sites gets a second chance.
         for start in stride(from: 0, to: candidates.count, by: Self.readTogether) {
             // Stop makes the first two come back empty: that is no reason to go and read two more.
             if Task.isCancelled { break }

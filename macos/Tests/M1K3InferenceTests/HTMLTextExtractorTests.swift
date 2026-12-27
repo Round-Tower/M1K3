@@ -102,6 +102,8 @@ struct HTMLTextExtractorTests {
         let html = "<select class=\"dropdown\"><option>Premier League</option><option>LaLiga</option></select><p>United 2, Forest 0</p>"
         #expect(HTMLTextExtractor.text(from: html) == "United 2, Forest 0")
         #expect(HTMLTextExtractor.text(from: "<p>We <selected>chose</selected> it.</p>") == "We chose it.")
+        let custom = "<select-menu>Sort</select-menu><p>The story.</p><select><option>1</option></select>"
+        #expect(HTMLTextExtractor.text(from: custom).contains("The story."))
     }
 
     @Test("labels side by side are separate words, and a styled first letter stays in its word")
@@ -109,6 +111,10 @@ struct HTMLTextExtractorTests {
         let strip = "<div><span class='d'>12/27</span><span class='t'>7:00pm</span></div>"
         #expect(HTMLTextExtractor.text(from: strip) == "12/27 7:00pm")
         #expect(HTMLTextExtractor.text(from: "<p><span class='cap'>T</span>he <b>Lil</b>y</p>") == "The Lily")
+        // Punctuation between spans belongs to its neighbours: a price, a path, a bit of code.
+        #expect(HTMLTextExtractor.text(from: "<p><span>€</span><span>3</span><span>.</span><span>49</span></p>") == "€3.49")
+        #expect(HTMLTextExtractor.text(from: "<p><span>std</span><span>::</span><span>move</span></p>") == "std::move")
+        #expect(HTMLTextExtractor.text(from: "<div><a>Home</a><a\nhref='/x'>News</a></div>") == "Home News")
     }
 
     @Test("a < inside a tag ends it, so malformed markup keeps its text instead of swallowing the next tag")

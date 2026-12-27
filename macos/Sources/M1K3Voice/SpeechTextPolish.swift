@@ -86,6 +86,7 @@
 //  fence becomes `AnswerBlockSpeech.onScreen` before the other passes, retiring "verbatim" for what is spoken. Words,
 //  not "": the shells speak the raw chunk when polish returns nothing. Confidence 0.85 (SpokenCodeTests, red first).
 //
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — Wikipedia's links are not read aloud either. Confidence 0.9.
 
 import Foundation
 import M1K3AnswerBlocks
@@ -392,10 +393,10 @@ public enum SpeechTextPolish {
 
     // MARK: - Rules
 
-    /// Anchored to the end of the string: a "Web sources:" line followed only
-    /// by bullet lines. Mid-prose mentions of "web sources" are untouched.
+    /// Anchored to the end of the string: a "Web sources:" or "Wikipedia sources:" line
+    /// followed only by bullet lines, or one after the other. Mid-prose mentions of "web sources" are untouched.
     private static func stripWebSourcesBlock(_ text: String) -> String {
-        text.replacing(/(?:^|\n+)Web sources:\n(?:•[^\n]*\n?)*$/, with: "")
+        text.replacing(/(?:(?:^|\n+)(?:Web|Wikipedia) sources:\n(?:•[^\n]*\n?)*)+$/, with: "")
     }
 
     /// A model-written "Sources:" or "Source:" tail — a label on its own line

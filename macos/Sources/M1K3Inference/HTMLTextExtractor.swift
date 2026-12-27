@@ -78,9 +78,11 @@ public enum HTMLTextExtractor {
             options: .regularExpression
         )
         // Two labels side by side are two words: "12/27" and "7:00pm" came out as "12/277:00pm" (GiveMeSport, 2026-12-27).
-        // Only a closer that meets an opener: a styled first letter (`<span>T</span>he`) stays in its word.
+        // Only a letter or digit on each side: "€" "3" "." "49" is one price. A styled first letter (`<span>T</span>he`)
+        // stays in its word, because no opener follows the closer.
         work = work.replacingOccurrences(
-            of: "(?i)</(span|a|button|label|time)>(?=<(span|a|button|label|time)[ >])", with: " ", options: .regularExpression
+            of: #"(?i)([\p{L}\p{N}])</(?:span|a|button|label|time)>(?=<(?:span|a|button|label|time)(?:\s[^<>]*)?>[\p{L}\p{N}])"#,
+            with: "$1 ", options: .regularExpression
         )
         work = work.replacingOccurrences(of: tag, with: "", options: .regularExpression)
         work = decodeEntities(work)
@@ -110,7 +112,10 @@ public enum HTMLTextExtractor {
             )
             guard opener.location != NSNotFound else { break }
             let afterOpen = NSMaxRange(opener)
-            if word, afterOpen < source.length, isWordUnit(source.character(at: afterOpen)) {
+            // "-" too: a custom element (`<select-menu>`) is not the element it starts like.
+            if word, afterOpen < source.length,
+               isWordUnit(source.character(at: afterOpen)) || source.character(at: afterOpen) == UInt16(UInt8(ascii: "-"))
+            {
                 searchFrom = afterOpen
                 continue
             }
