@@ -54,9 +54,9 @@ cd ../tools/eval/android && ./run.py --device <serial> --models qwen35_0b8 \
 - ParallelGC for faster builds
 - Kapt optimization for annotation processing
 
-**No PR runs the Android tests.** `ci.yml` has no Android job, and `android-play.yml` runs the unit gate only on `android-*` tags. Local `./gradlew :shared:jvmTest :composeApp:testDebugUnitTest` is the gate.
+**PRs touching code/config under `app/` run Android unit tests (`.github/workflows/android-ci.yml`; `app/**/*.md`-only edits are excluded).** `ci.yml` has no Android job so master's ruleset checks stay unchanged, and `android-play.yml` runs the unit gate + store bundle on `android-*` tags. Local `./gradlew :shared:jvmTest :composeApp:testDebugUnitTest` remains the fast loop.
 
-**Landing an `app/` PR:** `pr_watch.py` counts no auto review pass for `app/` Kotlin (its `AUTO_PASS_PATTERNS` cover `macos/` only). Summon `@claude review` twice at once, then `macos/tools/ci/land.sh <PR> --passes 2`.
+**Landing an `app/` PR:** `pr_watch.py` counts no auto review pass for `app/` Kotlin (its `AUTO_PASS_PATTERNS` cover `macos/` only). Summon `@claude review` twice at once, confirm `Android CI (unit tests)` is green (it is path-filtered outside master's ruleset, so `pr_watch.py` does not wait for a pending run), then `macos/tools/ci/land.sh <PR> --passes 2`.
 
 **Instrumented test names:** minSdk 27 means DEX rejects backtick names with spaces in `androidInstrumentedTest`; camel-case them there (backticks are fine in commonTest, jvmTest and androidUnitTest).
 
