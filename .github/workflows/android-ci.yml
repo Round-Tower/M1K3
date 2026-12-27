@@ -1,18 +1,20 @@
 name: Android CI (unit tests)
 
 # Runs the pure Kotlin + Android debug JVM unit gates on PRs and branch pushes
-# touching `app/`. Kept separate from `ci.yml` so master's ruleset-pinned
-# six-check list does not break `macos/tools/ci/pr_watch.py`.
+# touching non-doc `app/` files (or this workflow). Kept separate from `ci.yml`
+# so master's ruleset-pinned six-check list does not break `macos/tools/ci/pr_watch.py`.
 
 on:
   pull_request:
     paths:
       - "app/**"
+      - "!app/**/*.md"
       - ".github/workflows/android-ci.yml"
   push:
     branches: [master, develop]
     paths:
       - "app/**"
+      - "!app/**/*.md"
       - ".github/workflows/android-ci.yml"
 
 permissions:
@@ -20,7 +22,7 @@ permissions:
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android-unit-tests:
