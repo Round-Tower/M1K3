@@ -191,7 +191,9 @@ private final class MultiToolResponder: RAGResponding, @unchecked Sendable {
     ) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>) {
         onActivity(.retrieving)
         onActivity(.usingTool(name: "web_search", argument: "weather"))
+        onActivity(.wentToTheWeb(query: "weather"))
         onActivity(.usingTool(name: "web_search", argument: "weather tomorrow"))
+        onActivity(.wentToTheWeb(query: "weather tomorrow"))
         onActivity(.usingTool(name: "datetime", argument: ""))
         let stream = AsyncStream<String> { continuation in
             continuation.yield("Answer.")
@@ -240,6 +242,8 @@ struct ToolTraceTests {
         let assistant = session.messages.last
         #expect(assistant?.status == .complete)
         #expect(assistant?.toolsUsed == ["web_search", "datetime"])
+        // What went out is kept in full: a follow-up may send only these words again (`ToolDispatch.keepingPrivate`).
+        #expect(assistant?.webQueries == ["weather", "weather tomorrow"])
     }
 
     @Test("a late activity hop cannot mutate a settled message")

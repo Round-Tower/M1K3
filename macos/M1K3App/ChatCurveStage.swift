@@ -120,7 +120,7 @@ enum ChatCurveStage {
     static let providerLabel = "chatcurve"
 
     /// `M1K3_SELFTEST_CHATCURVE_ROUTER=dispatch` puts the Mac's own router in front (every tier, quick pick,
-    /// group head and chains on, as `ToolRouterWiring.allTiersEnabled(whenUnset: true)` ships it), so a "chat" verdict
+    /// last message, group head and chains on, as `ToolRouterWiring.allTiersEnabled(whenUnset: true)` ships it), so a "chat" verdict
     /// takes the seeded PLAIN route — the path the Mac runs most, and one with no conversation tail at all.
     /// Unset or `off`: no router, every message takes the agent route (the 10-10 curve's shape).
     static var routerArm: String {
@@ -149,7 +149,7 @@ enum ChatCurveStage {
             if routerArm == "dispatch" {
                 let route = ToolRouterWiring.route(
                     provider: provider, enabled: true, dispatch: true, groupRouter: true, allTiers: true, chain: true,
-                    noneToAgent: true, quickPick: true
+                    noneToAgent: true, quickPick: true, seesLastMessage: true
                 )
                 plainRoute = { route }
             }

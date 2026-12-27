@@ -453,7 +453,8 @@ enum ChatEvalStage {
         // head in front of the pick (`toolGroupRouter`); `_ROUTER_CHAIN=1` lets a pick run
         // two read-only tools (`toolChain`); `_ROUTER_SEARCH=1` lets the search head veto a web
         // read on a turn it reads as local (`toolSearchHead`, #713); `_ROUTER_QUICK=1` lets the quick pick answer
-        // before all of them (`toolQuickPick`).
+        // before all of them (`toolQuickPick`); `_ROUTER_LAST_MESSAGE=1` tells Apple's picker what the user said before
+        // (`toolPickerSeesLastMessage`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
             : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
         // A seeded turn reads its document with the app's own corpus tools (the palette's three store
@@ -484,7 +485,8 @@ enum ChatEvalStage {
                 chain: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN") == "1",
                 searchHead: searchHead,
                 noneToAgent: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT") == "1",
-                quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1"
+                quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1",
+                seesLastMessage: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE") == "1"
             )
             plainRoute = { route }
         default:
@@ -509,7 +511,7 @@ enum ChatEvalStage {
         // The chat before the turn, in the window the app gives an MLX tier (`AppEnvironment.liveHistoryBudget`). Mini
         // gets the conservative one: its measured reserve isn't known here. One short exchange fits either.
         let history = fixture.earlier.flatMap {
-            [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant)]
+            [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant, webQueries: [$0.webQuery].compactMap(\.self))]
         }
         let window = HistoryBudgetPolicy.budget(
             for: Self.tierUnderTest.withLock { $0 }, reservedTokens: AppEnvironment.historyReserveTokens,
@@ -564,7 +566,7 @@ enum ChatEvalStage {
                     switch activity {
                     case let .usingTool(name, _): tools.append(name)
                     case let .note(line): notes.withLock { $0.append(line) }
-                    case .retrieving, .thinking, .deliberating: break
+                    case .retrieving, .thinking, .deliberating, .wentToTheWeb: break
                     }
                 }
             )

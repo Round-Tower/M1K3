@@ -66,9 +66,13 @@
 //  turn that names no time or date is dropped ("What did I ask you first in this chat?" ×2, "Which of those needs the
 //  least preparation?"), so a corrected `none` answers plain. A closed cue list in the shipped Latin-script languages;
 //  any other script keeps the pick. The challenger's language-neutral alternative to more router cues. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `saidBefore`: the picker reads the user's last message beside the new
+//  one. `keepingPrivate`: those words reach a web query only when they already went to the web; a chat holding a file
+//  still has no web. Confidence 0.8 on the picks (45 chats, two wordings tried on them), 0.9 on the query rule.
 
 import Foundation
 import M1K3Agent
+import M1K3Inference
 
 /// A tool choice for one turn: a tool name ("none" when nothing is needed) and
 /// the query, URL or topic it should get. Empty query = use the user's words.
@@ -126,6 +130,90 @@ public enum ToolDispatch {
     or this conversation (greetings, "what can you do", "who are you", "help") are none.
     """
 
+    /// Added to the picker's rules when the user has said something before in this chat (2026-12-27). Alone, "Who got
+    /// the tries?" went to the user's notes and "Where?" to the Mac's location. Measured on 45 second messages: 15
+    /// right on the message alone, 31 with this, needless web reads 6 and 6. Two wordings that pressed harder for the
+    /// web scored lower (25) or searched on 17; don't reword it unmeasured.
+    static let saidBeforeInstructions = """
+    The user is mid-chat. You are given what they said just before, then their new message. Route only the new \
+    message; what they said before tells you what it is about, so write any query to stand on its own. If what they \
+    said before, or M1K3's answer to it, already holds the answer, or the new message changes or carries on that \
+    work, pick none.
+    """
+
+    /// The most of the earlier message the picker reads.
+    static let saidBeforeLimit = 300
+
+    /// What the user said before this turn, and what the replies since then sent to the web (`ChatTurn.webQueries`).
+    struct SaidBefore: Equatable {
+        let text: String
+        let sent: [String]
+    }
+
+    /// What the user last said before this turn, on one line, or nil on a first message. Their words only: M1K3's never
+    /// shape a search the user didn't type (Kev, 2026-11-02), and a reply can carry a web page's text. A yes or a
+    /// thanks says nothing, so the message before it speaks. A file's text stays out.
+    static func saidBefore(_ history: [ChatTurn]) -> SaidBefore? {
+        for (index, turn) in history.enumerated().reversed() where turn.role == .user {
+            let said = FileAttachment.omittingContextBlocks(from: turn.text)
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !said.isEmpty, !ToolNeedRouter.isContentFree(said) else { continue }
+            return SaidBefore(text: String(said.prefix(saidBeforeLimit)), sent: history[index...].flatMap(\.webQueries))
+        }
+        return nil
+    }
+
+    /// Keeps what the user said before on this device, unless it has already left. Asked for the weather after a letter to
+    /// a landlord at "14 Barrack Street", the picker wrote "weather tomorrow 14 Barrack Street" (2026-12-27, 1 of 12
+    /// changes of subject). So a web query may hold only the new message's words and words a search since then already
+    /// sent. A query with anything else in it is rebuilt from the new message plus its own words that had gone ("Who got
+    /// the tries? Munster last night"). It lists what may go, not what may not: a list of words to hold back missed a
+    /// paraphrase, a lost accent, a phone number run together and any script written without spaces (second review).
+    static func keepingPrivate(_ pick: ToolPick, question: String, saidBefore: SaidBefore?) -> ToolPick {
+        guard let saidBefore else { return pick }
+        let words: (String) -> Set<Substring> = { Set(ToolGroupRouter.words($0)) }
+        let own = words(question)
+        let mayGo = own.union(saidBefore.sent.flatMap(words))
+        func allowed(_ query: String) -> [String] {
+            query.split(whereSeparator: \.isWhitespace).map(String.init)
+                .filter { !words($0).isEmpty && words($0).isSubset(of: mayGo) }
+        }
+        func rebuilt(_ one: ToolPick, _ rebuild: (String) -> String) -> ToolPick {
+            guard webSourced.contains(one.tool) else { return one }
+            // An address goes whole or not at all, and only to the site it names: one the user gave M1K3 ("here's the
+            // page", then "read it") is theirs to open; one the picker wrote is not.
+            if one.tool == "fetch_page" {
+                guard let page = webURL(one.query) else {
+                    return words(one.query).isSubset(of: own) ? one : ToolPick(tool: one.tool, query: "")
+                }
+                let known = ([question, saidBefore.text] + saidBefore.sent).flatMap(webURLs)
+                return known.contains(page) ? one : ToolPick(tool: one.tool, query: "")
+            }
+            return words(one.query).isSubset(of: mayGo) ? one : ToolPick(tool: one.tool, query: rebuild(one.query))
+        }
+        let head = rebuilt(pick) { query in
+            ([question] + allowed(query).filter { !words($0).isSubset(of: own) }).joined(separator: " ")
+        }
+        // A chain's second half can't take the whole message: the other half's words would go with it.
+        return ToolPick(
+            tool: head.tool, query: head.query, then: pick.then.map { rebuilt($0) { allowed($0).joined(separator: " ") } }
+        )
+    }
+
+    /// The palette for an agent turn whose pick `keepingPrivate` changed: nothing that can reach the web, a link opened, a
+    /// deep dive's own searches or a script the user approved included. The agent reads the whole chat, so it could send
+    /// what the pick could not.
+    static func homePalette(_ palette: [any AgentTool]) -> [any AgentTool] {
+        let away = webSourced.union(ToolPalettePolicy.webToolNames).union(ToolPalettePolicy.deepBrainToolNames)
+            .union(["execute_script"])
+        return palette.filter { !away.contains($0.name) }
+    }
+
+    /// What the picker is asked: the message, or the two together.
+    static func pickerMessage(_ question: String, before: String?) -> String {
+        before.map { "Said before: \($0)\nNew message: \(question)" } ?? question
+    }
+
     static let menuLines: [String: String] = [
         "datetime": "the current date or time",
         "battery_status": "this device's battery level",
@@ -162,9 +250,19 @@ public enum ToolDispatch {
     query in alsoQuery. Otherwise also is none. Never use also for the same tool twice.
     """
 
+    /// The order the menu takes on a follow-up, whatever order the palette was built in. Order alone moves Apple's
+    /// picker: the same 45 second messages, told the same, were 31 right in this order and 21 in the Mac palette's,
+    /// which puts the web first, with 15 needless web reads of 28 against 6 (2026-12-27). First messages keep the
+    /// palette's order until they are measured too.
+    static let followUpOrder = [
+        "datetime", "battery_status", "system_status", "calendar_peek", "current_location", "recent_activity",
+        "search_knowledge", "list_documents", "web_search", "lookup_fact", "fetch_page",
+    ]
+
     /// The picker's menu: one line per dispatchable tool on offer, then none and action.
-    public static func menu(palette: [any AgentTool]) -> String {
-        let offered = palette.map(\.name).filter { dispatchable.contains($0) }
+    public static func menu(palette: [any AgentTool], followUp: Bool = false) -> String {
+        let names = palette.map(\.name).filter { dispatchable.contains($0) }
+        let offered = followUp ? followUpOrder.filter(names.contains) : names
         let lines = offered.compactMap { name in menuLines[name].map { "\(name): \($0)" } }
         return (lines + [
             "\(ToolPick.action): running code or a command on this Mac, changing files, opening something, or a long research task",
@@ -275,7 +373,7 @@ public enum ToolDispatch {
     /// sent the fact half to the web on the date half's "current"). The limit: a chained query is
     /// Apple's rewrite, and a rewrite that drops "this year" stays lookup_fact (pinned), as does a
     /// chain head with an empty query. The `all` cells' rewrites kept their cue.
-    public static func recencyCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
+    public static func recencyCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil) -> ToolPick {
         guard palette.contains(where: { $0.name == "web_search" }) else { return pick }
         func aboutNow(_ text: String) -> Bool {
             ToolGroupRouter.mentions(text, any: nowCues)
@@ -283,7 +381,7 @@ public enum ToolDispatch {
         func corrected(_ one: ToolPick, aboutNow now: Bool) -> ToolPick {
             one.tool == "lookup_fact" && now ? ToolPick(tool: "web_search", query: one.query) : one
         }
-        let head = corrected(pick, aboutNow: aboutNow(pick.then.isEmpty ? question : pick.query))
+        let head = corrected(pick, aboutNow: aboutNow(pick.then.isEmpty ? question : pick.query) || (before != nil && aboutNow(pick.query)))
         return ToolPick(
             tool: head.tool, query: head.query,
             then: pick.then.map { corrected($0, aboutNow: aboutNow($0.query)) }
@@ -293,14 +391,17 @@ public enum ToolDispatch {
     /// Apple's pick through every corrector, in the one order that works: recency, then open
     /// (an open is an action even when it names something the user told us: "open the site I
     /// told you about"), then personal.
-    public static func corrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
-        clockCorrected(
-            personalCorrected(
-                openCorrected(recencyCorrected(pick, palette: palette, question: question), question: question),
-                palette: palette, question: question
-            ),
-            question: question
-        )
+    ///
+    /// `before`: what the picker was told the user said before (`saidBefore`), so the query can hold the cue the new
+    /// message lacks ("And why?" after "what did I decide about the clinic?").
+    public static func corrected(
+        _ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil
+    ) -> ToolPick {
+        let recent = recencyCorrected(pick, palette: palette, question: question, before: before)
+        let opened = openCorrected(recent, question: question)
+        let personal = personalCorrected(opened, palette: palette, question: question, before: before)
+        // "And in New York?" after "what time is it in Tokyo?" is still a clock ask.
+        return before.map(namesClock) == true ? personal : clockCorrected(personal, question: question)
     }
 
     /// A clock reading for a turn that names no time or date is dropped (Kev's iPhone soak, 2026-11-29, LFM3 as
@@ -436,12 +537,12 @@ public enum ToolDispatch {
     /// "remember" stays out ("remember when we landed on the moon"). Accepted: "what did I say
     /// the capital of Australia was" moves, and an empty store result is dropped (`isEmptyResult`).
     /// Third person ("what did Kev decide", an MCP agent's phrasing) is left to the menu line.
-    public static func personalCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
+    public static func personalCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil) -> ToolPick {
         guard palette.contains(where: { $0.name == "search_knowledge" }) else { return pick }
         func corrected(_ one: ToolPick, personal: Bool) -> ToolPick {
             webReads.contains(one.tool) && personal ? ToolPick(tool: "search_knowledge", query: one.query) : one
         }
-        let head = corrected(pick, personal: aboutTheUser(pick.then.isEmpty ? question : pick.query))
+        let head = corrected(pick, personal: aboutTheUser(pick.then.isEmpty ? question : pick.query) || (before != nil && aboutTheUser(pick.query)))
         return ToolPick(
             tool: head.tool, query: head.query,
             then: pick.then.map { corrected($0, personal: aboutTheUser($0.query)) }
@@ -555,13 +656,18 @@ public enum ToolDispatch {
 
     /// An http(s) URL in `text`, or a bare domain made into one; nil when none.
     static func webURL(_ text: String) -> String? {
+        webURLs(text).first
+    }
+
+    /// Every page address in `text`, in order.
+    static func webURLs(_ text: String) -> [String] {
         // A bare domain must not follow "@" (an email address is not a page).
         let pattern = #"(https?://[^\s"'<>]+)|(?<![@\w.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(/[^\s"'<>]*)?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range, in: text)
-        else { return nil }
-        let found = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
-        return found.lowercased().hasPrefix("http") ? found : "https://" + found
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let range = Range(match.range, in: text) else { return nil }
+            let found = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
+            return found.lowercased().hasPrefix("http") ? found : "https://" + found
+        }
     }
 }

@@ -104,6 +104,13 @@ struct ChatEvalFixturesSecondMessageTests {
         }
     }
 
+    @Test("only a chat that began on the web says so: it is what frees the user's earlier words for a search")
+    func onlyWebChatsWentToTheWeb() {
+        for fixture in all {
+            #expect(fixture.earlier.contains { $0.webQuery != nil } == fixture.id.hasPrefix("second-web-"), "\(fixture.id)")
+        }
+    }
+
     @Test("every tool wanted or refused is one this kind is offered")
     func toolsAreOffered() {
         let offered = Set(ChatEvalStubPalette.secondMessageSpecs.map(\.name))

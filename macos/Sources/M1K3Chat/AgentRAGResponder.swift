@@ -297,6 +297,8 @@
 //  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
 //  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the retrieval vector is kept for the quick pick, which answers before the slow picker. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the slow picker is told what the user said before; `keepingPrivate` keeps
+//  those words off the web unless they already went, and a turn it held back has no web in the agent either. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -832,15 +834,18 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Router-invoked tools: on a tools verdict, a picker may name ONE read-only
         // tool that the app runs itself (ToolDispatch); nil keeps the agent turn.
         let slowPicker = decision?.verdict == .tools ? plainRoute?.pick : nil
+        let saidBefore = plainRoute?.seesLastMessage == true ? ToolDispatch.saidBefore(history) : nil
         // The quick pick answers first, off the vector retrieval already paid for. It never sees the menu, so a tool
         // this turn doesn't offer is its silence, not a plain turn: the slow picker may name one that is offered.
         let quick = slowPicker == nil ? nil : turnVector
             .flatMap { plainRoute?.quickPick?(question, $0.values, $0.space) }
             .flatMap { pick in pick.tool == ToolPick.noTool || tools.contains { $0.name == pick.tool } ? pick : nil }
+            // It reads the new message alone, so its `none` after a web answer ("who got the tries?") is not trusted.
+            .flatMap { pick in pick.tool == ToolPick.noTool && saidBefore?.sent.isEmpty == false ? nil : pick }
         if let quick { Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)") }
         var picker = slowPicker
         if let quick {
-            picker = { _, _ in
+            picker = { _, _, _ in
                 ToolRouterWiring.pickRecorder?.record(.quick)
                 return quick
             }
@@ -885,7 +890,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 var agentTools = tools
                 if let picker { // a tools verdict: never after a plain turn
                     let outcome = await runDispatchedTurn(
-                        question: question, picker: picker, staysLocal: plainRoute?.staysLocal,
+                        question: question, saidBefore: saidBefore, picker: picker, staysLocal: plainRoute?.staysLocal,
                         noneTakesAgent: plainRoute?.noneTakesAgent ?? false, tools: tools, chunks: turnChunks,
                         memories: cappedMemories, history: history, instructions: routeInstructions,
                         onActivity: onActivity, continuation: continuation
@@ -1182,7 +1187,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// One router-invoked tool turn: the picker names a tool, the app runs it, the
     /// plain route answers with the result. Returns `.agent` (nothing yielded) when the
     /// turn belongs to the agent: a failed pick, a plan it refuses or a tool that errors
-    /// keep the whole palette; an action pick gets only the tools that act (#427).
+    /// keep the whole palette (less the web, when the pick lost words to `keepingPrivate`); an action pick gets only
+    /// the tools that act (#427).
     /// A tool that ran and then got an empty answer synthesises from
     /// its result instead (no second call); if that is empty too, the turn ends on an
     /// honest line, never a blank bubble. A none pick or an empty search answers as
@@ -1190,7 +1196,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// which may search once more (two stacked failures: accepted).
     private func runDispatchedTurn(
         question: String,
-        picker: @Sendable (String, String) async -> ToolPick?,
+        saidBefore: ToolDispatch.SaidBefore?,
+        picker: @Sendable (String, String, String?) async -> ToolPick?,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
         tools: [any AgentTool],
@@ -1201,21 +1208,28 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         onActivity: @escaping @Sendable (ResponderActivity) -> Void,
         continuation: AsyncStream<String>.Continuation
     ) async -> DispatchOutcome {
-        // A plain turn that came back empty hands over to the agent, as the chat route does.
-        let plain: @Sendable () async -> DispatchOutcome = { [self] in
-            await runPlainTurn(
-                question: question, chunks: chunks, memories: memories, history: history,
-                instructions: instructions, onActivity: onActivity, continuation: continuation
-            ) ? .answered : .agent(tools)
-        }
-        guard let picked = await picker(question, ToolDispatch.menu(palette: tools)) else {
+        guard let picked = await picker(
+            question, ToolDispatch.menu(palette: tools, followUp: saidBefore != nil), saidBefore?.text
+        ) else {
             Self.log.notice("tool dispatch: no pick — the agent turn answers")
             return .agent(tools)
         }
         // A reference lookup about now goes to the web (2026-10-10: "this year" picked lookup_fact).
         // An "open the website" ask read the page aloud (#622): opening is an action.
         // A question about what the user decided went to Wikipedia (2026-10-20): it goes to their knowledge.
-        let corrected = ToolDispatch.corrected(picked, palette: tools, question: question)
+        let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
+        // Last, once every correction has read the query: what the user said before stays here unless it already left.
+        let corrected = ToolDispatch.keepingPrivate(named, question: question, saidBefore: saidBefore)
+        // The agent reads the whole chat, so when the pick lost words, whatever falls through to it goes without the web.
+        let keptHome = corrected != named
+        let agentTools = keptHome ? ToolDispatch.homePalette(tools) : tools
+        // A plain turn that came back empty hands over to the agent, as the chat route does.
+        let plain: @Sendable () async -> DispatchOutcome = { [self] in
+            await runPlainTurn(
+                question: question, chunks: chunks, memories: memories, history: history,
+                instructions: instructions, onActivity: onActivity, continuation: continuation
+            ) ? .answered : .agent(agentTools)
+        }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
         if pick != corrected {
@@ -1249,7 +1263,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if picked.tool == ToolPick.noTool {
                 // The agent works the question (2026-11-19 route control: 15/16 there, 16/24 plain) with no web
                 // reads: the picker said no tool, and one such turn fetched a page. Nothing left = plain (#427).
-                let offline = ToolDispatch.offlinePalette(tools)
+                let offline = ToolDispatch.offlinePalette(agentTools)
                 if noneTakesAgent, !offline.isEmpty {
                     Self.log.notice("tool dispatch: none — the agent turn answers, off the web")
                     ToolRouterWiring.pickRecorder?.record(.noneToAgent)
@@ -1266,7 +1280,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Known narrowing: a same-turn read-then-act ("check my calendar, then script it")
         // can't read here; a big one goes through delegate_deep, whose agent has the reads.
         if pick.tool == ToolPick.action {
-            let acting = ToolDispatch.actionPalette(tools)
+            let acting = ToolDispatch.actionPalette(agentTools)
             guard !acting.isEmpty else {
                 Self.log.notice("tool dispatch: action, but nothing on offer acts — a plain turn answers")
                 return await plain()
@@ -1283,7 +1297,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
         guard let plan = ToolDispatch.plan(pick, palette: tools, question: question) else {
             Self.log.notice("tool dispatch: \(pick.tool, privacy: .public) stays with the agent")
-            return .agent(tools)
+            return agentTools.isEmpty ? await plain() : .agent(agentTools)
         }
         // A chain (2026-10-07): the pick, then any further read-only tool the turn named, run
         // in order. Each that ran with something to say feeds the one answer; a link the app
@@ -1305,6 +1319,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 failedNames.append(step.tool.name)
                 continue
             }
+            if ToolDispatch.webSourced.contains(step.tool.name), let query = step.input.values.first {
+                onActivity(.wentToTheWeb(query: query))
+            }
             if ToolDispatch.isEmptyResult(output) {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) found nothing")
                 continue
@@ -1325,7 +1342,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 return await plain()
             }
             Self.log.notice("tool dispatch: no tool ran — the agent turn answers")
-            return .agent(tools)
+            return agentTools.isEmpty ? await plain() : .agent(agentTools)
         }
         // One budget for the turn, shared across the results: the short ones whole, the
         // rest to the long one. A link that failed is named, so the answer doesn't invent

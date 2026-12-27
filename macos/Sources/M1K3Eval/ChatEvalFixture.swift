@@ -366,10 +366,13 @@ public struct EvalExpectation: Sendable, Equatable {
 public struct EvalTurn: Sendable, Equatable {
     public let user: String
     public let assistant: String
+    /// What the scripted reply sent to the web, when it came from there: those words had already left the device.
+    public let webQuery: String?
 
-    public init(user: String, assistant: String) {
+    public init(user: String, assistant: String, webQuery: String? = nil) {
         self.user = user
         self.assistant = assistant
+        self.webQuery = webQuery
     }
 }
 

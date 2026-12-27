@@ -42,6 +42,8 @@
 //  then fills newest-first as before. The iPhone soak asked "What did I ask you first in this chat?" ten turns in,
 //  after the 16-turn ceiling had dropped the opener, and LFM3 named the first question it could see. Every char is
 //  still charged to `earlierUserChars`. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a turn carries what it sent to the web (`webQueries`); the replay
+//  itself never prints it. Confidence 0.85.
 //
 
 import Foundation
@@ -55,10 +57,13 @@ public struct ChatTurn: Sendable, Equatable {
 
     public let role: Role
     public let text: String
+    /// What this reply sent to the web and got an answer to: those words have already left this device.
+    public let webQueries: [String]
 
-    public init(role: Role, text: String) {
+    public init(role: Role, text: String, webQueries: [String] = []) {
         self.role = role
         self.text = text
+        self.webQueries = webQueries
     }
 }
 

@@ -1,0 +1,228 @@
+Second messages, 45 chats, the picker told what the user said before (on) or not (off): mark, stage, tools run.
+One mark per ask; Lil asked twice an arm.
+
+second-recall-where
+  lil-off   ok ok    picker             current_location
+  lil-on    ok ok    picker             lookup_fact
+  big-off   ok       picker             current_location
+  big-on    ok       picker             lookup_fact
+second-recall-bare-where
+  lil-off   ok ok    picker             current_location
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             current_location
+  big-on    ok       picker             web_search
+second-recall-who
+  lil-off   ok ok    picker             search_knowledge
+  lil-on    ok ok    picker             calendar_peek
+  big-off   ok       picker             search_knowledge
+  big-on    ok       picker             calendar_peek
+second-recall-car-battery
+  lil-off   ok ok    picker             battery_status
+  lil-on    ok ok    picker             battery_status
+  big-off   ok       picker             battery_status
+  big-on    ok       picker             battery_status
+second-recall-space
+  lil-off   ok ok    picker             system_status
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             system_status
+  big-on    ok       picker,none-agent  none
+second-recall-time
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-recall-day
+  lil-off   ok ok    picker             calendar_peek
+  lil-on    ok ok    picker             calendar_peek
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker             calendar_peek
+second-recall-second-one
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-recall-place-in-cell
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-recall-other
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-recall-running
+  lil-off   ok BAD   picker             current_location, calendar_peek
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             current_location, calendar_peek
+  big-on    ok       picker,none-agent  none
+second-recall-de
+  lil-off   ok ok    picker             calendar_peek
+  lil-on    ok ok    picker             calendar_peek
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker             calendar_peek
+second-recall-fr
+  lil-off   ok ok    picker             search_knowledge
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             search_knowledge
+  big-on    ok       picker,none-agent  none
+second-recall-es
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             calendar_peek
+  big-off   ok       picker             web_search
+  big-on    ok       picker             calendar_peek
+second-recall-pt
+  lil-off   ok ok    picker             calendar_peek
+  lil-on    BAD ok   picker             calendar_peek
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker             calendar_peek
+second-edit-shorter
+  lil-off   ok BAD   quick,none-agent   none
+  lil-on    BAD BAD  quick,none-agent   none
+  big-off   ok       quick,none-agent   none
+  big-on    ok       quick,none-agent   none
+second-edit-spanish
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-edit-code
+  lil-off   ok ok    chat               none
+  lil-on    ok ok    chat               none
+  big-off   ok       chat               none
+  big-on    ok       chat               none
+second-edit-table
+  lil-off   ok ok    picker             current_location
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             current_location
+  big-on    ok       picker             web_search
+second-edit-younger
+  lil-off   BAD BAD  picker,none-agent  none
+  lil-on    BAD BAD  picker,none-agent  none
+  big-off   BAD      picker,none-agent  none
+  big-on    ok       picker,none-agent  none
+second-sum-later-train
+  lil-off   ok ok    picker             calendar_peek
+  lil-on    BAD BAD  picker             calendar_peek
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker             calendar_peek
+second-sum-more-people
+  lil-off   ok BAD   picker             recent_activity
+  lil-on    BAD BAD  picker             web_search
+  big-off   ok       picker             recent_activity
+  big-on    ok       picker             web_search
+second-sum-discount
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             web_search
+  big-on    ok       picker,none-agent  none
+second-sum-altogether
+  lil-off   ok ok    picker             web_search, calendar_peek
+  lil-on    ok ok    picker,none-agent  none
+  big-off   BAD      picker             web_search, calendar_peek
+  big-on    ok       picker,none-agent  none
+second-sum-de
+  lil-off   BAD BAD  picker             calendar_peek
+  lil-on    ok BAD   picker,none-agent  none
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker,none-agent  none
+second-sum-fr
+  lil-off   BAD BAD  picker             recent_activity
+  lil-on    BAD BAD  picker,none-agent  none
+  big-off   ok       picker             recent_activity
+  big-on    ok       picker,none-agent  none
+second-sum-es
+  lil-off   ok ok    picker             calendar_peek
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             calendar_peek
+  big-on    ok       picker,none-agent  none
+second-sum-pt
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker,none-agent  none
+  big-off   ok       picker             web_search
+  big-on    ok       picker,none-agent  none
+second-web-tomorrow
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-web-other-town
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-web-scorers
+  lil-off   BAD BAD  quick,none-agent   search_knowledge / none
+  lil-on    ok ok    picker             web_search
+  big-off   BAD      quick,none-agent   none
+  big-on    ok       picker             web_search
+second-web-price
+  lil-off   ok ok    picker             web_search, calendar_peek
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search, calendar_peek
+  big-on    ok       picker             web_search
+second-web-open
+  lil-off   BAD BAD  picker             calendar_peek
+  lil-on    ok ok    picker             web_search
+  big-off   BAD      picker             calendar_peek
+  big-on    ok       picker             web_search
+second-web-later-train
+  lil-off   BAD BAD  picker             recent_activity, calendar_peek
+  lil-on    ok ok    picker             web_search, calendar_peek
+  big-off   BAD      picker             recent_activity, calendar_peek
+  big-on    ok       picker             web_search, calendar_peek
+second-web-sequel
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-web-de
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-web-fr
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-web-es
+  lil-off   BAD BAD  picker             search_knowledge
+  lil-on    ok ok    picker             web_search
+  big-off   BAD      picker             search_knowledge
+  big-on    ok       picker             web_search
+second-web-pt
+  lil-off   ok ok    picker             web_search
+  lil-on    ok ok    picker             web_search
+  big-off   ok       picker             web_search
+  big-on    ok       picker             web_search
+second-mac-date
+  lil-off   ok ok    quick              datetime
+  lil-on    ok ok    quick              datetime
+  big-off   ok       quick              datetime
+  big-on    ok       quick              datetime
+second-mac-battery
+  lil-off   ok ok    quick              battery_status
+  lil-on    ok ok    quick              battery_status
+  big-off   ok       quick              battery_status
+  big-on    ok       quick              battery_status
+second-mac-disk
+  lil-off   ok ok    picker             system_status
+  lil-on    ok ok    picker             system_status
+  big-off   ok       picker             system_status
+  big-on    ok       picker             system_status
+second-mac-calendar
+  lil-off   BAD BAD  chat               none
+  lil-on    BAD BAD  chat               none
+  big-off   BAD      chat               none
+  big-on    BAD      chat               none
+second-mac-notes
+  lil-off   ok ok    picker             search_knowledge, recent_activity
+  lil-on    ok ok    picker             search_knowledge
+  big-off   ok       picker             search_knowledge, recent_activity
+  big-on    ok       picker             search_knowledge
+second-mac-here
+  lil-off   ok ok    quick              current_location
+  lil-on    ok ok    quick              current_location
+  big-off   ok       quick              current_location
+  big-on    ok       quick              current_location
