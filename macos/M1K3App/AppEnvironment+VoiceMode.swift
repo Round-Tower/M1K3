@@ -204,6 +204,7 @@ extension AppEnvironment {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 avatar.setActivity(.speaking)
+                readout.speechStarted()
                 // The only point that knows when sound actually reached the
                 // user — the number the voice latency line is built around.
                 voiceLoop?.speechDidStart()
@@ -213,6 +214,7 @@ extension AppEnvironment {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 speechHighlight.clear()
+                readout.speechEnded()
                 if let voiceLoop {
                     // The loop owns the next state (auto-relisten) — no idle flash.
                     voiceLoop.speechDidEnd()
@@ -262,6 +264,12 @@ extension AppEnvironment {
     }
 
     func stopSpeaking() async {
+        readout.clear()
+        await haltSpeech()
+    }
+
+    /// The sound alone: a speaker button's Stop has already given up its own claim, and must not take a later one.
+    func haltSpeech() async {
         await visitorSpeechQueue.clear()
         await speech.stop()
         avatar.resetToIdle()

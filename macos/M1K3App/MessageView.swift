@@ -87,6 +87,8 @@ struct MessageView: View {
     var onKeep: (() async -> Bool)?
     /// Called with the message text when the user taps speak.
     let onSpeak: (String) -> Void
+    /// This answer is being spoken: its speaker button is Stop.
+    var isSpoken = false
     /// Called with a link found in the turn when the user taps its chip — opens it
     /// in the review panel rather than launching an external browser.
     var onOpenLink: (URL) -> Void = { _ in }
@@ -334,14 +336,14 @@ struct MessageView: View {
                         // latency (especially Kokoro), so the button answers first.
                         // Pinning the token to 0 under Reduce Motion means the
                         // effect simply never fires (bounce is motion).
-                        Image(systemName: "speaker.wave.2")
+                        Image(systemName: isSpoken ? "stop.fill" : "speaker.wave.2")
                             .symbolRenderingMode(.hierarchical)
                             .font(.caption)
                             .symbolEffect(.bounce, value: reduceMotion ? 0 : speakTaps)
                     }
                     .buttonStyle(.glass)
-                    .accessibilityLabel("Speak this answer")
-                    .help("Speak this answer")
+                    .accessibilityLabel(isSpoken ? "Stop speaking" : "Speak this answer")
+                    .help(isSpoken ? "Stop speaking" : "Speak this answer")
 
                     Button {
                         copyAnswer(message.text)
