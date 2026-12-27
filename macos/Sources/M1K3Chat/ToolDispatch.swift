@@ -247,9 +247,19 @@ public enum ToolDispatch {
     query in alsoQuery. Otherwise also is none. Never use also for the same tool twice.
     """
 
+    /// The order the menu takes on a follow-up, whatever order the palette was built in. Order alone moves Apple's
+    /// picker: the same 45 second messages, told the same, were 31 right in this order and 21 in the Mac palette's,
+    /// which puts the web first, with 15 needless web reads of 28 against 6 (2026-12-27). First messages keep the
+    /// palette's order until they are measured too.
+    static let followUpOrder = [
+        "datetime", "battery_status", "system_status", "calendar_peek", "current_location", "recent_activity",
+        "search_knowledge", "list_documents", "web_search", "lookup_fact", "fetch_page",
+    ]
+
     /// The picker's menu: one line per dispatchable tool on offer, then none and action.
-    public static func menu(palette: [any AgentTool]) -> String {
-        let offered = palette.map(\.name).filter { dispatchable.contains($0) }
+    public static func menu(palette: [any AgentTool], followUp: Bool = false) -> String {
+        let names = palette.map(\.name).filter { dispatchable.contains($0) }
+        let offered = followUp ? followUpOrder.filter(names.contains) : names
         let lines = offered.compactMap { name in menuLines[name].map { "\(name): \($0)" } }
         return (lines + [
             "\(ToolPick.action): running code or a command on this Mac, changing files, opening something, or a long research task",

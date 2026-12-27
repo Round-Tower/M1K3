@@ -1208,7 +1208,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         continuation: AsyncStream<String>.Continuation
     ) async -> DispatchOutcome {
         guard let picked = await picker(
-            question, ToolDispatch.menu(palette: tools), saidBefore?.text
+            question, ToolDispatch.menu(palette: tools, followUp: saidBefore != nil), saidBefore?.text
         ) else {
             Self.log.notice("tool dispatch: no pick — the agent turn answers")
             return .agent(tools)

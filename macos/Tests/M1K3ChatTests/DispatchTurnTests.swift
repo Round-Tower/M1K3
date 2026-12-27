@@ -137,13 +137,14 @@ private func run(
     activity: Activity = Activity(), question: String = "what time is it?", ageClause: String? = nil,
     egress: String? = nil, store: KnowledgeStore? = nil, history: [ChatTurn] = [],
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
-    verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil,
+    verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
         instructions: nil,
-        pick: hasPicker ? { @Sendable _, _, before in
+        pick: hasPicker ? { @Sendable _, menu, before in
+            menus?.log.withLock { $0.append(menu) }
             asked?.log.withLock { $0.append("slow picker") }
             told?.log.withLock { $0.append(before ?? "nothing") }
             return pick
@@ -194,6 +195,34 @@ struct PickerSeesLastMessageTests {
     func firstMessage() async throws {
         #expect(try await told(after: []) == ["nothing"])
         #expect(try await told(after: [ChatTurn(role: .user, text: "Did Munster win?")], flag: false) == ["nothing"])
+    }
+
+    @Test("a follow-up's menu has one order however the palette was built, and a first message keeps the palette's")
+    func followUpMenuOrder() {
+        let mac = ["web_search", "fetch_page", "lookup_fact", "datetime", "search_knowledge", "battery_status"]
+        func names(_ palette: [String], followUp: Bool) -> [String] {
+            ToolDispatch.menu(
+                palette: palette.map { Recording(name: $0, output: "", calls: Calls()) }, followUp: followUp
+            ).split(separator: "\n").map { String($0.prefix { $0 != ":" }) }
+        }
+        let fixed = ["datetime", "battery_status", "search_knowledge", "web_search", "lookup_fact", "fetch_page", "action", "none"]
+        #expect(names(mac, followUp: true) == fixed)
+        #expect(names(mac.reversed(), followUp: true) == fixed)
+        #expect(names(mac, followUp: false) == mac + ["action", "none"])
+        #expect(Set(ToolDispatch.followUpOrder) == ToolDispatch.dispatchable, "a tool missing here is never offered")
+    }
+
+    @Test("the turn asks with that order once the user has said something, and not before")
+    func turnUsesTheFollowUpOrder() async throws {
+        for (history, first) in [([ChatTurn(role: .user, text: "Did Munster win?")], "datetime"), ([], "web_search")] {
+            let menus = Calls()
+            _ = try await run(
+                Scripted(["An answer.", "An answer."]),
+                tools: ["web_search", "datetime"].map { Recording(name: $0, output: "now", calls: Calls()) },
+                pick: ToolPick(tool: "datetime", query: ""), history: history, menus: menus, seesLastMessage: true
+            )
+            #expect(try #require(menus.log.withLock { $0 }.first).hasPrefix(first + ":"))
+        }
     }
 
     @Test("a yes or a thanks says nothing, so the message before it speaks")
