@@ -153,3 +153,9 @@ notes, not their calendar. Which tool is a finer decision than whether a tool is
      it reads without the first: "Where?" after a question about a writer ran `current_location`. `none` may now take at
      most 0.5% of web turns, on the practice folds and again on the blind rounds already read. Web questions taken,
      over six blind rounds: 6 of 1,140, was 15. -->
+<!-- Review: Kev + claude-opus-5-6, 2026-12-27, Confidence 0.8 — on the Mac, for Lil and Big, the picker is told what the
+     user said before (`toolPickerSeesLastMessage`, off on iOS and never Mini). It writes the web query, so the egress line
+     needed a rule of its own: a follow-up's query holds only the new message's words and words an answered search since
+     then already sent (`ToolDispatch.keepingPrivate`), and a turn held back by it gets no web tool from the agent either.
+     A follow-up's menu has one order (`followUpOrder`), because the picker leans on what is listed first; first messages
+     keep the palette's, web first, unmeasured. Figures and limits: `docs/evals/2026-12-27-picker-last-message/`. -->

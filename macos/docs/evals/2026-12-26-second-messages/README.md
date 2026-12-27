@@ -27,6 +27,8 @@ newest message alone, so it runs a tool on most chats that need none and misses 
 - **With no answer to hand, they make one up.** Sent to the user's notes for the try scorers, Lil named players on all 4
   asks and Big on its 1, though no note has any ("based on your records"). With no tool Lil still named some on 3 of 4;
   Big said it didn't know. Reaching the web is the fix, not staying quiet.
+  (Added 12-27: the stand-in notes say "the user recorded the answer here" and give none, which invites a made-up name.
+  The 3 of 4 with no tool are Lil's own.)
 - Passes flatter the look-backs: 118 of 120 name the right thing on Lil, often with the user's town or dentist mixed in.
 
 ## Speed
