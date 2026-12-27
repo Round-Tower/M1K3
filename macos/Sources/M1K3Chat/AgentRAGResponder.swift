@@ -841,7 +841,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .flatMap { plainRoute?.quickPick?(question, $0.values, $0.space) }
             .flatMap { pick in pick.tool == ToolPick.noTool || tools.contains { $0.name == pick.tool } ? pick : nil }
             // It reads the new message alone, so its `none` after a web answer ("who got the tries?") is not trusted.
-            .flatMap { pick in pick.tool == ToolPick.noTool && saidBefore?.wentToTheWeb == true ? nil : pick }
+            .flatMap { pick in pick.tool == ToolPick.noTool && saidBefore?.sent.isEmpty == false ? nil : pick }
         if let quick { Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)") }
         var picker = slowPicker
         if let quick {
@@ -1226,11 +1226,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
         // Last, once every correction has read the query: what the user said before stays here unless it already left.
         let corrected = ToolDispatch.keepingPrivate(named, question: question, saidBefore: saidBefore)
-        // The agent reads the whole chat, so a turn that lost words to that rule and falls through to it goes without the web.
         let keptHome = corrected != named
         let offTheWeb: @Sendable () async -> DispatchOutcome = {
-            let offline = ToolDispatch.offlinePalette(tools)
-            return offline.isEmpty ? await plain() : .agent(offline)
+            let home = ToolDispatch.homePalette(tools)
+            return home.isEmpty ? await plain() : .agent(home)
         }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))

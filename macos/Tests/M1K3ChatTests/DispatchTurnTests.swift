@@ -247,55 +247,79 @@ struct LastMessageStaysHomeTests {
         #expect(ran == ["\(tool)(What's the weather tomorrow?)"])
     }
 
-    @Test("a follow-up to something already searched keeps the picker's query")
+    @Test("a follow-up to something already searched carries its topic, in words that already went")
     func searchedWordsGoOn() async throws {
         let ran = try await searched(
             "who got the tries?", after: "Did Munster win last night?", sent: ["Munster result last night"],
             pick: ToolPick(tool: "web_search", query: "Munster Leinster try scorers")
         )
-        #expect(ran == ["web_search(Munster Leinster try scorers)"])
+        #expect(ran == ["web_search(who got the tries? Munster)"])
     }
 
-    @Test("a chain's web link loses its query too, a page it named is not opened, and a reading keeps its own")
-    func chainsAndPages() {
-        let said = ToolDispatch.SaidBefore(text: landlord, sent: [])
-        let chain = ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "14 Barrack Street")])
-        #expect(ToolDispatch.keepingPrivate(chain, question: "and?", saidBefore: said)
-            == ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "")]))
-        let page = ToolPick(tool: "fetch_page", query: "https://example.com/?q=barrack")
-        #expect(ToolDispatch.keepingPrivate(page, question: "read it", saidBefore: said).query.isEmpty)
-        #expect(ToolDispatch.keepingPrivate(page, question: "read it", saidBefore: nil) == page)
+    private func kept(_ tool: String, _ query: String, new: String, sent: [String]) -> String {
+        ToolDispatch.keepingPrivate(
+            ToolPick(tool: tool, query: query), question: new, saidBefore: .init(text: "Anything.", sent: sent)
+        ).query
     }
 
-    @Test("a query made of the new message's own words is kept, alone or as a chain's web half")
-    func ownWordsAreKept() {
-        let said = ToolDispatch.SaidBefore(text: landlord, sent: [])
-        let pick = ToolPick(tool: "calendar_peek", query: "", then: [ToolPick(tool: "web_search", query: "latest Artemis")])
-        #expect(ToolDispatch.keepingPrivate(pick, question: "What's on today, and the latest on Artemis?", saidBefore: said) == pick)
+    @Test("a search made only of the new message's words and words already sent goes as the picker wrote it")
+    func allowedQueriesAreKept() {
+        #expect(kept("web_search", "Cork weather tomorrow", new: "Any better tomorrow?", sent: ["weather in Cork today"])
+            == "Cork weather tomorrow")
+        #expect(kept("web_search", "Dáil news today", new: "Any news from the Dáil today?", sent: []) == "Dáil news today")
     }
 
-    @Test("a message that was half searched gives up only the half that went")
-    func onlyTheWordsThatWent() {
-        let said = ToolDispatch.SaidBefore(
-            text: "Weather tomorrow? I'm meeting my solicitor about the divorce in Naas", sent: ["weather Naas tomorrow"]
-        )
-        func query(_ tool: String, _ query: String) -> String {
-            ToolDispatch.keepingPrivate(ToolPick(tool: tool, query: query), question: "And on Friday?", saidBefore: said).query
+    /// The second review broke a list of words to keep back with every one of these, so the rule lists what may go.
+    @Test("anything else is rebuilt from the new message and the words already sent", arguments: [
+        ("price", "weather Naas divorce solicitor's fees", "And on Friday? Naas weather"),
+        ("a paraphrase", "marriage ending Naas", "And on Friday? Naas"),
+        ("another script", "Naas 巴拉克街14号 天气", "And on Friday? Naas"),
+        ("a number run together", "Naas 0871234567", "And on Friday? Naas"),
+        ("a lost accent", "Naas Jose", "And on Friday? Naas"),
+    ])
+    func otherwiseRebuilt(_: String, query: String, rebuilt: String) {
+        let out = kept("web_search", query, new: "And on Friday?", sent: ["Naas weather tomorrow"])
+        #expect(Set(out.split(separator: " ")) == Set(rebuilt.split(separator: " ")))
+        #expect(out.hasPrefix("And on Friday?"))
+    }
+
+    @Test("a page is opened only if the new message names it or it was opened before, letter for letter")
+    func pages() {
+        let page = "https://example.com/?q=my%20divorce"
+        #expect(kept("fetch_page", page, new: "read it", sent: ["example com q my 20divorce"]).isEmpty)
+        #expect(kept("fetch_page", page, new: "read it", sent: [page]) == page)
+        #expect(kept("fetch_page", page, new: "read \(page)", sent: []) == page)
+        #expect(kept("fetch_page", "the divorce letter", new: "read it", sent: []).isEmpty)
+    }
+
+    @Test("a chain's web half keeps only what may go, and is left out when that is nothing; a reading keeps its own")
+    func chains() {
+        func then(_ query: String) -> ToolPick {
+            ToolDispatch.keepingPrivate(
+                ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: query)]),
+                question: "What did he say, and the latest on Artemis?", saidBefore: .init(text: landlord, sent: [])
+            )
         }
-        #expect(query("web_search", "weather Naas Friday") == "weather Naas Friday")
-        #expect(query("web_search", "weather Naas Friday divorce solicitor's fees") == "weather Naas Friday fees")
-        #expect(query("web_search", "divorce solicitor").isEmpty)
-        #expect(query("fetch_page", "https://example.com/naas/divorce").isEmpty)
+        #expect(then("latest Artemis").then.map(\.query) == ["latest Artemis"])
+        #expect(then("latest Artemis Barrack Street").then.map(\.query) == ["latest Artemis"])
+        #expect(then("14 Barrack Street").then.map(\.query) == [""])
+        #expect(then("14 Barrack Street").query == "landlord")
     }
 
-    @Test("a search about something else does not free a private message, and neither does an older one")
-    func otherSearchesDoNotCount() throws {
-        let munster = ChatTurn(role: .assistant, text: "Yes.", webQueries: ["Munster result last night"])
-        let after = [ChatTurn(role: .user, text: landlord), munster]
-        let older = [ChatTurn(role: .user, text: "Did Munster win?"), munster, ChatTurn(role: .user, text: landlord)]
-        for history in [after, older] {
-            #expect(try #require(ToolDispatch.saidBefore(history)).wentToTheWeb == false)
-        }
+    @Test("a first message is the picker's to word")
+    func firstMessage() {
+        let pick = ToolPick(tool: "web_search", query: "anything at all")
+        #expect(ToolDispatch.keepingPrivate(pick, question: "hm?", saidBefore: nil) == pick)
+    }
+
+    @Test("a search before the last thing they said does not count as its own")
+    func olderSearchDoesNotCount() throws {
+        let history = [
+            ChatTurn(role: .user, text: "Did Munster win?"),
+            ChatTurn(role: .assistant, text: "Yes.", webQueries: ["Munster result last night"]),
+            ChatTurn(role: .user, text: landlord), ChatTurn(role: .assistant, text: "Dear landlord"),
+        ]
+        #expect(try #require(ToolDispatch.saidBefore(history)).sent.isEmpty)
     }
 
     @Test("a turn reports what it sent once the web answered, and nothing when the search failed or stayed home")
@@ -318,7 +342,8 @@ struct LastMessageStaysHomeTests {
         func agentPrompt(_ tool: String, _ query: String, output: String = "a result") async throws -> String {
             let provider = Scripted(["CONCLUSION: done"])
             _ = try await run(
-                provider, tools: [tool, "calendar_peek"].map { Recording(name: $0, output: output, calls: Calls()) },
+                provider, tools: [tool, "open_link", "delegate_deep", "calendar_peek"]
+                    .map { Recording(name: $0, output: output, calls: Calls()) },
                 pick: ToolPick(tool: tool, query: query), question: "what does it say?",
                 history: [
                     ChatTurn(role: .user, text: "My letter is at https://example.com/barrack"),
@@ -330,10 +355,17 @@ struct LastMessageStaysHomeTests {
             #expect(prompt.contains("calendar_peek"), "not the agent turn")
             return prompt
         }
-        // A page only the earlier message named; then a search that failed.
-        #expect(try await !agentPrompt("fetch_page", "https://example.com/barrack").contains("fetch_page"))
-        #expect(try await !agentPrompt("web_search", "barrack letter", output: "Error: offline").contains("web_search"))
-        #expect(try await agentPrompt("web_search", "what does it say", output: "Error: offline").contains("web_search"))
+        // A page only the earlier message named, then a search that failed: nothing left that can reach the web.
+        for prompt in try await [
+            agentPrompt("fetch_page", "https://example.com/barrack"),
+            agentPrompt("web_search", "barrack letter", output: "Error: offline"),
+        ] {
+            for tool in ["fetch_page", "web_search", "open_link", "delegate_deep"] {
+                #expect(!prompt.contains(tool), "\(tool) reached a turn that kept words home")
+            }
+        }
+        let free = try await agentPrompt("web_search", "what does it say", output: "Error: offline")
+        #expect(free.contains("web_search") && free.contains("open_link"))
     }
 
     @Test("the quick pick's none is not trusted after a web answer, and still is after anything else")
@@ -341,7 +373,7 @@ struct LastMessageStaysHomeTests {
         let none: @Sendable (String, [Float], String) -> ToolPick? = { _, _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
         let web = ToolPick(tool: "web_search", query: "Munster try scorers")
         #expect(try await searched("who got the tries?", after: "Did Munster win?", sent: ["Munster result"], pick: web, quickPick: none)
-            == ["web_search(Munster try scorers)"])
+            == ["web_search(who got the tries? Munster)"])
         #expect(try await searched("make it shorter", after: landlord, sent: [], pick: web, quickPick: none) == [])
     }
 

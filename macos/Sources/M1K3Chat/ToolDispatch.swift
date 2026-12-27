@@ -148,20 +148,6 @@ public enum ToolDispatch {
     struct SaidBefore: Equatable {
         let text: String
         let sent: [String]
-
-        /// Some of what they said has left this device: a query since then carried a telling word of it (four letters
-        /// or more, or a number). A search about something else, or one that failed, doesn't count.
-        var wentToTheWeb: Bool {
-            !sentWords.isDisjoint(with: words(text).filter { $0.count >= 4 || $0.contains(where: \.isNumber) })
-        }
-
-        var sentWords: Set<Substring> {
-            Set(sent.flatMap(words))
-        }
-    }
-
-    private static func words(_ text: String) -> Set<Substring> {
-        Set(ToolGroupRouter.words(text))
     }
 
     /// What the user last said before this turn, on one line, or nil on a first message. Their words only: M1K3's never
@@ -177,25 +163,44 @@ public enum ToolDispatch {
         return nil
     }
 
-    /// Keeps what the user said before on this device, unless it has already left. A web query made of the new message's
-    /// own words is theirs to send. Otherwise, if none of the earlier message has gone out, the whole query goes and the
-    /// tool takes the new message's words, as an empty query always does: a paraphrase gives as much away. If some has,
-    /// the topic carries on without the words that hadn't (a page's address can't lose a word, so it goes). Told about a
-    /// landlord at "14 Barrack Street" and then asked for the weather, the picker wrote "weather tomorrow 14 Barrack
-    /// Street" (2026-12-27, 1 of 12 changes of subject).
+    /// Keeps what the user said before on this device, unless it has already left. Asked for the weather after a letter to
+    /// a landlord at "14 Barrack Street", the picker wrote "weather tomorrow 14 Barrack Street" (2026-12-27, 1 of 12
+    /// changes of subject). So a web query may hold only the new message's words and words a search since then already
+    /// sent. A query with anything else in it is rebuilt from the new message plus its own words that had gone ("Who got
+    /// the tries? Munster last night"). It lists what may go, not what may not: a list of words to hold back missed a
+    /// paraphrase, a lost accent, a phone number run together and any script written without spaces (second review).
     static func keepingPrivate(_ pick: ToolPick, question: String, saidBefore: SaidBefore?) -> ToolPick {
         guard let saidBefore else { return pick }
+        let words: (String) -> Set<Substring> = { Set(ToolGroupRouter.words($0)) }
         let own = words(question)
-        let unsent = words(saidBefore.text).subtracting(own).subtracting(saidBefore.sentWords)
-        func kept(_ one: ToolPick) -> ToolPick {
-            guard webSourced.contains(one.tool), !words(one.query).isSubset(of: own) else { return one }
-            guard saidBefore.wentToTheWeb else { return ToolPick(tool: one.tool, query: "") }
-            guard !words(one.query).isDisjoint(with: unsent) else { return one }
-            let rest = one.query.split(whereSeparator: \.isWhitespace).filter { words(String($0)).isDisjoint(with: unsent) }
-            return ToolPick(tool: one.tool, query: rest.joined(separator: " "))
+        let mayGo = own.union(saidBefore.sent.flatMap(words))
+        func allowed(_ query: String) -> [String] {
+            query.split(whereSeparator: \.isWhitespace).map(String.init)
+                .filter { !words($0).isEmpty && words($0).isSubset(of: mayGo) }
         }
-        let head = kept(pick)
-        return ToolPick(tool: head.tool, query: head.query, then: pick.then.map(kept))
+        func rebuilt(_ one: ToolPick, _ rebuild: (String) -> String) -> ToolPick {
+            guard webSourced.contains(one.tool) else { return one }
+            // An address goes whole or not at all.
+            if one.tool == "fetch_page" {
+                let known = ([question] + saidBefore.sent).compactMap(webURL)
+                return webURL(one.query).map(known.contains) == true ? one : ToolPick(tool: one.tool, query: "")
+            }
+            return words(one.query).isSubset(of: mayGo) ? one : ToolPick(tool: one.tool, query: rebuild(one.query))
+        }
+        let head = rebuilt(pick) { query in
+            ([question] + allowed(query).filter { !words($0).isSubset(of: own) }).joined(separator: " ")
+        }
+        // A chain's second half can't take the whole message: the other half's words would go with it.
+        return ToolPick(
+            tool: head.tool, query: head.query, then: pick.then.map { rebuilt($0) { allowed($0).joined(separator: " ") } }
+        )
+    }
+
+    /// The palette for an agent turn whose pick `keepingPrivate` changed: nothing that can reach the web, a link opened or
+    /// a deep dive's own searches included. The agent reads the whole chat, so it could send what the pick could not.
+    static func homePalette(_ palette: [any AgentTool]) -> [any AgentTool] {
+        let away = webSourced.union(ToolPalettePolicy.webToolNames).union(ToolPalettePolicy.deepBrainToolNames)
+        return palette.filter { !away.contains($0.name) }
     }
 
     /// What the picker is asked: the message, or the two together.
