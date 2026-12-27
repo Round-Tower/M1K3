@@ -45,6 +45,7 @@
 //  Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `LookupCheckTurnTests`; the fake provider records its task-locals. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `ownAnswersStayOut`. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -264,6 +265,18 @@ struct LookupCheckTurnTests {
         let check = try #require(try await turn(["yes", "x"], history: history).prompts.first)
         #expect(check.contains("Person: is United playing?\nAssistant (may be wrong): No games."))
         #expect(!check.contains("older") && check.count < 1200)
+    }
+
+    /// Kev's Mac, 2026-12-27: "none today" once in the chat, and Lil said it again over a page with the day's games on it.
+    @Test("the answer reads what the person said before, not what M1K3 answered; with the check off it reads both", arguments: ["yes", "no"])
+    func ownAnswersStayOut(verdict: String) async throws {
+        let history = [
+            ChatTurn(role: .user, text: "who's playing in the league today?"), ChatTurn(role: .assistant, text: "There are no games."),
+        ]
+        let prompt = try #require(try await turn([verdict, "United."], history: history).prompts.last)
+        #expect(prompt.contains("USER: who's playing in the league today?") && !prompt.contains("There are no games."))
+        let off = try #require(try await turn(["United."], checks: false, history: history).prompts.last)
+        #expect(off.contains("There are no games."))
     }
 
     @Test("the check reads the same words the answer will, cut at the same place")

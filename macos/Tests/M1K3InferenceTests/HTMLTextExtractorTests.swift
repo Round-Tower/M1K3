@@ -5,6 +5,7 @@
 //  Moved verbatim from M1K3AgentToolsTests/FetchPageToolTests.swift with the extractor (2026-11-14).
 //
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `dropDownsGo`. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `neighboursDontRunTogether`. Confidence 0.9.
 
 import Foundation
 @testable import M1K3Inference
@@ -101,6 +102,13 @@ struct HTMLTextExtractorTests {
         let html = "<select class=\"dropdown\"><option>Premier League</option><option>LaLiga</option></select><p>United 2, Forest 0</p>"
         #expect(HTMLTextExtractor.text(from: html) == "United 2, Forest 0")
         #expect(HTMLTextExtractor.text(from: "<p>We <selected>chose</selected> it.</p>") == "We chose it.")
+    }
+
+    @Test("labels side by side are separate words, and a styled first letter stays in its word")
+    func neighboursDontRunTogether() {
+        let strip = "<div><span class='d'>12/27</span><span class='t'>7:00pm</span></div>"
+        #expect(HTMLTextExtractor.text(from: strip) == "12/27 7:00pm")
+        #expect(HTMLTextExtractor.text(from: "<p><span class='cap'>T</span>he <b>Lil</b>y</p>") == "The Lily")
     }
 
     @Test("a < inside a tag ends it, so malformed markup keeps its text instead of swallowing the next tag")

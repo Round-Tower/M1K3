@@ -301,6 +301,7 @@
 //  those words off the web unless they already went, and a turn it held back has no web in the agent either. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupAnswers`: a lone web search is checked for the answer first, and a
 //  no swaps the turn's rules (`LookupCheck`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — a looked-up answer no longer reads M1K3's earlier replies (`LookupCheck.withoutReplies`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -1361,13 +1362,15 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
         var notThere = false
+        var replayed = history
         if checksLookups, plans.count == 1, ran[0].plan.tool.name == "web_search" {
+            replayed = LookupCheck.withoutReplies(history)
             let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
             notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])))
             if Task.isCancelled { return .answered }
         }
         let answered = await runPlainTurn(
-            question: question, chunks: chunks, memories: memories, history: history,
+            question: question, chunks: chunks, memories: memories, history: replayed,
             instructions: instructions, observation: observation,
             rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation

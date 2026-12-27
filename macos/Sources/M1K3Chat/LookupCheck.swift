@@ -23,6 +23,7 @@
 //  Signed: Kev + claude-opus-5-6, 2026-12-27, Confidence 0.8 (one brain, invented pages; the time it adds on a phone is
 //  unmeasured). Prior: none (new file).
 //
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — (evening) `withoutReplies`, from Kev's first try of the build. Confidence 0.8.
 
 import Foundation
 import M1K3Inference
@@ -70,6 +71,15 @@ enum LookupCheck {
     /// Only a plain no changes the turn. Anything else, silence included, answers as before.
     static func saysNotThere(_ reply: String) -> Bool {
         firstWord(reply, ended: true) == "no"
+    }
+
+    /// The chat as the answer reads it: what the person said, and only that M1K3 answered. Its own words outweigh the
+    /// page. After one wrong "there are no games today", a page listing the day's games was read as "none" 8 times in 8
+    /// (1 in 8 in a new chat), and being told its answer may be wrong, three ways, hardly moved it. Without them it read
+    /// the page nearly as a new chat does, and 24 follow-ups went as well as with them (45 of 48 both ways, 2026-12-27).
+    /// The check above still reads the last reply, so "and the last one back?" is judged with it in view.
+    static func withoutReplies(_ history: [ChatTurn]) -> [ChatTurn] {
+        history.map { $0.role == .assistant ? ChatTurn(role: .assistant, text: "(answered)") : $0 }
     }
 
     /// `AgentRAGResponder.dispatchRules` after a no.

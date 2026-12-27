@@ -11,6 +11,7 @@
 //  tests moved verbatim; only the access level of four members changed.
 //  Prior: FetchPageTool.swift (Kev + claude-fable-5, 2026-06-10, and its reviews through 2026-10-28)
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — labels side by side get a space between them. Confidence 0.85.
 
 import Foundation
 
@@ -75,6 +76,11 @@ public enum HTMLTextExtractor {
             of: "(?i)</(p|div|h[1-6]|li|tr|td|th|section|article|ul|ol|table)>|<br[^<>]*>",
             with: "\n",
             options: .regularExpression
+        )
+        // Two labels side by side are two words: "12/27" and "7:00pm" came out as "12/277:00pm" (GiveMeSport, 2026-12-27).
+        // Only a closer that meets an opener: a styled first letter (`<span>T</span>he`) stays in its word.
+        work = work.replacingOccurrences(
+            of: "(?i)</(span|a|button|label|time)>(?=<(span|a|button|label|time)[ >])", with: " ", options: .regularExpression
         )
         work = work.replacingOccurrences(of: tag, with: "", options: .regularExpression)
         work = decodeEntities(work)
