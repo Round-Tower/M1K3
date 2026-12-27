@@ -265,9 +265,9 @@ struct MiniLiveEvalTests {
                 }
                 let embedder = NLSentenceEmbedder()
                 // `M1K3_AFM_EVAL_DISPATCH=1`: router-invoked tools, Mini picking the tool.
-                var dispatchPicker: (@Sendable (String, String) async -> ToolPick?)?
+                var dispatchPicker: (@Sendable (String, String, String?) async -> ToolPick?)?
                 if evalEnvironment["M1K3_AFM_EVAL_DISPATCH"] == "1" {
-                    dispatchPicker = { question, menu in
+                    dispatchPicker = { question, menu, _ in
                         await ToolRouterWiring.pick(with: provider, question: question, menu: menu)
                     }
                 }

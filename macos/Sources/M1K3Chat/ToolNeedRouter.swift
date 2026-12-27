@@ -305,10 +305,10 @@ public enum ToolNeedRouter {
 public struct PlainTurnRoute: Sendable {
     public let decide: @Sendable (String) -> ToolNeedRouter.Decision
     public let instructions: String?
-    /// On a turn that needs a tool: names ONE tool from the menu (question, menu),
-    /// which the app then runs itself (ToolDispatch). nil, or a nil pick, keeps the
+    /// On a turn that needs a tool: names ONE tool from the menu (question, menu, and what the user said
+    /// before it, `ToolDispatch.saidBefore`), which the app then runs itself (ToolDispatch). nil, or a nil pick, keeps the
     /// agent turn.
-    public let pick: (@Sendable (String, String) async -> ToolPick?)?
+    public let pick: (@Sendable (String, String, String?) async -> ToolPick?)?
     /// The search head (#713, `toolSearchHead`): does this turn need the web? Asked only when the
     /// pick reads the web; `.local` takes the web reads back out (`ToolDispatch.searchCorrected`).
     /// nil keeps every pick as the picker named it.
@@ -323,7 +323,7 @@ public struct PlainTurnRoute: Sendable {
     public init(
         decide: @escaping @Sendable (String) -> ToolNeedRouter.Decision,
         instructions: String?,
-        pick: (@Sendable (String, String) async -> ToolPick?)? = nil,
+        pick: (@Sendable (String, String, String?) async -> ToolPick?)? = nil,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil,
         noneTakesAgent: Bool = false,
         quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil

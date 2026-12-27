@@ -755,6 +755,26 @@ def test_router_quick_follows_the_mac_default_under_dispatch():
         _trig(router="off", router_quick=True)
 
 
+def test_router_last_message_follows_the_mac_default_and_reaches_the_trigger(tmp_path, monkeypatch, capsys):
+    name = "M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE"
+    assert _trig(router="dispatch")[name] == "1"
+    assert name not in _trig(router="dispatch", router_last_message=False)
+    assert name not in _trig(router="off")
+    with pytest.raises(ValueError):
+        _trig(router="off", router_last_message=True)
+    app = tmp_path / "M1K3.app"
+    (app / "Contents").mkdir(parents=True)
+    with open(app / "Contents/Info.plist", "wb") as handle:
+        plistlib.dump({"CFBundleIdentifier": rc.BUNDLE_ID}, handle)
+    monkeypatch.setattr(rc, "sh", lambda *cmd: BATT_AC if cmd[-1] == "batt" else PMSET_G)
+    monkeypatch.setattr(rc, "running_instances", list)
+    base = ["--name", "x", "--brains", "big", "--app", str(app), "--dry-run", "--router", "dispatch"]
+    assert rc.main(base) == 0
+    assert f'"{name}": "1"' in capsys.readouterr().out
+    assert rc.main([*base, "--no-router-last-message"]) == 0
+    assert name not in capsys.readouterr().out
+
+
 def test_router_none_agent_follows_the_mac_default_under_dispatch():
     # 2026-11-19: the Mac app sends a picker `none` to the agent turn (`toolNoneToAgent`, `whenUnset: true`), so a
     # dispatch run wires like it unless --no-router-none-agent says otherwise; refused without dispatch.

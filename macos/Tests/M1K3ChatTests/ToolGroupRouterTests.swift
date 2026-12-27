@@ -200,14 +200,16 @@ private struct StubPickFailure: Error {}
 struct ToolPickCascadeTests {
     private actor RecordingPicker: ToolPicking {
         private(set) var calls = 0
+        private(set) var heard: [(message: String, instructions: String)] = []
         private let answer: (tool: String, query: String)?
 
         init(answer: (tool: String, query: String)?) {
             self.answer = answer
         }
 
-        func pickTool(message _: String, instructions _: String) async throws -> (tool: String, query: String) {
+        func pickTool(message: String, instructions: String) async throws -> (tool: String, query: String) {
             calls += 1
+            heard.append((message, instructions))
             guard let answer else { throw StubPickFailure() }
             return answer
         }
@@ -233,6 +235,55 @@ struct ToolPickCascadeTests {
         )
         #expect(pick == ToolPick(tool: "datetime", query: ""))
         #expect(await fallback.calls == 0)
+    }
+
+    @Test("Apple's pick reads the user's last message beside the new one, with the rule for it; the head reads the new one")
+    func lastMessageReachesApplesPick() async throws {
+        let picker = RecordingPicker(answer: ("web_search", "Munster try scorers"))
+        let head = Mutex<[String]>([])
+        _ = await ToolRouterWiring.cascade(
+            question: "Who got the tries?", menu: "MENU", before: "Did Munster win last night?",
+            classify: { question in
+                head.withLock { $0.append(question) }
+                return nil
+            }, fallback: picker
+        )
+        let heard = try #require(await picker.heard.first)
+        #expect(heard.message == "Said before: Did Munster win last night?\nNew message: Who got the tries?")
+        #expect(heard.instructions.contains(ToolDispatch.saidBeforeInstructions))
+        #expect(heard.instructions.hasSuffix("\n\nMENU"))
+        #expect(head.withLock { $0 } == ["Who got the tries?"])
+    }
+
+    @Test("with nothing before it, Apple's pick is asked exactly as it was")
+    func firstMessageIsUnchanged() async throws {
+        let picker = RecordingPicker(answer: ("web_search", "x"))
+        _ = await ToolRouterWiring.cascade(question: "q", menu: "m", classify: nil, fallback: picker)
+        let heard = try #require(await picker.heard.first)
+        #expect(heard.message == "q")
+        #expect(heard.instructions == ToolDispatch.pickerInstructions + "\n\nm")
+    }
+
+    @Test("the last message rides on the Mac by default, off elsewhere and never on Mini, and the eval can turn it off")
+    func lastMessageWiring() throws {
+        var root = URL(filePath: #filePath).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: root.appending(path: "Package.swift").path) {
+            root = root.deletingLastPathComponent()
+            try #require(root.path != "/", "no Package.swift above \(#filePath)")
+        }
+        let shell = try String(
+            contentsOf: root.appending(path: "M1K3App/AppEnvironment+ChatHistory.swift"), encoding: .utf8
+        )
+        #expect(shell.contains("seesLastMessage: ToolRouterWiring.seesLastMessageEnabled(whenUnset: true)"))
+        let suite = "ToolPickCascadeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(!ToolRouterWiring.seesLastMessageEnabled(defaults))
+        defaults.set(false, forKey: ToolRouterWiring.seesLastMessageKey)
+        #expect(!ToolRouterWiring.seesLastMessageEnabled(defaults, whenUnset: true))
+        #expect(ToolRouterWiring.before("said", seesLastMessage: true, mini: false) == "said")
+        #expect(ToolRouterWiring.before("said", seesLastMessage: false, mini: false) == nil)
+        #expect(ToolRouterWiring.before("said", seesLastMessage: true, mini: true) == nil)
     }
 
     @Test("an abstaining or absent head hands over to Apple's pick; a failed pick is the agent's")

@@ -66,9 +66,13 @@
 //  turn that names no time or date is dropped ("What did I ask you first in this chat?" ×2, "Which of those needs the
 //  least preparation?"), so a corrected `none` answers plain. A closed cue list in the shipped Latin-script languages;
 //  any other script keeps the pick. The challenger's language-neutral alternative to more router cues. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `saidBefore`: the picker reads the user's last message beside the new
+//  one. Their words can now reach a web query one message later; a chat holding a file still has no web. Confidence
+//  0.8 on the picks (45 chats, two wordings tried on them).
 
 import Foundation
 import M1K3Agent
+import M1K3Inference
 
 /// A tool choice for one turn: a tool name ("none" when nothing is needed) and
 /// the query, URL or topic it should get. Empty query = use the user's words.
@@ -125,6 +129,37 @@ public enum ToolDispatch {
     tool: pick none. Writing or explaining code is none. Questions about you, your abilities \
     or this conversation (greetings, "what can you do", "who are you", "help") are none.
     """
+
+    /// Added to the picker's rules when the user has said something before in this chat (2026-12-27). Alone, "Who got
+    /// the tries?" went to the user's notes and "Where?" to the Mac's location. Measured on 45 second messages: 15
+    /// right on the message alone, 31 with this, needless web reads 6 and 6. Two wordings that pressed harder for the
+    /// web scored lower (25) or searched on 17; don't reword it unmeasured.
+    static let saidBeforeInstructions = """
+    The user is mid-chat. You are given what they said just before, then their new message. Route only the new \
+    message; what they said before tells you what it is about, so write any query to stand on its own. If what they \
+    said before, or M1K3's answer to it, already holds the answer, or the new message changes or carries on that \
+    work, pick none.
+    """
+
+    /// The most of the earlier message the picker reads.
+    static let saidBeforeLimit = 300
+
+    /// What the user last said before this turn, on one line, or nil on a first message. Their words only: M1K3's never
+    /// shape a search the user didn't type (Kev, 2026-11-02), and a reply can carry a web page's text. A yes or a
+    /// thanks says nothing, so the message before it speaks. A file's text stays out.
+    static func saidBefore(_ history: [ChatTurn]) -> String? {
+        for turn in history.reversed() where turn.role == .user {
+            let said = FileAttachment.omittingContextBlocks(from: turn.text)
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if !said.isEmpty, !ToolNeedRouter.isContentFree(said) { return String(said.prefix(saidBeforeLimit)) }
+        }
+        return nil
+    }
+
+    /// What the picker is asked: the message, or the two together.
+    static func pickerMessage(_ question: String, before: String?) -> String {
+        before.map { "Said before: \($0)\nNew message: \(question)" } ?? question
+    }
 
     static let menuLines: [String: String] = [
         "datetime": "the current date or time",

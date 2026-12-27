@@ -71,6 +71,8 @@
 //  Review: claude-opus-5-5, 2026-11-21 (pre-push review fold) — a cancelled pick is a stopped turn, not an outage: no failure
 //  line and no picker-failed stage. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `toolQuickPick` (QuickPick) in front of the cascade on every brain but Mini; `PickStage.quick`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolPickerSeesLastMessage`: Apple's pick reads the user's last message too
+//  (`ToolDispatch.saidBefore`). The group head and the gate still read the new one alone. Confidence 0.8.
 //
 
 import Foundation
@@ -172,6 +174,20 @@ public enum ToolRouterWiring {
         flag(quickPickKey, defaults, whenUnset: whenUnset)
     }
 
+    /// Apple's picker reads the user's last message beside the new one (`ToolDispatch.saidBefore`), on a brain that
+    /// isn't Mini. Absent = the shell's default: ON on the Mac (`M1K3 -toolPickerSeesLastMessage NO` is the off
+    /// arm), OFF on iOS until a phone run.
+    public static let seesLastMessageKey = "toolPickerSeesLastMessage"
+
+    public static func seesLastMessageEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
+        flag(seesLastMessageKey, defaults, whenUnset: whenUnset)
+    }
+
+    /// What the picker is told: nothing with the flag off, or on Mini, whose answers weren't measured with it.
+    static func before(_ said: String?, seesLastMessage: Bool, mini: Bool) -> String? {
+        seesLastMessage && !mini ? said : nil
+    }
+
     /// An explicit setting wins; absent, the shell's default (`whenUnset`). The shells choose:
     /// the Mac turns the router flags on (the 2026-10-10 arm); iOS turns `allTiers` on (2026-11-02)
     /// and keeps the head and chains off until a phone run.
@@ -207,12 +223,12 @@ public enum ToolRouterWiring {
     public static func route(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false, quickPick: Bool = false
+        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false
     ) -> PlainTurnRoute? {
         compose(
             provider: provider, enabled: enabled, dispatch: dispatch, groupRouter: groupRouter,
             allTiers: allTiers, chain: chain, searchHead: searchHead, noneToAgent: noneToAgent, quickPick: quickPick,
-            embedder: turnEmbedder
+            seesLastMessage: seesLastMessage, embedder: turnEmbedder
         )
     }
 
@@ -221,12 +237,12 @@ public enum ToolRouterWiring {
     static func compose(
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
-        noneToAgent: Bool = false, quickPick: Bool = false, embedder: OneTurnEmbedder
+        noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, embedder: OneTurnEmbedder
     ) -> PlainTurnRoute? {
         guard enabled else { return nil }
         let mini = servedMini(provider)
         guard mini != nil || allTiers else { return nil }
-        var picker: (@Sendable (String, String) async -> ToolPick?)?
+        var picker: (@Sendable (String, String, String?) async -> ToolPick?)?
         if dispatch {
             let fallback: (any ToolPicking)? = mini ?? fallbackPicker
             // Typed if/else, not a ternary closure: that shape crashed the app build's
@@ -236,8 +252,12 @@ public enum ToolRouterWiring {
                 classify = { ToolGroupRouter.pick(for: $0, embed: embedder.vector, chain: chain) }
             }
             // `[classify]`: a captured var can't be read from a @Sendable closure (Swift 6).
-            picker = { [classify] question, menu in
-                await cascade(question: question, menu: menu, classify: classify, fallback: fallback, chain: chain)
+            let isMini = mini != nil
+            picker = { [classify] question, menu, said in
+                await cascade(
+                    question: question, menu: menu, before: before(said, seesLastMessage: seesLastMessage, mini: isMini),
+                    classify: classify, fallback: fallback, chain: chain
+                )
             }
         }
         // The search head only vetoes a pick, so it rides only where there is one.
@@ -269,7 +289,7 @@ public enum ToolRouterWiring {
     /// The pick for a tools-verdict turn: the group head if it speaks, else the
     /// fallback picker, else nil (the agent turn). Each stage fails open to the next.
     static func cascade(
-        question: String, menu: String,
+        question: String, menu: String, before: String? = nil,
         classify: (@Sendable (String) -> ToolPick?)?, fallback: (any ToolPicking)?, chain: Bool = false
     ) async -> ToolPick? {
         if let picked = classify?(question) {
@@ -284,7 +304,7 @@ public enum ToolRouterWiring {
         // Timed (2026-10-25): the Lil Release baseline put the picker route's first token at 3.8 s against
         // 0.65 s on the chat route — the pick itself was the gap's prime suspect and nothing logged it.
         let started = ContinuousClock.now
-        let outcome = await attempt(with: fallback, question: question, menu: menu, chain: chain)
+        let outcome = await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain)
         let elapsed = started.duration(to: .now)
         let summary = pickSummary(tool: outcome.pick?.tool, elapsed: elapsed, failure: outcome.failure)
         log.notice("\(summary, privacy: .public)")
@@ -328,15 +348,17 @@ public enum ToolRouterWiring {
 
     /// A pick and, when it threw, why (`failureReason`): the cascade logs it, `pick` drops it.
     static func attempt(
-        with picker: some ToolPicking, question: String, menu: String, chain: Bool = false
+        with picker: some ToolPicking, question: String, menu: String, before: String? = nil, chain: Bool = false
     ) async -> (pick: ToolPick?, failure: String?) {
-        let rules = chain
-            ? ToolDispatch.pickerInstructions + "\n" + ToolDispatch.chainInstructions
-            : ToolDispatch.pickerInstructions
+        let rules = [
+            ToolDispatch.pickerInstructions, chain ? ToolDispatch.chainInstructions : nil,
+            before == nil ? nil : ToolDispatch.saidBeforeInstructions,
+        ].compactMap(\.self).joined(separator: "\n")
         let instructions = rules + "\n\n" + menu
+        let message = ToolDispatch.pickerMessage(question, before: before)
         do {
             if chain {
-                let picks = try await picker.pickTools(message: question, instructions: instructions)
+                let picks = try await picker.pickTools(message: message, instructions: instructions)
                 guard let first = picks.first else { return (nil, nil) }
                 let pick = ToolPick(
                     tool: first.tool, query: first.query,
@@ -344,7 +366,7 @@ public enum ToolRouterWiring {
                 )
                 return (pick, nil)
             }
-            let choice = try await picker.pickTool(message: question, instructions: instructions)
+            let choice = try await picker.pickTool(message: message, instructions: instructions)
             return (ToolPick(tool: choice.tool, query: choice.query), nil)
         } catch is CancellationError {
             // A stopped turn, not an outage: no failure line, and the eval's outage flag stays quiet.

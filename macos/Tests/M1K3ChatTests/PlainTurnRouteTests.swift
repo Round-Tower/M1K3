@@ -413,7 +413,7 @@ struct PlainTurnRouteTests {
         let picks = Mutex(0)
         let route = PlainTurnRoute(
             decide: { _ in .init(verdict: .tools, probability: 0.66) }, instructions: nil,
-            pick: { @Sendable _, _ in
+            pick: { @Sendable _, _, _ in
                 picks.withLock { $0 += 1 }
                 return ToolPick(tool: ToolPick.noTool, query: "")
             }
@@ -449,7 +449,7 @@ struct PlainTurnRouteTests {
         let picked = Mutex<[String]>([])
         let route = PlainTurnRoute(
             decide: { _ in .init(verdict: .tools, probability: 0.95) }, instructions: nil,
-            pick: { @Sendable message, _ in
+            pick: { @Sendable message, _, _ in
                 picked.withLock { $0.append(message) }
                 return ToolPick(tool: ToolPick.noTool, query: "")
             }
@@ -512,7 +512,7 @@ struct PlainTurnRouteTests {
         let picks = Mutex(0)
         let route = PlainTurnRoute(
             decide: { _ in .init(verdict: .tools, probability: 0.9) }, instructions: nil,
-            pick: { @Sendable _, _ in
+            pick: { @Sendable _, _, _ in
                 picks.withLock { $0 += 1 }
                 return ToolPick(tool: ToolPick.noTool, query: "")
             }
@@ -533,7 +533,7 @@ struct PlainTurnRouteTests {
         let provider = RouteProvider(["It failed under load."])
         let route = PlainTurnRoute(
             decide: { _ in .init(verdict: .tools, probability: 0.9) }, instructions: nil,
-            pick: { @Sendable _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
+            pick: { @Sendable _, _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
         )
         let responder = AgentRAGResponder(
             store: store, embedder: embedder, provider: provider,

@@ -656,7 +656,8 @@ extension AppEnvironment {
                     // A picker `none` takes the agent turn (2026-11-19 route control); `-toolNoneToAgent NO` is off.
                     noneToAgent: ToolRouterWiring.noneToAgentEnabled(whenUnset: true),
                     // The quick pick, before Apple's 3 s one (2026-12-25); `-toolQuickPick NO` is off.
-                    quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true)
+                    quickPick: ToolRouterWiring.quickPickEnabled(whenUnset: true),
+                    seesLastMessage: ToolRouterWiring.seesLastMessageEnabled(whenUnset: true)
                 )
             },
             excludedKinds: excludedKinds

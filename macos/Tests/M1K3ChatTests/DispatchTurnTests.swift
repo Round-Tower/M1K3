@@ -137,14 +137,15 @@ private func run(
     activity: Activity = Activity(), question: String = "what time is it?", ageClause: String? = nil,
     egress: String? = nil, store: KnowledgeStore? = nil, history: [ChatTurn] = [],
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
-    verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil,
+    verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
         instructions: nil,
-        pick: hasPicker ? { @Sendable _, _ in
+        pick: hasPicker ? { @Sendable _, _, before in
             asked?.log.withLock { $0.append("slow picker") }
+            told?.log.withLock { $0.append(before ?? "nothing") }
             return pick
         } : nil,
         staysLocal: staysLocal,
@@ -165,6 +166,52 @@ private func run(
         text = StreamFold.fold(current: text, chunk: piece)
     }
     return text
+}
+
+/// What the slow picker is told about the chat (2026-12-27): the user's own last words, never M1K3's.
+struct PickerSeesLastMessageTests {
+    private func told(after history: [ChatTurn]) async throws -> [String] {
+        let told = Calls()
+        let clock = Recording(name: "datetime", output: "now", calls: Calls())
+        _ = try await run(
+            Scripted(["An answer.", "An answer."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
+            question: "who got the tries?", history: history, told: told
+        )
+        return told.log.withLock { $0 }
+    }
+
+    @Test("the picker gets what the user said before, and none of what M1K3 said")
+    func usersWordsOnly() async throws {
+        #expect(try await told(after: [
+            ChatTurn(role: .user, text: "Hello"), ChatTurn(role: .assistant, text: "Howya."),
+            ChatTurn(role: .user, text: "Did Munster win last night?"),
+            ChatTurn(role: .assistant, text: "They did, 24 to 17 against Leinster."),
+        ]) == ["Did Munster win last night?"])
+    }
+
+    @Test("a first message has nothing before it")
+    func firstMessage() async throws {
+        #expect(try await told(after: []) == ["nothing"])
+    }
+
+    @Test("a yes or a thanks says nothing, so the message before it speaks")
+    func contentFreeIsSkipped() {
+        let history = [
+            ChatTurn(role: .user, text: "Any trains to Belfast?"), ChatTurn(role: .assistant, text: "Will I look?"),
+            ChatTurn(role: .user, text: "Yes. Please."), ChatTurn(role: .assistant, text: "Here you go."),
+        ]
+        #expect(ToolDispatch.saidBefore(history) == "Any trains to Belfast?")
+        #expect(ToolDispatch.saidBefore([ChatTurn(role: .assistant, text: "Morning.")]) == nil)
+    }
+
+    @Test("a long message is cut and kept on one line, and a file's text never rides along")
+    func boundedAndNoFiles() throws {
+        let long = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: "one\ntwo " + String(repeating: "a", count: 900))]))
+        #expect(long.hasPrefix("one two a") && long.count == ToolDispatch.saidBeforeLimit)
+        let block = FileAttachment(filename: "lease.txt", extractedText: "PURPLE-HERON").contextBlock
+        let said = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: block + "\n\nTidy this")]))
+        #expect(said.hasSuffix("Tidy this") && !said.contains("PURPLE-HERON") && !said.contains("lease.txt"))
+    }
 }
 
 /// The quick pick in the responder (2026-12-25): it reads the retrieval vector, answers before the slow picker, and

@@ -149,7 +149,7 @@ enum ChatCurveStage {
             if routerArm == "dispatch" {
                 let route = ToolRouterWiring.route(
                     provider: provider, enabled: true, dispatch: true, groupRouter: true, allTiers: true, chain: true,
-                    noneToAgent: true, quickPick: true
+                    noneToAgent: true, quickPick: true, seesLastMessage: true
                 )
                 plainRoute = { route }
             }

@@ -484,7 +484,8 @@ enum ChatEvalStage {
                 chain: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHAIN") == "1",
                 searchHead: searchHead,
                 noneToAgent: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT") == "1",
-                quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1"
+                quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1",
+                seesLastMessage: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE") == "1"
             )
             plainRoute = { route }
         default:

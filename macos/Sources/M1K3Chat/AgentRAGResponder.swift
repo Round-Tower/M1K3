@@ -840,7 +840,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         if let quick { Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)") }
         var picker = slowPicker
         if let quick {
-            picker = { _, _ in
+            picker = { _, _, _ in
                 ToolRouterWiring.pickRecorder?.record(.quick)
                 return quick
             }
@@ -1190,7 +1190,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// which may search once more (two stacked failures: accepted).
     private func runDispatchedTurn(
         question: String,
-        picker: @Sendable (String, String) async -> ToolPick?,
+        picker: @Sendable (String, String, String?) async -> ToolPick?,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
         tools: [any AgentTool],
@@ -1208,7 +1208,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 instructions: instructions, onActivity: onActivity, continuation: continuation
             ) ? .answered : .agent(tools)
         }
-        guard let picked = await picker(question, ToolDispatch.menu(palette: tools)) else {
+        guard let picked = await picker(
+            question, ToolDispatch.menu(palette: tools), ToolDispatch.saidBefore(history)
+        ) else {
             Self.log.notice("tool dispatch: no pick — the agent turn answers")
             return .agent(tools)
         }
