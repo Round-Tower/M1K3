@@ -79,6 +79,9 @@ struct ChatChromeScanTests {
         #expect(reads == 1 && window.contains("ChatSession.onDeviceMessageIDs(env.chat.messages)"))
         #expect(!window.contains("env.speechHighlight"), "the spoken word is back in the window's body")
         #expect(window.contains("env.chat.hasMessages"))
+        // The sidebar sits beside every answer, and its list comes off the disk.
+        let sidebar = try Self.code("M1K3App/SidebarView.swift")
+        #expect(!sidebar.contains("env.chat.messages") && sidebar.contains("env.chat.hasMessages"))
     }
 
     @Test("following a streaming answer never animates: an ease restarted at every flush never finishes")
