@@ -156,9 +156,9 @@ public enum ChatEvalStubPalette {
     /// battery tool is there to run, and adding them to `specs` would change every tool-use cell.
     public static let device: [ChatEvalStubSpec] = [
         reading("battery_status", "Get this Mac's battery health: charge, charging state, time estimate and condition.",
-                "This Mac's battery is at 64%, not charging, about 5 hours left. Condition: normal."),
+                "This Mac's battery is at 71%, not charging, about 6 hours left. Condition: normal."),
         reading("system_status", "Get this Mac's battery, free disk space and uptime.",
-                "Battery 64%. Free disk space: 212 GB of 994 GB. Up 3 days."),
+                "Battery 71%. Free disk space: 212 GB of 994 GB. Up 3 days."),
         reading("calendar_peek", "The user's next few calendar events, today and tomorrow — titles and times.",
                 "Today: 15:30 Dentist. Tomorrow: 10:00 Coffee with Orla."),
         reading("current_location", "The user's current location — a coarse area by default.",

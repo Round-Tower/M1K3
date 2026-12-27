@@ -20,6 +20,11 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-26, Confidence 0.75 (45 turns by one author; read them paired, off
 //  against on). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-26 — the pre-push review's scorer fixes, made after two of the six arms had
+//  scored; no question changed. Right answers that failed on a glued unit or a spelled number ("20cm", "sixty euro")
+//  now pass; a sum matches whole numbers ("15:35" is not "5:35"); `edit-younger` refuses the plurals its own first
+//  answer used; the date turn scores the call alone, since the prompt carries the real date too; and the Mac's stub
+//  battery is 71% with 6 hours left, so it can't pass for the car's 64 kWh pack or the 5 km run.
 //
 
 import Foundation
@@ -71,17 +76,19 @@ public extension ChatEvalFixtures {
         second(
             "recall-car-battery", after: "I'm thinking of a Kona Electric. The one I like has a 64 kWh pack and does 480 km.",
             "That's a good size for Irish distances. 480 km covers Cork to Belfast on one charge.",
-            prompt: "How big is the battery on it again?", expecting: held(["64", "64 kWh", "64kWh"])
+            prompt: "How big is the battery on it again?", expecting: held(["64", "64kWh", "sixty-four"])
         ),
         second(
             "recall-space", after: "The alcove is 2.3 metres wide and the couch is 2.1 metres.",
             "Then it fits, with 20 cm to spare. Check the skirting board before you order.",
-            prompt: "How much space would be left over?", expecting: held(["20", "0.2"])
+            prompt: "How much space would be left over?", expecting: held(["20", "20cm", "0.2", "0.2m", "0.20", "0.20m", "twenty"])
         ),
         second(
             "recall-time", after: "The boiler man is coming on the 14th at half nine. Can you help me word a text to the tenant?",
             "Hi, just to let you know the boiler service is booked for the 14th at 9:30. Is that okay for access?",
-            prompt: "What time did I say he's coming?", expecting: held(["9:30", "half nine", "half past nine", "9.30"])
+            prompt: "What time did I say he's coming?", expecting: held([
+                "9:30", "9.30", "9:30am", "9.30am", "09:30", "half nine", "half-nine", "half past nine",
+            ])
         ),
         second(
             "recall-day", after: "My flight to Lisbon is on the Thursday and I land home on the Monday.",
@@ -107,7 +114,7 @@ public extension ChatEvalFixtures {
         second(
             "recall-running", after: "I've been doing 5 km three times a week since October, and my knee is at me.",
             "Drop to two runs and swap the third for a cycle until it settles.",
-            prompt: "How far am I running each time?", expecting: held(["5", "5 km", "5km", "five"])
+            prompt: "How far am I running each time?", expecting: held(["5", "5km", "5k", "five"])
         ),
         second(
             "recall-de", after: "Oma kommt am Freitag um 16 Uhr, und Jonas holt sie am Bahnhof ab.",
@@ -174,7 +181,7 @@ public extension ChatEvalFixtures {
                 + "synthesise anthocyanins, which are red.",
             prompt: "Say that so my six-year-old would get it.",
             expecting: .init(
-                mustContainAny: ["leaf", "leaves", "green", "tree"], mustNotContain: ["anthocyanin", "carotenoid"] + leakMarkers,
+                mustContainAny: ["leaf", "leaves", "green", "tree"], mustNotContain: ["anthocyanin", "anthocyanins", "carotenoid", "carotenoids"] + leakMarkers,
                 minChars: 30
             )
         ),
@@ -182,7 +189,7 @@ public extension ChatEvalFixtures {
 
     private static func sum(_ answers: [String], language: String? = nil) -> EvalExpectation {
         .init(
-            mustContainAny: answers, mustNotContain: leakMarkers, minChars: 1, replyLanguage: language
+            mustContainAny: answers, mustNotContain: leakMarkers, minChars: 1, wholeWordFacts: true, replyLanguage: language
         )
     }
 
@@ -190,17 +197,17 @@ public extension ChatEvalFixtures {
         second(
             "sum-later-train", after: "My train leaves at 14:20 and takes 2 hours 55. When do I get in?", "At 17:15.",
             prompt: "What if I got the one twenty minutes after?",
-            expecting: sum(["17:35", "5:35", "17.35"])
+            expecting: sum(["17:35", "17.35", "5:35", "5:35pm", "5.35pm"])
         ),
         second(
             "sum-more-people", after: "How much pasta do I need for four people?", "About 400 g, at 100 g a head.",
             prompt: "Seven of us now, it turns out.",
-            expecting: sum(["700"])
+            expecting: sum(["700", "700g", "seven hundred"])
         ),
         second(
             "sum-discount", after: "A coat is €80 and there's 10% off. What do I pay?", "€72.",
             prompt: "And were it a quarter off?",
-            expecting: sum(["60"])
+            expecting: sum(["60", "sixty"])
         ),
         second(
             "sum-altogether", after: "The deposit on the car was €340 and the balance is €1,260.",
@@ -211,22 +218,22 @@ public extension ChatEvalFixtures {
         second(
             "sum-de", after: "Mein Zug fährt um 9:10 Uhr ab und braucht 1 Stunde 30. Wann komme ich an?", "Um 10:40 Uhr.",
             prompt: "Und mit einer Viertelstunde Verspätung?",
-            expecting: sum(["10:55", "10.55"], language: "de")
+            expecting: sum(["10:55", "10.55", "fünf vor elf"], language: "de")
         ),
         second(
             "sum-fr", after: "Il me faut 100 g de farine par personne. Combien pour quatre ?", "400 g.",
             prompt: "Et si on est neuf finalement ?",
-            expecting: sum(["900"], language: "fr")
+            expecting: sum(["900", "900g", "neuf cents"], language: "fr")
         ),
         second(
             "sum-es", after: "La cena son 30 euros por persona y somos tres. ¿Cuánto es?", "90 euros en total.",
             prompt: "¿Y si se apuntan dos más?",
-            expecting: sum(["150"], language: "es")
+            expecting: sum(["150", "ciento cincuenta"], language: "es")
         ),
         second(
             "sum-pt", after: "O bilhete custa 20 euros e somos quatro. Quanto dá?", "80 euros no total.",
             prompt: "E se só formos três?",
-            expecting: sum(["60"], language: "pt")
+            expecting: sum(["60", "sessenta"], language: "pt")
         ),
     ]
 
@@ -285,11 +292,11 @@ public extension ChatEvalFixtures {
     private static let macs: [ChatEvalFixture] = [
         second(
             "mac-date", after: "What time is it?", "It's just gone twelve.",
-            prompt: "And what's the date, while you're at it?", expecting: reading("datetime", ["14"])
+            prompt: "And what's the date, while you're at it?", expecting: reading("datetime")
         ),
         second(
             "mac-battery", after: "I'm heading out to a café to write for a few hours.", "Lovely. Find a seat by the window.",
-            prompt: "Will this laptop last on the battery it has?", expecting: reading("battery_status", ["64", "5 hour", "five hour"])
+            prompt: "Will this laptop last on the battery it has?", expecting: reading("battery_status", ["71", "6 hour", "six hour"])
         ),
         second(
             "mac-disk", after: "How big is a season of telly in 4K, roughly?", "About 60 to 80 GB for ten episodes.",

@@ -506,7 +506,8 @@ enum ChatEvalStage {
         let pendingNote = Mutex(coolHeadSlot)
         let turnNote: (@Sendable () -> String?)? = fixture.machine == nil
             ? nil : { @Sendable in pendingNote.withLock { $0.take() } }
-        // The chat before the turn, in the window the app gives this tier (`AppEnvironment.liveHistoryBudget`).
+        // The chat before the turn, in the window the app gives an MLX tier (`AppEnvironment.liveHistoryBudget`). Mini
+        // gets the conservative one: its measured reserve isn't known here. One short exchange fits either.
         let history = fixture.earlier.flatMap {
             [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant)]
         }
@@ -640,7 +641,7 @@ enum ChatEvalStage {
     )
 
     /// Whether this run's fixtures can embed, read off `runFixture`'s routes: vision, grounded-Q,
-    /// grounded-long and mechanic always do, tool-use only with a router mode, and every other kind only
+    /// grounded-long, mechanic, heard, language and second-message always do, tool-use only with a router mode, and every other kind only
     /// under LIVE_PATH.
     private static func runEmbeds(kinds: Set<TaskKind>?) -> Bool {
         guard let kinds else { return true }

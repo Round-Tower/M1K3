@@ -5,7 +5,7 @@
 //  Pins the language kind (Kev, 2026-11-19: brains reply in the person's language) and the scorer's
 //  `replies in` check: every non-English turn names the language it wants back, each wave-one language
 //  covers the same task shapes, English guards that quote another language want English, and the kind
-//  sits last.
+//  sits just before second-message.
 //
 //  Signed: Kev + claude-opus-5-5, 2026-11-19, Confidence 0.8. Prior: Unknown.
 //  Review: claude-opus-5-5, 2026-11-19 — pins Lil's real spaced Japanese answer ("17 時 15 分") as a pass.

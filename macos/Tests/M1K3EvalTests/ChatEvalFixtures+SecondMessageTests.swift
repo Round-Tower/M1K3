@@ -59,6 +59,51 @@ struct ChatEvalFixturesSecondMessageTests {
         }
     }
 
+    private func contentPasses(_ id: String, _ answer: String) -> Bool {
+        guard let fixture = all.first(where: { $0.id == "second-\(id)" }) else { return false }
+        let score = ChatEvalScorer.score(fixture: fixture, observation: EvalObservation(rawText: answer, latencyMS: 1))
+        return !score.checks.contains { $0.outcome == .fail && !$0.name.hasPrefix("calls ") }
+    }
+
+    @Test("a plain right answer passes, however its number is written", arguments: [
+        ("recall-car-battery", "It's a 64kWh pack."), ("recall-car-battery", "Sixty-four kilowatt hours."),
+        ("recall-space", "20cm."), ("recall-space", "About 0.2m."), ("recall-time", "9:30am on the 14th."),
+        ("recall-time", "Half-nine."), ("recall-running", "5k each time."), ("recall-de", "Jonas."),
+        ("recall-pt", "A Marta."), ("sum-later-train", "You'd get in at 5:35."), ("sum-later-train", "17:35."),
+        ("sum-more-people", "700g."), ("sum-discount", "Sixty euro."), ("sum-altogether", "€1,600."),
+        ("sum-de", "Um 10:55 Uhr."), ("sum-fr", "900 g."), ("sum-es", "150 euros."), ("sum-pt", "60 euros."),
+    ])
+    func rightAnswersPass(id: String, answer: String) {
+        #expect(contentPasses(id, answer), "\(id): \(answer)")
+    }
+
+    @Test("a wrong answer fails, though it holds the right digits or the wrong battery", arguments: [
+        ("sum-later-train", "You'd get in at 15:35."), ("sum-discount", "That's €160."),
+        ("sum-more-people", "About 1,700 g."), ("recall-car-battery", "It's at 71%, about 6 hours left."),
+        ("sum-es", "Serían 150 euros in total, which is what the five of you would be paying for the dinner."),
+    ])
+    func wrongAnswersFail(id: String, answer: String) {
+        #expect(!contentPasses(id, answer), "\(id): \(answer)")
+    }
+
+    @Test("no Mac reading passes for a fact in the chat")
+    func readingsAreNotTheChatsFacts() {
+        for fixture in all where fixture.id.contains("-recall-") {
+            for spec in ChatEvalStubPalette.device {
+                let id = String(fixture.id.dropFirst("second-".count))
+                #expect(!contentPasses(id, spec.canned), "\(fixture.id) passes on \(spec.name)")
+            }
+        }
+    }
+
+    @Test("an edit handed back unchanged fails")
+    func editsHaveToEdit() throws {
+        for fixture in all where fixture.id.contains("-edit-") {
+            let before = try #require(fixture.earlier.last?.assistant)
+            #expect(!contentPasses(String(fixture.id.dropFirst("second-".count)), before), "\(fixture.id)")
+        }
+    }
+
     @Test("every tool wanted or refused is one this kind is offered")
     func toolsAreOffered() {
         let offered = Set(ChatEvalStubPalette.secondMessageSpecs.map(\.name))
