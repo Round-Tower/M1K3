@@ -183,11 +183,6 @@ public enum ToolRouterWiring {
         flag(seesLastMessageKey, defaults, whenUnset: whenUnset)
     }
 
-    /// What the picker is told: nothing with the flag off, or on Mini, whose answers weren't measured with it.
-    static func before(_ said: String?, seesLastMessage: Bool, mini: Bool) -> String? {
-        seesLastMessage && !mini ? said : nil
-    }
-
     /// An explicit setting wins; absent, the shell's default (`whenUnset`). The shells choose:
     /// the Mac turns the router flags on (the 2026-10-10 arm); iOS turns `allTiers` on (2026-11-02)
     /// and keeps the head and chains off until a phone run.
@@ -252,10 +247,9 @@ public enum ToolRouterWiring {
                 classify = { ToolGroupRouter.pick(for: $0, embed: embedder.vector, chain: chain) }
             }
             // `[classify]`: a captured var can't be read from a @Sendable closure (Swift 6).
-            let isMini = mini != nil
             picker = { [classify] question, menu, said in
                 await cascade(
-                    question: question, menu: menu, before: before(said, seesLastMessage: seesLastMessage, mini: isMini),
+                    question: question, menu: menu, before: said,
                     classify: classify, fallback: fallback, chain: chain
                 )
             }
@@ -279,7 +273,9 @@ public enum ToolRouterWiring {
             // LFM2.5 shown as Mini is MLX, so it counts here; where it serves, Apple's picker isn't ready and
             // every tools verdict already takes the agent turn.
             noneTakesAgent: dispatch && noneToAgent && mini == nil,
-            quickPick: quick
+            quickPick: quick,
+            // Not on Mini: its answers weren't measured with it (2026-12-27).
+            seesLastMessage: dispatch && seesLastMessage && mini == nil
         )
     }
 

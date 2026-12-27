@@ -133,8 +133,9 @@ LiteRTWindow.standard), and every trigger with a LiteRT brain in a selected tier
 so a scorecard always names it; one with no window key predates the flip and ran at 32,000. --litert-window 32000
 still works. Confidence 0.85.
 Review: Kev + claude-opus-5-6, 2026-12-26 — `--ids`: a few fixtures asked many times (minutes, not the whole kind).
-Review: Kev + claude-opus-5-6, 2026-12-27 — `--router-last-message` (M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE), likewise.
 Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` (M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK), on under dispatch like the Mac app.
+Confidence 0.85.
+Review: Kev + claude-opus-5-6, 2026-12-27 — `--router-last-message` (M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE), likewise.
 Confidence 0.85.
 """
 

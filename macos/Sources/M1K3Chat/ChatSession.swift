@@ -1936,7 +1936,10 @@ public final class ChatSession {
         messages.compactMap { message -> ChatTurn? in
             guard case .complete = message.status, !message.text.isEmpty,
                   message.contextExcluded != true else { return nil }
-            return ChatTurn(role: message.role == .user ? .user : .assistant, text: message.text)
+            return ChatTurn(
+                role: message.role == .user ? .user : .assistant, text: message.text,
+                readTheWeb: message.role == .assistant && !ToolDispatch.webSourced.isDisjoint(with: message.toolsUsed ?? [])
+            )
         }
     }
 

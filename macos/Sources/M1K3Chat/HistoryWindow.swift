@@ -55,10 +55,13 @@ public struct ChatTurn: Sendable, Equatable {
 
     public let role: Role
     public let text: String
+    /// A reply that read the web (`ToolDispatch.webSourced`): what the user asked for it has already left this device.
+    public let readTheWeb: Bool
 
-    public init(role: Role, text: String) {
+    public init(role: Role, text: String, readTheWeb: Bool = false) {
         self.role = role
         self.text = text
+        self.readTheWeb = readTheWeb
     }
 }
 

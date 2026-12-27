@@ -149,7 +149,7 @@ public enum ToolNeedRouter {
     /// A reply with nothing in it for a tool: every word is a yes, a no, a thanks, praise or a
     /// filler ("Yes. Please.", "Ok, thanks", "No ta", "Cheers Mike", 👍). Such a turn is chat at any
     /// score: Kev's iPhone, 2026-11-02, scored "Yes. Please." after a story offer at 0.799, and
-    /// Apple's picker, which reads only this message, invented a New York weather search.
+    /// Apple's picker, which then read only this message, invented a New York weather search.
     ///
     /// A WHOLE-TURN whitelist, matched longest phrase first: any other word ("yes, Cork", "do it
     /// again", "more") is not content-free and keeps today's route, so a miss costs nothing.
@@ -319,6 +319,8 @@ public struct PlainTurnRoute: Sendable {
     /// The quick pick (`toolQuickPick`): this turn's question, the vector it was embedded to for retrieval and that
     /// vector's space → a pick, or nil to ask `pick` as before.
     public let quickPick: (@Sendable (String, [Float], String) -> ToolPick?)?
+    /// `pick` is told what the user said before (`toolPickerSeesLastMessage`).
+    public let seesLastMessage: Bool
 
     public init(
         decide: @escaping @Sendable (String) -> ToolNeedRouter.Decision,
@@ -326,7 +328,8 @@ public struct PlainTurnRoute: Sendable {
         pick: (@Sendable (String, String, String?) async -> ToolPick?)? = nil,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil,
         noneTakesAgent: Bool = false,
-        quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
+        quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil,
+        seesLastMessage: Bool = false
     ) {
         self.decide = decide
         self.instructions = instructions
@@ -334,6 +337,7 @@ public struct PlainTurnRoute: Sendable {
         self.staysLocal = staysLocal
         self.noneTakesAgent = noneTakesAgent
         self.quickPick = quickPick
+        self.seesLastMessage = seesLastMessage
     }
 }
 

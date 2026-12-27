@@ -281,9 +281,16 @@ struct ToolPickCascadeTests {
         #expect(!ToolRouterWiring.seesLastMessageEnabled(defaults))
         defaults.set(false, forKey: ToolRouterWiring.seesLastMessageKey)
         #expect(!ToolRouterWiring.seesLastMessageEnabled(defaults, whenUnset: true))
-        #expect(ToolRouterWiring.before("said", seesLastMessage: true, mini: false) == "said")
-        #expect(ToolRouterWiring.before("said", seesLastMessage: false, mini: false) == nil)
-        #expect(ToolRouterWiring.before("said", seesLastMessage: true, mini: true) == nil)
+        let phone = try String(contentsOf: root.appending(path: "M1K3iOSApp/AppCore.swift"), encoding: .utf8)
+        #expect(!phone.contains("seesLastMessage"), "off on iOS until a phone run")
+        let mini = AppleFoundationModelsProvider(), lil = OtherBrain()
+        func sees(_ provider: any InferenceProvider, dispatch: Bool = true, flag: Bool = true) -> Bool? {
+            ToolRouterWiring.route(
+                provider: provider, enabled: true, dispatch: dispatch, allTiers: true, seesLastMessage: flag
+            )?.seesLastMessage
+        }
+        #expect(sees(lil) == true)
+        #expect(sees(lil, flag: false) == false && sees(lil, dispatch: false) == false && sees(mini) == false)
     }
 
     @Test("an abstaining or absent head hands over to Apple's pick; a failed pick is the agent's")

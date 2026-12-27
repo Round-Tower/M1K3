@@ -2,7 +2,7 @@
 //  ChatEvalFixtures+SecondMessage.swift
 //  M1K3Eval
 //
-//  The second message of a chat. The tool pickers read the newest message alone, so "Where?" after "when was Jane
+//  The second message of a chat. The tool pickers read the newest message alone until 2026-12-27, so "Where?" after "when was Jane
 //  Austen born?" once meant the Mac's own location; the brain that answers does see the chat. Until this kind every
 //  fixture was a first message, and #1012 had only the head's score on second ones.
 //
@@ -35,7 +35,9 @@ public extension ChatEvalFixtures {
     ) -> ChatEvalFixture {
         ChatEvalFixture(
             id: "second-\(shape)", kind: .secondMessage, prompt: prompt,
-            earlier: [EvalTurn(user: user, assistant: assistant)], expectation: expecting
+            // Asked alone, every `web` chat's first message went to web_search (11 of 11, Apple's picker, 2026-12-27).
+            earlier: [EvalTurn(user: user, assistant: assistant, readTheWeb: shape.hasPrefix("web-"))],
+            expectation: expecting
         )
     }
 

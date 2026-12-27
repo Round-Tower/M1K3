@@ -138,7 +138,7 @@ private func run(
     egress: String? = nil, store: KnowledgeStore? = nil, history: [ChatTurn] = [],
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil,
-    quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
+    quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -150,7 +150,8 @@ private func run(
         } : nil,
         staysLocal: staysLocal,
         noneTakesAgent: noneTakesAgent,
-        quickPick: quickPick
+        quickPick: quickPick,
+        seesLastMessage: seesLastMessage
     )
     let responder = try AgentRAGResponder(
         store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
@@ -170,12 +171,12 @@ private func run(
 
 /// What the slow picker is told about the chat (2026-12-27): the user's own last words, never M1K3's.
 struct PickerSeesLastMessageTests {
-    private func told(after history: [ChatTurn]) async throws -> [String] {
+    private func told(after history: [ChatTurn], flag: Bool = true) async throws -> [String] {
         let told = Calls()
         let clock = Recording(name: "datetime", output: "now", calls: Calls())
         _ = try await run(
             Scripted(["An answer.", "An answer."]), tools: [clock], pick: ToolPick(tool: "datetime", query: ""),
-            question: "who got the tries?", history: history, told: told
+            question: "who got the tries?", history: history, told: told, seesLastMessage: flag
         )
         return told.log.withLock { $0 }
     }
@@ -192,6 +193,7 @@ struct PickerSeesLastMessageTests {
     @Test("a first message has nothing before it")
     func firstMessage() async throws {
         #expect(try await told(after: []) == ["nothing"])
+        #expect(try await told(after: [ChatTurn(role: .user, text: "Did Munster win?")], flag: false) == ["nothing"])
     }
 
     @Test("a yes or a thanks says nothing, so the message before it speaks")
@@ -200,17 +202,112 @@ struct PickerSeesLastMessageTests {
             ChatTurn(role: .user, text: "Any trains to Belfast?"), ChatTurn(role: .assistant, text: "Will I look?"),
             ChatTurn(role: .user, text: "Yes. Please."), ChatTurn(role: .assistant, text: "Here you go."),
         ]
-        #expect(ToolDispatch.saidBefore(history) == "Any trains to Belfast?")
+        #expect(ToolDispatch.saidBefore(history) == .init(text: "Any trains to Belfast?", wentToTheWeb: false))
         #expect(ToolDispatch.saidBefore([ChatTurn(role: .assistant, text: "Morning.")]) == nil)
     }
 
     @Test("a long message is cut and kept on one line, and a file's text never rides along")
     func boundedAndNoFiles() throws {
-        let long = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: "one\ntwo " + String(repeating: "a", count: 900))]))
+        let long = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: "one\ntwo " + String(repeating: "a", count: 900))])).text
         #expect(long.hasPrefix("one two a") && long.count == ToolDispatch.saidBeforeLimit)
         let block = FileAttachment(filename: "lease.txt", extractedText: "PURPLE-HERON").contextBlock
-        let said = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: block + "\n\nTidy this")]))
+        let said = try #require(ToolDispatch.saidBefore([ChatTurn(role: .user, text: block + "\n\nTidy this")])).text
         #expect(said.hasSuffix("Tidy this") && !said.contains("PURPLE-HERON") && !said.contains("lease.txt"))
+    }
+}
+
+/// What the user said before may choose the tool, but reaches a web query only if it already went to the web: asked for
+/// the weather after a letter to a landlord, the picker wrote "weather tomorrow 14 Barrack Street" (2026-12-27).
+struct LastMessageStaysHomeTests {
+    private let landlord = "Help me write to my landlord, I'm at 14 Barrack Street"
+
+    private func searched(
+        _ question: String, after said: String, replyReadTheWeb: Bool, pick: ToolPick, tools: [String] = ["web_search"],
+        quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
+    ) async throws -> [String] {
+        let calls = Calls()
+        _ = try await run(
+            Scripted(["An answer.", "An answer."]),
+            tools: tools.map { Recording(name: $0, output: "a result", calls: calls) }, pick: pick, question: question,
+            history: [
+                ChatTurn(role: .user, text: said),
+                ChatTurn(role: .assistant, text: "A reply.", readTheWeb: replyReadTheWeb),
+            ],
+            quickPick: quickPick, seesLastMessage: true
+        )
+        return calls.log.withLock { $0 }
+    }
+
+    @Test("a search after something private is the new message's own words", arguments: ["web_search", "lookup_fact"])
+    func privateWordsStay(tool: String) async throws {
+        let ran = try await searched(
+            "What's the weather tomorrow?", after: landlord, replyReadTheWeb: false,
+            pick: ToolPick(tool: tool, query: "weather tomorrow 14 Barrack Street"), tools: [tool]
+        )
+        #expect(ran == ["\(tool)(What's the weather tomorrow?)"])
+    }
+
+    @Test("a follow-up to something already searched keeps the picker's query")
+    func searchedWordsGoOn() async throws {
+        let ran = try await searched(
+            "who got the tries?", after: "Did Munster win last night?", replyReadTheWeb: true,
+            pick: ToolPick(tool: "web_search", query: "Munster Leinster try scorers")
+        )
+        #expect(ran == ["web_search(Munster Leinster try scorers)"])
+    }
+
+    @Test("a chain's web link loses its query too, a page it named is not opened, and a reading keeps its own")
+    func chainsAndPages() {
+        let said = ToolDispatch.SaidBefore(text: landlord, wentToTheWeb: false)
+        let chain = ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "14 Barrack Street")])
+        #expect(ToolDispatch.keepingPrivate(chain, saidBefore: said)
+            == ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "")]))
+        let page = ToolPick(tool: "fetch_page", query: "https://example.com/?q=barrack")
+        #expect(ToolDispatch.keepingPrivate(page, saidBefore: said).query.isEmpty)
+        #expect(ToolDispatch.keepingPrivate(page, saidBefore: nil) == page)
+    }
+
+    @Test("the web counts only from the message on: an older search does not free a newer private message")
+    func olderSearchDoesNotCount() throws {
+        let history = [
+            ChatTurn(role: .user, text: "Did Munster win?"), ChatTurn(role: .assistant, text: "Yes.", readTheWeb: true),
+            ChatTurn(role: .user, text: landlord), ChatTurn(role: .assistant, text: "Dear landlord"),
+        ]
+        #expect(try #require(ToolDispatch.saidBefore(history)).wentToTheWeb == false)
+    }
+
+    @Test("the quick pick's none is not trusted after a web answer, and still is after anything else")
+    func quickNoneAfterTheWeb() async throws {
+        let none: @Sendable (String, [Float], String) -> ToolPick? = { _, _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
+        let web = ToolPick(tool: "web_search", query: "Munster try scorers")
+        #expect(try await searched("who got the tries?", after: "Did Munster win?", replyReadTheWeb: true, pick: web, quickPick: none)
+            == ["web_search(Munster try scorers)"])
+        #expect(try await searched("make it shorter", after: landlord, replyReadTheWeb: false, pick: web, quickPick: none) == [])
+    }
+
+    @Test("a correction reads the cue the query carries over, and only when the picker was told what came before")
+    func correctionsReadTheQuery() {
+        let palette: [any AgentTool] = ["web_search", "lookup_fact", "search_knowledge", "datetime"]
+            .map { Recording(name: $0, output: "", calls: Calls()) }
+        let why = ToolPick(tool: "web_search", query: "why did I decide on the clinic")
+        #expect(ToolDispatch.corrected(why, palette: palette, question: "And why?", before: "What did I decide about the clinic?").tool
+            == "search_knowledge")
+        #expect(ToolDispatch.corrected(why, palette: palette, question: "And why?").tool == "web_search")
+        let final = ToolPick(tool: "lookup_fact", query: "scorers in the hurling final this year")
+        #expect(ToolDispatch.corrected(final, palette: palette, question: "Who scored?", before: "Who won it this year?").tool == "web_search")
+        let clock = ToolPick(tool: "datetime", query: "")
+        #expect(ToolDispatch.corrected(clock, palette: palette, question: "And in New York?", before: "What time is it in Tokyo?") == clock)
+        #expect(ToolDispatch.corrected(clock, palette: palette, question: "And in New York?").tool == ToolPick.noTool)
+    }
+
+    @Test("the chat marks a reply that read the web, and only that")
+    func historyCarriesTheWeb() {
+        var web = ChatMessage(role: .assistant, text: "They won.", status: .complete)
+        web.toolsUsed = ["web_search"]
+        var clock = ChatMessage(role: .assistant, text: "Ten.", status: .complete)
+        clock.toolsUsed = ["datetime"]
+        let turns = ChatSession.replayableHistory([ChatMessage(role: .user, text: "Did they win?", status: .complete), web, clock])
+        #expect(turns.map(\.readTheWeb) == [false, true, false])
     }
 }
 

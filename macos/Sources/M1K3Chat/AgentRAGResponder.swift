@@ -832,11 +832,14 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Router-invoked tools: on a tools verdict, a picker may name ONE read-only
         // tool that the app runs itself (ToolDispatch); nil keeps the agent turn.
         let slowPicker = decision?.verdict == .tools ? plainRoute?.pick : nil
+        let saidBefore = plainRoute?.seesLastMessage == true ? ToolDispatch.saidBefore(history) : nil
         // The quick pick answers first, off the vector retrieval already paid for. It never sees the menu, so a tool
         // this turn doesn't offer is its silence, not a plain turn: the slow picker may name one that is offered.
         let quick = slowPicker == nil ? nil : turnVector
             .flatMap { plainRoute?.quickPick?(question, $0.values, $0.space) }
             .flatMap { pick in pick.tool == ToolPick.noTool || tools.contains { $0.name == pick.tool } ? pick : nil }
+            // It reads the new message alone, so its `none` after a web answer ("who got the tries?") is not trusted.
+            .flatMap { pick in pick.tool == ToolPick.noTool && saidBefore?.wentToTheWeb == true ? nil : pick }
         if let quick { Self.log.notice("tool pick: quick → \(quick.tool, privacy: .public)") }
         var picker = slowPicker
         if let quick {
@@ -885,7 +888,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 var agentTools = tools
                 if let picker { // a tools verdict: never after a plain turn
                     let outcome = await runDispatchedTurn(
-                        question: question, picker: picker, staysLocal: plainRoute?.staysLocal,
+                        question: question, saidBefore: saidBefore, picker: picker, staysLocal: plainRoute?.staysLocal,
                         noneTakesAgent: plainRoute?.noneTakesAgent ?? false, tools: tools, chunks: turnChunks,
                         memories: cappedMemories, history: history, instructions: routeInstructions,
                         onActivity: onActivity, continuation: continuation
@@ -1190,6 +1193,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// which may search once more (two stacked failures: accepted).
     private func runDispatchedTurn(
         question: String,
+        saidBefore: ToolDispatch.SaidBefore?,
         picker: @Sendable (String, String, String?) async -> ToolPick?,
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
@@ -1209,7 +1213,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ) ? .answered : .agent(tools)
         }
         guard let picked = await picker(
-            question, ToolDispatch.menu(palette: tools), ToolDispatch.saidBefore(history)
+            question, ToolDispatch.menu(palette: tools), saidBefore?.text
         ) else {
             Self.log.notice("tool dispatch: no pick — the agent turn answers")
             return .agent(tools)
@@ -1217,7 +1221,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // A reference lookup about now goes to the web (2026-10-10: "this year" picked lookup_fact).
         // An "open the website" ask read the page aloud (#622): opening is an action.
         // A question about what the user decided went to Wikipedia (2026-10-20): it goes to their knowledge.
-        let corrected = ToolDispatch.corrected(picked, palette: tools, question: question)
+        let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
+        // Last, once every correction has read the query: what the user said before stays here unless it already left.
+        let corrected = ToolDispatch.keepingPrivate(named, saidBefore: saidBefore)
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
         if pick != corrected {

@@ -67,8 +67,8 @@
 //  least preparation?"), so a corrected `none` answers plain. A closed cue list in the shipped Latin-script languages;
 //  any other script keeps the pick. The challenger's language-neutral alternative to more router cues. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `saidBefore`: the picker reads the user's last message beside the new
-//  one. Their words can now reach a web query one message later; a chat holding a file still has no web. Confidence
-//  0.8 on the picks (45 chats, two wordings tried on them).
+//  one. `keepingPrivate`: those words reach a web query only when they already went to the web; a chat holding a file
+//  still has no web. Confidence 0.8 on the picks (45 chats, two wordings tried on them), 0.9 on the query rule.
 
 import Foundation
 import M1K3Agent
@@ -144,16 +144,38 @@ public enum ToolDispatch {
     /// The most of the earlier message the picker reads.
     static let saidBeforeLimit = 300
 
+    /// What the user said before this turn, and whether any reply since has read the web.
+    struct SaidBefore: Equatable {
+        let text: String
+        let wentToTheWeb: Bool
+    }
+
     /// What the user last said before this turn, on one line, or nil on a first message. Their words only: M1K3's never
     /// shape a search the user didn't type (Kev, 2026-11-02), and a reply can carry a web page's text. A yes or a
     /// thanks says nothing, so the message before it speaks. A file's text stays out.
-    static func saidBefore(_ history: [ChatTurn]) -> String? {
-        for turn in history.reversed() where turn.role == .user {
+    static func saidBefore(_ history: [ChatTurn]) -> SaidBefore? {
+        for (index, turn) in history.enumerated().reversed() where turn.role == .user {
             let said = FileAttachment.omittingContextBlocks(from: turn.text)
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if !said.isEmpty, !ToolNeedRouter.isContentFree(said) { return String(said.prefix(saidBeforeLimit)) }
+            guard !said.isEmpty, !ToolNeedRouter.isContentFree(said) else { continue }
+            return SaidBefore(
+                text: String(said.prefix(saidBeforeLimit)), wentToTheWeb: history[index...].contains(where: \.readTheWeb)
+            )
         }
         return nil
+    }
+
+    /// Keeps the earlier message on this device: unless it already went to the web, a web read loses the picker's query
+    /// and takes the new message's own words, as an empty query always does. Told about a landlord at "14 Barrack
+    /// Street" and then asked for the weather, the picker wrote "weather tomorrow 14 Barrack Street" (2026-12-27, 1 of
+    /// 12 changes of subject). The whole query goes, not the shared words: a paraphrase gives as much away.
+    static func keepingPrivate(_ pick: ToolPick, saidBefore: SaidBefore?) -> ToolPick {
+        guard let saidBefore, !saidBefore.wentToTheWeb else { return pick }
+        func kept(_ one: ToolPick) -> ToolPick {
+            webSourced.contains(one.tool) ? ToolPick(tool: one.tool, query: "") : one
+        }
+        let head = kept(pick)
+        return ToolPick(tool: head.tool, query: head.query, then: pick.then.map(kept))
     }
 
     /// What the picker is asked: the message, or the two together.
@@ -310,7 +332,7 @@ public enum ToolDispatch {
     /// sent the fact half to the web on the date half's "current"). The limit: a chained query is
     /// Apple's rewrite, and a rewrite that drops "this year" stays lookup_fact (pinned), as does a
     /// chain head with an empty query. The `all` cells' rewrites kept their cue.
-    public static func recencyCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
+    public static func recencyCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil) -> ToolPick {
         guard palette.contains(where: { $0.name == "web_search" }) else { return pick }
         func aboutNow(_ text: String) -> Bool {
             ToolGroupRouter.mentions(text, any: nowCues)
@@ -318,7 +340,7 @@ public enum ToolDispatch {
         func corrected(_ one: ToolPick, aboutNow now: Bool) -> ToolPick {
             one.tool == "lookup_fact" && now ? ToolPick(tool: "web_search", query: one.query) : one
         }
-        let head = corrected(pick, aboutNow: aboutNow(pick.then.isEmpty ? question : pick.query))
+        let head = corrected(pick, aboutNow: aboutNow(pick.then.isEmpty ? question : pick.query) || (before != nil && aboutNow(pick.query)))
         return ToolPick(
             tool: head.tool, query: head.query,
             then: pick.then.map { corrected($0, aboutNow: aboutNow($0.query)) }
@@ -328,14 +350,17 @@ public enum ToolDispatch {
     /// Apple's pick through every corrector, in the one order that works: recency, then open
     /// (an open is an action even when it names something the user told us: "open the site I
     /// told you about"), then personal.
-    public static func corrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
-        clockCorrected(
-            personalCorrected(
-                openCorrected(recencyCorrected(pick, palette: palette, question: question), question: question),
-                palette: palette, question: question
-            ),
-            question: question
-        )
+    ///
+    /// `before`: what the picker was told the user said before (`saidBefore`), so the query can hold the cue the new
+    /// message lacks ("And why?" after "what did I decide about the clinic?").
+    public static func corrected(
+        _ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil
+    ) -> ToolPick {
+        let recent = recencyCorrected(pick, palette: palette, question: question, before: before)
+        let opened = openCorrected(recent, question: question)
+        let personal = personalCorrected(opened, palette: palette, question: question, before: before)
+        // "And in New York?" after "what time is it in Tokyo?" is still a clock ask.
+        return before.map(namesClock) == true ? personal : clockCorrected(personal, question: question)
     }
 
     /// A clock reading for a turn that names no time or date is dropped (Kev's iPhone soak, 2026-11-29, LFM3 as
@@ -471,12 +496,12 @@ public enum ToolDispatch {
     /// "remember" stays out ("remember when we landed on the moon"). Accepted: "what did I say
     /// the capital of Australia was" moves, and an empty store result is dropped (`isEmptyResult`).
     /// Third person ("what did Kev decide", an MCP agent's phrasing) is left to the menu line.
-    public static func personalCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
+    public static func personalCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String, before: String? = nil) -> ToolPick {
         guard palette.contains(where: { $0.name == "search_knowledge" }) else { return pick }
         func corrected(_ one: ToolPick, personal: Bool) -> ToolPick {
             webReads.contains(one.tool) && personal ? ToolPick(tool: "search_knowledge", query: one.query) : one
         }
-        let head = corrected(pick, personal: aboutTheUser(pick.then.isEmpty ? question : pick.query))
+        let head = corrected(pick, personal: aboutTheUser(pick.then.isEmpty ? question : pick.query) || (before != nil && aboutTheUser(pick.query)))
         return ToolPick(
             tool: head.tool, query: head.query,
             then: pick.then.map { corrected($0, personal: aboutTheUser($0.query)) }
