@@ -84,6 +84,14 @@ struct ChatChromeScanTests {
         #expect(!sidebar.contains("env.chat.messages") && sidebar.contains("env.chat.hasMessages"))
     }
 
+    @Test("the iPhone's screen gives its transcript a body of its own, and asks hasMessages everywhere else")
+    func thePhoneScreenToo() throws {
+        let code = try Self.code("M1K3iOSApp/ChatScreen.swift")
+        #expect(code.contains("OwnBody { transcript }"))
+        #expect(!code.contains("core.chat.messages.isEmpty"))
+        #expect(code.contains("scrollToLatest(proxy, animated: false)"))
+    }
+
     @Test("following a streaming answer never animates: an ease restarted at every flush never finishes")
     func followIsNotAnimated() throws {
         let code = try Self.code("M1K3App/ContentView.swift")

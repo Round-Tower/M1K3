@@ -193,6 +193,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-05 — the empty chat's creature turns on a sideways drag (the turntable, from Android): on the
 //  boxed hero, or across the empty transcript in front of the backdrop. Once chatting it doesn't. Confidence 0.65
 //  (whether a sideways drag on the empty transcript ever fights the scroll view is a phone check in QA_2_0.md).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the transcript is a body of its own and the rest asks `hasMessages`, as
+//  on the Mac, where the same shape rebuilt the toolbar at every flush. Confidence 0.7: compiled, unmeasured on a phone.
 //
 
 import M1K3Avatar
@@ -266,7 +268,7 @@ struct ChatScreen: View {
     @FocusState private var inputFocused: Bool
 
     private var chatting: Bool {
-        !core.chat.messages.isEmpty
+        core.chat.hasMessages
     }
 
     /// The "None" companion choice: no hero face, no live backdrop.
@@ -325,7 +327,9 @@ struct ChatScreen: View {
                 hero
                 // The backdrop takes no touches: on the empty chat, a sideways drag across the
                 // transcript in front turns it.
-                transcript
+                // In a body of its own: it reads the messages, which change about 20 times a second as an answer
+                // streams, and read from this body each change describes the whole screen again, toolbar included.
+                OwnBody { transcript }
                     .contentShape(.rect) // the empty transcript's whole frame takes the drag
                     .companionSpinning(spinner, enabled: !chatting && backdropActive)
                 underAvatar
@@ -369,7 +373,7 @@ struct ChatScreen: View {
                     }
                     // startNewConversation no-ops on an empty transcript or a turn
                     // in flight — disable so the button never reads as broken.
-                    .disabled(core.chat.messages.isEmpty || core.chat.isResponding)
+                    .disabled(!core.chat.hasMessages || core.chat.isResponding)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     // The eye (#768) opens the Look screen. Up here beside voice mode, not in the composer
@@ -822,11 +826,11 @@ struct ChatScreen: View {
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: core.chat.messages.last?.text) {
-                scrollToLatest(proxy)
+                scrollToLatest(proxy, animated: false)
             }
             // Chips land at .complete WITHOUT a text change — scroll for them too.
             .onChange(of: core.chat.messages.last?.followUps) {
-                scrollToLatest(proxy)
+                scrollToLatest(proxy, animated: true)
             }
         }
     }
@@ -948,10 +952,10 @@ struct ChatScreen: View {
         .padding(.bottom, 6)
     }
 
-    private func scrollToLatest(_ proxy: ScrollViewProxy) {
-        if let last = core.chat.messages.last {
-            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-        }
+    /// Animated only for what lands once (the chips). Under streaming text an ease is restarted before it can finish.
+    private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let last = core.chat.messages.last else { return }
+        withAnimation(animated ? .default : nil) { proxy.scrollTo(last.id, anchor: .bottom) }
     }
 
     // MARK: - Input bar
@@ -1464,7 +1468,7 @@ struct ChatScreen: View {
         guard !sharedFiles.isEmpty || !sharedDrops.isEmpty else { return }
         switch SharedFileIntake.step(
             isResponding: core.chat.isResponding,
-            hasMessages: !core.chat.messages.isEmpty,
+            hasMessages: core.chat.hasMessages,
             consentPending: privateCloudPending != nil || privateCloudSending
         ) {
         case .wait:
@@ -1605,5 +1609,14 @@ struct DownloadPathNoteLine: View {
                 .font(.caption2)
                 .foregroundStyle(.readableSecondary)
         }
+    }
+}
+
+/// Runs `content` as a view's own body, so what it reads re-describes this view and not the one it was written in.
+private struct OwnBody<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
     }
 }
