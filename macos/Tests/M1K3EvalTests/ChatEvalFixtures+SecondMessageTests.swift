@@ -105,9 +105,9 @@ struct ChatEvalFixturesSecondMessageTests {
     }
 
     @Test("only a chat that began on the web says so: it is what frees the user's earlier words for a search")
-    func onlyWebChatsReadTheWeb() {
+    func onlyWebChatsWentToTheWeb() {
         for fixture in all {
-            #expect(fixture.earlier.contains { $0.readTheWeb } == fixture.id.hasPrefix("second-web-"), "\(fixture.id)")
+            #expect(fixture.earlier.contains { $0.webQuery != nil } == fixture.id.hasPrefix("second-web-"), "\(fixture.id)")
         }
     }
 

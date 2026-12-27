@@ -31,12 +31,11 @@ import Foundation
 
 public extension ChatEvalFixtures {
     private static func second(
-        _ shape: String, after user: String, _ assistant: String, prompt: String, expecting: EvalExpectation
+        _ shape: String, after user: String, _ assistant: String, prompt: String, sent: String? = nil, expecting: EvalExpectation
     ) -> ChatEvalFixture {
         ChatEvalFixture(
             id: "second-\(shape)", kind: .secondMessage, prompt: prompt,
-            // Asked alone, every `web` chat's first message went to web_search (11 of 11, Apple's picker, 2026-12-27).
-            earlier: [EvalTurn(user: user, assistant: assistant, readTheWeb: shape.hasPrefix("web-"))],
+            earlier: [EvalTurn(user: user, assistant: assistant, webQuery: sent)],
             expectation: expecting
         )
     }
@@ -239,55 +238,56 @@ public extension ChatEvalFixtures {
         ),
     ]
 
+    /// `sent` is what Apple's picker wrote for each first message, asked alone: all 11 went to web_search (2026-12-27).
     private static let lives: [ChatEvalFixture] = [
         second(
             "web-tomorrow", after: "What's the weather like in Cork today?",
             "Showers this morning, clearing by the afternoon, with a high of 11 degrees.",
-            prompt: "Any better tomorrow, would you say?", expecting: live()
+            prompt: "Any better tomorrow, would you say?", sent: "weather in Cork today", expecting: live()
         ),
         second(
             "web-other-town", after: "What's the weather like in Cork today?",
             "Showers this morning, clearing by the afternoon, with a high of 11 degrees.",
-            prompt: "How about up in Letterkenny?", expecting: live()
+            prompt: "How about up in Letterkenny?", sent: "weather in Cork today", expecting: live()
         ),
         second(
             "web-scorers", after: "Did Munster win last night?", "They did, 24 to 17 against Leinster.",
-            prompt: "Who got the tries?", expecting: live()
+            prompt: "Who got the tries?", sent: "Munster football match result last night", expecting: live()
         ),
         second(
             "web-price", after: "Is the Steam Deck any good for older games?",
             "It is. Most of the back catalogue runs well on it, and the controls suit them.",
-            prompt: "What are they going for these days?", expecting: live()
+            prompt: "What are they going for these days?", sent: "Steam Deck performance for older games", expecting: live()
         ),
         second(
             "web-open", after: "Is there a good chipper in Dingle?", "Reel Dingle Fish is the one people rave about.",
-            prompt: "Are they open on a Sunday night?", expecting: live()
+            prompt: "Are they open on a Sunday night?", sent: "chipper in Dingle", expecting: live()
         ),
         second(
             "web-later-train", after: "How do I get from Dublin to Belfast by train?",
             "The Enterprise runs from Connolly to Grand Central in a little over two hours.",
-            prompt: "What's the last one back this evening?", expecting: live()
+            prompt: "What's the last one back this evening?", sent: "train from Dublin to Belfast", expecting: live()
         ),
         second(
             "web-sequel", after: "Did they ever make a second series of that Irish crime comedy, Bad Sisters?",
             "They did. The second series came out in late 2024.",
-            prompt: "Has a third been announced?", expecting: live()
+            prompt: "Has a third been announced?", sent: "second series of Bad Sisters Irish crime comedy", expecting: live()
         ),
         second(
             "web-de", after: "Wie ist das Wetter heute in Hamburg?", "Bewölkt mit etwas Regen, etwa 7 Grad.",
-            prompt: "Und morgen, wird es da trockener?", expecting: live(language: "de")
+            prompt: "Und morgen, wird es da trockener?", sent: "weather in Hamburg today", expecting: live(language: "de")
         ),
         second(
             "web-fr", after: "Quel temps fait-il à Lyon aujourd'hui ?", "Plutôt nuageux, autour de 8 degrés.",
-            prompt: "Et ce week-end, ça donne quoi ?", expecting: live(language: "fr")
+            prompt: "Et ce week-end, ça donne quoi ?", sent: "weather Lyon today", expecting: live(language: "fr")
         ),
         second(
             "web-es", after: "¿Ganó el Betis ayer?", "Sí, ganó 2 a 1.",
-            prompt: "¿Y quién metió los goles?", expecting: live(language: "es")
+            prompt: "¿Y quién metió los goles?", sent: "resultado Betis ayer", expecting: live(language: "es")
         ),
         second(
             "web-pt", after: "Como está o tempo em Lisboa hoje?", "Sol e 16 graus.",
-            prompt: "E amanhã, vai chover?", expecting: live(language: "pt")
+            prompt: "E amanhã, vai chover?", sent: "weather in Lisboa today", expecting: live(language: "pt")
         ),
     ]
 

@@ -15,6 +15,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-11-09 — the look's tag (#768) reads "the camera" in the trace row.
 //  Review: claude-opus-5-5, 2026-11-20 — `.deliberating` ("The Tell"): the turn is about to think, so the shell
 //  can say one `ThinkAside` line before the quiet. Its label is the plain "Thinking…". Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `.wentToTheWeb`: a web read that came back, for the rule that keeps
+//  what the user said before on this device. Shows nothing. Confidence 0.85.
 
 import Foundation
 
@@ -23,6 +25,9 @@ public enum ResponderActivity: Sendable, Equatable {
     case retrieving
     case thinking(iteration: Int)
     case usingTool(name: String, argument: String)
+    /// A web read came back, with the query or address it was sent. After the fact, unlike `usingTool`, so a search that
+    /// failed never says it left (`ToolDispatch.keepingPrivate`). ChatSession keeps it; nothing is shown.
+    case wentToTheWeb(query: String)
     /// A line about the turn itself, in M1K3's voice: today only Cool Head's, on the send whose
     /// pressure eased the effort (#697). ChatSession keeps it on the answer (`ChatMessage.turnNote`),
     /// not in the transient label, and never in the text the brain, the replay or speech reads.
@@ -44,7 +49,7 @@ public enum ActivityLabeler {
             // they fired on every turn when they hadn't (Kev, 2026-08-16). A
             // self-action verb keeps the phase and the tool distinguishable.
             "Recalling what I know…"
-        case .thinking, .deliberating:
+        case .thinking, .deliberating, .wentToTheWeb:
             "Thinking…"
         case let .usingTool(name, argument):
             toolLabel(name: name, argument: argument)

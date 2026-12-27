@@ -297,6 +297,8 @@
 //  no model; a file chat or the turn after a look says the web is off. LFM3 opened "Yes, some of it can." and then
 //  denied it on 3 of 10 runs. Shape from a challenger pass. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — the retrieval vector is kept for the quick pick, which answers before the slow picker. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the slow picker is told what the user said before; `keepingPrivate` keeps
+//  those words off the web unless they already went, and a turn it held back has no web in the agent either. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -1223,7 +1225,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // A question about what the user decided went to Wikipedia (2026-10-20): it goes to their knowledge.
         let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
         // Last, once every correction has read the query: what the user said before stays here unless it already left.
-        let corrected = ToolDispatch.keepingPrivate(named, saidBefore: saidBefore)
+        let corrected = ToolDispatch.keepingPrivate(named, question: question, saidBefore: saidBefore)
+        // The agent reads the whole chat, so a turn that lost words to that rule and falls through to it goes without the web.
+        let keptHome = corrected != named
+        let offTheWeb: @Sendable () async -> DispatchOutcome = {
+            let offline = ToolDispatch.offlinePalette(tools)
+            return offline.isEmpty ? await plain() : .agent(offline)
+        }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
         var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
         if pick != corrected {
@@ -1291,7 +1299,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
         guard let plan = ToolDispatch.plan(pick, palette: tools, question: question) else {
             Self.log.notice("tool dispatch: \(pick.tool, privacy: .public) stays with the agent")
-            return .agent(tools)
+            return await keptHome ? offTheWeb() : .agent(tools)
         }
         // A chain (2026-10-07): the pick, then any further read-only tool the turn named, run
         // in order. Each that ran with something to say feeds the one answer; a link the app
@@ -1313,6 +1321,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 failedNames.append(step.tool.name)
                 continue
             }
+            if ToolDispatch.webSourced.contains(step.tool.name), let query = step.input.values.first {
+                onActivity(.wentToTheWeb(query: query))
+            }
             if ToolDispatch.isEmptyResult(output) {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) found nothing")
                 continue
@@ -1333,7 +1344,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 return await plain()
             }
             Self.log.notice("tool dispatch: no tool ran — the agent turn answers")
-            return .agent(tools)
+            return await keptHome ? offTheWeb() : .agent(tools)
         }
         // One budget for the turn, shared across the results: the short ones whole, the
         // rest to the long one. A link that failed is named, so the answer doesn't invent

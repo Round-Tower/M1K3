@@ -288,6 +288,10 @@ public struct ChatMessage: Identifiable, Sendable, Equatable, Codable {
     /// Optional so pre-trace transcripts decode to nil (the `attachments`
     /// precedent); nil and empty mean the same.
     public var toolsUsed: [String]?
+    /// What this answer's web reads sent out and got a reply to. A follow-up may put these words in its own search; the
+    /// rest of what the user said stays here (`ToolDispatch.keepingPrivate`). Persisted; OPTIONAL so an earlier
+    /// transcript decodes nil, which reads as nothing sent.
+    public var webQueries: [String]?
     /// The URLs the app itself cited for this answer (the lifted web / Wikipedia sources, never text
     /// the model typed), so voice mode's "show me that" opens only what a tool really returned (#839).
     /// PERSISTED so a reloaded answer can still be put up; OPTIONAL so every earlier transcript decodes nil.
@@ -371,7 +375,7 @@ public struct ChatMessage: Identifiable, Sendable, Equatable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, role, text, sources, status, reasoning, attachments, toolsUsed, brain, contextExcluded, interrupted
-        case citedURLs
+        case citedURLs, webQueries
         case answerOrigin, turnNote, readSource
     }
 
@@ -796,6 +800,10 @@ public final class ChatSession {
                             // Cool Head's line stays on the answer; the label is for what's running now.
                             if case let .note(line) = activity {
                                 $0.turnNote = line
+                                return
+                            }
+                            if case let .wentToTheWeb(query) = activity {
+                                $0.webQueries = ($0.webQueries ?? []) + [query]
                                 return
                             }
                             // The Tell's line is a caption over the think, never the label.
@@ -1938,7 +1946,7 @@ public final class ChatSession {
                   message.contextExcluded != true else { return nil }
             return ChatTurn(
                 role: message.role == .user ? .user : .assistant, text: message.text,
-                readTheWeb: message.role == .assistant && !ToolDispatch.webSourced.isDisjoint(with: message.toolsUsed ?? [])
+                webQueries: message.webQueries ?? []
             )
         }
     }

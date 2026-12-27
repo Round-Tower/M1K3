@@ -202,7 +202,7 @@ struct PickerSeesLastMessageTests {
             ChatTurn(role: .user, text: "Any trains to Belfast?"), ChatTurn(role: .assistant, text: "Will I look?"),
             ChatTurn(role: .user, text: "Yes. Please."), ChatTurn(role: .assistant, text: "Here you go."),
         ]
-        #expect(ToolDispatch.saidBefore(history) == .init(text: "Any trains to Belfast?", wentToTheWeb: false))
+        #expect(ToolDispatch.saidBefore(history) == .init(text: "Any trains to Belfast?", sent: []))
         #expect(ToolDispatch.saidBefore([ChatTurn(role: .assistant, text: "Morning.")]) == nil)
     }
 
@@ -222,7 +222,7 @@ struct LastMessageStaysHomeTests {
     private let landlord = "Help me write to my landlord, I'm at 14 Barrack Street"
 
     private func searched(
-        _ question: String, after said: String, replyReadTheWeb: Bool, pick: ToolPick, tools: [String] = ["web_search"],
+        _ question: String, after said: String, sent: [String], pick: ToolPick, tools: [String] = ["web_search"],
         quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil
     ) async throws -> [String] {
         let calls = Calls()
@@ -231,7 +231,7 @@ struct LastMessageStaysHomeTests {
             tools: tools.map { Recording(name: $0, output: "a result", calls: calls) }, pick: pick, question: question,
             history: [
                 ChatTurn(role: .user, text: said),
-                ChatTurn(role: .assistant, text: "A reply.", readTheWeb: replyReadTheWeb),
+                ChatTurn(role: .assistant, text: "A reply.", webQueries: sent),
             ],
             quickPick: quickPick, seesLastMessage: true
         )
@@ -241,7 +241,7 @@ struct LastMessageStaysHomeTests {
     @Test("a search after something private is the new message's own words", arguments: ["web_search", "lookup_fact"])
     func privateWordsStay(tool: String) async throws {
         let ran = try await searched(
-            "What's the weather tomorrow?", after: landlord, replyReadTheWeb: false,
+            "What's the weather tomorrow?", after: landlord, sent: [],
             pick: ToolPick(tool: tool, query: "weather tomorrow 14 Barrack Street"), tools: [tool]
         )
         #expect(ran == ["\(tool)(What's the weather tomorrow?)"])
@@ -250,7 +250,7 @@ struct LastMessageStaysHomeTests {
     @Test("a follow-up to something already searched keeps the picker's query")
     func searchedWordsGoOn() async throws {
         let ran = try await searched(
-            "who got the tries?", after: "Did Munster win last night?", replyReadTheWeb: true,
+            "who got the tries?", after: "Did Munster win last night?", sent: ["Munster result last night"],
             pick: ToolPick(tool: "web_search", query: "Munster Leinster try scorers")
         )
         #expect(ran == ["web_search(Munster Leinster try scorers)"])
@@ -258,31 +258,91 @@ struct LastMessageStaysHomeTests {
 
     @Test("a chain's web link loses its query too, a page it named is not opened, and a reading keeps its own")
     func chainsAndPages() {
-        let said = ToolDispatch.SaidBefore(text: landlord, wentToTheWeb: false)
+        let said = ToolDispatch.SaidBefore(text: landlord, sent: [])
         let chain = ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "14 Barrack Street")])
-        #expect(ToolDispatch.keepingPrivate(chain, saidBefore: said)
+        #expect(ToolDispatch.keepingPrivate(chain, question: "and?", saidBefore: said)
             == ToolPick(tool: "search_knowledge", query: "landlord", then: [ToolPick(tool: "web_search", query: "")]))
         let page = ToolPick(tool: "fetch_page", query: "https://example.com/?q=barrack")
-        #expect(ToolDispatch.keepingPrivate(page, saidBefore: said).query.isEmpty)
-        #expect(ToolDispatch.keepingPrivate(page, saidBefore: nil) == page)
+        #expect(ToolDispatch.keepingPrivate(page, question: "read it", saidBefore: said).query.isEmpty)
+        #expect(ToolDispatch.keepingPrivate(page, question: "read it", saidBefore: nil) == page)
     }
 
-    @Test("the web counts only from the message on: an older search does not free a newer private message")
-    func olderSearchDoesNotCount() throws {
-        let history = [
-            ChatTurn(role: .user, text: "Did Munster win?"), ChatTurn(role: .assistant, text: "Yes.", readTheWeb: true),
-            ChatTurn(role: .user, text: landlord), ChatTurn(role: .assistant, text: "Dear landlord"),
-        ]
-        #expect(try #require(ToolDispatch.saidBefore(history)).wentToTheWeb == false)
+    @Test("a query made of the new message's own words is kept, alone or as a chain's web half")
+    func ownWordsAreKept() {
+        let said = ToolDispatch.SaidBefore(text: landlord, sent: [])
+        let pick = ToolPick(tool: "calendar_peek", query: "", then: [ToolPick(tool: "web_search", query: "latest Artemis")])
+        #expect(ToolDispatch.keepingPrivate(pick, question: "What's on today, and the latest on Artemis?", saidBefore: said) == pick)
+    }
+
+    @Test("a message that was half searched gives up only the half that went")
+    func onlyTheWordsThatWent() {
+        let said = ToolDispatch.SaidBefore(
+            text: "Weather tomorrow? I'm meeting my solicitor about the divorce in Naas", sent: ["weather Naas tomorrow"]
+        )
+        func query(_ tool: String, _ query: String) -> String {
+            ToolDispatch.keepingPrivate(ToolPick(tool: tool, query: query), question: "And on Friday?", saidBefore: said).query
+        }
+        #expect(query("web_search", "weather Naas Friday") == "weather Naas Friday")
+        #expect(query("web_search", "weather Naas Friday divorce solicitor's fees") == "weather Naas Friday fees")
+        #expect(query("web_search", "divorce solicitor").isEmpty)
+        #expect(query("fetch_page", "https://example.com/naas/divorce").isEmpty)
+    }
+
+    @Test("a search about something else does not free a private message, and neither does an older one")
+    func otherSearchesDoNotCount() throws {
+        let munster = ChatTurn(role: .assistant, text: "Yes.", webQueries: ["Munster result last night"])
+        let after = [ChatTurn(role: .user, text: landlord), munster]
+        let older = [ChatTurn(role: .user, text: "Did Munster win?"), munster, ChatTurn(role: .user, text: landlord)]
+        for history in [after, older] {
+            #expect(try #require(ToolDispatch.saidBefore(history)).wentToTheWeb == false)
+        }
+    }
+
+    @Test("a turn reports what it sent once the web answered, and nothing when the search failed or stayed home")
+    func onlyAnswersCount() async throws {
+        func reported(_ tool: String, _ output: String) async throws -> [ResponderActivity] {
+            let activity = Activity()
+            _ = try await run(
+                Scripted(["An answer.", "An answer."]), tools: [Recording(name: tool, output: output, calls: Calls())],
+                pick: ToolPick(tool: tool, query: "Munster result"), activity: activity
+            )
+            return activity.items.withLock { $0 }.filter { if case .wentToTheWeb = $0 { true } else { false } }
+        }
+        #expect(try await reported("web_search", "Munster 24, Leinster 17") == [.wentToTheWeb(query: "Munster result")])
+        #expect(try await reported("web_search", "Error: offline").isEmpty)
+        #expect(try await reported("search_knowledge", "a note").isEmpty)
+    }
+
+    @Test("a turn that kept words home and falls through to the agent goes without the web; any other keeps it")
+    func theAgentStaysHomeToo() async throws {
+        func agentPrompt(_ tool: String, _ query: String, output: String = "a result") async throws -> String {
+            let provider = Scripted(["CONCLUSION: done"])
+            _ = try await run(
+                provider, tools: [tool, "calendar_peek"].map { Recording(name: $0, output: output, calls: Calls()) },
+                pick: ToolPick(tool: tool, query: query), question: "what does it say?",
+                history: [
+                    ChatTurn(role: .user, text: "My letter is at https://example.com/barrack"),
+                    ChatTurn(role: .assistant, text: "Right."),
+                ],
+                seesLastMessage: true
+            )
+            let prompt = try #require(provider.prompts.first)
+            #expect(prompt.contains("calendar_peek"), "not the agent turn")
+            return prompt
+        }
+        // A page only the earlier message named; then a search that failed.
+        #expect(try await !agentPrompt("fetch_page", "https://example.com/barrack").contains("fetch_page"))
+        #expect(try await !agentPrompt("web_search", "barrack letter", output: "Error: offline").contains("web_search"))
+        #expect(try await agentPrompt("web_search", "what does it say", output: "Error: offline").contains("web_search"))
     }
 
     @Test("the quick pick's none is not trusted after a web answer, and still is after anything else")
     func quickNoneAfterTheWeb() async throws {
         let none: @Sendable (String, [Float], String) -> ToolPick? = { _, _, _ in ToolPick(tool: ToolPick.noTool, query: "") }
         let web = ToolPick(tool: "web_search", query: "Munster try scorers")
-        #expect(try await searched("who got the tries?", after: "Did Munster win?", replyReadTheWeb: true, pick: web, quickPick: none)
+        #expect(try await searched("who got the tries?", after: "Did Munster win?", sent: ["Munster result"], pick: web, quickPick: none)
             == ["web_search(Munster try scorers)"])
-        #expect(try await searched("make it shorter", after: landlord, replyReadTheWeb: false, pick: web, quickPick: none) == [])
+        #expect(try await searched("make it shorter", after: landlord, sent: [], pick: web, quickPick: none) == [])
     }
 
     @Test("a correction reads the cue the query carries over, and only when the picker was told what came before")
@@ -300,14 +360,14 @@ struct LastMessageStaysHomeTests {
         #expect(ToolDispatch.corrected(clock, palette: palette, question: "And in New York?").tool == ToolPick.noTool)
     }
 
-    @Test("the chat marks a reply that read the web, and only that")
-    func historyCarriesTheWeb() {
+    @Test("the chat keeps what a reply sent to the web, through a save, and an old chat has none")
+    func historyCarriesTheWeb() throws {
         var web = ChatMessage(role: .assistant, text: "They won.", status: .complete)
         web.toolsUsed = ["web_search"]
-        var clock = ChatMessage(role: .assistant, text: "Ten.", status: .complete)
-        clock.toolsUsed = ["datetime"]
-        let turns = ChatSession.replayableHistory([ChatMessage(role: .user, text: "Did they win?", status: .complete), web, clock])
-        #expect(turns.map(\.readTheWeb) == [false, true, false])
+        let old = web
+        web.webQueries = ["Munster result"]
+        let saved = try JSONDecoder().decode([ChatMessage].self, from: JSONEncoder().encode([web, old]))
+        #expect(ChatSession.replayableHistory(saved).map(\.webQueries) == [["Munster result"], []])
     }
 }
 

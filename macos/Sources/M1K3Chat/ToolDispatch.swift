@@ -144,10 +144,24 @@ public enum ToolDispatch {
     /// The most of the earlier message the picker reads.
     static let saidBeforeLimit = 300
 
-    /// What the user said before this turn, and whether any reply since has read the web.
+    /// What the user said before this turn, and what the replies since then sent to the web (`ChatTurn.webQueries`).
     struct SaidBefore: Equatable {
         let text: String
-        let wentToTheWeb: Bool
+        let sent: [String]
+
+        /// Some of what they said has left this device: a query since then carried a telling word of it (four letters
+        /// or more, or a number). A search about something else, or one that failed, doesn't count.
+        var wentToTheWeb: Bool {
+            !sentWords.isDisjoint(with: words(text).filter { $0.count >= 4 || $0.contains(where: \.isNumber) })
+        }
+
+        var sentWords: Set<Substring> {
+            Set(sent.flatMap(words))
+        }
+    }
+
+    private static func words(_ text: String) -> Set<Substring> {
+        Set(ToolGroupRouter.words(text))
     }
 
     /// What the user last said before this turn, on one line, or nil on a first message. Their words only: M1K3's never
@@ -158,21 +172,27 @@ public enum ToolDispatch {
             let said = FileAttachment.omittingContextBlocks(from: turn.text)
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !said.isEmpty, !ToolNeedRouter.isContentFree(said) else { continue }
-            return SaidBefore(
-                text: String(said.prefix(saidBeforeLimit)), wentToTheWeb: history[index...].contains(where: \.readTheWeb)
-            )
+            return SaidBefore(text: String(said.prefix(saidBeforeLimit)), sent: history[index...].flatMap(\.webQueries))
         }
         return nil
     }
 
-    /// Keeps the earlier message on this device: unless it already went to the web, a web read loses the picker's query
-    /// and takes the new message's own words, as an empty query always does. Told about a landlord at "14 Barrack
-    /// Street" and then asked for the weather, the picker wrote "weather tomorrow 14 Barrack Street" (2026-12-27, 1 of
-    /// 12 changes of subject). The whole query goes, not the shared words: a paraphrase gives as much away.
-    static func keepingPrivate(_ pick: ToolPick, saidBefore: SaidBefore?) -> ToolPick {
-        guard let saidBefore, !saidBefore.wentToTheWeb else { return pick }
+    /// Keeps what the user said before on this device, unless it has already left. A web query made of the new message's
+    /// own words is theirs to send. Otherwise, if none of the earlier message has gone out, the whole query goes and the
+    /// tool takes the new message's words, as an empty query always does: a paraphrase gives as much away. If some has,
+    /// the topic carries on without the words that hadn't (a page's address can't lose a word, so it goes). Told about a
+    /// landlord at "14 Barrack Street" and then asked for the weather, the picker wrote "weather tomorrow 14 Barrack
+    /// Street" (2026-12-27, 1 of 12 changes of subject).
+    static func keepingPrivate(_ pick: ToolPick, question: String, saidBefore: SaidBefore?) -> ToolPick {
+        guard let saidBefore else { return pick }
+        let own = words(question)
+        let unsent = words(saidBefore.text).subtracting(own).subtracting(saidBefore.sentWords)
         func kept(_ one: ToolPick) -> ToolPick {
-            webSourced.contains(one.tool) ? ToolPick(tool: one.tool, query: "") : one
+            guard webSourced.contains(one.tool), !words(one.query).isSubset(of: own) else { return one }
+            guard saidBefore.wentToTheWeb else { return ToolPick(tool: one.tool, query: "") }
+            guard !words(one.query).isDisjoint(with: unsent) else { return one }
+            let rest = one.query.split(whereSeparator: \.isWhitespace).filter { words(String($0)).isDisjoint(with: unsent) }
+            return ToolPick(tool: one.tool, query: rest.joined(separator: " "))
         }
         let head = kept(pick)
         return ToolPick(tool: head.tool, query: head.query, then: pick.then.map(kept))

@@ -511,7 +511,7 @@ enum ChatEvalStage {
         // The chat before the turn, in the window the app gives an MLX tier (`AppEnvironment.liveHistoryBudget`). Mini
         // gets the conservative one: its measured reserve isn't known here. One short exchange fits either.
         let history = fixture.earlier.flatMap {
-            [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant, readTheWeb: $0.readTheWeb)]
+            [ChatTurn(role: .user, text: $0.user), ChatTurn(role: .assistant, text: $0.assistant, webQueries: [$0.webQuery].compactMap(\.self))]
         }
         let window = HistoryBudgetPolicy.budget(
             for: Self.tierUnderTest.withLock { $0 }, reservedTokens: AppEnvironment.historyReserveTokens,
@@ -566,7 +566,7 @@ enum ChatEvalStage {
                     switch activity {
                     case let .usingTool(name, _): tools.append(name)
                     case let .note(line): notes.withLock { $0.append(line) }
-                    case .retrieving, .thinking, .deliberating: break
+                    case .retrieving, .thinking, .deliberating, .wentToTheWeb: break
                     }
                 }
             )
