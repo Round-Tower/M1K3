@@ -9,6 +9,7 @@
 //
 //  Signed: Kev + claude-fable-5.1, 2026-10-09 (the photo-cascade tests only; the rest predates this
 //  signature). Prior: Unknown
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `hasMessages` after a restore. Confidence 0.9.
 //
 
 import Foundation
@@ -366,6 +367,17 @@ struct ChatSessionConversationsTests {
         #expect(session.activeConversationID == other)
         #expect(session.activeTitle == "Seal failure")
         #expect(session.messages.map(\.text).contains("the seal"))
+    }
+
+    @Test("a chat restored at launch, switched to or cleared keeps hasMessages in step")
+    func hasMessagesFollowsRestoreAndSwitch() {
+        let store = InMemoryHistoryStore()
+        store.seed(id: UUID(), title: nil, updatedAt: Date(timeIntervalSince1970: 50),
+                   messages: completedMessages([("a", "b")]))
+        let session = ChatSession(responder: EchoResponder(), history: store)
+        #expect(!session.messages.isEmpty && session.hasMessages, "restored in init")
+        session.startNewConversation()
+        #expect(session.messages.isEmpty && !session.hasMessages)
     }
 
     @Test("switchTo and friends are no-ops while responding")

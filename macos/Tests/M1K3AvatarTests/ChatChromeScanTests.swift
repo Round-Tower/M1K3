@@ -9,6 +9,7 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-11, Confidence 0.6 (coarse tripwires; the look is
 //  verify-by-launch). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the window's body reads nothing that ticks. Confidence 0.85.
 //
 
 import Foundation
@@ -64,6 +65,27 @@ struct ChatChromeScanTests {
             let at = try #require(items.range(of: moved), "\(moved) is gone")
             #expect(at.lowerBound > menu.lowerBound, "\(moved) is back in the toolbar")
         }
+    }
+
+    /// Kev's Mac, 2026-12-27: `ContentView`'s body read the messages and the spoken word, so the toolbar was rebuilt about
+    /// 20 times a second while an answer streamed: half of a main thread with no idle time left.
+    @Test("nothing that ticks is read by the window's own body: streamed text and the spoken word have views of their own")
+    func theWindowReadsNothingThatTicks() throws {
+        let code = try Self.code("M1K3App/ContentView.swift")
+        let window = try #require(code.components(separatedBy: "private struct ChatTranscript: View {").first)
+        #expect(window.count < code.count, "the transcript is no longer a view of its own")
+        // The one read left is in `send()`, an action.
+        let reads = window.components(separatedBy: "env.chat.messages").count - 1
+        #expect(reads == 1 && window.contains("ChatSession.onDeviceMessageIDs(env.chat.messages)"))
+        #expect(!window.contains("env.speechHighlight"), "the spoken word is back in the window's body")
+        #expect(window.contains("env.chat.hasMessages"))
+    }
+
+    @Test("following a streaming answer never animates: an ease restarted at every flush never finishes")
+    func followIsNotAnimated() throws {
+        let code = try Self.code("M1K3App/ContentView.swift")
+        let follow = try #require(code.components(separatedBy: "private func followLatest(").dropFirst().first)
+        #expect(!follow.prefix(320).contains("withAnimation"))
     }
 
     @Test("auto-speak is a Settings switch; the message box shows it only while it is on, as the way to stop it")
