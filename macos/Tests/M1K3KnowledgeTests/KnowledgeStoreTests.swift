@@ -251,5 +251,38 @@ struct KnowledgeStoreTests {
         #expect(abs(similarity - expected) < 0.0001)
     }
 
+    @Test("vector search hydrates >500 winners across SQLite bind batches and filters kinds")
+    func vectorSearchBatchesAndZeroLimit() throws {
+        let store = try KnowledgeStore()
+        let itemID = UUID()
+        let hiddenID = UUID()
+        let chunks = (0 ..< 520).map { idx in
+            KnowledgeChunk(itemID: itemID, ordinal: idx, content: "chunk \(idx)")
+        }
+        let vectors = (0 ..< 520).map { idx -> [Float] in
+            [1.0 - Float(idx) * 0.001, Float(idx) * 0.001]
+        }
+        try store.index(
+            item: KnowledgeItem(id: itemID, kind: .document, title: "Large"),
+            chunks: chunks,
+            embeddings: vectors
+        )
+        try store.index(
+            item: KnowledgeItem(id: hiddenID, kind: .quarantined, title: "Hidden"),
+            chunks: [KnowledgeChunk(itemID: hiddenID, ordinal: 0, content: "secret")],
+            embeddings: [[1.0, 0.0]]
+        )
+
+        #expect(try store.searchVector(queryVector: [1, 0], limit: 0).isEmpty)
+        let hits = try store.searchVector(queryVector: [1, 0], limit: 515)
+        #expect(hits.count == 515)
+        #expect(hits.allSatisfy { $0.kind == .document })
+        #expect(hits.first?.content == "chunk 0")
+        #expect((hits[0].similarity ?? 0) >= (hits[514].similarity ?? 0))
+
+        // Explicit empty kinds set matches FTS behaviour: nothing returned.
+        #expect(try store.searchVector(queryVector: [1, 0], limit: 10, kinds: []).isEmpty)
+    }
+
     // MATCH-string construction is pinned in FTSQueryTests (shared policy).
 }

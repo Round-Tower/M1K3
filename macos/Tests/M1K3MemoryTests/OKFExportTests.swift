@@ -133,6 +133,7 @@ struct OKFExportTests {
         let readme = try #require(files.first { $0.name == "README.md" })
         #expect(readme.content.contains("M1K3"))
         #expect(readme.content.lowercased().contains("plain text"))
+        #expect(!readme.content.lowercased().contains("encrypted"))
         #expect(readme.content.contains("2026-08-29"))
     }
 

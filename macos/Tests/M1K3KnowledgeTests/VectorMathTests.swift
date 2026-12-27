@@ -88,4 +88,26 @@ struct VectorMathTests {
     func l2NormalizedEmpty() {
         #expect(VectorMath.l2Normalized([]).isEmpty)
     }
+
+    @Test("rawBlob cosine matches deserialize + cosine across aligned, unaligned, and edge inputs")
+    func rawBlobMatchesDeserialize() {
+        let query: [Float] = (0 ..< 16).map { Float($0) * 0.1 - 0.5 }
+        let candidate: [Float] = (0 ..< 16).map { Float(15 - $0) * 0.05 + 0.2 }
+        let blob = VectorMath.serialize(candidate)
+        let expected = VectorMath.cosineSimilarity(query, candidate)
+
+        #expect(abs(VectorMath.cosineSimilarity(query, rawBlob: blob) - expected) < 1e-6)
+        let prepared = VectorMath.PreparedQuery(query)
+        #expect(abs(VectorMath.cosineSimilarity(prepared, rawBlob: blob) - expected) < 1e-6)
+
+        // Odd byte slice tests unaligned load safety.
+        let unaligned = (Data([0xAA]) + blob).dropFirst()
+        #expect(abs(VectorMath.cosineSimilarity(prepared, rawBlob: unaligned) - expected) < 1e-6)
+
+        // Trailing partial float bytes are ignored safely (matching deserialize), mismatch/zero -> 0.
+        let withTrailing = blob + Data([0x01, 0x02])
+        #expect(abs(VectorMath.cosineSimilarity(prepared, rawBlob: withTrailing) - expected) < 1e-6)
+        #expect(VectorMath.cosineSimilarity([0, 0, 0], rawBlob: VectorMath.serialize([1, 2, 3])) == 0.0)
+        #expect(VectorMath.cosineSimilarity([1, 2], rawBlob: blob) == 0.0)
+    }
 }

@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import GRDB
 @testable import M1K3Chat
 import M1K3Knowledge
 import Testing
@@ -227,5 +228,37 @@ struct ChatHistoryStoreTests {
         }
         let reopened = try GRDBChatHistoryStore(path: path)
         #expect(try reopened.distilledWatermark(id: id) == 4)
+    }
+
+    @Test("file-backed store runs WAL mode and handles concurrent async saves and list reads")
+    func fileBackedWALConcurrency() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("m1k3-wal-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("history.sqlite").path
+
+        let store = try GRDBChatHistoryStore(path: path)
+        let pool = try DatabasePool(path: path)
+        let mode = try await pool.read { db in try String.fetchOne(db, sql: "PRAGMA journal_mode") }
+        #expect(mode?.lowercased() == "wal")
+
+        let ids = (0 ..< 12).map { _ in UUID() }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (idx, id) in ids.enumerated() {
+                group.addTask {
+                    try await store.saveAsync(
+                        id: id,
+                        messages: sampleMessages(),
+                        updatedAt: Date(timeIntervalSince1970: TimeInterval(1000 + idx))
+                    )
+                }
+                group.addTask {
+                    _ = try store.list()
+                }
+            }
+            try await group.waitForAll()
+        }
+        #expect(try store.list().count == ids.count)
     }
 }

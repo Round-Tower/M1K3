@@ -19,6 +19,21 @@
 import Foundation
 
 public enum VectorMath {
+    /// Precomputed query vector norm so scanning stored blobs computes `normA` once.
+    public struct PreparedQuery: Sendable {
+        public let vector: [Float]
+        let norm: Float
+
+        public init(_ vector: [Float]) {
+            self.vector = vector
+            var sumSq: Float = 0
+            for value in vector {
+                sumSq += value * value
+            }
+            norm = sqrt(sumSq)
+        }
+    }
+
     /// Cosine similarity between two Float vectors. Returns 0.0 for zero-length vectors.
     public static func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
         guard a.count == b.count, !a.isEmpty else { return 0.0 }
@@ -33,7 +48,35 @@ public enum VectorMath {
             normB += b[i] * b[i]
         }
 
-        let denominator = sqrt(normA) * sqrt(normB)
+        return cosine(dotProduct: dotProduct, normA: sqrt(normA), normB: sqrt(normB))
+    }
+
+    /// Cosine similarity between a Float vector and a raw serialized Float blob,
+    /// reading directly from `rawBlob` without allocating an intermediate `[Float]`.
+    public static func cosineSimilarity(_ query: [Float], rawBlob: Data) -> Float {
+        cosineSimilarity(PreparedQuery(query), rawBlob: rawBlob)
+    }
+
+    /// Zero-allocation cosine similarity using a precomputed query norm.
+    public static func cosineSimilarity(_ prepared: PreparedQuery, rawBlob: Data) -> Float {
+        let count = rawBlob.count / MemoryLayout<Float>.stride
+        guard prepared.norm > 0, count == prepared.vector.count, !prepared.vector.isEmpty else {
+            return 0.0
+        }
+        return rawBlob.withUnsafeBytes { raw in
+            var dotProduct: Float = 0
+            var normB: Float = 0
+            for i in 0 ..< prepared.vector.count {
+                let b = raw.loadUnaligned(fromByteOffset: i &* MemoryLayout<Float>.stride, as: Float.self)
+                dotProduct += prepared.vector[i] * b
+                normB += b * b
+            }
+            return cosine(dotProduct: dotProduct, normA: prepared.norm, normB: sqrt(normB))
+        }
+    }
+
+    private static func cosine(dotProduct: Float, normA: Float, normB: Float) -> Float {
+        let denominator = normA * normB
         guard denominator > 0 else { return 0.0 }
         return dotProduct / denominator
     }

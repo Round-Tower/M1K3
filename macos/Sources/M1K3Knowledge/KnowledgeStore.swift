@@ -138,9 +138,9 @@ public final class KnowledgeStore: @unchecked Sendable {
     public func deleteMeta(keys: [String]) throws {
         guard !keys.isEmpty else { return }
         try dbQueue.write { db in
-            for batch in Self.batches(of: keys) {
+            for batch in SQLiteVectorSearch.batches(of: keys) {
                 try db.execute(
-                    sql: "DELETE FROM knowledge_meta WHERE key IN (\(Self.holes(batch.count)))",
+                    sql: "DELETE FROM knowledge_meta WHERE key IN (\(SQLiteVectorSearch.holes(batch.count)))",
                     arguments: StatementArguments(batch)
                 )
             }
@@ -336,26 +336,13 @@ public final class KnowledgeStore: @unchecked Sendable {
         }
     }
 
-    /// Ids bound per statement, well under SQLite's variable limit.
-    private static let maxBoundIDs = 500
-
-    private static func batches(of values: [String]) -> [[String]] {
-        stride(from: 0, to: values.count, by: maxBoundIDs).map {
-            Array(values[$0 ..< min($0 + maxBoundIDs, values.count)])
-        }
-    }
-
-    private static func holes(_ count: Int) -> String {
-        Array(repeating: "?", count: count).joined(separator: ", ")
-    }
-
     /// THE item cascade — chunks, FTS mirror, embeddings, then the item — for
     /// every id in `itemIDs`, inside the caller's transaction. Manual because
     /// FTS5 doesn't honour ON DELETE CASCADE. Returns the items removed.
     private static func cascadeDelete(_ db: Database, itemIDs: [String]) throws -> Int {
         var removed = 0
-        for batch in batches(of: itemIDs) {
-            let list = holes(batch.count)
+        for batch in SQLiteVectorSearch.batches(of: itemIDs) {
+            let list = SQLiteVectorSearch.holes(batch.count)
             let arguments = StatementArguments(batch)
             try db.execute(sql: "DELETE FROM knowledge_chunk_fts WHERE item_id IN (\(list))", arguments: arguments)
             try db.execute(
@@ -580,78 +567,95 @@ public extension KnowledgeStore {
         return try ftsMatch(relaxed, limit: limit, kinds: kinds, excluding: excluding)
     }
 
+    /// Shared SQL `i.kind` predicate for FTS and vector queries. Returns `nil` when
+    /// caller-supplied `kinds` subtracts to empty (no rows can match).
+    private static func kindFilterSQL(
+        kinds: Set<KnowledgeKind>?,
+        excluding: Set<KnowledgeKind> = []
+    ) -> (clause: String, args: [DatabaseValueConvertible])? {
+        let filtered = kinds.map { $0.subtracting(excluding) }
+        if let filtered {
+            guard !filtered.isEmpty else { return nil }
+            let rawKinds = filtered.map(\.rawValue).sorted()
+            return ("i.kind IN (\(SQLiteVectorSearch.holes(rawKinds.count)))", rawKinds)
+        }
+        let hidden = KnowledgeKind.hiddenFromRetrieval.union(excluding).map(\.rawValue).sorted()
+        return ("i.kind NOT IN (\(SQLiteVectorSearch.holes(hidden.count)))", hidden)
+    }
+
     /// One FTS5 MATCH execution — shared by the strict pass and the relaxed retry.
     private func ftsMatch(
         _ match: String, limit: Int, kinds: Set<KnowledgeKind>?, excluding: Set<KnowledgeKind>
     ) throws -> [ChunkHit] {
-        let kinds = kinds.map { $0.subtracting(excluding) }
-        if let kinds, kinds.isEmpty { return [] }
+        guard let filter = Self.kindFilterSQL(kinds: kinds, excluding: excluding) else { return [] }
         return try dbQueue.read { db in
-            var sql = """
+            let sql = """
             SELECT c.id AS chunk_id, c.item_id, c.heading, c.content,
                    i.title, i.kind, i.created_at AS item_created_at
             FROM knowledge_chunk_fts fts
             JOIN knowledge_chunks c ON c.id = fts.id
             JOIN knowledge_items i ON i.id = c.item_id
             WHERE knowledge_chunk_fts MATCH ?
+            AND \(filter.clause)
+            ORDER BY bm25(knowledge_chunk_fts) ASC
+            LIMIT ?
             """
-            var args: [DatabaseValueConvertible] = [match]
-            if let kinds, !kinds.isEmpty {
-                let placeholders = kinds.map { _ in "?" }.joined(separator: ", ")
-                sql += "\nAND i.kind IN (\(placeholders))"
-                args += kinds.map(\.rawValue)
-            } else {
-                // nil kinds = every RETRIEVABLE kind. Hidden kinds (quarantined,
-                // superseded memory twins) are reachable only by naming the
-                // kind (index segregation); `excluding` joins them for this call.
-                let hidden = KnowledgeKind.hiddenFromRetrieval.union(excluding).map(\.rawValue).sorted()
-                sql += "\nAND i.kind NOT IN (" + hidden.map { _ in "?" }.joined(separator: ", ") + ")"
-                args += hidden
-            }
-            sql += "\nORDER BY bm25(knowledge_chunk_fts) ASC\nLIMIT ?"
-            args.append(limit)
-            let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(args))
+            let rows = try Row.fetchAll(
+                db, sql: sql, arguments: StatementArguments([match] + filter.args + [limit])
+            )
             return rows.compactMap { Self.hit(from: $0) }
         }
     }
 
-    /// Brute-force cosine KNN over stored embeddings. Single read, in-memory
-    /// score + sort + prefix — fine for MVP volumes; revisit past ~10k chunks.
+    /// Two-phase cosine KNN over stored embeddings: Phase 1 filters by kind in SQL
+    /// and scores `(chunk_id, embedding)` blobs via cursor without allocating
+    /// temporary `[Float]` buffers or reading chunk text; Phase 2 hydrates only
+    /// the top-`limit` winners in the same read transaction.
     func searchVector(
         queryVector: [Float], limit: Int = 10, kinds: Set<KnowledgeKind>? = nil
     ) throws -> [ChunkHit] {
         let limit = Self.clampedSearchLimit(limit)
-        let rows = try dbQueue.read { db in
-            try Row.fetchAll(
+        guard limit > 0, let filter = Self.kindFilterSQL(kinds: kinds) else { return [] }
+
+        return try dbQueue.read { db in
+            let winners = try SQLiteVectorSearch.topIDs(
                 db,
                 sql: """
-                SELECT e.chunk_id, e.embedding, c.item_id, c.heading, c.content,
-                       i.title, i.kind, i.created_at AS item_created_at
+                SELECT e.chunk_id, e.embedding
                 FROM knowledge_chunk_embeddings e
-                JOIN knowledge_chunks c ON c.id = e.chunk_id
-                JOIN knowledge_items i ON i.id = c.item_id
-                """
+                JOIN knowledge_items i ON i.id = e.item_id
+                WHERE \(filter.clause)
+                """,
+                arguments: StatementArguments(filter.args),
+                idColumn: "chunk_id",
+                queryVector: queryVector,
+                limit: limit
             )
-        }
-        guard !rows.isEmpty else { return [] }
+            guard !winners.isEmpty else { return [] }
 
-        var scored: [ChunkHit] = []
-        scored.reserveCapacity(rows.count)
-        for row in rows {
-            guard let blob: Data = row["embedding"],
-                  var hit = Self.hit(from: row, chunkIDColumn: "chunk_id")
-            else { continue }
-            if let kinds, !kinds.isEmpty {
-                if !kinds.contains(hit.kind) { continue }
-            } else if KnowledgeKind.hiddenFromRetrieval.contains(hit.kind) {
-                // nil kinds = every RETRIEVABLE kind (index segregation).
-                continue
+            let rows = try SQLiteVectorSearch.fetchRowsByID(db, ids: winners.map(\.id)) { holes in
+                """
+                SELECT c.id AS chunk_id, c.item_id, c.heading, c.content,
+                       i.title, i.kind, i.created_at AS item_created_at
+                FROM knowledge_chunks c
+                JOIN knowledge_items i ON i.id = c.item_id
+                WHERE c.id IN (\(holes))
+                """
             }
-            hit.similarity = VectorMath.cosineSimilarity(queryVector, VectorMath.deserialize(blob))
-            scored.append(hit)
+            var hitsByID: [UUID: ChunkHit] = [:]
+            hitsByID.reserveCapacity(rows.count)
+            for row in rows {
+                guard let hit = Self.hit(from: row, chunkIDColumn: "chunk_id") else { continue }
+                hitsByID[hit.chunkID] = hit
+            }
+            return winners.compactMap { winner in
+                guard let chunkID = UUID(uuidString: winner.id),
+                      var hit = hitsByID[chunkID]
+                else { return nil }
+                hit.similarity = winner.similarity
+                return hit
+            }
         }
-        scored.sort { ($0.similarity ?? 0) > ($1.similarity ?? 0) }
-        return Array(scored.prefix(limit))
     }
 
     /// Hybrid search: fuse FTS and vector rankings with Reciprocal Rank Fusion.
@@ -694,12 +698,11 @@ public extension KnowledgeStore {
         // the no-keyword-flood rule survives, now enforced on real scores.
         let unscored = results.filter { $0.similarity == nil }.map(\.chunkID)
         if !unscored.isEmpty, !queryVector.isEmpty {
+            let preparedQuery = VectorMath.PreparedQuery(queryVector)
             let stored = try storedEmbeddings(forChunkIDs: unscored)
             for index in results.indices where results[index].similarity == nil {
                 guard let blob = stored[results[index].chunkID] else { continue }
-                results[index].similarity = VectorMath.cosineSimilarity(
-                    queryVector, VectorMath.deserialize(blob)
-                )
+                results[index].similarity = VectorMath.cosineSimilarity(preparedQuery, rawBlob: blob)
             }
         }
         return results
@@ -708,13 +711,11 @@ public extension KnowledgeStore {
     /// Embedding blobs for specific chunks — the hybrid backfill's single read.
     private func storedEmbeddings(forChunkIDs ids: [UUID]) throws -> [UUID: Data] {
         try dbQueue.read { db in
-            let placeholders = ids.map { _ in "?" }.joined(separator: ", ")
-            let rows = try Row.fetchAll(
-                db,
-                sql: "SELECT chunk_id, embedding FROM knowledge_chunk_embeddings WHERE chunk_id IN (\(placeholders))",
-                arguments: StatementArguments(ids.map(\.uuidString))
-            )
+            let rows = try SQLiteVectorSearch.fetchRowsByID(db, ids: ids.map(\.uuidString)) { holes in
+                "SELECT chunk_id, embedding FROM knowledge_chunk_embeddings WHERE chunk_id IN (\(holes))"
+            }
             var blobs: [UUID: Data] = [:]
+            blobs.reserveCapacity(rows.count)
             for row in rows {
                 guard let raw: String = row["chunk_id"], let id = UUID(uuidString: raw),
                       let blob: Data = row["embedding"] else { continue }
