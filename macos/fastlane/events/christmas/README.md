@@ -1,6 +1,6 @@
 # "Christmas in the Lair": the Christmas & New Year event (in-app event, iPhone + iPad)
 
-The look: `christmas` (Dec 2 – Jan 7, local calendar): candy red at rest, tinsel gold speaking, frost thinking, pine listening. No greeting line: the look is the greeting (Kev, 2026-12-11). The event card ends Jan 2 (Apple's 31-day cap), so the copy names no end date.
+The look: `christmas` (Dec 2 – Jan 7, local calendar): candy red at rest, a brighter red speaking (tinsel gold until 2026-12-27), frost thinking, pine listening. No greeting line: the look is the greeting (Kev, 2026-12-11). The event card ends Jan 2 (Apple's 31-day cap), so the copy names no end date.
 
 The "Seasonal looks" opt-out in Settings covers it, and nothing leaves the device. Force it for art or
 checks with `-seasonalLook christmas`. The calendar logic is in `Sources/M1K3Avatar/SeasonalLook.swift`,
