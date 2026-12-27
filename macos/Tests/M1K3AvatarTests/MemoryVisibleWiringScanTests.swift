@@ -27,8 +27,8 @@ struct MemoryVisibleWiringScanTests {
         #expect(macEnv.contains("photoMemory.onRemember ="))
 
         let macIntel = try Self.code("M1K3App/AppEnvironment+Intelligence.swift")
-        #expect(macIntel.contains("noteVisitorMemoryPocketed()"))
-        #expect(macIntel.contains("noteOwnMemoryPocketed(title: title)"))
+        #expect(macIntel.contains("noteMemoryPocketed(provenance: provenance, title: title)"))
+        #expect(!macIntel.contains("hasPrefix(\"mcp:\")"))
 
         let iosCore = try Self.code("M1K3iOSApp/AppCore.swift")
         #expect(iosCore.contains("onWriteTitles:"))

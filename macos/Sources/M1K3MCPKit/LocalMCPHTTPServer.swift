@@ -84,6 +84,9 @@ public actor LocalMCPHTTPServer {
     /// mirror live visitor presence (#721); never fires for refused forgeries.
     private let onVisitStart: VisitStartHook?
     private let onVisitEnd: VisitEndHook?
+    /// Self-declared `clientInfo.name` from the latest `initialize`, cleared on
+    /// `stop()`. Shared on the actor across stateless HTTP calls (cosmetic: an
+    /// interleaved request before a re-initialize inherits this label).
     private var lastClientName: String?
     /// Seconds a connection may take to deliver one complete request. The
     /// clock covers the READ only — a tool call may legitimately run longer.

@@ -40,4 +40,21 @@ struct MemoryPocketBeatTests {
             }
         }
     }
+
+    @Test("forProvenance fails closed to caption-free visitor beats for mcp, nil, or unknown origins")
+    func forProvenanceFailsClosed() {
+        let intentBeat = MemoryPocketBeat.forProvenance("intent:remember", id: 10, title: "Likes tea")
+        #expect(intentBeat.isOwnConversation)
+        #expect(intentBeat.visibleCaption == "Likes tea")
+
+        let chatBeat = MemoryPocketBeat.forProvenance("chat:distill", id: 11, title: "Plays piano")
+        #expect(chatBeat.isOwnConversation)
+        #expect(chatBeat.visibleCaption == "Plays piano")
+
+        for tag: String? in ["mcp:remember", "MCP:tool", nil, "", "  ", "unknown:source"] {
+            let beat = MemoryPocketBeat.forProvenance(tag, id: 12, title: "Secret text")
+            #expect(!beat.isOwnConversation)
+            #expect(beat.visibleCaption == nil)
+        }
+    }
 }

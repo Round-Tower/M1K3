@@ -138,15 +138,16 @@ public enum FaceExpression {
 
     // MARK: - Memory pocketing sparkle
 
+    private static let pocketSparkleCentres: [(col: Int, row: Int)] = [(1, 5), (11, 5)]
+
     /// Symmetric cheek sparkles `(1, 5)` and `(11, 5)` pulsed cleanly outside
     /// the eye and mouth cells while pocketing a durable memory (#721).
     private static func pocketSparkleIntensity(
         col: Int, row: Int, state: AvatarState, time: Double, pocketing: Bool
     ) -> Float {
         guard pocketing, state.activity != .error else { return 0 }
-        let centres = [(col: 1, row: 5), (col: 11, row: 5)]
         let pulse = 0.5 + 0.5 * Float(sin(time * 8.0))
-        for centre in centres {
+        for centre in Self.pocketSparkleCentres {
             let dist = abs(col - centre.col) + abs(row - centre.row)
             if dist == 0 { return 1.0 }
             if dist == 1 { return 0.35 + 0.50 * pulse }

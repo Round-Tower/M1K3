@@ -50,8 +50,8 @@
 //  String(localized:). Ask, speak and remember stay plain English: MCP clients (agents) read the same text.
 //  Review: claude-opus-5-5, 2026-11-19 — build stage: Int arguments go in as String, because a localized Int
 //  interpolation groups digits ("3,060") where the old plain String did not.
-//  Review: Kev + antigravity, 2026-12-27 — #721 visitor `remember` beats notify `avatar.noteVisitorMemoryPocketed`
-//  with no visitor text; own `remember` calls pass titles to `noteOwnMemoryPocketed`. Confidence 0.8.
+//  Review: Kev + antigravity, 2026-12-27 — #721 routes `remember` beats through `avatar.noteMemoryPocketed`
+//  (failing closed on non-own/MCP provenances); own `remember` calls carry titles to the companion. Confidence 0.85.
 
 import Foundation
 import M1K3Avatar // AvatarEmotion
@@ -328,11 +328,7 @@ extension AppEnvironment {
         // and graph entry; visitor writes stay caption-free (#721). A dedup retry
         // stays silent and skips the (additive, best-effort) dual-write.
         if !result.wasDeduped {
-            if provenance.hasPrefix("mcp:") {
-                avatar.noteVisitorMemoryPocketed()
-            } else {
-                avatar.noteOwnMemoryPocketed(title: title)
-            }
+            avatar.noteMemoryPocketed(provenance: provenance, title: title)
             await dualWriteRememberedFact(title: title, text: text, provenance: provenance, kind: kind)
         }
         let dedup = result.wasDeduped ? " (already remembered)" : ""

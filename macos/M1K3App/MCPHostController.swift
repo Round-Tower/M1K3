@@ -348,6 +348,7 @@ final class MCPHostController {
             onClientInitialize: { name in clientIdentity.set(name) },
             onVisitStart: { [weak self] clientLabel in
                 await MainActor.run { [weak self] in
+                    // Token 0 is reserved as a no-op sentinel for `endVisit(0)` on teardown.
                     guard let self else { return 0 }
                     return self.env.avatar.beginVisit(
                         seed: VisitorSwarm.seed(from: clientLabel),

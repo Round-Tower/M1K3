@@ -33,6 +33,31 @@ public struct MemoryPocketBeat: Equatable, Sendable {
         MemoryPocketBeat(id: id, isOwnConversation: false, ownTitle: nil)
     }
 
+    /// Build a pocketing beat from a provenance tag, failing closed: only
+    /// explicit on-device user origins (`intent:`, `chat:`, `photo:`) may show
+    /// a caption; `mcp:`, `nil`, or any unknown provenance yields `.visitor`.
+    public static func forProvenance(
+        _ provenance: String?, id: UInt64, title: String?
+    ) -> MemoryPocketBeat {
+        guard isOwnProvenance(provenance) else {
+            return .visitor(id: id)
+        }
+        return .own(id: id, title: title)
+    }
+
+    public static func isOwnProvenance(_ provenance: String?) -> Bool {
+        guard let normalized = provenance?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+            !normalized.isEmpty
+        else {
+            return false
+        }
+        return normalized.hasPrefix("intent:")
+            || normalized.hasPrefix("chat:")
+            || normalized.hasPrefix("photo:")
+    }
+
     /// Short caption for own writes; always nil for visitor writes.
     public var visibleCaption: String? {
         isOwnConversation ? ownTitle : nil

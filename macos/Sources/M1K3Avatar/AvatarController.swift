@@ -36,6 +36,14 @@ public final class AvatarController {
     /// opposed to one `fromActivity` derived. It outlives `setActivity` calls
     /// within the turn — before this, `setActivity(.speaking)` wiped the emotion
     /// the model had just chosen — and is cleared by `resetToIdle`.
+    /// An emotion somebody SET on purpose (an MCP `speak` emotion, a sparkle) as
+    /// opposed to one `fromActivity` derived. It outlives `setActivity` calls
+    /// within the turn — before this, `setActivity(.speaking)` wiped the emotion
+    /// the model had just chosen — and is cleared by `resetToIdle`.
+    private var explicitEmotion: AvatarEmotion?
+    private var nextPocketID: UInt64 = 0
+    private var pocketClearTask: Task<Void, Never>?
+
     private struct ActiveVisit {
         let token: UInt64
         let seed: UInt64
@@ -43,9 +51,6 @@ public final class AvatarController {
         let expiry: Task<Void, Never>
     }
 
-    private var explicitEmotion: AvatarEmotion?
-    private var nextPocketID: UInt64 = 0
-    private var pocketClearTask: Task<Void, Never>?
     private var nextVisitToken: UInt64 = 0
     private var activeVisits: [ActiveVisit] = []
 
@@ -93,6 +98,20 @@ public final class AvatarController {
         triggerPocketBeat(.visitor(id: nextPocketID), duration: duration)
     }
 
+    /// Trigger a pocketing beat from a caller provenance tag, failing closed to
+    /// a caption-free visitor beat on `mcp:`, `nil`, or unrecognised origins.
+    public func noteMemoryPocketed(
+        provenance: String?,
+        title: String?,
+        duration: TimeInterval = MemoryPocketBeat.displayDuration
+    ) {
+        nextPocketID &+= 1
+        triggerPocketBeat(
+            .forProvenance(provenance, id: nextPocketID, title: title),
+            duration: duration
+        )
+    }
+
     public func clearPocketBeat() {
         pocketClearTask?.cancel()
         pocketClearTask = nil
@@ -122,6 +141,7 @@ public final class AvatarController {
         seed: UInt64, clientLabel: String? = nil, maxDuration: TimeInterval = 60
     ) -> UInt64 {
         nextVisitToken &+= 1
+        if nextVisitToken == 0 { nextVisitToken = 1 }
         let token = nextVisitToken
         let sanitized = VisitorVisitState.sanitizeLabel(clientLabel)
         let expiry = Task { @MainActor [weak self] in
@@ -154,11 +174,13 @@ public final class AvatarController {
             visitorPresence = VisitorVisitState(activeCount: 0, seed: 0, clientLabel: nil)
             return
         }
-        let label = activeVisits.reversed().compactMap(\.label).first
+        // Prefer the newest visit carrying a label so seed and clientLabel stay
+        // paired to the same visitor when an anonymous call overlaps it.
+        let primary = activeVisits.reversed().first { $0.label != nil } ?? latest
         visitorPresence = VisitorVisitState(
             activeCount: activeVisits.count,
-            seed: latest.seed,
-            clientLabel: label
+            seed: primary.seed,
+            clientLabel: primary.label
         )
     }
 }

@@ -119,8 +119,35 @@ struct AvatarControllerTests {
         #expect(avatar.visitorPresence.activeCount == 0)
         #expect(avatar.visitorPresence.clientLabel == nil)
 
+        // Overlapping labeled + anonymous visits keep seed and clientLabel paired cleanly;
+        // endVisit(0) is a reserved sentinel no-op.
+        let labeled = avatar.beginVisit(seed: 101, clientLabel: "Claude Code")
+        let anonymous = avatar.beginVisit(seed: 202, clientLabel: nil)
+        #expect(avatar.visitorPresence.seed == 101)
+        #expect(avatar.visitorPresence.clientLabel == "Claude Code")
+        avatar.endVisit(0)
+        #expect(avatar.visitorPresence.activeCount == 2)
+        avatar.endVisit(labeled)
+        avatar.endVisit(anonymous)
+        #expect(!avatar.hasActiveVisitor)
+
         _ = avatar.beginVisit(seed: 33, clientLabel: "Another")
         avatar.endAllVisits()
         #expect(!avatar.hasActiveVisitor)
+    }
+
+    @Test("noteMemoryPocketed fails closed on visitor/unknown provenances")
+    func noteMemoryPocketedProvenance() {
+        let avatar = AvatarController()
+        avatar.noteMemoryPocketed(provenance: "intent:remember", title: "Prefers dark mode")
+        #expect(avatar.pocketBeat?.visibleCaption == "Prefers dark mode")
+
+        avatar.noteMemoryPocketed(provenance: "mcp:remember", title: "Hidden MCP secret")
+        #expect(avatar.pocketBeat?.isOwnConversation == false)
+        #expect(avatar.pocketBeat?.visibleCaption == nil)
+
+        avatar.noteMemoryPocketed(provenance: "future:unknown", title: "Hidden unknown secret")
+        #expect(avatar.pocketBeat?.isOwnConversation == false)
+        #expect(avatar.pocketBeat?.visibleCaption == nil)
     }
 }

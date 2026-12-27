@@ -72,6 +72,8 @@ final class BrainServeController {
     /// paired devices all number their requests from 1, so their ids must be
     /// remapped before the shared transport routes response waiters by id.
     private var lanRequestIDCounter: UInt64 = 0
+    /// Active LAN MCP visit tokens owned by this controller so teardown ends only its own visits.
+    private var activeLANVisitTokens: Set<UInt64> = []
     /// One job store for the controller's lifetime, so a LAN ask_m1k3 job
     /// survives a session rebuild (the loopback server's own rationale).
     private let lanAskJobStore = AskJobStore()
@@ -132,6 +134,7 @@ final class BrainServeController {
             handlers: makeHandlers(),
             onAbnormalStop: { [weak self] reason in
                 Task { @MainActor [weak self] in
+                    self?.endOwnLANVisits()
                     self?.listener = nil
                     self?.isRunning = false
                     self?.statusText = "Stopped: \(reason)"
@@ -157,6 +160,7 @@ final class BrainServeController {
     }
 
     func stopServing() async {
+        endOwnLANVisits()
         advertiser.stop()
         await listener?.stop()
         listener = nil
@@ -298,6 +302,11 @@ final class BrainServeController {
             return .error(statusCode: 500, MCPError.internalError("MCP session unavailable"))
         }
         let visitToken = env.avatar.beginVisit(seed: VisitorSwarm.seed(from: "Brain at Home"), clientLabel: nil)
+        activeLANVisitTokens.insert(visitToken)
+        defer {
+            activeLANVisitTokens.remove(visitToken)
+            env.avatar.endVisit(visitToken)
+        }
         let response: HTTPResponse
         // The LAN transport routes response waiters by the client-chosen id
         // GLOBALLY too, and each paired device numbers from 1 — so the #176
@@ -311,8 +320,14 @@ final class BrainServeController {
             Self.log.error("lan id-remap re-encode failed; forwarding un-isolated request (collision risk)")
             response = await transport.handleRequest(request)
         }
-        env.avatar.endVisit(visitToken)
         return response
+    }
+
+    private func endOwnLANVisits() {
+        for token in activeLANVisitTokens {
+            env.avatar.endVisit(token)
+        }
+        activeLANVisitTokens.removeAll()
     }
 
     // MARK: - Pairing ceremony
