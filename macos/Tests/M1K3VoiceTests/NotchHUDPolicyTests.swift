@@ -236,4 +236,15 @@ struct NotchHUDDemandTests {
         #expect(visibility.update(speaking: demand(true), atSeconds: 1.0) == nil)
         #expect(visibility.update(speaking: demand(true), atSeconds: 1.0 + visibility.hideGraceSeconds) == .hide)
     }
+
+    /// Kev's log, 2026-12-27: 1.0 to 1.5 s of synthesis between the sentences of one answer, past the 0.7 s grace, so
+    /// the HUD folded away and rebuilt its fox at every full stop.
+    @Test("the gap between an answer's sentences keeps a shown HUD up, and never opens one")
+    func sentenceGapKeepsTheHUD() {
+        #expect(NotchHUDDemand.isSpeaking(utteranceActive: true, hudShown: false, answerStillSpoken: false))
+        #expect(NotchHUDDemand.isSpeaking(utteranceActive: false, hudShown: true, answerStillSpoken: true))
+        // Before the first word: the answer is on its way, but nobody is talking yet.
+        #expect(!NotchHUDDemand.isSpeaking(utteranceActive: false, hudShown: false, answerStillSpoken: true))
+        #expect(!NotchHUDDemand.isSpeaking(utteranceActive: false, hudShown: true, answerStillSpoken: false))
+    }
 }

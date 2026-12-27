@@ -32,6 +32,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-05 — off a notch the panel now hangs from the screen's top edge
 //  (`NotchHUDPlacement`); the header, the level note and `targetOrigin`'s doc say so. The docked pill stays
 //  click-through for life, so the menu bar under it still takes clicks. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — starts as not visible, so one fox is built when it shows, not three. Confidence 0.75, by eye still.
 //
 
 import AppKit
@@ -113,7 +114,9 @@ final class NotchHUDWindow: NSPanel {
         becomesKeyOnlyIfNeeded = true
         let hosting = FirstMouseHostingView(
             rootView: NotchHUDContentView(env: env, geometry: geometry)
-                .trackWindowVisibility()
+                // Built off screen, sized and grown after: a fox mounted before AppKit calls the window visible is
+                // thrown away (three were built in 0.3 s on Kev's Mac, 2026-12-27, and the last took 3 s to load).
+                .trackWindowVisibility(initially: false)
         )
         // No safe-area inset: the hosting view must lay the panel out over
         // the WHOLE window or the flat top never meets the menu bar.

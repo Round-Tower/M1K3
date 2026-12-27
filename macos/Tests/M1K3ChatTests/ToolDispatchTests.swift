@@ -27,6 +27,7 @@
 //  Bing, DuckDuckGo, headlines, and .gov/.ai/.info domains. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-10-28 — `promptText`: a web search reads with hosts for URLs, and the budget
 //  cuts that text. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `ToolDispatchCalendarTests`. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -675,5 +676,58 @@ struct ToolDispatchClockTests {
         let pick = ToolPick(tool: "datetime", query: "")
         let dropped = asks.filter { ToolDispatch.clockCorrected(pick, question: $0.prompt) != pick }
         #expect(dropped.isEmpty, "dropped: \(dropped.map(\.prompt))")
+    }
+}
+
+/// Kev, 2026-12-27: "who's playing in the English premier league today?" ran the web and the calendar, on "today"
+/// alone. The web page couldn't be read, so an all-day event was the only news, and Lil answered "no fixtures".
+struct ToolDispatchCalendarTests {
+    private static let webThenCalendar = ToolPick(
+        tool: "web_search", query: "fixtures", then: [ToolPick(tool: "calendar_peek", query: "")]
+    )
+
+    @Test("a chained calendar read on a question about the world is dropped, whichever link it is", arguments: [
+        "Pal, who's playing in the English premier league today?",
+        "What's on TV tonight and who won the darts?",
+        "¿Quién juega hoy en la Premier League?",
+        "Tell me the weather and the news for tomorrow",
+        "How did the US markets do today?",
+    ])
+    func worldQuestion(question: String) {
+        let lone = ToolPick(tool: "web_search", query: "fixtures")
+        #expect(ToolDispatch.calendarCorrected(Self.webThenCalendar, question: question) == lone)
+        let calendarFirst = ToolPick(tool: "calendar_peek", query: "", then: [lone])
+        #expect(ToolDispatch.calendarCorrected(calendarFirst, question: question) == lone)
+    }
+
+    @Test("a question about the person's own day keeps both", arguments: [
+        "what's the weather and what's on my calendar?",
+        "Is it going to rain, and am I free after lunch?",
+        "The weather tomorrow and any meetings?",
+        "What's the forecast and do we have plans?",
+        "¿Qué tiempo hace y qué tengo hoy?",
+        "Quelle météo, et mon agenda demain ?",
+        "Wie wird das Wetter und welche Termine habe ich?",
+        "Como está o tempo e a minha agenda?",
+        "今天天气怎么样，我有什么安排？",
+    ])
+    func ownDay(question: String) {
+        #expect(ToolDispatch.calendarCorrected(Self.webThenCalendar, question: question) == Self.webThenCalendar)
+    }
+
+    @Test("a lone calendar pick is left alone, and a follow-up reads what was said before")
+    func loneAndFollowUp() {
+        let lone = ToolPick(tool: "calendar_peek", query: "")
+        #expect(ToolDispatch.calendarCorrected(lone, question: "what's on tomorrow?") == lone)
+        #expect(ToolDispatch.calendarCorrected(
+            Self.webThenCalendar, question: "and tomorrow?", before: "the weather and my calendar today"
+        ) == Self.webThenCalendar)
+    }
+
+    @Test("the correction runs with the others")
+    func wired() {
+        let question = "who's playing in the premier league today?"
+        #expect(ToolDispatch.corrected(Self.webThenCalendar, palette: [], question: question)
+            == ToolPick(tool: "web_search", query: "fixtures"))
     }
 }

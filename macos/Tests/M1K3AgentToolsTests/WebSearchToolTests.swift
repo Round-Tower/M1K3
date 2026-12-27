@@ -10,6 +10,7 @@
 //  Signed: Kev + claude-fable-5, 2026-06-09, Confidence 0.85, Prior: Unknown
 //  Review: Kev + claude-opus-5.5, 2026-10-28 — the deepen read skips the engine's own pages, and beside a page read the
 //  list keeps three results (the 2026-10-27 web sample). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — reads past two unreadable pages. Confidence 0.9.
 
 import Foundation
 @testable import M1K3AgentTools
@@ -206,6 +207,37 @@ struct WebSearchToolTests {
         let result = try await tool.execute(input: ["query": "summit outcome"])
         #expect(result.output.contains("The summit concluded with a signed accord."))
         #expect(result.output.contains("https://news.example/two"))
+    }
+
+    /// Kev, 2026-12-27: "who's playing in the premier league today?" The top two sites were script-only, so the brain
+    /// got titles and no fixtures and answered "none". BBC Sport, further down, listed all three games as plain text.
+    @Test("two unreadable pages: the next two are read, and the page that answered is in the list")
+    func deepFetchReadsPastTwoUnreadablePages() async throws {
+        let five = "<html><body><table>" + (1 ... 5).map { index in
+            "<tr><td><a rel=\"nofollow\" href=\"https://site\(index).example/a\" class='result-link'>"
+                + "Hit \(index)</a></td></tr>"
+                + "<tr><td class='result-snippet'>Snippet \(index).</td></tr>"
+        }.joined() + "</table></body></html>"
+        func run(readable: String) async throws -> (output: String, pages: Set<String>) {
+            let fetcher = FakeHTTPFetcher { request in
+                switch request.url?.host {
+                case "api.duckduckgo.com": Data(emptyIA.utf8)
+                case "lite.duckduckgo.com": Data(five.utf8)
+                case readable: Data("<html><body><p>United versus Forest, 16:30.</p></body></html>".utf8)
+                default: Data("<html><body><script>x()</script></body></html>".utf8)
+                }
+            }
+            let tool = WebSearchTool(fetcher: fetcher, deepReader: FetchPageTool(fetcher: fetcher, resolver: publicDNS))
+            let output = try await tool.execute(input: ["query": "fixtures"]).output
+            return (output, Set(fetcher.requests.compactMap(\.url?.host).filter { $0.hasPrefix("site") }))
+        }
+        let fourth = try await run(readable: "site4.example")
+        #expect(fourth.output.contains("United versus Forest, 16:30."))
+        #expect(fourth.output.contains("Hit 4 — https://site4.example/a"), "the footer must be able to name it")
+        #expect(!fourth.output.contains("Hit 3"), "still three listed")
+        // A readable top page costs no more reads than before, and the fifth is never tried.
+        #expect(try await run(readable: "site1.example").pages == ["site1.example", "site2.example"])
+        #expect(try await run(readable: "site5.example").pages.contains("site5.example") == false)
     }
 
     /// 2026-10-27 web sample: an Instant Answer's related topics link to DuckDuckGo's own topic pages, and

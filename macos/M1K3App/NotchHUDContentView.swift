@@ -90,6 +90,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` (measured 3.2–3.7:1 in light mode)
 //  to `.readableSecondary` (ReadableSecondary.swift): 5:1 or better in both appearances on the audit's screenshots.
 //  Not yet seen by Kev's eye.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the line is blank between an answer's sentences, now that the HUD stays up for them. Confidence 0.85.
 
 import M1K3Avatar
 import M1K3Voice
@@ -221,7 +222,8 @@ struct NotchHUDContentView: View {
             // or not the `clear()` between them ever rendered.
             .id(MarqueeKey(utterance: env.speechHighlight.utteranceSequence, start: narration.start))
         } else {
-            Text("M1K3 IS TALKING")
+            // Between two sentences of an answer the line is blank, not a headline flashing at every full stop.
+            Text(env.autoSpokenMessage == nil ? "M1K3 IS TALKING" : " ")
                 .font(.pixel(18))
                 .kerning(1)
                 .foregroundStyle(.primary)

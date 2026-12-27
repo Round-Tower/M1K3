@@ -37,6 +37,8 @@
 //  persists, so a blocked search looked like a genuine miss. Logging only. Confidence 0.85.
 //  Review: claude-opus-5-5, 2026-11-21 (pre-push review fold) — the query is hashed in every log line (it was public in logs that
 //  persist), and a fetch error logs domain and code only: a URLError's description carries the request URL. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — two unreadable pages no longer end the read: the next two are tried, and the page that
+//  answered is kept in the list. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -120,15 +122,29 @@ public struct WebSearchTool: AgentTool {
         let base = WebSearchFormatter.format(results, limit: maxResults)
         guard let deepReader else { return base }
         // An Instant Answer's related topics link to DuckDuckGo's own topic pages: never the page to read.
-        let candidates = Array(results.filter { !Self.isEnginePage($0.url) }.prefix(2))
-        guard !candidates.isEmpty else { return base }
-        // Read the top candidates CONCURRENTLY (so total latency is one fetch, not
-        // the sum) and take the highest-ranked one that yields text. The deep
-        // reader carries a tight, no-retry timeout — a slow/JS page bails fast
-        // rather than blowing the turn's budget.
+        let candidates = Array(results.filter { !Self.isEnginePage($0.url) }.prefix(Self.pagesTried))
+        // Two at a time, the next two only when neither of the last two could be read: the usual search costs the
+        // same two reads, and a page of script-only sites gets a second chance.
+        for start in stride(from: 0, to: candidates.count, by: Self.readTogether) {
+            let batch = Array(candidates[start ..< min(start + Self.readTogether, candidates.count)])
+            guard let (result, content) = await firstReadable(batch, with: deepReader) else { continue }
+            // The page that answered is always in the list: the Sources footer reads its address there.
+            var listed = Array(results.prefix(min(maxResults, Self.listedBesideAPage)))
+            if !listed.contains(where: { $0.url == result.url }) { listed[listed.count - 1] = result }
+            return WebSearchFormatter.format(listed, limit: listed.count)
+                + "\n\nPage content from \(result.url):\n\(content)"
+        }
+        return base
+    }
+
+    /// Reads `batch` CONCURRENTLY (so the latency is one fetch, not the sum) and takes the highest-ranked page that
+    /// yields text. The deep reader carries a tight, no-retry timeout: a slow or script-only page bails fast.
+    private func firstReadable(
+        _ batch: [WebSearchResult], with reader: FetchPageTool
+    ) async -> (WebSearchResult, String)? {
         let contents = await withTaskGroup(of: (Int, String?).self) { group in
-            for (index, result) in candidates.enumerated() {
-                group.addTask { (index, await deepReader.readablePage(at: result.url)) }
+            for (index, result) in batch.enumerated() {
+                group.addTask { (index, await reader.readablePage(at: result.url)) }
             }
             var byIndex: [Int: String] = [:]
             for await (index, content) in group {
@@ -136,14 +152,13 @@ public struct WebSearchTool: AgentTool {
             }
             return byIndex
         }
-        for (index, result) in candidates.enumerated() {
-            if let content = contents[index] {
-                let listed = WebSearchFormatter.format(results, limit: min(maxResults, Self.listedBesideAPage))
-                return listed + "\n\nPage content from \(result.url):\n\(content)"
-            }
-        }
-        return base
+        return batch.indices.lazy.compactMap { index in contents[index].map { (batch[index], $0) } }.first
     }
+
+    /// Pages tried before settling for the snippets. Two was too few (Kev, 2026-12-27): "who's playing in the English
+    /// premier league today?" got two script-only sites, no fixtures, and an answer of "none" on a three-game day.
+    static let pagesTried = 4
+    static let readTogether = 2
 
     /// Beside a page read, the list keeps the top three: the page is usually where the answer is, and five
     /// results ran 1,350–1,770 of the dispatch budget's 2,400 characters (2026-10-27 web sample). The

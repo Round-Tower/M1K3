@@ -22,6 +22,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-01 — `NotchHUDDemand`: the HUD stays down
 //  while the main window is on screen (one fox at a time; two RealityViews ran
 //  hot). Confidence now 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `isSpeaking`: an answer's sentence gap keeps a shown HUD up. Confidence 0.85.
 //
 
 import Foundation
@@ -101,6 +102,12 @@ public struct NotchHUDVisibility: Equatable, Sendable {
 public enum NotchHUDDemand {
     public static func wantsHUD(enabled: Bool, speaking: Bool, mainWindowOnScreen: Bool) -> Bool {
         enabled && speaking && !mainWindowOnScreen
+    }
+
+    /// The `speaking` to feed `wantsHUD`: a line is sounding, or a HUD already up is between two sentences of an
+    /// answer. Synthesis takes 1 to 1.5 s there, longer than the hide grace, and hiding costs the creature a rebuild.
+    public static func isSpeaking(utteranceActive: Bool, hudShown: Bool, answerStillSpoken: Bool) -> Bool {
+        utteranceActive || (hudShown && answerStillSpoken)
     }
 }
 
