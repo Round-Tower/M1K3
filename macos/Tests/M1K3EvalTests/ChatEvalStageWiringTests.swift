@@ -27,6 +27,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-19 — the language kind shares heard's live-path arm and warms the
 //  embedder; the reply-language clause is wired from `M1K3_SELFTEST_CHATEVAL_REPLY_LANGUAGE`.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — the second-message kind: its chat reaches the responder as history.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — the live-path arm names web-answer.
 //
 
 import Foundation
@@ -143,7 +144,7 @@ struct ChatEvalStageWiringTests {
     func heardArmWiring() throws {
         let text = try Self.code(Self.stageSource())
         let run = try Self.body(of: "private static func runFixture(", in: text)
-        let arm = try #require(run.range(of: "case .heard, .language, .secondMessage:"), "no heard arm in runFixture")
+        let arm = try #require(run.range(of: "case .heard, .language, .secondMessage, .webAnswer:"), "no heard arm in runFixture")
         let next = try #require(run[arm.upperBound...].range(of: "case "))
         #expect(run[arm.upperBound ..< next.lowerBound].contains("livePathObservation("))
         let embeds = try Self.body(of: "private static func runEmbeds(", in: text)

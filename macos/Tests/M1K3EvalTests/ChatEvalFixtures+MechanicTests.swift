@@ -14,6 +14,7 @@
 //  last-kind pin moved to ChatEvalFixtures+HeardTests. This one pins that mechanic's own place didn't move.
 //  Review: Kev + claude-opus-5-5, 2026-11-19 — the language kind follows heard; the place pin names both.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — second-message joins the kinds after this one.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — web-answer joins the kinds after this one.
 //
 
 import Foundation
@@ -86,6 +87,6 @@ struct ChatEvalFixturesMechanicTests {
     func mechanicKeepsItsPlace() throws {
         let index = try #require(TaskKind.allCases.firstIndex(of: .mechanic))
         #expect(TaskKind.allCases[index - 1] == .format)
-        #expect(Array(TaskKind.allCases[(index + 1)...]) == [.heard, .language, .secondMessage])
+        #expect(Array(TaskKind.allCases[(index + 1)...]) == [.heard, .language, .secondMessage, .webAnswer])
     }
 }

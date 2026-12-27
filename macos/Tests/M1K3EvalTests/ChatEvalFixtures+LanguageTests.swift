@@ -10,6 +10,7 @@
 //  Signed: Kev + claude-opus-5-5, 2026-11-19, Confidence 0.8. Prior: Unknown.
 //  Review: claude-opus-5-5, 2026-11-19 — pins Lil's real spaced Japanese answer ("17 時 15 分") as a pass.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — second-message now sits last; language is pinned just before it.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — web-answer now sits last.
 //
 
 @testable import M1K3Eval
@@ -63,7 +64,7 @@ struct ChatEvalFixturesLanguageTests {
         let language = try #require(kinds.firstIndex(of: .language))
         #expect(kinds[kinds.index(after: language)] == .secondMessage)
         let last = try #require(ChatEvalFixtures.all.lastIndex { $0.kind == .language })
-        #expect(ChatEvalFixtures.all[last...].dropFirst().allSatisfy { $0.kind == .secondMessage })
+        #expect(ChatEvalFixtures.all[last...].dropFirst().allSatisfy { [.secondMessage, .webAnswer].contains($0.kind) })
     }
 
     @Test("a fixture's fact is a number or a name, never a word in the reply language a wrong reply would miss")

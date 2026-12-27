@@ -23,6 +23,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 (pre-push review) — the description says % is a remainder and a
 //  percentage goes in as a decimal ("80 * 15%" was an error the model couldn't read). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — `device`, the Mac's readings, for the second-message kind only.
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — `specs(webText:now:)` for the web-answer kind. Confidence 0.85.
 //
 
 import Foundation
@@ -175,6 +176,22 @@ public enum ChatEvalStubPalette {
     /// What a second-message turn is offered.
     public static var secondMessageSpecs: [ChatEvalStubSpec] {
         specs + device
+    }
+
+    /// The Mac's palette with a web_search that returns `webText`, `{today}` and `{weekday}` filled in.
+    public static func specs(webText: String, now: Date) -> [ChatEvalStubSpec] {
+        let british = Locale(identifier: "en_GB")
+        let weekday = now.formatted(.dateTime.weekday(.wide).locale(british))
+        let text = webText
+            .replacingOccurrences(of: "{today}", with: "\(weekday) " + now.formatted(
+                .dateTime.day().month(.wide).year().locale(british)
+            ))
+            .replacingOccurrences(of: "{weekday}", with: weekday)
+        return secondMessageSpecs.map { spec in
+            spec.name != "web_search" ? spec : ChatEvalStubSpec(
+                name: spec.name, description: spec.description, parameter: spec.parameter, canned: text, hardCanned: text
+            )
+        }
     }
 
     /// Every tool name a tool-use fixture may legally require.

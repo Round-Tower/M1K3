@@ -6,6 +6,7 @@
 //  that chat and not in the question, and every tool a turn wants or must avoid is one the kind is offered.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-26, Confidence 0.85, Prior: none (new file)
+//  Review: Kev + claude-opus-5-6, 2026-12-27 — web-answer now sits last, and may carry a chat too.
 //
 
 @testable import M1K3Eval
@@ -17,15 +18,16 @@ struct ChatEvalFixturesSecondMessageTests {
     @Test("the registry hands the kind its own fixtures, last, each id once")
     func registered() {
         #expect(ChatEvalFixtures.fixtures(for: .secondMessage) == all)
-        #expect(ChatEvalFixtures.all.last?.kind == .secondMessage)
-        #expect(TaskKind.allCases.last == .secondMessage)
+        #expect(Array(TaskKind.allCases.suffix(2)) == [.secondMessage, .webAnswer])
         #expect(Set(ChatEvalFixtures.all.map(\.id)).count == ChatEvalFixtures.all.count)
     }
 
-    @Test("every second message has a chat before it, and no other kind does")
+    @Test("every second message has a chat before it, and only web-answer among the other kinds may")
     func onlyThisKindHasAChat() {
         for fixture in ChatEvalFixtures.all {
-            #expect(fixture.earlier.isEmpty == (fixture.kind != .secondMessage), "\(fixture.id)")
+            if fixture.kind != .webAnswer {
+                #expect(fixture.earlier.isEmpty == (fixture.kind != .secondMessage), "\(fixture.id)")
+            }
             for turn in fixture.earlier {
                 #expect(!turn.user.isEmpty && !turn.assistant.isEmpty, "\(fixture.id)")
             }
