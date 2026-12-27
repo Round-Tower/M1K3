@@ -14,6 +14,8 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-11-30, Confidence 0.7 (verify-on-device: the prompt, the banner with the
 //  app backgrounded and with the screen locked). Prior: Unknown (new file).
+//  Review: claude-opus-5-6, 2026-12-26 — the late take-back goes through `NoticeClearing`, off the main thread.
+//  Confidence 0.8.
 //
 
 import Foundation
@@ -85,7 +87,7 @@ final class BrainReadyNudge {
             let request = UNNotificationRequest(identifier: Self.identifier, content: content, trigger: nil)
             try? await center.add(request)
             if UIApplication.shared.applicationState == .active {
-                center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+                await NoticeClearing.clear(Self.identifier)
             }
         #endif
     }

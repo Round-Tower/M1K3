@@ -14,20 +14,27 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-15, Confidence 0.85 (pure rules, truth tables in
 //  AnswerAudioSessionPolicyTests; how it sounds is verify-by-ear on the phone). Prior: none (new file).
+//  Review: claude-opus-5-6, 2026-12-26 — tapping a second answer's speaker moves the reading there, so the first one's
+//  end keeps the session for it (`readoutWaiting`). Confidence unchanged.
 //
 
 public enum AnswerAudioSessionPolicy {
     /// One utterance ended outside an answer's control: a readout, the sample, or one sentence of an auto-spoken
     /// answer. Release, unless voice mode owns the session (releasing it would kill the mic) or an auto-spoken
-    /// answer holds it (it speaks one utterance per sentence and releases at its own end).
-    public static func releaseWhenUtteranceEnds(voiceModeActive: Bool, answerHoldsSession: Bool) -> Bool {
-        !voiceModeActive && !answerHoldsSession
+    /// answer holds it (it speaks one utterance per sentence and releases at its own end), or another answer's
+    /// speaker button has asked for it next (`readoutWaiting`).
+    public static func releaseWhenUtteranceEnds(
+        voiceModeActive: Bool, answerHoldsSession: Bool, readoutWaiting: Bool
+    ) -> Bool {
+        !voiceModeActive && !answerHoldsSession && !readoutWaiting
     }
 
     /// An auto-spoken answer ended: finished, failed, stopped or superseded. Release only when it is still the
     /// current answer (a successor owns the audio from there), it took the session (at its first sentence; a
-    /// refused send never did), and voice mode hasn't taken over.
-    public static func releaseWhenAnswerEnds(isCurrent: Bool, holdsSession: Bool, voiceModeActive: Bool) -> Bool {
-        isCurrent && holdsSession && !voiceModeActive
+    /// refused send never did), and neither voice mode nor another answer's speaker button has taken over.
+    public static func releaseWhenAnswerEnds(
+        isCurrent: Bool, holdsSession: Bool, voiceModeActive: Bool, readoutWaiting: Bool
+    ) -> Bool {
+        isCurrent && holdsSession && !voiceModeActive && !readoutWaiting
     }
 }

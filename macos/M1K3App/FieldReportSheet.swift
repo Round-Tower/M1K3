@@ -77,11 +77,12 @@ struct FieldReportSheet: View {
                 Label("Send a short report to Round Tower?", systemImage: "envelope")
                     .font(.title3.weight(.semibold))
                 Text("""
-                This is the whole message: that M1K3 didn't close cleanly last time, when that session began, \
-                the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. \
+                This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next \
+                launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash \
+                summaries and brain errors this Mac kept. \
                 Nothing you typed or said goes with it. It goes to \(FieldReporter.recipient) from your own mail app, which opens \
                 with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and \
-                deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.
+                deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.
                 """)
                 .fixedSize(horizontal: false, vertical: true)
             }

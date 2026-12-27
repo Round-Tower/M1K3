@@ -196,6 +196,9 @@ extension EffectfulSpeechProvider {
         // Refused before anything was heard: say "not spoken", so the caller's fallback voice gets its turn on
         // the rebuilt engine (a route change in front recovers; in the background it is refused again, guarded).
         // Refused after some audio: the utterance stands as spoken; re-speaking it whole would repeat it.
+        // Stopped while the first chunk was still being made: handled, not "not spoken". The fallback would read the
+        // whole of an answer the person had just stopped.
+        if !started, session.isCancelled { return true }
         return started && (heard || !startRefused)
     }
 }

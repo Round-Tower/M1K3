@@ -38,6 +38,8 @@
 //  answer, where it used to skip one sentence or queue a second reading over it. Confidence 0.8 (verify on the phone).
 //  Review: claude-opus-5-5, 2026-11-20 — a non-English answer is spoken by the best installed on-device voice, not Kokoro's English G2P: the language is decided once per answer (SpokenAnswerLanguage) and rides the utterance. English is byte-identical. Confidence 0.7; verify-by-launch owed.
 //  Review: Kev + claude-opus-5.5, 2026-11-26 — an M1K3 Voice download that finishes behind the lock does not put Kokoro (GPU) on the voice; the return does (voiceBehindLockReturning). Confidence 0.8.
+//  Review: claude-opus-5-6, 2026-12-26 — the speaker button is Stop while its answer is spoken (Kev, on his iPhone: it
+//  never changed), and a tap on another answer moves the reading there instead of only stopping. Confidence 0.75.
 //
 
 import AVFoundation
@@ -124,32 +126,60 @@ extension AppCore {
         }
     }
 
-    /// Read one answer aloud: the speaker button on M1K3's turns (MessageBubble).
-    /// A tap while anything is being read stops it (a toggle, so Built-in's queue
-    /// never reads an answer twice). Polished for speech as the Mac does. Silent
-    /// while an answer streams or a voice conversation holds the audio session,
-    /// checked again after the session hop. The session is released when speech
-    /// ends (AppCore+Voice), so ducked music comes back.
-    func readAloud(_ text: String) {
-        guard !isVoiceModeActive, !chat.isResponding else { return }
-        // While an answer is being auto-spoken, the button is its Stop: `speech.stop()` alone would skip only the
-        // current sentence (the loop speaks the next), and between sentences a tap would queue a second reading.
-        if autoSpeakTask != nil {
+    /// The answer being spoken now, by its speaker button or by Speak answers: its button is Stop.
+    var spokenMessage: UUID? {
+        readout.message ?? autoSpokenMessage
+    }
+
+    /// The speaker button under an answer (MessageBubble). On the answer being spoken it is Stop, also while a new
+    /// answer streams; on any other it moves the reading there. Polished for speech as the Mac does. Never starts
+    /// while an answer streams or a voice conversation holds the audio session, checked again after the session
+    /// hop. The session is released when speech ends (AppCore+Voice), so ducked music comes back.
+    func readAloud(_ text: String, from message: UUID) {
+        if spokenMessage == message {
+            // `speech.stop()` alone would skip only an auto-spoken answer's current sentence (the loop speaks the next).
             cancelAutoSpeak()
-            Task { await stopSpeakingAnswer() }
+            readout.clear()
+            Task {
+                await haltSpeech()
+                // A voice stopped before it began sends no end callback, so the session is handed back here too.
+                releaseSpeechSessionIfFree()
+            }
             return
         }
+        guard !isVoiceModeActive, !chat.isResponding else { return }
+        cancelAutoSpeak()
+        // Before any hop, so the button answers the tap: Kokoro takes a moment to begin.
+        let token = readout.begin(message)
         let polished = SpeechTextPolish.polish(text)
         let spoken = polished.isEmpty ? text : polished
         Task {
-            if await speech.isSpeaking() {
-                await speech.stop()
-                return
-            }
+            await haltSpeech()
+            await speechRelease?.value
             await Self.activateSampleAudioSession()
-            guard !isVoiceModeActive, !chat.isResponding else { return }
-            await speech.speak(SpokenVoice.utterance(text: spoken, language: SpokenLanguage.decide(text: spoken)))
+            if readout.isCurrent(token), !isVoiceModeActive, !chat.isResponding {
+                await speech.speak(SpokenVoice.utterance(text: spoken, language: SpokenLanguage.decide(text: spoken)))
+                // The built-in voice returns at once and talks on: its end callback gives the button back.
+                if await speech.isSpeaking() { return }
+            }
+            // Finished, stopped while warming up, or never spoke: nothing may be left holding Stop or the session.
+            readout.finish(token)
+            releaseSpeechSessionIfFree()
         }
+    }
+
+    private func releaseSpeechSessionIfFree() {
+        if AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(
+            voiceModeActive: isVoiceModeActive, answerHoldsSession: answerAudioHeld,
+            readoutWaiting: readout.message != nil
+        ) {
+            releaseSpeechSession()
+        }
+    }
+
+    /// Let the user's music back up. Kept as a task so the next reading can wait its turn (`speechRelease`).
+    func releaseSpeechSession() {
+        speechRelease = Task { await Self.deactivateVoiceAudioSession() }
     }
 
     /// Speak a short line in the CURRENT voice — Settings' "Hear a sample". The

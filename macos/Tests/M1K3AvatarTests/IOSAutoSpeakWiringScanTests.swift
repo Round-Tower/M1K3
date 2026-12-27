@@ -64,7 +64,7 @@ struct IOSAutoSpeakWiringScanTests {
             block.range(of: "AnswerAudioSessionPolicy.releaseWhenUtteranceEnds("), "the release ignores auto-speak"
         )
         #expect(block.contains("answerHoldsSession: answerAudioHeld"))
-        let releaseAt = try #require(block.range(of: "deactivateVoiceAudioSession()"))
+        let releaseAt = try #require(block.range(of: "releaseSpeechSession()"))
         #expect(askAt.lowerBound < releaseAt.lowerBound)
     }
 
@@ -91,7 +91,7 @@ struct IOSAutoSpeakWiringScanTests {
         #expect(ended.contains("generation == autoSpeakGeneration"))
         #expect(ended.contains("AnswerAudioSessionPolicy.releaseWhenAnswerEnds("))
         let guardAt = try #require(ended.range(of: "guard isCurrent else { return }"))
-        let stopFaceAt = try #require(ended.range(of: "isSpeakingAnswer = false"))
+        let stopFaceAt = try #require(ended.range(of: "autoSpokenMessage = nil"))
         #expect(guardAt.lowerBound < stopFaceAt.lowerBound)
     }
 
@@ -107,19 +107,27 @@ struct IOSAutoSpeakWiringScanTests {
         #expect(!mac.contains("await self.speak(sentence)"))
     }
 
-    @Test("an answer's speaker button is Stop while an answer is being auto-spoken, never a second reading")
-    func speakerButtonStopsAutoSpeak() throws {
-        // speech.stop() alone skips only the current sentence (the loop speaks the next), and between two sentences
-        // isSpeaking() is false, so a tap queued a second reading over the live session.
+    @Test("an answer's speaker button shows Stop while that answer is spoken, and a tap then stops the whole of it")
+    func speakerButtonIsStop() throws {
+        // speech.stop() alone skips only the current sentence (the loop speaks the next), so Stop ends the session
+        // too. It comes before the "an answer is streaming" guard: a reading can always be stopped.
         let output = try Self.code("M1K3iOSApp/AppCore+VoiceOutput.swift")
-        let read = try #require(output.components(separatedBy: "func readAloud(_ text: String)").dropFirst().first)
-        let checkAt = try #require(read.range(of: "if autoSpeakTask != nil {"))
-        let toggleAt = try #require(read.range(of: "await speech.isSpeaking()"))
-        #expect(checkAt.lowerBound < toggleAt.lowerBound)
-        let branch = read[checkAt.lowerBound...].prefix(200)
-        #expect(branch.contains("cancelAutoSpeak()"))
-        #expect(branch.contains("await stopSpeakingAnswer()"))
-        #expect(branch.contains("return"))
+        #expect(output.contains("readout.message ?? autoSpokenMessage"))
+        let read = try #require(output.components(separatedBy: "func readAloud(").dropFirst().first)
+        let stopAt = try #require(read.range(of: "if spokenMessage == message {"))
+        let guardAt = try #require(read.range(of: "guard !isVoiceModeActive, !chat.isResponding"))
+        #expect(stopAt.lowerBound < guardAt.lowerBound)
+        let branch = read[stopAt.lowerBound ..< guardAt.lowerBound]
+        for step in ["cancelAutoSpeak()", "readout.clear()", "await haltSpeech()", "return"] {
+            #expect(branch.contains(step), "Stop is missing \(step)")
+        }
+        let bubble = try Self.code("M1K3iOSApp/MessageBubble.swift")
+        #expect(bubble.contains(#"isSpoken ? "stop.fill" : "speaker.wave.2""#))
+        #expect(bubble.contains(#"isSpoken ? "Stop speaking" : "Speak this answer""#))
+        let screen = try Self.code("M1K3iOSApp/ChatScreen.swift")
+        #expect(screen.contains("isSpoken: core.spokenMessage == message.id"))
+        let voice = try Self.code("M1K3iOSApp/AppCore+Voice.swift")
+        #expect(voice.contains("readout.speechStarted()") && voice.contains("readout.speechEnded()"))
     }
 
     @Test("a Private Cloud turn gets the local send's hooks: spoken, superseding, and its earcon")

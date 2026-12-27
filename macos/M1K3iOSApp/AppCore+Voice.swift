@@ -133,6 +133,7 @@ extension AppCore {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 avatar.setActivity(.speaking)
+                readout.speechStarted()
                 voiceBehindLock.speakingStarted()
                 // Same latency mark as the Mac shell — mobile is the surface
                 // where the wait is felt most, so it must not be the one
@@ -144,6 +145,7 @@ extension AppCore {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 speechHighlight.clear()
+                readout.speechEnded()
                 voiceBehindLock.speakingEnded()
                 // Let the loop's drainer queue the next sentence the moment
                 // this one ends (natural finish or a stop's didCancel).
@@ -157,9 +159,10 @@ extension AppCore {
                     // music ducked by the playback session returns (#597 follow-up). Not between
                     // the sentences of an auto-spoken answer: that session releases itself at the end.
                     if AnswerAudioSessionPolicy.releaseWhenUtteranceEnds(
-                        voiceModeActive: voiceLoop != nil, answerHoldsSession: answerAudioHeld
+                        voiceModeActive: voiceLoop != nil, answerHoldsSession: answerAudioHeld,
+                        readoutWaiting: readout.message != nil
                     ) {
-                        Task { await Self.deactivateVoiceAudioSession() }
+                        releaseSpeechSession()
                     }
                 }
             }

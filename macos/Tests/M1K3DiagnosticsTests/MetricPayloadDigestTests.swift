@@ -121,6 +121,15 @@ struct MetricPayloadDigestTests {
         #expect(MetricPayloadDigest.summarize(data(json)).date != nil)
     }
 
+    @Test("the shape a real iPhone writes, with no time zone, dates the line (iOS 27.3, 2026-12-26)")
+    func zonelessDate() {
+        let json = """
+        { "crashDiagnostics": [ { "diagnosticMetaData": { "appVersion": "1.6.1" } } ],
+          "timeStampBegin": "2026-12-06 11:11:34", "timeStampEnd": "2026-12-06 11:11:34" }
+        """
+        #expect(MetricPayloadDigest.summarize(data(json)).line == "crash · 2026-12-06T11:11:34 (no time zone given) · v1.6.1")
+    }
+
     @Test("appVersion is found even when nested inside an array of diagnostics")
     func nestedAppVersion() {
         let json = """

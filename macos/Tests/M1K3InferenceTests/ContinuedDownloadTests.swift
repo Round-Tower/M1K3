@@ -121,6 +121,23 @@ struct ContinuedDownloadWiringScanTests {
         #expect(installAt.lowerBound < gateAt.lowerBound && gateAt.lowerBound < prepareAt.lowerBound)
     }
 
+    @Test("a load put off because the app wasn't in front yet happens on the return, though a provider sits in the slot")
+    func deferredWarmLoadsOnTheReturn() throws {
+        // A cold launch builds the chosen brain's provider at once and warms it before the scene is active, so the
+        // gate puts the load off. The return then saw a provider, took it for a loaded brain and did nothing: "Lil
+        // isn't ready yet" until the brain was picked again (Kev's iPhone, three launches in three, 2026-12-26).
+        let core = try Self.code("M1K3iOSApp/AppCore.swift")
+        let warm = core.components(separatedBy: "private func warmSelectedBrain()").dropFirst().first ?? ""
+        let gate = try #require(warm.components(separatedBy: "guard ContinuedDownload.loadsNow(").dropFirst().first)
+        let away = try #require(gate.components(separatedBy: "return").first)
+        #expect(away.contains("loadOwedInFront = true"))
+        let clearedAt = try #require(warm.range(of: "loadOwedInFront = false"))
+        let queuedAt = try #require(warm.range(of: "warmQueue.enqueue"))
+        #expect(clearedAt.lowerBound < queuedAt.lowerBound, "a new warm starts owing nothing")
+        let back = core.components(separatedBy: "func warmForForeground()").dropFirst().first ?? ""
+        #expect(back.prefix(2000).contains("currentMLX == nil || loadOwedInFront, brainLoad == .idle"))
+    }
+
     @Test("#929 review: Stop in the system's progress UI cancels the warm it belongs to, never a newer queued pick")
     func stopCancelsItsOwnWarm() throws {
         let core = try Self.code("M1K3iOSApp/AppCore.swift")

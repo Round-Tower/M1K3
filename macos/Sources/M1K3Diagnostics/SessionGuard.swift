@@ -17,9 +17,12 @@
 //  SessionGuardTests; the shells' clean-exit wiring is verify-by-launch). Prior: none (new file).
 //  Review: Kev + claude-opus-5.5, 2026-10-29 (pre-push review fold) — end() before the first begin() keeps the
 //  mark, and a mark dated after now is reported as now. Confidence 0.8.
+//  Review: claude-opus-5-6, 2026-12-26 — keeps a `SessionNote` beside the mark (what M1K3 was doing, on which brain,
+//  the memory), written only when it changes and only while the mark stands. Confidence 0.85.
 //
 
 import Foundation
+import Observation
 
 /// What the guard needs from its store. `UserDefaults` conforms unchanged.
 public protocol SessionMarkStorage: AnyObject {
@@ -32,18 +35,36 @@ extension UserDefaults: SessionMarkStorage {}
 @MainActor
 public final class SessionGuard {
     public static let openKey = "session.openSince"
+    public static let noteKey = "session.lastNote"
+
+    /// What the last session was doing when it stopped, read by the first `begin()`. Nil when it closed cleanly,
+    /// or when its version kept no note.
+    public private(set) var previousNote: SessionNote?
+    /// What this session is doing now.
+    public var currentMoment: SessionMoment {
+        current.moment
+    }
 
     private let storage: SessionMarkStorage
     private let inert: Bool
     private let now: () -> Date
+    private let freeMemoryMB: () -> Int?
     private var begun = false
+    /// The mark stands: between a begin and an end. Notes reach the store only then.
+    private var isOpen = false
+    private var current: SessionNote
 
     /// `inert` reads and writes nothing: the screengrab harness, and Debug builds unless asked
     /// (a Debug run shares the live defaults, and Xcode's Stop is not a snag).
-    public init(storage: SessionMarkStorage, inert: Bool, now: @escaping () -> Date = { Date() }) {
+    public init(
+        storage: SessionMarkStorage, inert: Bool, now: @escaping () -> Date = { Date() },
+        freeMemoryMB: @escaping () -> Int? = { nil }
+    ) {
         self.storage = storage
         self.inert = inert
         self.now = now
+        self.freeMemoryMB = freeMemoryMB
+        current = SessionNote(moment: .startingUp, since: now())
     }
 
     /// Mark this session open. The FIRST call in a process returns when the previous session began
@@ -51,9 +72,22 @@ public final class SessionGuard {
     /// Later calls (the app back in front) only mark open.
     public func begin() -> Date? {
         guard !inert else { return nil }
-        defer { storage.set(now().timeIntervalSince1970, forKey: Self.openKey) }
+        defer {
+            // Control Center closing makes the app active again without ever having left: still the same session.
+            if !isOpen {
+                isOpen = true
+                let opened = now()
+                storage.set(opened.timeIntervalSince1970, forKey: Self.openKey)
+                current.since = opened
+                current.memoryWarnings = 0
+                current.freeMemoryMB = freeMemoryMB()
+                writeNote()
+            }
+        }
         guard !begun else { return nil }
         begun = true
+        previousNote = (storage.object(forKey: Self.noteKey) as? Data)
+            .flatMap { try? JSONDecoder().decode(SessionNote.self, from: $0) }
         // A clock that ran ahead must not date the report after its own notice.
         return (storage.object(forKey: Self.openKey) as? Double).map { min(Date(timeIntervalSince1970: $0), now()) }
     }
@@ -63,6 +97,45 @@ public final class SessionGuard {
     /// quits without ever beginning, and must not erase a real snag).
     public func end() {
         guard !inert, begun else { return }
+        isOpen = false
         storage.set(nil, forKey: Self.openKey)
+        storage.set(nil, forKey: Self.noteKey)
+    }
+
+    /// What M1K3 is doing now. The same moment again is ignored: a download reports many times a second.
+    public func note(_ moment: SessionMoment) {
+        guard moment != current.moment else { return }
+        current.moment = moment
+        current.since = now()
+        current.freeMemoryMB = freeMemoryMB()
+        writeNote()
+    }
+
+    /// A model started or stopped running on the GPU, whatever asked for it.
+    public func noteModelRunning(_ running: Bool) {
+        guard running != current.modelRunning else { return }
+        current.modelRunning = running
+        current.freeMemoryMB = freeMemoryMB()
+        writeNote()
+    }
+
+    /// The system asked for memory back. A session that ends soon after was probably killed for it.
+    public func noteMemoryWarning() {
+        current.memoryWarnings += 1
+        current.freeMemoryMB = freeMemoryMB()
+        writeNote()
+    }
+
+    /// Follow the shell's own observable state: `moment` is read now, and again after anything it read changes.
+    public func watch(_ moment: @escaping @MainActor () -> SessionMoment) {
+        guard !inert else { return }
+        note(withObservationTracking(moment) { [weak self] in
+            Task { @MainActor in self?.watch(moment) }
+        })
+    }
+
+    private func writeNote() {
+        guard !inert, isOpen, let data = try? JSONEncoder().encode(current) else { return }
+        storage.set(data, forKey: Self.noteKey)
     }
 }
