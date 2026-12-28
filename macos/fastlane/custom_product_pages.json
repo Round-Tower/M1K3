@@ -25,6 +25,12 @@
       "lead": ["07_private", "05_memories"],
       "keywords": ["private", "secure", "on-device"],
       "promotionalText": "Your chats stay on your device by default. No account, no tracking, no data collected. Web search is on to start with, and one switch turns it off."
+    },
+    {
+      "name": "Models",
+      "lead": ["09_brains", "06_mac-brain"],
+      "keywords": ["LLM", "model"],
+      "promotionalText": "Run a local model on a recent iPhone or iPad. Get a bigger one if your device has the memory, or borrow your Mac's. No account and no subscription."
     }
   ]
 }
