@@ -149,7 +149,9 @@ up automatically and sets `--bezel-inset` for the screen window.
 Canvas `#050505`, monochrome ink, no accent colours — deliberately the opposite
 of every purple-gradient AI listing. Titles in VT323 with the phosphor glow — the site's `h1.headline` face
 (`M1K3_TITLE=mono` renders the Plex Mono variant for comparison) — the third line in `#8a8a8a` (the "Nothing leaves." move from the
-site hero, via `<dim>`). Eyebrows in Plex Mono, tracked uppercase, like the site's `.label`; no mark — the device is the logo. Note the app itself uses Silkscreen as its in-app pixel accent (`PixelFont.swift`); the site and store use VT323. Worth a line in the brand notes so it stays a decision, not drift. The
+site hero, via `<dim>`). The 2.0 English iPhone and iPad set keeps VT323 without the scanlines or the glow, and its
+second line is `#dcdcdc` (Kev, 2026-12-28, over Plex Mono and Inter at search size); that is `.clean` in
+`render.js`, and the other sets keep the old treatment. Eyebrows in Plex Mono, tracked uppercase, like the site's `.label`; no mark — the device is the logo. Note the app itself uses Silkscreen as its in-app pixel accent (`PixelFont.swift`); the site and store use VT323. Worth a line in the brand notes so it stays a decision, not drift. The
 perspective floor grid from the readme hero sits under everything. Inter for
 body only. One idea per frame; the headline does the work.
 
@@ -361,6 +363,6 @@ Review: Kev + claude-opus-5-6, 2026-12-28 (the 2.0 iPhone/iPad set: a real answe
 The live frames were mostly settings and lists on black.
 New English set (`ANSWERS`), new capture lane (`capture-sim.sh`), five answer plates in the harness, and the
 search image with an exchange in it (`store_creative.py --answer`). Confidence 0.8: rendered, verified and
-read at full and search size. Open: the iPad's 01 has no Airplane Mode icon (a simulator has none; the iPhone's
+read at full and search size. The headlines lost their scanlines and glow the same day (`.clean`). Open: the iPad's 01 has no Airplane Mode icon (a simulator has none; the iPhone's
 was shot on a phone the same day), and the Duo's English set still shows the old frames. (05's caption was ahead of the iPhone until the same day:
 Memories there now lists every memory, and the plate shows that list.)

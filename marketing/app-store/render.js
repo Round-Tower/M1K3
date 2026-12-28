@@ -303,6 +303,12 @@ h1.hero{font-size:calc(166*var(--u)*var(--sh1))}
 .bb h1 dim{color:#b0b0b0}
 .bb .eyebrow span{font-size:calc(40*var(--u)*var(--ssub));opacity:.9}
 .bb .l-col .eyebrow span{font-size:calc(34*var(--u)*var(--ssub))} /* the Mac column is 1080 wide: keep the duo eyebrow on one line */
+/* ── the 2.0 answer set (Kev, 2026-12-28: "keep pixel, cleaned up"): VT323 with no scanlines over the type or
+   the phone, no glow, and a second line bright enough for a search result ── */
+.clean .crt{z-index:0}
+.clean .p-head{z-index:30}
+.clean h1{text-shadow:none}
+.clean h1 dim{color:#dcdcdc}
 
 /* ── per-locale faces (set by <html lang>). VT323 is Latin-only. ── */
 html:lang(ru) :is(h1,.l-block h1,.l-col h1){font-family:'Mono',monospace;font-weight:700;letter-spacing:-.03em}
@@ -617,7 +623,7 @@ function portrait(target, fr, c, T, W, H, u) {
       <div class="corner">${c.corner}</div></div>`
       : head(c, fr, T);
   const lifts = liftsFor(fr, target).map((L) => lift(target, L, fr.plate || (fr.plates || [])[0])).join("");
-  return `<div class="stage${fr.billboard ? " bb" : ""}">${atmosphere}${statHead}${body}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
+  return `<div class="stage${fr.billboard ? " bb" : ""}${ANSWERS.includes(fr) ? " clean" : ""}">${atmosphere}${statHead}${body}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
 }
 
 // Duo geometry, design px: [x, y, width] for the Mac and the phone/pad, [x, y] for the pill.
