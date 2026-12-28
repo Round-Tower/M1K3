@@ -66,12 +66,15 @@ languages, the iPhone Duo and the Mac keep the sets below until their copy is tr
 | 06 | Borrow your Mac's brain. | home-answer | a dinner menu, answered by Big on a Mac over Brain at Home |
 | 07 | No account. No subscription. | face-fox + privacy-card | Apple's label, from the live listing |
 | 08 | Pick a face. | face-* | |
+| 09 | Pick a brain. It runs on your iPhone. | brains | the `onboarding` capture: first run's own cards, filed as `brains` |
 
 - **Every answer is a real turn.** The old `chat` plate is seeded text and backs none of these. Read each
   answer before it ships, and ask a new question several times first: one lucky run is not what people get.
   Mini got about 2 of 12 general-knowledge questions right with no network, so its frames ask for a
   name, a fact in a file and a fact on the web, which it got right every time.
 - **No price words.** Guideline 2.3.7 keeps prices and terms out of screenshots, so "Free" is not on a frame.
+- **No model maker's name.** The app hides them while store art is captured, so 09 says Mini and Lil. It leads the
+  Models product page (`macos/fastlane/custom_product_pages.json`).
 - **Photos are qualified** (Lil, or Mini on iOS 27), and nothing says companion, friend or pet.
 - **Replies are in the Serif reading mode** (Kev, 2026-12-28), a choice in Settings. The app's default is sans.
 - **01 on iPhone is a real phone** (`capture-phone.sh`, 2026-12-28): a simulator has no Airplane Mode. Lil answers
@@ -87,7 +90,11 @@ tools/screengrab/capture-phone.sh <phone-udid> <out> "Three names for a grey cat
 TEXT=XXXL WEB=NO DOCUMENT="Apartment lease.pdf" tools/screengrab/capture-sim.sh <udid> $APP <out> ask-pdf
 TEXT=XXXL WEB=NO BURST=14 tools/screengrab/capture-sim.sh <udid> $APP <out> voice-answer   # pick a frame
 tools/screengrab/capture-sim.sh <udid> $APP <out> companion-fox companion-gecko companion-inkfish companion-colobus
+TEXT=XL tools/screengrab/capture-sim.sh <udid> $APP <out> onboarding    # 09: file it as brains.png (iPad: TEXT=XXL)
 ```
+
+Take 09 only through the script. It runs under the screengrab harness, which hides the model makers' names; a shot
+from TestFlight or by hand shows them. Never file it as `onboarding.png`: the other languages use that plate.
 
 `home-answer` needs a Mac serving: launch a Debug Mac build with the same `M1K3_SCREENGRAB_LINK`,
 `M1K3_SCREENGRAB_PLATE=home-answer` and `-brainServe.enabled YES -brainServe.port <mainPort>`, then run the

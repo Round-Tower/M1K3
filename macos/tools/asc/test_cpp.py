@@ -1,4 +1,4 @@
-"""Pins for cpp.py: the four pages' copy and search words hold Apple's rules, a page shows every approved
+"""Pins for cpp.py: the five pages' copy and search words hold Apple's rules, a page shows every approved
 frame with its own first, nothing is written without --confirm or before the version the frames show is
 live, and a run that stopped half way is finished by running it again."""
 import re
@@ -11,7 +11,7 @@ import screenshots as sh
 
 FASTLANE = Path(__file__).resolve().parents[2] / "fastlane"
 SPEC = cpp.load()
-FRAMES = ["01_offline", "02_voice", "03_pdfs-photos", "04_web", "05_memories", "06_mac-brain", "07_private", "08_faces"]
+FRAMES = ["01_offline", "02_voice", "03_pdfs-photos", "04_web", "05_memories", "06_mac-brain", "07_private", "08_faces", "09_brains"]
 
 
 # ── The spec ───────────────────────────────────────────────────────────────
@@ -26,6 +26,27 @@ def test_every_search_word_is_in_the_listings_keyword_field():
         field = (FASTLANE / "metadata_ios" / locale / "keywords.txt").read_text().strip().split(",")
         for page in SPEC["pages"]:
             assert set(page["keywords"]) <= set(field), (locale, page["name"])
+
+
+def test_the_frames_are_the_ones_the_render_draws():
+    """FRAMES is typed by hand; a frame renamed in frames.js would otherwise only show at `create`."""
+    source = (cpp.REPO / "marketing/app-store/frames.js").read_text()
+    answers = source.split("const ANSWERS = [", 1)[1].split("\n];", 1)[0]
+    assert re.findall(r'\bid: "(\d\d_[^"]+)"', answers) == FRAMES
+
+
+def test_the_models_page_leads_with_the_brains_and_holds_the_model_words():
+    """2026-12-28: "local llm model" (40) and "llm" (71) are our best US ranks among the pages' words."""
+    page = next(p for p in SPEC["pages"] if p["name"] == "Models")
+    assert page["lead"][0] == "09_brains"
+    assert set(page["keywords"]) == {"LLM", "model"}
+
+
+def test_no_page_names_another_companys_model():
+    """Guideline 2.3.7, and the house rule for store art (BrainTier.shownModel)."""
+    for page in SPEC["pages"]:
+        text = f"{page['name']} {page['promotionalText']}"
+        assert not re.search(r"qwen|gemma|llama|lfm|liquid|alibaba|google", text, re.IGNORECASE), page["name"]
 
 
 def test_promo_lines_say_no_price_and_no_banned_word():

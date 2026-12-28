@@ -240,7 +240,7 @@ is under Closed calls.
   through Apps and Books and MDM. It costs nothing and answers the IT question.
 - The 2.0 featuring nomination is written (`fastlane/FEATURING_NOMINATION.md`, App
   Enhancements, 2026-12-28). It goes in at least three weeks before 2.0. Kev sends it.
-- Four custom product pages are written (`fastlane/custom_product_pages.json`) and made
+- Five custom product pages are written (`fastlane/custom_product_pages.json`) and made
   with `tools/asc/cpp.py`, once 2.0 is live.
 - Read the App Store tags Apple generated and deselect the off-brand ones.
 - The Teams policy key reads a plain preference, not the forced value (#350, closed

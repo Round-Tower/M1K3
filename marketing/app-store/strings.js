@@ -1487,6 +1487,13 @@ const answers = (device) => ({
     h1: "Pick a face.",
     tiles: ["Fox", "Gecko", "Inkfish", "Colobus"],
   },
+  // For the searches "llm" and "local llm model". No model maker's name on a frame, so the brains are Mini and Lil.
+  "09_brains": {
+    eyebrow: "Local LLM · on-device models",
+    h1: `Pick a brain.<br><dim>It runs on<br>your ${device}.</dim>`,
+    // Lil needs 8 GB, and the oldest iPads run neither.
+    sub: `Which ones you can pick depends on your ${device}'s memory.`,
+  },
 });
 const ANSWER_COPY = {
   "en-US": { ios: answers("iPhone"), ipad: answers("iPad") },

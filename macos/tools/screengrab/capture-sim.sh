@@ -87,7 +87,7 @@ for plate in "$@"; do
         echo "✗ $plate: no answer (${line:-nothing logged in three minutes}), no frame taken"; failed=1; continue
       fi
       sleep 3 ;;
-    memories|documents|brain-at-home|privacy-label) sleep 25 ;;
+    memories|documents|brain-at-home|privacy-label|onboarding) sleep 25 ;;
     *) sleep 9 ;;
   esac
   if [[ -n ${BURST:-} ]]; then

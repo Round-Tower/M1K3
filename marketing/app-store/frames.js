@@ -424,6 +424,15 @@ const ANSWERS = [
       },
     },
   },
+  {
+    id: "09_brains",
+    layout: "top",
+    plate: "brains",
+    billboard: true,
+    h1px: 184,
+    // iPad (TEXT=XXL): the empty top third is out, so both cards show whole (they end at plate y 1735). A zoom would ignore this.
+    focus: { ipad: { x: 212, w: 1640, fill: "#000", bands: [[660, 1500, 0]] } },
+  },
 ];
 
 const LANDSCAPE = [
@@ -535,6 +544,8 @@ const PLATE_BRIEF = {
   chat: "Chat screen mid-conversation. A real, useful exchange (not 'hello'). Status line showing the brain + '0 network calls' if visible. Airplane mode ON in the status bar is worth a thousand words.",
   onboarding:
     "First-run 'Pick a brain.' screen with the lock line 'Everything runs on your device' and the three tiers visible.",
+  brains:
+    "First run's 'Pick a brain.' with Mini and Lil only: 'More' stays closed, because Home and Private Cloud run somewhere else.",
   "brain-picker":
     "Mac: the brain picker (Settings → Change brain…) with Mini, Lil and Big and their sizes. Captured by capture-direct.sh as the onboarding plate at the brain step.",
   "voice-listening":
