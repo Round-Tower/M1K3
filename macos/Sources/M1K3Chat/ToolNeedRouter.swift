@@ -68,6 +68,7 @@
 //  cues; scored on a blind set written without the cue list, and on the soak replay).
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `PlainTurnRoute.quickPick`: a pick off the retrieval vector, asked before `pick`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `PlainTurnRoute.checksLookups`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `PlainTurnRoute.namesDays`. Confidence 0.85.
 //
 
 import Foundation
@@ -324,6 +325,9 @@ public struct PlainTurnRoute: Sendable {
     public let seesLastMessage: Bool
     /// A web search's text is checked for the answer before the brain answers from it (`toolChecksLookups`, `LookupCheck`).
     public let checksLookups: Bool
+    /// A web answer is told what "tomorrow" or "on Thursday" is, and which day each piece of a page belongs to
+    /// (`toolDayWords`, `DayWords`).
+    public let namesDays: Bool
 
     public init(
         decide: @escaping @Sendable (String) -> ToolNeedRouter.Decision,
@@ -333,7 +337,7 @@ public struct PlainTurnRoute: Sendable {
         noneTakesAgent: Bool = false,
         quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil,
         seesLastMessage: Bool = false,
-        checksLookups: Bool = false
+        checksLookups: Bool = false, namesDays: Bool = false
     ) {
         self.decide = decide
         self.instructions = instructions
@@ -343,6 +347,7 @@ public struct PlainTurnRoute: Sendable {
         self.quickPick = quickPick
         self.seesLastMessage = seesLastMessage
         self.checksLookups = checksLookups
+        self.namesDays = namesDays
     }
 }
 

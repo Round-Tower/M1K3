@@ -17,6 +17,7 @@
 //  Signed: Kev + claude-sonnet-5, 2026-09-01, Confidence 0.85 (formatter +
 //  tool TDD'd; the EventKit adapter is verify-by-launch). Prior: none
 //  (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a holiday's stand-in day says it isn't the day itself. Confidence 0.8.
 //
 
 import Foundation
@@ -102,11 +103,19 @@ public enum CalendarPeekFormatter {
             clock(event.start, calendar: calendar, style: .day)
         }
         if event.isAllDay {
-            return "\(day) (all day) — \(event.title)"
+            return "\(day) (all day) — \(event.title)\(standInNote(event.title))"
         }
         let start = clock(event.start, calendar: calendar, style: .time)
         let end = clock(event.end, calendar: calendar, style: .time)
         return "\(day) \(start)\u{2013}\(end) — \(event.title)"
+    }
+
+    /// A holiday calendar's "St Stephen's Day (observed)" is the day off for it, not the day. Lil read it as the day itself,
+    /// two days late, and once as tomorrow (Kev, 2026-12-28).
+    private static func standInNote(_ title: String) -> String {
+        let title = title.lowercased()
+        let isStandIn = ["(observed)", "(substitute)", "(substitute day)", "(in lieu)"].contains { title.hasSuffix($0) }
+        return isStandIn ? " [a day off in place of it: the day itself falls on another date]" : ""
     }
 
     private enum ClockStyle { case time, day }

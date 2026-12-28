@@ -50,6 +50,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain route with no document is recognised by `plainRulesWithoutKnowledge`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `ownBudget`: a lone result's allowance.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — one reading for the check and the answer (`SharedReading`). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `DayWordTurnTests`. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -146,7 +147,7 @@ private struct Recording: AgentTool {
     }
 
     func execute(input: [String: String]) async throws -> ToolResult {
-        calls.log.withLock { $0.append("\(name)(\(input["query"] ?? ""))") }
+        calls.log.withLock { $0.append("\(name)(\(input["query"] ?? ""))\(AskedDay.today == nil ? "" : " about a day")") }
         return ToolResult(output: output, promptBudget: promptBudget)
     }
 }
@@ -180,7 +181,7 @@ private func run(
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false,
-    checksLookups: Bool = false
+    checksLookups: Bool = false, namesDays: Bool = false
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -195,7 +196,8 @@ private func run(
         noneTakesAgent: noneTakesAgent,
         quickPick: quickPick,
         seesLastMessage: seesLastMessage,
-        checksLookups: checksLookups
+        checksLookups: checksLookups,
+        namesDays: namesDays
     )
     let responder = try AgentRAGResponder(
         store: store ?? KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider,
@@ -211,6 +213,51 @@ private func run(
         text = StreamFold.fold(current: text, chunk: piece)
     }
     return text
+}
+
+/// A web answer about a day is told which day (`DayWords`, 2026-12-28).
+struct DayWordTurnTests {
+    private func turn(
+        _ question: String, tool: String = "web_search", on: Bool = true, checks: Bool = false, then: [ToolPick] = [],
+        others: [any AgentTool] = []
+    ) async throws -> (prompts: [String], calls: [String]) {
+        let provider = Scripted(checks ? ["yes", "Answer."] : ["Answer."]), calls = Calls()
+        _ = try await run(
+            provider, tools: [Recording(name: tool, output: "Some text.", calls: calls)] + others,
+            pick: ToolPick(tool: tool, query: "fixtures", then: then), question: question, checksLookups: checks, namesDays: on
+        )
+        return (provider.prompts, calls.log.withLock { $0 })
+    }
+
+    @Test("the line is under the question, in the check and in the answer, and the search knows")
+    func told() async throws {
+        let result = try await turn("who's playing tomorrow?", checks: true)
+        // The shape of the line, not today's date: a turn over midnight would read another day.
+        let line = try #require(result.prompts.last?.split(separator: "\n").last)
+        #expect(line.hasPrefix("(Tomorrow is ") && line.hasSuffix(".)"))
+        try #require(result.prompts.count == 2)
+        #expect(result.prompts[0].contains("QUESTION: who's playing tomorrow?\n\(line)\n"))
+        #expect(result.prompts[1].hasSuffix("USER: who's playing tomorrow?\n\(line)"))
+        #expect(result.calls == ["web_search(fixtures) about a day"])
+    }
+
+    @Test("a question about no day, and the off arm, are left exactly as they were")
+    func untouched() async throws {
+        for (question, on) in [("what time is the ferry?", true), ("who's playing tomorrow?", false)] {
+            let result = try await turn(question, on: on)
+            #expect(result.prompts.last?.hasSuffix("USER: \(question)") == true)
+            #expect(result.calls == ["web_search(fixtures)"])
+        }
+    }
+
+    @Test("only one web search: another tool, or a chain, was never measured with it")
+    func onlyOneSearch() async throws {
+        let wiki = try await turn("who played last night?", tool: "lookup_fact")
+        #expect(wiki.prompts.last?.hasSuffix("USER: who played last night?") == true && wiki.calls == ["lookup_fact(fixtures)"])
+        let clock = Recording(name: "datetime", output: "Monday", calls: Calls())
+        let chain = try await turn("who's playing tomorrow?", then: [ToolPick(tool: "datetime", query: "")], others: [clock])
+        #expect(chain.prompts.last?.hasSuffix("USER: who's playing tomorrow?") == true && chain.calls == ["web_search(fixtures)"])
+    }
 }
 
 /// "Is the answer in there?", asked before a web answer (`LookupCheck`, 2026-12-27).
@@ -299,7 +346,7 @@ struct LookupCheckTurnTests {
         #expect(slow.prompts.last == brain.prompts[0])
     }
 
-    @Test("its odds are read against the measured cut", arguments: [(-3.0, true), (-2.9, false), (0, false), (-9, true)])
+    @Test("its odds are read against the measured cut", arguments: [(-3.25, true), (-3.2, false), (0, false), (-9, true)])
     func oneReadingCut(odds: Double, missing: Bool) async throws {
         let brain = try await once(odds, ["Answer."])
         #expect(brain.prompts.count == 1)

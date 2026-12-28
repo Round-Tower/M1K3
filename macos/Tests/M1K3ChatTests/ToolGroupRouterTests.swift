@@ -32,6 +32,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `quickPickWiring`: on for the Mac, off by default, never on Mini. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupCheckWiring`: on for the Mac on Lil, never on Mini or the phone. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `webPassagesWiring`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `toolDayWords` and `toolLilPicksWeb` on the Mac for Lil only. Confidence 0.9.
 
 import Foundation
 @testable import M1K3Chat
@@ -306,6 +307,10 @@ struct ToolPickCascadeTests {
         #expect(shell.contains("checksLookups: ToolRouterWiring.checksLookupsEnabled(whenUnset: Self.lilIsAnswering("))
         let phone = try String(contentsOf: root.appending(path: "M1K3iOSApp/AppCore.swift"), encoding: .utf8)
         #expect(!phone.contains("checksLookups"), "off on iOS until it is timed on a phone")
+        #expect(shell.contains("namesDays: ToolRouterWiring.namesDaysEnabled(whenUnset: Self.lilIsAnswering("))
+        #expect(!phone.contains("namesDays"), "measured on Lil, on the Mac")
+        #expect(shell.contains("lilPicksWeb: ToolRouterWiring.lilPicksWebEnabled(whenUnset: Self.lilIsAnswering("))
+        #expect(!phone.contains("lilPicksWeb"), "measured on Lil, on the Mac")
         let suite = "ToolPickCascadeTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -320,6 +325,17 @@ struct ToolPickCascadeTests {
         #expect(checks(OtherBrain()) == true)
         #expect(checks(OtherBrain(), flag: false) == false && checks(OtherBrain(), dispatch: false) == false)
         #expect(checks(AppleFoundationModelsProvider()) == false)
+        #expect(!ToolRouterWiring.namesDaysEnabled(defaults) && ToolRouterWiring.namesDaysEnabled(defaults, whenUnset: true))
+        defaults.set(false, forKey: ToolRouterWiring.namesDaysKey)
+        #expect(!ToolRouterWiring.namesDaysEnabled(defaults, whenUnset: true))
+        #expect(!ToolRouterWiring.lilPicksWebEnabled(defaults) && ToolRouterWiring.lilPicksWebEnabled(defaults, whenUnset: true))
+        defaults.set(false, forKey: ToolRouterWiring.lilPicksWebKey)
+        #expect(!ToolRouterWiring.lilPicksWebEnabled(defaults, whenUnset: true))
+        func names(_ provider: any InferenceProvider, flag: Bool = true) -> Bool? {
+            ToolRouterWiring.route(provider: provider, enabled: true, dispatch: true, allTiers: true, namesDays: flag)?.namesDays
+        }
+        #expect(names(OtherBrain()) == true && names(OtherBrain(), flag: false) == false)
+        #expect(names(AppleFoundationModelsProvider()) == false)
     }
 
     @Test("a search's passages are chosen by the measured embedder, on the Mac while Lil answers, and can be turned off")

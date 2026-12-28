@@ -26,6 +26,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-07, Confidence 0.85 — a slot carries the prefix's
 //  `LMOutput.State` beside its cache: Qwen3.5 on MLXVLM can't extend a seed without its rope delta.
 //  Review: Kev + claude-opus-5-5, 2026-10-16 — Big's exact wrapped seeds now take slots too (the comment said none).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `round`, so a late build isn't kept after a release (`linePrefix`). Confidence 0.9.
 //
 
 import Foundation
@@ -122,6 +123,14 @@ final class PersonaPrefixCache: @unchecked Sendable {
     private let lock = NSLock()
     private let capacity: Int
     private var entries: [Entry] = []
+    private var rounds = 0
+
+    /// Goes up each time everything is dropped: a build that began before knows its result is no longer wanted.
+    var round: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return rounds
+    }
 
     init(capacity: Int = PersonaPrefixCache.defaultCapacity) {
         self.capacity = max(1, capacity)
@@ -193,5 +202,6 @@ final class PersonaPrefixCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         entries.removeAll()
+        rounds += 1
     }
 }

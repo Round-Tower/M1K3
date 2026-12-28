@@ -29,6 +29,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — forwards `ThinkBudgetForcing`, so the responder's cut stands back
 //  to a net while the active brain forces its close (Lil, 1,024 tokens). Pinned by `forcedThinkingFollowsSwap`.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `SharedReading`. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `OneLineAnswering`. Confidence 0.9.
 
 import Foundation
 import Synchronization
@@ -155,6 +156,13 @@ extension SwappableInferenceProvider: SharedReading {
 
     public func forgetReading() {
         (active as? SharedReading)?.forgetReading()
+    }
+}
+
+/// Forwards the one-line answer the web pick asks for; nil from a brain that can't.
+extension SwappableInferenceProvider: OneLineAnswering {
+    public func oneLine(instructions: String, message: String) async -> String? {
+        await (active as? OneLineAnswering)?.oneLine(instructions: instructions, message: message)
     }
 }
 

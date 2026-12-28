@@ -306,6 +306,7 @@
 //  (`plainRulesWithoutKnowledge`): the iPhone's Mini copied the format into answers with nothing to cite. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the web check asks from the answer's own prompt where the brain can (`SharedReading`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer about a day is told which day (`DayWords`, `AskedDay`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -899,6 +900,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     let outcome = await runDispatchedTurn(
                         question: question, saidBefore: saidBefore, picker: picker, staysLocal: plainRoute?.staysLocal,
                         noneTakesAgent: plainRoute?.noneTakesAgent ?? false, checksLookups: plainRoute?.checksLookups ?? false,
+                        namesDays: plainRoute?.namesDays ?? false,
                         tools: tools, chunks: turnChunks, memories: cappedMemories, history: history, instructions: routeInstructions,
                         onActivity: onActivity, continuation: continuation
                     )
@@ -988,6 +990,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// so the caller can hand the turn to the agent instead of a blank bubble.
     private func runPlainTurn(
         question: String,
+        asked: String? = nil,
         chunks: [ChunkHit],
         memories: [ChunkHit],
         history: [ChatTurn],
@@ -1002,7 +1005,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let historyBudget = historyBudgetProvider()
         let prompt = if let observation {
             Self.dispatchTurnPrompt(
-                question: question, preamble: dispatchPreamble(question, history: history),
+                question: asked ?? question, preamble: dispatchPreamble(question, history: history),
                 history: history, historyBudget: historyBudget, observation: observation, rules: rules
             )
         } else {
@@ -1227,6 +1230,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
         checksLookups: Bool,
+        namesDays: Bool,
         tools: [any AgentTool],
         chunks: [ChunkHit],
         memories: [ChunkHit],
@@ -1332,6 +1336,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let plans = [plan] + ToolDispatch.chain(pick, palette: tools).dropFirst().compactMap {
             ToolDispatch.plan($0, palette: tools, question: question)
         }
+        let asksAboutADay = namesDays && DayWords.areIn(question)
+        // Read once: the page's marks and the question's line must agree across midnight.
+        let askedAt = Date()
         var ran: [(plan: ToolDispatch.Plan, output: String)] = []
         var budget = ToolDispatch.observationBudget
         var failures = 0
@@ -1339,7 +1346,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         for step in plans {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
-            guard let result = try? await step.tool.execute(input: step.input), !result.output.hasPrefix("Error") else {
+            // A lone web search: the pieces of its pages say which day they are, when the question is about one.
+            let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? askedAt : nil
+            let days = today.map { DayWords.days(question, now: $0) } ?? [:]
+            let ranTool = await AskedDay.$today.withValue(today) {
+                await AskedDay.$days.withValue(days) { try? await step.tool.execute(input: step.input) }
+            }
+            guard let result = ranTool, !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.
                 if Task.isCancelled { return .answered }
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) failed")
@@ -1387,22 +1400,25 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
         let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
+        let oneSearch = plans.count == 1 && ran[0].plan.tool.name == "web_search"
+        // The question as the answer reads it; everything else about the turn is judged on what was typed.
+        let asked = oneSearch && asksAboutADay ? DayWords.explained(question, now: askedAt) : question
         var notThere = false
         var replayed = history
         // However this turn ends, a page read for its check and not used goes with it.
         defer { (provider as? SharedReading)?.forgetReading() }
-        if checksLookups, plans.count == 1, ran[0].plan.tool.name == "web_search" {
+        if checksLookups, oneSearch {
             replayed = LookupCheck.withoutReplies(history)
             let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
             let head = instructions == nil ? Self.dispatchTurnHead(
                 preamble: dispatchPreamble(question, history: replayed), history: replayed,
                 historyBudget: historyBudgetProvider(), observation: observation
             ) : nil
-            notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])), head: head)
+            notThere = await !lookupAnswers(asked, history: history, text: String(text.prefix(shares[0])), head: head)
             if Task.isCancelled { return .answered }
         }
         let answered = await runPlainTurn(
-            question: question, chunks: chunks, memories: memories, history: replayed,
+            question: question, asked: asked, chunks: chunks, memories: memories, history: replayed,
             instructions: instructions, observation: observation,
             rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation
