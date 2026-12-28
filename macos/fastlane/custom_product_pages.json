@@ -1,0 +1,30 @@
+{
+  "needsVersion": "2.0",
+  "locales": ["en-US", "en-GB"],
+  "pages": [
+    {
+      "name": "Offline",
+      "lead": ["01_offline", "03_pdfs-photos"],
+      "keywords": ["wifi", "internet"],
+      "promotionalText": "Get a brain once, then ask with no signal: on a plane, up a mountain, anywhere. It looks things up when you're online. No account and no subscription."
+    },
+    {
+      "name": "Voice",
+      "lead": ["02_voice", "08_faces"],
+      "keywords": ["talking", "personal"],
+      "promotionalText": "Ask out loud and hear the answer in a natural voice. Listening and speaking happen on your device. No account and no subscription."
+    },
+    {
+      "name": "Your files",
+      "lead": ["03_pdfs-photos", "05_memories"],
+      "keywords": ["PDF", "notes", "memory"],
+      "promotionalText": "Add a PDF or a text file and ask about it. M1K3 searches it on your device and answers from what it says. No account and no subscription."
+    },
+    {
+      "name": "Private",
+      "lead": ["07_private", "05_memories"],
+      "keywords": ["private", "secure", "on-device"],
+      "promotionalText": "Your chats stay on your device by default. No account, no tracking, no data collected. Web search is on to start with, and one switch turns it off."
+    }
+  ]
+}
