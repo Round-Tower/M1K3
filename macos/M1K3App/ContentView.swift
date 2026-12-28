@@ -747,7 +747,7 @@ struct ContentView: View {
             if hasMessages { greetingFirstTurnDone = true }
         }
         // Every completed turn re-asks the ledger; it answers yes once per
-        // version, and only once the app has lived here a few days.
+        // version, a day after the first use, or at once after a liked answer.
         .onChange(of: env.reviewLedger.completedTurns) { _, _ in
             askForRatingIfEarned()
         }

@@ -22,6 +22,11 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-29 — no ask within `crashQuietDays` of a crash (#750). A crash here
 //  is a session that didn't close cleanly (SessionGuard: a crash, a memory kill or a force-quit), never a
 //  MetricKit hang report, which a Mac can log often enough to hold the ask for good (Kev's call). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a liked answer is asked about the same day; ten turns alone still
+//  wait one. Measured (60 days to 12-25, 205 installs): 18% open the app the next day, so most people were never
+//  asked. Never a star screen of our own first, and never by what someone answers: Apple bans custom review prompts
+//  (5.6.1) and counts filtered feedback as manipulation (3). Watch: early 1–2★ on 2.0 → the wait comes back.
+//  Confidence 0.75.
 
 import Foundation
 
@@ -33,8 +38,8 @@ public enum ReviewPromptPolicy {
     /// Completed turns that earn the ask on their own, for users who never tap
     /// a thumb. Phone sessions are short; twenty was rarely reached.
     public static let minCompletedTurns = 10
-    /// Whole days the app must have lived with the user first. Never ask in
-    /// the install session; day three filtered for retention, not opinion.
+    /// Whole days the app must have lived with someone who has not liked an answer.
+    /// A liked answer skips the wait; a turn count alone never does.
     public static let minDaysSinceFirstUse = 1
     /// Whole days after a crash before the ask may come back. Someone who just
     /// lost an answer to a crash is the wrong person to ask for stars.
@@ -62,7 +67,8 @@ public enum ReviewPromptPolicy {
     ) -> Bool {
         let engaged = delightCount >= minDelightCount || completedTurns >= minCompletedTurns
         guard engaged else { return false }
-        guard daysSinceFirstUse >= minDaysSinceFirstUse else { return false }
+        // A like is the person saying "this was good", so it is asked about while it is true.
+        guard daysSinceFirstUse >= (delightCount >= minDelightCount ? 0 : minDaysSinceFirstUse) else { return false }
         guard lastPromptedVersion != currentVersion else { return false }
         if let daysSinceLastCrash, daysSinceLastCrash < crashQuietDays { return false }
         return true

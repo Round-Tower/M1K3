@@ -15,6 +15,7 @@
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the footer's `+` join is one literal (extractable).
 //  English unchanged.
 //  TDD_SKIP: view body.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the footer names the other way out: one sent to us from a thumbs-down.
 //
 
 import CoreTransferable
@@ -56,7 +57,7 @@ struct AnswerRatingsSection: View {
         } footer: {
             // One literal, not a `+` join: a joined Text is a plain String, which the catalog never sees.
             Text(
-                "Your thumbs up and down, with any notes, and the question and answer each one rates. They stay on this device unless you export them."
+                "Your thumbs up and down, with any notes, and the question and answer each one rates. They stay on this device unless you export them or send one to us."
             )
         }
         .task { ratings = await core.chat.loadAnswerRatings() }

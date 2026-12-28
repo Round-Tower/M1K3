@@ -31,7 +31,8 @@ project:
   said), the brain, the memory it had, the device model, the app and system
   versions and any crash summaries and brain errors, or,
   on a phone whose brain won't get ready, a short report of what M1K3 showed,
-  the versions and its download log — each
+  the versions and its download log, or, from Settings on iPhone or iPad,
+  a note the user writes, with the brain, versions and device model — each
   shown in full and editable before their own mail app opens it — M1K3 itself
   sends nothing, and the recipient is **hello@round-tower.ie**).
 - Prompt-injection paths that exfiltrate knowledge-base or memory content
@@ -76,8 +77,9 @@ off by policy, so on those installs no conversation goes to anyone's cloud. The
 documented crossings that remain are the model downloads you ask for, web
 search (and the lookups it makes), which the user can switch off in Settings,
 and the reports a user chooses to email through their own mail app: one exchange
-from a thumbs-down in the Mac app, a short report after a session that didn't
-close cleanly, or one from a phone whose brain won't get ready. No policy key
+from a thumbs-down, a short report after a session that didn't close cleanly,
+one from a phone whose brain won't get ready, or a note they write from Settings
+on iPhone or iPad. No policy key
 turns those off yet.
 
 ## Supported versions
@@ -106,4 +108,6 @@ turns those off yet.
      offers once after a session that didn't close cleanly, sent the same way as an exchange. Confidence 0.85.
      Review: Kev + claude-opus-5.5, 2026-10-30 — and the report a phone offers when a brain won't get ready. Confidence 0.85.
      Review: claude-opus-5-6, 2026-12-26 — the snag report also says what M1K3 was doing, the memory it had and the
-     device model. Confidence 0.85. -->
+     device model. Confidence 0.85.
+     Review: Kev + claude-opus-5-6, 2026-12-28 — from 2.0 the thumbs-down offer is on iPhone and iPad too, and their
+     Settings can start a note to us. Same sheet, same mail app. Confidence 0.85. -->
