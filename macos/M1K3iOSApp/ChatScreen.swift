@@ -234,6 +234,7 @@ struct ChatScreen: View {
     @State private var privateCloudSending = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage(AppCore.avatarBackdropKey) private var avatarBackdrop = true
     @AppStorage(CompanionDefaults.companionKey) private var companion = CompanionDefaults.houseCompanion.id
     @AppStorage(CompanionDefaults.seasonalLooksKey) private var seasonalLooks = true
@@ -636,6 +637,7 @@ struct ChatScreen: View {
                 }
                 .font(.callout)
                 .buttonStyle(.bordered)
+                .controlSize(.large) // a full-height target: `.bordered` at `.callout` alone is about 34 pt
                 .accessibilityHint(String(localized: "Asks M1K3 this question."))
                 .transition(.opacity)
             }
@@ -676,21 +678,29 @@ struct ChatScreen: View {
         .padding(.bottom, 8)
         .animation(.spring(duration: 0.45), value: chatting)
         // Any first message ends the offer for good: typed, spoken, or the question itself.
-        .onChange(of: chatting) { _, now in
+        // `initial`: a restored chat is already "chatting" at first render, and a change that never comes would
+        // leave the flag set for the next blank chat.
+        .onChange(of: chatting, initial: true) { _, now in
             if now { firstAskPending = false }
         }
     }
 
     /// The first ask as the person reads it; what they tap is what is sent.
     private var firstAskTitle: String {
-        String(localized: "What can you do?", comment: "The one question a first run's blank chat offers. A tap sends it.")
+        String(
+            localized: "What can you do?",
+            comment: "The one question a first run's blank chat offers. A tap sends it."
+        )
     }
 
     private var firstAskOffered: Bool {
         FirstAsk.isOffered(
             pending: firstAskPending, hasMessages: chatting,
             draftIsEmpty: draft.isEmpty && pendingAttachments.isEmpty && pendingFiles.isEmpty,
-            canAnswer: brainReady && !ScreengrabHarness.current.isActive
+            // Not when the send is Private Cloud's (its first message needs its own yes), not on a phone held
+            // sideways (the wordmark sits where the button would), not in a store screenshot.
+            canAnswer: brainReady && !privateCloudServesNextSend && verticalSizeClass != .compact
+                && !ScreengrabHarness.current.isActive
         )
     }
 

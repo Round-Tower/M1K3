@@ -33,9 +33,11 @@
 //  now 0.9.
 //  Review: Kev + claude-fable-5.1, 2026-09-06 (2) — `resolve(…active:)` keeps the serving tier listed through the
 //  notReady window (the Mac switcher's fix, PR #234 review 6). Confidence now 0.9.
-//  Review: Kev + claude-fable-5.2, 2026-12-28 — `startHintTier`: `recommended` had no reader in any view since the
-//  badge went (#585), so a newcomer shown Mini and Lil was told nothing (#919). It is nil unless two local brains
-//  are listed. The policy behind `recommended` is unchanged. Confidence 0.85.
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — `startHintTier`: a newcomer shown Mini and Lil was told nothing
+//  (#919; `recommended` has had no reader in any view since the badge went, #585). It names the quickest start, the
+//  listed local brain with the least to download, and is nil with one local card or while Apple Intelligence is
+//  still getting ready. A pre-push review caught the first draft passing `recommended` through: that told a roomy
+//  phone without Apple Intelligence to start with a 3 GB download. `recommended` itself is unchanged. Confidence 0.8.
 //
 
 import Foundation
@@ -56,8 +58,14 @@ public enum MobileBrainOption: Equatable, Sendable, Hashable, Identifiable {
 public struct MobileBrainMenu: Equatable, Sendable {
     /// The rows to show, in order. Never empty — Brain at Home is always last.
     public let options: [MobileBrainOption]
-    /// The row to badge "Recommended".
+    /// The ladder's pick: capability first where memory allows. No view badges it since 2026-10-12 (#585).
     public let recommended: MobileBrainOption
+    /// The brain first run suggests starting with, or nil when there is nothing to suggest: one local card, Home
+    /// only, or Apple Intelligence still getting ready (its Mini could not answer yet). It is the QUICKEST start,
+    /// the listed local brain with the least to download, which is not always `recommended`: a roomy phone
+    /// without Apple Intelligence is recommended Lil (about 3 GB) and is told to start with its smaller Mini.
+    /// Said as a quiet line, not as a badge on a card.
+    public let startHintTier: BrainTier?
     /// The local tier a "Mini can't run here" hint should point at, or nil when
     /// pairing with a Mac is the only alternative.
     public let localFallback: BrainTier?
@@ -81,13 +89,12 @@ public struct MobileBrainMenu: Equatable, Sendable {
         note == nil // one truth table: `resolve` sets the note exactly when no tier is listed
     }
 
-    /// The brain first run suggests starting with, or nil when the first screen offers no choice between local
-    /// brains (one card, or Home only). It is `recommended`, said as a quiet line and not as a badge on a card
-    /// (the "Recommended" badge was removed on 2026-10-12, #585).
-    public var startHintTier: BrainTier? {
-        let local = options.filter { if case .tier = $0 { true } else { false } }
-        guard local.count > 1, case let .tier(tier) = recommended else { return nil }
-        return tier
+    /// The listed local brain with the least to download (Apple's Mini has nothing to download), when there is a
+    /// choice to make and every card can answer once picked.
+    private static func quickestStart(among options: [MobileBrainOption], afm: AFMAvailability) -> BrainTier? {
+        let local = options.compactMap { if case let .tier(tier) = $0 { tier } else { nil } }
+        guard local.count > 1, afm != .notReady else { return nil }
+        return local.min { ($0.approxDownloadMB ?? 0) < ($1.approxDownloadMB ?? 0) }
     }
 
     /// `active` is the tier answering right now: kept listed even when the
@@ -127,6 +134,7 @@ public struct MobileBrainMenu: Equatable, Sendable {
         return MobileBrainMenu(
             options: options,
             recommended: recommended,
+            startHintTier: quickestStart(among: options, afm: afm),
             localFallback: options.contains(.tier(.lil)) ? .lil
                 : options.contains(.tier(.pocket)) ? .pocket : nil,
             note: hasLocal ? nil : "\(sentenceDevice) can’t run a brain of its own — use your Mac’s over Wi‑Fi."
