@@ -1,1 +1,1 @@
-Voice assistant with a face
+Offline AI voice assistant

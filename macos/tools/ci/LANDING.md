@@ -53,8 +53,8 @@ merged"; this page is the maintainer's and the agents'.
   TestFlight notes (`macos/tools/asc/testflight.py notes`), so it gets run, not forgotten (Kev, 2026-10-28).
   While 2.0 is being built (Kev, 2026-12-04: "a QA run list of what I need to test on Mac & iOS. That'll
   allow us to get code merged, and continue working"), a change may land ahead of its device try when the
-  same PR writes its check into `macos/docs/QA_2_0.md`. Kev runs that list on the 2.0 build before it is
-  tagged.
+  same PR writes its check into `macos/docs/QA_2_0.md`. Kev runs that list's gate in full, and samples the
+  rest, before 2.0 is submitted (2026-12-28: the file says which check is which, and why).
 - **CI on a PR:** package-only diffs are gated by `swift test` (~4 min); the
   App-shell and iOS+visionOS xcodebuild jobs run only when their paths change
   (the `shell` / `mobile` filters in `ci.yml`). Every push to master
@@ -90,4 +90,8 @@ problem, their placement was: rulings next to the scripts, a short loop in the f
 Review: Kev + claude-fable-5.2, 2026-12-04 — the device-before-PR bullet gains the 2.0 exception (Kev's words are
 quoted in it): the check goes into `macos/docs/QA_2_0.md` in the same PR. "In the same PR" and "before it is tagged"
 are my reading. No other ruling changed. Confidence 0.8.
+Review: Kev + claude-fable-5.2, 2026-12-28 — the same bullet: the list is now a gate run in full and a sampled
+rest (Kev, on the recommendation to split it: "go with your recommendations"), run before 2.0 is submitted. The
+first-run checks need a TestFlight install, which only a tag makes, so "before it is tagged" could not hold for
+them. Confidence 0.7: Kev asked for the split; "before it is submitted" is my wording.
 -->

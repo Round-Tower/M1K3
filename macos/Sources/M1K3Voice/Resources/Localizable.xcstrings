@@ -270,11 +270,43 @@
         }
       }
     },
+    "Want to hear my real voice?" : {
+      "comment" : "M1K3 offering its neural voice the first time voice mode opens. M1K3 speaks in the first person.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Willst du meine echte Stimme hören?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quieres oír mi voz de verdad?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu veux entendre ma vraie voix ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quer ouvir minha voz de verdade?"
+          }
+        }
+      }
+    },
     "Your device's built-in speech. Works immediately, always on-device — clear, if a little robotic." : {
 
     },
     "macOS's built-in speech. Works immediately, always on-device — clear, if a little robotic." : {
 
+    },
+    "One %lld MB download, then it works offline." : {
+      "comment" : "Under the real-voice offer. %lld is the download size in decimal megabytes."
     },
     "please" : {
       "comment" : "Spoken word that ends a voice turn (“tell me a story, please”). Not translated while speech recognition is pinned to English (SpeechLocalePolicy): the recogniser hears English, so the hint must teach the English word.",

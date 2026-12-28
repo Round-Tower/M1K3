@@ -2,40 +2,300 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Added to M1K3" : {
-      "comment" : "Share card title once the share is saved"
+      "comment" : "Share card title once the share is saved",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu M1K3 hinzugefügt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido a M1K3"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouté à M1K3"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionado ao M1K3"
+          }
+        }
+      }
     },
     "Adding to M1K3…" : {
-      "comment" : "Share card title while the share is saved"
+      "comment" : "Share card title while the share is saved",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird zu M1K3 hinzugefügt …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadiendo a M1K3…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout à M1K3…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionando ao M1K3…"
+          }
+        }
+      }
     },
     "Done" : {
-      "comment" : "Closes the share card"
+      "comment" : "Closes the share card",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
     },
     "It takes text, links and text files." : {
-      "comment" : "Share card: what M1K3 can take"
+      "comment" : "Share card: what M1K3 can take",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 nimmt Text, Links und Textdateien."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acepta texto, enlaces y archivos de texto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il accepte le texte, les liens et les fichiers texte."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ele aceita texto, links e arquivos de texto."
+          }
+        }
+      }
     },
     "It was long, so M1K3 kept the first part." : {
-      "comment" : "Share card: text was cut"
+      "comment" : "Share card: text was cut",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text war lang, deshalb hat M1K3 den ersten Teil behalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era largo, así que M1K3 se quedó con la primera parte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le texte était long, alors M1K3 en a gardé le début."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era longo, então o M1K3 ficou com a primeira parte."
+          }
+        }
+      }
     },
     "M1K3 can't read this yet" : {
-      "comment" : "Share card title for images, PDFs, big files"
+      "comment" : "Share card title for images, PDFs, big files",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 kann das noch nicht lesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 aún no puede leer esto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 ne sait pas encore lire ça"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 ainda não consegue ler isto"
+          }
+        }
+      }
     },
     "M1K3 left out what it can't read yet." : {
-      "comment" : "Share card: some items were skipped"
+      "comment" : "Share card: some items were skipped",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 hat weggelassen, was noch nicht lesbar ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 dejó fuera lo que aún no puede leer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 a laissé de côté ce qu’il ne sait pas encore lire."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 deixou de fora o que ainda não consegue ler."
+          }
+        }
+      }
     },
     "Nothing is sent until you send it." : {
       "comment" : "Share card: the share is staged, not sent"
     },
     "Open M1K3 to see it." : {
-      "comment" : "Share card: M1K3 can't open itself from here"
+      "comment" : "Share card: M1K3 can't open itself from here",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne M1K3, um es zu sehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre M1K3 para verlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre M1K3 pour le voir."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o M1K3 para ver."
+          }
+        }
+      }
     },
     "Please try again." : {
-      "comment" : "Share card: saving failed"
+      "comment" : "Share card: saving failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte versuch es noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessaie, s’il te plaît."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tente de novo."
+          }
+        }
+      }
     },
     "Shared text" : {
       "comment" : "The file name for long shared text"
     },
     "That didn't work" : {
-      "comment" : "Share card title when saving failed"
+      "comment" : "Share card title when saving failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das hat nicht geklappt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No funcionó"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ça n’a pas marché"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não deu certo"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
