@@ -41,7 +41,8 @@ from creative import parts, put_part
 REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "marketing/app-store/out"
 LOCK = REPO / "marketing/app-store/plates.lock.json"
-# target folder → (ASC display type, the pixel size it takes)
+# target folder → (ASC display type, the pixel size it takes). The 6.9" iPhone frames (1320×2868) go in
+# APP_IPHONE_67: the API has no 6.9" type, and App Store Connect shows that set as the 6.9" one.
 SETS = {"ios": ("APP_IPHONE_67", (1320, 2868)), "ipad": ("APP_IPAD_PRO_3GEN_129", (2064, 2752))}
 EDITABLE = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"}
 MAX_PER_SET = 10

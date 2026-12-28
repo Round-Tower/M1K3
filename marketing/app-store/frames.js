@@ -553,7 +553,7 @@ const PLATE_BRIEF = {
   "companion-gecko": "Same, Gecko.",
   "companion-inkfish": "Same, Inkfish.",
   "companion-colobus": "Same, Colobus.",
-  answer: "iOS: an everyday question answered on the device with web search off (ScreengrabPlate.answer); Airplane Mode needs a phone.",
+  answer: "iOS: an everyday question answered on the device with web search off (ScreengrabPlate.answer); in Airplane Mode on a real iPhone (capture-phone.sh).",
   "voice-answer": "iOS: voice mode speaking one line of a real answer, the face whole (ScreengrabPlate.voiceAnswer).",
   "ask-pdf": "iOS: a question about the demo lease PDF, its answer and source line (ScreengrabPlate.askPDF).",
   "web-answer": "iOS: a question only the web can answer, with the pages it read (ScreengrabPlate.webAnswer).",

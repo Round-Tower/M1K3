@@ -58,7 +58,7 @@ languages, the iPhone Duo and the Mac keep the sets below until their copy is tr
 
 | # | Frame | Plate | The real turn behind it |
 |---|---|---|---|
-| 01 | Local AI that works offline. | answer | "Three names for a grey cat", web off |
+| 01 | Local AI that works offline. | answer | "Three names for a grey cat, in one line" (iPhone: Lil on a real phone in Airplane Mode; iPad: Mini, web off, no ", in one line") |
 | 02 | Talk to it. It talks back. | voice-answer | "pick one name for a grey cat", spoken |
 | 03 | Ask your PDFs and photos. | ask-pdf | "What does the lease say about pets?" over `demo-corpus/apartment-lease.md`, printed to PDF and imported |
 | 04 | Looks things up when you're online. | web-answer | "When is the next total solar eclipse?" |
@@ -74,12 +74,16 @@ languages, the iPhone Duo and the Mac keep the sets below until their copy is tr
 - **No price words.** Guideline 2.3.7 keeps prices and terms out of screenshots, so "Free" is not on a frame.
 - **Photos are qualified** (Lil, or Mini on iOS 27), and nothing says companion, friend or pet.
 - **Replies are in the Serif reading mode** (Kev, 2026-12-28), a choice in Settings. The app's default is sans.
-- **Text size does the zooming.** iPhone at XXXL, iPad chat at AccessibilityL: real settings, so no lifts.
+- **01 on iPhone is a real phone** (`capture-phone.sh`, 2026-12-28): a simulator has no Airplane Mode. Lil answers
+  because Mini on that phone (iOS 27.3) put invented source tags in square brackets in 18 of 20 answers; Lil
+  gave three names and no tags in all 19 takes with "in one line". The time and battery are the phone's own.
+- **Text size does the zooming.** iPhone at XXXL (01 at XL), iPad chat at AccessibilityL: real settings, so no lifts.
 
 ```bash
 cd macos && xcodegen generate       # then build M1K3iOS for the simulator
 APP=<DerivedData>/Build/Products/Debug-iphonesimulator/M1K3.app
-TEXT=XXXL WEB=NO SIGNAL=NO tools/screengrab/capture-sim.sh <udid> $APP <out> answer
+TEXT=XXXL WEB=NO SIGNAL=NO tools/screengrab/capture-sim.sh <udid> $APP <out> answer    # iPad's 01
+tools/screengrab/capture-phone.sh <phone-udid> <out> "Three names for a grey cat, in one line"   # iPhone's 01
 TEXT=XXXL WEB=NO DOCUMENT="Apartment lease.pdf" tools/screengrab/capture-sim.sh <udid> $APP <out> ask-pdf
 TEXT=XXXL WEB=NO BURST=14 tools/screengrab/capture-sim.sh <udid> $APP <out> voice-answer   # pick a frame
 tools/screengrab/capture-sim.sh <udid> $APP <out> companion-fox companion-gecko companion-inkfish companion-colobus
@@ -357,6 +361,6 @@ Review: Kev + claude-opus-5-6, 2026-12-28 (the 2.0 iPhone/iPad set: a real answe
 The live frames were mostly settings and lists on black.
 New English set (`ANSWERS`), new capture lane (`capture-sim.sh`), five answer plates in the harness, and the
 search image with an exchange in it (`store_creative.py --answer`). Confidence 0.8: rendered, verified and
-read at full and search size. Open: 01 has no Airplane Mode icon (a simulator has none; it needs a phone),
-and the Duo's English set still shows the old frames. (05's caption was ahead of the iPhone until the same day:
+read at full and search size. Open: the iPad's 01 has no Airplane Mode icon (a simulator has none; the iPhone's
+was shot on a phone the same day), and the Duo's English set still shows the old frames. (05's caption was ahead of the iPhone until the same day:
 Memories there now lists every memory, and the plate shows that list.)

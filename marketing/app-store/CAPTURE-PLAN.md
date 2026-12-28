@@ -88,7 +88,8 @@ Settings stand-in), device hygiene for the iOS lane (Airplane Mode on, DND,
 full battery — the status bar is real pixels), and the §3 videos.
 
 **2026-12-28:** the 2.0 iPhone and iPad plates come off a simulator with
-`macos/tools/screengrab/capture-sim.sh`, one launch per plate, and every answer is a real turn. The frames,
+`macos/tools/screengrab/capture-sim.sh`, one launch per plate (the iPhone's 01 comes off a real phone in
+Airplane Mode, `capture-phone.sh`), and every answer is a real turn. The frames,
 questions and commands are in README.md, "The 2.0 iPhone and iPad set". Everything below this line in §1 is
 the older sets' plan (the other languages, the Duo).
 

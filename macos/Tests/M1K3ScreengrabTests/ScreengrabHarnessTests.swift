@@ -309,14 +309,15 @@ struct ScreengrabHarnessTests {
         #expect(harness(.homeAnswer, ["M1K3_SCREENGRAB_LINK": ""]).pairingLink == nil)
     }
 
-    /// capture-sim.sh launches with simctl, so it carries the recipe by hand. A recipe change that is not
+    /// capture-sim.sh and capture-phone.sh launch the app themselves, so they carry the recipe by hand. A recipe change that is not
     /// copied there would put the owner's defaults, or the wrong face, in a store frame.
-    @Test func theSimulatorScriptCarriesTheWholeRecipe() throws {
+    @Test(arguments: ["capture-sim.sh", "capture-phone.sh"])
+    func theCaptureScriptsCarryTheWholeRecipe(_ name: String) throws {
         let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("tools/screengrab/capture-sim.sh")
+            .deletingLastPathComponent().appendingPathComponent("tools/screengrab/\(name)")
         let text = try String(contentsOf: script, encoding: .utf8)
         for pair in ScreengrabPlate.answer.launchRecipe(brain: "mini").arguments {
-            #expect(text.contains(pair[0] + " "), "\(pair[0]) is missing from capture-sim.sh")
+            #expect(text.contains(pair[0] + " "), "\(pair[0]) is missing from \(name)")
         }
     }
 }
