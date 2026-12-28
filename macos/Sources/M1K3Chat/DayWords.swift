@@ -6,12 +6,11 @@
 //  Monday 28 December it wrote "tomorrow (Wednesday, 28th December)" and took "on Thursday" for the one gone by. So a web
 //  answer's question is followed by a line: "(Tomorrow is Tuesday 29 December.)"
 //
-//  Measured on Lil with `PageDays` (the page's half), over saved real pages, two or three answers a question. Tuned on 16
-//  questions the day decides: 8 of 48 right before, about 28 after. Then new questions over the same pages, asked as if on
-//  other days, marked blind: 23 of 44 before and 31 after; "(this Saturday)" was added for the ones it missed, and 12 more
-//  new ones went from 7 of 24 to 20. "Who's playing in the Premier League today?", with no games on: 0 of 3, then 3 of 3.
-//  The tenses and "today's" were put right after that; 22 of the same answers asked again gave about 18, for 20.
-//  14 other day questions held up. "When was the last eclipse?" still fails.
+//  Measured on Lil with `PageDays` (the page's half): 34 questions over saved real pages, asked as if on other days, two
+//  answers each, marked blind among the old ones: 30 of 68 right before, 56 after; 17 questions better, 2 worse. Some of
+//  what they missed on the way was then fixed (the weekday names, last season's dates), so they are no longer unseen; the
+//  first tries, unseen, were 31 of 44 and 20 of 24. Still failing: a week's result among several, "when was the last
+//  eclipse?", and scores made up for games the page only lists.
 //
 //  "This week" gets no line: given the dates, Lil dropped a strike on the Thursday as outside them.
 //  "Next Friday" gets none either: people mean different days by it.

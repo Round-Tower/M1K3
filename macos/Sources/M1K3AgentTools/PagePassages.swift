@@ -126,8 +126,10 @@ enum PagePassages {
     static let deepest = 100
     /// The most of a page's pieces that are looked for further down, and that are favoured, for having the asked day.
     static let furtherDown = 3
-    /// What the asked day is worth beside a likeness of 0 to 1: about the spread between a page's best and middling pieces.
-    static let dayBonus: Float = 0.15
+    /// What the asked day is worth beside a likeness of 0 to 1: enough to bring a middling piece among the five or six that are
+    /// read, not to put it first. Over 14 saved searches the sixth piece stood 0.01 to 0.08 above the middle one, and the
+    /// fixture list Kev's answer missed needed 0.03. At 0.15 it outweighed meaning.
+    static let dayBonus: Float = 0.05
 
     /// The best passages that fit, as one text per page: its title, then its passages in reading order. `today`: the
     /// question is about a day, so each passage says which one it belongs to (`PageDays`).

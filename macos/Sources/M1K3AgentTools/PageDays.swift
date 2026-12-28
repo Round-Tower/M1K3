@@ -45,6 +45,9 @@ enum PageDays {
             + "(?!(?: of)? \(month)\\b)"
     )
 
+    /// The weekday a date is written after: "Sat 27 Dec", "Monday, 28 December".
+    private static let weekdayBefore = expression("(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:s|nes|rs|ur)?(?:day)?,? $")
+
     private static func expression(_ pattern: String) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern)
     }
@@ -155,6 +158,7 @@ enum PageDays {
         // Noon to noon: where the clocks change at midnight, a day counted from its start can come out as none.
         let start = gregorian.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today
         let now = gregorian.component(.year, from: today)
+        let todaysWeekday = gregorian.component(.weekday, from: start) - 1
         return date.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
             func group(_ index: Int) -> String? {
                 let range = match.range(at: index)
@@ -168,9 +172,17 @@ enum PageDays {
                 guard let date = gregorian.date(from: parts), gregorian.component(.day, from: date) == day else { return nil }
                 return gregorian.dateComponents([.day], from: start, to: date).day
             }
-            let year = (group(3) ?? group(6)).flatMap { Int($0) }
-            let days = year.map { away($0) } ?? (now - 1 ... now + 1).compactMap(away).min { abs($0) < abs($1) }
-            return days.map { (match.range, $0, year != nil) }
+            if let year = (group(3) ?? group(6)).flatMap({ Int($0) }) {
+                return away(year).map { (match.range, $0, true) }
+            }
+            // A weekday settles the year: "Sat 27 Dec", read on Monday 28 December 2026, is last season's.
+            let before = NSRange(location: max(0, match.range.location - 12), length: min(12, match.range.location))
+            let named = weekdayBefore?.firstMatch(in: text, range: before)
+                .flatMap { weekdays.firstIndex(of: source.substring(with: $0.range(at: 1))) }
+            let near = (now - 1 ... now + 1).compactMap(away).filter { days in
+                named.map { (todaysWeekday + days + 7000) % 7 == $0 } ?? true
+            }
+            return near.min { abs($0) < abs($1) }.map { (match.range, $0, false) }
         }
     }
 

@@ -119,6 +119,17 @@ struct PageDaysTests {
         #expect(read.contains { $0.page == 1 })
     }
 
+    @Test("a piece far less like the question isn't read just for having the day")
+    func meaningStillLeads() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let likely = (0 ..< 8).map { PagePassages.Passage(page: 1, order: $0, text: String(repeating: "y", count: 390)) }
+        let read = PagePassages.best(
+            [.init(page: 0, order: 0, text: "Offer ends 29 December")] + likely, scores: [0.4] + Array(repeating: 0.5, count: 8),
+            titles: [:], today: today, days: [1: nil]
+        )
+        #expect(!read.contains { $0.page == 0 })
+    }
+
     @Test("a game under the asked day's heading is favoured though its own words have no date")
     func underTheHeading() throws {
         let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
@@ -126,7 +137,7 @@ struct PageDaysTests {
         let pieces = PageDays.headed([
             .init(page: 0, order: 0, text: "Tuesday 29th December"), .init(page: 0, order: 1, text: "Hull v Leeds 19:30"),
         ] + (0 ..< 8).map { .init(page: 1, order: $0, text: filler) })
-        let read = PagePassages.best(pieces, scores: [0.4, 0.4] + Array(repeating: 0.5, count: 8), titles: [:], today: today, days: [1: nil])
+        let read = PagePassages.best(pieces, scores: [0.47, 0.47] + Array(repeating: 0.5, count: 8), titles: [:], today: today, days: [1: nil])
         #expect(read.first { $0.page == 0 }?.text.contains("Hull v Leeds") == true)
     }
 
@@ -140,10 +151,21 @@ struct PageDaysTests {
         #expect(pieces.count == PagePassages.perPage + PagePassages.furtherDown)
         #expect(pieces[PagePassages.perPage].text.contains("Saturday 2nd January (3pm)"))
         #expect(PagePassages.forADay(page, page: 0, today: today, days: [:]).count == PagePassages.perPage)
-        let scores = pieces.indices.map { $0 < PagePassages.perPage ? Float(0.5) : 0.4 }
+        let scores = pieces.indices.map { $0 < PagePassages.perPage ? Float(0.5) : 0.47 }
         let read = PagePassages.best(pieces, scores: scores, titles: [:], today: today, days: [5: "this weekend", 6: "this weekend"]).first?.text
         #expect(read?.contains("Saturday 2nd January (this weekend)") == true)
         #expect(PagePassages.best(pieces, scores: scores, titles: [:], today: today).first?.text.contains("Saturday 2nd") == false)
+    }
+
+    /// wetalkrugby.com lists last season under this one: its "Sat 27 Dec" was marked as this Sunday's game (2026-12-28).
+    @Test("a date whose weekday is another year's isn't near today", arguments: [
+        ("Sat 27 Dec Munster 8 Leinster 13", "Sat 27 Dec Munster 8 Leinster 13"),
+        ("FTSun 27 Dec Munster 24 Leinster 7", "FTSun 27 Dec (yesterday) Munster 24 Leinster 7"),
+        ("Sunday, December 28", "Sunday, December 28"), ("Monday, December 28", "Monday, December 28 (today)"),
+        ("Tuesday 29th December", "Tuesday 29th December (tomorrow)"),
+    ])
+    func weekdaySettlesTheYear(text: String, expected: String) throws {
+        #expect(try marked(text) == expected)
     }
 
     @Test("everything else is left alone", arguments: [
