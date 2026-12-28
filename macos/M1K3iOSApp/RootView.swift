@@ -40,7 +40,10 @@
 //  once staged, so a jetsam mid-onboarding re-finds it on the next launch. The holding folder and its sweep are gone.
 //  Confidence 0.8.
 //
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — the end of first run also sets `FirstAsk.pendingKey`, so the blank chat
+//  that follows offers one question to try (#919). Confidence 0.8: built, not yet seen on a phone (QA_2_0.md).
 
+import M1K3Chat
 import M1K3Inference
 import M1K3Screengrab
 import M1K3ShareInbox
@@ -81,6 +84,9 @@ struct RootView: View {
                     // so onboarding must record its own completion or it repeats every
                     // launch (startOnboarded reads hasChosenBrain at init).
                     UserDefaults.standard.set(true, forKey: AppCore.hasChosenBrainKey)
+                    // First run only: the blank chat that follows offers one question to try (FirstAsk, #919).
+                    // Someone already past onboarding never gets this flag, so they never see it.
+                    UserDefaults.standard.set(true, forKey: FirstAsk.pendingKey)
                     withAnimation { onboarded = true }
                 }
                 .transition(.opacity)

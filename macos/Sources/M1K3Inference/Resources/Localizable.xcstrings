@@ -68,6 +68,24 @@
     "%lld files are waiting. They go in the box when this reply ends." : {
       "comment" : "Hint over the chat's message box: files shared to M1K3 from another app wait until M1K3 finishes its answer. 'the box' is the message box where you type. Plural by count.",
       "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Datei wartet. Sie kommt ins Nachrichtenfeld, sobald diese Antwort fertig ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dateien warten. Sie kommen ins Nachrichtenfeld, sobald diese Antwort fertig ist."
+                }
+              }
+            }
+          }
+        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -81,6 +99,60 @@
                 "stringUnit" : {
                   "state" : "new",
                   "value" : "%lld files are waiting. They go in the box when this reply ends."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivo en espera. Pasará al cuadro de mensaje cuando termine esta respuesta."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivos en espera. Pasarán al cuadro de mensaje cuando termine esta respuesta."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichier attend. Il ira dans la zone de message à la fin de cette réponse."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichiers attendent. Ils iront dans la zone de message à la fin de cette réponse."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld arquivo esperando. Ele vai para a caixa de mensagem quando esta resposta terminar."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld arquivos esperando. Eles vão para a caixa de mensagem quando esta resposta terminar."
                 }
               }
             }
@@ -114,6 +186,24 @@
     "%lld files are waiting. They go in the box when you leave voice." : {
       "comment" : "Hint over the chat's message box: files shared to M1K3 wait until the person leaves voice mode. 'the box' is the message box where you type. Plural by count.",
       "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du den Sprachmodus verlässt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dateien warten. Sie kommen ins Nachrichtenfeld, sobald du den Sprachmodus verlässt."
+                }
+              }
+            }
+          }
+        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -131,17 +221,123 @@
               }
             }
           }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivo en espera. Pasará al cuadro de mensaje cuando salgas del modo de voz."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld archivos en espera. Pasarán al cuadro de mensaje cuando salgas del modo de voz."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichier attend. Il ira dans la zone de message quand tu quitteras le mode vocal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichiers attendent. Ils iront dans la zone de message quand tu quitteras le mode vocal."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld arquivo esperando. Ele vai para a caixa de mensagem quando você sair do modo de voz."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld arquivos esperando. Eles vão para a caixa de mensagem quando você sair do modo de voz."
+                }
+              }
+            }
+          }
         }
       }
     },
     "1 file is waiting. It goes in the box when this reply ends." : {
-      "comment" : "Hint over the chat's message box: a file shared to M1K3 from another app waits until M1K3 finishes its answer. 'the box' is the message box where you type."
+      "comment" : "Hint over the chat's message box: a file shared to M1K3 from another app waits until M1K3 finishes its answer. 'the box' is the message box where you type.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Datei wartet. Sie kommt ins Nachrichtenfeld, sobald diese Antwort fertig ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 archivo en espera. Pasará al cuadro de mensaje cuando termine esta respuesta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 fichier attend. Il ira dans la zone de message à la fin de cette réponse."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 arquivo esperando. Ele vai para a caixa de mensagem quando esta resposta terminar."
+          }
+        }
+      }
     },
     "1 file is waiting. It goes in the box when you answer the Private Cloud question." : {
       "comment" : "Hint over the chat's message box: a file shared to M1K3 waits until the person answers the sheet asking whether to send this message to Private Cloud Compute. 'the box' is the message box where you type."
     },
     "1 file is waiting. It goes in the box when you leave voice." : {
-      "comment" : "Hint over the chat's message box: a file shared to M1K3 waits until the person leaves voice mode. 'the box' is the message box where you type."
+      "comment" : "Hint over the chat's message box: a file shared to M1K3 waits until the person leaves voice mode. 'the box' is the message box where you type.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du den Sprachmodus verlässt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 archivo en espera. Pasará al cuadro de mensaje cuando salgas del modo de voz."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 fichier attend. Il ira dans la zone de message quand tu quitteras le mode vocal."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 arquivo esperando. Ele vai para a caixa de mensagem quando você sair do modo de voz."
+          }
+        }
+      }
     },
     "A one-time download, kept on this device" : {
 

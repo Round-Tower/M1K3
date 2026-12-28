@@ -29,6 +29,35 @@
         }
       }
     },
+    "Hear" : {
+      "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höre"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oigo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micro"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouço"
+          }
+        }
+      }
+    },
     "Leaving M1K3 stopped this answer." : {
       "localizations" : {
         "de" : {
@@ -85,6 +114,34 @@
         }
       }
     },
+    "M1K3 is listening…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 hört zu …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 está escuchando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 écoute…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 está ouvindo…"
+          }
+        }
+      }
+    },
     "M1K3 is reading…" : {
       "localizations" : {
         "de" : {
@@ -109,6 +166,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O M1K3 está lendo…"
+          }
+        }
+      }
+    },
+    "M1K3 is speaking…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 spricht …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 está hablando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 parle…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 está falando…"
           }
         }
       }
@@ -342,6 +427,35 @@
         }
       }
     },
+    "Talk" : {
+      "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rede"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hablo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parle"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falo"
+          }
+        }
+      }
+    },
     "Tap to open the chat." : {
       "localizations" : {
         "de" : {
@@ -451,6 +565,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este cartão parou de atualizar."
+          }
+        }
+      }
+    },
+    "Voice mode is on. Tap to open." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Sprachmodus ist an. Zum Öffnen tippen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modo de voz está activado. Toca para abrir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mode vocal est activé. Touche pour ouvrir."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O modo de voz está ligado. Toque para abrir."
           }
         }
       }
