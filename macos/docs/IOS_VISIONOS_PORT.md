@@ -879,3 +879,21 @@ deleted after a day. **Kev registers `group.app.m1k3` in the portal on `app.m1k3
 device or store build** (both entitlements carry it; `check_store_targets.py` pins that). iOS only: visionOS links the
 inbox (one shell) but has no group, so the claim finds nothing. The sheet, the signing and the card's look are
 verify-on-device. Confidence 0.7.
+
+## Addendum — 2026-12-28: M1K3's face on the Home Screen
+
+A Home Screen widget (small and medium) in the Live Activity's extension (`M1K3LiveActivityExtension/FaceWidget.swift`).
+The face moves about once a second with public API only: each moving row is a timer `Text` set in a font whose digits
+are whole drawn rows of the face (`tools/widget/make_face_fonts.py` draws them from `tools/widget/face_frames.json`),
+seen one digit at a time through a clipped window. It sleeps from 11 pm to 7 am. A tap on the face runs an App Intent
+inside the extension, so the app does not launch, and the face says one of sixteen house lines
+(`docs/evals/2026-12-28-face-widget-lines.md` is why a model does not write them). A tap anywhere else opens the chat.
+
+- The plan (which row shows what, the moods, the redraw schedule, the lines) is in `Sources/M1K3LiveActivity/FaceWidget*.swift`,
+  tested; `FaceWidgetFontTests` reads the committed fonts back against the source, pixel by pixel.
+- The extension has no App Group: nothing from the person's chats can reach the widget. Its own last line and tap count
+  sit in the extension's UserDefaults (declared in its privacy manifest).
+- The headless Simulator freezes widget timers, so the movement is judged on a phone only (`docs/QA_2_0.md`, "The Home
+  Screen face").
+- Not built: a sign that something is waiting, picking up yesterday's thread, a Lock Screen size, the Mac.
+
