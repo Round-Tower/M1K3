@@ -200,6 +200,8 @@
 //  (`FirstAsk`, #919; Kev: "yes to the activation fixes"). One button, sent as shown, gone once the chat has a message;
 //  never a generated chip (#866). Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeToSend`: the report sheet opens once the note sheet has closed. `reportDraft` was `brainFailureDraft`.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — typing no longer describes this screen at every key: the words live in `ComposerDraft`, as on
+//  the Mac, where the same shape rebuilt the toolbar each time. Confidence 0.75: compiled, unmeasured on a phone.
 
 import M1K3Avatar
 import M1K3Chat
@@ -239,7 +241,9 @@ struct ChatScreen: View {
     @AppStorage(AppCore.avatarBackdropKey) private var avatarBackdrop = true
     @AppStorage(CompanionDefaults.companionKey) private var companion = CompanionDefaults.houseCompanion.id
     @AppStorage(CompanionDefaults.seasonalLooksKey) private var seasonalLooks = true
-    @State private var draft = ""
+    /// The words in the message box. This body may ask `isEmpty` and `hasWords`, which change on the first letter and the last;
+    /// `text` is for the box (an `OwnBody`) and for actions, or every key press describes the whole screen again.
+    @State private var composer = ComposerDraft()
     /// Set when first-run onboarding ends, cleared when the chat has a message (`FirstAsk`).
     @AppStorage(FirstAsk.pendingKey) private var firstAskPending = false
     @State private var showAttachmentImporter = false
@@ -306,7 +310,7 @@ struct ChatScreen: View {
 
     /// Composing — keyboard up or a draft in hand; recedes the backdrop avatar.
     private var isComposing: Bool {
-        inputFocused || !draft.isEmpty || !pendingAttachments.isEmpty || !pendingFiles.isEmpty
+        inputFocused || !composer.isEmpty || !pendingAttachments.isEmpty || !pendingFiles.isEmpty
     }
 
     /// A regular-width window (iPad) shows the opened code beside the chat; a compact one (iPhone) as a sheet.
@@ -638,7 +642,7 @@ struct ChatScreen: View {
             if firstAskOffered {
                 // One fixed question on a first run's blank chat (#919), never a generated chip (#866).
                 Button(firstAskTitle) {
-                    draft = firstAskTitle
+                    composer.text = firstAskTitle
                     send()
                 }
                 .font(.callout)
@@ -702,7 +706,7 @@ struct ChatScreen: View {
     private var firstAskOffered: Bool {
         FirstAsk.isOffered(
             pending: firstAskPending, hasMessages: chatting,
-            draftIsEmpty: draft.isEmpty && pendingAttachments.isEmpty && pendingFiles.isEmpty,
+            draftIsEmpty: composer.isEmpty && pendingAttachments.isEmpty && pendingFiles.isEmpty,
             // Not when the send is Private Cloud's (its first message needs its own yes), not on a phone held
             // sideways (the wordmark sits where the button would), not in a store screenshot.
             canAnswer: brainReady && !privateCloudServesNextSend && verticalSizeClass != .compact
@@ -947,7 +951,7 @@ struct ChatScreen: View {
                 return
             }
             aboutPhoto = false
-            draft = text
+            composer.text = text
             inputFocused = true
         }
     }
@@ -1050,13 +1054,15 @@ struct ChatScreen: View {
                 HStack(spacing: 10) {
                     addMenu
 
-                    TextField("Ask M1K3…", text: $draft, axis: .vertical)
-                        .lineLimit(1 ... 4)
-                        .focused($inputFocused)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .m1k3Glass(cornerRadius: 22)
-                        .onSubmit(send)
+                    OwnBody {
+                        TextField("Ask M1K3…", text: $composer.text, axis: .vertical)
+                            .lineLimit(1 ... 4)
+                            .focused($inputFocused)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .m1k3Glass(cornerRadius: 22)
+                            .onSubmit(send)
+                    }
 
                     Button {
                         if stoppable { core.stopResponding() } else { send() }
@@ -1307,7 +1313,7 @@ struct ChatScreen: View {
     private var canSend: Bool {
         !core.chat.isResponding
             && PrivateCloudRung.sendReady(localBrainReady: core.isReady, servesPrivateCloud: privateCloudServesNextSend)
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && composer.hasWords
     }
 
     /// Ready to send a prompt that DOESN'T come from the input bar (starter +
@@ -1322,12 +1328,12 @@ struct ChatScreen: View {
         // A question about the last look's photo is a look: on this device, never Private Cloud, never a tool.
         // So is one whose words name the picture straight after a look ("is there a person in the photo?").
         // Never when the next send is Private Cloud's by the user's choice: only the pill overrides that.
-        let namesIt = LookAftermath.namesThePicture(draft) && !LookAftermath.asksToSearch(draft)
+        let namesIt = LookAftermath.namesThePicture(composer.text) && !LookAftermath.asksToSearch(composer.text)
             && !privateCloudServesNextSend
         if aboutPhoto || namesIt, core.canAskAboutLastLook, !core.isLooking,
            pendingAttachments.isEmpty, pendingFiles.isEmpty
         {
-            let question = draft
+            let question = composer.text
             clearDraft()
             Task { await core.lookAgain(question) }
             return
@@ -1339,12 +1345,12 @@ struct ChatScreen: View {
         if aboutText != nil, core.chat.lastRead != nil, pendingAttachments.isEmpty, pendingFiles.isEmpty,
            core.reader.readContextTokens > 0
         {
-            let question = draft
+            let question = composer.text
             clearDraft()
             Task {
                 // Could not start (the brain changed under the pill): the question comes back, unsent.
                 let started = await core.readAgain(question)
-                if !started, draft.isEmpty, pendingFiles.isEmpty, pendingAttachments.isEmpty { draft = question }
+                if !started, pendingFiles.isEmpty, pendingAttachments.isEmpty { composer.giveBack(question) }
             }
             return
         }
@@ -1353,9 +1359,9 @@ struct ChatScreen: View {
         // prepended to a chat turn that carries the persona, the tools and the history. Code, a
         // "write"/"draft"/"translate" ask, or a brain that can't read here (Brain at Home) keeps the chat turn.
         if pendingAttachments.isEmpty, core.reader.readContextTokens > 0,
-           ReadRoute.reads(files: pendingFiles, draft: draft)
+           ReadRoute.reads(files: pendingFiles, draft: composer.text)
         {
-            let question = draft
+            let question = composer.text
             let files = pendingFiles
             clearDraft()
             Task {
@@ -1364,8 +1370,8 @@ struct ChatScreen: View {
                 if let source {
                     // Could not start (the brain changed, a turn in flight): the words and the files
                     // come back to the composer, never silently dropped (the summoned pass).
-                    if await !core.read(question, source: source), draft.isEmpty, pendingFiles.isEmpty {
-                        draft = question
+                    if await !core.read(question, source: source), composer.isEmpty, pendingFiles.isEmpty {
+                        composer.giveBack(question)
                         pendingFiles = files
                     }
                 } else {
@@ -1379,7 +1385,7 @@ struct ChatScreen: View {
         let action: PrivateCloudArming.Action = core.voiceLoop != nil ? .local : core.privateCloudArming.action(
             control: privateCloudControl, hasAttachments: hasStagedAttachments, onDeviceMessages: onDevice
         )
-        var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !pendingFiles.isEmpty {
             let fileContext = pendingFiles.map(\.contextBlock).joined(separator: "\n\n")
             text = text.isEmpty ? fileContext : fileContext + "\n\n" + text
@@ -1387,11 +1393,11 @@ struct ChatScreen: View {
         switch action {
         case .askConsent:
             privateCloudPending = PendingPrivateCloudSend(
-                consent: core.chat.privateCloudConsent(for: draft), onDeviceShown: onDevice
+                consent: core.chat.privateCloudConsent(for: composer.text), onDeviceShown: onDevice
             )
             return
         case let .sendDirect(includeConversation) where core.privateCloudSendAllowed():
-            sendToPrivateCloud(core.chat.privateCloudConsent(for: draft), includeConversation: includeConversation)
+            sendToPrivateCloud(core.chat.privateCloudConsent(for: composer.text), includeConversation: includeConversation)
         case .sendDirect, .local:
             // A send PCC can't honour right now stays on this device, like an
             // attachment or an outage — never dropped.
@@ -1402,7 +1408,7 @@ struct ChatScreen: View {
     }
 
     private func clearDraft() {
-        draft = ""
+        composer.text = ""
         pendingAttachments = []
         pendingFiles = []
         inputFocused = false
@@ -1434,13 +1440,13 @@ struct ChatScreen: View {
         guard consent.conversationID == nil || consent.conversationID == core.chat.activeConversationID,
               !core.chat.isResponding
         else { return }
-        let words = draft
+        let words = composer.text
         clearDraft()
         privateCloudSending = true
         Task {
             let sent = await core.sendPrivateCloud(consent, includeConversation: includeConversation)
             privateCloudSending = false
-            if !sent, draft.isEmpty { draft = words }
+            if !sent { composer.giveBack(words) }
         }
     }
 
@@ -1548,7 +1554,7 @@ struct ChatScreen: View {
         sharedDrops = []
         let drafts = drops.compactMap(\.draft)
         if !drafts.isEmpty {
-            draft = ShareInbox.merge(draft: draft, shared: drafts)
+            composer.text = ShareInbox.merge(draft: composer.text, shared: drafts)
         }
         let urls = sharedFiles + drops.flatMap(\.files)
         sharedFiles = []
@@ -1674,14 +1680,5 @@ struct DownloadPathNoteLine: View {
                 .font(.caption2)
                 .foregroundStyle(.readableSecondary)
         }
-    }
-}
-
-/// Runs `content` as a view's own body, so what it reads re-describes this view and not the one it was written in.
-private struct OwnBody<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        content()
     }
 }
