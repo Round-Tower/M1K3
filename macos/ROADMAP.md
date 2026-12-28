@@ -238,9 +238,10 @@ is under Closed calls.
   homepage.
 - A line on the teams page that any organisation can already deploy the public app
   through Apps and Books and MDM. It costs nothing and answers the IT question.
-- An "App Enhancements" featuring nomination three weeks before a release. The one on
-  file, `fastlane/FEATURING_NOMINATION.md`, is still an App Launch nomination, and
-  whether it was ever submitted is not recorded.
+- The 2.0 featuring nomination is written (`fastlane/FEATURING_NOMINATION.md`, App
+  Enhancements, 2026-12-28). It goes in at least three weeks before 2.0. Kev sends it.
+- Four custom product pages are written (`fastlane/custom_product_pages.json`) and made
+  with `tools/asc/cpp.py`, once 2.0 is live.
 - Read the App Store tags Apple generated and deselect the off-brand ones.
 - The Teams policy key reads a plain preference, not the forced value (#350, closed
   unshipped; `AppEnvironment+PrivateCloud.swift`). The issue's last word: the fleet
