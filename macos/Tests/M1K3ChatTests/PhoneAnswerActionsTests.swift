@@ -84,7 +84,7 @@ struct PhoneAnswerActionsTests {
         #expect(!bubble.contains(".sheet("), "a transcript row presents no sheet of its own")
 
         let screen = try Self.source("M1K3iOSApp/ChatScreen.swift")
-        #expect(screen.contains(".sheet(item: $noteTarget)"), "the chat screen owns the thumbs-down note")
+        #expect(screen.contains(".sheet(item: $noteTarget, onDismiss: raiseExchangeReport)"), "the chat screen owns the thumbs-down note")
         #expect(screen.contains("core.chat.recordFeedback("), "ratings go to the shared store")
         #expect(
             screen.contains("core.reviewLedger.recordDelight()"),

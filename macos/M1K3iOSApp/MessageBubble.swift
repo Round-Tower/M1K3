@@ -46,6 +46,7 @@
 //  Review: claude-opus-5-5, 2026-11-21 — `onReportFailure`: "Send a report" under a failed answer, the brain
 //  report saying "couldn't answer" with MLX's own messages. Verify-by-launch (`-forceMLXError`). Confidence 0.75.
 //  Review: claude-opus-5-6, 2026-12-26 — `isSpoken`: the speaker button is Stop while this answer is spoken.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the thumbs-down note can offer its exchange as an email, as on the Mac (#708). Verify on the phone.
 
 import M1K3AnswerBlocks
 import M1K3Chat
@@ -324,6 +325,8 @@ struct AnswerNoteSheet: View {
     /// The saved note, prefilled; a tap on thumbs-down alone never clobbers it.
     let existingComment: String?
     var onFeedback: (FeedbackVerdict, String?) -> Void
+    /// Offers this one exchange as an email, the Mac's #708. Nil hides the button.
+    var onSendExchange: ((String) -> Void)?
     var onClose: () -> Void
 
     @State private var commentDraft: String
@@ -332,10 +335,12 @@ struct AnswerNoteSheet: View {
     init(
         existingComment: String?,
         onFeedback: @escaping (FeedbackVerdict, String?) -> Void,
+        onSendExchange: ((String) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.existingComment = existingComment
         self.onFeedback = onFeedback
+        self.onSendExchange = onSendExchange
         self.onClose = onClose
         _commentDraft = State(initialValue: existingComment ?? "")
     }
@@ -349,6 +354,17 @@ struct AnswerNoteSheet: View {
                         .focused($noteFocused)
                 } footer: {
                     Text("A quick note, like \"should have searched the web\", so this can be fixed later.")
+                }
+                if let onSendExchange {
+                    Section {
+                        Button("Send this exchange…") {
+                            onFeedback(.bad, commentDraft)
+                            onSendExchange(commentDraft)
+                            onClose()
+                        }
+                    } footer: {
+                        Text("Your message, the answer and this note, in your own mail app. You see all of it first.")
+                    }
                 }
             }
             .navigationTitle("What was off?")

@@ -5617,6 +5617,37 @@
         }
       }
     },
+    "Send this exchange?" : {
+
+    },
+    "Send this exchange…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht und Antwort senden …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar este intercambio…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer cet échange…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar esta troca de mensagens…"
+          }
+        }
+      }
+    },
     "Send to Private Cloud Compute?" : {
 
     },
@@ -6218,6 +6249,9 @@
         }
       }
     },
+    "Tell us what's wrong" : {
+
+    },
     "That doesn’t look like an M1K3 pairing code — show the QR in the Mac’s Settings → Brain at Home." : {
       "comment" : "Pairing error. Keep M1K3 and Brain at Home untranslated; match the Mac's Settings names."
     },
@@ -6539,6 +6573,9 @@
       }
     },
     "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most." : {
+
+    },
+    "This is the whole message: your message, M1K3's answer, your note, the brain and the app version. Nothing else from this device goes with it, though the answer may quote what M1K3 read to write it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to fix what went wrong, may rewrite it as a made-up test case, and deletes it if you ask. Change anything below first if you like." : {
 
     },
     "Try Again" : {
@@ -6986,6 +7023,9 @@
     "Write a short description of this photo and remember it. The description stays on this device." : {
 
     },
+    "Write it at the top, as short as you like. The last line says which brain, version and device you have. Nothing from your chats goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower deletes it if you ask." : {
+
+    },
     "Writes a search for you to read and send. Nothing is sent until you send it" : {
 
     },
@@ -7062,6 +7102,9 @@
           }
         }
       }
+    },
+    "Your message, the answer and this note, in your own mail app. You see all of it first." : {
+
     },
     "Your next message is answered by looking at this photo again, on this device" : {
 

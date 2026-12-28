@@ -19,6 +19,7 @@
 //  Confidence 0.75.
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` to `.readableSecondary`
 //  (ReadableSecondary.swift), as on the Mac in #831. Not yet measured on the phone at the time of writing.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the sheet's title comes from its draft.
 //
 
 import M1K3Chat
@@ -158,7 +159,7 @@ struct SnagReportSheet: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("Send a short report?")
+            .navigationTitle(draft.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -166,6 +167,8 @@ struct SnagReportSheet: View {
                 }
             }
         }
+        // Typed words are never lost to a stray swipe, as in the note sheet: the button closes it.
+        .interactiveDismissDisabled(text != draft.body)
     }
 }
 

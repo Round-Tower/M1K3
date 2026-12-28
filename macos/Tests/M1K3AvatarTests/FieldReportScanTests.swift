@@ -24,6 +24,8 @@
 //  Return opened a second email (#708's 1.3.0 fix). Confidence 0.6.
 //  Review: Kev + claude-opus-5.5, 2026-10-29 (pre-push review fold) — the reporter reads the one address every
 //  report uses, `RoundTowerReports.recipient`. Confidence 0.6.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the phone's half: the note sheet's offer, its scrub, and the Settings
+//  row. Confidence 0.6.
 //
 
 import Foundation
@@ -185,5 +187,59 @@ struct FieldReportScanTests {
         let call = try #require(sheet.range(of: "FieldReporter.send("))
         let beforeCall = sheet[sendButton.upperBound ..< call.lowerBound]
         #expect(beforeCall.contains("sent = true"), "the flag is set before the hand-off")
+    }
+
+    // MARK: - iPhone and iPad (2026-12-28)
+
+    @Test("iPhone: the note offers the exchange, saves the verdict first, and only the sheet sends")
+    func phoneOffersTheExchange() throws {
+        let bubble = try Self.code("M1K3iOSApp/MessageBubble.swift")
+        let sheet = try #require(bubble.range(of: "struct AnswerNoteSheet"), "the note sheet moved")
+        let note = bubble[sheet.upperBound...]
+        let gate = try #require(note.range(of: "if let onSendExchange {"), "unwired means hidden")
+        let button = try #require(note.range(of: "Button(\"Send this exchange…\")"))
+        #expect(gate.upperBound < button.lowerBound)
+        let action = note[button.upperBound...].prefix(160)
+        let saved = try #require(action.range(of: "onFeedback(.bad, commentDraft)"))
+        let raised = try #require(action.range(of: "onSendExchange(commentDraft)"))
+        #expect(saved.lowerBound < raised.lowerBound, "the verdict and note are kept even if nothing is sent")
+        #expect(!bubble.contains("SnagMailer"))
+
+        let chat = try Self.code("M1K3iOSApp/ChatScreen.swift")
+        #expect(!chat.contains("SnagMailer"))
+        #expect(chat.contains(".sheet(item: $noteTarget, onDismiss: raiseExchangeReport)"), "one sheet, then the next")
+        let flat = chat.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        #expect(flat.contains(
+            "AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)), message.isExchangeAnswer"
+        ), "withheld from the under-16 bands and from display-only text")
+    }
+
+    @Test("iPhone: the exchange draft goes through the unit-tested scrub and the canary pass")
+    func phoneExchangeIsRedacted() throws {
+        let core = try Self.code("M1K3iOSApp/AppCore+Snag.swift")
+        let start = try #require(core.range(of: "func exchangeDraft("))
+        let end = try #require(core.range(of: "func feedbackDraft("), "the slice must stop before the next draft's own scrub")
+        let draft = core[start.upperBound ..< end.lowerBound]
+        #expect(draft.contains("chat.exchange(for:"))
+        #expect(draft.contains("FieldReportFormatter.redactedBody("))
+        #expect(draft.contains("CanaryGuard.fromLocalConfig()"))
+        #expect(!core.contains("FieldReportFormatter.body("), "no unscrubbed body reaches the sheet")
+    }
+
+    @Test("iPhone: Settings asks what's wrong beside the rating link, whatever anyone thinks of M1K3")
+    func phoneSettingsAsks() throws {
+        let settings = try Self.code("M1K3iOSApp/SettingsScreen.swift")
+        let ask = try #require(settings.range(of: "Button(\"Tell us what's wrong\")"))
+        let rate = try #require(settings.range(of: "\"Rate M1K3 on the App Store\""))
+        #expect(ask.lowerBound < rate.lowerBound)
+        let gate = "if AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)) {"
+        #expect(settings[..<ask.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(gate))
+        #expect(settings.contains(".sheet(item: $feedbackDraft)"))
+        let report = try Self.code("M1K3iOSApp/SnagNoteHost.swift")
+        #expect(report.contains(".interactiveDismissDisabled(text != draft.body)"), "a swipe never loses typed words")
+        #expect(settings[ask.upperBound ..< rate.lowerBound].contains("core.feedbackDraft()"))
+        // Guideline 3: filtered feedback is review manipulation. The rating link never hangs on an answer.
+        #expect(!settings.contains("requestReview"))
+        #expect(!settings.contains("SnagMailer"))
     }
 }

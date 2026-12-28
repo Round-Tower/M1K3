@@ -199,6 +199,7 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-28 — a first run's blank chat offers one fixed question, "What can you do?"
 //  (`FirstAsk`, #919; Kev: "yes to the activation fixes"). One button, sent as shown, gone once the chat has a message;
 //  never a generated chip (#866). Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeToSend`: the report sheet opens once the note sheet has closed. `reportDraft` was `brainFailureDraft`.
 
 import M1K3Avatar
 import M1K3Chat
@@ -259,7 +260,7 @@ struct ChatScreen: View {
     @AppStorage(ChatEgressConsent.defaultsKey) private var privateCloudConsent = false
     @State private var privateCloudPending: PendingPrivateCloudSend?
     @AppStorage(PersistedAgeBandProvider.defaultsKey) private var ageBandRaw: String?
-    @State private var brainFailureDraft: SnagDraft?
+    @State private var reportDraft: SnagDraft?
     @State private var showSettings = false
     /// The window's width, for where an opened page shows (ArtifactPresentation).
     @State private var windowWidth: CGFloat = 0
@@ -271,6 +272,8 @@ struct ChatScreen: View {
     @State private var spinner = CompanionSpinner()
     /// The answer whose thumbs-down note is open (`AnswerNoteSheet`).
     @State private var noteTarget: NoteTarget?
+    /// Parked by the note sheet's "Send this exchange…" until that sheet has closed.
+    @State private var exchangeToSend: SnagDraft?
     @FocusState private var inputFocused: Bool
 
     private var chatting: Bool {
@@ -490,15 +493,16 @@ struct ChatScreen: View {
                     .id(artifact.id)
                     .presentationDetents([.large])
             }
-            .sheet(item: $noteTarget) { target in
+            .sheet(item: $noteTarget, onDismiss: raiseExchangeReport) { target in
                 AnswerNoteSheet(
                     existingComment: target.existing,
                     onFeedback: { verdict, comment in rate(target.message, verdict, comment) },
+                    onSendExchange: exchangeOffer(for: target.message),
                     onClose: { noteTarget = nil }
                 )
             }
-            .sheet(item: $brainFailureDraft) { draft in
-                SnagReportSheet(draft: draft, onDone: { brainFailureDraft = nil })
+            .sheet(item: $reportDraft) { draft in
+                SnagReportSheet(draft: draft, onDone: { reportDraft = nil })
             }
             .sheet(item: $privateCloudPending) { pending in
                 privateCloudConsentView(pending)
@@ -584,6 +588,8 @@ struct ChatScreen: View {
         // Marked asked before the beat on purpose (see ContentView on the Mac).
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
+            // A thumbs-up corrected to a thumbs-down inside the beat: the note is open, so stay quiet.
+            guard noteTarget == nil else { return }
             requestReview()
         }
     }
@@ -669,7 +675,7 @@ struct ChatScreen: View {
                    AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw))
                 {
                     Button("Send a report") {
-                        Task { brainFailureDraft = await core.brainFailureDraft(shown: shown) }
+                        Task { reportDraft = await core.brainFailureDraft(shown: shown) }
                     }
                     .font(.caption)
                 }
@@ -809,11 +815,27 @@ struct ChatScreen: View {
               AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)) else { return nil }
         return {
             Task {
-                brainFailureDraft = await core.brainFailureDraft(
+                reportDraft = await core.brainFailureDraft(
                     shown: reason, happened: BrainFailureReport.Happened.couldNotAnswer
                 )
             }
         }
+    }
+
+    /// "Send this exchange…" in the note sheet, for the same age bands, and only for an answer M1K3 wrote
+    /// (never a script's output or a Private Cloud notice). Nil hides the button.
+    private func exchangeOffer(for message: ChatMessage) -> ((String) -> Void)? {
+        guard AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)),
+              message.isExchangeAnswer else { return nil }
+        // Built at the tap: a shared file can start a new chat before the note sheet has closed.
+        return { note in exchangeToSend = core.exchangeDraft(for: message.id, note: note) }
+    }
+
+    /// The report sheet follows the note sheet's close: iOS drops a sheet raised while another is up.
+    private func raiseExchangeReport() {
+        guard let pending = exchangeToSend else { return }
+        exchangeToSend = nil
+        reportDraft = pending
     }
 
     // MARK: - Transcript
