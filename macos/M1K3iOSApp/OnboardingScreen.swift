@@ -50,6 +50,9 @@
 //  here"): the model is each card's headline (`BrainCardWords`), one line replaces the paragraph, and the brains on this
 //  device sit apart from Home and Private Cloud. Confidence 0.8 (seen on the Simulator, not a phone).
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — less on the first screen: only the brains on this device, with Home and Private Cloud behind "More". Confidence 0.8.
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — a line under "Pick a brain." names the brain to start with when two
+//  local brains are listed (`MobileBrainMenu.startHintTier`, #919; Kev: "yes to the activation fixes"). Not the badge
+//  removed on 2026-10-12. Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
 
 import M1K3Avatar
 import M1K3Inference
@@ -140,6 +143,19 @@ struct OnboardingScreen: View {
             .font(.callout)
             .foregroundStyle(Self.copy)
             .animation(.easeInOut(duration: 0.2), value: faceLoading)
+
+            // Two local brains and a newcomer who knows neither: say which to start with (#919). A line, not the
+            // "Recommended" badge that came off the cards on 2026-10-12.
+            if step == .brain, let start = menu.startHintTier {
+                Text(String(
+                    localized: "New here? Start with \(start.displayName). You can change it in Settings.",
+                    comment: "First run, under 'Pick a brain.'. %@ is a brain's name (Mini, Lil): keep it untranslated"
+                ))
+                .font(.footnote)
+                .foregroundStyle(Self.copy)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+            }
 
             switch step {
             case .brain: brainStep
