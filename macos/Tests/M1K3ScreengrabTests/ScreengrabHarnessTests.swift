@@ -34,9 +34,8 @@ struct ScreengrabHarnessTests {
         #expect(h.plate == nil)
         let live = URL(fileURLWithPath: "/c/Library/Application Support/M1K3", isDirectory: true)
         #expect(h.dataRoot(live: live) == live)
-        // An ordinary launch pushes no screen and presets no search.
+        // An ordinary launch pushes no screen.
         #expect(h.phoneRoute.isEmpty)
-        #expect(h.memoryQuery == nil)
     }
 
     @Test func activeRootIsASiblingOfTheLiveRoot() {
@@ -88,9 +87,6 @@ struct ScreengrabHarnessTests {
         // Pairing is pushed like the other rooms: the capture script never taps, and the
         // September plate (tapped through by the UI test) went stale (2026-10-23).
         #expect(h(.brainAtHome).phoneRoute == [.settings, .pairing])
-        // The phone's Memories room is a search; the plate runs a broad recall so it shows the persona.
-        #expect(h(.memories).memoryQuery == "what do you know about me")
-        #expect(h(.documents).memoryQuery == nil)
         #expect(!h(.chat).showsOnboarding)
         #expect(h(.voiceListening).livePartial == DemoPersona.listeningDictation)
         #expect(!DemoPersona.listeningDictation.lowercased().contains("please"), "a polite endpoint submits the turn")

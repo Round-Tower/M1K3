@@ -85,8 +85,7 @@ final class ScreengrabiOSUITests: XCTestCase {
 
     func testMemories() throws {
         try capture(.memories, settle: 3) { app in
-            // The app pushes Settings ▸ Memories and runs the broad recall itself
-            // (`phoneRoute` + `memoryQuery`) — typing it again doubled the query.
+            // The app pushes Settings ▸ Memories itself (`phoneRoute`), and the screen lists every memory.
             waitForText("roofline", in: app, timeout: 180)
         }
     }

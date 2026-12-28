@@ -18,69 +18,102 @@
 //  appear (a broad recall), so App Preview footage shows the persona without typing. Inert otherwise. Confidence 0.8.
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` to `.readableSecondary`
 //  (ReadableSecondary.swift), as on the Mac in #831. Not yet measured on the phone at the time of writing.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — an empty search lists every memory, newest first (it showed only a
+//  count, while the store page says "You can read every memory"). The harness's search on open is gone with it.
+//  Confidence 0.85, checked on iPhone and iPad simulators.
 
 import M1K3Knowledge
 import M1K3Memory
-import M1K3Screengrab
 import SwiftUI
 
 struct MemoriesScreen: View {
     @Environment(AppCore.self) private var core
     @State private var query = ""
     @State private var hits: [MemoryHit] = []
-    @State private var liveCount = 0
+    /// Every live memory, newest first; nil until the first read lands, so the empty state never flashes.
+    @State private var memories: [Memory]?
+    @State private var revision: MemoryRevision?
     @State private var searching = false
 
     var body: some View {
-        Group {
-            if core.memoryStore == nil {
-                ContentUnavailableView(
-                    "Memory unavailable",
-                    systemImage: "brain",
-                    description: Text("M1K3's memory store couldn't open on this device.")
-                )
-            } else if query.isEmpty {
-                ContentUnavailableView {
-                    Label("\(liveCount) memories", systemImage: "brain")
-                } description: {
-                    // Distillation is live on mobile (AppCore wires the shared
-                    // MemoryDistillationCoordinator). One line, only while empty —
-                    // once there are memories the search bar is the instruction.
-                    if liveCount == 0 {
-                        Text("Memories build up as you chat.")
-                    }
+        List {
+            if !query.isEmpty {
+                ForEach(hits) { hit in
+                    row(hit.memory)
                 }
-            } else if hits.isEmpty, !searching {
-                ContentUnavailableView.search(text: query)
-            } else {
-                List(hits) { hit in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(hit.memory.text).font(.body)
-                        // The Mac's row caption: provenance in words + the date,
-                        // never the raw `source` tag ("distilled", or a harness
-                        // stamp like "demo:screengrab" in a store screenshot).
-                        Text(Self.caption(for: hit.memory))
-                            .font(.caption2)
-                            .foregroundStyle(.readableSecondary)
+            } else if let memories, !memories.isEmpty {
+                // The whole list (the store page: "You can read every memory"), and the count over it.
+                Section {
+                    ForEach(memories) { memory in
+                        row(memory)
                     }
+                } header: {
+                    Text("\(memories.count) memories")
                 }
             }
         }
+        .overlay { unavailable }
         .navigationTitle("Memories")
-        // The memories plate searches as the screen opens, before the large title settles, and the title then
-        // sat half under the first row (2026-12-28). A person's search never does that.
-        .navigationBarTitleDisplayMode(ScreengrabHarness.current.plate == .memories ? .inline : .automatic)
+        // What a person already gets, coming from Settings (inline). Said here because the capture harness pushes
+        // both screens at once, and the large title that came with it sat on the count.
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Recall a memory")
         .onSubmit(of: .search) { Task { await search() } }
         .onChange(of: query) { _, new in if new.isEmpty { hits = [] } }
-        .onAppear {
-            liveCount = (try? core.memoryStore?.liveCount()) ?? 0
-            // The memories screengrab plate: a broad recall, so the frame shows the persona.
-            if query.isEmpty, let preset = ScreengrabHarness.current.memoryQuery {
-                query = preset
-                Task { await search() }
+        // A fact is distilled a moment after the chat it came from, so this screen can be open when it lands.
+        .task {
+            while !Task.isCancelled {
+                await loadIfChanged()
+                try? await Task.sleep(for: .seconds(3))
             }
         }
+    }
+
+    /// What stands in for the rows when there are none to show; nothing while the first read is on its way.
+    @ViewBuilder
+    private var unavailable: some View {
+        if core.memoryStore == nil {
+            ContentUnavailableView(
+                "Memory unavailable",
+                systemImage: "brain",
+                description: Text("M1K3's memory store couldn't open on this device.")
+            )
+        } else if !query.isEmpty {
+            if hits.isEmpty, !searching {
+                ContentUnavailableView.search(text: query)
+            }
+        } else if let memories, memories.isEmpty {
+            ContentUnavailableView {
+                Label("\(memories.count) memories", systemImage: "brain")
+            } description: {
+                // Distillation is live on mobile (AppCore wires the shared MemoryDistillationCoordinator).
+                Text("Memories build up as you chat.")
+            }
+        }
+    }
+
+    private func row(_ memory: Memory) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(memory.text).font(.body)
+            // The Mac's row caption: provenance in words + the date,
+            // never the raw `source` tag ("distilled", or a harness
+            // stamp like "demo:screengrab" in a store screenshot).
+            Text(Self.caption(for: memory))
+                .font(.caption2)
+                .foregroundStyle(.readableSecondary)
+        }
+    }
+
+    /// Off the main actor, and only when the store's cheap change-signal moved.
+    private func loadIfChanged() async {
+        guard let store = core.memoryStore else { return }
+        let seen = revision
+        let loaded: (MemoryRevision, [Memory])? = await Task.detached(priority: .userInitiated) {
+            guard let now = try? store.revision(), now != seen, let every = try? store.everyMemory() else { return nil }
+            return (now, every)
+        }.value
+        guard let loaded, !Task.isCancelled else { return }
+        (revision, memories) = (loaded.0, loaded.1)
     }
 
     /// Mirrors the Mac's `MemoryProvenance.label` (MemoriesView) — the iOS

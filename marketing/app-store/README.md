@@ -62,7 +62,7 @@ languages, the iPhone Duo and the Mac keep the sets below until their copy is tr
 | 02 | Talk to it. It talks back. | voice-answer | "pick one name for a grey cat", spoken |
 | 03 | Ask your PDFs and photos. | ask-pdf | "What does the lease say about pets?" over `demo-corpus/apartment-lease.md`, printed to PDF and imported |
 | 04 | Looks things up when you're online. | web-answer | "When is the next total solar eclipse?" |
-| 05 | It remembers. You can read every memory. | memories-list | the persona's memories |
+| 05 | It remembers. You can read every memory. | memories-list | the persona's memories, in the list a person sees |
 | 06 | Borrow your Mac's brain. | home-answer | a dinner menu, answered by Big on a Mac over Brain at Home |
 | 07 | No account. No subscription. | face-fox + privacy-card | Apple's label, from the live listing |
 | 08 | Pick a face. | face-* | |
@@ -358,5 +358,5 @@ The live frames were mostly settings and lists on black.
 New English set (`ANSWERS`), new capture lane (`capture-sim.sh`), five answer plates in the harness, and the
 search image with an exchange in it (`store_creative.py --answer`). Confidence 0.8: rendered, verified and
 read at full and search size. Open: 01 has no Airplane Mode icon (a simulator has none; it needs a phone),
-05's caption says more than the iPhone does (Memories there is a search, not a list), and the Duo's English
-set still shows the old frames.
+and the Duo's English set still shows the old frames. (05's caption was ahead of the iPhone until the same day:
+Memories there now lists every memory, and the plate shows that list.)

@@ -33,7 +33,8 @@
 //  so the Mac frames show whole windows. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 answer plates: `questionKey` auditions a question without a rebuild,
 //  `documentKey` names the PDF the ask-pdf plate imports, `linkKey` pairs the home-answer phone with the Mac serving
-//  it. Each is read by its own plate only, inside a capture run only. Confidence 0.85 (pinned).
+//  it. Each is read by its own plate only, inside a capture run only. `memoryQuery` retires: Memories on the phone
+//  lists everything now, so the plate shows the list a person sees. Confidence 0.85 (pinned).
 //
 
 import Foundation
@@ -249,12 +250,6 @@ public struct ScreengrabHarness: Sendable, Equatable {
         case .brainAtHome: [.settings, .pairing]
         default: []
         }
-    }
-
-    /// iOS: Memories is a search there; the memories plate runs this broad
-    /// recall on appear so the frame shows the persona, not an empty state.
-    public var memoryQuery: String? {
-        plate == .memories ? "what do you know about me" : nil
     }
 }
 

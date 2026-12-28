@@ -177,7 +177,7 @@ regression risk to the shipping Mac product** (proved: 1749/258 still green).
 - **`RootView.swift`** — first-run onboarding gate → `TabView` (Chat / Memories / Documents
   / Settings), iOS-native navigation (not a port of the menu-bar app).
 - **`DocumentsScreen`** (list + `fileImporter` ingest + delete over the real ingester),
-  **`MemoriesScreen`** (live count + hybrid `MemoryStore.recall`), **`SettingsScreen`**
+  **`MemoriesScreen`** (every live memory, `MemoryStore.everyMemory`, plus hybrid `recall` search), **`SettingsScreen`**
   (mobile-safe brain picker, web-search toggle, AFM availability, about),
   **`OnboardingScreen`** (`BrainTier.recommended(platform:.mobile)` — iPhones land on Mini,
   ≥16 GB iPad Pro / Vision Pro can pick Lil), **`MessageBubble`**, **`GlassCompat`**.
