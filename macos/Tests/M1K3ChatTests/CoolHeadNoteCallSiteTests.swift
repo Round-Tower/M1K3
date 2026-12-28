@@ -15,6 +15,7 @@
 //  before its chat turn starts. Without that order the turn reads an empty slot. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-10-27 — #733's master merge: the answer's ReadingText now opts into typed
 //  answer blocks, so the caption pin finds the call by its prefix, not its whole argument list. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the Mac's answer now reads `CitedSource.prose(of:)`. Confidence 0.9.
 //
 
 import Foundation
@@ -109,7 +110,7 @@ struct CoolHeadNoteCallSiteTests {
         let body = try Self.block(from: "private var assistantBody: some View {", closing: "\n    }\n", in: view)
         let note = try #require(body.range(of: "if let note = message.turnNote"), "the bubble never shows the note")
         // The answer's ReadingText, whatever it opts into (#717 adds `answerBlocks:` and `streaming:`).
-        let text = try #require(body.range(of: "ReadingText(message.text"))
+        let text = try #require(body.range(of: "ReadingText(CitedSource.prose(of: message)"))
         #expect(note.lowerBound < text.lowerBound, "the note sits above the answer")
         #expect(!view.contains("onSpeak(message.turnNote"))
     }

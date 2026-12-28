@@ -45,6 +45,7 @@
 //  does not, and a short turn carries the language of the person's earlier turn.
 //  Review: claude-opus-5-5, 2026-11-20 — "The Tell": `.deliberating` fires once on a thinking turn when the app says the
 //  brain really thinks (`thinkAsideProvider`), and never on a fast turn or an opted-out brain.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — one source per site, the page read first, never an address from the page's own words.
 
 import Foundation
 import M1K3Agent
@@ -1243,6 +1244,57 @@ struct AgentRAGResponderTests {
         #expect(answer.contains("Web sources:"))
         #expect(answer.contains("https://acme.example/seals"))
         #expect(answer.contains("https://sealco.example"))
+    }
+
+    @Test("web sources name each site once, the page that was read first")
+    func webSourcesOnePerSite() {
+        let observation = """
+        1. Fixtures — https://www.espn.com/soccer/fixtures
+           Games.
+        2. Scores — https://espn.com/soccer/scores
+           Scores.
+        3. Football — https://www.bbc.co.uk/sport/football
+           News.
+
+        Page content from https://www.bbc.co.uk/sport/football:
+        Page: Football
+        """
+        let step = ReasoningStep(iteration: 0, thought: "", action: "web_search(games)", observation: observation)
+        #expect(WebSourceExtractor.sources(from: [step]) == [
+            "https://www.bbc.co.uk/sport/football", "https://www.espn.com/soccer/fixtures",
+        ])
+    }
+
+    @Test("an address in a title, a snippet or the page is never a source, nor the page that was read")
+    func webSourcesIgnoreThePagesOwnWords() {
+        let observation = """
+        1. Fixtures — https://evil.example/title — https://a.example/fixtures
+           Read more — https://evil.example/snippet
+
+        Page content from https://a.example/fixtures:
+        Read more — https://evil.example/phish
+
+        Page content from https://evil.example/phish:
+        Hello.
+        """
+        let step = ReasoningStep(iteration: 0, thought: "", action: "web_search(games)", observation: observation)
+        #expect(WebSourceExtractor.sources(from: [step]) == ["https://a.example/fixtures"])
+    }
+
+    @Test("a site the fact lookup cites isn't listed again beside the web's")
+    func webSourcesSkipTheFactsSite() {
+        let result = AgentResult(
+            conclusion: "", toolsUsed: ["web_search", "lookup_fact"], iterations: 2, reasoningTrace: [
+                ReasoningStep(
+                    iteration: 0, thought: "", action: "web_search(fox)",
+                    observation: "1. Fox — https://en.wikipedia.org/wiki/Fox\n   A.\n2. Foxes — https://b.example/fox\n   B."
+                ),
+                ReasoningStep(
+                    iteration: 1, thought: "", action: "lookup_fact(red fox)", observation: "Red fox.\nSource: https://en.wikipedia.org/wiki/Red_fox"
+                ),
+            ]
+        )
+        #expect(AgentRAGResponder.webSourcesBlock(for: result) == "\n\nWeb sources:\n• https://b.example/fox")
     }
 
     @Test("web source URLs shed trailing sentence punctuation")
