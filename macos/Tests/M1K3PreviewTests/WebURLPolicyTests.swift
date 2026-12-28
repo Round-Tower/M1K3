@@ -20,6 +20,7 @@
 //  both sides of each boundary, as a literal, a URL host and an IPv4-mapped answer.
 //  Review: Kev + Claude, 2026-10-05 — the live smoke gets a 30 s budget: the 4 s default is a product
 //  deadline, and on a loaded CI runner it beat a localhost lookup that had not been scheduled yet (#493).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `cancelledLookupReturns`. Confidence 0.9.
 
 import Foundation
 @testable import M1K3Preview
@@ -246,6 +247,20 @@ struct WebURLPolicyTests {
         func open() {
             lock.withLock { opened = true }
         }
+    }
+
+    @Test("a cancelled caller is let go before the lookup or its deadline, and refused")
+    func cancelledLookupReturns() async {
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        // Neither the lookup nor an hour's deadline can end this: only the cancel does.
+        let stuck = SystemHostResolver(timeout: 3600) { _ in
+            release.wait()
+            return ["93.184.216.34"]
+        }
+        let asking = Task { await stuck.addresses(for: "slow.example.com") }
+        asking.cancel()
+        #expect(await asking.value == nil)
     }
 
     @Test("the system resolver answers for localhost with a loopback literal (live smoke)")

@@ -18,6 +18,7 @@
 //  `verify: .all` plus the in-app stage are the runtime guard.
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — mlx-swift-lm 3.33.0 ships its own EmbeddingGemma 2 in MLXEmbedders
 //  (#684) under the same type name, so this file pins OUR port's configuration by module. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `paddedRows`. The vectors themselves were compared by hand (132 passages, 0.9994 at worst).
 
 import Foundation
 import M1K3Knowledge
@@ -109,6 +110,15 @@ struct EmbeddingGemma2Tests {
         #expect(EmbeddingGemma2Embedder.capped([], to: 8192) == [])
         #expect(EmbeddingGemma2Embedder.capped([2, 5, 1], to: 1) == [1], "a one-token limit keeps <eos>")
         #expect(EmbeddingGemma2Embedder.capped([2, 5, 1], to: 2) == [2, 1])
+    }
+
+    @Test("a batch's rows are padded to the longest, marked where real, and empty ones left out")
+    func paddedRows() {
+        let batch = EmbeddingGemma2Embedder.padded([[2, 7, 1], [], [2, 9, 8, 6, 1]])
+        #expect(batch.used == [0, 2] && batch.length == 5)
+        #expect(batch.ids == [2, 7, 1, 0, 0, 2, 9, 8, 6, 1])
+        #expect(batch.keep == [1, 1, 1, 0, 0, 1, 1, 1, 1, 1])
+        #expect(EmbeddingGemma2Embedder.padded([[], []]).used.isEmpty)
     }
 
     @Test("a foreign model_type is refused rather than decoded as Gemma")

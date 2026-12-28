@@ -42,6 +42,7 @@
 //  (with its tests) so the read route can clean pasted markup without linking the agent tools. Four
 //  members went public (`text(from:)`, `bounded`, `decodeEntities`, `maxHTMLBytes`); nothing else changed.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `readablePage` says how much text the page itself had. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `page(at:)`: the whole text, for `PagePassages` to choose from. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -190,6 +191,14 @@ public struct FetchPageTool: AgentTool {
     ///
     /// `bodyCount` is the page's own text, before the title and the cap: a script-only site can still serve a skip link.
     func readablePage(at raw: String) async -> (framed: String, bodyCount: Int)? {
+        guard let page = await page(at: raw) else { return nil }
+        // The same titled frame execute() gives — the search-deepen read is
+        // the other road to an untitled stats strip (#209 review).
+        return (framed(page), page.text.count)
+    }
+
+    /// A page's title and description, and all of its own text; nil when it can't be read.
+    func page(at raw: String) async -> (header: String, text: String)? {
         guard let url = Self.validatedURL(raw), await !resolvesPrivate(url) else { return nil }
         do {
             let (data, response) = try await fetcher.fetch(Self.pageRequest(for: url))
@@ -199,11 +208,13 @@ public struct FetchPageTool: AgentTool {
             )
             let text = HTMLTextExtractor.text(from: html)
             guard !text.isEmpty else { return nil }
-            // The same titled frame execute() gives — the search-deepen read is
-            // the other road to an untitled stats strip (#209 review).
-            return (Self.frame(header: Self.header(for: url, html: html), text: text, cap: maxCharacters), text.count)
+            return (Self.header(for: url, html: html), text)
         } catch {
             return nil
         }
+    }
+
+    func framed(_ page: (header: String, text: String)) -> String {
+        Self.frame(header: page.header, text: page.text, cap: maxCharacters)
     }
 }

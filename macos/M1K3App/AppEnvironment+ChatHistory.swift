@@ -82,6 +82,7 @@
 //  Review: Kev + antigravity, 2026-12-27 — #721 forwards distilled memory titles via `onWriteTitles` to
 //  `avatar.noteOwnMemoryPocketed`. Confidence 0.8 (verify-by-launch).
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a web answer is checked first while Lil answers (`-toolChecksLookups NO` is the off arm). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the web search gets a `PassageRanker` over the shared embedder. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -329,7 +330,18 @@ extension AppEnvironment {
             // budget. (fetch_page — default 12s+retry — stays available for
             // the model to read OTHER results in full.)
             let deepReader = FetchPageTool(fetcher: URLSessionHTTPFetcher(timeout: 8))
-            tools.insert(WebSearchTool(deepReader: deepReader), at: 0)
+            // Lil reads the best passages of four pages. Only the measured embedder scores them: the hashing stand-in would
+            // rank by chance. Retrieval has loaded it by now on every turn but one about M1K3 itself, which waits for it here.
+            let ranker = PassageRanker(
+                isOn: {
+                    embedder.fingerprint.hasPrefix(EmbedderFloors.embeddingGemma2IdentityPrefix)
+                        && ToolRouterWiring.webPassagesEnabled(whenUnset: Self.lilIsAnswering(
+                            persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey)
+                        ))
+                },
+                scores: { search, passages in try? await embedder.similarities(of: passages, to: search) }
+            )
+            tools.insert(WebSearchTool(deepReader: deepReader, ranker: ranker), at: 0)
         }
         if let onOpenLink {
             tools.append(OpenLinkTool(onOpen: onOpenLink))

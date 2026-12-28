@@ -304,6 +304,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a looked-up answer no longer reads M1K3's earlier replies (`LookupCheck.withoutReplies`). Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain turn with no document leaves the two KNOWLEDGE / citation rules out
 //  (`plainRulesWithoutKnowledge`): the iPhone's Mini copied the format into answers with nothing to cite. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -1324,12 +1325,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ToolDispatch.plan($0, palette: tools, question: question)
         }
         var ran: [(plan: ToolDispatch.Plan, output: String)] = []
+        var budget = ToolDispatch.observationBudget
         var failures = 0
         var failedNames: [String] = []
         for step in plans {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
-            guard let output = try? await step.tool.execute(input: step.input).output, !output.hasPrefix("Error") else {
+            guard let result = try? await step.tool.execute(input: step.input), !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.
                 if Task.isCancelled { return .answered }
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) failed")
@@ -1337,6 +1339,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 failedNames.append(step.tool.name)
                 continue
             }
+            let output = result.output
+            // A lone result may bring its own allowance; a chain shares the usual one.
+            if plans.count == 1, let own = result.promptBudget { budget = max(budget, own) }
             if ToolDispatch.webSourced.contains(step.tool.name), let query = step.input.values.first {
                 onActivity(.wentToTheWeb(query: query))
             }
@@ -1368,7 +1373,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Measured on what the model reads (`promptText`), as `observationBlock` cuts it: the same text.
         let shares = ToolDispatch.shares(ran.map {
             ToolDispatch.promptText(tool: $0.plan.tool.name, output: $0.output).count
-        })
+        }, total: budget)
         let blocks = zip(ran, shares).map { result, share in
             ToolDispatch.observationBlock(tool: result.plan.tool.name, output: result.output, budget: share)
         }

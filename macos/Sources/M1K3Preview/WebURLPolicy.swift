@@ -34,6 +34,7 @@
 //  rebind can't flip it. Confidence 0.85.
 //  Review: same day (3), #443 review — a move to a `file:` URL refuses whatever the start, a
 //  click included. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a cancelled lookup returns at once (nil, so refused). Confidence 0.9.
 
 import Foundation
 #if canImport(Darwin)
@@ -76,8 +77,20 @@ public struct SystemHostResolver: HostResolving {
     public func addresses(for host: String) async -> [String]? {
         let seconds = timeout
         let lookup = lookup
-        return await withCheckedContinuation { (continuation: CheckedContinuation<[String]?, Never>) in
-            let gate = FirstResume(continuation)
+        let gate = FirstResume()
+        // A cancelled caller is let go at once: a search that has its pages, or a pressed Stop, isn't held by a slow name.
+        return await withTaskCancellationHandler {
+            await race(host, within: seconds, lookup: lookup, gate: gate)
+        } onCancel: {
+            gate.resume(with: nil)
+        }
+    }
+
+    private func race(
+        _ host: String, within seconds: TimeInterval, lookup: @escaping @Sendable (String) -> [String]?, gate: FirstResume
+    ) async -> [String]? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<[String]?, Never>) in
+            guard gate.arm(continuation) else { return }
             // GCD, not the Swift cooperative pool: getaddrinfo BLOCKS its thread for the
             // whole lookup (tens of seconds against a blackholed resolver), and the pool
             // is shared with every Task in the process. Known trade-off: an abandoned
@@ -94,14 +107,22 @@ public struct SystemHostResolver: HostResolving {
     private final class FirstResume: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<[String]?, Never>?
+        private var isDone = false
 
-        init(_ continuation: CheckedContinuation<[String]?, Never>) {
-            self.continuation = continuation
+        /// Takes the continuation; false (and it is answered nil) when a cancel got here first.
+        func arm(_ continuation: CheckedContinuation<[String]?, Never>) -> Bool {
+            let late = lock.withLock {
+                if !isDone { self.continuation = continuation }
+                return isDone
+            }
+            if late { continuation.resume(returning: nil) }
+            return !late
         }
 
         func resume(with answer: [String]?) {
             let pending = lock.withLock {
                 defer { continuation = nil }
+                isDone = true
                 return continuation
             }
             pending?.resume(returning: answer)

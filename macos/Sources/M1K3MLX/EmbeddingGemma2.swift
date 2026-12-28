@@ -43,6 +43,8 @@
 //  (EmbeddingGemma2Vision.swift, EmbeddingGemma2ImagePath.swift). The text path's arithmetic is unchanged: the core's
 //  embedding step and its layers are two methods (`scaledEmbeddings`, `forward`) so an image can substitute soft tokens
 //  between them; the text `embed` still runs tokenize, model(tokens), mean, L2, and the stage's text part is the proof.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `embedBatch`, padded and masked; within 0.0007 of `embed` on 132 passages.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a batch row is at most 512 tokens and a GPU failure throws. Confidence 0.9.
 
 import Foundation
 import MLX
@@ -254,6 +256,51 @@ public actor EmbeddingGemma2Embedder {
         let vector = pooled / norm
         eval(vector)
         return vector.asArray(Float.self)
+    }
+
+    /// The most tokens a text gets in a batch: every row is padded to the longest, and attention grows with its square.
+    static let batchTokens = 512
+
+    /// Token rows of one length: `ids` padded with zeros, `keep` 1 where a token is real. Empty rows are left out of both;
+    /// `used` is where the others came from.
+    struct PaddedRows {
+        let ids: [Int32]
+        let keep: [Int32]
+        let used: [Int]
+        let length: Int
+    }
+
+    static func padded(_ rows: [[Int]]) -> PaddedRows {
+        let used = rows.indices.filter { !rows[$0].isEmpty }
+        let length = used.map { rows[$0].count }.max() ?? 0
+        func line(_ index: Int, _ value: (Int) -> Int32) -> [Int32] {
+            rows[index].map(value) + [Int32](repeating: 0, count: length - rows[index].count)
+        }
+        return PaddedRows(
+            ids: used.flatMap { line($0) { Int32($0) } }, keep: used.flatMap { line($0) { _ in 1 } }, used: used, length: length
+        )
+    }
+
+    /// `embed` for several texts in one pass, the padding masked out of the layers and the mean. One vector per text, in
+    /// order; an empty text gives an empty vector, as `embed` does. A GPU failure throws instead of ending the app.
+    func embedBatch(_ texts: [String]) throws -> [[Float]] {
+        let rows = Self.padded(texts.map { Self.capped(tokenize($0), to: Self.batchTokens) })
+        var out = [[Float]](repeating: [], count: texts.count)
+        guard !rows.used.isEmpty else { return out }
+        let (flat, width) = try EmbeddingGemma2Guard.run {
+            let mask = MLXArray(rows.keep, [rows.used.count, rows.length])
+            let states = model(MLXArray(rows.ids, [rows.used.count, rows.length]), attentionMask: mask).asType(.float32)
+            let weights = mask.asType(.float32).expandedDimensions(axis: 2)
+            let pooled = (states * weights).sum(axis: 1) / weights.sum(axis: 1)
+            let norm = maximum(sqrt((pooled * pooled).sum(axis: 1, keepDims: true)), MLXArray(Float(1e-9)))
+            let vectors = pooled / norm
+            eval(vectors)
+            return (vectors.asArray(Float.self), vectors.dim(1))
+        }
+        for (row, index) in rows.used.enumerated() {
+            out[index] = Array(flat[row * width ..< (row + 1) * width])
+        }
+        return out
     }
 }
 

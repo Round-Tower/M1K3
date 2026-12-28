@@ -18,6 +18,7 @@
 //  requirement (bare default) for the query/document asymmetry seam;
 //  instruction-aware backends override, symmetric ones are untouched.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `embedForRanking` and `similarities`, for scoring a web page's passages. Confidence 0.9.
 
 import Foundation
 
@@ -40,6 +41,10 @@ public protocol EmbeddingService: Sendable {
     /// Embed multiple strings. Default implementation maps `embed` over the
     /// inputs; backends with a native batch path should override.
     func embedBatch(_ texts: [String]) async throws -> [[Float]]
+
+    /// Embed several texts for a comparison made now and thrown away, as fast as the backend can. Never for a stored
+    /// vector: padding them together moves each by a hair (0.0006 at most, measured), and the store's bars are tight.
+    func embedForRanking(_ texts: [String]) async throws -> [[Float]]
 
     /// Embed a USER QUERY (as opposed to document/fact content, which always
     /// goes through `embed`). Instruction-aware embedders (Qwen3-Embedding)
@@ -71,6 +76,18 @@ public extension EmbeddingService {
             try out.append(await embed(text))
         }
         return out
+    }
+}
+
+public extension EmbeddingService {
+    func embedForRanking(_ texts: [String]) async throws -> [[Float]] {
+        try await embedBatch(texts)
+    }
+
+    /// How close each text is to `query` (cosine, for the unit vectors every backend returns).
+    func similarities(of texts: [String], to query: String) async throws -> [Float] {
+        let target = try await embedQuery(query)
+        return try await embedForRanking(texts).map { zip($0, target).reduce(0) { $0 + $1.0 * $1.1 } }
     }
 }
 

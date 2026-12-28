@@ -11,6 +11,7 @@
 //  pass-through conformer the challenger named).
 //
 //  Signed: Kev + claude-fable-5, 2026-07-09, Confidence 0.85, Prior: Unknown
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `embedForRanking` forwards through the façade too.
 //
 
 import Foundation
@@ -105,5 +106,26 @@ struct EmbedQuerySeamTests {
         _ = try await GroundedSearch.run(store: store, embedder: instructed, query: "sister name", limit: 3)
         #expect(instructed.queryTexts == ["sister name"])
         #expect(instructed.embedTexts.isEmpty)
+    }
+
+    @Test("a ranking batch reaches the active embedder's own path, and similarities score it against the query")
+    func rankingForwards() async throws {
+        struct Ranking: EmbeddingService {
+            let dimension = 2
+            let fingerprint = "ranking/v1"
+            func embed(_: String) async throws -> [Float] {
+                [1, 0]
+            }
+
+            func embedForRanking(_ texts: [String]) async throws -> [[Float]] {
+                texts.map { $0 == "near" ? [1, 0] : [0, 1] }
+            }
+
+            func isAvailable() async -> Bool {
+                true
+            }
+        }
+        #expect(try await SwappableEmbeddingService(Ranking()).similarities(of: ["near", "far"], to: "q") == [1, 0])
+        #expect(try await SymmetricEmbedder().embedForRanking(["ab"]) == [[2, 0, 0, 0]], "the default is embedBatch")
     }
 }
