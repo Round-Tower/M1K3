@@ -458,7 +458,8 @@ enum ChatEvalStage {
         // read on a turn it reads as local (`toolSearchHead`, #713); `_ROUTER_QUICK=1` lets the quick pick answer
         // before all of them (`toolQuickPick`); `_ROUTER_LAST_MESSAGE=1` tells Apple's picker what the user said before
         // (`toolPickerSeesLastMessage`); `_ROUTER_CHECK=1` checks a web search for the answer first, on Lil only as in the
-        // app, and `=all` on any brain (`toolChecksLookups`); `_ROUTER_DAYS=1` tells it which day is meant (`toolDayWords`).
+        // app, and `=all` on any brain (`toolChecksLookups`); `_ROUTER_DAYS=1` tells it which day is meant (`toolDayWords`);
+        // `_ROUTER_LIL_PICK=1` lets Lil name the web before Apple's picker does (`toolLilPicksWeb`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
             : fixture.kind == .webAnswer ? Self.palette(ChatEvalStubPalette.specs(webText: fixture.webText ?? "", now: Date()))
             : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
@@ -493,7 +494,8 @@ enum ChatEvalStage {
                 quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1",
                 seesLastMessage: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE") == "1",
                 checksLookups: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHECK").map { $0 == "all" || ($0 == "1" && thinking.isLil) } ?? false,
-                namesDays: thinking.isLil && SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS") == "1"
+                namesDays: thinking.isLil && SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS") == "1",
+                lilPicksWeb: thinking.isLil && SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LIL_PICK") == "1"
             )
             plainRoute = { route }
         default:

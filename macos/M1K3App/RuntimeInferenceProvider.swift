@@ -35,6 +35,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-14 — forwards `TextReading` (the read) and its window, the app mirror of
 //  the package façade's forward (TextReadingTests). Compile-checked.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `SharedReading` (one reading for the web check and the answer). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `OneLineAnswering`. Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -207,6 +208,13 @@ extension RuntimeInferenceProvider: SharedReading {
 
     func forgetReading() {
         (active as? SharedReading)?.forgetReading()
+    }
+}
+
+/// Forwards the one-line answer the web pick asks for; nil from a brain that can't.
+extension RuntimeInferenceProvider: OneLineAnswering {
+    func oneLine(instructions: String, message: String) async -> String? {
+        await (active as? OneLineAnswering)?.oneLine(instructions: instructions, message: message)
     }
 }
 

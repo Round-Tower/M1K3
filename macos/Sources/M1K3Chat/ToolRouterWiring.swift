@@ -76,6 +76,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolChecksLookups`: a web search is checked for the answer (`LookupCheck`). Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `toolDayWords`. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `toolWebPassages`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `toolLilPicksWeb`: Lil's web pick beside Apple's (`LilPick`). Confidence 0.8.
 //
 
 import Foundation
@@ -204,6 +205,14 @@ public enum ToolRouterWiring {
         flag(namesDaysKey, defaults, whenUnset: whenUnset)
     }
 
+    /// Lil is asked for the pick beside Apple's model, and taken at its word when it names the web (`LilPick`). Absent = the
+    /// shell's default: ON on the Mac while Lil answers (`M1K3 -toolLilPicksWeb NO` is the off arm).
+    public static let lilPicksWebKey = "toolLilPicksWeb"
+
+    public static func lilPicksWebEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
+        flag(lilPicksWebKey, defaults, whenUnset: whenUnset)
+    }
+
     /// A web search reads the best passages of four pages, scored by the embedding model, not the top of the first
     /// (`PagePassages`). Absent = the shell's default: ON on the Mac while Lil answers, the one brain it was measured on
     /// (`M1K3 -toolWebPassages NO` is the off arm).
@@ -249,12 +258,12 @@ public enum ToolRouterWiring {
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
         noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, checksLookups: Bool = false,
-        namesDays: Bool = false
+        namesDays: Bool = false, lilPicksWeb: Bool = false
     ) -> PlainTurnRoute? {
         compose(
             provider: provider, enabled: enabled, dispatch: dispatch, groupRouter: groupRouter,
             allTiers: allTiers, chain: chain, searchHead: searchHead, noneToAgent: noneToAgent, quickPick: quickPick,
-            seesLastMessage: seesLastMessage, checksLookups: checksLookups, namesDays: namesDays, embedder: turnEmbedder
+            seesLastMessage: seesLastMessage, checksLookups: checksLookups, namesDays: namesDays, lilPicksWeb: lilPicksWeb, embedder: turnEmbedder
         )
     }
 
@@ -264,7 +273,7 @@ public enum ToolRouterWiring {
         provider: any InferenceProvider, enabled: Bool, dispatch: Bool = false,
         groupRouter: Bool = false, allTiers: Bool = false, chain: Bool = false, searchHead: Bool = false,
         noneToAgent: Bool = false, quickPick: Bool = false, seesLastMessage: Bool = false, checksLookups: Bool = false,
-        namesDays: Bool = false, embedder: OneTurnEmbedder
+        namesDays: Bool = false, lilPicksWeb: Bool = false, embedder: OneTurnEmbedder
     ) -> PlainTurnRoute? {
         guard enabled else { return nil }
         let mini = servedMini(provider)
@@ -278,11 +287,13 @@ public enum ToolRouterWiring {
             if groupRouter {
                 classify = { ToolGroupRouter.pick(for: $0, embed: embedder.vector, chain: chain) }
             }
+            // Not on Mini: Apple's model is the brain there, and picks for itself.
+            let lil = lilPicksWeb && mini == nil ? provider as? OneLineAnswering : nil
             // `[classify]`: a captured var can't be read from a @Sendable closure (Swift 6).
             picker = { [classify] question, menu, said in
                 await cascade(
                     question: question, menu: menu, before: said,
-                    classify: classify, fallback: fallback, chain: chain
+                    classify: classify, lil: lil, fallback: fallback, chain: chain
                 )
             }
         }
@@ -322,7 +333,8 @@ public enum ToolRouterWiring {
     /// fallback picker, else nil (the agent turn). Each stage fails open to the next.
     static func cascade(
         question: String, menu: String, before: String? = nil,
-        classify: (@Sendable (String) -> ToolPick?)?, fallback: (any ToolPicking)?, chain: Bool = false
+        classify: (@Sendable (String) -> ToolPick?)?, lil: (any OneLineAnswering)? = nil,
+        fallback: (any ToolPicking)?, chain: Bool = false
     ) async -> ToolPick? {
         if let picked = classify?(question) {
             log.notice("tool pick: group head → \(picked.tool, privacy: .public)")
@@ -336,7 +348,22 @@ public enum ToolRouterWiring {
         // Timed (2026-10-25): the Lil Release baseline put the picker route's first token at 3.8 s against
         // 0.65 s on the chat route — the pick itself was the gap's prime suspect and nothing logged it.
         let started = ContinuousClock.now
-        let outcome = await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain)
+        let outcome: (pick: ToolPick?, failure: String?)
+        if let lil {
+            let first = await LilPick.race(
+                lil: { await LilPick.pick(with: lil, question: question, menu: menu, before: before) },
+                other: { await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain) }
+            )
+            if let pick = first.lil {
+                let took = Int(started.duration(to: .now) / .milliseconds(1))
+                log.notice("tool pick: Lil → \(pick.tool, privacy: .public) in \(took, privacy: .public)ms")
+                pickRecorder?.record(.lil)
+                return pick
+            }
+            outcome = first.other ?? (nil, nil)
+        } else {
+            outcome = await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain)
+        }
         let elapsed = started.duration(to: .now)
         let summary = pickSummary(tool: outcome.pick?.tool, elapsed: elapsed, failure: outcome.failure)
         log.notice("\(summary, privacy: .public)")
@@ -454,6 +481,8 @@ final class OneTurnEmbedder: Sendable {
 public enum PickStage: String, Sendable, Codable {
     /// The quick pick named the tool, or none, and nobody else was asked.
     case quick
+    /// Lil named a web tool before Apple's picker answered (`LilPick`).
+    case lil
     case head
     case picker
     case agent

@@ -1,0 +1,56 @@
+//
+//  MLXBrainProvider+OneLine.swift
+//  M1K3MLX
+//
+//  One short line under instructions that stay read (`OneLineAnswering`). The instructions are a seed like the persona's,
+//  built once and kept apart from it: two of them (a first message's and a follow-up's), about 510 tokens each, so they
+//  never push a persona out of its slots.
+//
+//  Lil only: what it is asked was measured on it.
+//
+//  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.8. Prior: none (new file).
+
+import Foundation
+import M1K3Inference
+import MLXLMCommon
+import os
+
+extension MLXBrainProvider: OneLineAnswering {
+    /// A tool's name and a search: more than this is not a pick.
+    static let oneLineTokens = 28
+
+    static func answersInOneLine(_ modelID: String) -> Bool {
+        modelID == "mlx-community/Qwen3.5-4B-MLX-4bit"
+    }
+
+    public func oneLine(instructions: String, message: String) async -> String? {
+        guard Self.answersInOneLine(modelIdentifier) else { return nil }
+        defer { MLXMemoryBudget.reclaim(label: "oneLine") }
+        do {
+            return try await MLXGuardedEvaluation.during("M1K3 pick") {
+                let container = try await ensureLoaded()
+                let key = PersonaCacheKey(modelID: modelIdentifier, toolNames: [], personaText: instructions)
+                if !linePrefix.contains(key) {
+                    try await renderPersonaPrefix(container: container, specs: nil, key: key, into: linePrefix)
+                }
+                try Task.checkCancellation()
+                guard let seed = linePrefix.snapshot(for: key) else { return nil }
+                let line = OSAllocatedUnfairLock(initialState: "")
+                try await InferenceIntent.withThinking(false) {
+                    try await InferenceIntent.withExact {
+                        try await runSeededPlainTurn(
+                            container: container, seed: seed, persona: instructions, prompt: message, label: "pick",
+                            maxTokens: Self.oneLineTokens
+                        ) { piece in line.withLock { $0 += piece } }
+                    }
+                }
+                return line.withLock { $0 }
+            }
+        } catch {
+            if !(error is CancellationError) {
+                mlxTTFTLog.error("one line failed: \(String(describing: error), privacy: .public)")
+            }
+            return nil
+        }
+    }
+}

@@ -152,7 +152,7 @@ enum ChatCurveStage {
                 let route = ToolRouterWiring.route(
                     provider: provider, enabled: true, dispatch: true, groupRouter: true, allTiers: true, chain: true,
                     noneToAgent: true, quickPick: true, seesLastMessage: true, checksLookups: tier == .lil,
-                    namesDays: tier == .lil
+                    namesDays: tier == .lil, lilPicksWeb: tier == .lil
                 )
                 plainRoute = { route }
             }

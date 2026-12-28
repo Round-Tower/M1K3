@@ -777,6 +777,13 @@ def test_router_last_message_follows_the_mac_default_and_reaches_the_trigger(tmp
     assert name not in capsys.readouterr().out
 
 
+def test_router_lil_pick_follows_the_mac_default():
+    key = "M1K3_SELFTEST_CHATEVAL_ROUTER_LIL_PICK"
+    assert _trig(router="dispatch")[key] == "1"
+    assert key not in _trig(router="dispatch", router_lil_pick=False)
+    assert key not in _trig(router="off")
+
+
 def test_router_days_follows_the_mac_default():
     key = "M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS"
     assert _trig(router="dispatch")[key] == "1"

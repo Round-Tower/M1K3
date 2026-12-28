@@ -48,6 +48,7 @@
 //  `thinkingComponents`. Confidence 0.8.
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — the seed render passes the provider's `liquidFamily`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a turn starts from the web check's reading when there is one (`SharedReadSlot`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `maxTokens`, for a pick of one line. Confidence 0.9.
 
 import Foundation
 import MLX
@@ -63,6 +64,7 @@ extension MLXBrainProvider {
         persona: String,
         prompt: String,
         label: String,
+        maxTokens: Int? = nil,
         onChunk: @escaping @Sendable (String) -> Void
     ) async throws {
         // `persona` is the KEY's own text — the caller derives the key once and
@@ -73,7 +75,9 @@ extension MLXBrainProvider {
         let seedInputs = MLXToolMapping.seedInputs(
             persona: persona, specs: nil, format: resolvedToolCallFormat ?? .json, liquid: liquidFamily
         )
-        let parameters = generateParameters
+        var turnParameters = generateParameters
+        if let maxTokens { turnParameters.maxTokens = maxTokens }
+        let parameters = turnParameters
         let thinkBudget = thinkBudgetTokens(parameters: parameters)
         let waitPenalty = thinkWaitPenalty()
         let thinkingContext = thinkingAdditionalContext
