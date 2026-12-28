@@ -320,6 +320,16 @@ struct ScreengrabHarnessTests {
             #expect(text.contains(pair[0] + " "), "\(pair[0]) is missing from \(name)")
         }
     }
+
+    /// With a brain already chosen the app opens the chat, and the picker's shot still reports success.
+    @Test func theSimulatorScriptShowsTheBrainPicker() throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("tools/screengrab/capture-sim.sh")
+        let text = try String(contentsOf: script, encoding: .utf8)
+        #expect(ScreengrabPlate.onboarding.launchRecipe(brain: "mini").arguments.contains(["-hasChosenBrain", "NO"]))
+        #expect(text.contains("chosen=YES; [[ $plate == onboarding ]] && chosen=NO"))
+        #expect(text.contains("-hasChosenBrain $chosen "))
+    }
 }
 
 /// A capture run starts from a fresh sibling root (2026-09-23): a shell can no
