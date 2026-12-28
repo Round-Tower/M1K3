@@ -51,6 +51,49 @@ anchor the pane scrolls to, a real turn), so every Mac frame is the window a new
 works — it doesn't have to be a Pro Max. (Portrait frames put the type on top
 and the panel below, precisely so the capture never has to be full-canvas.)
 
+## The 2.0 iPhone and iPad set (2026-12-28, English)
+
+`ANSWERS` in `frames.js`, for the locales in `strings.js` `ANSWER_COPY` (en-US, en-GB). The other
+languages, the iPhone Duo and the Mac keep the sets below until their copy is translated.
+
+| # | Frame | Plate | The real turn behind it |
+|---|---|---|---|
+| 01 | Local AI that works offline. | answer | "Three names for a grey cat", web off |
+| 02 | Talk to it. It talks back. | voice-answer | "pick one name for a grey cat", spoken |
+| 03 | Ask your PDFs and photos. | ask-pdf | "What does the lease say about pets?" over `demo-corpus/apartment-lease.md`, printed to PDF and imported |
+| 04 | Looks things up when you're online. | web-answer | "When is the next total solar eclipse?" |
+| 05 | It remembers. You can read every memory. | memories-list | the persona's memories |
+| 06 | Borrow your Mac's brain. | home-answer | a dinner menu, answered by Big on a Mac over Brain at Home |
+| 07 | No account. No subscription. | face-fox + privacy-card | Apple's label, from the live listing |
+| 08 | Pick a face. | face-* | |
+
+- **Every answer is a real turn.** The old `chat` plate is seeded text and backs none of these. Read each
+  answer before it ships, and ask a new question several times first: one lucky run is not what people get.
+  Mini got about 2 of 12 general-knowledge questions right with no network, so its frames ask for a
+  name, a fact in a file and a fact on the web, which it got right every time.
+- **No price words.** Guideline 2.3.7 keeps prices and terms out of screenshots, so "Free" is not on a frame.
+- **Photos are qualified** (Lil, or Mini on iOS 27), and nothing says companion, friend or pet.
+- **Replies are in the Serif reading mode** (Kev, 2026-12-28), a choice in Settings. The app's default is sans.
+- **Text size does the zooming.** iPhone at XXXL, iPad chat at AccessibilityL: real settings, so no lifts.
+
+```bash
+cd macos && xcodegen generate       # then build M1K3iOS for the simulator
+APP=<DerivedData>/Build/Products/Debug-iphonesimulator/M1K3.app
+TEXT=XXXL WEB=NO SIGNAL=NO tools/screengrab/capture-sim.sh <udid> $APP <out> answer
+TEXT=XXXL WEB=NO DOCUMENT="Apartment lease.pdf" tools/screengrab/capture-sim.sh <udid> $APP <out> ask-pdf
+TEXT=XXXL WEB=NO BURST=14 tools/screengrab/capture-sim.sh <udid> $APP <out> voice-answer   # pick a frame
+tools/screengrab/capture-sim.sh <udid> $APP <out> companion-fox companion-gecko companion-inkfish companion-colobus
+```
+
+`home-answer` needs a Mac serving: launch a Debug Mac build with the same `M1K3_SCREENGRAB_LINK`,
+`M1K3_SCREENGRAB_PLATE=home-answer` and `-brainServe.enabled YES -brainServe.port <mainPort>`, then run the
+script with `LINK=` that link. File the shots under the plate names above; `companion-<x>` becomes `face-<x>`
+and `memories` becomes `memories-list`, so the older sets keep their own plates.
+
+Upload en-US with `macos/tools/asc/screenshots.py` (Kev's); en-GB has no iPhone or iPad set of its own on App
+Store Connect, so it shows the US one. Never use `fastlane ios screenshots`: it deletes the iPhone Duo's set with
+the rest.
+
 ## The set (v2, 2026-10-22)
 
 | # | Frame | Layout | Plate(s) | Job |
@@ -309,3 +352,11 @@ Closes the 10-23 Open on the iPhone answer naming "Architect Niamh Cullen": the 
 name only now (the iPhone set's own recapture is still owed). Not mirrored: site/vr.html and demo-corpus/
 keep the old persona text (demo-corpus/ is the hand-capture import, CAPTURE-PLAN §0; neither feeds
 the harness plates). Re-tone both with the next hand capture.
+
+Review: Kev + claude-opus-5-6, 2026-12-28 (the 2.0 iPhone/iPad set: a real answer in every frame)
+The live frames were mostly settings and lists on black.
+New English set (`ANSWERS`), new capture lane (`capture-sim.sh`), five answer plates in the harness, and the
+search image with an exchange in it (`store_creative.py --answer`). Confidence 0.8: rendered, verified and
+read at full and search size. Open: 01 has no Airplane Mode icon (a simulator has none; it needs a phone),
+05's caption says more than the iPhone does (Memories there is a search, not a list), and the Duo's English
+set still shows the old frames.

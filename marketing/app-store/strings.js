@@ -1445,6 +1445,55 @@ const MAC_OVERRIDES = {
   }
 };
 
+// The 2.0 iPhone/iPad set (frames.js ANSWERS). A locale listed here renders that set on iPhone and iPad;
+// every other locale keeps COPY's frames. English only so far (Kev, 2026-12-28: English first).
+//   - No price word on a frame. Guideline 2.3.7: "screenshots … should not include prices", so "Free"
+//     stays in the description and the Get button says it.
+//   - 03's photos are qualified in the sub: they need Lil, or Mini on iOS 27.
+const answers = (device) => ({
+  "01_offline": {
+    eyebrow: "On-device AI · no signal needed",
+    h1: "Local AI<br>that works<br>offline.",
+  },
+  "02_voice": {
+    eyebrow: `Live voice · on your ${device}`,
+    h1: "Talk to it.<br><dim>It talks back.</dim>",
+  },
+  "03_pdfs-photos": {
+    eyebrow: "Files · photos · on-device",
+    h1: "Ask your PDFs<br>and photos.",
+    sub: `Photos need the Lil brain, or Mini on ${device === "iPad" ? "iPadOS" : "iOS"} 27.`,
+  },
+  "04_web": {
+    eyebrow: "Web search · sources shown",
+    h1: "Looks things up<br><dim>when you're<br>online.</dim>",
+  },
+  "05_memories": {
+    eyebrow: "Memory · on-device",
+    h1: "It remembers.<br><dim>You can read<br>every memory.</dim>",
+  },
+  "06_mac-brain": {
+    eyebrow: `Brain at Home · Mac + ${device}`,
+    h1: "Borrow your<br>Mac's brain.",
+    sub: "A bigger model on your Mac answers. Over your own Wi-Fi, encrypted.",
+  },
+  "07_private": {
+    eyebrow: "Private by design",
+    h1: "No account.<br>No subscription.",
+    sub: "Apple's label for M1K3: Data Not Collected.",
+  },
+  "08_faces": {
+    eyebrow: "Four to choose from",
+    h1: "Pick a face.",
+    tiles: ["Fox", "Gecko", "Inkfish", "Colobus"],
+  },
+});
+const ANSWER_COPY = {
+  "en-US": { ios: answers("iPhone"), ipad: answers("iPad") },
+  "en-GB": { ios: answers("iPhone"), ipad: answers("iPad") },
+};
+const ANSWER_LOCALES = Object.keys(ANSWER_COPY);
+
 // iPad-specific copy (the iPad listing says "iPad", not "iPhone").
 const IPAD_OVERRIDES = {
   "en-US": {
@@ -1752,4 +1801,4 @@ for (const loc of LOCALES) {
       throw new Error(`strings.js: ${loc} ${id} must say the voice is English (${re})`);
 }
 
-module.exports = { LOCALES, COPY, TYPE, MAC_OVERRIDES, IPAD_OVERRIDES };
+module.exports = { LOCALES, COPY, TYPE, MAC_OVERRIDES, IPAD_OVERRIDES, ANSWER_COPY, ANSWER_LOCALES };

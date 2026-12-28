@@ -19,7 +19,7 @@ const LAUNCH = process.env.M1K3_CHROME
 const fs = require("fs");
 const path = require("path");
 const { TARGETS, PLATE_NATIVE, BRAND, PLATES } = require("./config.js");
-const { PORTRAIT, LANDSCAPE, PLATE_BRIEF } = require("./frames.js");
+const { PORTRAIT, ANSWERS, LANDSCAPE, PLATE_BRIEF } = require("./frames.js");
 
 const force = process.argv.includes("--force");
 const targets = process.argv[2] && TARGETS[process.argv[2]] ? [process.argv[2]] : Object.keys(TARGETS);
@@ -28,7 +28,7 @@ const targets = process.argv[2] && TARGETS[process.argv[2]] ? [process.argv[2]] 
   const browser = await chromium.launch(LAUNCH);
   for (const target of targets) {
     const { w, h } = PLATE_NATIVE[target];
-    const frames = TARGETS[target].orient === "portrait" ? PORTRAIT : LANDSCAPE;
+    const frames = TARGETS[target].orient === "portrait" ? (TARGETS[target].like ? PORTRAIT : [...PORTRAIT, ...ANSWERS]) : LANDSCAPE;
     // A duo frame names its own-target plate as `phone` (its `mac` plate lives in plates/mac).
     const names = [...new Set(frames.flatMap(f => f.plates || [f.plate || f.phone]))];
     const dir = path.join(PLATES, target);
