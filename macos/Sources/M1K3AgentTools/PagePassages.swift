@@ -12,6 +12,7 @@
 //  and 13 wrong: it mixed the pages up. Matching words instead of meaning did no better than one page.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.75 (one brain, 35 questions, one day's web). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `best(today:)`: a passage says its day when the question is about one (`PageDays`). Confidence 0.8.
 
 import Foundation
 
@@ -35,6 +36,14 @@ enum PagePassages {
         let page: Int
         let order: Int
         let text: String
+
+        struct Place: Hashable {
+            let page, order: Int
+        }
+
+        var place: Place {
+            Place(page: page, order: order)
+        }
     }
 
     /// Characters in a passage, and how many are taken from a page's start: 4,000 characters of each, so a long page
@@ -97,23 +106,31 @@ enum PagePassages {
         return passages.prefix(perPage).enumerated().map { Passage(page: page, order: $0.offset, text: $0.element) }
     }
 
-    /// The best passages that fit, as one text per page: its title, then its passages in reading order.
-    static func best(_ passages: [Passage], scores: [Float], titles: [Int: String]) -> [(page: Int, text: String)] {
+    /// The best passages that fit, as one text per page: its title, then its passages in reading order. `today`: the
+    /// question is about a day, so each passage says which one it belongs to (`PageDays`).
+    static func best(
+        _ passages: [Passage], scores: [Float], titles: [Int: String], today: Date? = nil
+    ) -> [(page: Int, text: String)] {
         guard passages.count == scores.count else { return [] }
+        let headings = today == nil ? [:] : PageDays.headings(passages)
+        func opening(_ passage: Passage) -> String {
+            headings[passage.place].map { "[\($0)] " } ?? ""
+        }
         var kept: [Passage] = []
         var pages = Set<Int>()
         var used = 0
         for (passage, _) in zip(passages, scores).sorted(by: { $0.1 > $1.1 }) {
             let title = pages.contains(passage.page) ? 0 : (titles[passage.page]?.count ?? 0) + 1
-            let cost = passage.text.count + 2 + title
+            let cost = opening(passage).count + passage.text.count + 2 + title
             if used + cost > budget { break }
             used += cost
             pages.insert(passage.page)
             kept.append(passage)
         }
         return pages.sorted().map { page in
-            let texts = kept.filter { $0.page == page }.sorted { $0.order < $1.order }.map { $0.text + " …" }
-            return (page, ([titles[page]].compactMap(\.self) + [texts.joined(separator: " ")]).joined(separator: "\n"))
+            let texts = kept.filter { $0.page == page }.sorted { $0.order < $1.order }.map { opening($0) + $0.text + " …" }
+            let text = ([titles[page]].compactMap(\.self) + [texts.joined(separator: " ")]).joined(separator: "\n")
+            return (page, today.map { PageDays.marked(text, today: $0) } ?? text)
         }
     }
 

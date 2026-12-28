@@ -42,6 +42,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a page under `thinPage` characters no longer ends the search (premierleague.com is a skip link and a
 //  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — with a `PassageRanker` on, the best passages of four pages are read instead of the top of the first. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — for a question about a day (`AskedDay`), the passages and snippets say which day. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -178,11 +179,18 @@ public struct WebSearchTool: AgentTool {
         passages: \(passages.count, privacy: .public) from \(full.count, privacy: .public) page(s), \
         \(scores == nil ? "unscored" : "scored", privacy: .public) in \(took, privacy: .public)ms
         """)
-        var read = scores.map { PagePassages.best(passages, scores: $0, titles: full.mapValues { PagePassages.title($0.header) }) } ?? []
+        let today = AskedDay.today
+        let titles = full.mapValues { PagePassages.title($0.header) }
+        var read = scores.map { PagePassages.best(passages, scores: $0, titles: titles, today: today) } ?? []
         if read.isEmpty { read = [(first, reader.framed(firstPage))] }
         // Every page read is in the list: the Sources footer reads its address there.
         let used = Set(read.map { candidates[$0.page].url })
-        let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map(\.element)
+        let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map { result in
+            // Not the title: it is shown under the answer as the source's name.
+            today.map {
+                WebSearchResult(title: result.element.title, url: result.element.url, snippet: PageDays.marked(result.element.snippet, today: $0))
+            } ?? result.element
+        }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
             + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
         // All of it, so the last page's passage is never the one cut: about 3,300 characters, and never past the ceiling.

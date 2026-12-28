@@ -32,6 +32,7 @@ Review: Kev + claude-opus-5-5, 2026-12-18 — every LiteRT trigger carries its w
 LITERT_WINDOW_DEFAULT (16,384), pinned to LiteRTWindow.standard by reading the Swift source; a run with no selected
 LiteRT brain still carries no key. Confidence 0.85.
 Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` pins. Confidence 0.85.
+Review: Kev + claude-opus-5-6, 2026-12-28 — `--router-days` pin. Confidence 0.85.
 Review: Kev + claude-opus-5-6, 2026-12-27 — `--router-check` pins. Confidence 0.85.
 """
 
@@ -774,6 +775,13 @@ def test_router_last_message_follows_the_mac_default_and_reaches_the_trigger(tmp
     assert f'"{name}": "1"' in capsys.readouterr().out
     assert rc.main([*base, "--no-router-last-message"]) == 0
     assert name not in capsys.readouterr().out
+
+
+def test_router_days_follows_the_mac_default():
+    key = "M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS"
+    assert _trig(router="dispatch")[key] == "1"
+    assert key not in _trig(router="dispatch", router_days=False)
+    assert key not in _trig(router="off")
 
 
 def test_router_check_follows_the_mac_default_and_can_be_forced():

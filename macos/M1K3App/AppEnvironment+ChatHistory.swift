@@ -83,6 +83,7 @@
 //  `avatar.noteOwnMemoryPocketed`. Confidence 0.8 (verify-by-launch).
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a web answer is checked first while Lil answers (`-toolChecksLookups NO` is the off arm). Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the web search gets a `PassageRanker` over the shared embedder. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer about a day is told which day while Lil answers (`-toolDayWords NO` is the off arm). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -677,6 +678,10 @@ extension AppEnvironment {
                     seesLastMessage: ToolRouterWiring.seesLastMessageEnabled(whenUnset: true),
                     // "Is the answer in there?", before a web answer (2026-12-27); `-toolChecksLookups NO` is off.
                     checksLookups: ToolRouterWiring.checksLookupsEnabled(whenUnset: Self.lilIsAnswering(
+                        persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey)
+                    )),
+                    // "Tomorrow is Tuesday 29 December", in a web answer (2026-12-28); `-toolDayWords NO` is off.
+                    namesDays: ToolRouterWiring.namesDaysEnabled(whenUnset: Self.lilIsAnswering(
                         persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey)
                     ))
                 )
