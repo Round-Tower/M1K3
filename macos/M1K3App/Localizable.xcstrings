@@ -1324,6 +1324,35 @@
         }
       }
     },
+    "about %@ Wh" : {
+      "comment" : "Settings, Energy: an estimate in watt-hours, e.g. 'about 0.92 Wh'. Keep the unit Wh.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "etwa %@ Wh"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unos %@ Wh"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "environ %@ Wh"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cerca de %@ Wh"
+          }
+        }
+      }
+    },
     "About you" : {
       "localizations" : {
         "de" : {
@@ -1983,6 +2012,35 @@
     },
     "An agent" : {
 
+    },
+    "An estimate from rates measured on one Mac (%@), so your Mac's figure may differ." : {
+      "comment" : "Settings, Energy footer. The placeholder is a Mac model, e.g. 'Apple M1 Max, 64 GB'.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Schätzung aus Werten, die auf einem einzigen Mac (%@) gemessen wurden; auf deinem Mac kann die Zahl abweichen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una estimación a partir de tasas medidas en un solo Mac (%@), así que la cifra de tu Mac puede variar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une estimation à partir de taux mesurés sur un seul Mac (%@) : le chiffre de ton Mac peut différer."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma estimativa com taxas medidas em um único Mac (%@), então o número do seu Mac pode ser diferente."
+          }
+        }
+      }
     },
     "Answer stopped early" : {
       "localizations" : {
@@ -4504,6 +4562,9 @@
     "Couldn’t save a new token to the Keychain. The current one still works." : {
 
     },
+    "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted." : {
+      "comment" : "Settings, Energy footer. Lil, Big and Mini are the brains' names; keep them as they are."
+    },
     "Current conversation" : {
       "localizations" : {
         "de" : {
@@ -4584,6 +4645,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atual: %@"
+          }
+        }
+      }
+    },
+    "Day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Día"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jour"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dia"
           }
         }
       }
@@ -5609,6 +5698,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ativar transcrição de chamadas (baixa um modelo)"
+          }
+        }
+      }
+    },
+    "Energy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Énergie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia"
+          }
+        }
+      }
+    },
+    "Energy each day for the last 30 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energie pro Tag in den letzten 30 Tagen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energía por día en los últimos 30 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Énergie par jour sur les 30 derniers jours"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia por dia nos últimos 30 dias"
           }
         }
       }
@@ -7221,6 +7366,34 @@
         }
       }
     },
+    "Last 30 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 30 Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Últimos 30 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 derniers jours"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Últimos 30 dias"
+          }
+        }
+      }
+    },
     "Launch M1K3 at login" : {
       "localizations" : {
         "de" : {
@@ -7936,6 +8109,9 @@
           }
         }
       }
+    },
+    "M1K3 keeps only how much work each brain did, never a word of your chats." : {
+      "comment" : "Settings, Energy footer: what the energy record stores."
     },
     "M1K3 keeps your words on this Mac — ask it anything." : {
 
@@ -9742,6 +9918,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rien ne s’exécute tant que tu ne l’installes pas. Les scripts installés se trouvent dans le dossier des scripts de M1K3, et seuls les octets exacts que tu approuves peuvent s’exécuter — si le fichier change, M1K3 refuse de l’exécuter tant que tu ne l’as pas approuvé à nouveau."
+          }
+        }
+      }
+    },
+    "Nothing yet" : {
+      "comment" : "Settings, Energy: no answers priced in this period.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada todavía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien pour l’instant"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada ainda"
           }
         }
       }
@@ -13514,6 +13719,35 @@
         }
       }
     },
+    "Some answers in the last 30 days aren't counted: there's no measured rate yet for the brain that gave them." : {
+      "comment" : "Settings, Energy section: answers from a brain with no measured energy rate (e.g. Pocket).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Antworten der letzten 30 Tage sind nicht mitgezählt: Für das Hirn, das sie gegeben hat, gibt es noch keinen gemessenen Wert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas respuestas de los últimos 30 días no se cuentan: todavía no hay una tasa medida para el cerebro que las dio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certaines réponses des 30 derniers jours ne sont pas comptées : il n’y a pas encore de taux mesuré pour le cerveau qui les a données."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algumas respostas dos últimos 30 dias não são contadas: ainda não há uma taxa medida para o cérebro que as deu."
+          }
+        }
+      }
+    },
     "Sound effects" : {
       "localizations" : {
         "de" : {
@@ -15113,6 +15347,34 @@
         }
       }
     },
+    "Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aujourd’hui"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoje"
+          }
+        }
+      }
+    },
     "Todos" : {
       "localizations" : {
         "de" : {
@@ -15704,6 +15966,41 @@
         }
       }
     },
+    "Used on %lld of 30 days. Busiest day: %@." : {
+      "comment" : "VoiceOver value for the Energy strip, e.g. 'Used on 12 of 30 days. Busiest day: about 0.4 Wh.'",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %1$lld von 30 Tagen genutzt. Stärkster Tag: %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Used on %1$lld of 30 days. Busiest day: %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usado %1$lld de 30 días. Día de más uso: %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé %1$lld jours sur 30. Jour le plus chargé : %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usado em %1$lld de 30 dias. Dia de maior uso: %2$@."
+          }
+        }
+      }
+    },
     "Uses Apple's Declared Age Range to adjust content for younger users. Web search is disabled for users under 16; the assistant's tone adjusts for all minors. Declining gives full capability." : {
 
     },
@@ -16017,6 +16314,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparando a voz mais nítida…"
+          }
+        }
+      }
+    },
+    "Watt-hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wattstunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vatios hora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wattheures"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watts-hora"
           }
         }
       }

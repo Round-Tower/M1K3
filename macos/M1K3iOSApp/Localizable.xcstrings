@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Mini and Lil write their answers on this device's own chip, not in a data centre." : {
+      "comment" : "Settings, Energy. Mini and Lil are the brains' names; keep them as they are."
+    },
     "More" : {
       "localizations" : {
         "de" : {
@@ -835,6 +838,37 @@
         }
       }
     },
+    "Add a file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir un archivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un fichier"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar um arquivo"
+          }
+        }
+      }
+    },
+    "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too." : {
+
+    },
     "Allow the camera in Settings" : {
 
     },
@@ -874,6 +908,35 @@
     },
     "Answers on Apple's servers. Asks before your first message leaves this device." : {
 
+    },
+    "Answers your Mac gives this device with Lil or Big are counted on the Mac, in Settings ▸ M1K3 ▸ Energy." : {
+      "comment" : "Settings, Energy footer, with a Mac paired. Lil, Big and M1K3 are names; keep them.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten, die dein Mac diesem Gerät mit Lil oder Big gibt, werden auf dem Mac gezählt, unter Einstellungen ▸ M1K3 ▸ Energie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las respuestas que tu Mac da a este dispositivo con Lil o Big se cuentan en el Mac, en Ajustes ▸ M1K3 ▸ Energía."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réponses que ton Mac donne à cet appareil avec Lil ou Big sont comptées sur le Mac, dans Réglages ▸ M1K3 ▸ Énergie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As respostas que o seu Mac dá a este dispositivo com o Lil ou o Big são contadas no Mac, em Ajustes ▸ M1K3 ▸ Energia."
+          }
+        }
+      }
     },
     "Appearance" : {
       "localizations" : {
@@ -1157,6 +1220,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Perguntando sobre “%@”"
+          }
+        }
+      }
+    },
+    "Asks M1K3 this question." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stellt M1K3 diese Frage."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le hace esta pregunta a M1K3."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pose cette question à M1K3."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faz esta pergunta ao M1K3."
           }
         }
       }
@@ -1456,6 +1547,34 @@
     "Changes the brain or web search" : {
 
     },
+    "Chat with me and I'll keep what's worth remembering here, as a constellation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatte mit mir, und ich bewahre hier als Sternbild auf, was es wert ist, behalten zu werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatea conmigo y guardaré aquí, como una constelación, lo que merezca recordarse."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discute avec moi et je garderai ici, sous forme de constellation, ce qui mérite d’être retenu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converse comigo e eu guardo aqui, como uma constelação, o que vale a pena lembrar."
+          }
+        }
+      }
+    },
     "Clear" : {
       "localizations" : {
         "de" : {
@@ -1508,6 +1627,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpar avaliações"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fechar"
           }
         }
       }
@@ -2273,8 +2420,64 @@
         }
       }
     },
+    "Energy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Énergie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia"
+          }
+        }
+      }
+    },
     "Every thumb and note goes. Your conversations stay." : {
 
+    },
+    "Export %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar %@"
+          }
+        }
+      }
     },
     "Export ratings (JSONL)" : {
       "localizations" : {
@@ -2328,6 +2531,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rosto"
+          }
+        }
+      }
+    },
+    "Fetching my voice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meine Stimme wird geladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando mi voz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récupération de ma voix"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixando minha voz"
           }
         }
       }
@@ -2443,6 +2674,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esquecer este Mac"
+          }
+        }
+      }
+    },
+    "Get my voice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meine Stimme laden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar mi voz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtenir ma voix"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixar minha voz"
           }
         }
       }
@@ -2863,6 +3122,34 @@
         }
       }
     },
+    "Keep talking when locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei gesperrtem Gerät weitersprechen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir hablando con el dispositivo bloqueado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer à parler une fois verrouillé"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar falando com a tela bloqueada"
+          }
+        }
+      }
+    },
     "Keep this text in Documents" : {
       "localizations" : {
         "de" : {
@@ -2919,6 +3206,34 @@
         }
       }
     },
+    "Leave anytime. I'll nudge you when %@ is ready." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst jederzeit gehen. Ich gebe dir Bescheid, sobald %@ bereit ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes irte cuando quieras. Te aviso cuando %@ esté listo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu peux partir quand tu veux. Je te ferai signe quand %@ sera prêt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode sair quando quiser. Eu aviso quando o %@ estiver pronto."
+          }
+        }
+      }
+    },
     "Leave voice mode" : {
       "localizations" : {
         "de" : {
@@ -2943,6 +3258,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sair do modo de voz"
+          }
+        }
+      }
+    },
+    "Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliothek"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biblioteca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliothèque"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biblioteca"
           }
         }
       }
@@ -3058,6 +3401,9 @@
           }
         }
       }
+    },
+    "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it." : {
+
     },
     "Look" : {
       "localizations" : {
@@ -3288,6 +3634,34 @@
     },
     "M1K3 looks at what the camera sees and answers on this device" : {
 
+    },
+    "M1K3 won't be able to answer from it any more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 kann dann nicht mehr daraus antworten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 ya no podrá responder a partir de él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 ne pourra plus s’en servir pour répondre."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O M1K3 não vai mais conseguir responder com base nele."
+          }
+        }
+      }
     },
     "M1K3 won't open a page on a private network." : {
 
@@ -3627,6 +4001,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nova conversa"
+          }
+        }
+      }
+    },
+    "New here? Start with %@. You can change it in Settings." : {
+      "comment" : "First run, under 'Pick a brain.'. %@ is a brain's name (Mini, Lil): keep it untranslated",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu hier? Fang mit %@ an. Du kannst es in den Einstellungen ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Primera vez? Empieza con %@. Puedes cambiarlo en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu débutes ? Commence par %@. Tu pourras changer dans Réglages."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeira vez aqui? Comece com o %@. Dá para mudar em Ajustes."
           }
         }
       }
@@ -3984,6 +4387,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comentário (opcional)"
+          }
+        }
+      }
+    },
+    "Nothing to read yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts zu lesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada que leer todavía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien à lire pour l’instant"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada para ler ainda"
           }
         }
       }
@@ -4707,6 +5138,34 @@
     "Remembered on this device" : {
 
     },
+    "Remove “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar “%@”?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer « %@ » ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover “%@”?"
+          }
+        }
+      }
+    },
     "Remove %@" : {
       "localizations" : {
         "de" : {
@@ -4788,6 +5247,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remover anexo"
+          }
+        }
+      }
+    },
+    "Remove from Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Bibliothek entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar de la biblioteca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de la bibliothèque"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover da biblioteca"
           }
         }
       }
@@ -4903,6 +5390,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rolando a página."
+          }
+        }
+      }
+    },
+    "Search the Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliothek durchsuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar en la biblioteca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher dans la bibliothèque"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar na biblioteca"
           }
         }
       }
@@ -5143,6 +5658,34 @@
         }
       }
     },
+    "Share %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar %@"
+          }
+        }
+      }
+    },
     "Share this answer" : {
       "localizations" : {
         "de" : {
@@ -5170,6 +5713,9 @@
           }
         }
       }
+    },
+    "Shared from M1K3 · m1k3.app" : {
+
     },
     "Show exactly what that sends" : {
 
@@ -5685,6 +6231,34 @@
         }
       }
     },
+    "That's me now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das bin jetzt ich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora soy yo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est moi, maintenant"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora sou eu"
+          }
+        }
+      }
+    },
     "The camera is restricted on this device." : {
 
     },
@@ -5746,6 +6320,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A fonte do sistema — limpa e familiar."
+          }
+        }
+      }
+    },
+    "There's no text I can read in this one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier gibt es keinen Text, den ich lesen kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí no hay texto que pueda leer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’y a pas de texte que je puisse lire dans celui-ci."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há texto que eu consiga ler neste aqui."
           }
         }
       }
@@ -5859,6 +6461,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este dispositivo não é compatível com a Apple Intelligence — %@."
+          }
+        }
+      }
+    },
+    "This device doesn't let an app measure its own energy use, so M1K3 shows no figure here rather than a guess." : {
+      "comment" : "Settings, Energy footer: why the phone shows no energy number.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät lässt eine App ihren eigenen Energieverbrauch nicht messen, deshalb zeigt M1K3 hier lieber keine Zahl als eine Schätzung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no permite que una app mida su propio consumo de energía, así que M1K3 prefiere no mostrar ninguna cifra aquí antes que adivinar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne permet pas à une app de mesurer sa propre consommation d’énergie : M1K3 préfère donc n’afficher aucun chiffre ici plutôt qu’une supposition."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo não deixa um app medir o próprio consumo de energia, então o M1K3 prefere não mostrar número aqui a dar um palpite."
           }
         }
       }
@@ -6248,6 +6879,35 @@
     },
     "Web search sends your query to DuckDuckGo. Private Cloud Compute, under Brain, sends your messages to Apple. %@" : {
 
+    },
+    "What can you do?" : {
+      "comment" : "The one question a first run's blank chat offers. A tap sends it.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was kannst du?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué puedes hacer?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que sais-tu faire ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que você sabe fazer?"
+          }
+        }
+      }
     },
     "What was off?" : {
       "localizations" : {
@@ -6800,6 +7460,40 @@
       },
       "comment" : "%@ is a size such as “975 MB”."
     },
+    "%@ · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%@ · about %lld h left" : {
       "localizations" : {
         "de" : {
@@ -6894,6 +7588,34 @@
         }
       },
       "comment" : "%@ is a brain's name (Mini, Lil): keep it untranslated. VoiceOver hint of the Try again button."
+    },
+    "Couldn't fetch my voice. Settings ▸ Voice can try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich konnte meine Stimme nicht laden. Unter Einstellungen ▸ Stimme kannst du es noch einmal versuchen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pude descargar mi voz. Puedes reintentarlo en Ajustes ▸ Voz."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je n’ai pas pu récupérer ma voix. Tu peux réessayer dans Réglages ▸ Voix."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não consegui baixar minha voz. Dá para tentar de novo em Ajustes ▸ Voz."
+          }
+        }
+      }
     },
     "Couldn't finish — tap to try again" : {
       "localizations" : {

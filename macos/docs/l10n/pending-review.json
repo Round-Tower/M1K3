@@ -241,6 +241,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "locale": "de",
+  "value": "Gezählt wird die Energie für das Schreiben von Antworten mit Lil und Big, die Gesamtkosten liegen also etwas höher. Mini nutzt Apples eigenes Modell, das seine Arbeit nicht meldet, und wird deshalb nicht mitgezählt.",
+  "review": true,
+  "english": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "sheet": "6f4cb6b86ea4ec2d"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Discard dictation — nothing is sent",
   "locale": "de",
   "review": true,
@@ -532,6 +541,15 @@
   "value": "M1K3 ist aus Open-Source-Komponenten gebaut. Alles läuft auf diesem Mac.",
   "english": "M1K3 is built with open-source components. Everything runs on this Mac.",
   "sheet": "5904d691aa2d8a7d"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "locale": "de",
+  "value": "M1K3 speichert nur, wie viel Arbeit jedes Hirn geleistet hat, nie ein Wort aus deinen Chats.",
+  "review": true,
+  "english": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "sheet": "f9f99f3614d609a6"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -1277,6 +1295,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "locale": "de",
+  "value": "Füg eine PDF- oder Textdatei hinzu, und ich antworte daraus. Fotos, die ich mir merken soll, landen auch hier.",
+  "review": true,
+  "english": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "sheet": "566aabd9ad02223e"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Allow the camera in Settings",
   "locale": "de",
   "review": true,
@@ -1462,6 +1489,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "locale": "de",
+  "value": "Sperr dein Handy mitten im Gespräch, und M1K3 hört weiter zu und antwortet laut. Lil und Big können bei gesperrtem Gerät nicht laufen, deshalb antwortet dein gekoppelter Mac oder, wenn es keinen gibt, Apples Modell. Eine Minute Stille beendet es.",
+  "review": true,
+  "english": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "sheet": "7c25ef6b0ac81229"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "english": "Low Data Mode is on, so this may be slow.",
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "de",
@@ -1495,6 +1531,15 @@
   "value": "M1K3s Gedächtnis konnte auf diesem Gerät nicht geöffnet werden.",
   "english": "M1K3's memory store couldn't open on this device.",
   "sheet": "92aa67f7d9b37b19"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "locale": "de",
+  "value": "Mini und Lil schreiben ihre Antworten auf dem Chip dieses Geräts, nicht in einem Rechenzentrum.",
+  "review": true,
+  "english": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "sheet": "8070f08e7ae39880"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1716,6 +1761,15 @@
   "review": true,
   "value": "Sendet eine Mitteilung, sobald %@ fertig geladen ist.",
   "sheet": "f5c241aa130d774a"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Shared from M1K3 · m1k3.app",
+  "locale": "de",
+  "value": "Geteilt aus M1K3 · m1k3.app",
+  "review": true,
+  "english": "Shared from M1K3 · m1k3.app",
+  "sheet": "b48282d9c6f2c093"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -2093,6 +2147,15 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "%@ can see photos too",
+  "locale": "de",
+  "value": "%@ kann auch Fotos sehen",
+  "review": true,
+  "english": "%@ can see photos too",
+  "sheet": "16d29a9f25f3aad6"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "%@ can't remember photos. Switch to Lil to remember photos.",
   "locale": "de",
   "review": true,
@@ -2103,12 +2166,30 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "It stays on this device",
+  "locale": "de",
+  "value": "Es bleibt auf diesem Gerät",
+  "review": true,
+  "english": "It stays on this device",
+  "sheet": "025c60268f44a8b2"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "This brain can't read photos right now.",
   "locale": "de",
   "review": true,
   "value": "Dieses Hirn kann gerade keine Fotos lesen.",
   "english": "This brain can't read photos right now.",
   "sheet": "075954b567a66726"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Works offline once it lands",
+  "locale": "de",
+  "value": "Danach läuft es offline",
+  "review": true,
+  "english": "Works offline once it lands",
+  "sheet": "7aac61d75d1c2fa4"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -2305,6 +2386,18 @@
   "note": "Privacy line: 'entirely on your device' is kept literally as „vollständig auf deinem Gerät“. Same last-sentence fix as i=0, so the Mac and iOS lines stay word-for-word parallel.",
   "english": "A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.",
   "sheet": "c7c018b0bc1bcca6"
+ },
+ {
+  "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
+  "key": "One %lld MB download, then it works offline.",
+  "locale": "de",
+  "plural": {
+   "one": "Ein Download von %lld MB, danach funktioniert sie offline.",
+   "other": "Ein Download von %lld MB, danach funktioniert sie offline."
+  },
+  "review": true,
+  "english": "One %lld MB download, then it works offline.",
+  "sheet": "52d03708b3dcf71b"
  },
  {
   "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
@@ -2564,6 +2657,15 @@
   "value": "No se ha podido guardar un token nuevo en el Llavero. El actual sigue funcionando.",
   "english": "Couldn’t save a new token to the Keychain. The current one still works.",
   "sheet": "81d316d5a677faff"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "locale": "es",
+  "value": "Cuenta la energía de escribir respuestas con Lil y Big, así que el coste total es un poco mayor. Mini usa el modelo de Apple, que no informa de su trabajo, por lo que no se cuenta.",
+  "review": true,
+  "english": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "sheet": "6a16cb99284f5332"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -2870,6 +2972,15 @@
   "note": "'código abierto' describes the third-party components only, not M1K3 itself, so the brand rule holds.",
   "english": "M1K3 is built with open-source components. Everything runs on this Mac.",
   "sheet": "0fc574f6a67c07fa"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "locale": "es",
+  "value": "M1K3 solo guarda cuánto trabajo hizo cada cerebro, nunca una palabra de tus chats.",
+  "review": true,
+  "english": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "sheet": "27318a8636ffe9a4"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -3583,6 +3694,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "locale": "es",
+  "value": "Añade un PDF o un archivo de texto y responderé a partir de él. Las fotos que me pidas recordar también llegan aquí.",
+  "review": true,
+  "english": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "sheet": "35f5e1bf6880f06d"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Allow the camera in Settings",
   "locale": "es",
   "review": true,
@@ -3767,6 +3887,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "locale": "es",
+  "value": "Bloquea el teléfono en plena conversación y M1K3 sigue escuchando y respondiendo en voz alta. Lil y Big no pueden funcionar con el teléfono bloqueado, así que responde tu Mac emparejado, o el modelo de Apple si no hay ninguno. Un minuto de silencio le pone fin.",
+  "review": true,
+  "english": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "sheet": "b98e10f1c10d13b4"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "english": "Low Data Mode is on, so this may be slow.",
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "es",
@@ -3800,6 +3929,15 @@
   "value": "La memoria de M1K3 no se pudo abrir en este dispositivo.",
   "english": "M1K3's memory store couldn't open on this device.",
   "sheet": "49d2e10a6bb236fe"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "locale": "es",
+  "value": "Mini y Lil escriben sus respuestas en el chip de este dispositivo, no en un centro de datos.",
+  "review": true,
+  "english": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "sheet": "db5d13adbeab0679"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4022,6 +4160,15 @@
   "review": true,
   "value": "Envía una notificación cuando %@ termine de descargarse.",
   "sheet": "6437783eff04c6a0"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Shared from M1K3 · m1k3.app",
+  "locale": "es",
+  "value": "Compartido desde M1K3 · m1k3.app",
+  "review": true,
+  "english": "Shared from M1K3 · m1k3.app",
+  "sheet": "18715acee5bfc9e0"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4402,6 +4549,15 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "%@ can see photos too",
+  "locale": "es",
+  "value": "%@ también ve fotos",
+  "review": true,
+  "english": "%@ can see photos too",
+  "sheet": "57438c6e9e47735c"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "%@ can't remember photos. Switch to Lil to remember photos.",
   "locale": "es",
   "review": true,
@@ -4411,12 +4567,30 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "It stays on this device",
+  "locale": "es",
+  "value": "Se queda en este dispositivo",
+  "review": true,
+  "english": "It stays on this device",
+  "sheet": "7d883ab04c3422e3"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "This brain can't read photos right now.",
   "locale": "es",
   "review": true,
   "value": "Este cerebro no puede leer fotos ahora mismo.",
   "english": "This brain can't read photos right now.",
   "sheet": "774fb2d0e9677dff"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Works offline once it lands",
+  "locale": "es",
+  "value": "Luego funciona sin conexión",
+  "review": true,
+  "english": "Works offline once it lands",
+  "sheet": "15f4c33ea74839bf"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -4592,6 +4766,18 @@
   "value": "Una voz neuronal cálida y natural que funciona por completo en tu dispositivo. Una sola descarga y, después, sin conexión para siempre. La voz que M1K3 siempre debió tener.",
   "english": "A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.",
   "sheet": "8455100357b70812"
+ },
+ {
+  "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
+  "key": "One %lld MB download, then it works offline.",
+  "locale": "es",
+  "plural": {
+   "one": "Una descarga de %lld MB y luego funciona sin conexión.",
+   "other": "Una descarga de %lld MB y luego funciona sin conexión."
+  },
+  "review": true,
+  "english": "One %lld MB download, then it works offline.",
+  "sheet": "f4facf16726ab9e7"
  },
  {
   "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
@@ -4852,6 +5038,15 @@
   "value": "Impossible d’enregistrer un nouveau jeton dans le trousseau. Le jeton actuel fonctionne toujours.",
   "english": "Couldn’t save a new token to the Keychain. The current one still works.",
   "sheet": "13392b949a1c1c93"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "locale": "fr",
+  "value": "L’énergie comptée est celle de l’écriture des réponses avec Lil et Big : le coût total est donc un peu plus élevé. Mini utilise le modèle d’Apple, qui ne déclare pas son travail, et n’est donc pas compté.",
+  "review": true,
+  "english": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "sheet": "602a9698b56ceceb"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5149,6 +5344,15 @@
   "note": "'open source' describes the components only, not M1K3 itself (which is source-available).",
   "english": "M1K3 is built with open-source components. Everything runs on this Mac.",
   "sheet": "e85eea3d48564163"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "locale": "fr",
+  "value": "M1K3 ne garde que la quantité de travail fournie par chaque cerveau, jamais un mot de tes discussions.",
+  "review": true,
+  "english": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "sheet": "5abf13e89f0b0a50"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5871,6 +6075,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "locale": "fr",
+  "value": "Ajoute un PDF ou un fichier texte et je m’en servirai pour répondre. Les photos que tu me demandes de retenir arrivent ici aussi.",
+  "review": true,
+  "english": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "sheet": "373f0bac47f0f0cd"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Allow the camera in Settings",
   "locale": "fr",
   "review": true,
@@ -6057,6 +6270,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "locale": "fr",
+  "value": "Verrouille ton téléphone en pleine conversation et M1K3 continue d’écouter et de répondre à voix haute. Lil et Big ne peuvent pas tourner quand le téléphone est verrouillé : c’est donc ton Mac associé qui répond, ou le modèle d’Apple s’il n’y en a pas. Une minute de silence y met fin.",
+  "review": true,
+  "english": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "sheet": "6226294517b01043"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "english": "Low Data Mode is on, so this may be slow.",
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "fr",
@@ -6091,6 +6313,15 @@
   "value": "La mémoire de M1K3 n’a pas pu s’ouvrir sur cet appareil.",
   "english": "M1K3's memory store couldn't open on this device.",
   "sheet": "949395fd521a1c46"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "locale": "fr",
+  "value": "Mini et Lil écrivent leurs réponses sur la puce de cet appareil, pas dans un centre de données.",
+  "review": true,
+  "english": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "sheet": "075696df9fc0e95e"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6316,6 +6547,15 @@
   "review": true,
   "value": "Envoie une notification quand %@ a fini de se télécharger.",
   "sheet": "f7106ea9aa508749"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Shared from M1K3 · m1k3.app",
+  "locale": "fr",
+  "value": "Partagé depuis M1K3 · m1k3.app",
+  "review": true,
+  "english": "Shared from M1K3 · m1k3.app",
+  "sheet": "7605f7b1481844c1"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6694,6 +6934,15 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "%@ can see photos too",
+  "locale": "fr",
+  "value": "%@ voit aussi les photos",
+  "review": true,
+  "english": "%@ can see photos too",
+  "sheet": "8f514c38912e2752"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "%@ can't remember photos. Switch to Lil to remember photos.",
   "locale": "fr",
   "review": true,
@@ -6703,12 +6952,30 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "It stays on this device",
+  "locale": "fr",
+  "value": "Il reste sur cet appareil",
+  "review": true,
+  "english": "It stays on this device",
+  "sheet": "a6df774f8998abd1"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "This brain can't read photos right now.",
   "locale": "fr",
   "review": true,
   "value": "Ce cerveau ne peut pas lire les photos pour le moment.",
   "english": "This brain can't read photos right now.",
   "sheet": "e3d860282e0e5604"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Works offline once it lands",
+  "locale": "fr",
+  "value": "Puis il marche hors ligne",
+  "review": true,
+  "english": "Works offline once it lands",
+  "sheet": "548b21beac8fcca9"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -6885,6 +7152,18 @@
   "note": "Kept. The iOS twin of i=0.",
   "english": "A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.",
   "sheet": "c6f328f6448af6f8"
+ },
+ {
+  "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
+  "key": "One %lld MB download, then it works offline.",
+  "locale": "fr",
+  "plural": {
+   "one": "Un téléchargement de %lld Mo, puis elle fonctionne hors ligne.",
+   "other": "Un téléchargement de %lld Mo, puis elle fonctionne hors ligne."
+  },
+  "review": true,
+  "english": "One %lld MB download, then it works offline.",
+  "sheet": "d54195699ee939ac"
  },
  {
   "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
@@ -7143,6 +7422,15 @@
   "value": "Não foi possível salvar um novo token nas Chaves. O atual continua funcionando.",
   "english": "Couldn’t save a new token to the Keychain. The current one still works.",
   "sheet": "b7e922b33ff334fc"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "locale": "pt-BR",
+  "value": "Conta a energia de escrever respostas com o Lil e o Big, então o custo total é um pouco maior. O Mini usa o modelo da própria Apple, que não informa o trabalho que faz, e por isso não é contado.",
+  "review": true,
+  "english": "Counts the energy of writing answers with Lil and Big, so the full cost is a little higher. Mini runs Apple's own model, which doesn't report its work, so it isn't counted.",
+  "sheet": "1c855a13fb1492f6"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -7443,6 +7731,15 @@
   "value": "O M1K3 é feito com componentes de código aberto. Tudo roda neste Mac.",
   "english": "M1K3 is built with open-source components. Everything runs on this Mac.",
   "sheet": "0370b9607b3b81df"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "locale": "pt-BR",
+  "value": "O M1K3 guarda só quanto trabalho cada cérebro fez, nunca uma palavra das suas conversas.",
+  "review": true,
+  "english": "M1K3 keeps only how much work each brain did, never a word of your chats.",
+  "sheet": "db5936c96a558a28"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -8157,6 +8454,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "locale": "pt-BR",
+  "value": "Adicione um PDF ou arquivo de texto e eu respondo com base nele. As fotos que você me pedir para lembrar também vêm para cá.",
+  "review": true,
+  "english": "Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.",
+  "sheet": "3c45a9d188efbb1f"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "key": "Allow the camera in Settings",
   "locale": "pt-BR",
   "review": true,
@@ -8344,6 +8650,15 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "locale": "pt-BR",
+  "value": "Bloqueie o telefone no meio da conversa e o M1K3 continua ouvindo e respondendo em voz alta. O Lil e o Big não rodam com o telefone bloqueado, então quem responde é o seu Mac pareado, ou o modelo da Apple se não houver um. Um minuto de silêncio encerra.",
+  "review": true,
+  "english": "Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.",
+  "sheet": "5a3a59b1ad7f0933"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
   "english": "Low Data Mode is on, so this may be slow.",
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "pt-BR",
@@ -8379,6 +8694,15 @@
   "value": "O armazenamento de memória do M1K3 não pôde ser aberto neste dispositivo.",
   "english": "M1K3's memory store couldn't open on this device.",
   "sheet": "5c067209d9dd619d"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "locale": "pt-BR",
+  "value": "O Mini e o Lil escrevem as respostas no chip deste dispositivo, não em um data center.",
+  "review": true,
+  "english": "Mini and Lil write their answers on this device's own chip, not in a data centre.",
+  "sheet": "939cc55c0f9479e4"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8606,6 +8930,15 @@
   "review": true,
   "value": "Envia uma notificação quando %@ terminar de baixar.",
   "sheet": "b86fbd379dfe66a0"
+ },
+ {
+  "catalog": "M1K3iOSApp/Localizable.xcstrings",
+  "key": "Shared from M1K3 · m1k3.app",
+  "locale": "pt-BR",
+  "value": "Compartilhado do M1K3 · m1k3.app",
+  "review": true,
+  "english": "Shared from M1K3 · m1k3.app",
+  "sheet": "3deb7b39982d767e"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8987,6 +9320,15 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "%@ can see photos too",
+  "locale": "pt-BR",
+  "value": "%@ também vê fotos",
+  "review": true,
+  "english": "%@ can see photos too",
+  "sheet": "8f126effade6961d"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "%@ can't remember photos. Switch to Lil to remember photos.",
   "locale": "pt-BR",
   "review": true,
@@ -8997,12 +9339,30 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "It stays on this device",
+  "locale": "pt-BR",
+  "value": "Fica neste dispositivo",
+  "review": true,
+  "english": "It stays on this device",
+  "sheet": "6073a862c23daaa0"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "This brain can't read photos right now.",
   "locale": "pt-BR",
   "review": true,
   "value": "Este cérebro não consegue ler fotos agora.",
   "english": "This brain can't read photos right now.",
   "sheet": "fdcef7d3685aa5b2"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Works offline once it lands",
+  "locale": "pt-BR",
+  "value": "Depois, funciona offline",
+  "review": true,
+  "english": "Works offline once it lands",
+  "sheet": "954d6a6d99debd0a"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -9178,6 +9538,18 @@
   "note": "Says what stays on the device. Translated literally with the same force.",
   "english": "A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.",
   "sheet": "c386a28c95d2fbff"
+ },
+ {
+  "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
+  "key": "One %lld MB download, then it works offline.",
+  "locale": "pt-BR",
+  "plural": {
+   "one": "Um download de %lld MB e depois funciona offline.",
+   "other": "Um download de %lld MB e depois funciona offline."
+  },
+  "review": true,
+  "english": "One %lld MB download, then it works offline.",
+  "sheet": "774990ad05702a92"
  },
  {
   "catalog": "Sources/M1K3Voice/Resources/Localizable.xcstrings",
