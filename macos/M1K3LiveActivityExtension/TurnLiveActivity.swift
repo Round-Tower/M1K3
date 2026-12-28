@@ -16,6 +16,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-16 — Kev: "It doesn't look on brand." SF Symbols and the system
 //  blue are gone: the pixel face, Silkscreen and the brand ink and phosphor (TurnBrand).
 //  Review: Kev + claude-opus-5.5, 2026-11-17 — passes `context.isStale` to the copy (the stale look). Compile-checked.
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — the bundle also carries the Home Screen face (FaceWidget.swift) and
+//  registers its fonts at launch. The Live Activity itself is unchanged. Compile-checked.
 
 import ActivityKit
 import M1K3LiveActivity
@@ -26,10 +28,12 @@ import WidgetKit
 struct M1K3LiveActivityBundle: WidgetBundle {
     init() {
         TurnBrand.registerFonts()
+        _ = FaceWidgetFonts.loaded
     }
 
     var body: some Widget {
         TurnLiveActivity()
+        FaceWidget()
     }
 }
 

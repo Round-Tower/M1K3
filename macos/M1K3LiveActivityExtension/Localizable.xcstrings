@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Afternoon. Got something for me?" : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag. Hast du was für mich?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buenas tardes. ¿Tienes algo para mí?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alors, tu as quelque chose pour moi ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boa tarde. Tem alguma coisa para mim?"
+          }
+        }
+      }
+    },
     "Answer ready" : {
       "localizations" : {
         "de" : {
@@ -25,6 +55,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resposta pronta"
+          }
+        }
+      }
+    },
+    "Evening. Tell me about your day." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abend. Erzähl mir von deinem Tag."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buenas noches. Cuéntame tu día."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bonsoir. Raconte-moi ta journée."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boa noite. Me conta como foi o seu dia."
+          }
+        }
+      }
+    },
+    "Five more minutes." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch fünf Minuten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinco minutos más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore cinq minutes."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só mais cinco minutos."
+          }
+        }
+      }
+    },
+    "Go to bed. I'll mind the screen." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geh schlafen. Ich halte hier Wache."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vete a dormir. Yo cuido la pantalla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Va te coucher. Je garde l'écran."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai dormir. Eu cuido da tela."
+          }
+        }
+      }
+    },
+    "Good timing. I was getting bored." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passt gut. Mir wurde langweilig."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Justo a tiempo. Empezaba a aburrirme."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu tombes bien. Je m'ennuyais."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na hora certa. Eu já estava entediado."
           }
         }
       }
@@ -58,6 +208,66 @@
         }
       }
     },
+    "I was just thinking about you." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich habe gerade an dich gedacht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Justo estaba pensando en ti."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je pensais justement à toi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eu estava pensando em você agora mesmo."
+          }
+        }
+      }
+    },
+    "It's late. Even I think so." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist spät. Finde sogar ich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es tarde. Hasta yo lo pienso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il est tard. Même moi je le pense."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está tarde. Até eu acho."
+          }
+        }
+      }
+    },
     "Leaving M1K3 stopped this answer." : {
       "localizations" : {
         "de" : {
@@ -82,6 +292,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta resposta parou quando você saiu do M1K3."
+          }
+        }
+      }
+    },
+    "Long day? I've got time." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langer Tag? Ich habe Zeit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Día largo? Tengo tiempo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Longue journée ? J'ai le temps."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dia longo? Eu tenho tempo."
           }
         }
       }
@@ -226,6 +466,183 @@
         }
       }
     },
+    "M1K3's face" : {
+      "comment" : "VoiceOver name of the face on the Home Screen widget.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3s Gesicht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cara de M1K3"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le visage de M1K3"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O rosto do M1K3"
+          }
+        }
+      }
+    },
+    "M1K3's face on your Home Screen. Tap it and it talks back." : {
+      "comment" : "What the face widget is, in the widget gallery.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3s Gesicht auf deinem Home-Bildschirm. Tippe es an, und es antwortet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cara de M1K3 en tu pantalla de inicio. Tócala y te responde."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le visage de M1K3 sur ton écran d'accueil. Touche-le et il te répond."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O rosto do M1K3 na sua Tela de Início. Toque nele e ele responde."
+          }
+        }
+      }
+    },
+    "M1K3's face, asleep" : {
+      "comment" : "VoiceOver name of the face on the Home Screen widget at night.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3s Gesicht, schläft"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cara de M1K3, dormida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le visage de M1K3, endormi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O rosto do M1K3, dormindo"
+          }
+        }
+      }
+    },
+    "Morning. I kept the screen warm." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morgen. Der Bildschirm ist vorgewärmt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buenos días. Te guardé la pantalla caliente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bonjour. J'ai gardé l'écran au chaud."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bom dia. Deixei a tela quentinha."
+          }
+        }
+      }
+    },
+    "Morning. What are we making?" : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morgen. Was bauen wir heute?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buenos días. ¿Qué hacemos hoy?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bonjour. On fabrique quoi ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bom dia. O que vamos criar?"
+          }
+        }
+      }
+    },
+    "Nearly done? I'm not." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast fertig? Ich nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Casi terminas? Yo no."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presque fini ? Pas moi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quase acabando? Eu não."
+          }
+        }
+      }
+    },
     "Open" : {
       "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
       "localizations" : {
@@ -340,6 +757,36 @@
         }
       }
     },
+    "Poke me again. I dare you." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stups mich noch mal. Trau dich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Púlsame otra vez. A que no."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appuie encore. Chiche."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me cutuca de novo. Duvido."
+          }
+        }
+      }
+    },
     "Read" : {
       "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
       "localizations" : {
@@ -427,6 +874,66 @@
         }
       }
     },
+    "Shh. I was asleep." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pst. Ich habe geschlafen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chist. Estaba dormido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chut. Je dormais."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Psiu. Eu estava dormindo."
+          }
+        }
+      }
+    },
+    "Still here. Where else would I be?" : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer noch da. Wo sollte ich sonst sein?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigo aquí. ¿Dónde más iba a estar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours là. Où veux-tu que je sois ?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda aqui. Onde mais eu estaria?"
+          }
+        }
+      }
+    },
     "Talk" : {
       "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
       "localizations" : {
@@ -452,6 +959,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falo"
+          }
+        }
+      }
+    },
+    "Tap M1K3's face" : {
+      "comment" : "The name of the action a tap on the widget's face runs. Never listed in Shortcuts.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3s Gesicht antippen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocar la cara de M1K3"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toucher le visage de M1K3"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocar no rosto do M1K3"
+          }
+        }
+      }
+    },
+    "Tap my face." : {
+      "comment" : "Under the Home Screen face before it has said anything. M1K3 speaking.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipp mein Gesicht an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca mi cara."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche mon visage."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no meu rosto."
           }
         }
       }
@@ -512,6 +1077,36 @@
         }
       }
     },
+    "There you are. I've been up for hours." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da bist du ja. Ich bin seit Stunden wach."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahí estás. Llevo horas despierto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te voilà. Je veille depuis l'aube."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aí está você. Estou acordado há horas."
+          }
+        }
+      }
+    },
     "Think" : {
       "comment" : "Dynamic Island word in the wide pixel font: five letters at most",
       "localizations" : {
@@ -565,6 +1160,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este cartão parou de atualizar."
+          }
+        }
+      }
+    },
+    "Up already? Good. I was bored." : {
+      "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon wach? Gut. Mir war langweilig."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ya en pie? Bien. Me aburría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjà debout ? Tant mieux. Je m'ennuyais."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já de pé? Ótimo. Eu estava entediado."
           }
         }
       }

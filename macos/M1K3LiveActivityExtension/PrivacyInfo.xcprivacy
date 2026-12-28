@@ -3,10 +3,13 @@
 <plist version="1.0">
 <!--
   PrivacyInfo.xcprivacy for the M1K3 Live Activity extension. It draws a phase word ("thinking",
-  "answering", "ready") from state the app sets locally: no tracking, no collected data, and no
-  required-reason API.
+  "answering", "ready") from state the app sets locally, and the Home Screen face (FaceWidget.swift):
+  no tracking, no collected data. One required-reason API: UserDefaults, for the face's own last line
+  and tap count, read and written only by this extension (CA92.1).
 
   Signed: Kev + claude-opus-5.5, 2026-11-16, Confidence 0.8, Prior: none (new file).
+  Review: Kev + claude-fable-5.2, 2026-12-28 — UserDefaults (CA92.1) declared for the Home Screen face's memory
+  (FaceWidgetStore). check_store_targets.py checks only that this file ships, not what it declares.
 -->
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -16,6 +19,15 @@
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
