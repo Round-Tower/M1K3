@@ -410,7 +410,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     /// A web page read once for the check and the answer after it (`SharedReading`).
     let sharedRead = SharedReadSlot()
     /// The web pick's instructions, kept read (`OneLineAnswering`).
-    let linePrefix = PersonaPrefixCache(capacity: 2)
+    let linePrefix = PersonaPrefixCache(capacity: 3)
     /// Coalesces concurrent builds of the SAME prefix. Measured 2026-08-09:
     /// without it, several callers miss the cache together, serialise on the
     /// ModelContainer, and each pays a full ~13s prefill for a prefix the

@@ -8,6 +8,7 @@
 //
 //  Signed: Kev + claude-sonnet-5, 2026-09-01, Confidence 0.85 (red-first;
 //  EventKit adapter is app-side, verify-by-launch). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `standIn`. Confidence 0.9.
 //
 
 import Foundation
@@ -61,6 +62,13 @@ struct CalendarPeekFormatterTests {
         ]
         #expect(CalendarPeekFormatter.format(events: events, now: now, calendar: dublin)
             == "Tomorrow (all day) — Field trip")
+    }
+
+    @Test("a holiday's stand-in day says it isn't the day itself", arguments: ["St Stephen's Day (observed)", "Boxing Day (substitute day)"])
+    func standIn(title: String) {
+        let events = [CalendarEventSnapshot(title: title, start: at(day: 2, 0, 0), end: at(day: 3, 0, 0), isAllDay: true)]
+        #expect(CalendarPeekFormatter.format(events: events, now: now, calendar: dublin)
+            == "Tomorrow (all day) — \(title) [a day off in place of it: the day itself falls on another date]")
     }
 
     @Test("day labels follow the injected clock, not the wall clock")

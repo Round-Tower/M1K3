@@ -102,6 +102,17 @@ struct DayWordsTests {
         #expect(DayWords.note("who won yesterday?", now: day, calendar: santiago) == "Yesterday was Saturday 4 September.")
     }
 
+    @Test("the days a question names, to look for on a page, by the question's own word for a weekend", arguments: [
+        ("do Liverpool play this weekend?", [5: "this weekend", 6: "this weekend"]), ("who's playing today?", [0: nil]),
+        ("how did they do at the weekend?", [-2: "last weekend", -1: "last weekend"]), ("who won last night?", [-1: nil]),
+        ("are there strikes on Thursday?", [3: nil]), ("who won on Saturday?", [-2: nil]), ("was it moved to Saturday?", [-2: nil, 5: nil]),
+        ("when do Leinster play next?", [:]), ("anything on this week?", [:]), ("how much is a bus?", [:]),
+    ] as [(String, [Int: String?])])
+    func days(question: String, expected: [Int: String?]) throws {
+        let noon = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        #expect(DayWords.days(question, now: noon, calendar: Self.dublin) == expected)
+    }
+
     @Test("the line goes under the question, in brackets")
     func explained() throws {
         let noon = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))

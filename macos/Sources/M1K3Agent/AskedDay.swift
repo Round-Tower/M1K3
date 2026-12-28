@@ -12,4 +12,9 @@ import Foundation
 
 public enum AskedDay {
     @TaskLocal public static var today: Date?
+
+    /// The days the question names, counted from `today` (tomorrow is 1), and what to call each on the page where its usual
+    /// name won't do: told "(this Saturday)", Lil still said there was nothing on "this weekend". Empty for "next" and
+    /// "last". A piece of a page with one of them in it is worth reading before one without.
+    @TaskLocal public static var days: [Int: String?] = [:]
 }

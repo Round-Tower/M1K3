@@ -61,7 +61,9 @@ enum PagePassages {
 
     /// A page's opening in passages, cut between words. A run longer than a passage (a paragraph of Chinese or Thai has no
     /// spaces) is cut where it fills one, and carries on in the next.
-    static func split(_ text: String, page: Int) -> [Passage] {
+    ///
+    /// `most`: how many are read. A question about a day looks further down (`forADay`).
+    static func split(_ text: String, page: Int, most: Int = perPage) -> [Passage] {
         var passages: [String] = []
         var current = ""
         var length = 0
@@ -91,25 +93,38 @@ enum PagePassages {
                 if piece.count == passageLength || size + character.utf8.count > passageBytes {
                     add(piece)
                     close()
-                    if passages.count >= perPage { break }
+                    if passages.count >= most { break }
                     piece = []
                     size = 0
                 }
                 piece.append(character)
                 size += character.utf8.count
             }
-            if passages.count >= perPage { break }
+            if passages.count >= most { break }
             if !piece.isEmpty { add(piece) }
-            if passages.count >= perPage { break }
+            if passages.count >= most { break }
         }
         close()
-        return passages.prefix(perPage).enumerated().map { Passage(page: page, order: $0.offset, text: $0.element) }
+        return passages.prefix(most).enumerated().map { Passage(page: page, order: $0.offset, text: $0.element) }
     }
+
+    /// The pieces to score for a question about a day: each page's opening as ever, and from further down it only the first
+    /// few that have the asked day in them. A season's fixtures run past the opening before they reach the winter.
+    static func forADay(_ text: String, page: Int, today: Date, days: [Int: String?]) -> [Passage] {
+        let all = PageDays.withMonths(split(text, page: page, most: deepest), today: today)
+        let further = all.dropFirst(perPage).filter { PageDays.mentions(days, in: $0.text, today: today) }
+        return Array(all.prefix(perPage)) + further.prefix(furtherDown)
+    }
+
+    static let deepest = 100
+    static let furtherDown = 3
+    /// What the asked day is worth beside a likeness of 0 to 1: about the spread between a page's best and middling pieces.
+    static let dayBonus: Float = 0.15
 
     /// The best passages that fit, as one text per page: its title, then its passages in reading order. `today`: the
     /// question is about a day, so each passage says which one it belongs to (`PageDays`).
     static func best(
-        _ passages: [Passage], scores: [Float], titles: [Int: String], today: Date? = nil
+        _ passages: [Passage], scores: [Float], titles: [Int: String], today: Date? = nil, days: [Int: String?] = [:]
     ) -> [(page: Int, text: String)] {
         guard passages.count == scores.count else { return [] }
         if let today {
@@ -117,9 +132,10 @@ enum PagePassages {
             let headings = PageDays.headings(passages)
             let dated = passages.map { passage in
                 let opening = headings[passage.place].map { "[\($0)] " } ?? ""
-                return Passage(page: passage.page, order: passage.order, text: PageDays.marked(opening + passage.text, today: today))
+                return Passage(page: passage.page, order: passage.order, text: PageDays.marked(opening + passage.text, today: today, days: days))
             }
-            return best(dated, scores: scores, titles: titles.mapValues { PageDays.marked($0, today: today) })
+            let worth = zip(passages, scores).map { $1 + (PageDays.mentions(days, in: $0.text, today: today) ? dayBonus : 0) }
+            return best(dated, scores: worth, titles: titles.mapValues { PageDays.marked($0, today: today, days: days) })
         }
         var kept: [Passage] = []
         var pages = Set<Int>()

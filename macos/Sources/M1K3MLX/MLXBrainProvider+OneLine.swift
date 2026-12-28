@@ -3,7 +3,8 @@
 //  M1K3MLX
 //
 //  One short line under instructions that stay read (`OneLineAnswering`). The instructions are a seed like the persona's,
-//  built once and kept apart from it: two of them (a first message's and a follow-up's), about 510 tokens each, so they
+//  built once and kept apart from it: three of them (a first message's, a follow-up's, and a
+//  question about M1K3, whose menu is shorter), about 500 tokens each, so they
 //  never push a persona out of its slots.
 //
 //  Lil only: what it is asked was measured on it.

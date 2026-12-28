@@ -55,6 +55,47 @@ struct PageDaysTests {
         #expect(PageDays.marked("5 September, 6 September", today: day, calendar: santiago) == "5 September (today), 6 September (tomorrow)")
     }
 
+    /// liverpoolfc.com, as Kev's answer missed it (2026-12-28).
+    @Test("a list with the month in a heading: each date is given its month, and then says how near it is")
+    func months() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let list = [
+            "December Saturday 26th (3pm) – Hull City (A) Wednesday 30th (8pm) – Aston Villa (A) with our eCalendar January",
+            "Saturday 2nd (3pm) – Coventry City (H) Wednesday 6th (8pm) – Sunderland (A) February Saturday 6th – Arsenal (A)",
+        ].enumerated().map { PagePassages.Passage(page: 0, order: $0.offset, text: $0.element) }
+        let named = PageDays.withMonths(list, today: today, calendar: calendar).map(\.text)
+        #expect(named == [
+            "December Saturday 26th December (3pm) – Hull City (A) Wednesday 30th December (8pm) – Aston Villa (A) with our eCalendar January",
+            "Saturday 2nd January (3pm) – Coventry City (H) Wednesday 6th January (8pm) – Sunderland (A) February Saturday 6th February – Arsenal (A)",
+        ])
+        #expect(PageDays.marked(named[1], today: today, calendar: calendar).hasPrefix("Saturday 2nd January (this Saturday) (3pm)"))
+        #expect(PageDays.mentions([5: nil, 6: nil], in: named[1], today: today, calendar: calendar))
+        #expect(!PageDays.mentions([5: nil, 6: nil], in: named[0], today: today, calendar: calendar))
+    }
+
+    @Test("no month is put where the weekday disagrees, where there is one, or where none was seen", arguments: [
+        "In January we met. Monday 2nd was cold", "Saturday 2nd of January", "Saturday 2nd January", "Saturday 2nd (3pm)", "Saturday the 2nd",
+    ])
+    func noMonth(text: String) throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let passage = PagePassages.Passage(page: 0, order: 0, text: text)
+        #expect(PageDays.withMonths([passage], today: today, calendar: calendar) == [passage])
+    }
+
+    @Test("the asked day is found further down a page, and read before a likelier piece without it")
+    func furtherDown() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let filler = String(repeating: "Rovers fixture list words ", count: 300)
+        let page = filler + "January Saturday 2nd (3pm) – Coventry City " + filler
+        let pieces = PagePassages.forADay(page, page: 0, today: today, days: [5: "this weekend", 6: "this weekend"])
+        #expect(pieces.count == PagePassages.perPage + 1 && pieces.last?.text.contains("Saturday 2nd January (3pm)") == true)
+        #expect(PagePassages.forADay(page, page: 0, today: today, days: [:]).count == PagePassages.perPage)
+        let scores = pieces.map { _ in Float(0.5) }.dropLast() + [0.4]
+        let read = PagePassages.best(pieces, scores: Array(scores), titles: [:], today: today, days: [5: "this weekend", 6: "this weekend"]).first?.text
+        #expect(read?.contains("Saturday 2nd January (this weekend)") == true)
+        #expect(PagePassages.best(pieces, scores: Array(scores), titles: [:], today: today).first?.text.contains("Saturday 2nd") == false)
+    }
+
     @Test("everything else is left alone", arguments: [
         "Saturday 5th December", "May 2026 and 14 May", "you may 28 times", "31 February 2026", "2026-12-28", "12/28 Dec", "28 December2",
         "1 Decade", "no dates at all", "",

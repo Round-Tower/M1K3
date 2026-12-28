@@ -1348,7 +1348,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
             // A lone web search: the pieces of its pages say which day they are, when the question is about one.
             let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? askedAt : nil
-            let ranTool = await AskedDay.$today.withValue(today) { try? await step.tool.execute(input: step.input) }
+            let days = today.map { DayWords.days(question, now: $0) } ?? [:]
+            let ranTool = await AskedDay.$today.withValue(today) {
+                await AskedDay.$days.withValue(days) { try? await step.tool.execute(input: step.input) }
+            }
             guard let result = ranTool, !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.
                 if Task.isCancelled { return .answered }

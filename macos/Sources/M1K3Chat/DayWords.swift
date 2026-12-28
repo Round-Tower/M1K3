@@ -34,7 +34,22 @@ enum DayWords {
 
     /// The line under the question, or nil.
     static func note(_ question: String, now: Date = Date(), calendar: Calendar = .current) -> String? {
-        guard areIn(question) else { return nil }
+        read(question, now: now, calendar: calendar).line
+    }
+
+    /// The days it names, counted from today, for finding them on a page; none for a week or for "next".
+    static func days(_ question: String, now: Date = Date(), calendar: Calendar = .current) -> [Int: String?] {
+        read(question, now: now, calendar: calendar).days
+    }
+
+    private static func read(_ question: String, now: Date, calendar: Calendar) -> (line: String?, days: [Int: String?]) {
+        guard areIn(question) else { return (nil, [:]) }
+        var named: [Int: String?] = [:]
+        func name(_ days: Int..., as word: String? = nil) {
+            for day in days {
+                named.updateValue(word, forKey: day)
+            }
+        }
         let words = Words(question)
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
@@ -56,33 +71,47 @@ enum DayWords {
         }
 
         var lines: [String] = []
-        if words.has(["today", "tonight", "this morning", "this afternoon", "this evening"]) { lines.append("Today is \(written(0)).") }
-        if words.has(["tomorrow"]) { lines.append("Tomorrow is \(written(1)).") }
+        if words.has(["today", "tonight", "this morning", "this afternoon", "this evening"]) {
+            lines.append("Today is \(written(0)).")
+            name(0)
+        }
+        if words.has(["tomorrow"]) {
+            lines.append("Tomorrow is \(written(1)).")
+            name(1)
+        }
         if words.has(["last night"]) {
             lines.append("Last night was \(written(-1)).")
+            name(-1)
         } else if words.has(["yesterday"]) {
             lines.append("Yesterday was \(written(-1)).")
+            name(-1)
         }
         if words.has(["last weekend"]) || words.has(["the weekend"]) && words.tense == .past {
             lines.append("Last weekend was \(span(-2, "and", -1)).")
+            name(monday - 2, monday - 1, as: "last weekend")
         } else if words.has(["next weekend"]) {
             lines.append("Next weekend is \(span(12, "and", 13)).")
+            name(monday + 12, monday + 13, as: "next weekend")
         } else if words.has(["this weekend", "the weekend"]) {
             lines.append("This weekend is \(span(5, "and", 6)).")
+            name(monday + 5, monday + 6, as: "this weekend")
         }
         if words.has(["next week"]) { lines.append("Next week is \(span(7, "to", 13)).") }
         if words.has(["last week"]) { lines.append("Last week was \(span(-7, "to", -1)).") }
-        for (index, name) in days.enumerated() where words.names(name) && !words.has(["next \(name)"]) {
+        for (index, weekdayName) in days.enumerated() where words.names(weekdayName) && !words.has(["next \(weekdayName)"]) {
             let ahead = (index - weekday(today, gregorian) + 7) % 7
-            let day = name.capitalized
+            let day = weekdayName.capitalized
             // "Was it moved to Saturday?" looks forward from the past, so its tense says nothing.
-            let tense = words.has(["to \(name)", "until \(name)", "for \(name)"]) && words.tense == .past ? .unclear : words.tense
-            if words.has(["last \(name)"]) || ahead > 0 && tense == .past {
+            let tense = words.has(["to \(weekdayName)", "until \(weekdayName)", "for \(weekdayName)"]) && words.tense == .past ? .unclear : words.tense
+            if words.has(["last \(weekdayName)"]) || ahead > 0 && tense == .past {
                 lines.append("\(day) was \(short(ahead - 7)).")
+                name(ahead - 7)
             } else if tense == .unclear || tense == .past {
                 lines.append("The last \(day) was \(short(ahead - 7)), and \(ahead == 0 ? "today is one" : "the next is"), \(short(ahead)).")
+                name(ahead - 7, ahead)
             } else {
                 lines.append("\(day) is \(short(ahead)).")
+                name(ahead)
             }
         }
         let vague = !words.has(["this week"]) && !days.contains { words.has(["next \($0)"]) }
@@ -92,7 +121,7 @@ enum DayWords {
                 ? "The next one is the first after today: anything dated earlier has already happened."
                 : "The last one is the most recent before today.")
         }
-        return lines.isEmpty ? nil : lines.joined(separator: " ")
+        return (lines.isEmpty ? nil : lines.joined(separator: " "), named)
     }
 
     /// The question with its line under it.

@@ -6,6 +6,11 @@
 //  below the heading had games and no day, and Lil gave Tuesday's as today's. For a question about a day (`AskedDay`) a
 //  passage opens with the last heading before it, "[Tuesday 29th December (tomorrow)]", and dates near now say how near.
 //
+//  A list with the month in a heading and only "Saturday 2nd" under it has the month put to each date, when the weekday
+//  agrees. Without it Lil told Kev there was no Liverpool game that weekend, from the club's own list (2026-12-28). Asked
+//  again on that page, "this weekend" still failed 3 of 3 with "(this Saturday)" beside the game, and was right 2 of 3 with
+//  "(this weekend)": a day is called what the question calls it.
+//
 //  Only for those questions: with headings on everything, Lil stopped finding a ferry's times (2026-12-28).
 //
 //  English dates only; a page in another language reads as before.
@@ -32,6 +37,14 @@ enum PageDays {
             + "|(\(month))\\.? (\\d{1,2})\(ordinal)(?:,? (20\\d\\d))?)(?![a-z0-9])"
     )
 
+    /// A list that puts the month in a heading and only "Saturday 2nd" under it. Read left to right: 1 is the month of a full
+    /// date, 2 a month on its own, 3 to 5 a weekday, its day and where the day ends.
+    private static let listed = expression(
+        "\\d{1,2}\(ordinal)(?: of)? (\(month))\\b|(?<![A-Za-z])((?:January|February|March|April|May|June|July|August|September"
+            + "|October|November|December))\\b(?!\\.? \\d)|(?<![A-Za-z])(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? (\\d{1,2})(st|nd|rd|th)\\b"
+            + "(?!(?: of)? \(month))"
+    )
+
     private static func expression(_ pattern: String) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern)
     }
@@ -55,53 +68,124 @@ enum PageDays {
         return under
     }
 
+    /// The passages with a month put to each "Saturday 2nd" that has only a heading for one. The weekday has to agree with the
+    /// date, so a month that was only a word in a sentence isn't used.
+    static func withMonths(
+        _ passages: [PagePassages.Passage], today: Date, calendar: Calendar = .current
+    ) -> [PagePassages.Passage] {
+        guard let listed else { return passages }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let now = gregorian.component(.year, from: today)
+        func agrees(_ day: Int, _ month: Int, _ weekday: Int) -> Bool {
+            (now - 1 ... now + 1).contains { year in
+                guard let date = gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) else { return false }
+                return gregorian.component(.day, from: date) == day && gregorian.component(.weekday, from: date) == weekday
+                    && abs(date.timeIntervalSince(today)) < 300 * 86400
+            }
+        }
+        var under: [Int: Int] = [:]
+        var written: [PagePassages.Passage.Place: String] = [:]
+        for passage in passages.sorted(by: { ($0.page, $0.order) < ($1.page, $1.order) }) {
+            let source = passage.text as NSString
+            var added: [(at: Int, month: Int)] = []
+            for match in listed.matches(in: passage.text, range: NSRange(location: 0, length: source.length)) {
+                func group(_ index: Int) -> String? {
+                    let range = match.range(at: index)
+                    return range.location == NSNotFound ? nil : source.substring(with: range)
+                }
+                if let name = group(1) ?? group(2) {
+                    under[passage.page] = months.firstIndex(of: String(name.prefix(3)).lowercased())
+                } else if let month = under[passage.page], let day = group(4).flatMap({ Int($0) }),
+                          let weekday = group(3).flatMap({ weekdays.firstIndex(of: $0) }), agrees(day, month + 1, weekday + 1)
+                {
+                    added.append((match.range.location + match.range.length, month))
+                }
+            }
+            guard !added.isEmpty else { continue }
+            let text = NSMutableString(string: passage.text)
+            for one in added.reversed() {
+                text.insert(" " + monthNames[one.month], at: one.at)
+            }
+            written[passage.place] = text as String
+        }
+        return passages.map { passage in
+            written[passage.place].map { .init(page: passage.page, order: passage.order, text: $0) } ?? passage
+        }
+    }
+
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private static let monthNames = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    ]
+
+    /// Whether `text` has a date that many days from now in it.
+    static func mentions(_ days: [Int: String?], in text: String, today: Date, calendar: Calendar = .current) -> Bool {
+        guard !days.isEmpty else { return false }
+        return dates(in: text, today: today, calendar: calendar).contains { days.keys.contains($0.days) }
+    }
+
     /// `text` with "(today)", "(tomorrow)" or "(yesterday)" after a date that is, "(this Saturday)", "(in 5 days)" or
     /// "(last Saturday)" after one within six days, and "(past)" after an earlier one that gives its year. A date with no year is taken as the nearest one.
-    static func marked(_ text: String, today: Date, calendar: Calendar = .current) -> String {
-        guard let date else { return text }
-        let source = text as NSString
+    /// `days`: a name the question gives a day, used instead ("(this weekend)").
+    static func marked(
+        _ text: String, today: Date, days: [Int: String?] = [:], calendar: Calendar = .current
+    ) -> String {
         var marked = text
-        for match in date.matches(in: text, range: NSRange(location: 0, length: source.length)).reversed() {
-            func group(_ index: Int) -> String? {
-                let range = match.range(at: index)
-                return range.location == NSNotFound ? nil : source.substring(with: range)
-            }
-            guard let day = (group(1) ?? group(5)).flatMap({ Int($0) }),
-                  let name = (group(2) ?? group(4))?.prefix(3).lowercased(), let month = months.firstIndex(of: name),
-                  let label = label(day: day, month: month + 1, year: (group(3) ?? group(6)).flatMap { Int($0) }, today: today, calendar: calendar),
-                  let end = Range(match.range, in: marked)?.upperBound
+        for found in dates(in: text, today: today, calendar: calendar).reversed() {
+            guard let label = (days[found.days] ?? nil) ?? label(found.days, hasYear: found.hasYear, today: today, calendar: calendar),
+                  let end = Range(found.range, in: marked)?.upperBound
             else { continue }
             marked.insert(contentsOf: " (\(label))", at: end)
         }
         return marked
     }
 
-    private static func label(day: Int, month: Int, year: Int?, today: Date, calendar: Calendar) -> String? {
+    /// Every date in `text` with its month in words, and how many days from now it is.
+    private static func dates(
+        in text: String, today: Date, calendar: Calendar
+    ) -> [(range: NSRange, days: Int, hasYear: Bool)] {
+        guard let date else { return [] }
+        let source = text as NSString
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
         // Noon to noon: where the clocks change at midnight, a day counted from its start can come out as none.
         let start = gregorian.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today
-        func away(_ year: Int) -> Int? {
-            let parts = DateComponents(year: year, month: month, day: day, hour: 12)
-            guard let date = gregorian.date(from: parts), gregorian.component(.day, from: date) == day else { return nil }
-            return gregorian.dateComponents([.day], from: start, to: date).day
-        }
-        func weekdayName(_ days: Int) -> String {
-            let index = (gregorian.component(.weekday, from: start) - 1 + days + 14) % 7
-            return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][index]
-        }
         let now = gregorian.component(.year, from: today)
-        let days = year.map { away($0) } ?? (now - 1 ... now + 1).compactMap(away).min { abs($0) < abs($1) }
+        return date.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
+            func group(_ index: Int) -> String? {
+                let range = match.range(at: index)
+                return range.location == NSNotFound ? nil : source.substring(with: range)
+            }
+            guard let day = (group(1) ?? group(5)).flatMap({ Int($0) }),
+                  let name = (group(2) ?? group(4))?.prefix(3).lowercased(), let month = months.firstIndex(of: name)
+            else { return nil }
+            func away(_ year: Int) -> Int? {
+                let parts = DateComponents(year: year, month: month + 1, day: day, hour: 12)
+                guard let date = gregorian.date(from: parts), gregorian.component(.day, from: date) == day else { return nil }
+                return gregorian.dateComponents([.day], from: start, to: date).day
+            }
+            let year = (group(3) ?? group(6)).flatMap { Int($0) }
+            let days = year.map { away($0) } ?? (now - 1 ... now + 1).compactMap(away).min { abs($0) < abs($1) }
+            return days.map { (match.range, $0, year != nil) }
+        }
+    }
+
+    private static func label(_ days: Int, hasYear: Bool, today: Date, calendar: Calendar) -> String? {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let weekday = gregorian.component(.weekday, from: today)
+        func name(_ days: Int) -> String {
+            ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][(weekday - 1 + days + 14) % 7]
+        }
         switch days {
         case 0: return "today"
         case 1: return "tomorrow"
         case -1: return "yesterday"
         // "This Saturday" only within the week, Monday to Sunday: on a Sunday, "this weekend" is not next week's.
-        case let days? where (2 ... 6).contains(days):
-            let left = (8 - gregorian.component(.weekday, from: start)) % 7
-            return days <= left ? "this \(weekdayName(days))" : "in \(days) days"
-        case let days? where (-6 ... -2).contains(days): return "last \(weekdayName(days))"
-        case let days? where days < 0 && year != nil: return "past"
+        case 2 ... 6: return days <= (8 - weekday) % 7 ? "this \(name(days))" : "in \(days) days"
+        case -6 ... -2: return "last \(name(days))"
+        case ..<0 where hasYear: return "past"
         default: return nil
         }
     }

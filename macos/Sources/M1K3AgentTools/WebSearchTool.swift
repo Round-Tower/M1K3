@@ -171,7 +171,11 @@ public struct WebSearchTool: AgentTool {
         guard let first = full.keys.min() ?? pages.keys.min(), let firstPage = pages[first], !Task.isCancelled else {
             return ToolResult(output: WebSearchFormatter.format(results, limit: maxResults))
         }
-        let passages = full.keys.sorted().flatMap { PagePassages.split(full[$0]?.text ?? "", page: $0) }
+        let today = AskedDay.today, days = AskedDay.days
+        let passages = full.keys.sorted().flatMap { page in
+            let text = full[page]?.text ?? ""
+            return today.map { PagePassages.forADay(text, page: page, today: $0, days: days) } ?? PagePassages.split(text, page: page)
+        }
         let started = ContinuousClock.now
         let scores = passages.isEmpty ? nil : await ranker.scores(search, passages.map(\.text))
         let took = Int(started.duration(to: .now) / .milliseconds(1))
@@ -179,16 +183,15 @@ public struct WebSearchTool: AgentTool {
         passages: \(passages.count, privacy: .public) from \(full.count, privacy: .public) page(s), \
         \(scores == nil ? "unscored" : "scored", privacy: .public) in \(took, privacy: .public)ms
         """)
-        let today = AskedDay.today
         let titles = full.mapValues { PagePassages.title($0.header) }
-        var read = scores.map { PagePassages.best(passages, scores: $0, titles: titles, today: today) } ?? []
+        var read = scores.map { PagePassages.best(passages, scores: $0, titles: titles, today: today, days: days) } ?? []
         if read.isEmpty { read = [(first, reader.framed(firstPage))] }
         // Every page read is in the list: the Sources footer reads its address there.
         let used = Set(read.map { candidates[$0.page].url })
         let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map { result in
             // Not the title: it is shown under the answer as the source's name.
             today.map {
-                WebSearchResult(title: result.element.title, url: result.element.url, snippet: PageDays.marked(result.element.snippet, today: $0))
+                WebSearchResult(title: result.element.title, url: result.element.url, snippet: PageDays.marked(result.element.snippet, today: $0, days: days))
             } ?? result.element
         }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
