@@ -60,7 +60,7 @@ launch() { # plate companion hasChosen [extra args...]
   local plate=$1 comp=$2 chosen=$3; shift 3
   M1K3_SCREENGRAB=1 M1K3_SCREENGRAB_PLATE=$plate M1K3_SCREENGRAB_RUN=$RUN M1K3_SCREENGRAB_ALLOW_LIVE=1 \
     $APP -hasChosenBrain $chosen -selectedBrain lil -voiceMode.companion $comp -companion.shadingStyle off \
-    -brainServe.enabled NO -notchHUD.enabled NO -mcpServer.enabled NO -memoryAutoCapture NO \
+    -brainServe.enabled NO -notchHUD.enabled NO -mcpServer.enabled NO -memoryAutoCapture NO -readingMode serif -avatar.seasonalLooks NO \
     -ApplePersistenceIgnoreState YES -chatEgressAllowed NO -webSearchEnabled YES \
     -contextTools.battery NO -contextTools.calendar NO -contextTools.location NO -contextTools.locationPrecise NO \
     -spotlight.indexingEnabled NO -showGenerationStats NO -introduction.dismissed YES \

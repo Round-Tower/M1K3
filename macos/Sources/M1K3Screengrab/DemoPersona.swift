@@ -33,6 +33,8 @@
 //  Mac frames show the Memories window whole now, so the villain beats (exploitable, minions, world domination, the
 //  monologue), the "I lied" row (HONESTY: playful, never a liar), the fictional surname + firm, and the "cold retard"
 //  phrase are gone. The gags the plates recall (the lair, no phone, the roofline) stay. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 set's five everyday questions (`storeQuestions`). No answers here: every
+//  one is a real turn. Confidence 0.85.
 //
 
 import Foundation
@@ -59,6 +61,27 @@ public enum DemoPersona {
     /// The look plate's question about its staged still. Open on purpose: the still is the
     /// capture run's to choose, so the question must suit any photo.
     public static let lookQuestion = "What am I looking at?"
+
+    // The 2.0 iPhone/iPad set: everyday questions a stranger would ask. Only the questions live here;
+    // the answers are whatever the brain says, read by eye before a frame ships.
+
+    //
+    // Mini answered none of the general-knowledge questions reliably with no network (about 2 usable in 12,
+    // 2026-12-28), so the ones it fronts ask for what it does well: a name, a fact from a file, a fact from
+    // the web. A question a brain gets right one time in five does not belong in a frame.
+
+    /// Frame 1, with no network.
+    public static let offlineQuestion = "Three names for a grey cat"
+    /// Frame 2, spoken.
+    public static let spokenQuestion = "pick one name for a grey cat"
+    /// Frame 3: the lease in marketing/app-store/demo-corpus/ answers it.
+    public static let pdfQuestion = "What does the lease say about pets?"
+    /// Frame 4: only the web knows, and the answer stays true for months.
+    public static let webQuestion = "When is the next total solar eclipse?"
+    /// Frame 6: long enough to be worth borrowing a Mac for.
+    public static let homeQuestion = "Vegetarian dinner for six. Give me the menu as a short list."
+
+    public static let storeQuestions = [offlineQuestion, spokenQuestion, pdfQuestion, webQuestion, homeQuestion]
 
     public static let heroConversation: [ChatMessage] = [
         ChatMessage(role: .user, text: "who are you, and who else is listening?", status: .complete),

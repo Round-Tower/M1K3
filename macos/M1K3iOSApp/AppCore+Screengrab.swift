@@ -19,6 +19,9 @@
 //  Review: Kev + claude-fable-5.2, 2026-11-11 — the `look` plate (Kev: "we might need to add a screenshot of the
 //  vision too"): a real look at a still the capture run names, in chat. Run by hand on an iPhone 17 Pro Max
 //  simulator through tools/screengrab/capture-look.sh. Confidence 0.7.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 answer plates: the ask-pdf plate imports the run's PDF through `ingest(url:)`
+//  before it asks; the home-answer plate (Debug builds only) adopts the run's throwaway pairing link and fronts that
+//  Mac. Verify-by-capture on the Simulator. Confidence 0.8.
 
 import Foundation
 import M1K3BrainLink
@@ -70,7 +73,7 @@ extension AppCore {
 
     /// Synchronous, from init, BEFORE `ChatSession` reads the most recent row.
     static func seedScreengrabHistory(into history: (any ChatHistoryPersisting)?, root: URL) {
-        guard ScreengrabHarness.current.isActive, let history else { return }
+        guard ScreengrabHarness.current.isActive, ScreengrabHarness.current.seedsPersona, let history else { return }
         do {
             try DemoSeeder.seedHistory(into: history, root: root)
         } catch {
@@ -80,7 +83,7 @@ extension AppCore {
 
     /// Memories + documents ride the embedder, so they land as a launch task.
     func seedScreengrabKnowledgeIfActive(root: URL) {
-        guard ScreengrabHarness.current.isActive else { return }
+        guard ScreengrabHarness.current.isActive, ScreengrabHarness.current.seedsPersona else { return }
         // Detached, off the main actor — see the Mac twin: the embedder's first
         // embed must never block the main thread during launch.
         let memory = memoryStore, ingester = ingester, embedder = embedder
@@ -103,7 +106,10 @@ extension AppCore {
         if harness.entersVoiceMode {
             enterVoiceMode()
         } else if let question = harness.chatQuestion {
-            Task { await askScreengrabQuestion(question) }
+            Task {
+                if harness.plate == .homeAnswer, !frontScreengrabMac(harness.pairingLink) { return }
+                await askScreengrabQuestion(question, about: harness.documentPath)
+            }
         } else if let question = harness.lookQuestion {
             Task { await lookAtScreengrabStill(question, path: harness.lookFramePath) }
         }
@@ -113,9 +119,9 @@ extension AppCore {
     /// seed is a detached launch task, so a turn sent at brain-ready retrieves nothing),
     /// then type the question into a NEW chat, so the frame is the question, the answer
     /// and its source chip rather than the hero exchange.
-    private func askScreengrabQuestion(_ question: String) async {
+    private func askScreengrabQuestion(_ question: String, about document: String?) async {
         // 180 s, the bound every other iOS plate waits: the seed embeds the memories first.
-        let seeded = DemoPersona.documents.count
+        let seeded = ScreengrabHarness.current.seedsPersona ? DemoPersona.documents.count : 0
         func indexed() -> Bool {
             ((try? store.itemCount()) ?? 0) >= seeded
         }
@@ -125,8 +131,45 @@ extension AppCore {
             waited += 1
         }
         if !indexed() { Self.screengrabLog.error("ask-documents: the seed never landed; asking anyway") }
+        let plate = ScreengrabHarness.current.plate
+        if let document { await ingest(url: URL(fileURLWithPath: document)) }
+        // `ingest` reports a refusal in the banner, not here. With no file the brain would make the lease up.
+        if plate == .askPDF, (try? store.itemCount()) ?? 0 == 0 {
+            Self.screengrabLog.error("plate: failed, the PDF was not imported")
+            return
+        }
         chat.startNewConversation()
         await send(question)
+        // A Mac that is busy or out of reach answers in words, so the text can't tell; the host is only
+        // remembered once a whole answer has come from it.
+        let answered = chat.messages.last.map { $0.role == .assistant && $0.status == .complete && !$0.text.isEmpty } ?? false
+        guard answered, plate != .homeAnswer || brainLinkStore.load()?.lastKnownHost != nil else {
+            Self.screengrabLog.error("plate: failed, no whole answer")
+            return
+        }
+        Self.screengrabLog.notice("plate: answered")
+    }
+
+    /// The home-answer plate: adopt the run's throwaway pairing and front that Mac, so the answer in the
+    /// frame came over Brain at Home. The key goes to the harness's in-memory store. False (and an empty
+    /// chat, never this device's own answer) when the link is missing or refused. Debug builds only: a
+    /// shipped app pairs through the ceremony and its Approve, whatever its launch environment says.
+    private func frontScreengrabMac(_ link: String?) -> Bool {
+        #if DEBUG
+            guard let payload = link.flatMap(PairingPayload.parse) else {
+                Self.screengrabLog.error("plate: failed, the run gave no pairing link")
+                return false
+            }
+            let brain = PairedBrain(
+                identity: payload.identity, name: payload.macName, hosts: payload.hosts, mainPort: payload.mainPort,
+                lastKnownHost: nil, addedAt: Date()
+            )
+            guard adoptPairedBrain(brain, key: payload.psk) else { return false }
+            selectHomeBrain()
+            return homeBrainActive
+        #else
+            return false
+        #endif
     }
 
     /// The look plate: a REAL look at the still the capture run named, through the shipping chat path

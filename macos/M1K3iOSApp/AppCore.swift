@@ -1262,7 +1262,8 @@ final class AppCore {
     func selectHomeBrain() {
         guard homeBrain != nil, !homeBrainActive else { return }
         activateHomeBrain()
-        if homeBrainActive {
+        // A capture run fronts a throwaway Mac: the owner's own choice stays as it was.
+        if homeBrainActive, !ScreengrabHarness.current.isActive {
             UserDefaults.standard.set(true, forKey: Self.homeBrainActiveKey)
         }
     }
@@ -2123,6 +2124,9 @@ final class AppCore {
         // The screengrab harness (M1K3_SCREENGRAB=1) moves every store to a
         // SIBLING root so a capture run never touches the live one.
         let root = ScreengrabHarness.current.dataRoot(live: dir)
+        // A new run token empties that sibling root first, as on the Mac: a simulator kept a persona seeded on
+        // 2026-12-11 through every later run, and answered a lease question from a bread recipe.
+        try ScreengrabHarness.current.prepareRoot(live: dir)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
     }

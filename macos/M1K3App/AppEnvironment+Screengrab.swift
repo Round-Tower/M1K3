@@ -14,6 +14,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-25 — the ask-documents beat on the Mac (iOS's since 10-23):
 //  Mac frame 05 shows a real grounded answer, not an empty Documents list. TDD_SKIP: launch beat,
 //  verified by capture. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — home-answer asks nothing on the Mac: it is the serving side. Confidence 0.85.
 //
 
 import Foundation
@@ -101,7 +102,8 @@ extension AppEnvironment {
             // The speaking plate needs no beat of its own: the open mic submits
             // the hero question and the loop speaks the answer (karaoke and all).
             enterVoiceMode()
-        } else if let question = harness.chatQuestion {
+        } else if harness.plate != .homeAnswer, let question = harness.chatQuestion {
+            // home-answer is the PHONE's question: this Mac only serves it (BrainServeController).
             await askScreengrabQuestion(question)
         }
         // brain-at-home: the suite opens Settings ▸ M1K3 ▸ Brain at Home, whose

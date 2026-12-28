@@ -67,6 +67,9 @@ struct MemoriesScreen: View {
             }
         }
         .navigationTitle("Memories")
+        // The memories plate searches as the screen opens, before the large title settles, and the title then
+        // sat half under the first row (2026-12-28). A person's search never does that.
+        .navigationBarTitleDisplayMode(ScreengrabHarness.current.plate == .memories ? .inline : .automatic)
         .searchable(text: $query, prompt: "Recall a memory")
         .onSubmit(of: .search) { Task { await search() } }
         .onChange(of: query) { _, new in if new.isEmpty { hits = [] } }

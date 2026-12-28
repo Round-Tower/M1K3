@@ -20,6 +20,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-25 — Kev: the Mac set looks "stretched", not "a real device". Pins the
 //  1280×800 capture window and the shipped-default argv (Context senses, Spotlight, generation stats, auto-speak,
 //  the introduction offer), each seen leaking from the owner's defaults into a plate. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 answer plates (real typed and spoken questions, a real PDF
+//  import, a real Mac's answer), and the simulator script pinned to the recipe. Confidence 0.85.
 
 import Foundation
 @testable import M1K3Screengrab
@@ -106,8 +108,9 @@ struct ScreengrabHarnessTests {
         #expect(!h.entersVoiceMode)
         #expect(h.phoneRoute.isEmpty, "the answer is in chat")
         #expect(h.livePartial == nil)
-        // Only this plate types a question.
-        for plate in ScreengrabPlate.allCases where plate != .askDocuments {
+        // Only the plates that show an answer in chat type a question.
+        let asking: Set<ScreengrabPlate> = [.askDocuments, .answer, .webAnswer, .askPDF, .homeAnswer]
+        for plate in ScreengrabPlate.allCases where !asking.contains(plate) {
             let env = ["M1K3_SCREENGRAB": "1", "M1K3_SCREENGRAB_PLATE": plate.rawValue]
             let other = ScreengrabHarness(environment: env)
             #expect(other.chatQuestion == nil, "\(plate.rawValue)")
@@ -151,6 +154,8 @@ struct ScreengrabHarnessTests {
         #expect(recipe.arguments.contains(["-notchHUD.enabled", "NO"]))
         #expect(recipe.arguments.contains(["-mcpServer.enabled", "NO"]))
         #expect(recipe.arguments.contains(["-memoryAutoCapture", "NO"]))
+        #expect(recipe.arguments.contains(["-avatar.seasonalLooks", "NO"]), "a store frame outlives the week it was shot")
+        #expect(recipe.arguments.contains(["-readingMode", "serif"]), "store frames show the serif face (Kev, 2026-12-28)")
         #expect(recipe.arguments.contains(["-ApplePersistenceIgnoreState", "YES"]))
         // The avatar is the backdrop on every plate, not the owner's stored choice (the harness
         // reroutes stores, not UserDefaults).
@@ -239,8 +244,84 @@ struct ScreengrabHarnessTests {
             "onboarding", "chat", "voice-listening", "voice-speaking", "documents", "memories",
             "brain-at-home", "companion-fox", "companion-gecko", "companion-inkfish",
             "companion-colobus", "privacy-label", "constellation", "ask-documents", "look", "agent-scripts",
+            "answer", "web-answer", "voice-answer", "ask-pdf", "home-answer",
         ]
         #expect(ScreengrabPlate.allCases.map(\.rawValue) == plan)
+    }
+
+    private func harness(_ plate: ScreengrabPlate, _ extra: [String: String] = [:]) -> ScreengrabHarness {
+        let base = ["M1K3_SCREENGRAB": "1", "M1K3_SCREENGRAB_PLATE": plate.rawValue]
+        return ScreengrabHarness(environment: base.merging(extra) { $1 })
+    }
+
+    /// The 2.0 store set (2026-12-28): every frame shows a real answer, so each plate is a real turn.
+    /// The seeded hero exchange is scripted text and backs none of them.
+    @Test func theAnswerPlatesTypeOrSpeakARealQuestion() {
+        #expect(harness(.answer).chatQuestion == DemoPersona.offlineQuestion)
+        #expect(harness(.webAnswer).chatQuestion == DemoPersona.webQuestion)
+        #expect(harness(.askPDF).chatQuestion == DemoPersona.pdfQuestion)
+        #expect(harness(.homeAnswer).chatQuestion == DemoPersona.homeQuestion)
+        let voice = harness(.voiceAnswer)
+        #expect(voice.entersVoiceMode && voice.submitsHeroQuestion)
+        #expect(voice.livePartial == DemoPersona.spokenQuestion)
+        #expect(voice.chatQuestion == nil, "a spoken turn is not also typed")
+        for question in DemoPersona.storeQuestions {
+            #expect(!question.lowercased().contains("please"), "\(question)")
+        }
+    }
+
+    /// A new owner's library is empty, and so is an answer plate's: the persona's notes turned up as the
+    /// source of answers that had nothing to do with them.
+    @Test func theAnswerPlatesStartWithNothingKept() {
+        let empty: Set<ScreengrabPlate> = [.answer, .webAnswer, .voiceAnswer, .askPDF, .homeAnswer]
+        for plate in ScreengrabPlate.allCases {
+            #expect(harness(plate).seedsPersona == !empty.contains(plate), "\(plate.rawValue)")
+        }
+    }
+
+    /// Auditioning a question needs no rebuild: the run names it. Plates that ask nothing still ask nothing.
+    @Test func aRunCanAuditionAnotherQuestion() {
+        let env = ["M1K3_SCREENGRAB_QUESTION": "how do I poach an egg?"]
+        #expect(harness(.answer, env).chatQuestion == "how do I poach an egg?")
+        #expect(harness(.voiceAnswer, env).livePartial == "how do I poach an egg?")
+        #expect(harness(.voiceAnswer, env).chatQuestion == nil)
+        #expect(harness(.memories, env).chatQuestion == nil)
+        #expect(harness(.voiceListening, env).livePartial == DemoPersona.listeningDictation)
+        #expect(harness(.answer, ["M1K3_SCREENGRAB_QUESTION": ""]).chatQuestion == DemoPersona.offlineQuestion)
+        #expect(ScreengrabHarness(environment: env).chatQuestion == nil)
+    }
+
+    /// "Ask your PDFs" is shown by a PDF going through the real importer, never by seeded text.
+    @Test func onlyThePDFPlateImportsTheRunsFile() {
+        let env = ["M1K3_SCREENGRAB_DOCUMENT": "/c/tmp/Lease.pdf"]
+        #expect(harness(.askPDF, env).documentPath == "/c/tmp/Lease.pdf")
+        for plate in ScreengrabPlate.allCases where plate != .askPDF {
+            #expect(harness(plate, env).documentPath == nil, "\(plate.rawValue)")
+        }
+        #expect(ScreengrabHarness(environment: env).documentPath == nil)
+    }
+
+    /// The borrowed-brain plate is a real answer from a real Mac. Both apps are handed one throwaway
+    /// pairing link by the run; nothing outside a capture run, and no other plate, ever reads it.
+    @Test func onlyTheHomePlateTakesTheRunsPairingLink() {
+        let env = ["M1K3_SCREENGRAB_LINK": "m1k3-pair://v1?psk=x"]
+        #expect(harness(.homeAnswer, env).pairingLink == "m1k3-pair://v1?psk=x")
+        for plate in ScreengrabPlate.allCases where plate != .homeAnswer {
+            #expect(harness(plate, env).pairingLink == nil, "\(plate.rawValue)")
+        }
+        #expect(ScreengrabHarness(environment: env).pairingLink == nil)
+        #expect(harness(.homeAnswer, ["M1K3_SCREENGRAB_LINK": ""]).pairingLink == nil)
+    }
+
+    /// capture-sim.sh launches with simctl, so it carries the recipe by hand. A recipe change that is not
+    /// copied there would put the owner's defaults, or the wrong face, in a store frame.
+    @Test func theSimulatorScriptCarriesTheWholeRecipe() throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("tools/screengrab/capture-sim.sh")
+        let text = try String(contentsOf: script, encoding: .utf8)
+        for pair in ScreengrabPlate.answer.launchRecipe(brain: "mini").arguments {
+            #expect(text.contains(pair[0] + " "), "\(pair[0]) is missing from capture-sim.sh")
+        }
     }
 }
 
