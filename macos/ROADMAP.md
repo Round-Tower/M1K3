@@ -45,7 +45,8 @@ one replaces and were not re-checked.
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
 - **The next release is 2.0** (Kev, 2026-12-04). What it has to be tried for by hand, on
   the Mac and on the phone, collects in `docs/QA_2_0.md`: a change that needs a device
-  writes its check there and merges, and Kev runs the list before the tag. The version
+  writes its check there and merges, and Kev runs its gate in full, and samples the
+  rest, before 2.0 is submitted. The version
   number itself moves in the release commit, as it did for 1.6.1.
 - **Image retrieval has the next build slot** (Kev, 2026-12-04): find a photo by what is
   in it, not by its caption's words. Images already embed into the text space (#846:
@@ -410,3 +411,5 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
      what #846 built and what #836 and #532 still hold (read from the PR, the issue and a caller search this
      day); the orphan-tag line says the issue will not be filed. Confidence 0.9: Kev's words; the build order
      is #836's own slices. -->
+<!-- Review: Kev + claude-fable-5.2, 2026-12-28 — Now's 2.0 line: the QA list is a gate run in full and a sampled
+     rest, before 2.0 is submitted (Kev asked for the split: "go with your recommendations"). Confidence 0.8. -->

@@ -7,8 +7,40 @@
     "%@ answers. Web search is on." : {
       "comment" : "VoiceOver label of the chat status line. %@ is the brain's name (Mini, Lil, Big, Brain at Home) or Private Cloud Compute; keep it untranslated"
     },
+    "%@ can see photos too" : {
+      "comment" : "Pixel-font narration while a brain that understands images downloads. %@ is the brain's name: keep it untranslated. 28 characters at most, no full stop."
+    },
     "%@ can't remember photos. Switch to Lil to remember photos." : {
       "comment" : "Shown when 'Remember this photo' is tapped on a brain that cannot caption"
+    },
+    "%@ is ready" : {
+      "comment" : "Pixel-font line when a brain has finished loading. %@ is the brain's name: keep it untranslated. 28 characters at most, no full stop.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist bereit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está listo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est prêt"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está pronto"
+          }
+        }
+      }
     },
     "Adult: no adjustments" : {
       "comment" : "Settings ▸ Content Controls: an adult age range is stored, so nothing is adjusted",
@@ -64,6 +96,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adaptações adequadas à idade ativas"
+          }
+        }
+      }
+    },
+    "Fetching %@" : {
+      "comment" : "Pixel-font narration while a brain downloads. %@ is the brain's name (Lil, Mini, Big): keep it untranslated. 28 characters at most, no full stop.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement de %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixando %@"
           }
         }
       }
@@ -152,6 +213,9 @@
           }
         }
       }
+    },
+    "It stays on this device" : {
+      "comment" : "Pixel-font narration while a brain downloads: the brain lives on this phone or iPad. 28 characters at most, no full stop."
     },
     "It's waiting in the chat." : {
       "localizations" : {
@@ -662,6 +726,35 @@
         }
       }
     },
+    "Waking %@" : {
+      "comment" : "Pixel-font narration while a downloaded brain loads into memory. %@ is the brain's name: keep it untranslated. 28 characters at most, no full stop.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wacht auf"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Despertando a %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réveil de %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acordando %@"
+          }
+        }
+      }
+    },
     "Web off" : {
       "comment" : "Chat status chip: web search is off for the next message",
       "localizations" : {
@@ -719,6 +812,9 @@
           }
         }
       }
+    },
+    "Works offline once it lands" : {
+      "comment" : "Pixel-font narration while a brain downloads: once downloaded, it needs no connection. 28 characters at most, no full stop."
     },
     "Your answer paused" : {
       "localizations" : {

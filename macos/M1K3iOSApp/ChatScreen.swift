@@ -196,6 +196,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the transcript is a body of its own and the rest asks `hasMessages`, as
 //  on the Mac, where the same shape rebuilt the toolbar at every flush. Confidence 0.7: compiled, unmeasured on a phone.
 //
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — a first run's blank chat offers one fixed question, "What can you do?"
+//  (`FirstAsk`, #919; Kev: "yes to the activation fixes"). One button, sent as shown, gone once the chat has a message;
+//  never a generated chip (#866). Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
 
 import M1K3Avatar
 import M1K3Chat
@@ -231,10 +234,13 @@ struct ChatScreen: View {
     @State private var privateCloudSending = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage(AppCore.avatarBackdropKey) private var avatarBackdrop = true
     @AppStorage(CompanionDefaults.companionKey) private var companion = CompanionDefaults.houseCompanion.id
     @AppStorage(CompanionDefaults.seasonalLooksKey) private var seasonalLooks = true
     @State private var draft = ""
+    /// Set when first-run onboarding ends, cleared when the chat has a message (`FirstAsk`).
+    @AppStorage(FirstAsk.pendingKey) private var firstAskPending = false
     @State private var showAttachmentImporter = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// The ＋ menu's Photos row presents the picker; a PhotosPicker can't live inside a Menu.
@@ -623,6 +629,18 @@ struct ChatScreen: View {
             if !chatting, !backdropActive {
                 wordmark
             }
+            if firstAskOffered {
+                // One fixed question on a first run's blank chat (#919), never a generated chip (#866).
+                Button(firstAskTitle) {
+                    draft = firstAskTitle
+                    send()
+                }
+                .font(.callout)
+                .buttonStyle(.bordered)
+                .controlSize(.large) // a full-height target: `.bordered` at `.callout` alone is about 34 pt
+                .accessibilityHint(String(localized: "Asks M1K3 this question."))
+                .transition(.opacity)
+            }
             if core.brainLoad.isActive {
                 // The download moment sits under the avatar, over the composer (BrainArrivalRow, Kev 2026-12-02).
                 EmptyView()
@@ -659,6 +677,31 @@ struct ChatScreen: View {
         }
         .padding(.bottom, 8)
         .animation(.spring(duration: 0.45), value: chatting)
+        // Any first message ends the offer for good: typed, spoken, or the question itself.
+        // `initial`: a restored chat is already "chatting" at first render, and a change that never comes would
+        // leave the flag set for the next blank chat.
+        .onChange(of: chatting, initial: true) { _, now in
+            if now { firstAskPending = false }
+        }
+    }
+
+    /// The first ask as the person reads it; what they tap is what is sent.
+    private var firstAskTitle: String {
+        String(
+            localized: "What can you do?",
+            comment: "The one question a first run's blank chat offers. A tap sends it."
+        )
+    }
+
+    private var firstAskOffered: Bool {
+        FirstAsk.isOffered(
+            pending: firstAskPending, hasMessages: chatting,
+            draftIsEmpty: draft.isEmpty && pendingAttachments.isEmpty && pendingFiles.isEmpty,
+            // Not when the send is Private Cloud's (its first message needs its own yes), not on a phone held
+            // sideways (the wordmark sits where the button would), not in a store screenshot.
+            canAnswer: brainReady && !privateCloudServesNextSend && verticalSizeClass != .compact
+                && !ScreengrabHarness.current.isActive
+        )
     }
 
     /// A short human-readable reason the brain can't answer right now — otherwise

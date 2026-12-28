@@ -29,6 +29,35 @@
         }
       }
     },
+    "Calls" : {
+      "comment" : "Library shelf: transcribed calls",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chamadas"
+          }
+        }
+      }
+    },
     "Conversation" : {
       "localizations" : {
         "de" : {
@@ -53,6 +82,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversa"
+          }
+        }
+      }
+    },
+    "Conversations" : {
+      "comment" : "Library shelf: chats brought home from another assistant's export",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespräche"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversations"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversas"
           }
         }
       }
@@ -228,6 +286,35 @@
         }
       }
     },
+    "Photos" : {
+      "comment" : "Library shelf: photos M1K3 was asked to remember",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        }
+      }
+    },
     "This looks like raw markup (SVG/XML/HTML), not readable text — convert it to prose or PDF first." : {
       "localizations" : {
         "de" : {
@@ -252,6 +339,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Isto parece marcação bruta (SVG/XML/HTML), não texto legível — converta primeiro para texto corrido ou PDF."
+          }
+        }
+      }
+    },
+    "Files" : {
+      "comment" : "Library shelf: documents and kept reads",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivos"
           }
         }
       }

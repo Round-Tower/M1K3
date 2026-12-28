@@ -151,3 +151,8 @@ Review: Kev + claude-opus-5.5, 2026-12-13 (Kev: repo hygiene, "Please pal") — 
 moved here from CLAUDE.md, which keeps one pointer line. Two Opens closed: "prune at the next /retro" was
 already closed by the 2026-10-04 (2) review above; "auditions vs the freeze" is moot since the freeze was
 lifted on 2026-11-09. CLAUDE.md's standing text is unchanged. Confidence 0.9.
+
+Review: Kev + claude-fable-5.2, 2026-12-28 — the PR-loop bullet's last sentence: Kev runs the QA list's gate in
+full and samples the rest, before 2.0 is submitted (it said "runs that list … before it is tagged", the
+2026-12-04 session's reading, not Kev's words). Kev asked for the split ("go with your recommendations"); the first-run checks
+need the TestFlight build a tag makes, so "before it is tagged" could not hold for them. Confidence 0.7.
