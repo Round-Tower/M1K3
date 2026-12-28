@@ -47,6 +47,7 @@
 //  Review: Kev + claude-opus-5-5, 2026-10-18 — and the NoWait arm's (`-thinkWaitPenalty`), through the same
 //  `thinkingComponents`. Confidence 0.8.
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — the seed render passes the provider's `liquidFamily`. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a turn starts from the web check's reading when there is one (`SharedReadSlot`). Confidence 0.8.
 
 import Foundation
 import MLX
@@ -77,17 +78,15 @@ extension MLXBrainProvider {
         let waitPenalty = thinkWaitPenalty()
         let thinkingContext = thinkingAdditionalContext
         let model = modelIdentifier
-        let seedIDs = seed.tokenIDs
-        let seedExact = seed.exact
+        let sharedRead = sharedRead
         // `@unchecked Sendable` box: the cache crosses into `perform` the way
         // MLXToolTurnSession's does. It is safe to move because it is already a
         // private deep copy — `PersonaPrefixCache.snapshot(for:)` `.copy()`s the
         // seed before this function is entered, so no other task holds it.
         struct SeedBox: @unchecked Sendable {
-            let cache: [KVCache]
-            let state: LMOutput.State?
+            let seed: PersonaPrefixSnapshot
         }
-        let box = SeedBox(cache: seed.cache, state: seed.state)
+        let box = SeedBox(seed: seed)
 
         try await container.perform { context in
             let prepared = try await context.processor.prepare(
@@ -101,6 +100,14 @@ extension MLXBrainProvider {
                 )
             )
             let fullIDs = prepared.text.tokens.asArray(Int.self)
+            // The web check may have read most of this prompt already (`yesOverNo`): start where it stopped.
+            let kept = sharedRead.take(for: fullIDs)
+            if let kept {
+                mlxTTFTLog.notice("\(label, privacy: .public): shared read reused, \(kept.tokenCount) of \(fullIDs.count) tok")
+            }
+            let start = kept ?? box.seed
+            let seedIDs = start.tokenIDs
+            let seedExact = start.exact
             var cache: [KVCache]
             var input: LMInput
             // The state that belongs with `cache`: the seed's own on reuse (MLXVLM's
@@ -112,8 +119,8 @@ extension MLXBrainProvider {
             // exact recurrent seed that never needed trimming.
             switch SeededPlainTurn.plan(seed: seedIDs, full: fullIDs, seedIsExact: seedExact) {
             case let .reuse(prefixTokens):
-                cache = box.cache
-                state = box.state
+                cache = start.cache
+                state = start.state
                 input = LMInput(tokens: MLXArray(Array(fullIDs[prefixTokens...])))
             case .fresh:
                 // Correct, just unoptimised — and worth a line, because a seed

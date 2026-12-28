@@ -5,6 +5,7 @@
 //  The check's own words. What it does to a turn is `LookupCheckTurnTests` (DispatchTurnTests.swift).
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-27, Confidence 0.9. Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the shared question's exact words. Confidence 0.9.
 //
 
 import Foundation
@@ -35,6 +36,30 @@ struct LookupCheckTests {
 
         Is the answer in the text? yes or no:
         """)
+    }
+
+    /// The bench's own words (2026-12-28), which `sharedCut` belongs to.
+    @Test("asked after the answer's prompt: the question first, the rule last, and the last exchange when there was one")
+    func sharedQuestion() {
+        #expect(LookupCheck.sharedQuestion("who's on?", history: []) == """
+        A CHECK, not the reply.
+        QUESTION: who's on?
+
+        \(LookupCheck.instructions)
+
+        Is the answer in the text? yes or no:
+        """)
+        let history = [ChatTurn(role: .user, text: "who won?"), ChatTurn(role: .assistant, text: "Rovers.")]
+        #expect(LookupCheck.sharedQuestion("and Sunday?", history: history).hasPrefix("""
+        A CHECK, not the reply.
+        Earlier in the chat:
+        Person: who won?
+        Assistant (may be wrong): Rovers.
+
+        QUESTION: and Sunday?
+
+        You check search results
+        """))
     }
 
     /// Measured wording: a change here needs a new measurement (the file's header).
