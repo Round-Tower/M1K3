@@ -22,6 +22,8 @@ this order, is left alone, so a run that stopped half way is finished by running
 Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.7 (unit-pinned against a fake store; run read-only
 against the live record, where it refused a missing 2.0 and a released 1.6.2; an upload has not been run). Prior: Unknown (new file; the reserve, PUT and commit
 steps are marketing/app-store/tools/asc_upload.py's, 2026-09-09).
+Review: Kev + claude-opus-5.6, 2026-12-28 — `replace` takes the set's parent, so cpp.py uploads through it; a
+version's own path is unchanged. Confidence unchanged.
 """
 from __future__ import annotations
 
@@ -129,11 +131,13 @@ def live_shots(set_id: str) -> list[dict[str, Any]]:
     return list(paginate(f"/v1/appScreenshotSets/{set_id}/appScreenshots?limit=50"))
 
 
-def replace(loc_id: str, display: str, screenshot_set: dict[str, Any] | None, local: list[Shot]) -> None:
+def replace(loc_id: str, display: str, screenshot_set: dict[str, Any] | None, local: list[Shot],
+            parent: str = "appStoreVersionLocalization") -> None:
+    """`parent` is what the set hangs off: a version's localization, or a custom product page's (cpp.py)."""
     if screenshot_set is None:
         screenshot_set = ok(call("POST", "/v1/appScreenshotSets", json={"data": {
             "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display}, "relationships": {
-                "appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc_id}}}}}),
+                parent: {"data": {"type": f"{parent}s", "id": loc_id}}}}}),
             f"create {display}")["data"]
     set_id = screenshot_set["id"]
     for old in live_shots(set_id):
