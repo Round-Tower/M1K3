@@ -36,6 +36,13 @@ enum PagePassages {
         let page: Int
         let order: Int
         let text: String
+        /// The day heading it sits under, when it doesn't open with one (`PageDays.headed`).
+        var day: String?
+
+        /// As it is read: its day, then its words.
+        var dated: String {
+            (day.map { "[\($0)] " } ?? "") + text
+        }
 
         struct Place: Hashable {
             let page, order: Int
@@ -111,12 +118,13 @@ enum PagePassages {
     /// The pieces to score for a question about a day: each page's opening as ever, and from further down it only the first
     /// few that have the asked day in them. A season's fixtures run past the opening before they reach the winter.
     static func forADay(_ text: String, page: Int, today: Date, days: [Int: String?]) -> [Passage] {
-        let all = PageDays.withMonths(split(text, page: page, most: deepest), today: today)
-        let further = all.dropFirst(perPage).filter { PageDays.mentions(days, in: $0.text, today: today) }
+        let all = PageDays.headed(PageDays.withMonths(split(text, page: page, most: deepest), today: today))
+        let further = all.dropFirst(perPage).lazy.filter { PageDays.mentions(days, in: $0.dated, today: today) }
         return Array(all.prefix(perPage)) + further.prefix(furtherDown)
     }
 
     static let deepest = 100
+    /// The most of a page's pieces that are looked for further down, and that are favoured, for having the asked day.
     static let furtherDown = 3
     /// What the asked day is worth beside a likeness of 0 to 1: about the spread between a page's best and middling pieces.
     static let dayBonus: Float = 0.15
@@ -129,12 +137,19 @@ enum PagePassages {
         guard passages.count == scores.count else { return [] }
         if let today {
             // Marked first, so what the marks add counts towards the size.
-            let headings = PageDays.headings(passages)
-            let dated = passages.map { passage in
-                let opening = headings[passage.place].map { "[\($0)] " } ?? ""
-                return Passage(page: passage.page, order: passage.order, text: PageDays.marked(opening + passage.text, today: today, days: days))
+            let dated = passages.map {
+                Passage(page: $0.page, order: $0.order, text: PageDays.marked($0.dated, today: today, days: days))
             }
-            let worth = zip(passages, scores).map { $1 + (PageDays.mentions(days, in: $0.text, today: today) ? dayBonus : 0) }
+            // Only a page's likeliest few: one that stamps today's date on everything mustn't crowd out the rest.
+            var favoured: [Int: Int] = [:]
+            var worth = scores
+            for index in scores.indices.sorted(by: { scores[$0] > scores[$1] })
+                where favoured[passages[index].page, default: 0] < furtherDown
+                && PageDays.mentions(days, in: passages[index].dated, today: today)
+            {
+                favoured[passages[index].page, default: 0] += 1
+                worth[index] += dayBonus
+            }
             return best(dated, scores: worth, titles: titles.mapValues { PageDays.marked($0, today: today, days: days) })
         }
         var kept: [Passage] = []

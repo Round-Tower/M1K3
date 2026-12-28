@@ -106,11 +106,19 @@ struct DayWordsTests {
         ("do Liverpool play this weekend?", [5: "this weekend", 6: "this weekend"]), ("who's playing today?", [0: nil]),
         ("how did they do at the weekend?", [-2: "last weekend", -1: "last weekend"]), ("who won last night?", [-1: nil]),
         ("are there strikes on Thursday?", [3: nil]), ("who won on Saturday?", [-2: nil]), ("was it moved to Saturday?", [-2: nil, 5: nil]),
+        ("playing this weekend, on Saturday?", [5: "this weekend", 6: "this weekend"]),
         ("when do Leinster play next?", [:]), ("anything on this week?", [:]), ("how much is a bus?", [:]),
     ] as [(String, [Int: String?])])
     func days(question: String, expected: [Int: String?]) throws {
         let noon = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
         #expect(DayWords.days(question, now: noon, calendar: Self.dublin) == expected)
+    }
+
+    @Test("on a Saturday, today is still today when the weekend is named too")
+    func todayAndTheWeekend() throws {
+        let noon = try #require(ISO8601DateFormatter().date(from: "2027-01-02T12:00:00Z"))
+        #expect(DayWords.days("anything on today or this weekend?", now: noon, calendar: Self.dublin)
+            == [0: "today, this weekend", 1: "this weekend"])
     }
 
     @Test("the line goes under the question, in brackets")

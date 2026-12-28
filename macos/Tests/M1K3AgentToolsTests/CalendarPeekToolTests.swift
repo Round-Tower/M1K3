@@ -58,10 +58,10 @@ struct CalendarPeekFormatterTests {
     @Test("all-day events say so instead of times")
     func allDay() {
         let events = [
-            CalendarEventSnapshot(title: "Field trip", start: at(day: 2, 0, 0), end: at(day: 3, 0, 0), isAllDay: true),
+            CalendarEventSnapshot(title: "Field trip (day off)", start: at(day: 2, 0, 0), end: at(day: 3, 0, 0), isAllDay: true),
         ]
         #expect(CalendarPeekFormatter.format(events: events, now: now, calendar: dublin)
-            == "Tomorrow (all day) — Field trip")
+            == "Tomorrow (all day) — Field trip (day off)")
     }
 
     @Test("a holiday's stand-in day says it isn't the day itself", arguments: ["St Stephen's Day (observed)", "Boxing Day (substitute day)"])

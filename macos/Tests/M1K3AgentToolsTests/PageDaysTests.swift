@@ -74,12 +74,60 @@ struct PageDaysTests {
     }
 
     @Test("no month is put where the weekday disagrees, where there is one, or where none was seen", arguments: [
-        "In January we met. Monday 2nd was cold", "Saturday 2nd of January", "Saturday 2nd January", "Saturday 2nd (3pm)", "Saturday the 2nd",
+        "In January we met. Monday 2nd was cold", "January Saturday 2nd of January", "January Saturday 2nd January", "Saturday 2nd (3pm)",
+        "January Saturday the 2nd", "January Sunderland 3rd", "Jan Apr May Saturday 2nd (3pm)", "May Saturday 2nd (3pm)",
     ])
     func noMonth(text: String) throws {
         let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
         let passage = PagePassages.Passage(page: 0, order: 0, text: text)
         #expect(PageDays.withMonths([passage], today: today, calendar: calendar) == [passage])
+    }
+
+    @Test("a heading with its year counts, and a club that starts like a month doesn't take its place", arguments: [
+        ("January 2027 Saturday 2nd (3pm)", "January 2027 Saturday 2nd January (3pm)"),
+        ("January Saturday 2nd Mayo v Galway", "January Saturday 2nd January Mayo v Galway"),
+        ("January Weds 6th, Thurs 7th", "January Weds 6th January, Thurs 7th January"),
+    ])
+    func monthEdges(text: String, expected: String) throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let passage = PagePassages.Passage(page: 0, order: 0, text: text)
+        #expect(PageDays.withMonths([passage], today: today, calendar: calendar).map(\.text) == [expected])
+    }
+
+    /// The pieces between are left out, but the day they carried is not.
+    @Test("a piece from further down says the day it is under there, not the last one from the page's opening")
+    func headingFurtherDown() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let filler = String(repeating: "Rovers fixture list words ", count: 300)
+        let page = "Monday 28th December news " + filler + "Friday 1st January Hull v Derby " + String(repeating: "x ", count: 170)
+            + "Leeds v Burnley 19:30 Saturday 2nd January Fulham " + filler
+        let pieces = PagePassages.forADay(page, page: 0, today: today, days: [5: nil])
+        let asked = try #require(pieces.dropFirst(PagePassages.perPage).first { $0.text.contains("Saturday 2nd January") })
+        #expect(asked.day == "Friday 1st January")
+    }
+
+    @Test("a page with today's date on everything can't crowd out the piece with the answer")
+    func stamped() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let stamped = (0 ..< 8).map {
+            PagePassages.Passage(page: 0, order: $0, text: "Published 28 December " + String(repeating: "s", count: 370))
+        }
+        let answer = PagePassages.Passage(page: 1, order: 0, text: "Rovers kick off at 19:30")
+        let read = PagePassages.best(
+            stamped + [answer], scores: Array(repeating: 0.5, count: 8) + [0.55], titles: [:], today: today, days: [0: nil]
+        )
+        #expect(read.contains { $0.page == 1 })
+    }
+
+    @Test("a game under the asked day's heading is favoured though its own words have no date")
+    func underTheHeading() throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let filler = String(repeating: "y", count: 390)
+        let pieces = PageDays.headed([
+            .init(page: 0, order: 0, text: "Tuesday 29th December"), .init(page: 0, order: 1, text: "Hull v Leeds 19:30"),
+        ] + (0 ..< 8).map { .init(page: 1, order: $0, text: filler) })
+        let read = PagePassages.best(pieces, scores: [0.4, 0.4] + Array(repeating: 0.5, count: 8), titles: [:], today: today, days: [1: nil])
+        #expect(read.first { $0.page == 0 }?.text.contains("Hull v Leeds") == true)
     }
 
     @Test("the asked day is found further down a page, and read before a likelier piece without it")
@@ -88,12 +136,14 @@ struct PageDaysTests {
         let filler = String(repeating: "Rovers fixture list words ", count: 300)
         let page = filler + "January Saturday 2nd (3pm) – Coventry City " + filler
         let pieces = PagePassages.forADay(page, page: 0, today: today, days: [5: "this weekend", 6: "this weekend"])
-        #expect(pieces.count == PagePassages.perPage + 1 && pieces.last?.text.contains("Saturday 2nd January (3pm)") == true)
+        // The one with the date, then what follows under it, and no more than a few.
+        #expect(pieces.count == PagePassages.perPage + PagePassages.furtherDown)
+        #expect(pieces[PagePassages.perPage].text.contains("Saturday 2nd January (3pm)"))
         #expect(PagePassages.forADay(page, page: 0, today: today, days: [:]).count == PagePassages.perPage)
-        let scores = pieces.map { _ in Float(0.5) }.dropLast() + [0.4]
-        let read = PagePassages.best(pieces, scores: Array(scores), titles: [:], today: today, days: [5: "this weekend", 6: "this weekend"]).first?.text
+        let scores = pieces.indices.map { $0 < PagePassages.perPage ? Float(0.5) : 0.4 }
+        let read = PagePassages.best(pieces, scores: scores, titles: [:], today: today, days: [5: "this weekend", 6: "this weekend"]).first?.text
         #expect(read?.contains("Saturday 2nd January (this weekend)") == true)
-        #expect(PagePassages.best(pieces, scores: Array(scores), titles: [:], today: today).first?.text.contains("Saturday 2nd") == false)
+        #expect(PagePassages.best(pieces, scores: scores, titles: [:], today: today).first?.text.contains("Saturday 2nd") == false)
     }
 
     @Test("everything else is left alone", arguments: [
@@ -110,17 +160,14 @@ struct PageDaysTests {
         func passage(_ page: Int, _ order: Int, _ text: String) -> PagePassages.Passage {
             .init(page: page, order: order, text: text)
         }
-        let found = PageDays.headings([
+        let found = PageDays.headed([
             passage(1, 0, "Scores and fixtures"),
             passage(0, 1, "off 19:30 Hull City plays Leeds United Wednesday 30th December Coventry City versus Brentford"),
             passage(0, 0, "Skip to content Tuesday 29th December Hull City versus Leeds United kick"),
             passage(0, 2, "Fulham versus Arsenal"),
             passage(0, 3, "Thursday 31st December Everton versus Fulham"),
         ])
-        #expect(found == [
-            .init(page: 0, order: 1): "Tuesday 29th December",
-            .init(page: 0, order: 2): "Wednesday 30th December",
-        ])
+        #expect(found.map(\.day) == [nil, "Tuesday 29th December", nil, "Wednesday 30th December", nil])
     }
 
     @Test("asked about a day, passages open with it; asked anything else, they read as they always did")
@@ -132,7 +179,7 @@ struct PageDaysTests {
         ]
         let plain = PagePassages.best(passages, scores: [0, 1], titles: [0: "Fixtures"])
         #expect(plain.map(\.text) == ["Fixtures\nTuesday 29th December Hull City versus … Leeds United 19:30 …"])
-        let dated = PagePassages.best(passages, scores: [0, 1], titles: [0: "Fixtures"], today: today)
+        let dated = PagePassages.best(PageDays.headed(passages), scores: [0, 1], titles: [0: "Fixtures"], today: today)
         #expect(dated.map(\.text) == [
             "Fixtures\nTuesday 29th December (tomorrow) Hull City versus … [Tuesday 29th December (tomorrow)] Leeds United 19:30 …",
         ])
@@ -143,7 +190,7 @@ struct PageDaysTests {
         let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
         let games = String(repeating: "x", count: 390)
         let passages = (0 ..< 8).map { PagePassages.Passage(page: 0, order: $0, text: $0 == 0 ? "Tuesday 29th December" : games) }
-        let kept = PagePassages.best(passages, scores: (0 ..< 8).map { Float(-$0) }, titles: [:], today: today)
+        let kept = PagePassages.best(PageDays.headed(passages), scores: (0 ..< 8).map { Float(-$0) }, titles: [:], today: today)
         #expect(kept.first.map { $0.text.components(separatedBy: games).count - 1 } == 5)
     }
 }

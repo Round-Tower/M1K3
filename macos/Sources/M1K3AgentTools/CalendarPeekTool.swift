@@ -114,7 +114,7 @@ public enum CalendarPeekFormatter {
     /// two days late, and once as tomorrow (Kev, 2026-12-28).
     private static func standInNote(_ title: String) -> String {
         let title = title.lowercased()
-        let isStandIn = ["(observed)", "(substitute)", "(substitute day)", "(in lieu)", "(day off)"].contains { title.hasSuffix($0) }
+        let isStandIn = ["(observed)", "(substitute)", "(substitute day)", "(in lieu)"].contains { title.hasSuffix($0) }
         return isStandIn ? " [a day off in place of it: the day itself falls on another date]" : ""
     }
 

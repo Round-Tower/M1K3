@@ -47,7 +47,10 @@ enum DayWords {
         var named: [Int: String?] = [:]
         func name(_ days: Int..., as word: String? = nil) {
             for day in days {
-                named.updateValue(word, forKey: day)
+                // A day named twice ("this weekend, on Saturday") keeps the name the page lacks; today stays today.
+                let usual = [0: "today", 1: "tomorrow", -1: "yesterday"][day]
+                if let word, named.keys.contains(day), let usual { named.updateValue("\(usual), \(word)", forKey: day) }
+                else if word != nil || !named.keys.contains(day) { named.updateValue(word, forKey: day) }
             }
         }
         let words = Words(question)

@@ -8,8 +8,8 @@
 //
 //  A list with the month in a heading and only "Saturday 2nd" under it has the month put to each date, when the weekday
 //  agrees. Without it Lil told Kev there was no Liverpool game that weekend, from the club's own list (2026-12-28). Asked
-//  again on that page, "this weekend" still failed 3 of 3 with "(this Saturday)" beside the game, and was right 2 of 3 with
-//  "(this weekend)": a day is called what the question calls it.
+//  again on that page, "who do Liverpool play on Saturday?" is right (8 of 8), but "do Liverpool play this weekend?" only
+//  about half the time (4 of 10, and 5 of 10 on ESPN's), with "(this weekend)" beside the game: Lil's own slip, still open.
 //
 //  Only for those questions: with headings on everything, Lil stopped finding a ferry's times (2026-12-28).
 //
@@ -41,8 +41,8 @@ enum PageDays {
     /// date, 2 a month on its own, 3 to 5 a weekday, its day and where the day ends.
     private static let listed = expression(
         "\\d{1,2}\(ordinal)(?: of)? (\(month))\\b|(?<![A-Za-z])((?:January|February|March|April|May|June|July|August|September"
-            + "|October|November|December))\\b(?!\\.? \\d)|(?<![A-Za-z])(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? (\\d{1,2})(st|nd|rd|th)\\b"
-            + "(?!(?: of)? \(month))"
+            + "|October|November|December))\\b(?!\\.? \\d{1,2}(?!\\d))|(?<![A-Za-z])(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:s|nes|rs|ur)?(?:day)?,? (\\d{1,2})(st|nd|rd|th)\\b"
+            + "(?!(?: of)? \(month)\\b)"
     )
 
     private static func expression(_ pattern: String) -> NSRegularExpression? {
@@ -52,9 +52,10 @@ enum PageDays {
     /// A passage's heading this far in is its own: it needs no other.
     private static let ownHeading = 25
 
-    /// For each passage, the day heading it sits under on its page, when it doesn't open with one.
-    static func headings(_ passages: [PagePassages.Passage]) -> [PagePassages.Passage.Place: String] {
-        guard let heading else { return [:] }
+    /// Each passage with the day heading it sits under on its page, when it doesn't open with one. Give it a page's passages
+    /// all together: with some left out, a later one would get a heading from long before it.
+    static func headed(_ passages: [PagePassages.Passage]) -> [PagePassages.Passage] {
+        guard let heading else { return passages }
         var under: [PagePassages.Passage.Place: String] = [:]
         var last: [Int: String] = [:]
         for passage in passages.sorted(by: { ($0.page, $0.order) < ($1.page, $1.order) }) {
@@ -65,7 +66,7 @@ enum PageDays {
             }
             if let day = found.last { last[passage.page] = text.substring(with: day.range) }
         }
-        return under
+        return passages.map { .init(page: $0.page, order: $0.order, text: $0.text, day: under[$0.place]) }
     }
 
     /// The passages with a month put to each "Saturday 2nd" that has only a heading for one. The weekday has to agree with the
@@ -77,12 +78,14 @@ enum PageDays {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
         let now = gregorian.component(.year, from: today)
+        /// The nearest such date only, as `dates` reads it: May 2026 and January 2027 have the same weekdays.
         func agrees(_ day: Int, _ month: Int, _ weekday: Int) -> Bool {
-            (now - 1 ... now + 1).contains { year in
-                guard let date = gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) else { return false }
-                return gregorian.component(.day, from: date) == day && gregorian.component(.weekday, from: date) == weekday
-                    && abs(date.timeIntervalSince(today)) < 300 * 86400
-            }
+            let nearest = (now - 1 ... now + 1)
+                .compactMap { gregorian.date(from: DateComponents(year: $0, month: month, day: day, hour: 12)) }
+                .min { abs($0.timeIntervalSince(today)) < abs($1.timeIntervalSince(today)) }
+            return nearest.map {
+                gregorian.component(.day, from: $0) == day && gregorian.component(.weekday, from: $0) == weekday
+            } ?? false
         }
         var under: [Int: Int] = [:]
         var written: [PagePassages.Passage.Place: String] = [:]
