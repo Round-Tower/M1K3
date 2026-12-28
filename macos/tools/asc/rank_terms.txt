@@ -20,6 +20,16 @@ offline chatbot
 on device llm
 privacy ai
 speech to text
+# 2.0 title and subtitle phrases (2026-12-28; the baseline is logged before the rename goes live)
+ai agent
+local ai agent
+offline ai agent
+local ai chat
+offline ai chat
+offline assistant
+no internet ai
+talking ai
+on device ai
 # the models we ship (2026-12-24): watched, never in the keyword field (2.3.7, other companies' names)
 qwen
 gemma 4
