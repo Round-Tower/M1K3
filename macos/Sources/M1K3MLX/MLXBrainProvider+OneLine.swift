@@ -16,8 +16,8 @@ import MLXLMCommon
 import os
 
 extension MLXBrainProvider: OneLineAnswering {
-    /// A tool's name and a search: more than this is not a pick.
-    static let oneLineTokens = 28
+    /// A tool's name and a search. A line that needs more is dropped, not used cut: half a web address is another page.
+    static let oneLineTokens = 40
 
     static func answersInOneLine(_ modelID: String) -> Bool {
         modelID == "mlx-community/Qwen3.5-4B-MLX-4bit"
@@ -30,13 +30,17 @@ extension MLXBrainProvider: OneLineAnswering {
             return try await MLXGuardedEvaluation.during("M1K3 pick") {
                 let container = try await ensureLoaded()
                 let key = PersonaCacheKey(modelID: modelIdentifier, toolNames: [], personaText: instructions)
+                try Task.checkCancellation()
                 if !linePrefix.contains(key) {
+                    let round = linePrefix.round
                     try await renderPersonaPrefix(container: container, specs: nil, key: key, into: linePrefix)
+                    // Released while it was being read: don't leave it behind.
+                    if linePrefix.round != round { linePrefix.invalidate() }
                 }
                 try Task.checkCancellation()
                 guard let seed = linePrefix.snapshot(for: key) else { return nil }
                 let line = OSAllocatedUnfairLock(initialState: "")
-                try await InferenceIntent.withThinking(false) {
+                let ranOut = try await InferenceIntent.withThinking(false) {
                     try await InferenceIntent.withExact {
                         try await runSeededPlainTurn(
                             container: container, seed: seed, persona: instructions, prompt: message, label: "pick",
@@ -44,7 +48,7 @@ extension MLXBrainProvider: OneLineAnswering {
                         ) { piece in line.withLock { $0 += piece } }
                     }
                 }
-                return line.withLock { $0 }
+                return ranOut ? nil : line.withLock { $0 }
             }
         } catch {
             if !(error is CancellationError) {

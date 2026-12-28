@@ -30,7 +30,9 @@ private final class Liner: OneLineAnswering, @unchecked Sendable {
     let line: String?
     let waits: Bool
     let asked = Mutex<[(instructions: String, message: String)]>([])
-    let stopped = Mutex(false)
+    /// A line for each time it is asked, and one for each time it is stopped while waiting.
+    let started = AsyncStream.makeStream(of: Void.self)
+    let stopped = AsyncStream.makeStream(of: Void.self)
 
     init(_ line: String?, waits: Bool = false) {
         self.line = line
@@ -39,9 +41,10 @@ private final class Liner: OneLineAnswering, @unchecked Sendable {
 
     func oneLine(instructions: String, message: String) async -> String? {
         asked.withLock { $0.append((instructions, message)) }
+        started.continuation.yield()
         if waits {
             try? await Task.sleep(for: .seconds(3600))
-            stopped.withLock { $0 = Task.isCancelled }
+            if Task.isCancelled { stopped.continuation.yield() }
         }
         return line
     }
@@ -59,9 +62,11 @@ private final class Liner: OneLineAnswering, @unchecked Sendable {
 private struct Picker: ToolPicking {
     let tool: String
     var waits = false
+    var fails = false
 
     func pickTool(message _: String, instructions _: String) async throws -> (tool: String, query: String) {
         if waits { try await Task.sleep(for: .seconds(3600)) }
+        if fails { throw InferenceError.providerUnavailable("Apple Intelligence is unavailable (modelNotReady)") }
         return (tool, "apple's words")
     }
 }
@@ -142,18 +147,43 @@ struct LilPickTests {
     @Test("Lil is still loading: Apple's pick is taken, and Lil is told to stop")
     func appleFirst() async {
         let lil = Liner("web_search: late", waits: true)
-        let result = await cascade(lil, Picker(tool: "datetime"))
-        #expect(result.pick?.tool == "datetime" && result.stages == [.picker])
-        while !lil.asked.withLock({ $0.isEmpty }), !lil.stopped.withLock({ $0 }) {
-            await Task.yield()
+        let race = await LilPick.race(
+            lil: { await LilPick.pick(with: lil, question: "q", menu: Self.menu, before: nil) },
+            // Apple answers once Lil has been asked.
+            other: { () async -> String in
+                for await _ in lil.started.stream {
+                    break
+                }
+                return "apple"
+            }
+        )
+        #expect(race.other == "apple" && race.lil == nil)
+        // Ends only when Lil was stopped.
+        for await _ in lil.stopped.stream {
+            break
         }
     }
 
     @Test("stopped by the person while both are thinking: no pick, and the wait ends")
     func stopped() async {
-        let turn = Task { await cascade(Liner("web_search: x", waits: true), Picker(tool: "none", waits: true)) }
+        let lil = Liner("web_search: x", waits: true)
+        let turn = Task { await cascade(lil, Picker(tool: "none", waits: true)) }
+        for await _ in lil.started.stream {
+            break
+        }
         turn.cancel()
         #expect(await turn.value.pick == nil)
+        for await _ in lil.stopped.stream {
+            break
+        }
+    }
+
+    @Test("Apple's model is off: Lil's web pick is used, and with none the turn goes where it always did")
+    func appleFails() async {
+        let picked = await cascade(Liner("web_search: Liverpool next match"), Picker(tool: "", fails: true))
+        #expect(picked.pick?.query == "Liverpool next match" && picked.stages == [.lil])
+        let neither = await cascade(Liner("none"), Picker(tool: "", fails: true))
+        #expect(neither.pick == nil && neither.stages == [.pickerFailed])
     }
 
     @Test("with no Lil the cascade is what it was")

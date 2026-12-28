@@ -41,6 +41,17 @@ struct DayWordsTests {
         ("who won last Monday?", "Monday was 21 December."),
         ("what have they got on Thursday?", "Thursday is 31 December."),
         ("is it open today and tomorrow?", "Today is Monday 28 December. Tomorrow is Tuesday 29 December."),
+        ("who played on Saturday?", "Saturday was 26 December."),
+        ("who beat Liverpool on Saturday?", "Saturday was 26 December."),
+        ("Saturday's results", "Saturday was 26 December."),
+        ("what are today's fixtures?", "Today is Monday 28 December."),
+        ("what’s on tonight’s telly?", "Today is Monday 28 December."),
+        ("who's playing on Wednesday?", "Wednesday is 30 December."),
+        ("was the match moved to Saturday?", "The last Saturday was 26 December, and the next is, 2 January."),
+        ("can they beat Villa on Saturday?", "The last Saturday was 26 December, and the next is, 2 January."),
+        ("how did they do on Monday?", "The last Monday was 21 December, and today is one, 28 December."),
+        ("anything on at the weekend?", "This weekend is Saturday 2 January and Sunday 3 January."),
+        ("how did they do at the weekend?", "Last weekend was Saturday 26 December and Sunday 27 December."),
     ])
     func dates(question: String, expected: String) throws {
         #expect(try note(question) == expected)
@@ -79,6 +90,16 @@ struct DayWordsTests {
         #expect(try note("is it open tomorrow?", on: "2026-12-31") == "Tomorrow is Friday 1 January.")
         #expect(try note("who won yesterday?", on: "2027-03-29") == "Yesterday was Sunday 28 March.")
         #expect(try note("is it open on Monday?", on: "2027-03-26") == "Monday is 29 March.")
+    }
+
+    /// Santiago puts its clocks forward at midnight, so 5 September 2027 starts at one.
+    @Test("where the clocks change at midnight")
+    func midnightClocks() throws {
+        var santiago = Calendar(identifier: .gregorian)
+        santiago.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let day = try #require(santiago.date(from: DateComponents(year: 2027, month: 9, day: 5, hour: 9)))
+        #expect(DayWords.note("open tomorrow?", now: day, calendar: santiago) == "Tomorrow is Monday 6 September.")
+        #expect(DayWords.note("who won yesterday?", now: day, calendar: santiago) == "Yesterday was Saturday 4 September.")
     }
 
     @Test("the line goes under the question, in brackets")

@@ -352,7 +352,8 @@ public enum ToolRouterWiring {
         if let lil {
             let first = await LilPick.race(
                 lil: { await LilPick.pick(with: lil, question: question, menu: menu, before: before) },
-                other: { await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain) }
+                other: { await attempt(with: fallback, question: question, menu: menu, before: before, chain: chain) },
+                useful: { $0.failure == nil }
             )
             if let pick = first.lil {
                 let took = Int(started.duration(to: .now) / .milliseconds(1))

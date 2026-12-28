@@ -112,25 +112,29 @@ enum PagePassages {
         _ passages: [Passage], scores: [Float], titles: [Int: String], today: Date? = nil
     ) -> [(page: Int, text: String)] {
         guard passages.count == scores.count else { return [] }
-        let headings = today == nil ? [:] : PageDays.headings(passages)
-        func opening(_ passage: Passage) -> String {
-            headings[passage.place].map { "[\($0)] " } ?? ""
+        if let today {
+            // Marked first, so what the marks add counts towards the size.
+            let headings = PageDays.headings(passages)
+            let dated = passages.map { passage in
+                let opening = headings[passage.place].map { "[\($0)] " } ?? ""
+                return Passage(page: passage.page, order: passage.order, text: PageDays.marked(opening + passage.text, today: today))
+            }
+            return best(dated, scores: scores, titles: titles.mapValues { PageDays.marked($0, today: today) })
         }
         var kept: [Passage] = []
         var pages = Set<Int>()
         var used = 0
         for (passage, _) in zip(passages, scores).sorted(by: { $0.1 > $1.1 }) {
             let title = pages.contains(passage.page) ? 0 : (titles[passage.page]?.count ?? 0) + 1
-            let cost = opening(passage).count + passage.text.count + 2 + title
+            let cost = passage.text.count + 2 + title
             if used + cost > budget { break }
             used += cost
             pages.insert(passage.page)
             kept.append(passage)
         }
         return pages.sorted().map { page in
-            let texts = kept.filter { $0.page == page }.sorted { $0.order < $1.order }.map { opening($0) + $0.text + " …" }
-            let text = ([titles[page]].compactMap(\.self) + [texts.joined(separator: " ")]).joined(separator: "\n")
-            return (page, today.map { PageDays.marked(text, today: $0) } ?? text)
+            let texts = kept.filter { $0.page == page }.sorted { $0.order < $1.order }.map { $0.text + " …" }
+            return (page, ([titles[page]].compactMap(\.self) + [texts.joined(separator: " ")]).joined(separator: "\n"))
         }
     }
 

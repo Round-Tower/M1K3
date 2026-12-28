@@ -55,8 +55,8 @@ enum PageDays {
         return under
     }
 
-    /// `text` with "(today)", "(tomorrow)" or "(yesterday)" after a date that is, "(this Saturday)" or "(last Saturday)"
-    /// after one within six days, and "(past)" after an earlier one that gives its year. A date with no year is taken as the nearest one.
+    /// `text` with "(today)", "(tomorrow)" or "(yesterday)" after a date that is, "(this Saturday)", "(in 5 days)" or
+    /// "(last Saturday)" after one within six days, and "(past)" after an earlier one that gives its year. A date with no year is taken as the nearest one.
     static func marked(_ text: String, today: Date, calendar: Calendar = .current) -> String {
         guard let date else { return text }
         let source = text as NSString
@@ -79,11 +79,12 @@ enum PageDays {
     private static func label(day: Int, month: Int, year: Int?, today: Date, calendar: Calendar) -> String? {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
-        let start = gregorian.startOfDay(for: today)
+        // Noon to noon: where the clocks change at midnight, a day counted from its start can come out as none.
+        let start = gregorian.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today
         func away(_ year: Int) -> Int? {
-            let parts = DateComponents(year: year, month: month, day: day)
+            let parts = DateComponents(year: year, month: month, day: day, hour: 12)
             guard let date = gregorian.date(from: parts), gregorian.component(.day, from: date) == day else { return nil }
-            return gregorian.dateComponents([.day], from: start, to: gregorian.startOfDay(for: date)).day
+            return gregorian.dateComponents([.day], from: start, to: date).day
         }
         func weekdayName(_ days: Int) -> String {
             let index = (gregorian.component(.weekday, from: start) - 1 + days + 14) % 7
@@ -95,7 +96,10 @@ enum PageDays {
         case 0: return "today"
         case 1: return "tomorrow"
         case -1: return "yesterday"
-        case let days? where (2 ... 6).contains(days): return "this \(weekdayName(days))"
+        // "This Saturday" only within the week, Monday to Sunday: on a Sunday, "this weekend" is not next week's.
+        case let days? where (2 ... 6).contains(days):
+            let left = (8 - gregorian.component(.weekday, from: start)) % 7
+            return days <= left ? "this \(weekdayName(days))" : "in \(days) days"
         case let days? where (-6 ... -2).contains(days): return "last \(weekdayName(days))"
         case let days? where days < 0 && year != nil: return "past"
         default: return nil

@@ -232,10 +232,12 @@ struct DayWordTurnTests {
     @Test("the line is under the question, in the check and in the answer, and the search knows")
     func told() async throws {
         let result = try await turn("who's playing tomorrow?", checks: true)
-        let line = try #require(DayWords.note("who's playing tomorrow?"))
+        // The shape of the line, not today's date: a turn over midnight would read another day.
+        let line = try #require(result.prompts.last?.split(separator: "\n").last)
+        #expect(line.hasPrefix("(Tomorrow is ") && line.hasSuffix(".)"))
         try #require(result.prompts.count == 2)
-        #expect(result.prompts[0].contains("QUESTION: who's playing tomorrow?\n(\(line))\n"))
-        #expect(result.prompts[1].hasSuffix("USER: who's playing tomorrow?\n(\(line))"))
+        #expect(result.prompts[0].contains("QUESTION: who's playing tomorrow?\n\(line)\n"))
+        #expect(result.prompts[1].hasSuffix("USER: who's playing tomorrow?\n\(line)"))
         #expect(result.calls == ["web_search(fixtures) about a day"])
     }
 
@@ -344,7 +346,7 @@ struct LookupCheckTurnTests {
         #expect(slow.prompts.last == brain.prompts[0])
     }
 
-    @Test("its odds are read against the measured cut", arguments: [(-3.0, true), (-2.9, false), (0, false), (-9, true)])
+    @Test("its odds are read against the measured cut", arguments: [(-3.25, true), (-3.2, false), (0, false), (-9, true)])
     func oneReadingCut(odds: Double, missing: Bool) async throws {
         let brain = try await once(odds, ["Answer."])
         #expect(brain.prompts.count == 1)

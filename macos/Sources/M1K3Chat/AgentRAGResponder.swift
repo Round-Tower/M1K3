@@ -1337,6 +1337,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ToolDispatch.plan($0, palette: tools, question: question)
         }
         let asksAboutADay = namesDays && DayWords.areIn(question)
+        // Read once: the page's marks and the question's line must agree across midnight.
+        let askedAt = Date()
         var ran: [(plan: ToolDispatch.Plan, output: String)] = []
         var budget = ToolDispatch.observationBudget
         var failures = 0
@@ -1345,7 +1347,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
             // A lone web search: the pieces of its pages say which day they are, when the question is about one.
-            let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? Date() : nil
+            let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? askedAt : nil
             let ranTool = await AskedDay.$today.withValue(today) { try? await step.tool.execute(input: step.input) }
             guard let result = ranTool, !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.
@@ -1397,7 +1399,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .joined(separator: "\n\n")
         let oneSearch = plans.count == 1 && ran[0].plan.tool.name == "web_search"
         // The question as the answer reads it; everything else about the turn is judged on what was typed.
-        let asked = oneSearch && asksAboutADay ? DayWords.explained(question) : question
+        let asked = oneSearch && asksAboutADay ? DayWords.explained(question, now: askedAt) : question
         var notThere = false
         var replayed = history
         // However this turn ends, a page read for its check and not used goes with it.

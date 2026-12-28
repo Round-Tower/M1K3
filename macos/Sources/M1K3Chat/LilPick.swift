@@ -76,19 +76,28 @@ enum LilPick {
 
     /// Whichever is of use first: `lil`'s pick when it makes one, else `other`'s answer. Both start now, so a message only
     /// `other` can place waits no longer than before. The one not needed is stopped, and not waited for.
+    /// An `other` that failed (`useful`) isn't an answer: Apple's model fails at once where it is off, and Lil's pick is
+    /// then the only one there is.
     static func race<Other: Sendable>(
-        lil: @escaping @Sendable () async -> ToolPick?, other: @escaping @Sendable () async -> Other
+        lil: @escaping @Sendable () async -> ToolPick?, other: @escaping @Sendable () async -> Other,
+        useful: @Sendable (Other) -> Bool = { _ in true }
     ) async -> (lil: ToolPick?, other: Other?) {
         let (arrivals, arrive) = AsyncStream.makeStream(of: Arrival<Other>.self)
         let first = Task { arrive.yield(.lil(await lil())) }
         let second = Task { arrive.yield(.other(await other())) }
         return await withTaskCancellationHandler {
+            var failed: Other?
+            var lilIsDone = false
             for await arrival in arrivals {
                 switch arrival {
-                case .lil(nil): continue
+                case .lil(nil):
+                    lilIsDone = true
+                    if let failed { return (nil, failed) }
                 case let .lil(pick):
                     second.cancel()
                     return (pick, nil)
+                case let .other(answer) where !useful(answer) && !lilIsDone:
+                    failed = answer
                 case let .other(answer):
                     first.cancel()
                     return (nil, answer)

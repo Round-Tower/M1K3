@@ -17,8 +17,8 @@ struct PageDaysTests {
         return calendar
     }()
 
-    private func marked(_ text: String) throws -> String {
-        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+    private func marked(_ text: String, on day: String = "2026-12-28") throws -> String {
+        let today = try #require(ISO8601DateFormatter().date(from: "\(day)T12:00:00Z"))
         return PageDays.marked(text, today: today, calendar: calendar)
     }
 
@@ -37,6 +37,22 @@ struct PageDaysTests {
     ])
     func near(text: String, expected: String) throws {
         #expect(try marked(text) == expected)
+    }
+
+    /// The question's "this weekend" is this one, so next week's Saturday can't be "this Saturday".
+    @Test("a day in next week is so many days away")
+    func nextWeek() throws {
+        #expect(try marked("9 January", on: "2027-01-03") == "9 January (in 6 days)")
+        #expect(try marked("Tuesday 5 January", on: "2027-01-01") == "Tuesday 5 January (in 4 days)")
+        #expect(try marked("Sunday 3 January", on: "2027-01-01") == "Sunday 3 January (this Sunday)")
+    }
+
+    @Test("where the clocks change at midnight, tomorrow is still tomorrow")
+    func midnightClocks() throws {
+        var santiago = Calendar(identifier: .gregorian)
+        santiago.timeZone = try #require(TimeZone(identifier: "America/Santiago"))
+        let day = try #require(santiago.date(from: DateComponents(year: 2027, month: 9, day: 5, hour: 9)))
+        #expect(PageDays.marked("5 September, 6 September", today: day, calendar: santiago) == "5 September (today), 6 September (tomorrow)")
     }
 
     @Test("everything else is left alone", arguments: [
