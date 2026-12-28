@@ -99,13 +99,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
+  "key": "A short note every couple of hours. Kept on this Mac for a week.",
   "locale": "de",
+  "value": "Alle paar Stunden eine kurze Notiz. Wird eine Woche lang auf diesem Mac aufbewahrt.",
   "review": true,
-  "value": "Eine Testhilfe: zeigt Kontext-Tokens und tokens/sec unter jeder Antwort von Lil oder Big. Mini (Apples On-Device-Modell) meldet keine Generierungsstatistik.",
-  "note": "Lower-case „zeigt“ after the colon, because what follows is not a full sentence (it has no subject).",
-  "english": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
-  "sheet": "f649f96586f66850"
+  "english": "A short note every couple of hours. Kept on this Mac for a week.",
+  "sheet": "d920441fc5b6c8df"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -185,6 +184,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "Background alerts say an answer or a brain is ready, never what the answer says.",
+  "locale": "de",
+  "value": "Hinweise im Hintergrund sagen, dass eine Antwort oder ein Hirn bereit ist, nie, was in der Antwort steht.",
+  "review": true,
+  "english": "Background alerts say an answer or a brain is ready, never what the answer says.",
+  "sheet": "46a3f835a37074c2"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Brain at Home — serving ^[%@ device](inflect: true)",
   "locale": "de",
   "review": true,
@@ -192,16 +200,6 @@
   "note": "Review set to true: this is Brain at Home's ambient honesty caption (MenuBarPopover.swift:325), which tells the person this Mac is serving other devices. Inflection gives „1 Gerät“ / „2 Geräte“. The em dash is a spaced German en dash.",
   "english": "Brain at Home — serving ^[%@ device](inflect: true)",
   "sheet": "643fdfa7c326fd0d"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
-  "locale": "de",
-  "review": true,
-  "value": "„Integriert“ ist Apples Standardstimme. Die M1K3-Stimme lädt ein neuronales Stimmmodell herunter und läuft vollständig offline. Der Charakter prägt den Klang – Clean ist die volle Bandbreite, M1K3 der typische Sound, Radio klingt eher nach Lo-Fi. Klick auf „Hörprobe“, um zu vergleichen.",
-  "note": "Three cross-catalog dependencies: (1) „Hörprobe“ must equal the German 'Hear a sample' button, which isn't drafted in de yet. (2) 'Clean' and 'Radio' are localised in Sources/M1K3Voice (VoiceCharacter.displayName), so if the de Clean becomes something else, this sentence must follow. (3) DownloadCatalogue.swift:295 marks 'M1K3 Voice' as 'never translated', which conflicts with the term table's „M1K3-Stimme“. 'entirely offline' is kept literal.",
-  "english": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
-  "sheet": "427a30ef05c8a686"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -327,16 +325,6 @@
   "note": "'machine' is rendered as „Gerät“, and 'only' is kept as „nur“. 'who called in' becomes „wer sich gemeldet hat“.",
   "english": "Every couple of hours M1K3 can take stock — what it learned, who called in, how the machine is doing — and write a short note. Turn it on in Settings → M1K3. Kept on this machine only.",
   "sheet": "f9082309d13d8791"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "locale": "de",
-  "review": true,
-  "value": "Alle paar Stunden zieht M1K3 Bilanz und schreibt eine kurze Notiz. Wird auf diesem Gerät aufbewahrt, auf eine Woche begrenzt und nie als Fakten ins Gedächtnis übernommen.",
-  "note": "„nie als Fakten gemerkt“ is an awkward passive of the reflexive „sich merken“. „nie als Fakten ins Gedächtnis übernommen“ keeps 'never' at full strength.",
-  "english": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "sheet": "84902da5c4dcbc25"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -717,16 +705,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "locale": "de",
-  "review": true,
-  "value": "Meldet sich, wenn eine lange Antwort fertig ist oder ein Hirn geladen wurde – nur solange M1K3 im Hintergrund ist, nie mit der Antwort selbst.",
-  "note": "The batch says review:false, but this line says what the notification never carries, so it is privacy copy. 'only' → „nur“ and 'never' → „nie“, both literal. 'a brain loads' means loaded and ready to use, not downloaded.",
-  "english": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "sheet": "5f90f958d429f673"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Private Cloud Compute",
   "locale": "de",
   "review": true,
@@ -770,15 +748,6 @@
   "value": "Eine bestimmte Erinnerung aus M1K3s privatem Gedächtnisgraphen abrufen.",
   "english": "Recall a specific memory from M1K3's private memory graph.",
   "sheet": "f77b0b9328ab080a"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "locale": "de",
-  "review": true,
-  "value": "Zeichne einen Anruf über die Chat-Symbolleiste auf (erfordert Zustimmung). Ist die Transkription aktiviert, wird eine beendete Aufnahme transkribiert, zusammengefasst, verschlüsselt und indexiert – auf dem Gerät.",
-  "english": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "sheet": "4c13ab7772a55a41"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -905,15 +874,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "locale": "de",
-  "review": true,
-  "value": "Kurze Hinweistöne bei Fehlern, gespeicherten Erinnerungen und wenn der Sprachmodus aufwacht – nie über M1K3s Stimme hinweg. Der Einwahlton ertönt, während ein Hirn geladen wird, und hat einen eigenen Schalter, da er in Schleife läuft.",
-  "english": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "sheet": "ec5c4caa25052729"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Show documents & calls in Spotlight",
   "locale": "de",
   "review": true,
@@ -952,13 +912,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
+  "key": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "locale": "de",
+  "value": "Vorschläge von M1K3 und verbundenen Agenten warten in deinem Eingang. Nur du kannst ein To-do annehmen oder schließen.",
   "review": true,
-  "value": "Vorschläge von M1K3 und verbundenen Agenten landen in deinem Eingang und bleiben ausstehend. Nur du kannst ein To-do annehmen oder schließen.",
-  "note": "Reviewer: 'landen als ausstehend' was a calque; restructured so pending reads as a state. Flagged review:true because 'Only you can' limits what connected agents may do (a permission promise); 'Nur' kept exact.",
-  "english": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
-  "sheet": "3d0ffced15f64c46"
+  "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
+  "sheet": "35ae537bb003c9e2"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -999,12 +958,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "de",
-  "value": "Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann die betroffene Sitzung begann, das Hirn, die Versionen von App und macOS und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieser Mac aufbewahrt hat. Nichts, was du getippt oder gesagt hast, geht mit. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit der fertig ausgefüllten Nachricht. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du da gerade gemacht hast, ergänze es am Ende: Das hilft am meisten.",
+  "value": "Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann diese Sitzung begann und wann der nächste Start es bemerkt hat, was M1K3 gerade tat, das Hirn, das Modell dieses Macs, die Versionen von App und macOS und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieser Mac aufbewahrt hat. Nichts, was du getippt oder gesagt hast, geht mit. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit der fertig ausgefüllten Nachricht. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du da gerade gemacht hast, ergänze es ganz oben: Das hilft am meisten.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "a263b417ae98c472"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "6faca6ee46147012"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -1111,6 +1070,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "locale": "de",
+  "value": "Mit eingeschalteter Transkription werden Anrufe zusammengefasst und durchsuchbar, alles auf diesem Mac.",
+  "review": true,
+  "english": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "sheet": "f52c4071062c458e"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Write a short description of this photo and remember it. The description stays on this device.",
   "locale": "de",
   "review": true,
@@ -1208,6 +1176,24 @@
   "note": "Marked review: the heading of a device-approval prompt (Brain at Home pairing), which asks permission.",
   "english": "“%@” wants to pair",
   "sheet": "656c7c9088d6bcbd"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Nothing is sent until you send it.",
+  "locale": "de",
+  "value": "Nichts wird gesendet, bis du es sendest.",
+  "review": true,
+  "english": "Nothing is sent until you send it.",
+  "sheet": "f5464123fd10b2ff"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Shared text",
+  "locale": "de",
+  "value": "Geteilter Text",
+  "review": true,
+  "english": "Shared text",
+  "sheet": "d059ceed1ce212be"
  },
  {
   "catalog": "M1K3iOSApp/InfoPlist.xcstrings",
@@ -1334,7 +1320,8 @@
   "key": "Apple Intelligence is still getting ready on this device",
   "locale": "de",
   "review": true,
-  "value": "Apple Intelligence wird auf diesem Gerät noch vorbereitet"
+  "value": "Apple Intelligence wird auf diesem Gerät noch vorbereitet",
+  "sheet": "1107c8722a442067"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1354,14 +1341,6 @@
   "note": "Same as item 25 but the English ends in …; kept the single ellipsis character, spaced as in the term table.",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "687e51f83ec835fc"
- },
- {
-  "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "english": "Apple's built-in on-device model. No download needed.",
-  "key": "Apple's built-in on-device model. No download needed.",
-  "locale": "de",
-  "review": true,
-  "value": "Apples integriertes Modell auf dem Gerät. Kein Download nötig."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1487,7 +1466,8 @@
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "de",
   "review": true,
-  "value": "Der Datensparmodus ist an, daher kann es langsam gehen."
+  "value": "Der Datensparmodus ist an, daher kann es langsam gehen.",
+  "sheet": "67ccb3d53baf68f8"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1540,7 +1520,8 @@
   "key": "On mobile data. Wi-Fi is faster.",
   "locale": "de",
   "review": true,
-  "value": "Über mobile Daten. WLAN ist schneller."
+  "value": "Über mobile Daten. WLAN ist schneller.",
+  "sheet": "90343b5e8955376a"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1733,7 +1714,8 @@
   "key": "Sends one notification when %@ has finished downloading.",
   "locale": "de",
   "review": true,
-  "value": "Sendet eine Mitteilung, sobald %@ fertig geladen ist."
+  "value": "Sendet eine Mitteilung, sobald %@ fertig geladen ist.",
+  "sheet": "f5c241aa130d774a"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -1828,12 +1810,12 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "de",
-  "value": "Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann die Sitzung begann, das Hirn, die App- und Systemversionen und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieses Gerät gespeichert hat. Nichts, was du getippt oder gesagt hast, wird mitgeschickt. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit allem schon ausgefüllt. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du gerade gemacht hast, ergänz es am Ende: Das hilft am meisten.",
+  "value": "Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann die Sitzung begann und wann der nächste Start es bemerkt hat, was M1K3 gerade tat, das Hirn, wie viel Arbeitsspeicher es hatte, das Modell dieses Geräts, die App- und Systemversionen und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieses Gerät gespeichert hat. Nichts, was du getippt oder gesagt hast, wird mitgeschickt. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit allem schon ausgefüllt. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du gerade gemacht hast, ergänz es ganz oben: Das hilft am meisten.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "8b87c1e685f23471"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "fb77da3530d79e5d"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -2150,33 +2132,24 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
+  "key": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
   "locale": "de",
+  "plural": {
+   "one": "%lld Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest.",
+   "other": "%lld Dateien warten. Sie kommen ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest."
+  },
   "review": true,
-  "value": "Eine komplett lokale Engine – Gespräche über mehrere Runden, Gedächtnis und Nachdenken, das mit dir Schritt hält. Läuft vollständig auf deiner Vision Pro.",
-  "note": "Says where it runs (stays on device), so it is held for review. „deiner“ follows Apple's feminine „die Apple Vision Pro“.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
-  "sheet": "fdd2b2e932ad249f"
+  "english": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
+  "sheet": "2c849063d65a1349"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
+  "key": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
   "locale": "de",
+  "value": "1 Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest.",
   "review": true,
-  "value": "Eine komplett lokale Engine – Gespräche über mehrere Runden, Gedächtnis und Nachdenken, das mit dir Schritt hält. Läuft vollständig auf deinem Gerät.",
-  "note": "Says where it runs (stays on device), so it is held for review.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
-  "sheet": "a8346dd0575f6cc4"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "locale": "de",
-  "review": true,
-  "value": "Eine komplett lokale Engine – Gespräche über mehrere Runden, Gedächtnis und Nachdenken, das mit dir Schritt hält. Läuft vollständig auf deinem Mac.",
-  "note": "„your machine“ is rendered as „deinem Mac“, as the comment says. Says where it runs, so it is held for review.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "sheet": "6e62e2fcbc10f8de"
+  "english": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
+  "sheet": "2db9e251e22693fa"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -2189,51 +2162,12 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your Vision Pro.",
-  "locale": "de",
-  "review": true,
-  "value": "M1K3s eigenes kleines Hirn, für Geräte ohne Apple Intelligence. Einmaliger Download. Läuft vollständig auf deiner Vision Pro.",
-  "note": "Says where it runs (stays on device), so it is held for review.",
-  "english": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your Vision Pro.",
-  "sheet": "a33283fda10549df"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your device.",
-  "locale": "de",
-  "review": true,
-  "value": "M1K3s eigenes kleines Hirn, für Geräte ohne Apple Intelligence. Einmaliger Download. Läuft vollständig auf deinem Gerät.",
-  "note": "Says where it runs (stays on device), so it is held for review.",
-  "english": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your device.",
-  "sheet": "22e21ccfd0a99229"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your machine.",
-  "locale": "de",
-  "review": true,
-  "value": "M1K3s eigenes kleines Hirn, für Geräte ohne Apple Intelligence. Einmaliger Download. Läuft vollständig auf deinem Mac.",
-  "note": "„your machine“ is rendered as „deinem Mac“, as the comment says. Held for review.",
-  "english": "A small brain of M1K3's own, for devices without Apple Intelligence. One-time download. Runs entirely on your machine.",
-  "sheet": "2ec440cb58e02072"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
   "key": "About %@, kept on this device",
   "locale": "de",
   "value": "Etwa %@, bleibt auf diesem Gerät",
   "review": true,
   "english": "About %@, kept on this device",
   "sheet": "01e8a9c1feef6c4f"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "locale": "de",
-  "review": true,
-  "value": "Apples integriertes On-Device-Modell. Kein Download. Der schnellste Einstieg.",
-  "english": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "sheet": "cb968ff6a3d30e60"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -2274,16 +2208,6 @@
   "note": "Changed from „läuft auf einem echten Gerät“, which can read as 'is running on a real device' (see item 3). The M1K3 Voice conflict from item 29 also applies: use „M1K3 Voice braucht ein echtes Gerät.“ if Kev rules it a name.",
   "english": "M1K3 Voice runs on a real device.",
   "sheet": "2755d8ec0ba859cd"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Maximum capability, fully local. The full M1K3.",
-  "locale": "de",
-  "review": true,
-  "value": "Maximale Leistung, komplett lokal. M1K3 in voller Stärke.",
-  "note": "„The full M1K3“ is rephrased so M1K3 gets no grammatical gender. It says the brain is fully local, so it is held for review.",
-  "english": "Maximum capability, fully local. The full M1K3.",
-  "sheet": "185244d0e7829cf3"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -2513,12 +2437,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
+  "key": "A short note every couple of hours. Kept on this Mac for a week.",
   "locale": "es",
+  "value": "Una nota breve cada par de horas. Se guarda en este Mac durante una semana.",
   "review": true,
-  "value": "Una ayuda para pruebas: muestra los tokens de contexto y los tokens/s bajo cada respuesta de Lil o Big. Mini (el modelo de Apple en el dispositivo) no informa de métricas de generación.",
-  "english": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
-  "sheet": "5e8e5af5a3f4b3c8"
+  "english": "A short note every couple of hours. Kept on this Mac for a week.",
+  "sheet": "a9187127b5816a58"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -2597,13 +2521,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
+  "key": "Background alerts say an answer or a brain is ready, never what the answer says.",
   "locale": "es",
+  "value": "Las alertas en segundo plano dicen que una respuesta está lista o que un cerebro está listo, nunca lo que dice la respuesta.",
   "review": true,
-  "value": "La voz integrada es la predeterminada de Apple. M1K3 Voice descarga un modelo de voz neuronal y funciona totalmente sin conexión. El carácter define el tono: Clean es la gama completa, M1K3 es el sonido característico y Radio tira a lo-fi. Haz clic en “Escuchar una muestra” para compararlas.",
-  "note": "Changed: a Spanish sentence can't open with a bare label ('Integrada es…', 'Carácter define…'), so it now says 'La voz integrada…' and 'El carácter…'. 'Pulsa' became 'Haz clic en', the usual macOS Spanish for a button. 'Escuchar una muestra' has to match the 'Hear a sample' button in its own batch, and 'integrada' has to match the Built-in tier label. Clean/Radio are preset names and stay in English. 'Totalmente sin conexión' is as strong as 'entirely offline'.",
-  "english": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
-  "sheet": "21959671aa9dfa18"
+  "english": "Background alerts say an answer or a brain is ready, never what the answer says.",
+  "sheet": "776d1ba401348e99"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -2737,16 +2660,6 @@
   "note": "'this machine' rendered as 'este Mac' (glossary: never ordenador/computadora); Spanish em dashes sit flush against the aside. 'who called in' is ambiguous in the source (phone calls vs connected agents); 'quién ha llamado' keeps the same ambiguity.",
   "english": "Every couple of hours M1K3 can take stock — what it learned, who called in, how the machine is doing — and write a short note. Turn it on in Settings → M1K3. Kept on this machine only.",
   "sheet": "034c8075fe893a83"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "locale": "es",
-  "review": true,
-  "value": "Cada par de horas, M1K3 hace balance y escribe una nota breve. Se guarda en este Mac, como máximo una semana, y nunca se recuerda como dato.",
-  "note": "'never remembered as facts' kept at full force; singular 'como dato' agrees with the one note (the plural 'como datos' read awkwardly).",
-  "english": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "sheet": "dd2a8414f5869d72"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -3119,16 +3032,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "locale": "es",
-  "review": true,
-  "value": "Te avisa cuando termina una respuesta larga o se carga un cerebro, solo mientras M1K3 está en segundo plano, y el aviso nunca incluye la respuesta en sí.",
-  "note": "Reviewer: 'nunca con la respuesta en sí' was ambiguous (could read as 'never at the same time as the reply'); the English means the notification never carries the reply text, so the subject is made explicit. 'only' and 'never' kept at the same force. Privacy line (what a notification shows), review true.",
-  "english": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "sheet": "2ffd4599a9c9ad2e"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Private Cloud Compute",
   "locale": "es",
   "review": true,
@@ -3172,16 +3075,6 @@
   "value": "Recupera un recuerdo concreto del grafo de memoria privado de M1K3.",
   "english": "Recall a specific memory from M1K3's private memory graph.",
   "sheet": "b769f9a1cdf2738b"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "locale": "es",
-  "review": true,
-  "value": "Graba una llamada desde la barra de herramientas del chat (requiere consentimiento). Con la transcripción activada, al detener una grabación se transcribe, se resume, se cifra y se indexa, todo en el dispositivo.",
-  "note": "Reviewer: the trailing ', en el dispositivo' read as attached to 'se indexa' only; the English dash scopes 'on-device' over all four steps, so 'todo en el dispositivo' restores that scope without strengthening the promise. Privacy line (consent, on-device processing).",
-  "english": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "sheet": "dc8bb563cd8b1529"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -3308,15 +3201,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "locale": "es",
-  "review": true,
-  "value": "Sonidos breves para errores, recuerdos guardados y el despertar del modo de voz; nunca por encima de la voz de M1K3. El sonido de módem suena mientras se carga un cerebro y tiene su propio interruptor, porque se repite en bucle.",
-  "english": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "sheet": "11d17c494a53cbd4"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Show documents & calls in Spotlight",
   "locale": "es",
   "review": true,
@@ -3355,13 +3239,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
+  "key": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "locale": "es",
+  "value": "Las sugerencias de M1K3 y de los agentes conectados esperan en tu bandeja de entrada. Solo tú puedes aceptar o cerrar una tarea.",
   "review": true,
-  "value": "Las sugerencias de M1K3 y de los agentes conectados llegan a tu bandeja de entrada como pendientes. Solo tú puedes aceptar o cerrar una tarea.",
-  "note": "Batch said review:false; kept true because it states who controls todos ('Only you'), a promise about connected agents. 'pendientes' is an adjective here, not the noun the glossary bans.",
-  "english": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
-  "sheet": "180007782a05378a"
+  "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
+  "sheet": "778157a606de0a1d"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -3402,12 +3285,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "es",
-  "value": "Este es el mensaje completo: que M1K3 no se cerró correctamente la última vez, cuándo empezó esa sesión, el cerebro, las versiones de la app y de macOS, y los resúmenes de cierres inesperados y errores del cerebro que este Mac haya guardado. No incluye nada de lo que escribiste o dijiste. Se envía a %@ desde tu propia app de correo, que se abre con el mensaje ya escrito. M1K3 no envía nada por sí mismo. Round Tower lo lee para averiguar qué falló y lo elimina si se lo pides. Si recuerdas lo que estabas haciendo, añádelo al final: es lo que más ayuda.",
+  "value": "Este es el mensaje completo: que M1K3 no se cerró correctamente la última vez, cuándo empezó esa sesión y cuándo lo detectó el siguiente inicio, qué estaba haciendo M1K3, el cerebro, el modelo de este Mac, las versiones de la app y de macOS, y los resúmenes de cierres inesperados y errores del cerebro que este Mac haya guardado. No incluye nada de lo que escribiste o dijiste. Se envía a %@ desde tu propia app de correo, que se abre con el mensaje ya escrito. M1K3 no envía nada por sí mismo. Round Tower lo lee para averiguar qué falló y lo elimina si se lo pides. Si recuerdas lo que estabas haciendo, añádelo al principio: es lo que más ayuda.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "1b0f2262849d1cf0"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "9b66ef02f5d563d9"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -3517,6 +3400,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "locale": "es",
+  "value": "Con la transcripción activada, las llamadas se resumen y se pueden buscar, todo en este Mac.",
+  "review": true,
+  "english": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "sheet": "f0509001d2814719"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Write a short description of this photo and remember it. The description stays on this device.",
   "locale": "es",
   "review": true,
@@ -3592,6 +3484,24 @@
   "value": "“%@” quiere emparejarse",
   "english": "“%@” wants to pair",
   "sheet": "fea7af9542654aee"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Nothing is sent until you send it.",
+  "locale": "es",
+  "value": "No se envía nada hasta que tú lo envíes.",
+  "review": true,
+  "english": "Nothing is sent until you send it.",
+  "sheet": "c1ee37c7ca80d48b"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Shared text",
+  "locale": "es",
+  "value": "Texto compartido",
+  "review": true,
+  "english": "Shared text",
+  "sheet": "be8c779b4ea354c0"
  },
  {
   "catalog": "M1K3iOSApp/InfoPlist.xcstrings",
@@ -3716,7 +3626,8 @@
   "key": "Apple Intelligence is still getting ready on this device",
   "locale": "es",
   "review": true,
-  "value": "Apple Intelligence aún se está preparando en este dispositivo"
+  "value": "Apple Intelligence aún se está preparando en este dispositivo",
+  "sheet": "6e86b784003e3954"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -3735,14 +3646,6 @@
   "value": "Apple Intelligence aún se está preparando en este dispositivo. Puede tardar un rato después de activarlo…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "4166fdcdcf0b0e06"
- },
- {
-  "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "english": "Apple's built-in on-device model. No download needed.",
-  "key": "Apple's built-in on-device model. No download needed.",
-  "locale": "es",
-  "review": true,
-  "value": "El modelo integrado de Apple en el dispositivo. No hace falta descargar nada."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -3868,7 +3771,8 @@
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "es",
   "review": true,
-  "value": "El modo de datos bajos está activado, así que puede tardar."
+  "value": "El modo de datos bajos está activado, así que puede tardar.",
+  "sheet": "fddf400a8901e6df"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -3921,7 +3825,8 @@
   "key": "On mobile data. Wi-Fi is faster.",
   "locale": "es",
   "review": true,
-  "value": "Con datos móviles. El Wi-Fi es más rápido."
+  "value": "Con datos móviles. El Wi-Fi es más rápido.",
+  "sheet": "a46e49cce24f5d86"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4115,7 +4020,8 @@
   "key": "Sends one notification when %@ has finished downloading.",
   "locale": "es",
   "review": true,
-  "value": "Envía una notificación cuando %@ termine de descargarse."
+  "value": "Envía una notificación cuando %@ termine de descargarse.",
+  "sheet": "6437783eff04c6a0"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4211,12 +4117,12 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "es",
-  "value": "Este es el mensaje completo: que M1K3 no se cerró correctamente la última vez, cuándo empezó esa sesión, el cerebro, las versiones de la app y del sistema, y los resúmenes de cierres inesperados y errores del cerebro que haya guardado este dispositivo. Nada de lo que escribiste o dijiste va incluido. Se envía a %@ desde tu propia app de correo, que se abre con el mensaje ya completado. M1K3 no envía nada por sí mismo. Round Tower lo lee para averiguar qué falló y lo elimina si se lo pides. Si recuerdas qué estabas haciendo, añádelo al final: es lo que más ayuda.",
+  "value": "Este es el mensaje completo: que M1K3 no se cerró correctamente la última vez, cuándo empezó esa sesión y cuándo lo detectó el siguiente inicio, qué estaba haciendo M1K3, el cerebro, la memoria RAM que tenía, el modelo de este dispositivo, las versiones de la app y del sistema, y los resúmenes de cierres inesperados y errores del cerebro que haya guardado este dispositivo. Nada de lo que escribiste o dijiste va incluido. Se envía a %@ desde tu propia app de correo, que se abre con el mensaje ya completado. M1K3 no envía nada por sí mismo. Round Tower lo lee para averiguar qué falló y lo elimina si se lo pides. Si recuerdas qué estabas haciendo, añádelo al principio: es lo que más ayuda.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "b388a456b393ae54"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "ed244fa78c29298f"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -4534,30 +4440,24 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
+  "key": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
   "locale": "es",
+  "plural": {
+   "one": "%lld archivo en espera. Pasará al cuadro de mensaje cuando respondas a la pregunta sobre Private Cloud.",
+   "other": "%lld archivos en espera. Pasarán al cuadro de mensaje cuando respondas a la pregunta sobre Private Cloud."
+  },
   "review": true,
-  "value": "Un motor totalmente local: conversación de varios turnos, memoria y un razonamiento que te sigue el ritmo. Funciona por completo en tu Vision Pro.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
-  "sheet": "100b35f586a5013f"
+  "english": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
+  "sheet": "b5db73b305457d5c"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
+  "key": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
   "locale": "es",
+  "value": "1 archivo en espera. Pasará al cuadro de mensaje cuando respondas a la pregunta sobre Private Cloud.",
   "review": true,
-  "value": "Un motor totalmente local: conversación de varios turnos, memoria y un razonamiento que te sigue el ritmo. Funciona por completo en tu dispositivo.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
-  "sheet": "19d0c5cbc8ef4a21"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "locale": "es",
-  "review": true,
-  "value": "Un motor totalmente local: conversación de varios turnos, memoria y un razonamiento que te sigue el ritmo. Funciona por completo en tu Mac.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "sheet": "57258c79b6df5a98"
+  "english": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
+  "sheet": "a8b52c766ba49c8a"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -4579,15 +4479,6 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "locale": "es",
-  "review": true,
-  "value": "El modelo integrado de Apple, en el dispositivo. Sin descarga. La forma más rápida de empezar.",
-  "english": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "sheet": "282daeac351b0705"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
   "key": "Besides model downloads, the one capability that sends anything off this Mac: every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "locale": "es",
   "review": true,
@@ -4605,15 +4496,6 @@
   "note": "The App Store lane's web-search privacy footer. The batch had review:false, but the line says what stays local, so review is set to true.",
   "english": "Every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "sheet": "edaa2a577e759813"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Maximum capability, fully local. The full M1K3.",
-  "locale": "es",
-  "review": true,
-  "value": "Máxima capacidad, totalmente local. M1K3 al completo.",
-  "english": "Maximum capability, fully local. The full M1K3.",
-  "sheet": "e95d56a1bedcf06b"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -4841,13 +4723,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
+  "key": "A short note every couple of hours. Kept on this Mac for a week.",
   "locale": "fr",
+  "value": "Une courte note toutes les deux ou trois heures. Conservée sur ce Mac pendant une semaine.",
   "review": true,
-  "value": "Une aide aux tests : affiche les tokens de contexte et les tokens/s sous chaque réponse de Lil ou Big. Mini (le modèle sur l’appareil d’Apple) ne fournit pas de statistiques de génération.",
-  "note": "« aide au test » → « aide aux tests » (the idiomatic plural).",
-  "english": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
-  "sheet": "0d98f895daf76d7f"
+  "english": "A short note every couple of hours. Kept on this Mac for a week.",
+  "sheet": "2a0128883591af1b"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -4928,13 +4809,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
+  "key": "Background alerts say an answer or a brain is ready, never what the answer says.",
   "locale": "fr",
+  "value": "Les alertes en arrière-plan disent qu’une réponse est prête ou qu’un cerveau est prêt, jamais ce que dit la réponse.",
   "review": true,
-  "value": "« Intégrée » est la voix par défaut d’Apple. M1K3 Voice télécharge un modèle de voix neuronal et fonctionne entièrement hors ligne. Le caractère façonne le ton — Claire couvre tout le spectre, M1K3 est la signature sonore, Radio tire vers le lo-fi. Clique sur « Écouter un extrait » pour comparer.",
-  "note": "The Voice catalog draft renders the character option 'Clean' as « Claire » (Sources/M1K3Voice VoiceCharacter.displayName is localized), so this footer names it Claire to match the picker. If that option stays 'Clean', change it back here too. 'Clean is the full range' = full frequency range, so 'couvre tout le spectre' (not 'toute la gamme'). Matches 'Hear a sample' = « Écouter un extrait » and 'Built-in' = Intégrée elsewhere. Mac pane: 'Clique sur'. NBSP inside « ».",
-  "english": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
-  "sheet": "16123b6ae270c888"
+  "english": "Background alerts say an answer or a brain is ready, never what the answer says.",
+  "sheet": "12bd0dacfb2e139e"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5058,15 +4938,6 @@
   "note": "'Settings → M1K3': the pane is named M1K3, so only Settings is translated.",
   "english": "Every couple of hours M1K3 can take stock — what it learned, who called in, how the machine is doing — and write a short note. Turn it on in Settings → M1K3. Kept on this machine only.",
   "sheet": "dfd5a46bff57e112"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "locale": "fr",
-  "review": true,
-  "value": "Toutes les deux heures environ, M1K3 fait le point et écrit un court bilan. Conservé sur cette machine, limité à une semaine, jamais mémorisé comme des faits.",
-  "english": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "sheet": "ba20721574ebd493"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5430,16 +5301,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "locale": "fr",
-  "review": true,
-  "value": "T’avertit quand une longue réponse se termine ou qu’un cerveau est chargé — uniquement quand M1K3 est en arrière-plan, jamais avec la réponse elle-même.",
-  "note": "Says what a notification carries (never the reply itself), so it is flagged for review as privacy copy even though the batch says review:false.",
-  "english": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "sheet": "4d8a964daad4a8e7"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Private Cloud Compute",
   "locale": "fr",
   "review": true,
@@ -5483,16 +5344,6 @@
   "value": "Retrouver un souvenir précis dans le graphe de mémoire privé de M1K3.",
   "english": "Recall a specific memory from M1K3's private memory graph.",
   "sheet": "ecb3a867a534aff4"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "locale": "fr",
-  "review": true,
-  "value": "Enregistre un appel depuis la barre d’outils de la discussion (soumis au consentement). Si la transcription est activée, l’enregistrement, une fois arrêté, est transcrit, résumé, chiffré et indexé — sur l’appareil.",
-  "note": "'consent-gated' is now « soumis au consentement ». The draft's « avec consentement » was weaker than a gate. « un enregistrement arrêté » was reworded so it reads naturally.",
-  "english": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "sheet": "d476bf00425fece5"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5621,15 +5472,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "locale": "fr",
-  "review": true,
-  "value": "De courts signaux sonores pour les erreurs, les souvenirs enregistrés et le réveil du mode vocal — jamais par-dessus la voix de M1K3. Le son de connexion du modem est joué pendant le chargement d’un cerveau et a sa propre option, car il tourne en boucle.",
-  "english": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "sheet": "ca4c847d60f27693"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Show documents & calls in Spotlight",
   "locale": "fr",
   "review": true,
@@ -5669,13 +5511,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
+  "key": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "locale": "fr",
+  "value": "Les suggestions de M1K3 et des agents connectés attendent dans ta boîte de réception. Il n’y a que toi qui peux accepter ou clore une tâche.",
   "review": true,
-  "value": "Les suggestions de M1K3 et des agents connectés arrivent dans ta boîte de réception, en attente. Il n’y a que toi qui peux accepter ou clore une tâche.",
-  "note": "Flagged for review: 'Only you can accept or close' is a promise about what connected agents cannot do, and « Il n’y a que toi qui » keeps the full force of 'only' with no gender. The text is unchanged.",
-  "english": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
-  "sheet": "dde2233b1330f434"
+  "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
+  "sheet": "24522e00c5b81ca8"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5716,12 +5557,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "fr",
-  "value": "Voici le message en entier : le fait que M1K3 ne s’est pas fermé correctement la dernière fois, le moment où cette session-là a commencé, le cerveau, les versions de l’app et de macOS, et les éventuels résumés de plantage et erreurs du cerveau que ce Mac a conservés. Rien de ce que tu as tapé ou dit ne l’accompagne. Il est envoyé à %@ depuis ta propre app de messagerie, qui s’ouvre avec le message déjà rempli. M1K3 n’envoie rien lui-même. Round Tower le lit pour trouver ce qui n’a pas marché, et le supprime si tu le demandes. Si tu te souviens de ce que tu faisais, ajoute-le à la fin : c’est ce qui aide le plus.",
+  "value": "Voici le message en entier : le fait que M1K3 ne s’est pas fermé correctement la dernière fois, le moment où cette session-là a commencé et celui où le lancement suivant l’a remarqué, ce que M1K3 était en train de faire, le cerveau, le modèle de ce Mac, les versions de l’app et de macOS, et les éventuels résumés de plantage et erreurs du cerveau que ce Mac a conservés. Rien de ce que tu as tapé ou dit ne l’accompagne. Il est envoyé à %@ depuis ta propre app de messagerie, qui s’ouvre avec le message déjà rempli. M1K3 n’envoie rien lui-même. Round Tower le lit pour trouver ce qui n’a pas marché, et le supprime si tu le demandes. Si tu te souviens de ce que tu faisais, ajoute-le tout en haut : c’est ce qui aide le plus.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "914042ede5f9f645"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "c74167c285ca2c32"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -5830,6 +5671,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "locale": "fr",
+  "value": "Avec la transcription activée, les appels sont résumés et consultables par recherche, le tout sur ce Mac.",
+  "review": true,
+  "english": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "sheet": "cd37bf850e2b533b"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Write a short description of this photo and remember it. The description stays on this device.",
   "locale": "fr",
   "review": true,
@@ -5923,6 +5773,24 @@
   "note": "Review is now true: it is a Brain at Home pairing request, where a device asks for access.",
   "english": "“%@” wants to pair",
   "sheet": "c48ad420ccf10d22"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Nothing is sent until you send it.",
+  "locale": "fr",
+  "value": "Rien n’est envoyé tant que tu ne l’envoies pas.",
+  "review": true,
+  "english": "Nothing is sent until you send it.",
+  "sheet": "791df1d3d67d6d35"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Shared text",
+  "locale": "fr",
+  "value": "Texte partagé",
+  "review": true,
+  "english": "Shared text",
+  "sheet": "84a4371cdb10408d"
  },
  {
   "catalog": "M1K3iOSApp/InfoPlist.xcstrings",
@@ -6046,7 +5914,8 @@
   "key": "Apple Intelligence is still getting ready on this device",
   "locale": "fr",
   "review": true,
-  "value": "Apple Intelligence se prépare encore sur cet appareil"
+  "value": "Apple Intelligence se prépare encore sur cet appareil",
+  "sheet": "8fa383d613d9a07e"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6065,14 +5934,6 @@
   "value": "Apple Intelligence est encore en préparation sur cet appareil. Cela peut prendre un moment après son activation…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "14f12f2361cd416a"
- },
- {
-  "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "english": "Apple's built-in on-device model. No download needed.",
-  "key": "Apple's built-in on-device model. No download needed.",
-  "locale": "fr",
-  "review": true,
-  "value": "Le modèle intégré d’Apple, sur l’appareil. Aucun téléchargement nécessaire."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6200,7 +6061,8 @@
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "fr",
   "review": true,
-  "value": "Le mode économie de données est activé : cela peut être lent."
+  "value": "Le mode économie de données est activé : cela peut être lent.",
+  "sheet": "67aea0638bc8505b"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6255,7 +6117,8 @@
   "key": "On mobile data. Wi-Fi is faster.",
   "locale": "fr",
   "review": true,
-  "value": "En données mobiles. Le Wi-Fi est plus rapide."
+  "value": "En données mobiles. Le Wi-Fi est plus rapide.",
+  "sheet": "51769a5f93abf94d"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6451,7 +6314,8 @@
   "key": "Sends one notification when %@ has finished downloading.",
   "locale": "fr",
   "review": true,
-  "value": "Envoie une notification quand %@ a fini de se télécharger."
+  "value": "Envoie une notification quand %@ a fini de se télécharger.",
+  "sheet": "f7106ea9aa508749"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6546,12 +6410,12 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "fr",
-  "value": "Voici l’intégralité du message : le fait que M1K3 ne s’est pas fermé correctement la dernière fois, le moment où cette session a commencé, le cerveau, les versions de l’app et du système, et les éventuels résumés de plantage et erreurs du cerveau conservés par cet appareil. Rien de ce que tu as tapé ou dit ne l’accompagne. Il est envoyé à %@ depuis ta propre app de messagerie, qui s’ouvre avec le message déjà rempli. M1K3 n’envoie rien lui-même. Round Tower le lit pour trouver ce qui n’a pas marché, et le supprime si tu le demandes. Si tu te souviens de ce que tu faisais, ajoute-le à la fin : c’est ce qui aide le plus.",
+  "value": "Voici l’intégralité du message : le fait que M1K3 ne s’est pas fermé correctement la dernière fois, le moment où cette session a commencé et celui où le lancement suivant l’a remarqué, ce que M1K3 était en train de faire, le cerveau, la mémoire vive dont il disposait, le modèle de cet appareil, les versions de l’app et du système, et les éventuels résumés de plantage et erreurs du cerveau conservés par cet appareil. Rien de ce que tu as tapé ou dit ne l’accompagne. Il est envoyé à %@ depuis ta propre app de messagerie, qui s’ouvre avec le message déjà rempli. M1K3 n’envoie rien lui-même. Round Tower le lit pour trouver ce qui n’a pas marché, et le supprime si tu le demandes. Si tu te souviens de ce que tu faisais, ajoute-le tout en haut : c’est ce qui aide le plus.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "ba91b7b7e40158c5"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "971352c7da83b4d1"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -6868,30 +6732,24 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
+  "key": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
   "locale": "fr",
+  "plural": {
+   "one": "%lld fichier attend. Il ira dans la zone de message quand tu auras répondu à la question sur Private Cloud.",
+   "other": "%lld fichiers attendent. Ils iront dans la zone de message quand tu auras répondu à la question sur Private Cloud."
+  },
   "review": true,
-  "value": "Un moteur entièrement local — conversation suivie, mémoire et raisonnement qui suit ton rythme. Fonctionne entièrement sur ton Vision Pro.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
-  "sheet": "4d0185c8f782ec84"
+  "english": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
+  "sheet": "1be2fc30e0a0e7cf"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
+  "key": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
   "locale": "fr",
+  "value": "1 fichier attend. Il ira dans la zone de message quand tu auras répondu à la question sur Private Cloud.",
   "review": true,
-  "value": "Un moteur entièrement local — conversation suivie, mémoire et raisonnement qui suit ton rythme. Fonctionne entièrement sur ton appareil.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
-  "sheet": "3aa309645479becb"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "locale": "fr",
-  "review": true,
-  "value": "Un moteur entièrement local — conversation suivie, mémoire et raisonnement qui suit ton rythme. Fonctionne entièrement sur ta machine.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "sheet": "a129aa917cb1f8d4"
+  "english": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
+  "sheet": "f9d4c1f3f93afa04"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -6913,15 +6771,6 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "locale": "fr",
-  "review": true,
-  "value": "Le modèle intégré d’Apple, sur l’appareil. Aucun téléchargement. Le moyen le plus rapide de commencer.",
-  "english": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "sheet": "e0a66c5720bc80cd"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
   "key": "Besides model downloads, the one capability that sends anything off this Mac: every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "locale": "fr",
   "review": true,
@@ -6939,15 +6788,6 @@
   "note": "Held for review although the batch flag is false: it says what stays local (privacy footer under the web-search switch, App Store lane).",
   "english": "Every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "sheet": "23988966cf8397b1"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Maximum capability, fully local. The full M1K3.",
-  "locale": "fr",
-  "review": true,
-  "value": "Capacités maximales, entièrement en local. M1K3 au complet.",
-  "english": "Maximum capability, fully local. The full M1K3.",
-  "sheet": "5d8d9bd34118c567"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -7175,12 +7015,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
+  "key": "A short note every couple of hours. Kept on this Mac for a week.",
   "locale": "pt-BR",
+  "value": "Uma nota curta a cada duas ou três horas. Fica guardada neste Mac por uma semana.",
   "review": true,
-  "value": "Um recurso de teste: mostra os tokens de contexto e os tokens/s abaixo de cada resposta do Lil ou do Big. O Mini (o modelo no dispositivo da Apple) não informa métricas de geração.",
-  "english": "A testing aid: shows context tokens and tokens/sec under each answer from Lil or Big. Mini (Apple's on-device model) doesn't report generation metrics.",
-  "sheet": "a761e1024c03267c"
+  "english": "A short note every couple of hours. Kept on this Mac for a week.",
+  "sheet": "5c3b5f1e9e1115cb"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -7259,13 +7099,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
+  "key": "Background alerts say an answer or a brain is ready, never what the answer says.",
   "locale": "pt-BR",
+  "value": "Os alertas em segundo plano dizem que uma resposta está pronta ou que um cérebro está pronto, nunca o que a resposta diz.",
   "review": true,
-  "value": "Integrada é a voz padrão da Apple. A Voz do M1K3 baixa um modelo de voz neural e funciona totalmente offline. O Estilo define o tom — Clean é a gama completa, M1K3 é o som característico, Radio puxa para o lo-fi. Clique em “Ouvir uma amostra” para comparar.",
-  "note": "Two cross-catalog dependencies. (1) Sources/M1K3Voice's catalog marks “M1K3 Voice” shouldTranslate:false, so the voice picker shows “M1K3 Voice” in English while this paragraph says “Voz do M1K3” (as the term table says). A human should pick one. (2) “Clean” and “Radio” are translatable voice character names in M1K3Voice (no pt-BR value yet). Kept in English here, so that catalog must keep them in English too or this line must change to match.",
-  "english": "Built-in is Apple's default voice. M1K3 Voice downloads a neural voice model and runs entirely offline. Character shapes the tone — Clean is the full range, M1K3 is the signature sound, Radio leans lo-fi. Hit “Hear a sample” to compare.",
-  "sheet": "06927289df8e3d33"
+  "english": "Background alerts say an answer or a brain is ready, never what the answer says.",
+  "sheet": "8b907a3664f77e25"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -7398,15 +7237,6 @@
   "note": "'who called in' means the agents that reached M1K3 (HeartbeatScreen.swift:194: 'who called in, and what they used'), not phone calls, so it became 'quem se conectou' instead of 'quem ligou'. 'Ligue nos Ajustes' could also be read as 'make a call', so it became 'Ligue isso'. 'Guardada' agrees with 'nota'.",
   "english": "Every couple of hours M1K3 can take stock — what it learned, who called in, how the machine is doing — and write a short note. Turn it on in Settings → M1K3. Kept on this machine only.",
   "sheet": "f15f47319a7279da"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "A cada duas horas, mais ou menos, o M1K3 faz um balanço e escreve uma nota curta. Fica nesta máquina, por no máximo uma semana, e nunca é guardada na memória como fato.",
-  "english": "Every couple of hours M1K3 takes stock and writes a short note. Kept on this machine, capped at a week, never remembered as facts.",
-  "sheet": "0a1ec54dfeeac159"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -7776,16 +7606,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Avisa você quando uma resposta longa termina ou um cérebro acaba de carregar — só enquanto o M1K3 está em segundo plano, nunca com a resposta em si.",
-  "note": "Says what a notification carries (never the reply), so it is held for review although the batch flagged it false. 'um cérebro carrega' read as 'a brain carries'; 'acaba de carregar' is the natural 'finishes loading'. 'a própria resposta' became 'a resposta em si' (clearer: the notification never contains the reply).",
-  "english": "Pings you when a long reply finishes or a brain loads — only while M1K3's in the background, never with the reply itself.",
-  "sheet": "56c9871352006a26"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Private Cloud Compute",
   "locale": "pt-BR",
   "review": true,
@@ -7829,15 +7649,6 @@
   "value": "Recuperar uma lembrança específica do grafo de memória privado do M1K3.",
   "english": "Recall a specific memory from M1K3's private memory graph.",
   "sheet": "5e2554626e66404d"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Grave uma chamada pela barra de ferramentas da conversa (exige consentimento). Com a transcrição ligada, uma gravação encerrada é transcrita, resumida, criptografada e indexada — no dispositivo.",
-  "english": "Record a call from the chat toolbar (consent-gated). With transcription enabled, a stopped recording is transcribed, summarised, encrypted, and indexed — on-device.",
-  "sheet": "26970b0940e29718"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -7967,15 +7778,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Sinais sonoros curtos para erros, lembranças guardadas e o despertar do modo de voz — nunca por cima da voz do M1K3. O som de conexão discada toca enquanto um cérebro carrega e tem seu próprio interruptor, já que toca em loop.",
-  "english": "Short earcons for errors, saved memories, and voice mode waking up — never over M1K3's voice. The dial-up sound plays while a brain loads and has its own switch since it loops.",
-  "sheet": "35768916ee71f56e"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Show documents & calls in Spotlight",
   "locale": "pt-BR",
   "review": true,
@@ -8015,12 +7817,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
+  "key": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "locale": "pt-BR",
+  "value": "As sugestões do M1K3 e dos agentes conectados esperam na sua caixa de entrada. Só você pode aceitar ou fechar uma tarefa.",
   "review": true,
-  "value": "As sugestões do M1K3 e dos agentes conectados chegam à sua caixa de entrada como pendentes. Só você pode aceitar ou fechar uma tarefa.",
-  "english": "Suggestions from M1K3 and connected agents land in your inbox as pending. Only you can accept or close a todo.",
-  "sheet": "3b573edfc55a78f4"
+  "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
+  "sheet": "e1736d549f65de42"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -8061,12 +7863,12 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "pt-BR",
-  "value": "Esta é a mensagem inteira: que o M1K3 não fechou corretamente da última vez, quando essa sessão começou, o cérebro, as versões do app e do macOS, e quaisquer resumos de falhas e erros do cérebro que este Mac tenha guardado. Nada do que você digitou ou disse vai junto. Ela vai para %@ pelo seu próprio app de e-mail, que abre com a mensagem já preenchida. O M1K3 não envia nada sozinho. A Round Tower a lê para descobrir o que deu errado e a apaga se você pedir. Se você lembrar o que estava fazendo, adicione no final: isso é o que mais ajuda.",
+  "value": "Esta é a mensagem inteira: que o M1K3 não fechou corretamente da última vez, quando essa sessão começou e quando a abertura seguinte percebeu, o que o M1K3 estava fazendo, o cérebro, o modelo deste Mac, as versões do app e do macOS, e quaisquer resumos de falhas e erros do cérebro que este Mac tenha guardado. Nada do que você digitou ou disse vai junto. Ela vai para %@ pelo seu próprio app de e-mail, que abre com a mensagem já preenchida. O M1K3 não envia nada sozinho. A Round Tower a lê para descobrir o que deu errado e a apaga se você pedir. Se você lembrar o que estava fazendo, adicione no início: isso é o que mais ajuda.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "d58b3f8040e2be0b"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "be918c57f01c57e9"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -8175,6 +7977,15 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
+  "key": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "locale": "pt-BR",
+  "value": "Com a transcrição ligada, as chamadas são resumidas e pesquisáveis, tudo neste Mac.",
+  "review": true,
+  "english": "With transcription on, calls are summarised and searchable, all on this Mac.",
+  "sheet": "5bb49e4e667dc6de"
+ },
+ {
+  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "Write a short description of this photo and remember it. The description stays on this device.",
   "locale": "pt-BR",
   "review": true,
@@ -8248,6 +8059,24 @@
   "value": "“%@” quer parear",
   "english": "“%@” wants to pair",
   "sheet": "6e8198eb3328556d"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Nothing is sent until you send it.",
+  "locale": "pt-BR",
+  "value": "Nada é enviado até você enviar.",
+  "review": true,
+  "english": "Nothing is sent until you send it.",
+  "sheet": "7c9884ece60dada9"
+ },
+ {
+  "catalog": "M1K3ShareExtension/Localizable.xcstrings",
+  "key": "Shared text",
+  "locale": "pt-BR",
+  "value": "Texto compartilhado",
+  "review": true,
+  "english": "Shared text",
+  "sheet": "4a8de46b2e8b6217"
  },
  {
   "catalog": "M1K3iOSApp/InfoPlist.xcstrings",
@@ -8371,7 +8200,8 @@
   "key": "Apple Intelligence is still getting ready on this device",
   "locale": "pt-BR",
   "review": true,
-  "value": "O Apple Intelligence ainda está se preparando neste dispositivo"
+  "value": "O Apple Intelligence ainda está se preparando neste dispositivo",
+  "sheet": "4115d97a4bb18a74"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8390,14 +8220,6 @@
   "value": "A Apple Intelligence ainda está se preparando neste dispositivo. Pode levar um tempo depois de ser ligada…",
   "english": "Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…",
   "sheet": "7061f053e121efe9"
- },
- {
-  "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "english": "Apple's built-in on-device model. No download needed.",
-  "key": "Apple's built-in on-device model. No download needed.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "O modelo integrado da Apple, no dispositivo. Não precisa baixar nada."
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8526,7 +8348,8 @@
   "key": "Low Data Mode is on, so this may be slow.",
   "locale": "pt-BR",
   "review": true,
-  "value": "O Modo de Dados Reduzidos está ativado, então pode demorar."
+  "value": "O Modo de Dados Reduzidos está ativado, então pode demorar.",
+  "sheet": "5977a1bf733204d0"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8582,7 +8405,8 @@
   "key": "On mobile data. Wi-Fi is faster.",
   "locale": "pt-BR",
   "review": true,
-  "value": "Em dados móveis. O Wi-Fi é mais rápido."
+  "value": "Em dados móveis. O Wi-Fi é mais rápido.",
+  "sheet": "7ea73bf6e972a1e5"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8780,7 +8604,8 @@
   "key": "Sends one notification when %@ has finished downloading.",
   "locale": "pt-BR",
   "review": true,
-  "value": "Envia uma notificação quando %@ terminar de baixar."
+  "value": "Envia uma notificação quando %@ terminar de baixar.",
+  "sheet": "b86fbd379dfe66a0"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -8876,12 +8701,12 @@
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
-  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
+  "key": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
   "locale": "pt-BR",
-  "value": "Esta é a mensagem inteira: que o M1K3 não fechou direito da última vez, quando aquela sessão começou, o cérebro, as versões do app e do sistema e quaisquer resumos de falhas e erros do cérebro que este dispositivo guardou. Nada do que você digitou ou disse vai junto. Ela vai para %@ pelo seu próprio app de e-mail, que abre com ela já preenchida. O M1K3 não envia nada por conta própria. A Round Tower a lê para descobrir o que deu errado, e a apaga se você pedir. Se você lembrar o que estava fazendo, acrescente no final: é o que mais ajuda.",
+  "value": "Esta é a mensagem inteira: que o M1K3 não fechou direito da última vez, quando aquela sessão começou e quando a abertura seguinte percebeu, o que o M1K3 estava fazendo, o cérebro, a memória RAM que ele tinha, o modelo deste dispositivo, as versões do app e do sistema e quaisquer resumos de falhas e erros do cérebro que este dispositivo guardou. Nada do que você digitou ou disse vai junto. Ela vai para %@ pelo seu próprio app de e-mail, que abre com ela já preenchida. O M1K3 não envia nada por conta própria. A Round Tower a lê para descobrir o que deu errado, e a apaga se você pedir. Se você lembrar o que estava fazendo, acrescente no início: é o que mais ajuda.",
   "review": true,
-  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began, the brain, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the end: that helps most.",
-  "sheet": "335b5310993c5110"
+  "english": "This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.",
+  "sheet": "33d6c6f3ac9decc3"
  },
  {
   "catalog": "M1K3iOSApp/Localizable.xcstrings",
@@ -9201,30 +9026,24 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
+  "key": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
   "locale": "pt-BR",
+  "plural": {
+   "one": "%lld arquivo esperando. Ele vai para a caixa de mensagem quando você responder à pergunta sobre o Private Cloud.",
+   "other": "%lld arquivos esperando. Eles vão para a caixa de mensagem quando você responder à pergunta sobre o Private Cloud."
+  },
   "review": true,
-  "value": "Um motor totalmente local — conversas com várias trocas, memória e raciocínio que acompanha seu ritmo. Roda inteiramente no seu Vision Pro.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your Vision Pro.",
-  "sheet": "4a456d5e4f86655b"
+  "english": "%lld files are waiting. They go in the box when you answer the Private Cloud question.",
+  "sheet": "37857a3f99c1f9e9"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
+  "key": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
   "locale": "pt-BR",
+  "value": "1 arquivo esperando. Ele vai para a caixa de mensagem quando você responder à pergunta sobre o Private Cloud.",
   "review": true,
-  "value": "Um motor totalmente local — conversas com várias trocas, memória e raciocínio que acompanha seu ritmo. Roda inteiramente no seu dispositivo.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your device.",
-  "sheet": "59535217c60fd883"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Um motor totalmente local — conversas com várias trocas, memória e raciocínio que acompanha seu ritmo. Roda inteiramente na sua máquina.",
-  "english": "A fully local engine — multi-turn conversation, memory, and reasoning that keeps up with you. Runs entirely on your machine.",
-  "sheet": "91b7231981d86cd0"
+  "english": "1 file is waiting. It goes in the box when you answer the Private Cloud question.",
+  "sheet": "2e7f0bb3ed51937a"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -9246,15 +9065,6 @@
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "O modelo integrado da Apple, no dispositivo. Sem download. O jeito mais rápido de começar.",
-  "english": "Apple's built-in on-device model. No download. The quickest way to start.",
-  "sheet": "33f6b9556a54b47e"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
   "key": "Besides model downloads, the one capability that sends anything off this Mac: every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "locale": "pt-BR",
   "review": true,
@@ -9271,15 +9081,6 @@
   "note": "Marked for review because it says what stays local, even though the batch item says review:false.",
   "english": "Every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.",
   "sheet": "5793a7468e0f95cb"
- },
- {
-  "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
-  "key": "Maximum capability, fully local. The full M1K3.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Capacidade máxima, totalmente local. O M1K3 completo.",
-  "english": "Maximum capability, fully local. The full M1K3.",
-  "sheet": "43e92cc1919509f3"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
