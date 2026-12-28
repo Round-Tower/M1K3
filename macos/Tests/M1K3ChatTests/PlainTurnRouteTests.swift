@@ -39,6 +39,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-19 (the 11-18 wide eval read: two checklists frozen at "## ⚙" / "### ⏱" after
 //  441 / 410 decoded tokens) — `variationSelectorDelta` / `variationSelectorSnapshot`
 //  pin that an emoji completed by U+FE0F never freezes the stream.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `citationRuleNeedsKnowledge`. Confidence 0.9.
 //
 
 import Foundation
@@ -565,6 +566,33 @@ struct PlainTurnRouteTests {
         )
         #expect(prompt.contains("Dough Nut"))
         #expect(!prompt.contains("No stored knowledge"))
+    }
+
+    /// Kev's iPhone, 2026-12-28: with no document in the turn the rules still showed the citation format,
+    /// and Mini filled it in: "Slate, Ash, Nimbus [common names tied to fur tone]", 13 of 20 plain answers.
+    @Test("the citation rule rides only with something to cite")
+    func citationRuleNeedsKnowledge() {
+        func prompt(chunks: [ChunkHit], memories: [ChunkHit] = []) -> String {
+            AgentRAGResponder.plainTurnPrompt(
+                question: "three names for a grey cat", contextPreamble: "", chunks: chunks, memories: memories,
+                history: [], historyBudget: .init(totalChars: 4000, perTurnChars: 800, maxTurns: 8),
+                ambient: nil, todos: nil
+            )
+        }
+        func hit(_ kind: KnowledgeKind, _ title: String) -> ChunkHit {
+            ChunkHit(
+                chunkID: UUID(), itemID: UUID(), itemTitle: title, kind: kind, heading: nil, content: "The seal is rated 40 Nm."
+            )
+        }
+        for bare in [prompt(chunks: []), prompt(chunks: [], memories: [hit(.memory, "About the user")])] {
+            #expect(!bare.contains("§"), "no format to copy")
+            #expect(!bare.contains("Cite knowledge sources"))
+            #expect(!bare.contains("KNOWLEDGE above"), "it points at a block that isn't there")
+            #expect(bare.contains("Honesty beats a confident guess"), "the other rules stay")
+        }
+        let grounded = prompt(chunks: [hit(.document, "Plant Notes")])
+        #expect(grounded.contains(AgentRAGResponder.plainRules))
+        #expect(grounded.contains("[Title §heading]"))
     }
 
     @Test("tools verdict: the agent loop runs exactly as without a router")

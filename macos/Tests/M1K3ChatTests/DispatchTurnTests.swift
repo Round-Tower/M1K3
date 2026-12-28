@@ -47,6 +47,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `ownAnswersStayOut`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the chain's web result is numbered, as WebSearchTool writes it.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain route with no document is recognised by `plainRulesWithoutKnowledge`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `ownBudget`: a lone result's allowance.
 
 import Foundation
@@ -726,7 +727,7 @@ struct DispatchTurnTests {
         #expect(calls.log.withLock { $0 }.isEmpty)
         #expect(provider.prompts.count == 1)
         let prompt = try #require(provider.prompts.first)
-        #expect(prompt.contains(AgentRAGResponder.plainRules), "not the plain route")
+        #expect(prompt.contains(AgentRAGResponder.plainRulesWithoutKnowledge), "not the plain route")
         #expect(!prompt.contains("RETURNED JUST NOW"))
     }
 
@@ -768,6 +769,7 @@ struct DispatchTurnTests {
         let prompt = try #require(provider.prompts.first)
         #expect(!prompt.hasSuffix("USER: \(question)"), "took the plain route")
         #expect(!prompt.contains(AgentRAGResponder.plainRules))
+        #expect(!prompt.contains(AgentRAGResponder.plainRulesWithoutKnowledge))
         #expect(prompt.contains("calendar_peek"), "the agent keeps the whole palette")
         #expect(stages.stages == [.noneToAgent])
     }
@@ -798,7 +800,7 @@ struct DispatchTurnTests {
             )
         }
         #expect(text == "Here's a page.")
-        #expect(webOnly.prompts.first?.contains(AgentRAGResponder.plainRules) == true)
+        #expect(webOnly.prompts.first?.contains(AgentRAGResponder.plainRulesWithoutKnowledge) == true)
         #expect(stages.stages == [.pickedNone])
     }
 
@@ -830,7 +832,7 @@ struct DispatchTurnTests {
         }
         #expect(text == "Dublin began as a Viking port on the Liffey.")
         #expect(calls.log.withLock { $0 }.isEmpty)
-        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRules) == true)
+        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRulesWithoutKnowledge) == true)
         #expect(stages.stages == [.searchVeto])
     }
 
@@ -877,7 +879,7 @@ struct DispatchTurnTests {
         )
         #expect(text == "I'd make my memory sharper.")
         #expect(calls.log.withLock { $0 }.isEmpty)
-        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRules) == true)
+        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRulesWithoutKnowledge) == true)
     }
 
     @Test("no pick or a failed tool keeps the whole palette: the agent may still need a read")
@@ -1103,7 +1105,7 @@ struct SearchVetoTurnTests {
         #expect(calls.log.withLock { $0 }.isEmpty, "no search leaves the device")
         #expect(provider.prompts.count == 1)
         let prompt = try #require(provider.prompts.first)
-        #expect(prompt.contains(AgentRAGResponder.plainRules))
+        #expect(prompt.contains(AgentRAGResponder.plainRulesWithoutKnowledge))
         #expect(!prompt.contains("RETURNED JUST NOW"))
         #expect(!activity.items.withLock { $0 }.contains { if case .usingTool = $0 { true } else { false } })
     }
@@ -1265,7 +1267,7 @@ struct SearchVetoTurnTests {
             pick: ToolPick(tool: "web_search", query: "history of Dublin"),
             question: "tell me the history of Dublin", staysLocal: Self.local
         )
-        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRules) == true, "the veto answered plain first")
+        #expect(provider.prompts.first?.contains(AgentRAGResponder.plainRulesWithoutKnowledge) == true, "the veto answered plain first")
         #expect(calls.log.withLock { $0 } == ["web_search(history of Dublin)"], "the agent's own call")
         #expect(text.contains("Dublin began as a Viking port."))
     }

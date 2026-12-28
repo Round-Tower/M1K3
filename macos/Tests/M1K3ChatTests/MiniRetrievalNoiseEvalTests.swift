@@ -48,6 +48,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-29 (after the run) — the candidate clause lost to nothing (14/15 both
 //  arms) and was reverted, so `+weave` (the old clause as baseline) became `+candidate` (a clause under test, from
 //  M1K3_AFM_EVAL_NOISE_CLAUSE) against the shipped prompt. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — arms without chunks (`nochunks`, `none`, `blind`) now also lose the two
+//  citation rules (`plainRulesWithoutKnowledge`), as the app does, so shipping vs nochunks is excerpts AND those rules. Confidence 0.9.
 //
 
 import Foundation

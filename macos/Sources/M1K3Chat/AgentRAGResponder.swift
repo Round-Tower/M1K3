@@ -302,6 +302,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupAnswers`: a lone web search is checked for the answer first, and a
 //  no swaps the turn's rules (`LookupCheck`). Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a looked-up answer no longer reads M1K3's earlier replies (`LookupCheck.withoutReplies`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain turn with no document leaves the two KNOWLEDGE / citation rules out
+//  (`plainRulesWithoutKnowledge`): the iPhone's Mini copied the format into answers with nothing to cite. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
 
 import Foundation
@@ -1092,7 +1094,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // back, and a "found nothing" beside a known fact is how it came to disown one.
         // The head is always `groundingSections`' first element.
         let grounding = chunks.isEmpty ? Array(sections.dropFirst()) : sections
-        let body = (grounding + [plainRules]).joined(separator: "\n\n")
+        let body = (grounding + [chunks.isEmpty ? plainRulesWithoutKnowledge : plainRules]).joined(separator: "\n\n")
         let grounded = HistoryWindow.render(history, budget: historyBudget)
             .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
         // A content-free reply after a turn says only "go on": without a word to answer, Lil wrote its
@@ -1163,20 +1165,31 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The native RULES with every tool line taken out: the router already decided
     /// this turn needs none, and a small model told to call tools it doesn't have
     /// writes the calls out as text (the 2026-09-26 empty-palette A/B).
-    static let plainRules = """
-    RULES:
-    \(generativeCarveHead)No grounding, no citations, no "found nothing"; those are for factual questions.
-    - Pure small talk — greetings, banter — reply in your own voice.
-    - Stable, well-known facts (who wrote a famous book, a capital city, basic science) \
-    you can just answer from what you know — you're reliable there.
+    static let plainRules = plainRules(citing: """
     - If the KNOWLEDGE above fully answers the question, answer from it directly.
     - Cite knowledge sources inline with citation tokens like [Title §heading]; never \
     invent citations.
-    - Never present a fact, figure, or date you can't ground or verify as certain; if \
-    you're unsure, say so plainly. Honesty beats a confident guess.
-    - Questions about yourself — your configuration, design, or abilities — are answered \
-    from your persona.
-    """
+
+    """)
+
+    /// The same rules on a turn with no document in it. The citation line shows a format, and with nothing
+    /// to cite the iPhone's Mini filled it in on 13 of 20 plain answers ("Slate, Ash, Nimbus [common names
+    /// tied to fur tone]"); without the two lines, 0 of 20 (Kev's iPhone, iOS 27.3, 2026-12-28).
+    static let plainRulesWithoutKnowledge = plainRules(citing: "")
+
+    private static func plainRules(citing: String) -> String {
+        """
+        RULES:
+        \(generativeCarveHead)No grounding, no citations, no "found nothing"; those are for factual questions.
+        - Pure small talk — greetings, banter — reply in your own voice.
+        - Stable, well-known facts (who wrote a famous book, a capital city, basic science) \
+        you can just answer from what you know — you're reliable there.
+        \(citing)- Never present a fact, figure, or date you can't ground or verify as certain; if \
+        you're unsure, say so plainly. Honesty beats a confident guess.
+        - Questions about yourself — your configuration, design, or abilities — are answered \
+        from your persona.
+        """
+    }
 
     /// What a dispatched turn says when the tool ran but no answer could be written.
     static let dispatchUnansweredMessage =
