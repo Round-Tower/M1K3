@@ -34,6 +34,9 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-25 — every recipe pins the Context senses and Spotlight off, as shipped
 //  (frame 09 now shows the Privacy pane whole), and the generation stats off + the introduction offer dismissed
 //  and chat auto-speak off (all three leaked from the owner's defaults into ask-documents). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — five plates for the 2.0 iPhone/iPad set, each a REAL turn (`answer`, `web-answer`,
+//  `voice-answer`, `ask-pdf`, `home-answer`): the `chat` plate's hero exchange is seeded text, and a store frame
+//  never shows an answer nobody's model wrote. Confidence 0.85 (pinned; the answers are read by eye per capture).
 //
 
 import Foundation
@@ -70,6 +73,17 @@ public enum ScreengrabPlate: String, CaseIterable, Sendable {
     /// outside the app can scroll the Form, so the pane scrolls itself (`ScreengrabHarness.settingsAnchor`).
     /// Mac lane only. The rows are the owner's installed scripts, read, never written.
     case agentScripts = "agent-scripts"
+    /// The 2.0 iPhone/iPad set (2026-12-28). A typed everyday question, answered on the device.
+    case answer
+    /// A question that needs the web, so the frame shows the answer and the pages it read.
+    case webAnswer = "web-answer"
+    /// Voice mode on a spoken everyday question: the face, and one line of the real answer.
+    case voiceAnswer = "voice-answer"
+    /// A PDF the capture run names, through the real importer, then a question it answers.
+    case askPDF = "ask-pdf"
+    /// The phone's question, answered by a Mac over Brain at Home. On the Mac the same plate is the
+    /// serving side: both launches are handed one throwaway pairing link (`ScreengrabHarness.linkKey`).
+    case homeAnswer = "home-answer"
 
     /// The face every non-tile plate wears, so chat/voice/memories match each
     /// other across a run. The Phosphor Fox (white lattice) is the house default
@@ -125,6 +139,8 @@ public enum ScreengrabPlate: String, CaseIterable, Sendable {
             // and rejected), and the other creatures show their own baked colour
             // so the companion frame carries some colour (Kev, 2026-09-15).
             ["-companion.shadingStyle", "off"],
+            // No seasonal costume: the fox came out Christmas red on 2026-12-28.
+            ["-avatar.seasonalLooks", "NO"],
             // Brain at Home serving reads the paired-device keys from the Keychain;
             // off for every plate (the pairing plate shows the QR from Settings).
             ["-brainServe.enabled", "NO"],
@@ -157,6 +173,9 @@ public enum ScreengrabPlate: String, CaseIterable, Sendable {
             // No auto-distillation of the seeded conversation: the Memories plate
             // shows the persona's dated facts, not "I noticed" rows stamped today.
             ["-memoryAutoCapture", "NO"],
+            // Replies in the Serif reading mode (Kev, 2026-12-28: "screenshots should use the Serif … which reads
+            // better"). The app's own Default is the system sans, so an unpinned run shot that, or the owner's choice.
+            ["-readingMode", "serif"],
             // AppKit: never restore the saved window state — a killed run can leave
             // one with no visible window, and every later launch inherits it.
             ["-ApplePersistenceIgnoreState", "YES"],

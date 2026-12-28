@@ -30,6 +30,9 @@
 //  plural ternary. English unchanged.
 //  Review: Kev + antigravity, 2026-12-27 — #721 emits LAN MCP visit start/end callbacks around `handleLANMCP`
 //  dispatches and clears visits on server stop. Confidence 0.8 (verify-by-launch).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the home-answer capture (Debug builds only) seeds one throwaway device;
+//  and a capture run never SAVES the registry: it loads empty, so an Approve in one would have replaced the owner's
+//  real paired devices. Confidence 0.85.
 //
 
 import CoreImage.CIFilterBuiltins
@@ -112,7 +115,23 @@ final class BrainServeController {
         isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         lanMCPEnabled = UserDefaults.standard.bool(forKey: Self.lanMCPKey)
         pairedDevices = Self.loadDevices()
+        #if DEBUG
+            seedScreengrabPairing()
+        #endif
     }
+
+    #if DEBUG
+        /// The home-answer plate's serving side: the capture run hands this Mac and the phone one throwaway
+        /// pairing link, so the phone's frame is a real answer from a real Mac. The key goes to the harness's
+        /// in-memory store. Debug builds only: a shipped Mac pairs through the ceremony and its Approve.
+        private func seedScreengrabPairing() {
+            guard let payload = ScreengrabHarness.current.pairingLink.flatMap(PairingPayload.parse) else { return }
+            let device = PairedDevice(identity: payload.identity, name: "iPhone", addedAt: Date())
+            guard (try? keyStore.setData(payload.psk, forAccount: Self.keychainAccount(for: device.identity))) != nil
+            else { return }
+            pairedDevices = [device]
+        }
+    #endif
 
     func startIfEnabled() {
         guard isEnabled else { return }
@@ -510,6 +529,8 @@ final class BrainServeController {
     }
 
     private nonisolated static func saveDevices(_ devices: [PairedDevice]) {
+        // `loadDevices` starts a capture run empty, so saving from one would replace the owner's real registry.
+        guard !ScreengrabHarness.current.isActive else { return }
         if let data = try? JSONEncoder().encode(devices) {
             UserDefaults.standard.set(data, forKey: devicesKey)
         }

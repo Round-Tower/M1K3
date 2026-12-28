@@ -25,6 +25,7 @@ struct DemoPersonaTests {
             DemoPersona.allMemories.map(\.text)
                 + DemoPersona.documents.flatMap { [$0.title, $0.text] }
                 + DemoPersona.heroConversation.map(\.text)
+                + DemoPersona.storeQuestions
         ).joined(separator: "\n").lowercased()
         for term in DemoPersona.forbiddenTerms {
             #expect(!everything.contains(term.lowercased()), "real-world term in the persona: \(term)")

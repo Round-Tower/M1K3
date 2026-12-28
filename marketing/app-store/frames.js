@@ -374,6 +374,58 @@ const PORTRAIT = [
   },
 ];
 
+// The 2.0 iPhone/iPad set (2026-12-28): one real answer per frame, for the locales in ANSWER_LOCALES
+// (strings.js). The other locales keep PORTRAIT until their copy is translated.
+//
+// Three rules came out of the live set, where four of the first six frames were a form or a list on black:
+//   - the plate is a real turn at a large text size (capture-sim.sh TEXT=), so the screen is full and
+//     its words read at thumbnail size;
+//   - a phone or pad screen is the capture as the app drew it: no bands, no masks. The shot is composed in
+//     the app, so a recapture can't move a crop. `zoom` draws the whole device larger or smaller: the
+//     iPad fills the canvas edge to edge with its screen whole, and backs off in 02 so the caption shows. Only 08's tiles are cut, each to its creature (measured, so a recapture re-measures);
+//   - 07 floats Apple's own label, from the live listing, over the app.
+// 01-03 are what search shows.
+const ANSWERS = [
+  { id: "01_offline", layout: "top", plate: "answer", hero: true, billboard: true, h1px: 208, zoom: { ipad: 1.2 } },
+  { id: "02_voice", layout: "top", plate: "voice-answer", billboard: true, h1px: 196, zoom: { ipad: 0.84 } },
+  { id: "03_pdfs-photos", layout: "top", plate: "ask-pdf", billboard: true, h1px: 208, zoom: { ipad: 1.2 } },
+  { id: "04_web", layout: "top", plate: "web-answer", billboard: true, h1px: 184, zoom: { ipad: 1.2 } },
+  { id: "05_memories", layout: "top", plate: "memories-list", billboard: true, h1px: 184, zoom: { ipad: 1.2 } },
+  { id: "06_mac-brain", layout: "top", plate: "home-answer", billboard: true, h1px: 184, zoom: { ipad: 1.2 } },
+  {
+    id: "07_private",
+    layout: "top",
+    plate: "face-fox",
+    billboard: true,
+    h1px: 168,
+    lifts: {
+      ios: [{ plate: "privacy-card", crop: [75, 42, 1140, 524], w: 980, at: [170, 1090], bare: true, radius: 30 }],
+      ipad: [{ plate: "privacy-card", crop: [75, 42, 1140, 524], w: 820, at: [250, 830], bare: true, radius: 30 }],
+    },
+  },
+  {
+    id: "08_faces",
+    layout: "top-grid",
+    billboard: true,
+    h1px: 208,
+    plates: ["face-fox", "face-gecko", "face-inkfish", "face-colobus"],
+    tilePlateFocus: {
+      ios: {
+        "face-fox": { x: 117, w: 911, fill: "#000", bands: [[1185, 549, 654]] },
+        "face-gecko": { x: 303, w: 560, fill: "#000", bands: [[1311, 286, 428]] },
+        "face-inkfish": { x: 259, w: 641, fill: "#000", bands: [[934, 1063, 122]] },
+        "face-colobus": { x: 345, w: 564, fill: "#000", bands: [[1148, 631, 259]] },
+      },
+      ipad: {
+        "face-fox": { x: 247, w: 1267, fill: "#000", bands: [[1008, 808, 267]] },
+        "face-gecko": { x: 629, w: 716, fill: "#000", bands: [[1200, 414, 172]] },
+        "face-inkfish": { x: 139, w: 1603, fill: "#000", bands: [[705, 1521, 89]] },
+        "face-colobus": { x: 482, w: 1004, fill: "#000", bands: [[934, 962, 51]] },
+      },
+    },
+  },
+];
+
 const LANDSCAPE = [
   // 2026-11-24 (Kev, 1.6): NO lifts on the Mac. The 09-23 redesign floated a zoomed copy of each
   // frame's moment over the laptop; Kev: "removing the overlayed elements as they look poor".
@@ -501,8 +553,16 @@ const PLATE_BRIEF = {
   "companion-gecko": "Same, Gecko.",
   "companion-inkfish": "Same, Inkfish.",
   "companion-colobus": "Same, Colobus.",
+  answer: "iOS: an everyday question answered on the device with web search off (ScreengrabPlate.answer); in Airplane Mode on a real iPhone (capture-phone.sh).",
+  "voice-answer": "iOS: voice mode speaking one line of a real answer, the face whole (ScreengrabPlate.voiceAnswer).",
+  "ask-pdf": "iOS: a question about the demo lease PDF, its answer and source line (ScreengrabPlate.askPDF).",
+  "web-answer": "iOS: a question only the web can answer, with the pages it read (ScreengrabPlate.webAnswer).",
+  "home-answer": "iOS: an answer from a Mac over Brain at Home; the chip above the composer says so (ScreengrabPlate.homeAnswer).",
+  "memories-list": "iOS: the memories plate at a large text size (ScreengrabPlate.memories).",
+  "face-fox": "iOS: companion-fox at the default text size, so the caption pill clears the creature. Same for the other three.",
+  "privacy-card": "The App Store's own App Privacy card for M1K3, 'Data Not Collected', from the live listing.",
   "privacy-label":
     "The App Store privacy card for M1K3 ('Data Not Collected') — capture from the live listing once it's up, or from App Store Connect's preview. Until then, Settings → Privacy in-app.",
 };
 
-module.exports = { PORTRAIT, LANDSCAPE, PLATE_BRIEF, PLATE_MASKS };
+module.exports = { PORTRAIT, ANSWERS, LANDSCAPE, PLATE_BRIEF, PLATE_MASKS };

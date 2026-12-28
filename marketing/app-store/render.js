@@ -30,13 +30,14 @@ const { execFileSync } = require("child_process");
 const crypto = require("crypto");
 const { TARGETS, BRAND, OUT, PLATES, ROOT } = require("./config.js");
 const { lifeSVG } = require("./life.js");
-const { PORTRAIT, LANDSCAPE, PLATE_MASKS } = require("./frames.js");
+const { PORTRAIT, ANSWERS, LANDSCAPE, PLATE_MASKS } = require("./frames.js");
 const {
   LOCALES,
   COPY,
   TYPE,
   MAC_OVERRIDES,
   IPAD_OVERRIDES,
+  ANSWER_COPY,
 } = require("./strings.js");
 
 // ─── brand bits ───────────────────────────────────────────────────────────
@@ -302,6 +303,12 @@ h1.hero{font-size:calc(166*var(--u)*var(--sh1))}
 .bb h1 dim{color:#b0b0b0}
 .bb .eyebrow span{font-size:calc(40*var(--u)*var(--ssub));opacity:.9}
 .bb .l-col .eyebrow span{font-size:calc(34*var(--u)*var(--ssub))} /* the Mac column is 1080 wide: keep the duo eyebrow on one line */
+/* ── the 2.0 answer set (Kev, 2026-12-28: "keep pixel, cleaned up"): VT323 with no scanlines over the type or
+   the phone, no glow, and a second line bright enough for a search result ── */
+.clean .crt{z-index:0}
+.clean .p-head{z-index:30}
+.clean h1{text-shadow:none}
+.clean h1 dim{color:#dcdcdc}
 
 /* ── per-locale faces (set by <html lang>). VT323 is Latin-only. ── */
 html:lang(ru) :is(h1,.l-block h1,.l-col h1){font-family:'Mono',monospace;font-weight:700;letter-spacing:-.03em}
@@ -540,7 +547,12 @@ function portrait(target, fr, c, T, W, H, u) {
   let body = "";
   switch (fr.layout) {
     case "top":
-      body = `<div class="p-body" style="top:var(--panel-top)">${device(shape, platePath(target, fr.plate), "left:0;width:100%", "", focusFor(fr.focus, target))}</div>`;
+      body = `<div class="p-body" style="top:var(--panel-top)">${
+        // zoom: the whole device drawn at that scale, its chrome with it, centred.
+        focusFor(fr.zoom, target)
+          ? scaled(u, (1128 * (1 - focusFor(fr.zoom, target))) / 2, 0, focusFor(fr.zoom, target), device(shape, platePath(target, fr.plate), "left:0;top:0;width:calc(1128*var(--u))"))
+          : device(shape, platePath(target, fr.plate), "left:0;width:100%", "", focusFor(fr.focus, target))
+      }</div>`;
       break;
     case "top-pair": {
       // Each device is the full-size device drawn at k (scaled()), not a 60%-wide box: the
@@ -611,7 +623,7 @@ function portrait(target, fr, c, T, W, H, u) {
       <div class="corner">${c.corner}</div></div>`
       : head(c, fr, T);
   const lifts = liftsFor(fr, target).map((L) => lift(target, L, fr.plate || (fr.plates || [])[0])).join("");
-  return `<div class="stage${fr.billboard ? " bb" : ""}">${atmosphere}${statHead}${body}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
+  return `<div class="stage${fr.billboard ? " bb" : ""}${ANSWERS.includes(fr) ? " clean" : ""}">${atmosphere}${statHead}${body}${lifts}<div class="grain"></div><div class="crt"></div></div>`;
 }
 
 // Duo geometry, design px: [x, y, width] for the Mac and the phone/pad, [x, y] for the pill.
@@ -729,13 +741,17 @@ const NEEDS = {
   edge: ["eyebrow", "h1"],
   split: ["eyebrow", "h1"],
 };
-const framesFor = (target) =>
-  (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
+// iPhone and iPad in a locale with 2.0 copy draw the answer set; the Duo and every other locale keep PORTRAIT.
+const answersFor = (target, locale) => ANSWER_COPY[locale]?.[target];
+const framesFor = (target, locale) =>
+  answersFor(target, locale) ? ANSWERS : (TARGETS[target].orient === "portrait" || TARGETS[target].frames === "portrait" ? PORTRAIT : LANDSCAPE).filter(
     (fr) => !fr.targets || fr.targets.includes(target) || fr.targets.includes(like(target)),
   );
 function copyFor(target, locale, fr) {
   if (!COPY[locale]) throw new Error(`strings.js: no COPY for ${locale}`);
   if (!TYPE[locale]) throw new Error(`strings.js: no TYPE for ${locale}`);
+  const answer = answersFor(target, locale);
+  if (answer) return { ...answer[fr.id] };
   let c = { ...COPY[locale][fr.id] };
   if (target === "mac" && MAC_OVERRIDES[locale]?.[fr.id])
     c = { ...c, ...MAC_OVERRIDES[locale][fr.id] };
@@ -747,7 +763,7 @@ function checkCopy(targets, locales) {
   const bad = [];
   for (const target of targets)
     for (const locale of locales)
-      for (const fr of framesFor(target)) {
+      for (const fr of framesFor(target, locale)) {
         let c;
         try {
           c = copyFor(target, locale, fr);
@@ -796,8 +812,8 @@ async function main() {
   for (const target of targets) {
     const { w: W, h: H, orient } = TARGETS[target];
     const u = orient === "portrait" ? W / 1320 : W / 2880;
-    const frames = framesFor(target);
     for (const locale of locales) {
+      const frames = framesFor(target, locale);
       const outDir = path.join(OUT, target, locale);
       fs.mkdirSync(outDir, { recursive: true });
       // A full render owns the folder: drop PNGs of frames that no longer exist (v1 ids),

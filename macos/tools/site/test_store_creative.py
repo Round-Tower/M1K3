@@ -219,6 +219,46 @@ def test_the_shipped_search_loop_keeps_the_fox_safe():
     assert (scene.canvas.w, scene.canvas.h) == (3072, 2048)
 
 
+# ── The search image with a real answer (2026-12-28) ──
+BUBBLES = [(300, 380, 840, 200), (60, 620, 1000, 380)]   # a question, right; its answer, left
+
+
+def _capture(tmp_path, w=1206, h=2622):
+    path = tmp_path / "plate.png"
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    return path
+
+
+def test_the_answer_sits_inside_apples_safe_area_and_so_does_the_fox(tmp_path):
+    scene = sc.AnswerScene(sc.ANSWER, _capture(tmp_path), BUBBLES)
+    sx, sy, sw, sh = sc.ANSWER.safe
+    x, y, w, h = scene.card
+    assert sx <= x and sy <= y and x + w <= sx + sw + 0.5 and y + h <= sy + sh + 0.5
+    assert abs(w / h - 1080 / 620) < 0.01, "the capture keeps its shape"
+    fx0, fy0, fx1, fy1 = scene.fox_box
+    assert fx0 >= sx - 1 and fy0 >= sy and fy1 <= sy + sh
+    flat = scene.poses.reshape(-1, 2) / 2
+    assert flat[:, 0].min() == pytest.approx(fx0, abs=1), "the box moved with the fox"
+
+
+def test_the_answer_image_draws_the_capture_and_the_plain_one_never_does(tmp_path):
+    svg = sc.AnswerScene(sc.ANSWER, _capture(tmp_path), BUBBLES).frame_svg(sc.POSTER)
+    ET.fromstring(svg)
+    assert svg.count("data:image/png;base64,") == 1 and svg.count('rx="54"') == 4 and 'viewBox="60 380 1080 620"' in svg
+    assert "<image" not in sc.Scene(sc.CANVASES["search"]).frame_svg(sc.POSTER)
+
+
+@pytest.mark.parametrize("crop", [(0, 0, 0, 10), (900, 0, 400, 10), (-1, 0, 10, 10), (0, 2600, 10, 100)])
+def test_a_crop_outside_the_capture_is_refused(tmp_path, crop):
+    with pytest.raises(SystemExit):
+        sc.AnswerScene(sc.ANSWER, _capture(tmp_path), [crop])
+
+
+def test_check_covers_the_answer_image(tmp_path):
+    (tmp_path / f"{sc.ANSWER.file_stem}.png").write_bytes(b"not a png")
+    assert sc.check(tmp_path) == 1
+
+
 def test_video_check_requires_full_bt709_tags():
     """ffmpeg drops -color_primaries/-color_trc when a filter sets frame colour; the file must say 709 throughout."""
     stream = {"codec_type": "video", "codec_name": "h264", "width": 3840, "height": 1646, "r_frame_rate": "30/1",

@@ -1069,6 +1069,16 @@ public final class MemoryStore: @unchecked Sendable {
         }
     }
 
+    /// Every live memory, newest first, with no row budget: the list a person reads to see all that M1K3
+    /// keeps. A cap here would drop the oldest facts without saying so. `rowid` settles facts filed in the
+    /// same moment, so the order never shuffles between two reads.
+    public func everyMemory() throws -> [Memory] {
+        try dbQueue.read { db in
+            try Row.fetchAll(db, sql: "SELECT * FROM memories WHERE superseded_by IS NULL ORDER BY created_at DESC, rowid DESC")
+                .compactMap(Self.memory(from:))
+        }
+    }
+
     /// Live memories created at or after `since`, newest first — the
     /// heartbeat's "what did I learn since the last pulse" window. Filtered
     /// in SQL on the indexed created_at column (never fetch-then-partition —

@@ -54,7 +54,7 @@ SIMCTL_CHILD_M1K3_SCREENGRAB_RUN="look-$(date +%s)" \
 SIMCTL_CHILD_M1K3_SCREENGRAB_LOOK_FRAME="$container/tmp/look-still.jpg" \
   xcrun simctl launch "$udid" app.m1k3 -hasChosenBrain YES -selectedBrain mini \
     -voiceMode.companion PhosphorFox -companion.shadingStyle off -chat.avatarDisplay background \
-    -chatEgressAllowed NO -webSearchEnabled YES -memoryAutoCapture NO "${l10n_args[@]}" >/dev/null
+    -chatEgressAllowed NO -webSearchEnabled YES -memoryAutoCapture NO -readingMode serif -avatar.seasonalLooks NO "${l10n_args[@]}" >/dev/null
 
 line=""
 for _ in {1..48}; do

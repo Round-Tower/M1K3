@@ -77,7 +77,7 @@ macos/tools/screengrab/capture.sh mac chat memories   # a subset
 
 # iPhone / iPad — a PHYSICAL device (the brains need the GPU).
 macos/tools/screengrab/capture.sh ios <device-udid>
-# 2026-09-09: 12/12 shot on the iPhone 17 Pro (udid 00008150-00195CAA1E8B401C,
+# 2026-09-09: 12/12 shot on the iPhone 17 Pro (udid <device-udid>,
 # wired) in ~150 s warm. If the first xcodebuild says "Timed out waiting for all
 # destinations", run `xcodebuild -showdestinations -scheme M1K3iOS` once and retry.
 ```
@@ -86,6 +86,12 @@ Then `node render.js <target>` + the contact sheet as below. Still by hand:
 `privacy-label` from the live listing once it exists (the suite captures the
 Settings stand-in), device hygiene for the iOS lane (Airplane Mode on, DND,
 full battery — the status bar is real pixels), and the §3 videos.
+
+**2026-12-28:** the 2.0 iPhone and iPad plates come off a simulator with
+`macos/tools/screengrab/capture-sim.sh`, one launch per plate (the iPhone's 01 comes off a real phone in
+Airplane Mode, `capture-phone.sh`), and every answer is a real turn. The frames,
+questions and commands are in README.md, "The 2.0 iPhone and iPad set". Everything below this line in §1 is
+the older sets' plan (the other languages, the Duo).
 
 ## 1. iPhone plates — 12 captures, one device (evening 1)
 

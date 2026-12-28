@@ -31,6 +31,10 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-25 — the Mac capture window is the first-launch 1280×800
 //  (`macWindowWidth`), and `chatQuestion` drives the Mac too. Kev: "don't look like a real device",
 //  so the Mac frames show whole windows. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 answer plates: `questionKey` auditions a question without a rebuild,
+//  `documentKey` names the PDF the ask-pdf plate imports, `linkKey` pairs the home-answer phone with the Mac serving
+//  it. Each is read by its own plate only, inside a capture run only. `memoryQuery` retires: Memories on the phone
+//  lists everything now, so the plate shows the list a person sees. Confidence 0.85 (pinned).
 //
 
 import Foundation
@@ -47,6 +51,12 @@ public struct ScreengrabHarness: Sendable, Equatable {
     public static let runStampName = ".screengrab-run"
     /// The look plate's still: the path of a JPEG the capture run supplies (the test runner forwards it).
     public static let lookFrameKey = "M1K3_SCREENGRAB_LOOK_FRAME"
+    /// Another question for a plate that asks one, so a run can audition questions without a rebuild.
+    public static let questionKey = "M1K3_SCREENGRAB_QUESTION"
+    /// The ask-pdf plate's file: a PDF the capture run put inside the app's container.
+    public static let documentKey = "M1K3_SCREENGRAB_DOCUMENT"
+    /// The home-answer plate's pairing link (`m1k3-pair://…`), handed to the phone AND the serving Mac.
+    public static let linkKey = "M1K3_SCREENGRAB_LINK"
 
     /// The process-wide read; the shells consult this at init.
     public static let current = ScreengrabHarness(environment: ProcessInfo.processInfo.environment)
@@ -57,12 +67,21 @@ public struct ScreengrabHarness: Sendable, Equatable {
     public let runToken: String?
     /// The look plate's staged still; nil for every other plate and outside the harness.
     public let lookFramePath: String?
+    /// The PDF the ask-pdf plate imports; nil for every other plate and outside the harness.
+    public let documentPath: String?
+    /// The throwaway pairing link of a home-answer run; nil for every other plate and outside the harness.
+    public let pairingLink: String?
+    /// The run's own question for a plate that asks one; nil keeps the persona's.
+    private let auditionQuestion: String?
 
     public init(environment: [String: String]) {
         isActive = environment[Self.activeKey] == "1"
         plate = isActive ? environment[Self.plateKey].flatMap(ScreengrabPlate.init(rawValue:)) : nil
         runToken = isActive ? environment[Self.runKey].flatMap { $0.isEmpty ? nil : $0 } : nil
         lookFramePath = plate == .look ? environment[Self.lookFrameKey].flatMap { $0.isEmpty ? nil : $0 } : nil
+        documentPath = plate == .askPDF ? environment[Self.documentKey].flatMap { $0.isEmpty ? nil : $0 } : nil
+        pairingLink = plate == .homeAnswer ? environment[Self.linkKey].flatMap { $0.isEmpty ? nil : $0 } : nil
+        auditionQuestion = isActive ? environment[Self.questionKey].flatMap { $0.isEmpty ? nil : $0 } : nil
     }
 
     /// Where the stores live for this launch: the live root when inactive, the
@@ -105,7 +124,7 @@ public struct ScreengrabHarness: Sendable, Equatable {
     /// avatar surface the plan asks for ("same framing, creature centred").
     public var entersVoiceMode: Bool {
         guard let plate else { return false }
-        return plate == .voiceListening || plate == .voiceSpeaking || plate.companionID != nil
+        return plate == .voiceListening || plate == .voiceSpeaking || plate == .voiceAnswer || plate.companionID != nil
     }
 
     /// The speaking plate is a REAL turn: the open mic submits the hero question
@@ -113,7 +132,7 @@ public struct ScreengrabHarness: Sendable, Equatable {
     /// it with the karaoke line. A direct `speak` never moves the loop into
     /// `.speaking`, so it never showed the line (runs 3 + 4).
     public var submitsHeroQuestion: Bool {
-        plate == .voiceSpeaking
+        plate == .voiceSpeaking || plate == .voiceAnswer
     }
 
     /// The voice plates' live partial: the hero question arriving word by word
@@ -122,22 +141,42 @@ public struct ScreengrabHarness: Sendable, Equatable {
     /// — that plate is the face, not a bubble.
     public var livePartial: String? {
         switch plate {
-        case .voiceSpeaking: DemoPersona.heroConversation[0].text
+        case .voiceSpeaking: auditionQuestion ?? DemoPersona.heroConversation[0].text
+        case .voiceAnswer: auditionQuestion ?? DemoPersona.spokenQuestion
         case .voiceListening: DemoPersona.listeningDictation
         default: nil
         }
     }
 
     /// A question the shell types into a NEW chat once the seeded documents are indexed — the
-    /// ask-documents plate's real turn (iOS since 2026-10-23, the Mac since 11-25). Nil for every other plate.
+    /// ask-documents plate's real turn (iOS since 2026-10-23, the Mac since 11-25) and the 2.0 answer
+    /// plates'. Nil for every plate that asks nothing in chat.
     public var chatQuestion: String? {
-        plate == .askDocuments ? DemoPersona.documentQuestion : nil
+        let question: String? = switch plate {
+        case .askDocuments: DemoPersona.documentQuestion
+        case .answer: DemoPersona.offlineQuestion
+        case .webAnswer: DemoPersona.webQuestion
+        case .askPDF: DemoPersona.pdfQuestion
+        case .homeAnswer: DemoPersona.homeQuestion
+        default: nil
+        }
+        return question.map { auditionQuestion ?? $0 }
     }
 
     /// iOS: the question the look plate asks of its staged still, a REAL look through the
     /// shipping chat path. Nil for every other plate.
     public var lookQuestion: String? {
         plate == .look ? DemoPersona.lookQuestion : nil
+    }
+
+    /// Whether the launch seeds the demo persona. The 2.0 answer plates start as a new owner does, with
+    /// nothing kept: with the persona's notes in the library, "I have a headache" was answered with
+    /// "Lair — planning notes" as its source (2026-12-28).
+    public var seedsPersona: Bool {
+        switch plate {
+        case .answer, .webAnswer, .voiceAnswer, .askPDF, .homeAnswer: false
+        default: true
+        }
     }
 
     public var showsPairing: Bool {
@@ -211,12 +250,6 @@ public struct ScreengrabHarness: Sendable, Equatable {
         case .brainAtHome: [.settings, .pairing]
         default: []
         }
-    }
-
-    /// iOS: Memories is a search there; the memories plate runs this broad
-    /// recall on appear so the frame shows the persona, not an empty state.
-    public var memoryQuery: String? {
-        plate == .memories ? "what do you know about me" : nil
     }
 }
 
