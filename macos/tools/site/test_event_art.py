@@ -200,6 +200,72 @@ def test_scenes_are_deterministic():
     assert a == b
 
 
+# ── Lunar New Year ─────────────────────────────────────────────────────────
+
+LUNAR = "lunar-new-year"
+
+
+def test_the_lunar_palette_is_the_apps_exactly():
+    """Read off PhosphorTreatment.swift, so the card can't drift from the look it advertises."""
+    swift = (hero.REPO / "macos/Sources/M1K3Avatar/PhosphorTreatment.swift").read_text()
+    for name, colour in (("lunarCalm", ea.VERMILION), ("lunarSpeaking", ea.FIRECRACKER), ("lunarListening", ea.TANGERINE)):
+        rgb = re.search(rf"let {name} = PhosphorTreatment\(red: ([\d.]+), green: ([\d.]+), blue: ([\d.]+)", swift)
+        assert colour == "#" + "".join(f"{round(float(v) * 255):02X}" for v in rgb.groups()), name
+    p = ea.PALETTES[LUNAR]
+    assert p.fox == ea.VERMILION and p.burst == ea.FIRECRACKER
+
+
+def test_lunar_draws_only_its_own_palette(scenes):
+    allowed = {c.upper() for c in (ea.VERMILION, ea.FIRECRACKER, ea.TANGERINE, ea.LUNAR_NIGHT)}
+    for canvas in ea.CANVASES:
+        assert _visible_colours(scenes[(canvas, LUNAR)].svg()) <= allowed, canvas
+
+
+def test_lunar_new_year_has_no_moon(scenes):
+    """The feast falls on the new moon, so a full one in the sky would be wrong."""
+    for canvas in ea.CANVASES:
+        scene = scenes[(canvas, LUNAR)]
+        assert scene.moon is None and not scene.bats and "moonglow" not in scene.svg()
+
+
+def test_fireworks_are_real_pulsars_in_the_sky(scenes):
+    """Each burst is Life's pulsar: B3/S23 brings it back to itself every three generations."""
+    for canvas in ea.CANVASES:
+        scene = scenes[(canvas, LUNAR)]
+        assert len(scene.bursts) >= 2, canvas
+        assert all(len(cells) in (56, 72) for cells in scene.bursts), canvas    # the 48-cell phase reads as a cross
+        x0, y0, x1, y1 = scene.fox_box
+        p = scene.pitch
+        for cells in scene.bursts:
+            rows, cols = zip(*cells)
+            board = np.zeros((25, 25), np.uint8)
+            for row, col in cells:
+                board[row - min(rows) + 5, col - min(cols) + 5] = 1
+            later, seen = board, []
+            for _ in range(3):
+                later = hero.life_step(later)
+                seen.append(np.array_equal(later > 0, board > 0))
+            assert seen == [False, False, True], canvas
+            left, right, top, bottom = min(cols) * p, (max(cols) + 1) * p, min(rows) * p, (max(rows) + 1) * p
+            assert left >= 0 and right <= scene.canvas.w and top >= 0, canvas      # whole, never clipped
+            assert bottom <= 0.60 * scene.canvas.h, canvas                         # never into the text band
+            assert right <= x0 or left >= x1 or bottom <= y0, canvas               # beside or above the fox
+
+
+def test_the_field_hushes_under_a_burst(scenes):
+    for canvas in ea.CANVASES:
+        scene = scenes[(canvas, LUNAR)]
+        for cells in scene.bursts:
+            rows, cols = zip(*cells)
+            x, y = (min(cols) + max(cols) + 1) / 2 * scene.pitch, (min(rows) + max(rows) + 1) / 2 * scene.pitch
+            assert scene.field_mask(x, y) <= 0.12, canvas
+
+
+def test_only_lunar_new_year_has_fireworks(scenes):
+    for (canvas, palette), scene in scenes.items():
+        assert bool(scene.bursts) == (palette == LUNAR), (canvas, palette)
+
+
 # ── The JPEG check on rendered files ───────────────────────────────────────
 
 def _jpeg(path, w, h, components=3, eoi=True, sof=0xC0):

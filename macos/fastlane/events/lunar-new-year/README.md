@@ -20,6 +20,10 @@ Event: 2027-02-05T10:00:00Z → 2027-02-07T10:00:00Z. It starts at 10:00Z, local
 Hawaii sees the card before the look is on. It ends by 10:00Z on the look's last day, local midnight in UTC+14,
 so no zone sees the card after the look is off. Deep link: `m1k3://event/lunar-new-year`.
 
+**Art:** `python3 tools/site/event_art.py --palette lunar-new-year` (from `macos/`) writes the card and the details
+page to `marketing/events/lunar-new-year/`: a vermilion fox, with Life's pulsars as gold fireworks. No moon, because
+the feast falls on the new one.
+
 ## Copy (`event.json`; en-US below, the other thirteen locales (eleven plus `zh-Hant` and `vi`) in its `localizations` table)
 
 | Field | Cap | Text |
@@ -40,3 +44,4 @@ pinned by tests; the precedence against Ramadan is a judgement call, the copy is
 to measure. Prior: Unknown (new file).
 Review: Kev + claude-opus-5-5, 2026-11-23 (Kev: events "as often as possible" for reach) — `zh-Hant` and `vi` added,
 machine-drafted, native read owed. Confidence 0.6: both are model drafts.
+Review: Kev + claude-opus-5.6, 2026-12-28 — the art, which the spec never had. Confidence unchanged.
