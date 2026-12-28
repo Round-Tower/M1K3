@@ -31,6 +31,7 @@
 //  pinned as the agent turn, not picker-failed. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `quickPickWiring`: on for the Mac, off by default, never on Mini. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `lookupCheckWiring`: on for the Mac on Lil, never on Mini or the phone. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `webPassagesWiring`. Confidence 0.85.
 
 import Foundation
 @testable import M1K3Chat
@@ -319,6 +320,28 @@ struct ToolPickCascadeTests {
         #expect(checks(OtherBrain()) == true)
         #expect(checks(OtherBrain(), flag: false) == false && checks(OtherBrain(), dispatch: false) == false)
         #expect(checks(AppleFoundationModelsProvider()) == false)
+    }
+
+    @Test("a search's passages are chosen by the measured embedder, on the Mac while Lil answers, and can be turned off")
+    func webPassagesWiring() throws {
+        var root = URL(filePath: #filePath).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: root.appending(path: "Package.swift").path) {
+            root = root.deletingLastPathComponent()
+            try #require(root.path != "/", "no Package.swift above \(#filePath)")
+        }
+        let shell = try String(contentsOf: root.appending(path: "M1K3App/AppEnvironment+ChatHistory.swift"), encoding: .utf8)
+        #expect(shell.contains("embedder.fingerprint.hasPrefix(EmbedderFloors.embeddingGemma2IdentityPrefix)"))
+        #expect(shell.contains("ToolRouterWiring.webPassagesEnabled(whenUnset: Self.lilIsAnswering("))
+        #expect(shell.contains("WebSearchTool(deepReader: deepReader, ranker: ranker)"))
+        let phone = try String(contentsOf: root.appending(path: "M1K3iOSApp/AppCore.swift"), encoding: .utf8)
+        #expect(!phone.contains("PassageRanker"), "the phone has no embedding model to score with")
+        let suite = "ToolPickCascadeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(!ToolRouterWiring.webPassagesEnabled(defaults))
+        #expect(ToolRouterWiring.webPassagesEnabled(defaults, whenUnset: true))
+        defaults.set(false, forKey: ToolRouterWiring.webPassagesKey)
+        #expect(!ToolRouterWiring.webPassagesEnabled(defaults, whenUnset: true))
     }
 
     @Test("an abstaining or absent head hands over to Apple's pick; a failed pick is the agent's")

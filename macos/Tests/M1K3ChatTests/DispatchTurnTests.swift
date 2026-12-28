@@ -47,6 +47,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `ownAnswersStayOut`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the chain's web result is numbered, as WebSearchTool writes it.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `ownBudget`: a lone result's allowance.
 
 import Foundation
 import M1K3Agent
@@ -102,6 +103,7 @@ private struct Recording: AgentTool {
     let name: String
     let output: String
     let calls: Calls
+    var promptBudget: Int?
     var description: String {
         name
     }
@@ -112,7 +114,7 @@ private struct Recording: AgentTool {
 
     func execute(input: [String: String]) async throws -> ToolResult {
         calls.log.withLock { $0.append("\(name)(\(input["query"] ?? ""))") }
-        return ToolResult(output: output)
+        return ToolResult(output: output, promptBudget: promptBudget)
     }
 }
 
@@ -1306,6 +1308,25 @@ struct DispatchChainTests {
         let prompt = try #require(provider.prompts.first)
         let carried = prompt.filter { $0 == "ж" }.count
         #expect(carried == ToolDispatch.observationBudget)
+    }
+
+    @Test("a lone result brings its own allowance; in a chain it shares the usual one")
+    func ownBudget() async throws {
+        let long = String(repeating: "ж", count: 10000)
+        func carried(then: [ToolPick]) async throws -> Int {
+            let provider = Scripted(["Done."])
+            _ = try await run(
+                provider,
+                tools: [
+                    Recording(name: "web_search", output: long, calls: Calls(), promptBudget: 3600),
+                    Recording(name: "lookup_fact", output: long, calls: Calls()),
+                ],
+                pick: ToolPick(tool: "web_search", query: "x", then: then)
+            )
+            return try #require(provider.prompts.first).filter { $0 == "ж" }.count
+        }
+        #expect(try await carried(then: []) == 3600)
+        #expect(try await carried(then: [ToolPick(tool: "lookup_fact", query: "y")]) == ToolDispatch.observationBudget)
     }
 
     /// Pre-push review: the shares are measured on what the model reads (`ToolDispatch.promptText`). A search whose

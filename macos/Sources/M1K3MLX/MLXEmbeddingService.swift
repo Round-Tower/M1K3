@@ -61,6 +61,7 @@
 //  load; EmbeddingGemma2Tests pins the literal fingerprint. Confidence 0.75.
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — the Qwen embedder's load passes `progress: .download` (3.33 deprecates
 //  the progressHandler overload, which only forwarded to it; #911 missed this one). Confidence 0.95.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `embedForRanking`: Gemma scores passages eight at a time. Stored vectors still go one by one. Confidence 0.9.
 
 import Foundation
 import M1K3Inference
@@ -228,6 +229,22 @@ public final class MLXEmbeddingService: EmbeddingService, @unchecked Sendable {
     /// Document side: bare for Qwen, `title: none | text: ` for Gemma.
     public func embed(_ text: String) async throws -> [Float] {
         try await embedPrompted(composeDocument(text))
+    }
+
+    /// Texts scored together per pass: 33 passages took 0.48 s in eights and 0.50 s all at once, against 1.3 s singly.
+    static let rankingBatch = 8
+
+    /// Document side, several at a time. Not for stored vectors (see the protocol).
+    public func embedForRanking(_ texts: [String]) async throws -> [[Float]] {
+        guard case let .gemma(embedder) = try await ensureLoaded() else { return try await embedBatch(texts) }
+        defer { MLXMemoryBudget.reclaim(label: "embed-ranking") }
+        var vectors: [[Float]] = []
+        for start in stride(from: 0, to: texts.count, by: Self.rankingBatch) {
+            try Task.checkCancellation()
+            let batch = texts[start ..< min(start + Self.rankingBatch, texts.count)].map(composeDocument)
+            vectors += try await embedder.embedBatch(batch).map { try MatryoshkaTruncation.truncateValidated($0, to: dimension) }
+        }
+        return vectors
     }
 
     func composeQuery(_ text: String) -> String {
