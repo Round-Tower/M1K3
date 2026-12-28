@@ -25,6 +25,7 @@
 //  already ship: the compiler now verifies Sendable instead of a review-time
 //  hope, so a future added mutable property is a compile error, not a latent
 //  race. Behaviour byte-identical; the seam stays pinned by EmbedQuerySeamTests.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `embedForRanking`. Confidence 0.95.
 //
 
 import Foundation
@@ -59,6 +60,10 @@ public final class SwappableEmbeddingService: EmbeddingService, Sendable {
 
     public func embedBatch(_ texts: [String]) async throws -> [[Float]] {
         try await active.embedBatch(texts)
+    }
+
+    public func embedForRanking(_ texts: [String]) async throws -> [[Float]] {
+        try await active.embedForRanking(texts)
     }
 
     /// Explicit forward — without this the façade would take the protocol

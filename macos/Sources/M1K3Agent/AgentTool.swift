@@ -10,6 +10,7 @@
 //  Ported from the prior call-pipeline's AgentTool / ToolParameter / ToolResult.
 //  Signed: Kev + claude-opus-4-8, 2026-06-06, Confidence 0.9,
 //  Prior: internal call-pipeline project, AgentTool + ToolResult (Kev)
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `ToolResult.promptBudget`. Confidence 0.9.
 
 import Foundation
 
@@ -36,9 +37,12 @@ public struct ToolParameter: Sendable, Equatable {
 /// output beginning with "Error:" is surfaced as a failed-but-recoverable step.
 public struct ToolResult: Sendable, Equatable {
     public let output: String
+    /// The most of `output` a dispatched turn's prompt may carry, when it is more than usual (`ToolDispatch.observationBudget`).
+    public let promptBudget: Int?
 
-    public init(output: String) {
+    public init(output: String, promptBudget: Int? = nil) {
         self.output = output
+        self.promptBudget = promptBudget
     }
 }
 

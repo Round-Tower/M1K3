@@ -41,6 +41,7 @@
 //  answered is kept in the list. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a page under `thinPage` characters no longer ends the search (premierleague.com is a skip link and a
 //  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — with a `PassageRanker` on, the best passages of four pages are read instead of the top of the first. Confidence 0.75.
 
 import Foundation
 import M1K3Agent
@@ -71,15 +72,23 @@ public struct WebSearchTool: AgentTool {
     private let fetcher: any HTTPFetching
     private let maxResults: Int
     private let deepReader: FetchPageTool?
+    private let ranker: PassageRanker?
+    private let patience: Duration
 
+    /// `ranker`: with one (and it on), the best passages of the top four pages are read, not the top of the first.
+    /// `patience`: how long the other pages have once one has arrived.
     public init(
         fetcher: any HTTPFetching = RetryingHTTPFetcher.production,
         maxResults: Int = 5,
-        deepReader: FetchPageTool? = nil
+        deepReader: FetchPageTool? = nil,
+        ranker: PassageRanker? = nil,
+        patience: Duration = .milliseconds(1500)
     ) {
         self.fetcher = fetcher
         self.maxResults = maxResults
         self.deepReader = deepReader
+        self.ranker = ranker
+        self.patience = patience
     }
 
     public func execute(input: [String: String]) async throws -> ToolResult {
@@ -105,6 +114,9 @@ public struct WebSearchTool: AgentTool {
                 return ToolResult(output: "No web results for \"\(query)\".")
             case let .results(results):
                 Self.log.notice("\(results.count) result(s) for \"\(query, privacy: .private(mask: .hash))\"")
+                if let deepReader, let ranker, ranker.isOn() {
+                    return await bestPassages(results, search: query, reader: deepReader, ranker: ranker)
+                }
                 return ToolResult(output: await deepened(results))
             }
         } catch {
@@ -146,6 +158,73 @@ public struct WebSearchTool: AgentTool {
         }
         return base
     }
+
+    /// The list, then the passages of the top four pages that best match the search (`PagePassages`). A model that can't
+    /// score, or pages of a few words, give the first page's top; no page at all gives the snippets, as `deepened` does.
+    private func bestPassages(
+        _ results: [WebSearchResult], search: String, reader: FetchPageTool, ranker: PassageRanker
+    ) async -> ToolResult {
+        let candidates = Array(results.filter { !Self.isEnginePage($0.url) }.prefix(Self.pagesTried))
+        let pages = await readTogether(candidates, with: reader)
+        let full = pages.filter { !Self.isThin($0.value.text) }
+        guard let first = full.keys.min() ?? pages.keys.min(), let firstPage = pages[first], !Task.isCancelled else {
+            return ToolResult(output: WebSearchFormatter.format(results, limit: maxResults))
+        }
+        let passages = full.keys.sorted().flatMap { PagePassages.split(full[$0]?.text ?? "", page: $0) }
+        let started = ContinuousClock.now
+        let scores = passages.isEmpty ? nil : await ranker.scores(search, passages.map(\.text))
+        let took = Int(started.duration(to: .now) / .milliseconds(1))
+        Self.log.notice("""
+        passages: \(passages.count, privacy: .public) from \(full.count, privacy: .public) page(s), \
+        \(scores == nil ? "unscored" : "scored", privacy: .public) in \(took, privacy: .public)ms
+        """)
+        var read = scores.map { PagePassages.best(passages, scores: $0, titles: full.mapValues { PagePassages.title($0.header) }) } ?? []
+        if read.isEmpty { read = [(first, reader.framed(firstPage))] }
+        // Every page read is in the list: the Sources footer reads its address there.
+        let used = Set(read.map { candidates[$0.page].url })
+        let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map(\.element)
+        let output = WebSearchFormatter.format(listed, limit: listed.count)
+            + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
+        // All of it, so the last page's passage is never the one cut: about 3,300 characters, and never past the ceiling.
+        return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
+    }
+
+    private static func isThin(_ text: String) -> Bool {
+        text.count < thinPage
+    }
+
+    /// Every page at once, by its place in `candidates`. A page still loading `patience` after the first real one is left.
+    private func readTogether(
+        _ candidates: [WebSearchResult], with reader: FetchPageTool
+    ) async -> [Int: (header: String, text: String)] {
+        enum Arrival { case page(Int, (header: String, text: String)?), timeUp }
+        return await withTaskGroup(of: Arrival.self) { group in
+            for (index, result) in candidates.enumerated() {
+                group.addTask { .page(index, await reader.page(at: result.url)) }
+            }
+            var pages: [Int: (header: String, text: String)] = [:]
+            var waiting = candidates.count
+            var timing = false
+            while waiting > 0, let arrival = await group.next() {
+                guard case let .page(index, page) = arrival else { break }
+                waiting -= 1
+                guard let page else { continue }
+                pages[index] = page
+                // A skip link arrives first and says nothing: it must not start the clock on the real pages.
+                guard !timing, !Self.isThin(page.text) else { continue }
+                timing = true
+                group.addTask { [patience] in
+                    try? await Task.sleep(for: patience)
+                    return .timeUp
+                }
+            }
+            group.cancelAll()
+            return pages
+        }
+    }
+
+    /// The most a search's list and passages may take of a prompt, whatever the titles run to.
+    static let passagesPromptCeiling = 4800
 
     private struct PageRead {
         let result: WebSearchResult

@@ -1281,6 +1281,25 @@ struct AgentRAGResponderTests {
         #expect(WebSourceExtractor.sources(from: [step]) == ["https://a.example/fixtures"])
     }
 
+    @Test("several pages read: the first is named first, and each site once")
+    func webSourcesOfSeveralPages() {
+        let step = ReasoningStep(iteration: 0, thought: "", action: "web_search(x)", observation: """
+        1. A — https://a.example/1
+           A.
+        2. B — https://b.example/1
+           B.
+        3. C — https://c.example/1
+           C.
+
+        Page content from https://b.example/1:
+        B page …
+
+        Page content from https://c.example/1:
+        C page …
+        """)
+        #expect(WebSourceExtractor.sources(from: [step]) == ["https://b.example/1", "https://a.example/1", "https://c.example/1"])
+    }
+
     @Test("a site the fact lookup cites isn't listed again beside the web's")
     func webSourcesSkipTheFactsSite() {
         let result = AgentResult(

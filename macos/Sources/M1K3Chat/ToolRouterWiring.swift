@@ -74,6 +74,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolPickerSeesLastMessage`: Apple's pick reads the user's last message too
 //  (`ToolDispatch.saidBefore`). The group head and the gate still read the new one alone. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `toolChecksLookups`: a web search is checked for the answer (`LookupCheck`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `toolWebPassages`. Confidence 0.85.
 //
 
 import Foundation
@@ -191,6 +192,15 @@ public enum ToolRouterWiring {
 
     public static func checksLookupsEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
         flag(checksLookupsKey, defaults, whenUnset: whenUnset)
+    }
+
+    /// A web search reads the best passages of four pages, scored by the embedding model, not the top of the first
+    /// (`PagePassages`). Absent = the shell's default: ON on the Mac while Lil answers, the one brain it was measured on
+    /// (`M1K3 -toolWebPassages NO` is the off arm).
+    public static let webPassagesKey = "toolWebPassages"
+
+    public static func webPassagesEnabled(_ defaults: UserDefaults = .standard, whenUnset: Bool = false) -> Bool {
+        flag(webPassagesKey, defaults, whenUnset: whenUnset)
     }
 
     /// An explicit setting wins; absent, the shell's default (`whenUnset`). The shells choose:

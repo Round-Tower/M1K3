@@ -9,8 +9,10 @@
 //  degrades to zero results, never garbage. Markup drift = fixture refresh.
 //
 //  Signed: Kev + claude-fable-5, 2026-06-09, Confidence 0.8, Prior: Unknown
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a link's `&amp;` is decoded (4 of 458 saved results had one). Confidence 0.95.
 
 import Foundation
+import M1K3Inference
 
 enum DuckDuckGoHTMLParser {
     private static let linkMarker = "class='result-link'"
@@ -24,7 +26,8 @@ enum DuckDuckGoHTMLParser {
             cursor = marker.upperBound
             guard let anchor = enclosingAnchor(in: html, around: marker) else { continue }
 
-            let href = attribute("href", in: anchor.attributes)
+            // "?From=EUR&amp;To=USD" is one address: undecoded, the euro page came back as dollars.
+            let href = attribute("href", in: anchor.attributes).map(HTMLTextExtractor.decodeEntities)
             let title = plainText(from: String(anchor.innerText))
             guard let href, !href.isEmpty, !title.isEmpty else { continue }
 
