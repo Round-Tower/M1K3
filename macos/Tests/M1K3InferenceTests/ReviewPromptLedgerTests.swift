@@ -104,16 +104,28 @@ struct ReviewPromptLedgerTests {
         #expect(storage.object(forKey: ReviewPromptLedger.promptedVersionKey) as? String == "1.1")
     }
 
-    @Test("the honeymoon holds even with the engagement in hand")
+    @Test("the honeymoon holds for turns alone")
     func honeymoonHolds() {
         let storage = MemoryStorage()
         let installSession = ledger(storage: storage, now: epoch)
-        installSession.recordDelight()
-        installSession.recordDelight()
+        for _ in 0 ..< 12 {
+            installSession.recordCompletedTurn()
+        }
         let later = ledger(storage: storage, now: epoch.addingTimeInterval(20 * 3600))
         #expect(later.daysSinceFirstUse == 0)
         #expect(!later.consumePromptIfDue())
         #expect(storage.object(forKey: ReviewPromptLedger.promptedVersionKey) == nil)
+    }
+
+    @Test("a like in the install session earns the ask at once, and only once")
+    func likeAsksTheSameDay() {
+        let storage = MemoryStorage()
+        let installSession = ledger(storage: storage, now: epoch)
+        #expect(!installSession.consumePromptIfDue())
+        installSession.recordDelight()
+        #expect(installSession.consumePromptIfDue())
+        installSession.recordDelight()
+        #expect(!installSession.consumePromptIfDue())
     }
 
     @Test("a first-use stamp in the future reads as negative days and never asks")
