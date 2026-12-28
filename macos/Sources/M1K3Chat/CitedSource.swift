@@ -18,6 +18,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-15 — #839 review: trust `citedURLs`, not block text (forgeable);
 //  add `availability` (ready / pending while the sources land / none) and `CitedSourceCache`.
 //  Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `prose`: the Mac shows the sources once, as link buttons. Confidence 0.85.
 
 import Foundation
 
@@ -68,6 +69,27 @@ public struct CitedSource: Sendable, Equatable {
             else { return nil }
             return url
         }
+    }
+
+    /// The answer without the app's own sources block, for a view that shows `urls(in:)` as buttons. The block goes only
+    /// when it ends the text and every address in it is one the app cited; anything else is the answer's own words.
+    public static func prose(of message: ChatMessage) -> String {
+        let cited = Set(urls(in: message).map(\.absoluteString))
+        guard !cited.isEmpty, let start = message.text.firstMatch(of: header)?.range.lowerBound else { return message.text }
+        let block = message.text[start...].split(whereSeparator: \.isNewline)
+        let isTheApps = block.allSatisfy { line in
+            line.hasPrefix("• ") ? cited.contains(String(line.dropFirst(2))) : line.wholeMatch(of: header) != nil
+        }
+        guard isTheApps else { return message.text }
+        let prose = message.text[..<start].trimmingCharacters(in: .whitespacesAndNewlines)
+        // An answer that is nothing but its sources shows them, not a blank.
+        return prose.isEmpty ? message.text : prose
+    }
+
+    /// Links in the answer that the app didn't cite, less those to a site it did: shown apart from the sources.
+    public static func otherLinks(_ links: [URL], in message: ChatMessage) -> [URL] {
+        let sites = Set(urls(in: message).map { WebSourceExtractor.site($0.absoluteString) })
+        return links.filter { !sites.contains(WebSourceExtractor.site($0.absoluteString)) }
     }
 
     // MARK: - Quote

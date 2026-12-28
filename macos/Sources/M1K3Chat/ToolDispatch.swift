@@ -71,6 +71,8 @@
 //  still has no web. Confidence 0.8 on the picks (45 chats, two wordings tried on them), 0.9 on the query rule.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `calendarCorrected`: a chain's calendar read needs a question about the person's own day.
 //  Confidence 0.8: the cues are mine and unmeasured; a miss keeps today's route.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `corrected` ends with `yearCorrected` (SearchYear.swift), and `keepingPrivate` lets that
+//  year out when the new message named it in words. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -175,7 +177,8 @@ public enum ToolDispatch {
         guard let saidBefore else { return pick }
         let words: (String) -> Set<Substring> = { Set(ToolGroupRouter.words($0)) }
         let own = words(question)
-        let mayGo = own.union(saidBefore.sent.flatMap(words))
+        // "This year" said in digits is still the new message's own.
+        let mayGo = own.union(saidBefore.sent.flatMap(words)).union(yearInWords(question).map(words) ?? [])
         func allowed(_ query: String) -> [String] {
             query.split(whereSeparator: \.isWhitespace).map(String.init)
                 .filter { !words($0).isEmpty && words($0).isSubset(of: mayGo) }
@@ -404,7 +407,8 @@ public enum ToolDispatch {
         let ownDay = calendarCorrected(opened, question: question, before: before)
         let personal = personalCorrected(ownDay, palette: palette, question: question, before: before)
         // "And in New York?" after "what time is it in Tokyo?" is still a clock ask.
-        return before.map(namesClock) == true ? personal : clockCorrected(personal, question: question)
+        let timed = before.map(namesClock) == true ? personal : clockCorrected(personal, question: question)
+        return yearCorrected(timed, question: question, before: before)
     }
 
     /// A chain's calendar read is dropped when the question isn't about the person's own day (Kev's Mac, 2026-12-27):

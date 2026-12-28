@@ -46,6 +46,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `LookupCheckTurnTests`; the fake provider records its task-locals. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `QuickPickTurnTests`: it answers first, its silence changes nothing, a chat verdict never asks it. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `ownAnswersStayOut`. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the chain's web result is numbered, as WebSearchTool writes it.
 
 import Foundation
 import M1K3Agent
@@ -1277,7 +1278,7 @@ struct DispatchChainTests {
         let text = try await run(
             provider,
             tools: [
-                Recording(name: "web_search", output: "Cork: sunny, 18°C — https://example.com/w", calls: calls),
+                Recording(name: "web_search", output: "1. Cork: sunny, 18°C — https://example.com/w", calls: calls),
                 Recording(name: "calendar_peek", output: "14:00 dentist", calls: calls),
             ],
             pick: ToolPick(tool: "web_search", query: "Cork weather", then: [ToolPick(tool: "calendar_peek", query: "")]),

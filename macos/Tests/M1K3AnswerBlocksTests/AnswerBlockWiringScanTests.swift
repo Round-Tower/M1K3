@@ -12,6 +12,7 @@
 //
 //  Signed: Kev + claude-opus-5.5, 2026-10-27, Confidence 0.6 (text tripwires; the felt
 //  behaviour is verify-by-launch). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — each shell's answer text is named: the Mac's is `CitedSource.prose(of:)`. Confidence 0.8.
 //
 
 import Foundation
@@ -30,9 +31,12 @@ struct AnswerBlockWiringScanTests {
 
     @Test("each shell opts its answer, and only its answer, into typed blocks, and says when it streams")
     func answerOnlyOptsIn() throws {
-        for shell in ["M1K3App/MessageView.swift", "M1K3iOSApp/MessageBubble.swift"] {
+        // The Mac leaves the app's sources block out of the answer: its link buttons carry it.
+        for (shell, text) in [
+            ("M1K3App/MessageView.swift", "CitedSource.prose(of: message)"), ("M1K3iOSApp/MessageBubble.swift", "message.text"),
+        ] {
             let source = try Self.code(shell)
-            let answer = "ReadingText(message.text, answerBlocks: true, streaming: message.status == .streaming)"
+            let answer = "ReadingText(\(text), answerBlocks: true, streaming: message.status == .streaming)"
             #expect(source.contains(answer), "\(shell): the answer's ReadingText")
             #expect(Self.occurrences(of: "answerBlocks: true", in: source) == 1, "\(shell): one opt-in, the answer")
             #expect(source.contains(".environment(\\.answerChoiceAction, answerChoiceAction)"), "\(shell)")

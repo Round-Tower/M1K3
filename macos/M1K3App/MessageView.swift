@@ -59,6 +59,7 @@
 //  Review: claude-opus-5-5, 2026-11-20 — "The Tell": `thinkAside` shows as a caption over the live reasoning
 //  (announced once to VoiceOver) until the answer starts; the THINKING… dots stay still under Reduce Motion.
 //  Verify-by-launch: a Lil puzzle turn. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer's sources show once, as buttons in a row; the text list is gone here. Confidence 0.85.
 
 import AppKit
 import M1K3AnswerBlocks
@@ -275,7 +276,8 @@ struct MessageView: View {
                 // so a growing streamed answer flashes ALL words on each token (worse
                 // at the ~20Hz stream cadence). Plain append reads as live; a true
                 // per-word fade-in would need per-word views (not worth the frame cost).
-                ReadingText(message.text, answerBlocks: true, streaming: message.status == .streaming)
+                // Without the app's own sources block: the link buttons below carry the same addresses.
+                ReadingText(CitedSource.prose(of: message), answerBlocks: true, streaming: message.status == .streaming)
                     .environment(\.answerChoiceAction, answerChoiceAction)
             } else if case .streaming = message.status {
                 // While the agent works (thinking, searching the web…) show what
@@ -548,13 +550,35 @@ struct MessageView: View {
     private var linkChips: some View {
         // Never under a read: its words came from someone else's text, and a chip opens the page in
         // the side panel, which fetches the address a planted link chose (`ChatMessage.isRead`).
-        if !links.isEmpty, !message.isRead {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(links, id: \.self) { url in
-                    LinkChip(url: url) { onOpenLink(url) }
-                }
+        if !message.isRead {
+            // The pages the app itself read or found first, then any link the model wrote: the two never mix.
+            let sources = CitedSource.urls(in: message)
+            linkRow(sources, titled: true)
+            linkRow(CitedSource.otherLinks(links, in: message), titled: false)
+        }
+    }
+
+    /// One row when the buttons fit, else a column. `titled`: these are the answer's sources, and it says so.
+    @ViewBuilder
+    private func linkRow(_ urls: [URL], titled: Bool) -> some View {
+        if !urls.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { linkButtons(urls, titled: titled) }
+                VStack(alignment: .leading, spacing: 4) { linkButtons(urls, titled: titled) }
             }
             .padding(.horizontal, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func linkButtons(_ urls: [URL], titled: Bool) -> some View {
+        if titled {
+            Text("Sources")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.readableSecondary)
+        }
+        ForEach(urls, id: \.self) { url in
+            LinkChip(url: url) { onOpenLink(url) }
         }
     }
 
