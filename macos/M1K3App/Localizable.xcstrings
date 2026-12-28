@@ -5,34 +5,262 @@
 
     },
     "Alerts and sound" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinweise und Ton"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas y sonido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertes et son"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas e som"
+          }
+        }
+      }
     },
     "Auto-route picks the brain that fits the moment." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die automatische Wahl nimmt das Hirn, das gerade passt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La selección automática elige el cerebro que mejor encaja en cada momento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le choix automatique prend le cerveau qui convient sur le moment."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A escolha automática pega o cérebro que combina com o momento."
+          }
+        }
+      }
     },
     "Background alerts say an answer or a brain is ready, never what the answer says." : {
 
     },
     "Dyslexia-friendly uses OpenDyslexic. Bionic bolds the start of each word." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Legastheniefreundlich“ nutzt OpenDyslexic. „Bionic Reader“ setzt den Anfang jedes Wortes fett."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Apto para dislexia” usa OpenDyslexic. “Lectura biónica” pone en negrita el inicio de cada palabra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Adapté à la dyslexie » utilise OpenDyslexic. « Lecture bionique » met en gras le début de chaque mot."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Para dislexia” usa a OpenDyslexic. “Leitura biônica” põe em negrito o começo de cada palavra."
+          }
+        }
+      }
     },
     "M1K3 Voice is a one-time download. Character changes its tone." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die M1K3-Stimme ist ein einmaliger Download. „Charakter“ ändert ihren Ton."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 Voice es una descarga única. “Carácter” cambia su tono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M1K3 Voice est un téléchargement unique. « Caractère » en change le ton."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Voz do M1K3 é um download único. “Estilo” muda o tom dela."
+          }
+        }
+      }
     },
     "Menu bar only: M1K3 starts quietly, and opens from the menu bar." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Menüleiste: M1K3 startet unauffällig und öffnet sich über die Menüleiste."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo barra de menús: M1K3 se inicia discretamente y se abre desde la barra de menús."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barre des menus uniquement : M1K3 démarre discrètement et s’ouvre depuis la barre des menus."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só barra de menus: o M1K3 inicia discretamente e abre pela barra de menus."
+          }
+        }
+      }
     },
     "More" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais"
+          }
+        }
+      }
     },
     "Open code block" : {
-      "shouldTranslate" : true
+      "shouldTranslate" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codeblock öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir bloque de código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le bloc de code"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir bloco de código"
+          }
+        }
+      }
     },
     "Open beside the chat" : {
-      "shouldTranslate" : true
+      "shouldTranslate" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neben dem Chat öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir junto al chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir à côté de la discussion"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir ao lado da conversa"
+          }
+        }
+      }
     },
     "Close preview" : {
-      "shouldTranslate" : true
+      "shouldTranslate" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschau schließen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar vista previa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer l’aperçu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fechar prévia"
+          }
+        }
+      }
     },
     "" : {
       "shouldTranslate" : false
@@ -10784,7 +11012,32 @@
       }
     },
     "Ratings are how other people find a small app." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Bewertungen finden andere Menschen eine kleine App."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las valoraciones son la forma en que otras personas encuentran una app pequeña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est grâce aux notes que d’autres personnes découvrent une petite app."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É pelas avaliações que outras pessoas encontram um app pequeno."
+          }
+        }
+      }
     },
     "Re-approve" : {
       "localizations" : {
@@ -12298,7 +12551,32 @@
       }
     },
     "Search index" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchindex"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Índice de búsqueda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index de recherche"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Índice de busca"
+          }
+        }
+      }
     },
     "Search Knowledge" : {
       "localizations" : {
@@ -12472,7 +12750,32 @@
       }
     },
     "Semantic search finds notes by meaning. It downloads a model once, and switching rebuilds the index." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die semantische Suche findet Notizen nach ihrer Bedeutung. Sie lädt einmal ein Modell, und beim Umschalten wird der Index neu aufgebaut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La búsqueda semántica encuentra notas por su significado. Descarga un modelo una sola vez, y al cambiar se reconstruye el índice."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recherche sémantique retrouve les notes par leur sens. Elle télécharge un modèle une seule fois, et changer de mode reconstruit l’index."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A busca semântica encontra notas pelo significado. Ela baixa um modelo uma única vez, e trocar reconstrói o índice."
+          }
+        }
+      }
     },
     "Send" : {
       "localizations" : {
@@ -12786,7 +13089,32 @@
 
     },
     "Show generation stats (Lil and Big)" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generierungsstatistik anzeigen (Lil und Big)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar estadísticas de generación (Lil y Big)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les statistiques de génération (Lil et Big)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar estatísticas de geração (Lil e Big)"
+          }
+        }
+      }
     },
     "Show M1K3's avatar behind the chat" : {
       "localizations" : {
@@ -13610,7 +13938,32 @@
       }
     },
     "Stop reading answers aloud" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten nicht mehr vorlesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejar de leer las respuestas en voz alta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus lire les réponses à voix haute"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar de ler as respostas em voz alta"
+          }
+        }
+      }
     },
     "Stop recording" : {
       "localizations" : {
@@ -13899,7 +14252,32 @@
       }
     },
     "Thinking is slower, and better on hard questions. Voice mode has its own switch." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachdenken ist langsamer und bei schwierigen Fragen besser. Der Sprachmodus hat einen eigenen Schalter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pensar es más lento, y mejor en las preguntas difíciles. El modo de voz tiene su propio interruptor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La réflexion est plus lente, et meilleure sur les questions difficiles. Le mode vocal a son propre réglage."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pensar é mais lento, e melhor em perguntas difíceis. O modo de voz tem um controle próprio."
+          }
+        }
+      }
     },
     "THINKING…" : {
       "localizations" : {
@@ -16023,7 +16401,32 @@
       }
     },
     "WhisperKit is more accurate, after a one-time download. Keeping other audio out costs a little accuracy in a quiet room." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhisperKit ist genauer, nach einem einmaligen Download. Andere Audiosignale fernzuhalten kostet in einem ruhigen Raum etwas Genauigkeit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhisperKit es más preciso, tras una descarga única. Evitar que se capte otro audio resta un poco de precisión en una habitación silenciosa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhisperKit est plus précis, après un téléchargement unique. Isoler le micro des autres sons coûte un peu de précision dans une pièce calme."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O WhisperKit é mais preciso, depois de um download único. Isolar o microfone de outros sons custa um pouco de precisão em um ambiente silencioso."
+          }
+        }
+      }
     },
     "WhisperKit ready" : {
       "localizations" : {
@@ -16986,7 +17389,32 @@
       "shouldTranslate" : false
     },
     "Each one gets my tools, your memories and your files." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes bekommt meine Werkzeuge, deine Erinnerungen und deine Dateien."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada uno recibe mis herramientas, tus recuerdos y tus archivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chacun dispose de mes outils, de tes souvenirs et de tes fichiers."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada um recebe minhas ferramentas, suas lembranças e seus arquivos."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
