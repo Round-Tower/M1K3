@@ -98,7 +98,7 @@ struct PrivateCloudFilesStayTests {
         #expect(wrongGates == [])
 
         let questions = arguments(after: "privateCloudConsent(for: ", in: code)
-        let wrongQuestions = questions.filter { !$0.hasPrefix("draft)") }
+        let wrongQuestions = questions.filter { !$0.hasPrefix("composer.text)") }
         #expect(questions.count == 2)
         #expect(wrongQuestions == [])
 
@@ -122,12 +122,13 @@ struct PrivateCloudFilesStayTests {
         let sender = try slice(code, from: "private func sendToPrivateCloud(", to: "await core.sendPrivateCloud(")
         let sameChat = try #require(sender.range(of: "consent.conversationID == core.chat.activeConversationID")).lowerBound
         let free = try #require(sender.range(of: "!core.chat.isResponding")).lowerBound
-        let kept = try #require(sender.range(of: "let words = draft")).lowerBound
+        let kept = try #require(sender.range(of: "let words = composer.text")).lowerBound
         let cleared = try #require(sender.range(of: clears)).lowerBound
         #expect(sameChat < kept)
         #expect(free < kept)
         #expect(kept < cleared)
-        let restores = "if !sent, draft.isEmpty { draft = words }"
+        // `giveBack` is the "never over new words" half (ComposerDraftTests).
+        let restores = "if !sent { composer.giveBack(words) }"
         #expect(code.contains(restores))
     }
 

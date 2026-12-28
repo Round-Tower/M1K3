@@ -93,44 +93,50 @@ struct ChatChromeScanTests {
         #expect(code.contains("scrollToLatest(proxy, animated: false)"))
     }
 
-    /// The code outside every `OwnBody { … }`: what a screen's own body, and its actions, can read.
-    private static func outsideOwnBodies(_ code: String) -> String {
+    /// `code` with every block that opens with `opener` taken out, to its closing brace.
+    private static func without(_ opener: String, in code: String) -> String {
         var rest = code[...], kept = ""
-        while let start = rest.range(of: "OwnBody {") {
+        while let start = rest.range(of: opener), let brace = rest[start.upperBound...].firstIndex(of: "{") {
             kept += rest[..<start.lowerBound]
-            var depth = 1, at = start.upperBound
-            while depth > 0, at < rest.endIndex {
+            var depth = 0, at = brace
+            repeat {
                 if rest[at] == "{" { depth += 1 } else if rest[at] == "}" { depth -= 1 }
                 at = rest.index(after: at)
-            }
+            } while depth > 0 && at < rest.endIndex
             rest = rest[at...]
         }
         return kept + rest
     }
 
-    /// Kev's Mac, 2026-12-28: "I do notice some jank when typing". The words were the window's own state, so every key press
-    /// rebuilt the toolbar and its menus, 76% of a main thread that was 77% busy.
-    @Test("typing wakes the message box, not the window: the words are read in an OwnBody or an action, never by the screen",
+    /// What a screen's own body can read: its code less every `OwnBody { … }` and the actions a tap or Return starts.
+    private static func bodyCode(_ path: String) throws -> String {
+        let actions = ["private func send()", "private func sendToPrivateCloud(", "private func receiveSharedFiles()"]
+        return try (["OwnBody"] + actions).reduce(code(path)) { without($1, in: $0) }
+    }
+
+    /// Kev's Mac, 2026-12-28: "I do notice some jank when typing". The words were the window's own state, so every key
+    /// press rebuilt the toolbar and its menus, 76% of a main thread that was 77% busy.
+    @Test("typing wakes the message box, not the window: only an OwnBody or an action reads the words",
           arguments: ["M1K3App/ContentView.swift", "M1K3iOSApp/ChatScreen.swift"])
     func typingDoesNotWakeTheWindow(_ path: String) throws {
         let code = try Self.code(path)
         #expect(code.contains("@State private var composer = ComposerDraft()"))
         #expect(!code.contains("@State private var draft = "), "the typed words are the screen's own state again")
-        let outside = Self.outsideOwnBodies(code)
-        #expect(outside.count < code.count)
-        #expect(!outside.contains("$composer"), "the message box is back in the screen's own body")
-        // Everything before the first action is view code; `send()` and what follows it are actions.
         #expect(code.contains("$composer.text"))
-        let views = try #require(outside.components(separatedBy: "private func send() {").first)
-        let reads = views.components(separatedBy: "\n").filter { $0.contains("composer.text") && !$0.contains("composer.text = ") }
+        let body = try Self.bodyCode(path)
+        #expect(!body.contains("$composer"), "the message box is back in the screen's own body")
+        #expect(body.contains("struct "), "the scan ate the file")
+        let reads = body.components(separatedBy: "\n").filter { $0.contains("composer.text") && !$0.contains("composer.text = ") }
         #expect(reads.isEmpty, "read by a body: \(reads)")
     }
 
-    @Test("the Mac's send button and backdrop ask about the words in bodies of their own: the toolbar sits out the first letter too")
+    @Test("the Mac's toolbar sits out the first letter too: the window never asks whether there are words")
     func theMacWindowAsksNothing() throws {
-        let outside = try Self.outsideOwnBodies(Self.code("M1K3App/ContentView.swift"))
-        let views = try #require(outside.components(separatedBy: "private var canSend: Bool {").first)
-        #expect(!views.contains("composer.isEmpty") && !views.contains("composer.hasWords") && !views.contains("canSend"))
+        let body = try Self.without("private var canSend: Bool", in: Self.bodyCode("M1K3App/ContentView.swift"))
+        #expect(body.contains("private var chatToolbarItems"), "the scan lost the toolbar")
+        for ask in ["composer.isEmpty", "composer.hasWords", "canSend"] {
+            #expect(!body.contains(ask), "\(ask) is read by the window")
+        }
     }
 
     @Test("following a streaming answer never animates: an ease restarted at every flush never finishes")
