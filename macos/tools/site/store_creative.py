@@ -5,10 +5,15 @@ results image (iOS / iPadOS 27) — from the README hero's own parts.
     python3 tools/site/store_creative.py                   # header, search + universal PNGs
     python3 tools/site/store_creative.py --video           # + the 24 s seamless loops (MP4)
     python3 tools/site/store_creative.py --guides 0,6.5    # small proofs with Apple's safe area drawn
+    python3 tools/site/store_creative.py --answer plate.png --bubble x,y,w,h --bubble x,y,w,h
+                                                           # + the English search image with a real answer
     python3 tools/site/store_creative.py --check           # spec-check what's already rendered
 
 Textless on purpose: the store draws the app's name, icon and Get button over the art, and
-art with no words ships to every locale unchanged. The scene is the hero's: a Game of Life
+art with no words ships to every locale unchanged. `--answer` is the exception, asked for on
+2026-12-28: the fox beside a question and answer cropped from a real capture, for the English
+listings only (it has words, and Apple asks for those to be localized). No price and no claim:
+guideline 2.3.14 and the asset best practices rule both out. The scene is the hero's: a Game of Life
 field (LifeField.swift's rules and seed) with the Phosphor Fox surveying it, centred in the
 art safe area so no device's crop can clip it. Every frame is a static SVG computed from
 its frame number, so the loop closes exactly: Life plays 48 generations, crossfading each
@@ -27,10 +32,13 @@ Signed: Kev + claude-opus-5-5, 2026-10-07, Confidence 0.7. Prior: Unknown (new f
 the scene is readme_hero_svg.py's, PR #505, re-laid for Apple's canvases). The specs and
 safe areas are read from Apple, not guessed; how the header sits under the store's own
 chrome on a device is UNVERIFIED until ASC's Preview or an iOS 27 device shows it.
+Review: Kev + claude-opus-5-6, 2026-12-28 — `--answer`: the search image with a real exchange in it.
+Confidence 0.75: rendered, spec-checked and read at search size; not yet seen in the store.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 import shutil
@@ -96,6 +104,11 @@ CANVASES = {
     # One file, both placements. Its safe area sits high: the header's crop of it is top-anchored.
     "universal": Canvas("universal", 5244, 2950, (1921, 660, 1402, 962), (HEADER, SEARCH)),
 }
+
+# The search image with an answer in it (--answer). English words, so it is its own file and never the default.
+ANSWER = Canvas("search-answer-en", 3840, 2560, CANVASES["search"].safe, (SEARCH,))
+BUBBLE_RADIUS = 54               # the app's chat bubble corner, 18 pt at 3×
+ANSWER_SHARE = 0.68              # of the safe area's width: the words must read in a search result
 
 # ── The clock: everything a whole number of cycles in LOOP, so frame N == frame 0 ──
 FPS = 30
@@ -241,6 +254,48 @@ class Scene:
 """
 
 
+class AnswerScene(Scene):
+    """The search image with a real exchange in it: the chat bubbles of `plate`, a capture, on the right of
+    the safe area exactly as the app laid them out, and the fox on the left looking out from behind them.
+    `bubbles` are (x, y, w, h) in the capture's pixels; only they are drawn, so the art shows between them."""
+
+    def __init__(self, canvas: Canvas, plate: Path, bubbles: list[tuple[int, int, int, int]]) -> None:
+        super().__init__(canvas)
+        raw = Path(plate).read_bytes()
+        if raw[:8] != PNG_SIGNATURE:
+            raise SystemExit(f"{plate}: not a PNG")
+        self.plate_size = struct.unpack(">II", raw[16:24])
+        for box in bubbles:
+            x, y, w, h = box
+            if min(box) < 0 or not w or not h or x + w > self.plate_size[0] or y + h > self.plate_size[1]:
+                raise SystemExit(f"bubble {box} is outside {plate} {self.plate_size}")
+        self.bubbles, self.data = bubbles, base64.b64encode(raw).decode()
+        x0, y0 = min(b[0] for b in bubbles), min(b[1] for b in bubbles)
+        w, h = max(b[0] + b[2] for b in bubbles) - x0, max(b[1] + b[3] for b in bubbles) - y0
+        self.crop = (x0, y0, w, h)
+        sx, sy, sw, sh = canvas.safe
+        scale = min(sw * ANSWER_SHARE / w, sh / h)
+        self.card = (sx + sw - w * scale, sy + (sh - h * scale) / 2, w * scale, h * scale)
+        # The fox moves left as one piece (poses, box and field mask), its nose on the safe area's edge.
+        shift = round(sx - self.fox_box[0])
+        self.poses = self.poses + np.array([shift * 2, 0])
+        fx0, fy0, fx1, fy1 = self.fox_box
+        self.fox_box = (fx0 + shift, fy0, fx1 + shift, fy1)
+
+    def frame_svg(self, t: float, guides: bool = False) -> str:
+        x, y, w, h = self.card
+        pw, ph = self.plate_size
+        shapes = "".join(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="{min(BUBBLE_RADIUS, bh / 2):g}"/>'
+                         for bx, by, bw, bh in self.bubbles)
+        # The shadow is what puts the fox behind the words; overflow lets it fall outside the exchange.
+        card = (f'<defs><clipPath id="bubbles">{shapes}</clipPath>'
+                f'<filter id="lift" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="22"/></filter></defs>'
+                f'<svg x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" viewBox="{" ".join(map(str, self.crop))}" overflow="visible">'
+                f'<g fill="#000" fill-opacity=".9" filter="url(#lift)">{shapes}</g>'
+                f'<image width="{pw}" height="{ph}" clip-path="url(#bubbles)" href="data:image/png;base64,{self.data}"/></svg>')
+        return super().frame_svg(t, guides).replace("</svg>\n", card + "</svg>\n")
+
+
 # ── The spec check, run on rendered files before anything is uploaded ─────
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FRAME_BUDGET = 6_000_000   # bytes of temp disk per 4K RGBA frame, with headroom
@@ -322,7 +377,7 @@ def check(out_dir: Path, required: list[tuple[Canvas, str]] | None = None) -> in
     run (no ffprobe) fails as UNVERIFIED — this is the gate before upload, so it never passes by
     skipping."""
     if required is None:
-        required = [pair for c in CANVASES.values() for pair in expected(c, True) if (out_dir / pair[1]).exists()]
+        required = [pair for c in (*CANVASES.values(), ANSWER) for pair in expected(c, True) if (out_dir / pair[1]).exists()]
         if not required:
             print(f"✗ no m1k3 assets in {out_dir}")
             return 1
@@ -378,11 +433,11 @@ def encode_args() -> list[str]:
             "-profile:v", "high", "-level:v", "5.1", "-tag:v", "avc1", "-movflags", "+faststart", "-an"]
 
 
-def render_still(canvas: Canvas, out_dir: Path) -> Path:
+def render_still(canvas: Canvas, out_dir: Path, scene: Scene | None = None) -> Path:
     out = out_dir / f"{canvas.file_stem}.png"
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "raw.png"
-        rasterize(Scene(canvas).frame_svg(POSTER), raw)
+        rasterize((scene or Scene(canvas)).frame_svg(POSTER), raw)
         opaque(raw, out)
     return out
 
@@ -418,17 +473,32 @@ def _canvas_names(arg: str) -> list[str]:
     return names
 
 
+def _box(arg: str) -> tuple[int, int, int, int]:
+    try:
+        x, y, w, h = (int(n) for n in arg.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"a bubble is x,y,w,h in the capture's pixels, not {arg!r}") from None
+    return x, y, w, h
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--only", type=_canvas_names, default=list(CANVASES), help="comma-separated: header,search,universal")
     parser.add_argument("--video", action="store_true", help="also render the seamless loops")
     parser.add_argument("--guides", help="comma-separated seconds: 1600-px proofs with the safe area drawn")
+    parser.add_argument("--answer", type=Path, help="render only the English search image, with this capture's exchange")
+    parser.add_argument("--bubble", type=_box, action="append", help="x,y,w,h of one chat bubble in it (repeat)")
     parser.add_argument("--check", action="store_true", help="only spec-check what's in --out")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     if args.check:
         return check(args.out)
+    if bool(args.answer) != bool(args.bubble):
+        parser.error("--answer and --bubble go together")
+    if args.answer:
+        print(f"wrote {render_still(ANSWER, args.out, AnswerScene(ANSWER, args.answer, args.bubble))}")
+        return check(args.out, expected(ANSWER, False))
     rendered: list[tuple[Canvas, str]] = []
     for name in args.only:
         canvas = CANVASES[name]
