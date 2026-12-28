@@ -33,6 +33,9 @@
 //  now 0.9.
 //  Review: Kev + claude-fable-5.1, 2026-09-06 (2) — `resolve(…active:)` keeps the serving tier listed through the
 //  notReady window (the Mac switcher's fix, PR #234 review 6). Confidence now 0.9.
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — `startHintTier`: `recommended` had no reader in any view since the
+//  badge went (#585), so a newcomer shown Mini and Lil was told nothing (#919). It is nil unless two local brains
+//  are listed. The policy behind `recommended` is unchanged. Confidence 0.85.
 //
 
 import Foundation
@@ -76,6 +79,15 @@ public struct MobileBrainMenu: Equatable, Sendable {
 
     public var hasLocalBrain: Bool {
         note == nil // one truth table: `resolve` sets the note exactly when no tier is listed
+    }
+
+    /// The brain first run suggests starting with, or nil when the first screen offers no choice between local
+    /// brains (one card, or Home only). It is `recommended`, said as a quiet line and not as a badge on a card
+    /// (the "Recommended" badge was removed on 2026-10-12, #585).
+    public var startHintTier: BrainTier? {
+        let local = options.filter { if case .tier = $0 { true } else { false } }
+        guard local.count > 1, case let .tier(tier) = recommended else { return nil }
+        return tier
     }
 
     /// `active` is the tier answering right now: kept listed even when the

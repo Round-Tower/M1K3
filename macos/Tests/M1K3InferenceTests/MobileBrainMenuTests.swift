@@ -10,6 +10,8 @@
 //  Review: Kev + claude-fable-5.1, 2026-09-06 — pocket rows: a 4 GB blocked device gets pocket + Home (pocket
 //  recommended, localFallback pocket); the 3 GB A12 stays Home-only; a roomy blocked device recommends Lil over
 //  pocket; userFixable shows pocket, never the AFM Mini. Confidence 0.9.
+//  Review: Kev + claude-fable-5.2, 2026-12-28 — `startHintTier`: named only when the first screen lists two local
+//  brains (#919). Confidence 0.85.
 //
 
 @testable import M1K3Inference
@@ -114,5 +116,20 @@ struct MobileBrainMenuTests {
         #expect(roomy.localFallbackPhrase(verb: "pick") == "pick Lil")
         let homeOnly = MobileBrainMenu.resolve(afm: .blocked(userFixable: false), physicalMemoryGB: 2.9, active: .mini)
         #expect(homeOnly.localFallbackPhrase(verb: "choose") == nil)
+    }
+
+    @Test("two local brains on the first screen: the start hint names the recommended one")
+    func startHintWhenThereIsAChoice() {
+        // An iPhone 17 Pro shows Mini and Lil; a newcomer is told which to start with.
+        #expect(MobileBrainMenu.resolve(afm: .available, physicalMemoryGB: 11.7).startHintTier == .mini)
+        // Ineligible but roomy: pocket and Lil are listed, and the ladder's pick is Lil.
+        #expect(MobileBrainMenu.resolve(afm: .blocked(userFixable: false), physicalMemoryGB: 11.7).startHintTier == .lil)
+    }
+
+    @Test("one local brain, or none: no start hint, because there is nothing to choose between")
+    func noStartHintWithoutAChoice() {
+        #expect(MobileBrainMenu.resolve(afm: .blocked(userFixable: false), physicalMemoryGB: 3.8).startHintTier == nil)
+        #expect(MobileBrainMenu.resolve(afm: .available, physicalMemoryGB: 5.6).startHintTier == nil)
+        #expect(MobileBrainMenu.resolve(afm: .blocked(userFixable: false), physicalMemoryGB: 2.9).startHintTier == nil)
     }
 }
