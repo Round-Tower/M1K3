@@ -23,6 +23,7 @@
 //  words that asked for the camera. New pins: asking again uses no camera, the search draft is never sent by the
 //  app, a question about the photo is decided before Private Cloud arming, and the web withhold is read where the
 //  tool palette is built.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `oneReadingIsForwarded` (`SharedReading`), here for the conformer scan. Confidence 0.9.
 //
 //  Review: Kev + claude-opus-5.5, 2026-11-22 — the two web pins name `webToolsAllowedNow` (switch AND age band),
 //  stricter than the switch they named. Confidence 0.85.
@@ -232,6 +233,13 @@ struct LookShellScanTests {
     func theReaderSetIsClosed() throws {
         // The read's twin of the rule above: a paste handed to `TextReading` stays on the device.
         #expect(try Self.conformers(of: "TextReading") == Self.onDevice)
+    }
+
+    /// The responder asks for this with a cast, so a façade that forgot it would still compile, and every web answer would
+    /// quietly read its page twice again.
+    @Test("the brain that reads a page once is reached through both façades")
+    func oneReadingIsForwarded() throws {
+        #expect(try Self.conformers(of: "SharedReading") == Self.onDevice.subtracting(["AppleFoundationModelsProvider"]))
     }
 
     private static let onDevice: Set<String> = [

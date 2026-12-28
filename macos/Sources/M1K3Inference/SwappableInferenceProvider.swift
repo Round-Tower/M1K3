@@ -28,6 +28,7 @@
 //  without it throws rather than answering with the wrong model.
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — forwards `ThinkBudgetForcing`, so the responder's cut stands back
 //  to a net while the active brain forces its close (Lil, 1,024 tokens). Pinned by `forcedThinkingFollowsSwap`.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `SharedReading`. Confidence 0.9.
 
 import Foundation
 import Synchronization
@@ -143,6 +144,17 @@ extension SwappableInferenceProvider: TokenCounting {
 extension SwappableInferenceProvider: ThinkBudgetForcing {
     public var forcedThinkingTokens: Int? {
         (active as? ThinkBudgetForcing)?.forcedThinkingTokens
+    }
+}
+
+/// Forwards the one reading for a check and an answer; nil from a brain that can't.
+extension SwappableInferenceProvider: SharedReading {
+    public func yesOverNo(after shared: String, asking question: String, next: String) async -> Double? {
+        await (active as? SharedReading)?.yesOverNo(after: shared, asking: question, next: next)
+    }
+
+    public func forgetReading() {
+        (active as? SharedReading)?.forgetReading()
     }
 }
 

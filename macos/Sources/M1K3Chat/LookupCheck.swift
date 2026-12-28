@@ -24,6 +24,8 @@
 //  unmeasured). Prior: none (new file).
 //
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — (evening) `withoutReplies`, from Kev's first try of the build. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `sharedQuestion` and `sharedCut`: on Lil the text is read once, not twice; the
+//  check on its own stays as the way back. Confidence 0.8.
 
 import Foundation
 import M1K3Inference
@@ -47,6 +49,20 @@ enum LookupCheck {
             "Is the answer in the text? yes or no:",
         ].compactMap { $0 }.joined(separator: "\n\n")
     }
+
+    /// The check asked after the answer's own persona and page text, so both are read once (`SharedReading`): the question
+    /// first, the same rule last. Asked this way Lil leans hard to no (39 of 64 good pages kept, against 60), so its odds
+    /// are read against `sharedCut`, not its word. Measured wording: don't change it without the cut.
+    static func sharedQuestion(_ question: String, history: [ChatTurn]) -> String {
+        let before = earlier(history).map { $0 + "\n\n" } ?? ""
+        return "A CHECK, not the reply.\n\(before)QUESTION: \(question)\n\n\(instructions)\n\n"
+            + "Is the answer in the text? yes or no:"
+    }
+
+    /// At or under this, the answer isn't there. Chosen on 108 questions, as the point that keeps as many good pages as the
+    /// check on its own (60 of 64) and catches as many bad ones (36 of 44). Then 48 unseen, once: 19 of 24 caught and 22 of
+    /// 24 kept, against 19 and 23; through this code, rounding moved two and it was 20 and 21. (Kev's Mac, 2026-12-28)
+    static let sharedCut = -3.0
 
     /// The last exchange, so "and Sunday?" means something. M1K3's half is marked: a wrong answer must not vouch for itself.
     private static func earlier(_ history: [ChatTurn]) -> String? {

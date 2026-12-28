@@ -8,7 +8,7 @@
 //  against the search by meaning, and the best go in, under the page they came from.
 //
 //  Measured 2026-12-28 on those 35, Lil answering each twice: 52 right, 9 wrong, 9 "couldn't find it" reading one page;
-//  61, 8 and 1 this way. The openings of three pages, unscored, put the answer in front of Lil as often and gave 56 right
+//  60, 9 and 1 this way (61, 8 and 1 for the script this code was written from). The openings of three pages, unscored, put the answer in front of Lil as often and gave 56 right
 //  and 13 wrong: it mixed the pages up. Matching words instead of meaning did no better than one page.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.75 (one brain, 35 questions, one day's web). Prior: none (new file).

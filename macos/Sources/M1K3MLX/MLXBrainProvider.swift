@@ -183,6 +183,7 @@
 //  turns, docs/evals/2026-11-28-mlx-333): the seam holds. Both loads take `progress: .download` (the
 //  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — an `InferenceIntent.exact` generation samples `SamplingProfile.exact`. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `sharedRead` (one reading for the web check and the answer); `prefillOutput` is `prefillExactly` with its last odds. Confidence 0.85.
 import Foundation
 import Hub
 import M1K3Inference
@@ -405,6 +406,8 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     /// continuing conversation reuses past the persona instead of
     /// re-prefilling its own history every turn. See ConversationTailCache.
     let conversationTail = ConversationTailCache()
+    /// A web page read once for the check and the answer after it (`SharedReading`).
+    let sharedRead = SharedReadSlot()
     /// Coalesces concurrent builds of the SAME prefix. Measured 2026-08-09:
     /// without it, several callers miss the cache together, serialise on the
     /// ModelContainer, and each pays a full ~13s prefill for a prefix the
@@ -687,6 +690,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         await loader.reset()
         personaPrefix.invalidate()
         conversationTail.invalidate()
+        sharedRead.invalidate()
         MLXMemoryBudget.reclaim(label: "releaseModel")
     }
 
@@ -699,6 +703,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         await loader.retire()
         personaPrefix.invalidate()
         conversationTail.invalidate()
+        sharedRead.invalidate()
         MLXMemoryBudget.reclaim(label: "retire \(modelIdentifier)")
     }
 
@@ -711,6 +716,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     public func releaseMemory() {
         personaPrefix.invalidate()
         conversationTail.invalidate()
+        sharedRead.invalidate()
         MLXMemoryBudget.reclaim(label: "releaseMemory")
     }
 
@@ -1106,6 +1112,15 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         _ ids: [Int], into cache: [KVCache], state: LMOutput.State?,
         parameters: GenerateParameters, model: any LanguageModel
     ) throws -> LMOutput.State? {
+        try prefillOutput(ids, into: cache, state: state, parameters: parameters, model: model).state
+    }
+
+    /// `prefillExactly`, with what the model said after the last token: the odds a yes-or-no question reads
+    /// (`MLXBrainProvider+SharedRead`).
+    static func prefillOutput(
+        _ ids: [Int], into cache: [KVCache], state: LMOutput.State?,
+        parameters: GenerateParameters, model: any LanguageModel
+    ) throws -> LMOutput {
         let input = LMInput(tokens: MLXArray(ids))
         let output: LMOutput
         switch try model.prepare(input, cache: cache, state: state, prefill: parameters.prefill) {
@@ -1118,7 +1133,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         }
         eval(output.logits)
         eval(cache.flatMap { $0.innerState() })
-        return output.state
+        return output
     }
 
     /// System-block token ids for the persona prefill (no assistant opener).

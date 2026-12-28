@@ -34,6 +34,7 @@
 //  every-façade-forwards rule. Confidence 0.85.
 //  Review: Kev + claude-opus-5.5, 2026-11-14 — forwards `TextReading` (the read) and its window, the app mirror of
 //  the package façade's forward (TextReadingTests). Compile-checked.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — forwards `SharedReading` (one reading for the web check and the answer). Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -195,6 +196,17 @@ extension RuntimeInferenceProvider: TokenCounting {
 extension RuntimeInferenceProvider: ThinkBudgetForcing {
     var forcedThinkingTokens: Int? {
         (active as? ThinkBudgetForcing)?.forcedThinkingTokens
+    }
+}
+
+/// Forwards the one reading for a check and an answer; nil from a brain that can't.
+extension RuntimeInferenceProvider: SharedReading {
+    func yesOverNo(after shared: String, asking question: String, next: String) async -> Double? {
+        await (active as? SharedReading)?.yesOverNo(after: shared, asking: question, next: next)
+    }
+
+    func forgetReading() {
+        (active as? SharedReading)?.forgetReading()
     }
 }
 

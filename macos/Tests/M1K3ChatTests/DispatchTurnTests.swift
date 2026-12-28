@@ -49,6 +49,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the chain's web result is numbered, as WebSearchTool writes it.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain route with no document is recognised by `plainRulesWithoutKnowledge`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `ownBudget`: a lone result's allowance.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — one reading for the check and the answer (`SharedReading`). Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -60,7 +61,7 @@ import M1K3KnowledgeTools
 import Synchronization
 import Testing
 
-private final class Scripted: InferenceProvider, @unchecked Sendable {
+private class Scripted: InferenceProvider, @unchecked Sendable {
     let name = "dispatch-scripted"
     let isAvailable = true
     private let state = Mutex<(responses: [String], prompts: [String])>(([], []))
@@ -93,6 +94,37 @@ private final class Scripted: InferenceProvider, @unchecked Sendable {
 
     var prompts: [String] {
         state.withLock { $0.prompts }
+    }
+}
+
+/// A brain that reads the page once for the check and the answer. `odds` nil: it couldn't this time.
+private final class OneRead: Scripted, SharedReading, @unchecked Sendable {
+    let odds: Double?
+    struct Asked {
+        let shared, question, next: String
+        let thinking: Bool?
+    }
+
+    let asked = Mutex<[Asked]>([])
+
+    init(_ responses: [String], odds: Double?) {
+        self.odds = odds
+        super.init(responses)
+    }
+
+    func yesOverNo(after shared: String, asking question: String, next: String) async -> Double? {
+        asked.withLock {
+            $0.append(Asked(shared: shared, question: question, next: next, thinking: InferenceIntent.thinking))
+        }
+        if stops { withUnsafeCurrentTask { $0?.cancel() } }
+        return odds
+    }
+
+    /// The person presses stop during the check.
+    var stops = false
+    let forgotten = Mutex(0)
+    func forgetReading() {
+        forgotten.withLock { $0 += 1 }
     }
 }
 
@@ -236,6 +268,62 @@ struct LookupCheckTurnTests {
             question: "who's playing today?"
         )
         #expect(seen[1].thinking == plain.intents.withLock { $0.first?.thinking })
+    }
+
+    private func once(_ odds: Double?, _ responses: [String], history: [ChatTurn] = []) async throws -> OneRead {
+        let provider = OneRead(responses, odds: odds)
+        _ = try await run(
+            provider, tools: [Recording(name: "web_search", output: Self.page, calls: Calls())], pick: Self.search,
+            question: "who's playing today?", history: history, checksLookups: true
+        )
+        return provider
+    }
+
+    /// The whole point: the answer's prompt opens with exactly what the check read, or nothing is saved.
+    @Test("a brain that can reads the page once: the answer's own prompt, up to its rules", arguments: [true, false])
+    func oneReading(followUp: Bool) async throws {
+        let history = followUp ? [ChatTurn(role: .user, text: "any games?"), ChatTurn(role: .assistant, text: "None today.")] : []
+        let brain = try await once(4, ["United play Forest."], history: history)
+        let asked = brain.asked.withLock { $0 }
+        try #require(asked.count == 1 && brain.prompts.count == 1)
+        #expect(brain.prompts[0].hasPrefix(asked[0].shared + "\n\n" + asked[0].next + "\n\nUSER: "))
+        #expect(asked[0].shared.contains("See every fixture here."))
+        #expect(asked[0].question == LookupCheck.sharedQuestion("who's playing today?", history: history))
+        #expect(asked[0].thinking == false)
+        // And that prompt is the one a brain without the shortcut gets.
+        let slow = Scripted(["yes", "United play Forest."])
+        _ = try await run(
+            slow, tools: [Recording(name: "web_search", output: Self.page, calls: Calls())], pick: Self.search,
+            question: "who's playing today?", history: history, checksLookups: true
+        )
+        #expect(slow.prompts.last == brain.prompts[0])
+    }
+
+    @Test("its odds are read against the measured cut", arguments: [(-3.0, true), (-2.9, false), (0, false), (-9, true)])
+    func oneReadingCut(odds: Double, missing: Bool) async throws {
+        let brain = try await once(odds, ["Answer."])
+        #expect(brain.prompts.count == 1)
+        #expect(brain.prompts[0].contains(LookupCheck.missRules) == missing)
+    }
+
+    @Test("the reading is let go when the turn ends, answered or stopped", arguments: [false, true])
+    func oneReadingLetGo(stopped: Bool) async throws {
+        let brain = OneRead(["Answer."], odds: 4)
+        brain.stops = stopped
+        _ = try await run(
+            brain, tools: [Recording(name: "web_search", output: Self.page, calls: Calls())], pick: Self.search,
+            question: "who's playing today?", checksLookups: true
+        )
+        #expect(brain.asked.withLock { $0.count } == 1)
+        #expect(brain.prompts.count == (stopped ? 0 : 1))
+        #expect(brain.forgotten.withLock { $0 } == 1)
+    }
+
+    @Test("when it can't, the check is asked on its own, as before")
+    func oneReadingFails() async throws {
+        let brain = try await once(nil, ["no", "I couldn't find it."])
+        try #require(brain.prompts.count == 2)
+        #expect(brain.prompts[0].contains("Is the answer in the text?") && brain.prompts[1].contains(LookupCheck.missRules))
     }
 
     @Test("off, or for anything but one web search, nothing is asked")

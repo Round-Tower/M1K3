@@ -18,9 +18,11 @@
 //  through `BackendRouting`, and follows a swap (the Mini tool router gates on it).
 //  Review: Kev + claude-opus-5-5, 2026-10-19 — `forcedThinkingFollowsSwap`: a brain's own thinking budget
 //  (`ThinkBudgetForcing`) reaches the responder's cut through the façade, and follows a swap. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `sharedReadingFollowsSwap`. Confidence 0.9.
 //
 
 import M1K3Inference
+import Synchronization
 import Testing
 
 private struct CountingProvider: TokenCounting {
@@ -115,7 +117,44 @@ private struct ForcingProvider: ThinkBudgetForcing {
     }
 }
 
+private final class Counter: Sendable {
+    let count = Mutex(0)
+}
+
+private struct OneReadProvider: SharedReading {
+    let name = "one-read"
+    let isAvailable = true
+    func yesOverNo(after shared: String, asking question: String, next: String) async -> Double? {
+        "\(shared)|\(question)|\(next)" == "page|there?|RULES" ? 2.5 : 0
+    }
+
+    let forgotten: Counter
+    func forgetReading() {
+        forgotten.count.withLock { $0 += 1 }
+    }
+
+    func generate(prompt _: String) async throws -> String {
+        "one-read"
+    }
+
+    func generateStreaming(prompt _: String) -> AsyncStream<String> {
+        AsyncStream { $0.finish() }
+    }
+}
+
 struct SwappableCapabilityForwardingTests {
+    @Test("one reading for a check and its answer goes through the façade, and a brain that can't says nil (2026-12-28)")
+    func sharedReadingFollowsSwap() async {
+        let forgotten = Counter()
+        let facade = SwappableInferenceProvider(OneReadProvider(forgotten: forgotten))
+        let odds = await (facade as InferenceProvider as? SharedReading)?.yesOverNo(after: "page", asking: "there?", next: "RULES")
+        #expect(odds == 2.5)
+        facade.forgetReading()
+        #expect(forgotten.count.withLock { $0 } == 1)
+        facade.setProvider(PlainProvider())
+        #expect(await facade.yesOverNo(after: "page", asking: "there?", next: "RULES") == nil)
+    }
+
     @Test("token counting reaches the real tokenizer through the façade")
     func tokenCountingForwards() async {
         let facade = SwappableInferenceProvider(CountingProvider())

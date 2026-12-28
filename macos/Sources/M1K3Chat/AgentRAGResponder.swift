@@ -305,6 +305,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a plain turn with no document leaves the two KNOWLEDGE / citation rules out
 //  (`plainRulesWithoutKnowledge`): the iPhone's Mini copied the format into answers with nothing to cite. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the web check asks from the answer's own prompt where the brain can (`SharedReading`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -1000,12 +1001,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Read once: the anatomy line below must describe the window this prompt was built with.
         let historyBudget = historyBudgetProvider()
         let prompt = if let observation {
-            // A dispatched turn: the date (not the identity line) and the age clause.
             Self.dispatchTurnPrompt(
-                question: question,
-                preamble: ([PromptContext.line(now: Date(), brainName: "")]
-                    + turnClauses(for: question, history: history))
-                    .compactMap { $0 }.joined(separator: "\n\n"),
+                question: question, preamble: dispatchPreamble(question, history: history),
                 history: history, historyBudget: historyBudget, observation: observation, rules: rules
             )
         } else {
@@ -1136,12 +1133,23 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         question: String, preamble: String, history: [ChatTurn], historyBudget: HistoryWindow.Budget,
         observation: String, rules: String = dispatchRules
     ) -> String {
-        let body = observation + "\n\n" + rules
+        dispatchTurnHead(preamble: preamble, history: history, historyBudget: historyBudget, observation: observation)
+            + "\n\n\(rules)\n\nUSER: \(question)"
+    }
+
+    /// That prompt up to its rules: what the web check reads too (`LookupCheck.sharedQuestion`).
+    static func dispatchTurnHead(
+        preamble: String, history: [ChatTurn], historyBudget: HistoryWindow.Budget, observation: String
+    ) -> String {
         let grounded = HistoryWindow.render(history, budget: historyBudget)
-            .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
-        return [preamble, grounded, "USER: \(question)"]
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
+            .map { "\($0)\n\(replayFraming)\n\n\(observation)" } ?? observation
+        return [preamble, grounded].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// A dispatched turn's opening: the date (not the identity line) and the turn's clauses.
+    private func dispatchPreamble(_ question: String, history: [ChatTurn]) -> String {
+        ([PromptContext.line(now: Date(), brainName: "")] + turnClauses(for: question, history: history))
+            .compactMap { $0 }.joined(separator: "\n\n")
     }
 
     /// How to answer from a looked-up result. No injection line here: the web and stored
@@ -1381,10 +1389,16 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .joined(separator: "\n\n")
         var notThere = false
         var replayed = history
+        // However this turn ends, a page read for its check and not used goes with it.
+        defer { (provider as? SharedReading)?.forgetReading() }
         if checksLookups, plans.count == 1, ran[0].plan.tool.name == "web_search" {
             replayed = LookupCheck.withoutReplies(history)
             let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
-            notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])))
+            let head = instructions == nil ? Self.dispatchTurnHead(
+                preamble: dispatchPreamble(question, history: replayed), history: replayed,
+                historyBudget: historyBudgetProvider(), observation: observation
+            ) : nil
+            notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])), head: head)
             if Task.isCancelled { return .answered }
         }
         let answered = await runPlainTurn(
@@ -1439,9 +1453,27 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     }
 
     /// Asks the brain, in one word and without its persona, whether a web search's text has the answer (`LookupCheck`).
-    private func lookupAnswers(_ question: String, history: [ChatTurn], text: String) async -> Bool {
-        let prompt = LookupCheck.prompt(question: question, history: history, text: text)
+    /// `head`: the answer's prompt up to its rules. A brain that can read that once for both (`SharedReading`) does; any
+    /// other, or one that fails, is asked on its own.
+    private func lookupAnswers(_ question: String, history: [ChatTurn], text: String, head: String?) async -> Bool {
         let started = ContinuousClock.now
+        if let head, let brain = provider as? SharedReading {
+            let asked = LookupCheck.sharedQuestion(question, history: history)
+            let odds = await InferenceIntent.withThinking(false) {
+                await brain.yesOverNo(after: head, asking: asked, next: Self.dispatchRules)
+            }
+            if Task.isCancelled { return true }
+            if let odds {
+                let missing = odds <= LookupCheck.sharedCut
+                let took = Int(started.duration(to: .now) / .milliseconds(1))
+                let word = missing ? "not there" : "there"
+                Self.log.notice(
+                    "lookup check: \(word, privacy: .public) in \(took, privacy: .public)ms, one reading, odds \(odds, format: .fixed(precision: 1), privacy: .public)"
+                )
+                return !missing
+            }
+        }
+        let prompt = LookupCheck.prompt(question: question, history: history, text: text)
         let reply = await InferenceIntent.withInstructions(LookupCheck.instructions) {
             await InferenceIntent.withThinking(false) {
                 await InferenceIntent.withExact {
