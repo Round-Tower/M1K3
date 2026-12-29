@@ -39,6 +39,9 @@ an answer about the app is a statement and never leads with yes.
 | can you generate / make / create images / pictures / an image · can you draw (pictures) · do you generate / make images | I can't make pictures. I can look at a photo you add and tell you about it, and I can write, explain and plan. What are you working on? |
 | are you / is this chatgpt · chat gpt · gpt · siri · gemini · claude · alexa · copilot | No, I'm M1K3. The brain answering you now runs on your device. What can I do for you? |
 
+"Free" was read off the live store on 2026-12-29 (free in the US, UK, Ireland, Germany, Japan and Brazil), and a test
+fails if either app ever sells something.
+
 "help" is left to the brain (it may be someone in trouble), and so is "are you offline?" (it may mean right now).
 
 ## Still wrong, and not fixed here

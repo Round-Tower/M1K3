@@ -161,8 +161,11 @@ public enum OpeningReply {
         case .introduction:
             return facts.spoken ? spokenIntroduction(facts, device: device) : introduction(facts, device: device)
         case .price:
+            // Free in the live store on 2026-12-29 (itunes.apple.com/lookup, six countries) and nothing in the app is
+            // for sale: `nothingIsForSale` fails the day something is, and this line goes with it.
             return "M1K3 is free: no account and no subscription. What can I do for you?"
         case .offline:
+            // True because the shell hands facts over only for a brain on this device (never Home or Private Cloud).
             return "I work with no signal, because my brain runs on \(device)."
                 + (facts.webSearch ? " Looking something up on the web needs a connection." : "")
         case .makingImages:

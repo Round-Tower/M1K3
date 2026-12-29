@@ -7,6 +7,7 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.85 (pure). Prior: none (new file).
 
+import Foundation
 @testable import M1K3Chat
 import Testing
 
@@ -157,6 +158,22 @@ struct OpeningReplyTests {
                     for banned in ["never leaves", "everything stays", "servers", "companion", "friend", "villain", "100%"] {
                         #expect(!words.lowercased().contains(banned), "\(banned): \(words)")
                     }
+                }
+            }
+        }
+    }
+
+    /// "M1K3 is free: no account and no subscription" is only ours to say while nothing in the app is for sale.
+    @Test("nothing in either app is for sale")
+    func nothingIsForSale() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for folder in ["Sources", "M1K3App", "M1K3iOSApp"] {
+            let walker = try #require(FileManager.default.enumerator(atPath: root.appendingPathComponent(folder).path))
+            for case let path as String in walker where path.hasSuffix(".swift") {
+                let code = try String(contentsOf: root.appendingPathComponent(folder).appendingPathComponent(path), encoding: .utf8)
+                for sale in ["Product.products(", "SKPaymentQueue", "SubscriptionStoreView", "StoreView(", "ProductView("] {
+                    #expect(!code.contains(sale), "\(folder)/\(path) sells something: OpeningReply says M1K3 is free")
                 }
             }
         }
