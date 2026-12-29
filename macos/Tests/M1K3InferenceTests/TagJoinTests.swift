@@ -29,6 +29,32 @@ struct TagJoinTests {
         #expect(HTMLTextExtractor.text(from: "<td>Hull<img src='x'>Leeds</td>") == "Hull Leeds")
     }
 
+    /// A challenger's finds on 84 pages the first rules had never seen (2026-12-29).
+    @Test("a label and its figure, a price and what it follows, come apart", arguments: [
+        ("<p><span>kcal</span>844</p>", "kcal 844"),
+        ("<p><span>fat</span><span>52 g</span></p>", "fat 52 g"),
+        ("<p>Leeds<span>3</span></p>", "Leeds 3"),
+        ("<span>From</span><div><span>€9.90</span></div>", "From €9.90"),
+        ("<p><span>€19.95</span><span>€14.95</span></p>", "€19.95 €14.95"),
+        ("<p><span>A. Robinson</span><span>+0.23s</span></p>", "A. Robinson +0.23s"),
+        ("<p><a>LaLiga (ESP)</a><a>Serie A (ITA)</a></p>", "LaLiga (ESP) Serie A (ITA)"),
+        ("<p><span>Group A</span><span>won</span></p>", "Group A won"),
+        ("<p><span>14</span><span>-7</span></p>", "14-7"),
+    ])
+    func figuresComeApart(_ html: String, _ text: String) {
+        #expect(HTMLTextExtractor.text(from: html) == text)
+    }
+
+    /// Known costs, written down so a change to them is a choice.
+    @Test("what the rules get wrong", arguments: [
+        ("<p>You<span>Tube</span></p>", "You Tube"),
+        ("<p><b>20</b><b>26</b></p>", "20 26"),
+        ("<p><span>29</span><span>th</span></p>", "29 th"),
+    ])
+    func knownCosts(_ html: String, _ text: String) {
+        #expect(HTMLTextExtractor.text(from: html) == text)
+    }
+
     @Test("what is one word stays one word", arguments: [
         ("<p>29<sup>th</sup> December</p>", "29th December"),
         ("<p><span>29</span><sup>th</sup></p>", "29th"),
@@ -38,6 +64,9 @@ struct TagJoinTests {
         ("<p><em>un</em>believable</p>", "unbelievable"),
         ("<p><span>T</span><span>he</span> end</p>", "The end"),
         ("<p>super<wbr>market</p>", "supermarket"),
+        ("<p>get<wbr><span>Element</span></p>", "getElement"),
+        ("<p>“<span>T</span><span>he king</span></p>", "“The king"),
+        ("<p>km<sup>2</sup></p>", "km2"),
         ("<p>print<span>ed</span></p>", "printed"),
         ("<p><span>£</span><span>14</span><span>.95</span></p>", "£14.95"),
         ("<p>caf<span>é</span></p>", "café"),

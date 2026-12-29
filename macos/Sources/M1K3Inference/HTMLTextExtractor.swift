@@ -13,7 +13,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — labels side by side get a space between them. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-29 — however deep they are nested (`TagJoin`, which takes the tags out now). "24LELeinster 7"
-//  read as the wrong score. Confidence 0.85: 4,604 joins on 460 saved replies, two of them wrong.
+//  read as the wrong score. Confidence 0.85: how it scored is in that file.
 
 import Foundation
 
