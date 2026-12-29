@@ -96,6 +96,47 @@ struct ToolNeedRouterTests {
         #expect(embedder.vector("Busca mi correo electrónico de ayer, por favor") == nil)
         #expect(attempts.withLock { $0 } == 0)
     }
+
+    @Test("a word or a phrase in another language is chat, whatever the gate scores", arguments: [
+        "how do you say good morning in French?", "Translate \u{201C}thank you\u{201D} into Japanese", "German for \u{201C}I\u{2019}m running late\u{201D}",
+        "What\u{2019}s the Dutch word for bicycle?", "Give me \u{201C}please sit down\u{201D} in Mandarin", "what does bonjour mean in English?", "say no worries in Portuguese",
+        "what's 'cheese' in Irish",
+    ])
+    func wordsInALanguage(_ text: String) {
+        #expect(ToolNeedRouter.decide(for: text) { _ in nil }.verdict == .chat)
+    }
+
+    @Test("a lookup that names a language keeps its tools", arguments: [
+        "give me the weather in Spanish", "What\u{2019}s the latest news from France?", "Can you translate this entire website into English?",
+        "what does my note say in French?", "Translate the attached Spanish contract document to English", "German for beginners", "What is the capital of Portugal?",
+        "what is the weather like in Irish", "https://example.com translate to French", "Find English subtitles for this Korean film",
+    ])
+    func lookupsThatNameALanguage(_ text: String) {
+        #expect(ToolNeedRouter.decide(for: text) { _ in nil }.verdict == .tools)
+    }
+
+    @Test("asked to make something, an unsure gate says chat", arguments: [
+        "Write a polite email asking for an extension", "Give me a 20 minute beginner workout at home", "Help me plan a screen free afternoon for kids",
+        "can you proofread a text message for me",
+    ])
+    func makingIsWork(_ text: String) {
+        #expect(ToolNeedRouter.asksToMakeSomething(text))
+    }
+
+    @Test("made from something that has to be looked up, it keeps the gate's answer", arguments: [
+        "Suggest a good time to go for a run based on today's air quality index", "Write a summary of today's news", "make a packing list for tomorrow's weather",
+        "write a script that renames my files", "Help me write a bio of the current Prime Minister", "Give me the opening hours of the local pool",
+        "Create a study guide based on the syllabus I uploaded", "write up what we talked about", "why is the sky blue", "how do I make bread",
+    ])
+    func makingFromALookup(_ text: String) {
+        #expect(!ToolNeedRouter.asksToMakeSomething(text))
+    }
+
+    @Test("a sure gate is never overruled")
+    func aSureGateStands() {
+        // No vector: the gate can't score it, and that means tools.
+        #expect(ToolNeedRouter.decide(for: "Write a polite email asking for an extension") { _ in nil }.verdict == .tools)
+    }
 }
 
 /// The shipping weights over the real embedder, scored on the eval fixtures the

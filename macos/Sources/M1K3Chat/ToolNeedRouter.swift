@@ -69,7 +69,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `PlainTurnRoute.quickPick`: a pick off the retrieval vector, asked before `pick`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `PlainTurnRoute.checksLookups`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `PlainTurnRoute.namesDays`. Confidence 0.85.
-//
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — a word or a phrase in another language is chat (`asksForWordsInALanguage`). Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -119,8 +119,47 @@ public enum ToolNeedRouter {
     }
 
     public static func decide(for question: String, embed: (String) -> [Double]?) -> Decision {
+        if asksForWordsInALanguage(question) { return Decision(verdict: .chat, probability: 0) }
         let p = embed(question).flatMap(probability)
+        if let p, p < pointsBackCeiling, asksToMakeSomething(question) { return Decision(verdict: .chat, probability: p) }
         return Decision(verdict: verdict(probability: p), probability: p)
+    }
+
+    /// "Write a polite email asking for an extension", "give me a beginner workout": work to do, not a thing to look up. The
+    /// gate reads one in five of these as wanting a tool, in its unsure range. Anything about now, about the user's own things
+    /// or about somebody in particular keeps the gate's answer, and so does a script, which has a tool of its own.
+    static func asksToMakeSomething(_ question: String) -> Bool {
+        let text = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.count <= 300 && text.contains(makingAsk) && !text.contains(makingFromSomething)
+    }
+
+    private static var makingAsk: Regex<Substring> {
+        #/^(?:please |can you |could you |would you |i need you to |help me (?:to )?)*(?:write|draft|make|create|compose|plan|suggest|proofread|come up with|give me|design|outline|brainstorm)\b/#
+    }
+
+    private static var makingFromSomething: Regex<Substring> {
+        #/\b(?:now|today|tonight|tomorrow|yesterday|last|this (?:week|weekend|month|year|morning|afternoon|season|page|site)|latest|newest|new|recent\w*|current\w*|upcoming|trending|breaking|just|happen\w*|near|nearby|open|local|attached|uploaded|forwarded|provided|saved|link|pdf|csv|photos?|pictures?|screenshot|news|weather|forecast|prices?|scores?|traffic|rates?|flights?|tickets?|charts?|reviews?|released?|remind\w*|timer|alarm|playlist|todo|to-do|appointment|event|bio|biography|script|shortcut|automation|web|website|online|search|look up|lookup|notes?|calendar|diary|journal|files?|transcript|recordings?|memor(?:y|ies)|our|we|you (?:said|told|mentioned)|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december|\d{4})\b|https?:/#
+            // "today's" is one word to Swift otherwise, and "today" is not in it.
+            .wordBoundaryKind(.simple)
+    }
+
+    /// "How do you say good morning in French?" Every brain knows; the gate sent it to Wikipedia, which had an album called
+    /// Good Morning Revival (2026-12-29). The language has to end the message, and a page, a file or a note keeps its tools.
+    static func asksForWordsInALanguage(_ question: String) -> Bool {
+        let text = question.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        guard text.count <= 300, !text.contains(#/https?:|\b(?:page|site|website|article|document|pdf|file|notes?|memo|recording|transcript|email|news)\b/#)
+        else { return false }
+        return text.contains(intoALanguage) || text.contains(languageForWords)
+    }
+
+    /// "Put", "write" and "give me" need the words in quotes: "give me the weather in Spanish" is still a forecast.
+    private static var intoALanguage: Regex<Substring> {
+        #/\b(?:how (?:do|would|can|should) (?:you|i|we|they) (?:say|write|spell)|how to say|translate|what(?:'s| is) (?:the )?(?:word|phrase|translation)|what(?:'s| is) ["\u{201C}\u{2018}'].{1,60}|what does .{1,60} mean|say|(?:put|write|give me) ["\u{201C}\u{2018}']).{0,200}\b(?:in|into|to) (?:french|spanish|german|irish|gaelic|gaeilge|italian|portuguese|dutch|polish|japanese|korean|chinese|mandarin|cantonese|arabic|russian|ukrainian|turkish|greek|hindi|urdu|persian|farsi|latin|welsh|swedish|norwegian|danish|finnish|czech|hungarian|romanian|hebrew|thai|vietnamese|english)(?:,? please)?\s*[?.!]*\s*$/#
+    }
+
+    /// "German for 'I'm running late'", "what's the Dutch word for bicycle?"
+    private static var languageForWords: Regex<Substring> {
+        #/^(?:what(?:'s| is) (?:the )?|the )?(?:french|spanish|german|irish|gaelic|gaeilge|italian|portuguese|dutch|polish|japanese|korean|chinese|mandarin|cantonese|arabic|russian|ukrainian|turkish|greek|hindi|urdu|persian|farsi|latin|welsh|swedish|norwegian|danish|finnish|czech|hungarian|romanian|hebrew|thai|vietnamese|english)(?: (?:word|phrase|translation))? for\b(?! (?:beginners|kids|children|work|travel|business)\b)/#
     }
 
     /// Does the turn ask about what was said in THIS conversation ("what did you say about names

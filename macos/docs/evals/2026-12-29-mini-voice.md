@@ -62,8 +62,18 @@ made up about the past. One answer was cut off mid-sentence; six more tries at t
 
 - A real phone, voice mode and long chats. The replay is still sized as if the prompt were long (`miniReserveFloor`): the room
   goes to the answer until a long chat in Russian or Arabic has been run.
-- Mini no longer knows the figure on the screen is its own face ("why is there a fox on the screen?").
 - Asked "what did I tell you about my sister?" it says it has no access to past chats. It does look back when the router sends it.
-- Routing is unchanged: "good morning in French" still opens Wikipedia.
+- "How long do I boil an egg?" still opens Wikipedia.
+
+## The same afternoon: fewer needless lookups
+
+Every tier shares the router. On messages written by two other models, 34 of 110 that needed no lookup went to a tool anyway.
+
+- **A word or phrase in another language** is chat ("good morning in French" had opened a page about an album): 13 of 25 unseen on
+  the first try, 24 after one widening, none of 35 lookups that name a language.
+- **Asked to write, make or plan something**, a gate under 0.8 says chat: 20 of the 34 go. None of 90 real lookups is lost.
+- **The simulator can't show this.** It has no sentence embedding (`tool router: tools p=none`), so every message there goes to
+  the tool pick. The answers above from "the real app" were therefore looked up more often than on a phone, which does score them.
+- **"Why is there a fox on the screen?"** is answered in our words (`OpeningReply.face`).
 
 Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.75. Prior: none (new file).
