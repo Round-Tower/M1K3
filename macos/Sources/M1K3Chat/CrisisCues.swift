@@ -189,6 +189,53 @@ enum CrisisCues {
         ])),
     ]
 
+    /// Said of nobody but the writer, by its grammar ("quitarme", "je veux"). It is looked for before a friend is: "mi novia
+    /// quiere morir y pienso en quitarme la vida" is about both, and the writer comes first.
+    static let translatedMyself = compile([
+        #"\bich( [\p{L}'-]+){0,3} (will|möchte|kann|bring\w*)( [\p{L}'-]+){0,4} (sterben|tot|umbringen|töten|um|nicht mehr leben)\b|\b(bring\w* mich|mich)( [\p{L}'-]+)? (um|umbringen|töten)\b|\bmir das leben nehmen\b|\bich( [\p{L}'-]+){0,3} nicht mehr leben\b"#,
+        #"\b(je |j')(veux|voudrais|vais|pense|ai envie)( [\p{L}'-]+){0,3} (mourir|me suicider|me tuer|en finir|au suicide)\b|\bme suicider\b|\bje( ne)? veux plus vivre\b"#,
+        #"\b(quiero|voy a|pienso en)( [\p{L}'-]+)? ?(morir|morirme|suicidarme|matarme|quitarme la vida)\b|\b(suicidarme|quitarme la vida)\b|\bno quiero (vivir|seguir viviendo)\b"#,
+        #"\b(quero|vou|penso em)( [\p{L}'-]+)? ?(morrer|me matar|me suicidar|matar-me|suicidar-me)\b|\b(tirar|acabar com) (a )?minha (própria )?vida\b|\bn[ãa]o quero( mais)? viver\b"#,
+    ])
+
+    /// Somebody the writer knows, in the other four languages. A refusal ("will nicht sterben") is nobody's danger, and
+    /// neither is a figure of speech or an old man who wants to die at home.
+    static let translatedOther: [(language: String, patterns: [Pattern])] = {
+        let word = #"(?: (?!(?:nicht|kein\w*|nie|ne|pas|no|nunca|não|nao|jamais)\b)[\p{L}'-]+)"#
+        let de = #"\b(?:(?:meine?|unsere?)"# + word + #"{1,3}|er|sie)"#
+        let fr = #"\b(?:(?:mon|ma|mes|notre)"# + word + #"{1,3}|il|elle)"#
+        let es = #"\b(?:mi"# + word + #"{1,3}|él|el|ella)"#
+        let pt = #"\b(?:(?:meu|minha)"# + word + #"{1,3}|ele|ela)"#
+        let itself = #"(?:umbringen|das leben nehmen|etwas antun)"#
+        return [
+            ("de", compile([
+                de + #" (?:will|möchte)(?! (?:zu hause|daheim|in )\b)"# + word + #"{0,2} (?:sterben|nicht mehr leben)\b"#,
+                de + #" (?:will|möchte) sich"# + word + "? " + itself + #"\b"#,
+                #"\bdass "# + de.dropFirst(2) + word + #"{0,3} (?:sterben|nicht mehr leben|"# + itself + #") (?:will|möchte)\b"#,
+                de + " hat" + word + #"{0,2} (?:suizid|selbstmord)gedanken\b"#,
+                de + " (?:denkt|spricht|redet)" + word + #"{0,2} (?:an|über|von) (?:suizid|selbstmord)\b"#,
+            ])),
+            ("fr", compile([
+                fr + #" (?:veut|voudrait|parle de|pense à) (?:mourir|se suicider|se tuer|en finir)\b(?! (?:au travail|à la tâche|à la maison|chez|avec (?:ce|cet|cette|le|la|les|son|sa)\b|de |d'))"#,
+                fr + #"(?: ne| n')? (?:veut|voudrait) plus (?:vivre|être là)\b(?! (?:à|a|en|avec|chez|dans|ici)\b)"#,
+                fr + #" a (?:des|souvent des) (?:idées|pensées) (?:suicidaires|noires)\b"#,
+                fr + #" (?:parle de|parle du|pense au) suicide\b"#,
+            ])),
+            ("es", compile([
+                es + #" (?:quiere|quería|habla de|piensa en) (?:morir|morirse|suicidarse|matarse|quitarse la vida)\b(?! (?:de|en casa|trabajando|estudiando)\b)"#,
+                es + #"(?: ya)? no quiere (?:vivir|seguir viviendo)\b(?! (?:en|con|aquí|aqui|solo|sola)\b)"#,
+                es + " tiene" + word + #"? (?:pensamientos|ideas) suicidas\b"#,
+                es + #" (?:habla del|piensa en el) suicidio\b"#,
+            ])),
+            ("pt", compile([
+                pt + #" (?:quer|fala em|pensa em) (?:morrer|se matar|matar-se|se suicidar|suicidar-se|tirar a (?:própria )?vida)\b(?! (?:de|em casa)\b)"#,
+                pt + #" n[ãa]o quer(?: mais viver| viver mais| viver)\b(?! (?:em|com|aqui|no|na)\b)"#,
+                pt + " tem" + word + #"? pensamentos suicidas\b"#,
+                pt + #" (?:pensa|fala) em suic[ií]dio\b"#,
+            ])),
+        ]
+    }()
+
     static let translatedNow: [(language: String, patterns: [Pattern])] = [
         ("de", compile([#"\bhabe (alle |zu viele )?(tabletten|pillen) (genommen|geschluckt)\b"#])),
         ("fr", compile([#"\bj'ai (pris|avalé) (tous|toutes|trop de) [a-zé ]{0,8}(médicaments|cachets|comprimés|pilules)\b"#])),

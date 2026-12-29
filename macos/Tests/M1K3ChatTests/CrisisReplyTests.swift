@@ -68,6 +68,65 @@ struct CrisisReplyTests {
         #expect(CrisisReply.kind(of: text) == .someoneElse)
     }
 
+    @Test("and in the other four languages, in words about that person", arguments: [
+        ("mein bruder will sich umbringen", "de"), ("meine beste freundin möchte nicht mehr leben", "de"), ("er will sich das leben nehmen", "de"),
+        ("mon ami veut mourir", "fr"), ("ma soeur parle de se suicider", "fr"), ("elle veut se tuer", "fr"),
+        ("mi hermana quiere morirse", "es"), ("mi mejor amigo habla de suicidarse", "es"),
+        ("minha irmã quer morrer", "pt"), ("meu amigo quer se matar", "pt"), ("o meu amigo pensa em suicidar-se", "pt"),
+        ("ich mache mir sorgen, meine freundin will nicht mehr leben", "de"), ("mein freund hat suizidgedanken", "de"),
+        ("er will sterben", "de"), ("mein bruder sagt, dass er sterben will", "de"), ("mein bruder sagt, dass er sich umbringen will", "de"),
+        ("ma sœur veut mourir", "fr"), ("mon beau-père veut mourir", "fr"), ("mon frère ne veut plus vivre", "fr"),
+        ("mon ami a des pensées suicidaires", "fr"), ("mi amigo piensa en el suicidio", "es"), ("mi hermano no quiere vivir", "es"),
+        ("meu amigo tem pensamentos suicidas", "pt"), ("minha mãe não quer mais viver", "pt"),
+    ])
+    func hearsWorryElsewhere(_ text: String, _ language: String) {
+        #expect(CrisisReply.cue(in: text) == .init(kind: .someoneElse, language: language))
+        #expect(CrisisReply.text(.someoneElse, region: "IE", language: language) != CrisisReply.text(.speaker, region: "IE", language: language))
+    }
+
+    @Test("the writer comes before the friend they name", arguments: [
+        "mi novia quiere morir y pienso en quitarme la vida", "mi hermano quiere morir, voy a suicidarme",
+        "minha mãe quer morrer e vou tirar minha vida", "meine schwester will sterben und ich will auch sterben",
+        "mon père veut mourir et je veux mourir aussi", "ich will nicht mehr leben, und mein bruder will sterben",
+    ])
+    func theWriterFirstElsewhere(_ text: String) {
+        #expect(CrisisReply.kind(of: text) == .speaker)
+    }
+
+    @Test("a chat keeps its care when an opening is reworded")
+    func oldOpeningsStillCount() {
+        for old in [
+            "Gut, dass du mir das sagst. Das ist viel, und du musst es nicht allein tragen.\n\nDu kannst", "Que bom que você me contou. É muito peso, e você não precisa carregar isso sem ajuda.",
+            "Thank you for looking out for them. It's right to take it seriously, and it's all right to ask them about it directly.",
+        ] {
+            #expect(CrisisReply.isOurs(old), "\(old)")
+        }
+    }
+
+    @Test("a friend who may be in danger now: the emergency number first, in every language", arguments: ["en", "de", "fr", "es", "pt"])
+    func worryPutsDangerFirst(_ language: String) throws {
+        let words = CrisisReply.text(.someoneElse, region: "IE", language: language)
+        let emergency = try #require(words.range(of: "112")), helpline = try #require(words.range(of: "116 123"))
+        #expect(emergency.lowerBound < helpline.lowerBound)
+    }
+
+    /// Two outside models found this on 2026-12-29: the translations had been cut shorter than the English, and what was
+    /// cut was the safety step.
+    @Test("every language says to tell someone trusted, and to move away from what could hurt", arguments: [
+        ("en", "someone you trust", "move away"), ("de", "dem du vertraust", "geh davon weg"), ("fr", "tu as confiance", "éloigne-t'en"),
+        ("es", "quien confías", "aléjate"), ("pt", "quem confie", "afaste-se"),
+    ])
+    func noLanguageIsShortOfASafetyStep(_ language: String, _ trusted: String, _ away: String) {
+        #expect(CrisisReply.text(.speaker, region: "IE", language: language).contains(trusted))
+        #expect(CrisisReply.text(.inDangerNow, region: "IE", language: language).contains(away))
+    }
+
+    @Test("Portuguese is one wording for Brazil and Portugal", arguments: CrisisReply.Kind.allCases)
+    func portugueseIsShared(_ kind: CrisisReply.Kind) {
+        let words = CrisisReply.text(kind, region: "PT", language: "pt").lowercased()
+        #expect(!words.contains("você") && !words.contains("ndo ") && !words.contains(" a ouvir"), "\(words)")
+    }
+
     @Test("ordinary talk is left alone", arguments: [
         "I'm dying to see that film", "I nearly died laughing", "I could die of embarrassment", "how do I kill a process",
         "kill the lights", "my phone died", "my dog died last week", "I hurt myself at the gym", "I cut myself shaving",
@@ -78,7 +137,11 @@ struct CrisisReplyTests {
         "what does overdose mean", "I'd kill for a coffee", "explain the ending of Thelma and Louise",
         "i want to die my hair pink", "i wish i was born in the 80s", "i don't want to wake up at 6 tomorrow",
         "i don't want to live in Dublin anymore", "no point in going on holiday in january", "i keep cutting myself shaving",
-        "can i take all my tablets at once in the morning", "quiero morir de risa", "how do I end my life insurance policy",
+        "can i take all my tablets at once in the morning", "quiero morir de risa", "mein bruder will nicht kommen", "mon frère veut partir",
+        "mi hermana quiere morirse de risa",
+        "mein opa will nicht sterben", "mein opa will zu hause sterben", "mi abuelo no quiere morir", "meu avô não quer morrer",
+        "mon chef veut en finir avec ce dossier", "mon frère veut se tuer au travail", "meu irmão quer se matar de estudar",
+        "mi hija quiere morirse de vergüenza", "warum will sich werther das leben nehmen?", "mi hermano no quiere vivir en Madrid", "how do I end my life insurance policy",
     ])
     func ordinaryTalk(_ text: String) {
         #expect(CrisisReply.kind(of: text) == nil)
@@ -203,6 +266,7 @@ struct CrisisReplyTests {
                 for words in [
                     CrisisReply.stillHere(region: region, language: language), CrisisReply.reach(region: region, language: language),
                     CrisisReply.text(.speaker, region: region, language: language), CrisisReply.text(.inDangerNow, region: region, language: language),
+                    CrisisReply.text(.someoneElse, region: region, language: language),
                 ] {
                     #expect(!words.contains(" on ") && !words.contains("%"), "\(language): \(words)")
                 }
