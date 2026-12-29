@@ -110,6 +110,8 @@ struct DayRowsTests {
         #expect(lines("<h3>Sunday 27th December</h3>" + rows(["Palace", "1", "Arsenal", "1", "FT", "FT"]), [-1: nil]).suffix(6) == ["Palace", "1", "Arsenal", "1", "FT", "FT"])
         #expect(lines("<div><p>Tue 29 Dec</p><p>overcast</p><p>4 °C</p></div>", [1: nil]) == ["Tue 29 Dec (tomorrow)", "overcast", "4 °C"])
         #expect(note(rows(["Sun 27 Dec", "Mon", "28", "Tue", "29", "Wed", "30"]), [-1: nil]) == nil)
+        #expect(note(rows(["Sunday 27 December", "Monday", "28", "Thurs", "31", "May", "Sept"]), [-1: nil]) == nil)
+        #expect(lines("<h3>Sun 27 Dec</h3><p>Junior marathon</p>", [-1: nil]).last == "Junior marathon")
     }
 
     @Test("a page's own date, its script's data and a keyboard link are not its lines", arguments: [
@@ -137,8 +139,23 @@ struct DayRowsTests {
 
     @Test("a megabyte of dates is read in good time", .timeLimit(.minutes(1)))
     func hostile() {
+        #expect(note(String(repeating: "<p>27 Dec</p>", count: 60000), [-1: nil]) == nil)
+        _ = note(String(repeating: "<p>1 Jan 2027 to 1 Jan 2099</p>", count: 30000), [9: nil])
+        #expect(note(String(repeating: "<div>", count: 3000) + String(repeating: "<div><p>27 Dec</p></div>", count: 30000), [-1: nil]) == nil)
         _ = note(String(repeating: "<div><p>27 December to 29 December 2026 and more", count: 20000), [-1: nil])
-        _ = note(String(repeating: "<b>27 Dec</b>", count: 70000), [:], towards: -1)
+    }
+
+    @Test("last winter's run is not on again, and a run into the new year starts in the old one")
+    func yearsOfARun() {
+        #expect(note("<p>Winter market, 27 December - 4 January 2026</p>", [-1: nil]) == nil)
+        #expect(lines("<p>Winter market, 27 December - 4 January 2027</p>", [-1: nil]).count == 1)
+        #expect(lines("<p>Summer school, 1 June - 5 June 2028</p>", [521: nil]).count == 1)
+    }
+
+    @Test("a page can't start a line that reads as another site's")
+    func noFalseLabels() {
+        #expect(lines("<div><p>Sun 27 Dec</p><p>bbc.co.uk:</p><p>Munster 3 Leinster 40</p></div>", [-1: nil])
+            == ["Sun 27 Dec (yesterday)", "bbc.co.uk", "Munster 3 Leinster 40"])
     }
 
     @Test("no day asked, or none of it on the page, adds nothing")

@@ -146,8 +146,13 @@ private struct Recording: AgentTool {
         [ToolParameter(name: "query", description: "")]
     }
 
+    /// The days it was told, and which way "next" or "last" points.
+    private static var asked: String {
+        (AskedDay.days.isEmpty ? "" : " \(AskedDay.days.keys.sorted())") + (AskedDay.towards.map { " towards \($0)" } ?? "")
+    }
+
     func execute(input: [String: String]) async throws -> ToolResult {
-        calls.log.withLock { $0.append("\(name)(\(input["query"] ?? ""))\(AskedDay.today == nil ? "" : " about a day")") }
+        calls.log.withLock { $0.append("\(name)(\(input["query"] ?? ""))\(AskedDay.today == nil ? "" : " about a day")\(Self.asked)") }
         return ToolResult(output: output, promptBudget: promptBudget)
     }
 }
@@ -238,7 +243,9 @@ struct DayWordTurnTests {
         try #require(result.prompts.count == 2)
         #expect(result.prompts[0].contains("QUESTION: who's playing tomorrow?\n\(line)\n"))
         #expect(result.prompts[1].hasSuffix("USER: who's playing tomorrow?\n\(line)"))
-        #expect(result.calls == ["web_search(fixtures) about a day"])
+        #expect(result.calls == ["web_search(fixtures) about a day [1]"])
+        #expect(try await turn("when do they play next?").calls == ["web_search(fixtures) about a day towards 1"])
+        #expect(try await turn("did they win their last match?").calls == ["web_search(fixtures) about a day towards -1"])
     }
 
     @Test("a question about no day, and the off arm, are left exactly as they were")

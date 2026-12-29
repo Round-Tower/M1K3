@@ -33,7 +33,9 @@ public enum PageOutline {
     private static let lineEnds: Set<String> = [
         "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "td", "th", "section", "article", "ul", "ol", "table",
     ]
-    /// A line of its own holding one character from here on carries a number through the tag strip.
+    /// A line of its own holding `flag` and one character from `mark` on carries a number through the tag strip. Two characters,
+    /// because a page draws its icons with single ones from the same private range.
+    private static let flag: Unicode.Scalar = "\u{E0FF}"
     private static let mark: UInt32 = 0xE100
     private static let deepest = 2000
     /// How far out a closer looks for its opener. A stray one closes nothing.
@@ -50,8 +52,10 @@ public enum PageOutline {
         for raw in text.components(separatedBy: "\n") {
             let line = HTMLTextExtractor.tidied(raw)
             guard let first = line.unicodeScalars.first else { continue }
-            if line.unicodeScalars.count == 1, first.value >= mark, first.value <= mark + UInt32(deepest) {
-                shared = min(shared, Int(first.value - mark))
+            if first == flag, line.unicodeScalars.count == 2, let number = line.unicodeScalars.last?.value,
+               number >= mark, number <= mark + UInt32(deepest)
+            {
+                shared = min(shared, Int(number - mark))
                 continue
             }
             lines.append(Line(text: line, shared: shared))
@@ -80,7 +84,7 @@ public enum PageOutline {
             guard first != NSNotFound else { return }
             if startsALine, let number = UnicodeScalar(mark + UInt32(min(fewest, deepest))) {
                 out.append(source.substring(with: NSRange(location: kept, length: first - kept)))
-                out.append("\n\(number)\n")
+                out.append("\n\(flag)\(number)\n")
                 kept = first
             }
             let last = source.rangeOfCharacter(from: ink, options: .backwards, range: words).location

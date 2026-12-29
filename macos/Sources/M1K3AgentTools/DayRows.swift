@@ -64,7 +64,8 @@ enum DayRows {
             found.append("\(URL(string: address(page))?.host() ?? address(page)):\n\(lines)")
         }
         guard !found.isEmpty else { return nil }
-        let day = days.isEmpty ? "On the \(towards == 1 ? "next" : "last") day they list" : "On the day they asked about"
+        let way = towards == 1 ? "next" : "last" // l10n-ok: read by the model
+        let day = days.isEmpty ? "On the \(way) day they list" : "On the day they asked about"
         return "\n\n\(day), the pages above have:\n" + found.joined(separator: "\n")
     }
 
@@ -77,12 +78,17 @@ enum DayRows {
                 // A sentence said twice is read once; a table's "0.0 mm" is not a repeat.
                 guard !line.isEmpty, line.count < 20 || !kept.contains(line) else { continue }
                 guard line.count <= left else { left = 0; break }
-                kept.append(line)
+                kept.append(readsAsALabel(line) ? String(line.dropLast()) : line)
                 left -= line.count + 1
             }
             if left <= 0 { break }
         }
         return kept.isEmpty ? nil : kept.joined(separator: "\n")
+    }
+
+    /// "bbc.co.uk:" on a line of its own would read as another site's lines starting.
+    private static func readsAsALabel(_ line: String) -> Bool {
+        line.hasSuffix(":") && line.contains(".") && !line.contains(" ")
     }
 
     // MARK: - A page's rows
@@ -105,7 +111,7 @@ enum DayRows {
             fewest = .max
         }
         return zip(PageDays.withMonths(read, today: today), shared).map { passage, shared in
-            Row(text: passage.text, shared: shared, dates: withYears(PageDays.dates(in: passage.text, today: today), in: passage.text))
+            Row(text: passage.text, shared: shared, dates: withYears(PageDays.dates(in: passage.text, today: today), in: passage.text, today: today))
         }
     }
 
@@ -119,13 +125,14 @@ enum DayRows {
     /// A strip of days to click on ("Mon", "30", "Tue") has nothing under any of them. A forecast's degrees are something.
     private static func saysMoreThanTheDay(_ block: [String]) -> Bool {
         block.contains { $0.contains("°") } || block.joined(separator: " ").lowercased().split { !$0.isLetter }
-            .count { $0.count > 2 && !dayNames.contains($0.prefix(3)) } >= 2
+            .count { $0.count > 2 && !dayNames.contains($0) } >= 2
     }
 
-    private static let dayNames: Set<Substring> = [
-        "mon", "tue", "wed", "thu", "fri", "sat", "sun", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
-        "nov", "dec",
-    ]
+    /// Whole words: a market is not a month, nor a marathon.
+    private static let dayNames = Set([
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "june",
+        "july", "august", "september", "october", "november", "december",
+    ].flatMap { [Substring($0), $0.prefix(3), $0.prefix(4)] } + ["may", "weds", "thurs"])
 
     // MARK: - What goes with a date
 
@@ -134,7 +141,7 @@ enum DayRows {
         let written = cards(in: rows, for: wanted).filter(saysMoreThanTheDay)
         guard written.isEmpty else { return written }
         return cards(in: rows.map { row in
-            guard let run = runs(in: row).first(where: { !wanted.isDisjoint(with: $0.over) }),
+            guard let run = runs(in: row).first(where: { wanted.contains(where: $0.over.contains) }),
                   let day = wanted.first(where: run.over.contains)
             else { return row }
             return Row(text: row.text, shared: row.shared, dates: [(run.range, day, false)])
@@ -148,21 +155,26 @@ enum DayRows {
         func shared(_ row: Int) -> Int {
             row <= 0 || row >= rows.count ? -1 : rows[row].shared
         }
-        /// The box one size up from these rows.
+        /// The box one size up from these rows, as far as could matter: more rows than `perPage` has characters are too many.
         func wider(_ box: Range<Int>) -> Range<Int> {
             let around = max(shared(box.lowerBound), shared(box.upperBound))
             guard around >= 0 else { return box }
             var first = box.lowerBound, end = box.upperBound
-            while shared(first) >= around {
+            while shared(first) >= around, box.lowerBound - first < perPage {
                 first -= 1
             }
-            while shared(end) >= around {
+            while shared(end) >= around, end - box.upperBound < perPage {
                 end += 1
             }
             return first ..< end
         }
-        func size(_ box: Range<Int>) -> Int {
-            box.reduce(0) { $0 + rows[$1].text.count + 1 }
+        func fits(_ box: Range<Int>) -> Bool {
+            var size = 0
+            for row in box {
+                size += rows[row].text.count + 1
+                if size > perPage { return false }
+            }
+            return true
         }
 
         var found: [[String]] = []
@@ -171,7 +183,7 @@ enum DayRows {
             guard let line = piece(of: rows[row], for: wanted) else { continue }
             var card = row ..< row + 1
             var around = wider(card)
-            while around != card, !around.contains(where: isAnotherDays), around.lowerBound >= done, size(around) <= perPage {
+            while around != card, around.lowerBound >= done, fits(around), !around.contains(where: isAnotherDays) {
                 card = around
                 around = wider(card)
             }
@@ -252,18 +264,19 @@ enum DayRows {
         return gap.length < 24 && matches(joining, source.substring(with: gap))
     }
 
-    /// "15 December - 29 December 2027": the first is that year's too, not the nearest December.
-    private static func withYears(_ dates: [Found], in text: String) -> [Found] {
+    /// "15 December - 29 December 2027": the first is in the second's year, or the one before if that would put it later.
+    /// Without this it is the nearest December, and last winter's market is on again.
+    private static func withYears(_ dates: [Found], in text: String, today: Date) -> [Found] {
         var dates = dates
         let source = text as NSString
         for index in dates.indices.dropLast().reversed() where !dates[index].hasYear && dates[index + 1].hasYear
             && isJoined(dates[index].range, dates[index + 1].range, in: source)
         {
-            for year in [365, 366, 0] where dates[index].days + year <= dates[index + 1].days {
-                dates[index].days += year
-                dates[index].hasYear = year > 0
-                break
-            }
+            guard let year = Int(source.substring(with: dates[index + 1].range).suffix(4)) else { continue }
+            let day = source.substring(with: dates[index].range)
+            let read = [year, year - 1].lazy.compactMap { PageDays.dates(in: "\(day) \($0)", today: today).first?.days }
+                .first { $0 <= dates[index + 1].days }
+            if let read { dates[index] = (dates[index].range, read, true) }
         }
         return dates
     }

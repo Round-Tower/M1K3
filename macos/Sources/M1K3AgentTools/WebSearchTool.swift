@@ -200,7 +200,7 @@ public struct WebSearchTool: AgentTool {
             + daysOwnLines(of: full, readFirst: read.map(\.page), candidates)
         // All of it, so what is read last is never the part cut: about 3,300 characters, up to 800 more for a day's own lines
         // (`DayRows`), and never past the ceiling.
-        return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
+        return ToolResult(output: output, promptBudget: min(output.count, AskedDay.today == nil ? Self.passagesPromptCeiling : Self.dayPromptCeiling))
     }
 
     /// Asked about a day: its own lines of each page, to be read last.
@@ -248,7 +248,9 @@ public struct WebSearchTool: AgentTool {
     }
 
     /// The most a search's list and passages may take of a prompt, whatever the titles run to.
-    static let passagesPromptCeiling = 5600
+    static let passagesPromptCeiling = 4800
+    /// With a day's own lines after them.
+    static let dayPromptCeiling = 5600
 
     private struct PageRead {
         let result: WebSearchResult

@@ -221,6 +221,8 @@ struct PageDaysTests {
     func longAgo() throws {
         let now = try #require(ISO8601DateFormatter().date(from: "2027-09-01T12:00:00Z"))
         #expect(PageDays.marked("totality swept through Spain on 30 August 1905", today: now) == "totality swept through Spain on 30 August 1905")
+        // Four digits after a weekday's date are a kick-off.
+        #expect(PageDays.marked("Mon 30 Aug 1945 Munster v Leinster", today: now) == "Mon 30 Aug (last Monday) 1945 Munster v Leinster")
         #expect(PageDays.marked("on 30 August 2027 at noon", today: now) == "on 30 August 2027 (last Monday) at noon")
     }
 }
