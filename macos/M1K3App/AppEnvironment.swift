@@ -2666,7 +2666,7 @@ extension AppEnvironment {
     ) async {
         do {
             let instrTokens = try await provider.tokenCount(forInstructions: M1K3Persona.miniSystemPrompt)
-            measuredMiniReserve.withLock { $0 = instrTokens }
+            measuredMiniReserve.withLock { $0 = max(instrTokens, HistoryBudgetPolicy.miniReserveFloor) }
             let log = Logger(subsystem: "app.m1k3", category: "afm")
             log.notice("afm token budget: persona=\(instrTokens, privacy: .public) tokens (measured)")
         } catch {

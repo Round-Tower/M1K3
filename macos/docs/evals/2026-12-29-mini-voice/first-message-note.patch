@@ -1,0 +1,395 @@
+diff --git a/macos/M1K3App/AppEnvironment+ChatHistory.swift b/macos/M1K3App/AppEnvironment+ChatHistory.swift
+index 563fb4d2..c6dbd149 100644
+--- a/macos/M1K3App/AppEnvironment+ChatHistory.swift
++++ b/macos/M1K3App/AppEnvironment+ChatHistory.swift
+@@ -482,6 +482,20 @@ extension AppEnvironment {
+     /// hardware doesn't change under a running process.
+     nonisolated static let hasBattery: Bool = LiveBatteryHealthProvider().healthSnapshot() != nil
+
++    /// What M1K3's own first words may claim (`OpeningReply`), on the small brains only: with nothing to pick up on
++    /// an empty chat, Mini made up a past. Lil and Big have their own introduction. `miniIsStandingIn` is the
++    /// interim bridge: the key still names the brain that is downloading.
++    nonisolated static func openingFacts(miniIsStandingIn: Bool) -> OpeningReply.Facts? {
++        let defaults = UserDefaults.standard
++        let chosen = BrainTier(persisted: defaults.string(forKey: selectedBrainKey) ?? "")
++        guard let tier = miniIsStandingIn ? .mini : chosen, tier == .mini || tier == .pocket else { return nil }
++        return OpeningReply.Facts(
++            webSearch: egressFacts().webSearch, seesPictures: tier.supportsImageInput,
++            remembers: memoryAutoCaptureEnabled(), spoken: defaults.bool(forKey: voiceModeActiveKey),
++            newcomer: defaults.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns
++        )
++    }
++
+     /// The tool-calling chat responder: every turn runs the agent loop with
+     /// retrieve-first grounding, plus web search / datetime / system status /
+     /// a second knowledge lookup as tools. The tool list is built fresh each
+@@ -509,7 +523,9 @@ extension AppEnvironment {
+         recentActivity: (any ActivityReading)? = nil,
+         ageBandProvider: (any AgeBandProviding)? = nil, // swiftformat:disable:next unusedArguments
+         excludedKinds: Set<KnowledgeKind> = [],
+-        turnNoteProvider: (@Sendable () -> String?)? = nil
++        turnNoteProvider: (@Sendable () -> String?)? = nil,
++        // The main chat's only: Siri, the menu bar and MCP ask with no history, so there every ask looks like a first message.
++        openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil }
+     ) -> any RAGResponding {
+         // Hits the model retrieves itself (search_knowledge) flow through the
+         // collector into the turn's sources + the citation allow-list.
+@@ -644,6 +660,7 @@ extension AppEnvironment {
+                 let raw = UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? ""
+                 return BrainTier(persisted: raw) == .pocket ? Self.egressFacts() : nil
+             },
++            openingFactsProvider: openingFactsProvider,
+             // What's open beside the chat (the review panel's rendered page) — a
+             // snapshot the web view updates on load; nil when no page is showing.
+             // The review panel's page, else the one voice mode has open (#839): never both at once.
+diff --git a/macos/M1K3App/AppEnvironment.swift b/macos/M1K3App/AppEnvironment.swift
+index 6f79c0de..c2ab4e6e 100644
+--- a/macos/M1K3App/AppEnvironment.swift
++++ b/macos/M1K3App/AppEnvironment.swift
+@@ -1242,7 +1242,10 @@ final class AppEnvironment {
+             recentActivity: recentActivityHook,
+             ageBandProvider: Self.ageBandProvider,
+             // Cool Head's line (#697): only this responder takes it (AppEnvironment+ChatHistory).
+-            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } }
++            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } },
++            openingFactsProvider: { [interimRuntimeOverride] in
++                Self.openingFacts(miniIsStandingIn: interimRuntimeOverride.value != nil)
++            }
+         )
+
+         // TTS seam: Built-in Apple voice wrapped in a swappable façade so the
+diff --git a/macos/M1K3App/ChatEvalStage.swift b/macos/M1K3App/ChatEvalStage.swift
+index 5ae1de26..dd4521b1 100644
+--- a/macos/M1K3App/ChatEvalStage.swift
++++ b/macos/M1K3App/ChatEvalStage.swift
+@@ -559,6 +559,15 @@ enum ChatEvalStage {
+             },
+             // As the app wires it (2026-11-29): Pocket answers a plain "what leaves?" ask with the facts themselves.
+             fixedEgressFactsProvider: { Self.tierUnderTest.withLock { $0 } == .pocket ? Self.evalEgressFacts : nil },
++            // As the main chat wires it (2026-12-29). `_OPENING=0` leaves it out, so the brain's own answer to
++            // "What can you do?" can still be measured.
++            openingFactsProvider: {
++                guard SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_OPENING") != "0",
++                      let tier = Self.tierUnderTest.withLock({ $0 }), tier == .mini || tier == .pocket else { return nil }
++                return OpeningReply.Facts(
++                    webSearch: Self.evalEgressFacts.webSearch, seesPictures: tier.supportsImageInput, remembers: true, spoken: false
++                )
++            },
+             plainRouteProvider: plainRoute
+         )
+         // The tools the turn ran and the stage that picked them (2026-10-10): the 10-09 arm could
+diff --git a/macos/M1K3iOSApp/AppCore.swift b/macos/M1K3iOSApp/AppCore.swift
+index d2a3adc4..ce02db89 100644
+--- a/macos/M1K3iOSApp/AppCore.swift
++++ b/macos/M1K3iOSApp/AppCore.swift
+@@ -2059,6 +2059,18 @@ final class AppCore {
+                 else { return nil }
+                 return Self.liveEgressFacts()
+             },
++            // The first hello on Mini (Apple's or our own) is answered in our words: with nothing to pick up, it
++            // made up a past (`OpeningReply`). Lil has its own introduction, and Home answers with the Mac's brain.
++            openingFactsProvider: {
++                let tier = BrainTier(persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? "")
++                guard let tier, tier == .mini || tier == .pocket, !Self.homeBrainLive.withLock({ $0 }) else { return nil }
++                return OpeningReply.Facts(
++                    webSearch: Self.webToolsAllowedNow(), seesPictures: tier.supportsImageInput,
++                    remembers: Self.memoryAutoCaptureEnabled(),
++                    spoken: UserDefaults.standard.bool(forKey: VoiceModeDefaults.activeKey),
++                    newcomer: UserDefaults.standard.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns
++                )
++            },
+             appStateProvider: { Self.appStateLine(afm: afm) },
+             // The Mac's tool router, mirrored. Every brain takes it (Kev, 2026-11-02): without it Lil's every
+             // message was an agent turn over pasted history, and Lil copied its last answer back word for word.
+diff --git a/macos/Sources/M1K3Chat/AgentRAGResponder.swift b/macos/Sources/M1K3Chat/AgentRAGResponder.swift
+index e757653b..5fde6f59 100644
+--- a/macos/Sources/M1K3Chat/AgentRAGResponder.swift
++++ b/macos/Sources/M1K3Chat/AgentRAGResponder.swift
+@@ -407,6 +407,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+     /// itself, because LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs. nil (the default,
+     /// and every responder but the main chat's) keeps the model path.
+     private let fixedEgressFactsProvider: @Sendable () -> EgressFacts?
++    /// What the house-written first words may claim, on a brain that gets them (`OpeningReply`); nil elsewhere.
++    private let openingFactsProvider: @Sendable () -> OpeningReply.Facts?
+     /// What's open beside the chat right now (the review panel's rendered page),
+     /// or nil — the app reads a snapshot the web view updates on load.
+     private let browserContextProvider: (@Sendable () -> BrowserContext?)?
+@@ -454,6 +456,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+         voiceClauseProvider: @escaping @Sendable () -> String? = { nil },
+         replyLanguageClauseProvider: @escaping @Sendable (String, [String]) -> String? = { _, _ in nil },
+         fixedEgressFactsProvider: @escaping @Sendable () -> EgressFacts? = { nil },
++        openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil },
+         // swiftformat:disable:next unusedArguments
+         browserContextProvider: (@Sendable () -> BrowserContext?)? = nil,
+         todoContextProvider: (@Sendable () -> String?)? = nil,
+@@ -484,6 +487,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+         self.voiceClauseProvider = voiceClauseProvider
+         self.replyLanguageClauseProvider = replyLanguageClauseProvider
+         self.fixedEgressFactsProvider = fixedEgressFactsProvider
++        self.openingFactsProvider = openingFactsProvider
+         self.browserContextProvider = browserContextProvider
+         self.todoContextProvider = todoContextProvider
+         self.appStateProvider = appStateProvider
+@@ -796,6 +800,22 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+             continuation.finish()
+             return (sources: [], stream: stream)
+         }
++        // A message that is only a sum: worked out, on every brain. Mini looked "15% of 80" up and got 6.
++        if images.isEmpty, let sum = PlainSum.answer(question) {
++            Self.log.notice("plain sum: worked out, no brain asked")
++            let (stream, continuation) = AsyncStream<String>.makeStream()
++            continuation.yield(sum)
++            continuation.finish()
++            return (sources: [], stream: stream)
++        }
++        // Before the what-leaves answer: this list matches whole messages, and that one reads "offline" as a privacy cue.
++        if images.isEmpty, let words = openingReply(question, history: history, memories: memories) {
++            Self.log.notice("opening reply: a bare hello or a plain question about the app, answered in our own words")
++            let (stream, continuation) = AsyncStream<String>.makeStream()
++            continuation.yield(words)
++            continuation.finish()
++            return (sources: [], stream: stream)
++        }
+         if images.isEmpty, let answer = fixedEgressAnswer(question, history: history, carriesFile: carriesFile) {
+             Self.log.notice("fixed egress answer: Pocket's what-leaves ask, answered from the live facts")
+             let (stream, continuation) = AsyncStream<String>.makeStream()
+@@ -803,7 +823,6 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+             continuation.finish()
+             return (sources: [], stream: stream)
+         }
+-
+         // The tool router (Mini, flagged): a turn it reads as plain chat skips the
+         // palette and the agent loop for one streamed generation. Images always
+         // take the agent turn, which is where the vision path lives.
+@@ -1019,7 +1038,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n"),
+                 chunks: chunks, memories: memories,
+                 history: history, historyBudget: historyBudget,
+-                ambient: ambientSection(), todos: todoContextProvider?()
++                ambient: ambientSection(), todos: todoContextProvider?(),
++                // The shell hands opening facts over only on the small brains, the ones that invent a past.
++                notesFirstMessage: openingFactsProvider() != nil
+             )
+         }
+         // The cut rides the anatomy line, so a launch shows which one this turn got (8,192 behind a forcing brain).
+@@ -1085,7 +1106,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+     static func plainTurnPrompt(
+         question: String, contextPreamble: String, chunks: [ChunkHit], memories: [ChunkHit],
+         history: [ChatTurn], historyBudget: HistoryWindow.Budget, ambient: String?, todos: String?,
+-        now: Date = Date()
++        now: Date = Date(), notesFirstMessage: Bool = false
+     ) -> String {
+         let sections = groundingSections(
+             chunks: chunks, memories: memories, toolNames: [], now: now, ambient: ambient, todos: todos
+@@ -1099,13 +1120,25 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+             .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
+         // A content-free reply after a turn says only "go on": without a word to answer, Lil wrote its
+         // last reply out again (Kev's iPhone, 2026-11-02). The note rides only on those turns.
+-        let userLine = !history.isEmpty && ToolNeedRouter.isContentFree(question)
+-            ? "USER: \(question)\n\(contentFreeReplyNote)" : "USER: \(question)"
++        // The first message, with no memory in the turn: a small brain is told so beside the question.
++        let note: String? = if history.isEmpty {
++            notesFirstMessage && memories.isEmpty ? firstMessageNote : nil
++        } else {
++            ToolNeedRouter.isContentFree(question) ? contentFreeReplyNote : nil
++        }
++        let userLine = (["USER: \(question)"] + [note].compactMap { $0 }).joined(separator: "\n")
+         return [contextPreamble, grounded, userLine]
+             .filter { !$0.isEmpty }
+             .joined(separator: "\n\n")
+     }
+
++    /// Under the first message of a chat on a small brain, when no memory came back for it (2026-12-29). Mini
++    /// answered "I had a rough day" with "I remember a sketch you once pulled from a folder called Late Nights".
++    /// The same fact said at the top of the prompt left it inventing 2 or 3 times in 14 (#428's `empty` arm).
++    static let firstMessageNote =
++        "(This is the first message of this chat, and nothing from an earlier one was found. Answer this message only; "
++            + "don't bring up anything they said, did or liked before.)"
++
+     /// Under a content-free reply ("Please.", "ok thanks", 👍) in a chat with history.
+     static let contentFreeReplyNote =
+         "(That is the user's whole reply to your last message. Nothing was looked up or done this turn. "
+@@ -1523,6 +1556,21 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
+         return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
+     }
+
++    /// The house-written first words, or nil to let the model answer: only on the first message of a chat, on a
++    /// brain the shell names, in English, and for a greeting only when nothing real is there to pick up.
++    private func openingReply(_ question: String, history: [ChatTurn], memories: [ChunkHit]) -> String? {
++        guard let kind = OpeningReply.kind(of: question), let facts = openingFactsProvider(),
++              history.isEmpty || !kind.firstMessageOnly,
++              kind != .greeting || memories.isEmpty,
++              // "What is this?" beside an open page is about the page.
++              browserContextProvider?() == nil,
++              replyLanguageClauseProvider(question, history.filter { $0.role == .user }.map(\.text)) == nil
++        else { return nil }
++        return OpeningReply.text(
++            kind, facts: facts, device: HostPlatform.yourDevice, pick: Int.random(in: 0 ..< OpeningReply.greetingCount)
++        )
++    }
++
+     /// The ambient grounding section: the app-state line first (when anything is in flight), then what's open
+     /// beside the chat. Nil when both are, so a steady-state prompt is byte-identical to before.
+     private func ambientSection() -> String? {
+diff --git a/macos/Sources/M1K3Inference/ReviewPromptLedger.swift b/macos/Sources/M1K3Inference/ReviewPromptLedger.swift
+index 733920b8..fdcdb431 100644
+--- a/macos/Sources/M1K3Inference/ReviewPromptLedger.swift
++++ b/macos/Sources/M1K3Inference/ReviewPromptLedger.swift
+@@ -27,6 +27,7 @@
+ //  noticed a session that didn't close cleanly (SessionGuard). The newest wins, a date past now is held at now,
+ //  and a stored stamp past now (the clock was ahead, then fixed) is no crash on record and is replaced by the
+ //  next one, so a bad clock never buys a year of silence. Confidence 0.8.
++//  Review: Kev + claude-opus-5-6, 2026-12-29 — `turnsKey` is readable off the main actor. Confidence unchanged.
+
+ import Foundation
+ import Observation
+@@ -44,7 +45,8 @@ extension UserDefaults: ReviewPromptStorage {}
+ public final class ReviewPromptLedger {
+     public static let firstUseKey = "review.firstUse"
+     public static let delightKey = "review.delightCount"
+-    public static let turnsKey = "review.completedTurns"
++    /// Also how the first-words rule tells a newcomer (`OpeningReply.Facts.newcomer`), read off the main actor.
++    public nonisolated static let turnsKey = "review.completedTurns"
+     public static let promptedVersionKey = "review.promptedVersion"
+     public static let lastCrashKey = "review.lastCrash"
+
+diff --git a/macos/Tests/M1K3ChatTests/AgentRAGResponderTests.swift b/macos/Tests/M1K3ChatTests/AgentRAGResponderTests.swift
+index 98256585..82bd34ab 100644
+--- a/macos/Tests/M1K3ChatTests/AgentRAGResponderTests.swift
++++ b/macos/Tests/M1K3ChatTests/AgentRAGResponderTests.swift
+@@ -1003,6 +1003,109 @@ struct AgentRAGResponderTests {
+         }
+     }
+
++    /// 2026-12-29: on an empty chat Mini answered "hi" with a task nobody had mentioned.
++    @Test("the first hello on a small brain is answered in our words, and the model is never asked")
++    func firstHelloIsOurs() async throws {
++        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
++        for (question, says) in [("hi", "M1K3"), ("What can you do?", "Look things up")] {
++            let (store, embedder) = try await ingestedStore()
++            let provider = AgentScriptedProvider(["CONCLUSION: You mentioned a task."])
++            let responder = AgentRAGResponder(
++                store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
++                openingFactsProvider: { facts }
++            )
++            let (sources, stream) = try await responder.answerStreaming(question)
++            let answer = await collect(stream)
++            #expect(answer.contains(says), "\(question)")
++            #expect(sources.isEmpty)
++            #expect(provider.allPrompts.isEmpty, "\(question)")
++        }
++    }
++
++    @Test("a message that is only a sum is worked out, and no brain is asked")
++    func sumsAreWorkedOut() async throws {
++        let (store, embedder) = try await ingestedStore()
++        let provider = AgentScriptedProvider(["CONCLUSION: 6, according to the U.S. Route 80 reference."])
++        let responder = AgentRAGResponder(store: store, embedder: embedder, provider: provider, toolsProvider: { [] })
++        let (sources, stream) = try await responder.answerStreaming("what's 15% of 80?")
++        #expect(await collect(stream) == "15% of 80 is **12**.")
++        #expect(sources.isEmpty)
++        #expect(provider.allPrompts.isEmpty)
++    }
++
++    /// Review, 2026-12-29: the what-leaves answer reads "offline" as a privacy cue, and it used to run first.
++    @Test("on Pocket, with both fixed answers wired, \"do you work offline?\" is about working offline")
++    func offlineBeatsWhatLeaves() async throws {
++        let (store, embedder) = try await ingestedStore()
++        let provider = AgentScriptedProvider(["CONCLUSION: Not exactly."])
++        let responder = AgentRAGResponder(
++            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
++            fixedEgressFactsProvider: { EgressFacts(webSearch: true) },
++            openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false) }
++        )
++        let (_, offline) = try await responder.answerStreaming("do you work offline?")
++        #expect(await collect(offline).hasPrefix("I work with no signal"))
++        let (_, leaves) = try await responder.answerStreaming("Does anything I type here leave this phone?")
++        #expect(await collect(leaves).hasPrefix("Yes, some of it can."))
++    }
++
++    @Test("beside an open page, \"what is this?\" is the model's to answer")
++    func anOpenPageIsWhatThisMeans() async throws {
++        let page = try BrowserContext(url: #require(URL(string: "https://example.com")), title: "Scones", text: "Flour.")
++        let (store, embedder) = try await ingestedStore()
++        let provider = AgentScriptedProvider(["CONCLUSION: A recipe."])
++        let responder = AgentRAGResponder(
++            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
++            openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false) },
++            browserContextProvider: { page }
++        )
++        let (_, stream) = try await responder.answerStreaming("what is this?")
++        _ = await collect(stream)
++        #expect(!provider.allPrompts.isEmpty)
++    }
++
++    @Test("a question that can only be about M1K3 is answered in our words later in a chat too")
++    func laterAppQuestionsAreOurs() async throws {
++        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
++        let (store, embedder) = try await ingestedStore()
++        let provider = AgentScriptedProvider(["CONCLUSION: Not exactly."])
++        let responder = AgentRAGResponder(
++            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
++            openingFactsProvider: { facts }
++        )
++        let earlier = [ChatTurn(role: .user, text: "My cat is grey."), ChatTurn(role: .assistant, text: "Noted.")]
++        let (_, stream) = try await responder.answerStreaming(
++            "do you work offline?", history: earlier, onActivity: { _ in }
++        )
++        #expect(await collect(stream).hasPrefix("I work with no signal"))
++        #expect(provider.allPrompts.isEmpty)
++    }
++
++    @Test("the model answers a later hello, a real ask, another language, and every hello on a brain with no facts")
++    func laterHellosAreTheModels() async throws {
++        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
++        let earlier = [ChatTurn(role: .user, text: "My cat is grey."), ChatTurn(role: .assistant, text: "Noted.")]
++        let cases: [(String, [ChatTurn], OpeningReply.Facts?, String?)] = [
++            ("hi", earlier, facts, nil),
++            ("hi, what hydraulic seal failed on the conveyor?", [], facts, nil),
++            ("hi", [], facts, "Reply in German."),
++            ("hi", [], nil, nil),
++            ("is this free?", earlier, facts, nil),
++        ]
++        for (question, history, handed, language) in cases {
++            let (store, embedder) = try await ingestedStore()
++            let provider = AgentScriptedProvider(["CONCLUSION: The seal failed. [Plant Notes §3.2 Seals]"])
++            let responder = AgentRAGResponder(
++                store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
++                replyLanguageClauseProvider: { _, _ in language },
++                openingFactsProvider: { handed }
++            )
++            let (_, stream) = try await responder.answerStreaming(question, history: history, onActivity: { _ in })
++            _ = await collect(stream)
++            #expect(!provider.allPrompts.isEmpty, "\(question) / \(history.count) / \(language ?? "en")")
++        }
++    }
++
+     /// Challenger, 2026-11-29: the shell's facts can't see the turn. A chat that holds a file keeps the web off
+     /// (`chatHoldsFile`), so there the answer says so; and the file's own text never trips the ask.
+     @Test("in a chat that holds a file the answer says web search is off, and a pasted policy never trips it")
+diff --git a/macos/Tests/M1K3ChatTests/PlainTurnRouteTests.swift b/macos/Tests/M1K3ChatTests/PlainTurnRouteTests.swift
+index 36fa879e..4e7d82e6 100644
+--- a/macos/Tests/M1K3ChatTests/PlainTurnRouteTests.swift
++++ b/macos/Tests/M1K3ChatTests/PlainTurnRouteTests.swift
+@@ -485,6 +485,21 @@ struct PlainTurnRouteTests {
+     /// Kev's iPhone, 2026-11-02: "Please." after a story that ended on a question, and Lil wrote its
+     /// last reply out again word for word: the user line said nothing else. A content-free reply
+     /// with history carries a note to take it up from there; every other prompt is unchanged.
++    /// 2026-12-29: "I had a rough day" on an empty chat drew "I remember a sketch you once pulled from a folder".
++    @Test("a small brain's first message carries the no-past note; a memory, a history or another brain does not")
++    func firstMessageCarriesTheNote() {
++        func prompt(history: [ChatTurn] = [], memories: [ChunkHit] = [], small: Bool = true) -> String {
++            AgentRAGResponder.plainTurnPrompt(
++                question: "I had a rough day", contextPreamble: "", chunks: [], memories: memories,
++                history: history, historyBudget: .default, ambient: nil, todos: nil, notesFirstMessage: small
++            )
++        }
++        #expect(prompt().hasSuffix("USER: I had a rough day\n" + AgentRAGResponder.firstMessageNote))
++        #expect(prompt(small: false).hasSuffix("USER: I had a rough day"))
++        let earlier = [ChatTurn(role: .user, text: "hello"), ChatTurn(role: .assistant, text: "Hi.")]
++        #expect(!prompt(history: earlier).contains(AgentRAGResponder.firstMessageNote))
++    }
++
+     @Test("a content-free reply after history says take it up, don't repeat; other prompts are unchanged")
+     func contentFreeReplyCarriesTheNote() {
+         let history = [

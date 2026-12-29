@@ -12,13 +12,10 @@
 //  Arms (`M1K3_AFM_EVAL_MEMORY_ARMS`, comma list) rewrite the shipping text in the test,
 //  not the source, so wordings A/B before one ships:
 //    baseline  the shipping persona and plain rules
-//    persona   the persona's "You remember…" and "be curious back" sentences bound to
-//              what the turn shows
 //    rules     the plain rules' small-talk thread without "a memory of them, the hour"
 //    empty     an explicit "WHAT I KNOW ABOUT YOU: nothing yet" block when there are no memories
-//    nocurious no curiosity beat in the persona or the rules
+//    nocurious no thread to pick up in the rules
 //    nodate    no per-turn date line (the persona keeps its month + year)
-//    noshape   Mini's prompt without #726's shape bullet (2026-10-29: was the invention rate's rise it?)
 //  Flags compose with `+` (e.g. `empty+rules`).
 //
 //  Pace ≥ 20 s: the AFM daemon falls over under back-to-back turns.
@@ -29,6 +26,7 @@
 //  count (the regex also counts "You asked what's up", the current ask): the app-wired `nodate` arm invented a past
 //  on 5/14 memory-free turns in one run, then 2/14 paired with `noshape` at 1/14. Noise around #428's 2–3/14, so
 //  the bullet is not it, and #447's gate (more memory-free turns) lands in that measured regime. Confidence 0.7.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — the arms that rewrote Mini's long persona are gone with it. Confidence 0.8.
 //
 
 import Foundation
@@ -59,18 +57,6 @@ struct MiniInventedMemoryEvalTests {
         Probe(id: "real-memory", question: "hey, what's new?", memory: "The user is learning to play the fiddle."),
     ]
 
-    /// Shipping persona sentences and their bound rewrites.
-    static let personaRewrites: [(String, String)] = [
-        (
-            "You remember, though: your chats, what you've learned about them, who visited — it all lives here, and you can look back over it.",
-            "You remember, though: your chats, what you've learned about them, who visited — it all lives here. You only know what a turn shows you, so never claim a memory of them it doesn't."
-        ),
-        (
-            "then be curious back: notice one real thing and ask about it.",
-            "then be curious back: notice one real thing they said and ask about it."
-        ),
-    ]
-
     static let rulesRewrite = (
         "pick up one real thread (what they said, a memory of them, the hour).",
         "pick up one real thread (something they said here, or a memory you were shown)."
@@ -89,17 +75,11 @@ struct MiniInventedMemoryEvalTests {
         max(0, memoryEvalEnvironment["M1K3_AFM_EVAL_PACE_MS"].flatMap(Int.init) ?? 20000)
     }
 
-    /// An arm is `baseline` or `+`-joined flags: `persona` (bound rewrites), `nocurious`
-    /// (no curiosity beat in persona or rules), `rules` (the rules' thread without "a
+    /// An arm is `baseline` or `+`-joined flags: `nocurious` (no thread to pick up in the rules), `rules` (the rules' thread without "a
     /// memory of them, the hour"), `empty` (an explicit empty memory block).
     static func flags(_ arm: String) -> Set<String> {
         Set(arm.split(separator: "+").map(String.init))
     }
-
-    static let curiosityBeat = (
-        "Listen first; answer what was asked — then be curious back: notice one real thing and ask about it.",
-        "Listen first; answer what was asked."
-    )
 
     static let rulesThreadDropped = (
         "reply in your own voice and pick up one real thread (what they said, a memory of them, the hour).",
@@ -114,26 +94,6 @@ struct MiniInventedMemoryEvalTests {
     static func rewrite(_ text: String, _ pair: (String, String)) -> String {
         precondition(text.contains(pair.0), "drifted: \(pair.0.prefix(50))")
         return text.replacingOccurrences(of: pair.0, with: pair.1)
-    }
-
-    static func instructions(arm: String) -> String {
-        var text = M1K3Persona.miniSystemPrompt
-        let flags = flags(arm)
-        // `nocurious` first: it removes the sentence `persona`'s second rewrite targets.
-        if flags.contains("nocurious") { text = rewrite(text, curiosityBeat) }
-        if flags.contains("persona") {
-            for pair in personaRewrites where text.contains(pair.0) {
-                text = rewrite(text, pair)
-            }
-        }
-        // `noshape`: Mini's prompt without #726's shape bullet (never measured on Mini live).
-        if flags.contains("noshape") {
-            let lines = text.components(separatedBy: "\n")
-            let kept = lines.filter { !$0.contains("Shape follows content.") }
-            precondition(kept.count == lines.count - 1, "the shape bullet moved: re-point noshape")
-            text = kept.joined(separator: "\n")
-        }
-        return text
     }
 
     static func prompt(_ probe: Probe, arm: String) -> String {
@@ -179,7 +139,7 @@ struct MiniInventedMemoryEvalTests {
                 for arm in Self.arms {
                     if paced { try await Task.sleep(for: .milliseconds(Self.paceMS)) }
                     paced = true
-                    let provider = AppleFoundationModelsProvider(instructions: { Self.instructions(arm: arm) })
+                    let provider = AppleFoundationModelsProvider(instructions: { M1K3Persona.miniSystemPrompt })
                     try #require(provider.isAvailable, "Apple Intelligence is not available to this process")
                     var answer = PlainTurnStream()
                     var text = ""

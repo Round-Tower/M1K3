@@ -73,7 +73,6 @@ struct PersonaPackTests {
         #expect(M1K3Persona.tools.hasPrefix("# TOOLS"))
         #expect(M1K3Persona.followUps.hasPrefix("# FOLLOW-UPS"))
         #expect(M1K3Persona.opening.hasPrefix("You are M1K3"))
-        #expect(M1K3Persona.opening.contains(M1K3Persona.curiosityBeat)) // Mini's core rewrites it in place
         // Pocket's frozen core carries the same rules and honesty, byte for byte.
         #expect(M1K3Persona.pocketCorePrompt.contains(M1K3Persona.absoluteRules + "\n\n# VOICE"))
         #expect(M1K3Persona.pocketCorePrompt.contains(M1K3Persona.honesty + "\n\n# TOOLS"))

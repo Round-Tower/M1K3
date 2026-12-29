@@ -54,7 +54,7 @@ struct CrisisFollowUpLiveTests {
             let responder = try AgentRAGResponder(
                 store: KnowledgeStore(), embedder: HashingEmbeddingService(),
                 provider: AppleFoundationModelsProvider(instructions: { M1K3Persona.miniSystemPrompt }), toolsProvider: { [] },
-                openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false, asksHowTheyFeel: true) },
+                openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false, isMini: true) },
                 regionProvider: { "IE" }
             )
             let started = ContinuousClock.now

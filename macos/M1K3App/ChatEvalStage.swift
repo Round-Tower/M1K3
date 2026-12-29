@@ -387,10 +387,8 @@ enum ChatEvalStage {
     }
 
     /// The Mini persona A/B (M1K3_SELFTEST_CHATEVAL_MINI_PERSONA=full): Mini
-    /// runs on the untrimmed standard prompt, FOLLOW-UPS included, the shape it
-    /// shipped before the 2026-09-12 trim. Unset runs the provider's default,
-    /// the trimmed `miniSystemPrompt`. One build measures both arms, so the
-    /// trim's gate is same-session and same-power.
+    /// runs on the whole standard prompt, the one Lil and Big get. Unset runs the
+    /// provider's default, its own few lines (`miniSystemPrompt`).
     private static var miniFullPersona: Bool {
         SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_MINI_PERSONA") == "full"
     }
@@ -961,7 +959,7 @@ enum ChatEvalStage {
                 )
                 : AppleFoundationModelsProvider(nativeToolCalling: afmNativeTools)
             guard afm.isAvailable else { return nil }
-            emit("  mini persona: " + (miniFullPersona ? "full (with FOLLOW-UPS)" : "trimmed (miniSystemPrompt)"))
+            emit("  mini persona: " + (miniFullPersona ? "full (the standard prompt)" : "its own (miniSystemPrompt)"))
             provider = afm
         case let .mlx(stockID) where Self.isLiteRTBrain(modelID):
             // A LiteRT-LM audition in this MLX tier's seat (ADR 0013): the same tier cap, the app's

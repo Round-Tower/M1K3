@@ -180,7 +180,7 @@ struct PersonaLeakGuardTests {
         // Core + the voice exemplars (2026-09-06) + the framing of two taught answers (#775) — live constants only.
         let protected = [
             M1K3Persona.wiringText, M1K3Persona.voiceExemplars,
-            M1K3Persona.capabilityMove, EgressDisclosure.instruction,
+            M1K3Persona.capabilityMove, EgressDisclosure.instruction, AgentRAGResponder.plainRules, AgentRAGResponder.dispatchRules,
         ].joined(separator: "\n").lowercased()
         for span in PersonaLeakGuard.spans {
             #expect(protected.contains(span.prefix(40).lowercased()))
