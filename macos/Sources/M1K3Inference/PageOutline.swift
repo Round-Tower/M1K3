@@ -33,9 +33,9 @@ public enum PageOutline {
     private static let lineEnds: Set<String> = [
         "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "td", "th", "section", "article", "ul", "ol", "table",
     ]
-    /// A line of its own holding `flag` and one character from `mark` on carries a number through the tag strip. Two characters,
-    /// because a page draws its icons with single ones from the same private range.
-    private static let flag: Unicode.Scalar = "\u{E0FF}"
+    /// A line of its own holding a flag and one character from `mark` on carries a number through the tag strip. The flag is picked
+    /// afresh for each page, so no page can write one: a page draws its icons from the same private range.
+    private static let flags: ClosedRange<UInt32> = 0xE900 ... 0xF8FF
     private static let mark: UInt32 = 0xE100
     private static let deepest = 2000
     /// How far out a closer looks for its opener. A stray one closes nothing.
@@ -46,7 +46,8 @@ public enum PageOutline {
         for pair in HTMLTextExtractor.droppedPairs {
             work = HTMLTextExtractor.droppingPairs(in: work, open: pair.open, close: pair.close, word: pair.word)
         }
-        let text = HTMLTextExtractor.decodeEntities(TagJoin.strip(marked(work), tag: HTMLTextExtractor.tagExpression))
+        let flag = UnicodeScalar(UInt32.random(in: flags)) ?? "\u{E900}"
+        let text = HTMLTextExtractor.decodeEntities(TagJoin.strip(marked(work, with: flag), tag: HTMLTextExtractor.tagExpression))
         var lines: [Line] = []
         var shared = Int.max
         for raw in text.components(separatedBy: "\n") {
@@ -65,7 +66,7 @@ public enum PageOutline {
     }
 
     /// The page with its line breaks in, and before each line how many boxes were still open on the way to it.
-    private static func marked(_ page: String) -> String {
+    private static func marked(_ page: String, with flag: Unicode.Scalar) -> String {
         let source = page as NSString
         let out = NSMutableString(capacity: source.length)
         let ink = CharacterSet.whitespacesAndNewlines.inverted

@@ -59,18 +59,20 @@ enum DayRows {
         _ pages: [Int: [PageOutline.Line]], readFirst: [Int], today: Date, days: [Int: String?], towards: Int?,
         address: (Int) -> String
     ) -> String? {
-        let rows = pages.mapValues { rows(of: $0, today: today) }
-        let wanted = days.isEmpty ? nearest(readFirst.compactMap { rows[$0]?.flatMap(ends) }, towards: towards) : Set(days.keys)
+        let read = pages.mapValues { rows(of: $0, today: today) }
+        let wanted = days.isEmpty ? nearest(readFirst.compactMap { read[$0]?.flatMap { ends($0) } }, towards: towards) : Set(days.keys)
         guard !wanted.isEmpty else { return nil }
         let order = readFirst + pages.keys.sorted().filter { !readFirst.contains($0) }
-        let blocks = order.map { (page: $0, blocks: Self.blocks(in: rows[$0] ?? [], for: wanted)) }
+        let lifted: [(page: Int, blocks: [Block])] = order.map { ($0, blocks(in: read[$0] ?? [], for: wanted)) }
+        // A page that lists the day before one that mentions it in passing.
+        let listing = lifted.filter { page in page.blocks.contains { $0.isList } }
+        let mentioning = lifted.filter { page in !page.blocks.contains { $0.isList } }
         var found: [String] = []
         var left = inAll
-        // A page that lists the day before one that mentions it in passing.
-        for (page, blocks) in blocks.filter({ $0.blocks.contains(where: \.isList) }) + blocks.filter({ !$0.blocks.contains(where: \.isList) }) {
-            guard let lines = packed(blocks.map(\.lines), today: today, names: days), lines.count <= left else { continue }
+        for one in listing + mentioning {
+            guard let lines = packed(one.blocks.map { $0.lines }, today: today, names: days), lines.count <= left else { continue }
             left -= lines.count
-            found.append("\(URL(string: address(page))?.host() ?? address(page)):\n\(lines)")
+            found.append("\(URL(string: address(one.page))?.host() ?? address(one.page)):\n\(lines)")
         }
         guard !found.isEmpty else { return nil }
         let way = towards == 1 ? "next" : "last" // l10n-ok: read by the model

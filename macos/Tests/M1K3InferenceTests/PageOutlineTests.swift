@@ -28,6 +28,7 @@ struct PageOutlineTests {
         #expect(shared.count == 4)
         // A page's own icon, from the same private range, is a line like any other.
         #expect(PageOutline.lines(from: "<div><h2>Act</h2><p>&#xE100;</p><p>4 January</p></div>").count == 3)
+        #expect(PageOutline.lines(from: "<div><h2>Act</h2><p>&#xE900;&#xE100;</p><p>4 January</p></div>").count == 3)
         #expect(shared[1] == shared[3] && shared[2] < shared[1])
     }
 
