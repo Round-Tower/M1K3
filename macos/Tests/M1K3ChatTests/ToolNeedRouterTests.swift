@@ -109,7 +109,9 @@ struct ToolNeedRouterTests {
     @Test("a lookup that names a language keeps its tools", arguments: [
         "give me the weather in Spanish", "What\u{2019}s the latest news from France?", "Can you translate this entire website into English?",
         "what does my note say in French?", "Translate the attached Spanish contract document to English", "German for beginners", "What is the capital of Portugal?",
-        "what is the weather like in Irish", "https://example.com translate to French", "Find English subtitles for this Korean film",
+        "what is the weather like in Irish", "Thai for dinner near me", "Italian for tonight, somewhere open", "Chinese for takeout", "Polish for the table",
+        "What did I say about the budget in English?", "What does my calendar say for Friday in English?", "Translate my calendar entry for Friday into French",
+        "translate the text message I just got from my landlord in English", "Find the attachment the client sent and translate it into French", "https://example.com translate to French", "Find English subtitles for this Korean film",
     ])
     func lookupsThatNameALanguage(_ text: String) {
         #expect(ToolNeedRouter.decide(for: text) { _ in nil }.verdict == .tools)
@@ -117,7 +119,7 @@ struct ToolNeedRouterTests {
 
     @Test("asked to make something, an unsure gate says chat", arguments: [
         "Write a polite email asking for an extension", "Give me a 20 minute beginner workout at home", "Help me plan a screen free afternoon for kids",
-        "can you proofread a text message for me",
+        "can you proofread a text message for me", "give me five dinner ideas", "I need you to write a short poem about the sea",
     ])
     func makingIsWork(_ text: String) {
         #expect(ToolNeedRouter.asksToMakeSomething(text))
@@ -126,7 +128,10 @@ struct ToolNeedRouterTests {
     @Test("made from something that has to be looked up, it keeps the gate's answer", arguments: [
         "Suggest a good time to go for a run based on today's air quality index", "Write a summary of today's news", "make a packing list for tomorrow's weather",
         "write a script that renames my files", "Help me write a bio of the current Prime Minister", "Give me the opening hours of the local pool",
-        "Create a study guide based on the syllabus I uploaded", "write up what we talked about", "why is the sky blue", "how do I make bread",
+        "Create a study guide based on the syllabus I uploaded", "write up what we talked about", "Plan my day", "Give me my agenda", "Suggest a time for the meeting with Tom", "Create a contact for Jane",
+        "Make a list of my tasks", "Give me directions to the airport", "Give me the population of Ireland", "Give me the lyrics to Bohemian Rhapsody",
+        "Write a reply to the email from Sam", "make a list of the tallest buildings in dubai", "Draft a caption mentioning how many awards Adele has won",
+        "write a poem about Keanu Reeves", "give me the names of the beatles", "why is the sky blue", "how do I make bread",
     ])
     func makingFromALookup(_ text: String) {
         #expect(!ToolNeedRouter.asksToMakeSomething(text))

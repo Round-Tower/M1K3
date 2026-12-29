@@ -129,7 +129,10 @@ public enum OpeningReply {
             for opening in ["why is there \(article)", "what is the", "what's the", "what is that", "what's that", "what is this", "who is the", "who's the"] {
                 phrases.formUnion(places.map { "\(opening) \(figure) \($0)" })
             }
-            phrases.formUnion(["why is there \(article) \(figure)", "are you the \(figure)", "are you \(article) \(figure)", "is the \(figure) you", "is that \(figure) you"])
+            phrases.insert("why is there \(article) \(figure)")
+            // "Are you a robot?" asks what M1K3 is, not which picture is its own.
+            guard !["robot", "figure", "thing"].contains(figure) else { continue }
+            phrases.formUnion(["are you the \(figure)", "are you \(article) \(figure)", "is the \(figure) you", "is that \(figure) you"])
         }
         return phrases
     }()

@@ -70,8 +70,12 @@ made up about the past. One answer was cut off mid-sentence; six more tries at t
 Every tier shares the router. On messages written by two other models, 34 of 110 that needed no lookup went to a tool anyway.
 
 - **A word or phrase in another language** is chat ("good morning in French" had opened a page about an album): 13 of 25 unseen on
-  the first try, 24 after one widening, none of 35 lookups that name a language.
-- **Asked to write, make or plan something**, a gate under 0.8 says chat: 20 of the 34 go. None of 90 real lookups is lost.
+  the first try, 24 after one widening. "Thai for dinner near me" got through as a phrase until the PR review found it.
+- **Asked to write, make or plan something**, a gate under 0.8 says chat, but only for things a brain writes from nothing
+  (an email, a poem, a workout) with no name or date in them. The first version excluded lookups by word and looked safe on 90 of
+  them; on 180 fresh ones it matched 41 and took the tools from 18 ("suggest a documentary about the Beatles").
+- **The exam**, 300 more messages from the same two models, written to beat a word rule and read once: none of 180 lookups lost,
+  needless ones 47 → 28 of 120. One line was matched that the gate had already called chat; attachments were added after it.
 - **The simulator can't show this.** It has no sentence embedding (`tool router: tools p=none`), so every message there goes to
   the tool pick. The answers above from "the real app" were therefore looked up more often than on a phone, which does score them.
 - **"Why is there a fox on the screen?"** is answered in our words (`OpeningReply.face`).

@@ -57,7 +57,7 @@ struct OpeningReplyTests {
     /// with yes or no. Read beside each phrase in docs/evals/2026-12-29-first-answers.md.
     @Test("no answer about the app leads with yes, and only \"are you ChatGPT?\" is answered no")
     func answersFitEveryPhrase() {
-        for general in ["what is a fox", "what is a fox?", "why is there a fox in my garden", "who is the monkey king", "are you a morning person", "what's that fox eating"] {
+        for general in ["what is a fox", "what is a fox?", "why is there a fox in my garden", "who is the monkey king", "are you a morning person", "are you a robot?", "what's that fox eating"] {
             #expect(OpeningReply.kind(of: general) == nil, "\(general)")
         }
         #expect(OpeningReply.kind(of: "Why is there a fox on the screen?") == .face)
