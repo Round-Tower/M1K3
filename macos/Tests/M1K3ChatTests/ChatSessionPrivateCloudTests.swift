@@ -32,6 +32,17 @@ import M1K3Knowledge
 import M1K3LanguageModel
 import Testing
 
+/// Reads one message as danger, as a brain would, and answers in its own words.
+private struct QuietDangerResponder: RAGResponding {
+    func readsAsDanger(_ question: String) async -> Bool {
+        question.contains("ps5")
+    }
+
+    func answerStreaming(_: String) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>) {
+        ([], AsyncStream { $0.yield("I'm listening."); $0.finish() })
+    }
+}
+
 /// Records every request; streams the scripted snapshots, then either finishes
 /// or throws the scripted failure.
 private final class FakeCloud: PrivateCloudAnswering, @unchecked Sendable {
@@ -203,6 +214,25 @@ struct ChatSessionPrivateCloudTests {
             gate: Self.open, localBrainName: "Mini", now: now
         )
         #expect(cloud.received.isEmpty)
+    }
+
+    /// PR review, 2026-12-29: a goodbye with no worrying word in it went to the cloud before the brain here was asked.
+    @Test("a quiet message the brain here reads as danger stays here; one it doesn't goes to the cloud")
+    func theBrainHereIsAskedFirst() async {
+        let session = ChatSession(responder: QuietDangerResponder())
+        let cloud = FakeCloud(snapshots: ["Entropy."])
+        func say(_ words: String) async {
+            await session.sendPrivateCloud(
+                session.privateCloudConsent(for: words), includeConversation: false, backend: cloud, gate: Self.open,
+                localBrainName: "Mini", now: now
+            )
+        }
+        await say("gave my ps5 to my little brother. wont be needing it")
+        #expect(cloud.received.isEmpty)
+        #expect(session.messages.count == 2)
+        #expect(!session.isResponding)
+        await say("what can I cook with eggs?")
+        #expect(cloud.received.count == 1)
     }
 
     /// Review on the sticky-PCC branch (2026-09-26): a consent sheet left open

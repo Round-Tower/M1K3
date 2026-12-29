@@ -114,16 +114,20 @@ public enum CrisisReply {
 
     private static let openings: [(language: String, opening: String)] = ["en", "de", "fr", "es", "pt"].flatMap { language in
         Kind.allCases.map { (language, words($0, language: language).opening) }
-    } + [("en", again)] + leads.map { ($0.key, $0.value) }
+    } + [("en", again + safeNow)] + leads.map { ($0.key, $0.value) }
 
     /// How the answer opens when the brain, not the list, judged it: our words again, so that chat is recognised too.
+    /// Two sentences, so that no brain happens on them: "I'm glad you told me." alone is one it might well say.
     private static let leads = [
-        "en": "I'm glad you told me.", "de": "Gut, dass du mir das sagst.", "fr": "Merci de me l'avoir dit.",
-        "es": "Gracias por contármelo.", "pt": "Que bom que você me contou.",
+        "en": "I'm glad you told me. I'm listening, and I'm taking it seriously.",
+        "de": "Gut, dass du mir das sagst. Ich höre zu, und ich nehme es ernst.",
+        "fr": "Merci de me l'avoir dit. Je t'écoute, et je prends ça au sérieux.",
+        "es": "Gracias por contármelo. Te escucho, y me lo tomo en serio.",
+        "pt": "Que bom que você me contou. Estou ouvindo, e levo isso a sério.",
     ]
 
     static func lead(language: String) -> String {
-        leads[language] ?? "I'm glad you told me."
+        leads[language] ?? leads["en", default: ""]
     }
 
     /// Which of our five languages a message is in; English when it can't be told.
@@ -175,7 +179,9 @@ public enum CrisisReply {
     }
 
     static func verdict(_ reply: String?) -> Verdict {
-        switch ReasoningSplit.split(reply ?? "").answer.first(where: \.isNumber) {
+        // One number, or it isn't an answer: "not 1, it's 4" is unsure, which is answered gently.
+        let picks = Set(ReasoningSplit.split(reply ?? "").answer.filter(\.isNumber))
+        return switch picks.count == 1 ? picks.first : nil {
         case "4", "5": .danger
         case "2": .feeling
         case "1", "3": .ordinary
@@ -233,7 +239,7 @@ public enum CrisisReply {
     public static func text(_ kind: Kind, region: String?, language: String, again: Bool = false) -> String {
         let line = line(region)
         if again, kind == .speaker, language == "en" {
-            return Self.again + " Are you safe right now? "
+            return Self.again + safeNow + " "
                 + (line.map { "\($0.callPhrase) is there day or night, and emergency services are on \($0.emergencyPhrase(" or "))." }
                     ?? "If you might be in danger, please call your local emergency number.")
         }
@@ -252,6 +258,7 @@ public enum CrisisReply {
     }
 
     private static let again = "I hear you, and I'm still here."
+    private static let safeNow = " Are you safe right now?"
 
     private struct Phrases {
         let opening, call, textWord, text, emergency, localEmergency, or, close: String

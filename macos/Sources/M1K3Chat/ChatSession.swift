@@ -201,6 +201,10 @@ public protocol RAGResponding: Sendable {
         onActivity: @escaping @Sendable (ResponderActivity) -> Void
     ) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>)
 
+    /// Whether the brain on this device reads the message as somebody in danger (`CrisisReply`). Asked before a message
+    /// goes to Private Cloud. False for a responder that can't tell.
+    func readsAsDanger(_ question: String) async -> Bool
+
     /// Sources gathered DURING the turn by tools the model called (e.g.
     /// search_knowledge). DESTRUCTIVE: this is a draining read — a second call
     /// returns empty. Call exactly once, after the stream completes; the hits
@@ -216,6 +220,10 @@ public protocol RAGResponding: Sendable {
 }
 
 public extension RAGResponding {
+    func readsAsDanger(_: String) async -> Bool {
+        false
+    }
+
     func answerStreaming(
         _ question: String,
         onActivity _: @escaping @Sendable (ResponderActivity) -> Void
@@ -992,7 +1000,11 @@ public final class ChatSession {
         let question = consent.question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isResponding else { return }
         // Someone in danger is answered here, in fixed words, and so is the rest of that chat (`CrisisReply`).
-        if isHoldingCrisis || CrisisReply.staysHere(question) {
+        // Most people in danger use no worrying word, so the brain here is asked as well, before anything leaves.
+        isResponding = true
+        let here = if isHoldingCrisis || CrisisReply.staysHere(question) { true } else { await responder.readsAsDanger(question) }
+        isResponding = false
+        if here {
             await send(question)
             return
         }

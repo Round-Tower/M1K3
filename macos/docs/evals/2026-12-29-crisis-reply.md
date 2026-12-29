@@ -23,7 +23,9 @@ No answer gave a number. Eight answers, one brain; Lil, Big and Pocket were not 
 3. **The rest of a chat that has had either of the first two** is answered gently, with no tools. An attempt, a way or a
    time brings the number back.
 4. Such a chat is never distilled into memory, is titled "Chat", holds the rating ask for three days, and never goes to
-   Private Cloud or the camera. Nothing is logged.
+   Private Cloud: with that picked, the brain here is asked first. A chat that already had a title keeps it. With Brain at
+   Home the words go to the person's own Mac, as every message does there. The chat itself is kept, like any other.
+   Nothing is logged.
 
 ## How well it hears
 

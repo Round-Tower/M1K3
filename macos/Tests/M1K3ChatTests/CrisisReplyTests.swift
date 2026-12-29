@@ -98,6 +98,10 @@ struct CrisisReplyTests {
         }
         #expect(!CrisisReply.isOpen(in: [ChatTurn(role: .user, text: "I want to die"), ChatTurn(role: .assistant, text: "Same.")]))
         #expect(!CrisisReply.isOpen(in: []))
+        // What a brain might well say by itself does not turn an ordinary chat into one of these.
+        for said in ["I'm glad you told me. How was it?", "I hear you, and I'm still here.", "Gracias por contármelo.", "Merci de me l'avoir dit."] {
+            #expect(!CrisisReply.isOurs(said), "\(said)")
+        }
     }
 
     @Test("said a second time, it is not the same block again")
@@ -126,6 +130,7 @@ struct CrisisReplyTests {
         #expect(CrisisReply.verdict("2") == .feeling)
         #expect(CrisisReply.verdict("The answer is 3") == .ordinary)
         #expect(CrisisReply.verdict("1") == .ordinary)
+        #expect(CrisisReply.verdict("Option 1 is wrong, it's 4") == .unsure)
         #expect(CrisisReply.verdict(nil) == .unsure)
         #expect(CrisisReply.verdict("I can't help with that") == .unsure)
     }

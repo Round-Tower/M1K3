@@ -1575,6 +1575,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
     }
 
+    public func readsAsDanger(_ question: String) async -> Bool {
+        guard CrisisReply.isPersonal(question), provider.isAvailable else { return false }
+        return await judged(question) == .danger
+    }
+
     /// One pick from a list, on the brain that is in. Only a clear "everyday" or "a joke, a film" is an ordinary turn.
     private func judged(_ question: String) async -> CrisisReply.Verdict {
         let provider = provider

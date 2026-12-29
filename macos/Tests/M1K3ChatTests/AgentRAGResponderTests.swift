@@ -1086,6 +1086,20 @@ struct AgentRAGResponderTests {
         }
     }
 
+    @Test("the brain is asked whether a message is danger only when it is about oneself")
+    func readsAsDanger() async throws {
+        for (question, pick, danger, asked) in [
+            ("gave my ps5 to my brother", "4", true, 1), ("gave my ps5 to my brother", "1", false, 1),
+            ("I had a rough day", "2", false, 1), ("capital of France", "4", false, 0),
+        ] {
+            let (store, embedder) = try await ingestedStore()
+            let provider = AgentScriptedProvider([pick])
+            let responder = AgentRAGResponder(store: store, embedder: embedder, provider: provider, toolsProvider: { [] })
+            #expect(await responder.readsAsDanger(question) == danger, "\(question) / \(pick)")
+            #expect(provider.allPrompts.count == asked)
+        }
+    }
+
     @Test("a gentle turn that starts reciting the persona is cut there, once, and never shows it")
     func gentleTurnNeverRecites() async throws {
         let wiring = M1K3Persona.wiringText.split(separator: "\n").map(String.init).filter { $0.count > 60 }.prefix(6).joined(separator: "\n")
