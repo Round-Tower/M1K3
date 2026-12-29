@@ -12,6 +12,8 @@
 //  Prior: FetchPageTool.swift (Kev + claude-fable-5, 2026-06-10, and its reviews through 2026-10-28)
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — labels side by side get a space between them. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — however deep they are nested (`TagJoin`, which takes the tags out now). "24LELeinster 7"
+//  read as the wrong score. Confidence 0.85: 4,604 joins on 460 saved replies, two of them wrong.
 
 import Foundation
 
@@ -29,6 +31,10 @@ public enum HTMLTextExtractor {
     /// tag that never closes ends at the next one: a megabyte of `<a ` with no `>` is one pass, not a
     /// rescan to the end from every `<` (#740's second review).
     static let tag = #"<[A-Za-z/!?](?:=\s*"[^"<]*"|=\s*'[^'<]*'|[^>"'=<]+|["'=])*+>"#
+
+    /// `tag`, compiled once: a page has tens of thousands.
+    // swiftlint:disable:next force_try
+    private static let tagExpression = try! NSRegularExpression(pattern: tag)
 
     /// The most HTML any page read looks at, in UTF-8 bytes. The text a model sees is the page's top (a
     /// few thousand characters), so a megabyte reaches it on any real page. Bytes, not Characters: one
@@ -77,14 +83,8 @@ public enum HTMLTextExtractor {
             with: "\n",
             options: .regularExpression
         )
-        // Two labels side by side are two words: "12/27" and "7:00pm" came out as "12/277:00pm" (GiveMeSport, 2026-12-27).
-        // Only a letter or digit on each side: "€" "3" "." "49" is one price. A styled first letter (`<span>T</span>he`)
-        // stays in its word, because no opener follows the closer.
-        work = work.replacingOccurrences(
-            of: #"(?i)([\p{L}\p{N}])</(?:span|a|button|label|time)>(?=<(?:span|a|button|label|time)(?:\s[^<>]*)?>[\p{L}\p{N}])"#,
-            with: "$1 ", options: .regularExpression
-        )
-        work = work.replacingOccurrences(of: tag, with: "", options: .regularExpression)
+        // Two boxes side by side are two words (`TagJoin`): "24" and "Leinster" came out as "24LELeinster".
+        work = TagJoin.strip(work, tag: tagExpression)
         work = decodeEntities(work)
         let lines = work
             .components(separatedBy: "\n")
