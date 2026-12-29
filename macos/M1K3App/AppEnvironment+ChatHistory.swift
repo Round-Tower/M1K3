@@ -493,7 +493,7 @@ extension AppEnvironment {
             webSearch: egressFacts().webSearch, seesPictures: tier.supportsImageInput,
             remembers: memoryAutoCaptureEnabled(), spoken: defaults.bool(forKey: voiceModeActiveKey),
             newcomer: defaults.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns,
-            asksHowTheyFeel: tier == .mini
+            isMini: tier == .mini
         )
     }
 

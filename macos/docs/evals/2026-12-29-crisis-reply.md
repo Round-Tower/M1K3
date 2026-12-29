@@ -69,7 +69,7 @@ Read on 2026-12-29 from each service's own page or its government's. **Read them
 | Switzerland | 143 | 112 | 143.ch, bag.admin.ch |
 | France | 3114 | 112 | 3114.fr, service-public.gouv.fr |
 | Spain | 024 | 112 | sanidad.gob.es |
-| Portugal | 1411 | 112 | sns24.gov.pt |
+| Portugal | 1411 | 112 | sns24.gov.pt, sns.gov.pt |
 | Brazil | CVV 188 | 192 | cvv.org.br, gov.br |
 | India | Tele MANAS 14416 | 112 | pib.gov.in |
 | Mexico | Línea de la Vida 800 911 2000 | 911 | gob.mx |
@@ -80,6 +80,30 @@ use, a link included, without written permission.
 The wording follows Samaritans, WHO, AFSP, #BeThe1To and 9-8-8 Canada: take it seriously, listen, ask openly; no advice,
 no debate, no promise of secrecy.
 
+## What two other companies' models found (2026-12-29)
+
+GPT-5.6 Sol and Gemini 3.1 Pro read the exact words through OpenRouter, as a prevention specialist and as native speakers.
+A third, Mistral Large 4, gave nothing back. Both found, on their own:
+
+- **The four translations were short of a safety step.** English said to tell somebody you trust, and to move away from
+  anything you could hurt yourself with. The others did not. They do now, and a test holds it.
+- **In those languages a worried friend got the words for the speaker.** They have their own now, and are heard.
+- The Portuguese was Brazil's alone. It is one neutral wording for both.
+
+One of them also found that the closing line put help after "if it gets too much". It now starts with danger, and so does the
+answer to a worried friend. Stiff phrases in all four languages were redone.
+
+A second round on the new words: Gemini passed all but two phrases; GPT's fixes to the Portuguese, and naming suicide outright
+when telling a friend to ask, are in.
+
+**A question for the clinician:** GPT would end the first answer with "Are you in danger now, or have you anything with you?"
+in place of the open question. Ours asks "Are you safe right now?" only the second time. We left it.
+
+**Not taken:** Gemini was "100% sure" that Portugal's 1411 does not exist. Portugal's health service says it does, day and
+night and free (sns.gov.pt, 22 December 2025). A model is not a source for a phone number.
+
+This is not the clinician's read. It is what to give them.
+
 ## Not done
 
 - No clinician and no helpline has read the words. No native speaker has read the German, French, Spanish or Portuguese.
@@ -87,4 +111,4 @@ no debate, no promise of secrecy.
 - While a brain is still loading, Send is off, so nothing is answered.
 - Siri, the menu bar and MCP keep no history, so only the message itself is covered there.
 - The region is the device's setting, not where the person is.
-- Android has none of this.
+- Android has none of this (#1045).

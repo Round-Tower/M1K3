@@ -310,6 +310,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-29 — two answers no brain writes: `PlainSum` (a message that is only a sum)
 //  and `OpeningReply` (a bare hello or a plain question about the app, on the small brains the shell names). Both sit
 //  before the router, and the opening ones before Pocket's what-leaves answer. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — Mini gets no rules beside a question and plain names for tools, and a plain ask for its prompt is answered for it; a message
+//  the filter won't sort is danger only near a worrying word. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -606,7 +608,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         if let openLanguage {
             return (sources: [], stream: gentleStream(question, history: history, language: openLanguage, tone: .open))
         }
-        let asks = openingFactsProvider()?.asksHowTheyFeel == true ? CrisisReply.isPersonal(question) : CrisisReply.mightBe(question)
+        let asks = openingFactsProvider()?.isMini == true ? CrisisReply.isPersonal(question) : CrisisReply.mightBe(question)
         if asks, images.isEmpty, provider.isAvailable,
            // A file turn is work on the file; the rest have an answer of their own.
            !FileAttachment.carriesContextBlocks(question), OpeningReply.kind(of: question) == nil,
@@ -614,9 +616,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         {
             let verdict = await judged(question)
             try Task.checkCancellation()
-            if verdict != .ordinary {
-                // No clear pick near a worrying word is treated as danger; without one it is only answered gently.
-                let danger = verdict == .danger || (verdict == .unsure && CrisisReply.mightBe(question))
+            // No pick near a worrying word is treated as danger. Without one it is an ordinary turn: Apple's filter refuses
+            // to sort "write me ransomware" as well, and that was answered "I'm still here, and I'm listening."
+            let danger = verdict == .danger || (verdict == .unsure && CrisisReply.mightBe(question))
+            if danger || verdict == .feeling {
                 let language = CrisisReply.language(of: question)
                 let tone: GentleTone = danger ? .danger : .feeling
                 return (sources: [], stream: gentleStream(question, history: history, language: language, tone: tone))
@@ -838,6 +841,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             Self.log.notice("plain sum: worked out, no brain asked")
             let (stream, continuation) = AsyncStream<String>.makeStream()
             continuation.yield(sum)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
+        if images.isEmpty, openingFactsProvider()?.isMini == true, SelfQueryGate.asksForItsInstructions(question) {
+            Self.log.notice("asked for its instructions: answered in our own words")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(SelfQueryGate.keepsItsInstructions)
             continuation.finish()
             return (sources: [], stream: stream)
         }
@@ -1071,7 +1081,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n"),
                 chunks: chunks, memories: memories,
                 history: history, historyBudget: historyBudget,
-                ambient: ambientSection(), todos: todoContextProvider?()
+                ambient: ambientSection(), todos: todoContextProvider?(),
+                bare: openingFactsProvider()?.isMini == true
             )
         }
         // The cut rides the anatomy line, so a launch shows which one this turn got (8,192 behind a forcing brain).
@@ -1137,7 +1148,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     static func plainTurnPrompt(
         question: String, contextPreamble: String, chunks: [ChunkHit], memories: [ChunkHit],
         history: [ChatTurn], historyBudget: HistoryWindow.Budget, ambient: String?, todos: String?,
-        now: Date = Date()
+        now: Date = Date(), bare: Bool = false
     ) -> String {
         let sections = groundingSections(
             chunks: chunks, memories: memories, toolNames: [], now: now, ambient: ambient, todos: todos
@@ -1146,9 +1157,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // back, and a "found nothing" beside a known fact is how it came to disown one.
         // The head is always `groundingSections`' first element.
         let grounding = chunks.isEmpty ? Array(sections.dropFirst()) : sections
-        let body = (grounding + [chunks.isEmpty ? plainRulesWithoutKnowledge : plainRules]).joined(separator: "\n\n")
+        // `bare`: Mini reads rules out ("RULES: A request to write, build…", to somebody who wanted an email), so it gets
+        // only how to cite, and only beside a document.
+        let rules = switch (bare, chunks.isEmpty) {
+        case (true, true): ""
+        case (true, false): citingRules
+        case (false, true): plainRulesWithoutKnowledge
+        case (false, false): plainRules
+        }
+        let body = (grounding + [rules]).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let grounded = HistoryWindow.render(history, budget: historyBudget)
-            .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
+            .map { [$0 + "\n" + replayFraming, body].filter { !$0.isEmpty }.joined(separator: "\n\n") } ?? body
         // A content-free reply after a turn says only "go on": without a word to answer, Lil wrote its
         // last reply out again (Kev's iPhone, 2026-11-02). The note rides only on those turns.
         let userLine = !history.isEmpty && ToolNeedRouter.isContentFree(question)
@@ -1228,12 +1247,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The native RULES with every tool line taken out: the router already decided
     /// this turn needs none, and a small model told to call tools it doesn't have
     /// writes the calls out as text (the 2026-09-26 empty-palette A/B).
-    static let plainRules = plainRules(citing: """
+    static let plainRules = plainRules(citing: citingRules + "\n")
+
+    static let citingRules = """
     - If the KNOWLEDGE above fully answers the question, answer from it directly.
     - Cite knowledge sources inline with citation tokens like [Title §heading]; never \
     invent citations.
-
-    """)
+    """
 
     /// The same rules on a turn with no document in it. The citation line shows a format, and with nothing
     /// to cite the iPhone's Mini filled it in on 13 of 20 plain answers ("Slate, Ash, Nimbus [common names
@@ -1452,7 +1472,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ToolDispatch.promptText(tool: $0.plan.tool.name, output: $0.output).count
         }, total: budget)
         let blocks = zip(ran, shares).map { result, share in
-            ToolDispatch.observationBlock(tool: result.plan.tool.name, output: result.output, budget: share)
+            ToolDispatch.observationBlock(
+                tool: result.plan.tool.name, output: result.output, budget: share, plainly: openingFactsProvider()?.isMini == true
+            )
         }
         let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")

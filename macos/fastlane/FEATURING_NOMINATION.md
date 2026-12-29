@@ -4,6 +4,10 @@ Submit in **App Store Connect → M1K3 → Featuring → Nominations → +**. Ap
 notice and reads the widest slots up to three months ahead, so send it once 2.0 has a likely week. It does not
 need the build. A submitted nomination can still be edited, except its type and its apps.
 
+**2.0 is aimed at Tuesday 19 January 2027** (Kev, 2026-12-29). A draft with the text below is in App Store Connect
+(43b49073-a881-4924-8a50-0da16142e468): 19 January to 16 February, the Ramadan event attached. Apple's three weeks
+end on 29 December, and it was sent that day (state SUBMITTED, read back).
+
 The 1.1 launch nomination this file held is in git (`git log -- macos/fastlane/FEATURING_NOMINATION.md`). Whether
 it was ever sent is not recorded: look under Submitted first, and leave it alone if it is there.
 
@@ -82,4 +86,6 @@ Confidence unchanged.
 Review: Kev + claude-opus-5.6, 2026-12-28 — rewritten for 2.0 as App Enhancements (the 1.1 App Launch text is in git).
   Fields, caps and the three weeks' notice re-read on Apple's page today. Confidence 0.75: each claim was checked
   against its merged PR, not against a 2.0 build.
+Review: Kev + claude-opus-5-6, 2026-12-29 — the date, and the draft made over the API (`POST /v1/nominations`,
+  `submitted: false`), so this form is no longer paste-only. Confidence 0.8.
 -->

@@ -103,6 +103,8 @@
 //  Review: Kev + claude-opus-5.5, 2026-11-19 — `generateRawStreaming` turns snapshots into deltas through
 //  `RawChatPrompt.delta` (scalar lengths) instead of its own grapheme copy, which dropped an emoji's U+FE0F and
 //  re-sent text after a shrink. Confidence 0.85: the rule is test-pinned; the live stream is not re-run.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — Mini's own few lines count as carrying the persona (`M1K3Persona.carriesPersona`). Confidence 0.9.
+
 import Foundation
 import M1K3LogCore
 import os
@@ -366,12 +368,7 @@ public struct AppleFoundationModelsProvider: InferenceProvider {
     private let prewarmsPromptPrefix: Bool
 
     public init(
-        // Mini keeps the COMPACT core — no voiceExemplars. TRIED AND MEASURED
-        // 2026-08-03, not assumed: the standing reason for withholding them was
-        // cost, and cost turns out not to be the reason. They are ~187 tokens
-        // against Mini's 4096-token window (4.5%), on top of a ~875-token
-        // persona — affordable. See MiniPromptBudgetTests.
-        //
+        // Mini gets no voiceExemplars. TRIED AND MEASURED 2026-08-03, not assumed.
         // They were switched ON and the same 8-probe MCP interview re-run. The
         // register did not improve; one new failure mode appeared. Asked "Long
         // day, I'm wrecked", Mini answered:
@@ -387,15 +384,7 @@ public struct AppleFoundationModelsProvider: InferenceProvider {
         // seawater probe went from a false "102.5°C" to a false "100.5°C …
         // derived from the Clausius-Clapeyron equation", confidently sourced.
         //
-        // So: reverted, and the real lesson is that Mini's flat register is not
-        // an exemplar-starvation problem. Don't re-try this without new
-        // evidence — try shorter/abstract voice guidance in the CORE instead.
-        //
-        // Golden Gate (2026-09-12): Mini uses the TRIMMED prompt — the standard
-        // core WITHOUT the FOLLOW-UPS section. On a 4,096-token window, that
-        // section costs ~315 tokens (7.7%) for tap-to-send chips the MLX tiers
-        // (32K+) can afford and Mini cannot. Every token saved goes directly to
-        // conversation replay depth (+41% measured).
+        // So: reverted. On 2026-12-29 the long persona went too, for a few plain lines (`miniCorePrompt`).
         instructions: @escaping @Sendable () -> String = { M1K3Persona.miniSystemPrompt },
         nativeToolCalling: Bool = true,
         prewarmsBetweenTurns: Bool = false,
@@ -589,16 +578,10 @@ extension AppleFoundationModelsProvider: PersonaCarrying {
     /// is actually sent; the cost is one substring check against a ~4KB string,
     /// set beside a multi-second inference call.
     ///
-    /// The check reads `miniCorePrompt`, the part every standing persona shares
-    /// (the core up to FOLLOW-UPS). Mini's own instructions are that trimmed
-    /// core, and a `contains(corePrompt)` check can never match a strict prefix:
-    /// from 2026-09-12 to this fix it read false, the ReAct floor re-sent the full
-    /// persona in the body, and every Mini agent turn overflowed 4096.
-    /// (2026-09-23: checks the anchor every rendering shares — the trimmed core
-    /// is no longer a substring of the full one once an MLX-only section sits
-    /// mid-core.)
+    /// A check that misses costs a lot: from 2026-09-12 to 09-14 it read false, the ReAct floor re-sent the full persona in
+    /// the body, and every Mini agent turn overflowed 4,096.
     public var carriesStandingPersona: Bool {
-        instructions().contains(M1K3Persona.standingPersonaAnchor)
+        M1K3Persona.carriesPersona(instructions())
     }
 }
 

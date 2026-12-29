@@ -710,7 +710,7 @@ def refresh_live(tmp_path, monkeypatch):
     return install
 
 
-@pytest.mark.parametrize("state", ["DRAFT", "PAST", "ARCHIVED", "IN_REVIEW", "WAITING_FOR_REVIEW"])
+@pytest.mark.parametrize("state", ["PAST", "ARCHIVED", "IN_REVIEW", "WAITING_FOR_REVIEW"])
 def test_refresh_refuses_an_event_it_may_not_edit_before_any_write(refresh_live, state) -> None:
     fake, spec_path, art = refresh_live(state=state)
     with pytest.raises(SystemExit, match=state):
@@ -727,10 +727,10 @@ def test_refresh_refuses_a_published_event_and_says_to_make_a_new_one(refresh_li
     assert fake.writes() == []
 
 
-def test_refresh_sends_a_draft_to_update(refresh_live) -> None:
-    _fake, spec_path, _art = refresh_live(state="DRAFT")
-    with pytest.raises(SystemExit, match="events.py update"):
-        events.refresh("EV9", spec_path, None, dry_run=False)
+def test_refresh_swaps_a_drafts_stills_for_films(refresh_live) -> None:
+    fake, spec_path, art = refresh_live(state="DRAFT", spec_copy={"en-US": SPEC_COPY["en-US"]})
+    assert events.refresh("EV9", spec_path, art, dry_run=False) == 0
+    assert ("DELETE", "/v1/appEventScreenshots/old-en-US-EVENT_CARD") in fake.writes()
 
 
 def test_refresh_patches_only_the_locales_whose_copy_changed(refresh_live, capsys) -> None:

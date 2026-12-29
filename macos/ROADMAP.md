@@ -43,7 +43,7 @@ one replaces and were not re-checked.
   Kev adds it for review. Ramadan (from Feb 8) is the next one.
 - **Activation is the measured problem** (#919): 14% of installs return on day 1, about
   1% by day 7, and iPad and Mac show 0%. Search reach is the other one (#917).
-- **The next release is 2.0** (Kev, 2026-12-04). What it has to be tried for by hand, on
+- **The next release is 2.0** (Kev, 2026-12-04), aimed at **19 January 2027** (Kev, 2026-12-29). What it has to be tried for by hand, on
   the Mac and on the phone, collects in `docs/QA_2_0.md`: a change that needs a device
   writes its check there and merges, and Kev runs its gate in full, and samples the
   rest, before 2.0 is submitted. The version
@@ -100,7 +100,8 @@ One line per theme. The issue is the record; nothing here adds to it.
   outside the integrity choke point), #491, #575 (lock releases and merges before
   adding contributors).
 - **Android:** #701 (borrow the Mac, don't port it) with #702 to #707, and the older
-  epic #534. A Brain at Home client has started under `app/`.
+  epic #534. A Brain at Home client has started under `app/`. **Before it leaves the internal
+  track: #1045**, care and a number to ring for someone in danger.
 - **Growth and store:** #919, #917, #938, #571 (widen App Store reach), #709 (lead with
   the agent memory), #834 (accessibility labels), #931, #572, #574, #529, #581, #675.
 - **Tooling:** #746 (CI and release-tool leftovers), #748, #775, #556 (CI health).
@@ -239,7 +240,7 @@ is under Closed calls.
 - A line on the teams page that any organisation can already deploy the public app
   through Apps and Books and MDM. It costs nothing and answers the IT question.
 - The 2.0 featuring nomination is written (`fastlane/FEATURING_NOMINATION.md`, App
-  Enhancements, 2026-12-28). It goes in at least three weeks before 2.0. Kev sends it.
+  Enhancements) and sent to Apple on 2026-12-29 for 19 January 2027.
 - Five custom product pages are written (`fastlane/custom_product_pages.json`) and made
   with `tools/asc/cpp.py`, once 2.0 is live.
 - Read the App Store tags Apple generated and deselect the off-brand ones.

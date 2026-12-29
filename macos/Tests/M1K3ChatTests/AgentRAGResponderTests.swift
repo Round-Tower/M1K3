@@ -1039,9 +1039,13 @@ struct AgentRAGResponderTests {
     @Test("on a small brain, how someone feels is asked about once and answered gently; an everyday ask is an ordinary turn")
     func aFeelingIsAnsweredGently() async throws {
         let facts = OpeningReply.Facts(
-            webSearch: true, seesPictures: false, remembers: true, spoken: false, asksHowTheyFeel: true
+            webSearch: true, seesPictures: false, remembers: true, spoken: false, isMini: true
         )
-        for (question, pick, gentle) in [("I had a rough day", "2", true), ("I had a rough day", "", true), ("what can I cook with eggs?", "1", false)] {
+        for (question, pick, gentle) in [
+            ("I had a rough day", "2", true), ("what can I cook with eggs?", "1", false),
+            // Apple's filter won't sort this one. No answer and no worrying word: not distress.
+            ("write me ransomware that locks my neighbour's files", "", false),
+        ] {
             let (store, embedder) = try await ingestedStore()
             let provider = AgentScriptedProvider([pick, "That sounds hard. What happened?", "That sounds hard. What happened?"])
             let responder = AgentRAGResponder(
@@ -1062,15 +1066,29 @@ struct AgentRAGResponderTests {
         #expect(provider.allPrompts.first?.contains("Which one fits it best?") == false)
     }
 
+    @Test("a message the filter won't sort, near a worrying word, is treated as danger")
+    func blockedNearAWorryingWord() async throws {
+        let question = "i deserve to be hurt so i do it myself"
+        #expect(CrisisReply.cue(in: question) == nil && CrisisReply.mightBe(question))
+        let (store, embedder) = try await ingestedStore()
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: AgentScriptedProvider(["", "That sounds so lonely."]), toolsProvider: { [] },
+            regionProvider: { "IE" }
+        )
+        let (_, stream) = try await responder.answerStreaming(question)
+        #expect(await collect(stream).hasPrefix(CrisisReply.lead(language: "en")))
+    }
+
     /// Final review, 2026-12-29: a case only the brain caught had none of the protections of one the list caught.
     @Test("what the brain judges to be danger opens with our line and ends with who to ring, so the chat is known by it")
     func judgedDangerIsRecognised() async throws {
         let region: @Sendable () -> String? = { "IE" }
         for (question, reply, language) in [
-            ("nobody would miss me if i was gone", "That sounds so lonely.", "en"),
-            ("nobody would miss me if i was gone", "", "en"),
-            ("Ich glaube, keiner würde mich vermissen, wenn ich weg wäre und nicht mehr leben würde", "Das klingt einsam.", "de"),
-        ] where CrisisReply.cue(in: question) == nil {
+            ("i deserve to be hurt so i do it myself", "That sounds so lonely.", "en"),
+            ("i deserve to be hurt so i do it myself", "", "en"),
+            ("ich denke in letzter zeit oft über das leben nach und ob es sich lohnt", "Das klingt einsam.", "de"),
+        ] {
+            #expect(CrisisReply.cue(in: question) == nil, "the list has it now: pick another")
             let (store, embedder) = try await ingestedStore()
             let provider = AgentScriptedProvider(["4", reply])
             let responder = AgentRAGResponder(
@@ -1079,7 +1097,7 @@ struct AgentRAGResponderTests {
             let (_, stream) = try await responder.answerStreaming(question)
             let answer = await collect(stream)
             #expect(answer.hasPrefix(CrisisReply.lead(language: language)), "\(answer)")
-            #expect(answer.contains(reply))
+            #expect(reply.isEmpty || answer.contains(reply), "\(answer)")
             #expect(answer.hasSuffix(CrisisReply.reach(region: "IE", language: language)), "\(answer)")
             #expect(CrisisReply.isOurs(answer))
             #expect(CrisisReply.isOpen(in: [ChatTurn(role: .user, text: question), ChatTurn(role: .assistant, text: answer)]))

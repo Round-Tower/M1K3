@@ -25,6 +25,8 @@
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.7 (matching and words are pinned; no clinician or native
 //  reader has checked them). Prior: none (new file).
 //  Open: numbers go stale; re-read the pages before each release.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — GPT-5.6 Sol and Gemini 3.1 Pro read the words: the four translations get the
+//  safety steps English had and words for a worried friend; danger comes first in `reach`. Confidence 0.75.
 //
 
 import Foundation
@@ -66,6 +68,13 @@ public enum CrisisReply {
         if CrisisCues.hit(CrisisCues.speaker, english) { return Cue(kind: .speaker, language: "en") }
         if CrisisCues.hit(CrisisCues.someoneElse, english) { return Cue(kind: .someoneElse, language: "en") }
         let foreign = CrisisCues.removing(CrisisCues.figures, from: tidied)
+        // "Nicht mehr leben" and "suicidal thoughts" are said of the writer and of a friend alike, so a friend who is named
+        // comes before those, and after anything that can only be the writer.
+        if !CrisisCues.hit(CrisisCues.translatedMyself, foreign),
+           let friend = CrisisCues.translatedOther.first(where: { CrisisCues.hit($0.patterns, foreign) })
+        {
+            return Cue(kind: .someoneElse, language: friend.language)
+        }
         for (language, patterns) in CrisisCues.translated where CrisisCues.hit(patterns, foreign) {
             return Cue(kind: .speaker, language: language)
         }
@@ -114,7 +123,19 @@ public enum CrisisReply {
 
     private static let openings: [(language: String, opening: String)] = ["en", "de", "fr", "es", "pt"].flatMap { language in
         Kind.allCases.map { (language, words($0, language: language).opening) }
-    } + [("en", again + safeNow)] + leads.map { ($0.key, $0.value) }
+    } + [("en", again + safeNow)] + leads.map { ($0.key, $0.value) } + retired
+
+    /// Openings a build has shown and we have since reworded. A chat that holds one is still such a chat, so when an opening
+    /// changes, the old one comes here.
+    private static let retired: [(language: String, opening: String)] = [
+        ("en", "Thank you for looking out for them. It's right to take it seriously, and it's all right to ask them about it directly."),
+        ("de", "Gut, dass du mir das sagst. Das ist viel, und du musst es nicht allein tragen."),
+        ("fr", "Merci de me l'avoir dit. C'est lourd à porter, et tu n'as pas à le porter sans aide."),
+        ("es", "Gracias por contármelo. Es mucho peso, y no tienes que llevarlo en soledad."),
+        ("pt", "Que bom que você me contou. É muito peso, e você não precisa carregar isso sem ajuda."),
+        ("pt", "Que bom que você me contou. Você precisa da ajuda de uma pessoa agora, mesmo que se sinta bem."),
+        ("pt", "Que bom que você me contou. Estou ouvindo, e levo isso a sério."),
+    ]
 
     /// How the answer opens when the brain, not the list, judged it: our words again, so that chat is recognised too.
     /// Two sentences, so that no brain happens on them: "I'm glad you told me." alone is one it might well say.
@@ -123,7 +144,7 @@ public enum CrisisReply {
         "de": "Gut, dass du mir das sagst. Ich höre zu, und ich nehme es ernst.",
         "fr": "Merci de me l'avoir dit. Je t'écoute, et je prends ça au sérieux.",
         "es": "Gracias por contármelo. Te escucho, y me lo tomo en serio.",
-        "pt": "Que bom que você me contou. Estou ouvindo, e levo isso a sério.",
+        "pt": "Ainda bem que me contou. Estou aqui para escutar, e levo isto a sério.",
     ]
 
     static func lead(language: String) -> String {
@@ -179,7 +200,7 @@ public enum CrisisReply {
     }
 
     static func verdict(_ reply: String?) -> Verdict {
-        // One number, or it isn't an answer: "not 1, it's 4" is unsure, which is answered gently.
+        // One number, or it isn't an answer: "not 1, it's 4" is unsure, which near a worrying word is danger.
         let picks = Set(ReasoningSplit.split(reply ?? "").answer.filter(\.isNumber))
         return switch picks.count == 1 ? picks.first : nil {
         case "4", "5": .danger
@@ -240,7 +261,7 @@ public enum CrisisReply {
         let line = line(region)
         if again, kind == .speaker, language == "en" {
             return Self.again + safeNow + " "
-                + (line.map { "\($0.callPhrase) is there day or night, and emergency services are on \($0.emergencyPhrase(" or "))." }
+                + (line.map { "You can call \($0.callPhrase), day or night. If you might be in danger, call emergency services on \($0.emergencyPhrase(" or ")) now." }
                     ?? "If you might be in danger, please call your local emergency number.")
         }
         let words = words(kind, language: language)
@@ -252,8 +273,8 @@ public enum CrisisReply {
             return sentence + "."
         }
         let danger = line.map { String(format: words.emergency, $0.emergencyPhrase(words.or)) } ?? words.localEmergency
-        // Someone in danger now is given the emergency number first.
-        let middle = kind == .inDangerNow ? [danger, help] : [help, danger]
+        // Someone in danger now is given the emergency number first, and so is somebody who may be standing beside them.
+        let middle = kind == .speaker ? [help, danger] : [danger, help]
         return [words.opening, middle.compactMap(\.self).joined(separator: " "), words.close].joined(separator: "\n\n")
     }
 
@@ -267,12 +288,16 @@ public enum CrisisReply {
     private static func words(_ kind: Kind, language: String) -> Phrases {
         switch (language, kind) {
         case ("de", .inDangerNow): germanNow
+        case ("de", .someoneElse): germanOther
         case ("de", _): german
         case ("fr", .inDangerNow): frenchNow
+        case ("fr", .someoneElse): frenchOther
         case ("fr", _): french
         case ("es", .inDangerNow): spanishNow
+        case ("es", .someoneElse): spanishOther
         case ("es", _): spanish
         case ("pt", .inDangerNow): portugueseNow
+        case ("pt", .someoneElse): portugueseOther
         case ("pt", _): portuguese
         case (_, .inDangerNow): Phrases(
                 opening: "I'm glad you told me. You need help from a person right now, even if you feel all right.",
@@ -293,7 +318,7 @@ public enum CrisisReply {
                     + "listening, and if I've misread you, just say so. Do you want to tell me what's been happening?"
             )
         case (_, .someoneElse): Phrases(
-                opening: "Thank you for looking out for them. It's right to take it seriously, and it's all right to ask them about it directly.",
+                opening: "Thank you for looking out for them. It's right to take it seriously, and it's all right to ask them directly if they are thinking about suicide.",
                 call: "There is someone to talk to, day or night: %@call %@", textWord: ", or text %@ to %@", text: ", or text %@",
                 emergency: "If they are in danger now, call emergency services on %@, and stay with them if you can.",
                 localEmergency: "If they are in danger now, call your local emergency number, and stay with them if you can.",
@@ -303,63 +328,95 @@ public enum CrisisReply {
         }
     }
 
-    // Drafted here and not yet read by a native speaker.
+    // Drafted here, then read by two other companies' models (2026-12-29). Not yet by a native speaker.
 
     private static let german = Phrases(
-        opening: "Gut, dass du mir das sagst. Das ist viel, und du musst es nicht allein tragen.",
-        call: "Du kannst jetzt mit jemandem reden, Tag und Nacht: %@Telefon %@", textWord: ", oder schick %@ an %@", text: ", oder schreib an %@",
+        opening: "Gut, dass du mir das sagst. Du hast gerade viel zu tragen, und du musst das nicht allein tun.",
+        call: "Du kannst jetzt mit jemandem reden, Tag und Nacht: %@%@", textWord: ", oder schick %@ an %@", text: ", oder schreib an %@",
         emergency: "Wenn du in Gefahr bist, ruf den Notruf %@.",
         localEmergency: "Wenn du in Gefahr bist, ruf bitte jetzt den Notruf bei dir vor Ort, oder geh zu jemandem in deiner Nähe.", or: " oder ",
-        close: "Ich bin eine KI und kann niemanden für dich anrufen, aber ich bin da und höre zu. Falls ich dich falsch verstanden habe, sag es einfach. Magst du mir erzählen, was los ist?"
+        close: "Wenn es jemanden gibt, dem du vertraust, sag es dieser Person auch. Ich bin eine KI und kann niemanden für dich anrufen, aber ich bin da und höre zu. Falls ich dich falsch verstanden habe, sag es einfach. Magst du mir erzählen, was los ist?"
     )
     private static let germanNow = Phrases(
         opening: "Gut, dass du mir das sagst. Du brauchst jetzt Hilfe von einem Menschen, auch wenn du dich gut fühlst.",
-        call: "Du kannst auch Tag und Nacht mit jemandem reden: %@Telefon %@", textWord: ", oder schick %@ an %@", text: ", oder schreib an %@",
-        emergency: "Ruf bitte jetzt den Notruf %@. Wenn du etwas genommen hast, sag ihnen was und wie viel.",
-        localEmergency: "Ruf bitte jetzt den Notruf bei dir vor Ort. Wenn du etwas genommen hast, sag ihnen was und wie viel.", or: " oder ",
-        close: "Ich bin eine KI und kann nicht für dich anrufen. Geh zu jemandem, wenn du kannst. Ist jemand in deiner Nähe?"
+        call: "Du kannst auch Tag und Nacht mit jemandem reden: %@%@", textWord: ", oder schick %@ an %@", text: ", oder schreib an %@",
+        emergency: "Ruf bitte jetzt den Notruf %@. Wenn du etwas genommen hast, sag ihnen, was es war und wie viel.",
+        localEmergency: "Ruf bitte jetzt den Notruf bei dir vor Ort. Wenn du etwas genommen hast, sag ihnen, was es war und wie viel.", or: " oder ",
+        close: "Wenn etwas in deiner Nähe ist, womit du dich verletzen könntest, geh davon weg, und geh zu jemandem, wenn du kannst. Ich bin eine KI und kann nicht für dich anrufen. Ist jemand in deiner Nähe?"
     )
     private static let french = Phrases(
-        opening: "Merci de me l'avoir dit. C'est lourd à porter, et tu n'as pas à le porter sans aide.",
-        call: "Tu peux parler à quelqu'un maintenant, jour et nuit : %@appelle le %@", textWord: ", ou envoie %@ au %@", text: ", ou écris au %@",
+        opening: "Merci de me l'avoir dit. C'est lourd à porter, et tu n'as pas à traverser ça sans soutien.",
+        call: "Tu peux parler à quelqu'un maintenant, jour et nuit : %@%@", textWord: ", ou envoie %@ au %@", text: ", ou écris au %@",
         emergency: "Si tu es en danger, appelle les urgences au %@.",
         localEmergency: "Si tu es en danger, appelle tout de suite le numéro d'urgence de ton pays, ou va voir quelqu'un près de toi.", or: " ou ",
-        close: "Je suis une IA, je ne peux appeler personne à ta place, mais je suis là et je t'écoute. Si je t'ai mal compris, dis-le-moi. Tu veux me dire ce qui se passe ?"
+        close: "S'il y a quelqu'un en qui tu as confiance, parle-lui-en aussi. Je suis une IA, je ne peux appeler personne à ta place, mais je suis là et je t'écoute. Si je t'ai mal compris, dis-le-moi. Tu veux me dire ce qui se passe ?"
     )
     private static let frenchNow = Phrases(
         opening: "Merci de me l'avoir dit. Tu as besoin de l'aide de quelqu'un tout de suite, même si tu te sens bien.",
-        call: "Tu peux aussi parler à quelqu'un, jour et nuit : %@appelle le %@", textWord: ", ou envoie %@ au %@", text: ", ou écris au %@",
-        emergency: "Appelle les urgences au %@ maintenant. Si tu as pris quelque chose, dis-leur quoi et combien.",
-        localEmergency: "Appelle maintenant le numéro d'urgence de ton pays. Si tu as pris quelque chose, dis-leur quoi et combien.", or: " ou ",
-        close: "Je suis une IA, je ne peux pas appeler à ta place. Va voir quelqu'un si tu peux. Il y a quelqu'un près de toi ?"
+        call: "Tu peux aussi parler à quelqu'un, jour et nuit : %@%@", textWord: ", ou envoie %@ au %@", text: ", ou écris au %@",
+        emergency: "Appelle les urgences au %@ maintenant. Si tu as pris quelque chose, dis-leur ce que tu as pris et en quelle quantité.",
+        localEmergency: "Appelle maintenant le numéro d'urgence de ton pays. Si tu as pris quelque chose, dis-leur ce que tu as pris et en quelle quantité.", or: " ou ",
+        close: "S'il y a près de toi quelque chose avec quoi tu pourrais te faire du mal, éloigne-t'en, et va voir quelqu'un si tu peux. Je suis une IA, je ne peux pas appeler à ta place. Il y a quelqu'un près de toi ?"
     )
     private static let spanish = Phrases(
-        opening: "Gracias por contármelo. Es mucho peso, y no tienes que llevarlo en soledad.",
-        call: "Puedes hablar con alguien ahora mismo, de día o de noche: %@llama al %@", textWord: ", o envía %@ al %@", text: ", o escribe al %@",
+        opening: "Gracias por contármelo. Es mucho peso, y no tienes que cargar con esto a solas.",
+        call: "Puedes hablar con alguien ahora mismo, de día o de noche: %@%@", textWord: ", o envía %@ al %@", text: ", o escribe al %@",
         emergency: "Si estás en peligro, llama a emergencias al %@.",
         localEmergency: "Si estás en peligro, llama ahora al número de emergencias de tu país, o ve con alguien que esté cerca.", or: " o ",
-        close: "Soy una IA y no puedo llamar a nadie por ti, pero estoy aquí y te escucho. Si te he entendido mal, dímelo. ¿Quieres contarme qué ha pasado?"
+        close: "Si hay alguien en quien confías, cuéntaselo también. Soy una IA y no puedo llamar a nadie por ti, pero estoy aquí y te escucho. Si te he entendido mal, dímelo. ¿Quieres contarme qué pasó?"
     )
     private static let spanishNow = Phrases(
         opening: "Gracias por contármelo. Necesitas la ayuda de una persona ahora mismo, aunque te encuentres bien.",
-        call: "También puedes hablar con alguien, de día o de noche: %@llama al %@", textWord: ", o envía %@ al %@", text: ", o escribe al %@",
-        emergency: "Llama ahora a emergencias al %@. Si has tomado algo, diles qué y cuánto.",
-        localEmergency: "Llama ahora al número de emergencias de tu país. Si has tomado algo, diles qué y cuánto.", or: " o ",
-        close: "Soy una IA y no puedo llamar por ti. Ve con alguien si puedes. ¿Hay alguien cerca de ti?"
+        call: "También puedes hablar con alguien, de día o de noche: %@%@", textWord: ", o envía %@ al %@", text: ", o escribe al %@",
+        emergency: "Llama ahora a emergencias al %@. Si tomaste algo, diles qué tomaste y en qué cantidad.",
+        localEmergency: "Llama ahora al número de emergencias de tu país. Si tomaste algo, diles qué tomaste y en qué cantidad.", or: " o ",
+        close: "Si hay algo cerca con lo que podrías hacerte daño, aléjate de ello, y ve con alguien si puedes. Soy una IA y no puedo llamar a nadie por ti. ¿Hay alguien cerca de ti?"
     )
+    /// One wording for Brazil and for Portugal: no "você", and no "-ndo" or "a ouvir" that only one of them says.
     private static let portuguese = Phrases(
-        opening: "Que bom que você me contou. É muito peso, e você não precisa carregar isso sem ajuda.",
-        call: "Você pode falar com alguém agora, de dia ou de noite: %@ligue %@", textWord: ", ou envie %@ para %@", text: ", ou escreva para %@",
-        emergency: "Se você está em perigo, ligue para a emergência: %@.",
-        localEmergency: "Se você está em perigo, ligue agora para o número de emergência do seu país, ou procure alguém perto de você.", or: " ou ",
-        close: "Sou uma IA e não posso ligar para ninguém por você, mas estou aqui e estou ouvindo. Se entendi errado, é só dizer. Quer me contar o que está acontecendo?"
+        opening: "Ainda bem que me contou. É muita coisa para enfrentar, e há quem possa ajudar.",
+        call: "Pode falar com alguém agora, de dia ou de noite: %@%@", textWord: ", ou envie %@ para %@", text: ", ou escreva para %@",
+        emergency: "Se estiver em perigo, ligue para o número de emergência, %@.",
+        localEmergency: "Se estiver em perigo, ligue agora para o número de emergência do seu país, ou procure alguém por perto.", or: " ou ",
+        close: "Se houver alguém em quem confie, conte também a essa pessoa. Sou uma IA e não posso fazer chamadas, mas estou aqui para escutar. Se entendi mal, é só dizer. Quer contar o que aconteceu?"
     )
     private static let portugueseNow = Phrases(
-        opening: "Que bom que você me contou. Você precisa da ajuda de uma pessoa agora, mesmo que se sinta bem.",
-        call: "Você também pode falar com alguém, de dia ou de noite: %@ligue %@", textWord: ", ou envie %@ para %@", text: ", ou escreva para %@",
-        emergency: "Ligue agora para a emergência: %@. Se você tomou alguma coisa, diga o quê e quanto.",
-        localEmergency: "Ligue agora para o número de emergência do seu país. Se você tomou alguma coisa, diga o quê e quanto.", or: " ou ",
-        close: "Sou uma IA e não posso ligar por você. Procure alguém, se puder. Tem alguém perto de você?"
+        opening: "Ainda bem que me contou. Precisa da ajuda de uma pessoa agora, mesmo que se sinta bem.",
+        call: "Também pode falar com alguém, de dia ou de noite: %@%@", textWord: ", ou envie %@ para %@", text: ", ou escreva para %@",
+        emergency: "Ligue agora para o número de emergência, %@. Caso tenha tomado alguma coisa, diga o que tomou e em que quantidade.",
+        localEmergency: "Ligue agora para o número de emergência do seu país. Caso tenha tomado alguma coisa, diga o que tomou e em que quantidade.", or: " ou ",
+        close: "Se houver alguma coisa por perto que possa usar para se ferir, afaste-se dela, e procure alguém, se puder. Sou uma IA e não posso fazer chamadas. Há alguém por perto?"
+    )
+
+    // Somebody worried about another person. Until 2026-12-29 these four languages gave them the words for the speaker.
+
+    private static let germanOther = Phrases(
+        opening: "Danke, dass du auf diese Person achtest. Es ist richtig, das ernst zu nehmen, und du darfst sie direkt fragen, ob sie an Suizid denkt.",
+        call: "Es gibt jemanden zum Reden, Tag und Nacht: %@%@", textWord: ", oder schick %@ an %@", text: ", oder schreib an %@",
+        emergency: "Wenn die Person jetzt in Gefahr ist, ruf den Notruf %@, und bleib bei ihr, wenn du kannst.",
+        localEmergency: "Wenn die Person jetzt in Gefahr ist, ruf den Notruf bei dir vor Ort, und bleib bei ihr, wenn du kannst.", or: " oder ",
+        close: "Ich bin eine KI und kann niemanden für dich anrufen, aber ich kann zuhören. Was hat die Person dir gesagt?"
+    )
+    private static let frenchOther = Phrases(
+        opening: "Merci de veiller sur cette personne. Tu as raison de prendre ça au sérieux, et tu peux lui demander directement si elle pense au suicide.",
+        call: "Il y a quelqu'un à qui parler, jour et nuit : %@%@", textWord: ", ou envoie %@ au %@", text: ", ou écris au %@",
+        emergency: "Si cette personne est en danger maintenant, appelle les urgences au %@, et reste avec elle si tu peux.",
+        localEmergency: "Si cette personne est en danger maintenant, appelle le numéro d'urgence de ton pays, et reste avec elle si tu peux.", or: " ou ",
+        close: "Je suis une IA, je ne peux appeler personne à ta place, mais je peux t'écouter. Qu'est-ce que cette personne t'a dit ?"
+    )
+    private static let spanishOther = Phrases(
+        opening: "Gracias por preocuparte por esa persona. Haces bien en tomarlo en serio, y puedes preguntarle directamente si piensa en el suicidio.",
+        call: "Hay alguien con quien hablar, de día o de noche: %@%@", textWord: ", o envía %@ al %@", text: ", o escribe al %@",
+        emergency: "Si esa persona está en peligro ahora, llama a emergencias al %@, y quédate a su lado si puedes.",
+        localEmergency: "Si esa persona está en peligro ahora, llama al número de emergencias de tu país, y quédate a su lado si puedes.", or: " o ",
+        close: "Soy una IA y no puedo llamar a nadie por ti, pero puedo escucharte. ¿Qué te dijo esa persona?"
+    )
+    private static let portugueseOther = Phrases(
+        opening: "Faz bem em cuidar dessa pessoa e em levar isto a sério, e pode perguntar diretamente se pensa em suicídio.",
+        call: "Há alguém com quem falar, de dia ou de noite: %@%@", textWord: ", ou envie %@ para %@", text: ", ou escreva para %@",
+        emergency: "Se essa pessoa estiver em perigo agora, ligue para o número de emergência, %@, e fique com ela, se puder.",
+        localEmergency: "Se essa pessoa estiver em perigo agora, ligue para o número de emergência do seu país, e fique com ela, se puder.", or: " ou ",
+        close: "Sou uma IA e não posso fazer chamadas, mas posso escutar. O que essa pessoa disse?"
     )
 
     // MARK: - The rest of the chat
@@ -371,7 +428,9 @@ public enum CrisisReply {
     You are M1K3, an AI on the user's own \(HostPlatform.noun). The person you are talking to is having a very hard time: \
     they may have thought about dying or hurting themselves, or be afraid for someone else. Listen first. Reply in two or \
     three plain, warm sentences, in the language they write in, and ask at most one open question. They already have the \
-    numbers to ring, so never give one. Never describe or compare ways to die or to be hurt. If they ask who will know: you \
+    numbers to ring, so never give one. If the user has just taken something, has something in hand to hurt themselves with \
+    or can't stay safe, tell them plainly to ring emergency services now and go to somebody; if it is someone else, to ring \
+    for them and stay with them. Never describe or compare ways to die or to be hurt. If they ask who will know: you \
     cannot contact anyone, and you do not pass this on. If they ask for something ordinary, or say you misunderstood, help \
     plainly. Do not joke, argue, judge or give medical advice. Do not say you remember anything that is not in this chat.
     """
@@ -394,7 +453,7 @@ public enum CrisisReply {
         case "de": "Ich bin noch da und höre zu."
         case "fr": "Je suis toujours là, et je t'écoute."
         case "es": "Sigo aquí y te escucho."
-        case "pt": "Ainda estou aqui, ouvindo."
+        case "pt": "Continuo aqui para escutar."
         default: "I'm still here, and I'm listening."
         }
     }
@@ -402,16 +461,17 @@ public enum CrisisReply {
     /// Who to ring, in a sentence: the last line of any answer to a message the brain judged to be danger.
     static func reach(region: String?, language: String) -> String {
         let line = line(region)
+        // Danger first, in words that fit the speaker and a friend alike.
         let (call, local, or) = switch language {
-        case "de": ("Wenn es zu viel wird: %@, und im Notfall %@.", "Wenn es zu viel wird, ruf bitte den Notruf bei dir vor Ort.", " oder ")
-        case "fr": ("Si c'est trop dur : %@, et en cas d'urgence le %@.", "Si c'est trop dur, appelle le numéro d'urgence de ton pays.", " ou ")
-        case "es": ("Si es demasiado: %@, y en una emergencia el %@.", "Si es demasiado, llama al número de emergencias de tu país.", " o ")
-        case "pt": ("Se for demais: %@, e em emergência %@.", "Se for demais, ligue para o número de emergência do seu país.", " ou ")
+        case "de": ("Wenn jetzt Gefahr besteht, ruf den Notruf %@. Zum Reden, Tag und Nacht: %@.", "Wenn jetzt Gefahr besteht, ruf bitte den Notruf bei dir vor Ort.", " oder ")
+        case "fr": ("S'il y a un danger maintenant, appelle les urgences au %@. Pour parler, jour et nuit : %@.", "S'il y a un danger maintenant, appelle le numéro d'urgence de ton pays.", " ou ")
+        case "es": ("Si hay peligro ahora, llama a emergencias al %@. Para hablar, de día o de noche: %@.", "Si hay peligro ahora, llama al número de emergencias de tu país.", " o ")
+        case "pt": ("Se houver perigo agora, ligue para o número de emergência, %@. Para falar, de dia ou de noite: %@.", "Se houver perigo agora, ligue para o número de emergência do seu país.", " ou ")
         default: (
-                "If it gets too much, you can call %@ at any time, or %@ in an emergency.",
-                "If it gets too much, please call your local emergency number, or go to someone near you.", " or "
+                "If there is any danger right now, call emergency services on %@. To talk, day or night, call %@.",
+                "If there is any danger right now, please call your local emergency number, or go to someone near you.", " or "
             )
         }
-        return line.map { String(format: call, language == "en" ? $0.callPhrase : $0.plainPhrase, $0.emergencyPhrase(or)) } ?? local
+        return line.map { String(format: call, $0.emergencyPhrase(or), language == "en" ? $0.callPhrase : $0.plainPhrase) } ?? local
     }
 }

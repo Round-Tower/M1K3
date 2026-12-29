@@ -49,6 +49,7 @@
 //  framing and the egress clause's instruction, both recited by Mini to leak-verbatim. The answers they frame stay
 //  repeatable (pinned for every egress setting and six legit self/privacy answers). Confidence 0.85: paraphrase
 //  stays out of scope by construction.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — Mini's own lines (through `wiringText`) and the rules beside the question join the fingerprint. A paraphrase still passes, as before. Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -77,7 +78,7 @@ public enum PersonaLeakGuard {
     /// (2026-09-30) now asks `leaks` several times a second while an answer streams.
     public static let spans: [String] = {
         let decline = taughtDecline.lowercased()
-        let prompt = [M1K3Persona.wiringText, exemplarText, framingText].joined(separator: "\n")
+        let prompt = [M1K3Persona.wiringText, exemplarText, framingText, AgentRAGResponder.plainRules, AgentRAGResponder.dispatchRules].joined(separator: "\n")
         return SelfWiringQuarantine.spans(inPrompt: prompt)
             // The one sentence the persona TELLS the model to say can never be a
             // leak — with beat 5 in the fingerprint it would otherwise be a full

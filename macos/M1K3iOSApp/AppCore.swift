@@ -1557,7 +1557,7 @@ final class AppCore {
             let instructionTokens = try await provider.tokenCount(
                 forInstructions: M1K3Persona.miniSystemPrompt
             )
-            measuredMiniReserve.withLock { $0 = instructionTokens }
+            measuredMiniReserve.withLock { $0 = max(instructionTokens, HistoryBudgetPolicy.miniReserveFloor) }
             log.notice("afm token budget: persona=\(instructionTokens, privacy: .public) tokens (measured)")
         } catch {
             log.notice("afm token budget: measurement failed, using conservative fallback")
@@ -2071,7 +2071,7 @@ final class AppCore {
                     remembers: Self.memoryAutoCaptureEnabled(),
                     spoken: UserDefaults.standard.bool(forKey: VoiceModeDefaults.activeKey),
                     newcomer: UserDefaults.standard.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns,
-                    asksHowTheyFeel: tier == .mini
+                    isMini: tier == .mini
                 )
             },
             appStateProvider: { Self.appStateLine(afm: afm) },
