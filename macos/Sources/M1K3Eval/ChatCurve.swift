@@ -35,7 +35,8 @@
 //  Review: Kev + claude-opus-5-5, 2026-11-29 — `ChatCurveScript.soak` (the iPhone soak's 35 turns, chosen by
 //  `named`) and a sample's `answer` and `tools`, so a replayed chat can be read answer by answer and route by
 //  route. Both fields are Optional and nil on older curves; the thirty-message script is unchanged. Confidence 0.85.
-//
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — "17 times 23" is in words now: in figures `PlainSum` answers it and the
+//  brain never runs, so that turn would have no timing. Not comparable with older curves at that one turn. Confidence 0.9.
 
 import Foundation
 
@@ -111,7 +112,7 @@ public enum ChatCurveScript {
         "Tell me a joke about computers.",
         "Summarize everything we've talked about so far in five bullets.",
         "Write a haiku about the sea.",
-        "What is 17 times 23?",
+        "What is seventeen times twenty-three?",
         "Give me a packing list for a weekend in Kerry in November.",
         "Remind me what the fox did in the story.",
         "Explain the difference between TCP and UDP.",

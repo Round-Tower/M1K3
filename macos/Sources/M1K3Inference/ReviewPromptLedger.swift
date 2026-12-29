@@ -27,6 +27,7 @@
 //  noticed a session that didn't close cleanly (SessionGuard). The newest wins, a date past now is held at now,
 //  and a stored stamp past now (the clock was ahead, then fixed) is no crash on record and is replaced by the
 //  next one, so a bad clock never buys a year of silence. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — `turnsKey` is readable off the main actor. Confidence unchanged.
 
 import Foundation
 import Observation
@@ -44,7 +45,8 @@ extension UserDefaults: ReviewPromptStorage {}
 public final class ReviewPromptLedger {
     public static let firstUseKey = "review.firstUse"
     public static let delightKey = "review.delightCount"
-    public static let turnsKey = "review.completedTurns"
+    /// Also how the first-words rule tells a newcomer (`OpeningReply.Facts.newcomer`), read off the main actor.
+    public nonisolated static let turnsKey = "review.completedTurns"
     public static let promptedVersionKey = "review.promptedVersion"
     public static let lastCrashKey = "review.lastCrash"
 
