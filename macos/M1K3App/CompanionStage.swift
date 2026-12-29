@@ -98,6 +98,8 @@
             super.init(frame: .zero)
             metal.device = device
             metal.pixelFormat = .bgra8Unorm_srgb
+            // A RealityView's colours are the display's wide ones: read as sRGB the same red came out duller (192 for 208).
+            metal.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
             metal.isOpaque = false
             metal.contentsGravity = .resizeAspect
             layer = metal
