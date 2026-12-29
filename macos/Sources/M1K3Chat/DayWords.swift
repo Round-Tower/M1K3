@@ -41,8 +41,16 @@ enum DayWords {
         read(question, now: now, calendar: calendar).days
     }
 
-    private static func read(_ question: String, now: Date, calendar: Calendar) -> (line: String?, days: [Int: String?]) {
-        guard areIn(question) else { return (nil, [:]) }
+    /// The next one (1) or the last one (-1), when that is all it says about when.
+    static func towards(_ question: String, now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        read(question, now: now, calendar: calendar).towards
+    }
+
+    private static func read(
+        _ question: String, now: Date, calendar: Calendar
+    ) -> (line: String?, days: [Int: String?], towards: Int?) {
+        guard areIn(question) else { return (nil, [:], nil) }
+        var towards: Int?
         var named: [Int: String?] = [:]
         func name(_ days: Int..., as word: String? = nil) {
             for day in days {
@@ -118,12 +126,13 @@ enum DayWords {
         }
         let vague = !words.has(["this week"]) && !days.contains { words.has(["next \($0)"]) }
         if lines.isEmpty, vague, words.has(["next", "last"]) {
+            towards = words.has(["next"]) ? 1 : -1
             lines.append("Today is \(written(0)) \(gregorian.component(.year, from: today)).")
             lines.append(words.has(["next"])
                 ? "The next one is the first after today: anything dated earlier has already happened."
                 : "The last one is the most recent before today.")
         }
-        return (lines.isEmpty ? nil : lines.joined(separator: " "), named)
+        return (lines.isEmpty ? nil : lines.joined(separator: " "), named, towards)
     }
 
     /// The question with its line under it.

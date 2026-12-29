@@ -64,7 +64,7 @@ enum PagePassages {
     /// UTF-8 bytes in a passage: 400 characters of any script fit, and no page can hand the model more than this at once.
     static let passageBytes = 1600
     /// A character is a few bytes, a family emoji 25. One carrying dozens of accents is an attack on the model, not text.
-    private static let characterBytes = 32
+    static let characterBytes = 32
 
     /// A page's opening in passages, cut between words. A run longer than a passage (a paragraph of Chinese or Thai has no
     /// spaces) is cut where it fills one, and carries on in the next.

@@ -17,4 +17,7 @@ public enum AskedDay {
     /// name won't do: told "(this Saturday)", Lil still said there was nothing on "this weekend". Empty for "next" and
     /// "last". A piece of a page with one of them in it is worth reading before one without.
     @TaskLocal public static var days: [Int: String?] = [:]
+
+    /// The question asks for the next one (1) or the last one (-1) and names no day: the page's own dates say which that is.
+    @TaskLocal public static var towards: Int?
 }

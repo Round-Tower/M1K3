@@ -215,4 +215,12 @@ struct PageDaysTests {
         let kept = PagePassages.best(PageDays.headed(passages), scores: (0 ..< 8).map { Float(-$0) }, titles: [:], today: today)
         #expect(kept.first.map { $0.text.components(separatedBy: games).count - 1 } == 5)
     }
+
+    /// skyatnightmagazine.com, 2026-12-28: an eclipse of 1905 read as "last Monday".
+    @Test("a date in another century is left alone")
+    func longAgo() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2027-09-01T12:00:00Z"))
+        #expect(PageDays.marked("totality swept through Spain on 30 August 1905", today: now) == "totality swept through Spain on 30 August 1905")
+        #expect(PageDays.marked("on 30 August 2027 at noon", today: now) == "on 30 August 2027 (last Monday) at noon")
+    }
 }

@@ -17,6 +17,7 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.8 (the measurements are with `DayWords`, the other half).
 //  Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — "30 August 1905" is no longer last Monday. Confidence 0.9.
 
 import Foundation
 
@@ -34,7 +35,7 @@ enum PageDays {
     /// Any date with a month in words: 1 to 3 are day, month, year; 4 to 6 month, day, year.
     private static let date = expression(
         "(?<![\\d/.:-])(?:(\\d{1,2})\(ordinal)(?: of)? (\(month))\\.?(?:,? (20\\d\\d))?"
-            + "|(\(month))\\.? (\\d{1,2})\(ordinal)(?:,? (20\\d\\d))?)(?![a-z0-9])"
+            + "|(\(month))\\.? (\\d{1,2})\(ordinal)(?:,? (20\\d\\d))?)(?![a-z0-9]|,? \\d{4}(?!\\d))"
     )
 
     /// A list that puts the month in a heading and only "Saturday 2nd" under it. Read left to right: 1 is the month of a full
@@ -148,8 +149,8 @@ enum PageDays {
     }
 
     /// Every date in `text` with its month in words, and how many days from now it is.
-    private static func dates(
-        in text: String, today: Date, calendar: Calendar
+    static func dates(
+        in text: String, today: Date, calendar: Calendar = .current
     ) -> [(range: NSRange, days: Int, hasYear: Bool)] {
         guard let date else { return [] }
         let source = text as NSString

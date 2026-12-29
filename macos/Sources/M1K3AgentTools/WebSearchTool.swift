@@ -43,6 +43,7 @@
 //  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — with a `PassageRanker` on, the best passages of four pages are read instead of the top of the first. Confidence 0.75.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — for a question about a day (`AskedDay`), the passages and snippets say which day. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — and that day's own lines are read again, last (`DayRows`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -196,7 +197,9 @@ public struct WebSearchTool: AgentTool {
         }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
             + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
-        // All of it, so the last page's passage is never the one cut: about 3,300 characters, and never past the ceiling.
+            + (today.flatMap { DayRows.note(full.mapValues(\.text), readFirst: read.map(\.page), today: $0, days: days, towards: AskedDay.towards) { candidates[$0].url } } ?? "")
+        // All of it, so what is read last is never the part cut: about 3,300 characters, up to 800 more for a day's own lines
+        // (`DayRows`), and never past the ceiling.
         return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
     }
 
@@ -235,7 +238,7 @@ public struct WebSearchTool: AgentTool {
     }
 
     /// The most a search's list and passages may take of a prompt, whatever the titles run to.
-    static let passagesPromptCeiling = 4800
+    static let passagesPromptCeiling = 5600
 
     private struct PageRead {
         let result: WebSearchResult
