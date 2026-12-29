@@ -1372,7 +1372,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? askedAt : nil
             let days = today.map { DayWords.days(question, now: $0) } ?? [:]
             let ranTool = await AskedDay.$today.withValue(today) {
-                await AskedDay.$days.withValue(days) { try? await step.tool.execute(input: step.input) }
+                await AskedDay.$days.withValue(days) {
+                    await AskedDay.$towards.withValue(today.flatMap { DayWords.towards(question, now: $0) }) {
+                        try? await step.tool.execute(input: step.input)
+                    }
+                }
             }
             guard let result = ranTool, !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.

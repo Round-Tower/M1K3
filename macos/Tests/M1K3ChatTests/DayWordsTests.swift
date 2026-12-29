@@ -126,4 +126,13 @@ struct DayWordsTests {
         let noon = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
         #expect(DayWords.explained("open tomorrow?", now: noon) == "open tomorrow?\n(Tomorrow is Tuesday 29 December.)")
     }
+
+    @Test("\"next\" and \"last\" point a way only when they name no day", arguments: [
+        ("when do Liverpool play next?", 1), ("did Leinster win their last match?", -1), ("when's the next bank holiday?", 1),
+        ("who won last night?", nil), ("are there trains next week?", nil), ("is it on next Friday?", nil),
+        ("how long does the battery last?", nil), ("who are you?", nil),
+    ] as [(String, Int?)])
+    func towards(_ question: String, _ way: Int?) {
+        #expect(DayWords.towards(question) == way)
+    }
 }

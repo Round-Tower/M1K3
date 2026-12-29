@@ -77,6 +77,17 @@ struct PagePassagesTests {
         #expect(dated.contains("1. Hit 0 — https://site0.example/a?x=1&y=2"))
     }
 
+    @Test("the asked day's lines are read last, whole, whatever the passages were")
+    func theDaysLinesComeLast() async throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let page = "kick-off \(Self.filler)</p><p>Sun 27 Dec</p><p>Rovers 24 Wanderers 7 full time</p><p>Sat 19 Dec</p><p>Rovers 39 United 14 full time"
+        let read = try await AskedDay.$today.withValue(today) {
+            try await AskedDay.$days.withValue([-1: nil]) { try await search(Web(pages: [page]), Self.ranker(for: "kick-off")) }
+        }
+        #expect(read.output.hasSuffix("the pages above have:\nsite0.example:\nSun 27 Dec (yesterday)\nRovers 24 Wanderers 7 full time"))
+        #expect(try #require(read.budget) >= read.output.count)
+    }
+
     @Test("a page's opening is cut on whole words, ten passages at most")
     func splits() {
         let passages = PagePassages.split(String(repeating: "word ", count: 2000), page: 3)

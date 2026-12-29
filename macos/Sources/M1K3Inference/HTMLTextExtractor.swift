@@ -12,6 +12,8 @@
 //  Prior: FetchPageTool.swift (Kev + claude-fable-5, 2026-06-10, and its reviews through 2026-10-28)
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `<select>` is dropped whole: a menu of choices ran 5,400 characters ahead of ESPN's fixtures. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — labels side by side get a space between them. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — however deep they are nested (`TagJoin`, which takes the tags out now). "24LELeinster 7"
+//  read as the wrong score. Confidence 0.85: how it scored is in that file.
 
 import Foundation
 
@@ -29,6 +31,10 @@ public enum HTMLTextExtractor {
     /// tag that never closes ends at the next one: a megabyte of `<a ` with no `>` is one pass, not a
     /// rescan to the end from every `<` (#740's second review).
     static let tag = #"<[A-Za-z/!?](?:=\s*"[^"<]*"|=\s*'[^'<]*'|[^>"'=<]+|["'=])*+>"#
+
+    /// `tag`, compiled once: a page has tens of thousands.
+    // swiftlint:disable:next force_try
+    static let tagExpression = try! NSRegularExpression(pattern: tag)
 
     /// The most HTML any page read looks at, in UTF-8 bytes. The text a model sees is the page's top (a
     /// few thousand characters), so a megabyte reaches it on any real page. Bytes, not Characters: one
@@ -77,23 +83,19 @@ public enum HTMLTextExtractor {
             with: "\n",
             options: .regularExpression
         )
-        // Two labels side by side are two words: "12/27" and "7:00pm" came out as "12/277:00pm" (GiveMeSport, 2026-12-27).
-        // Only a letter or digit on each side: "€" "3" "." "49" is one price. A styled first letter (`<span>T</span>he`)
-        // stays in its word, because no opener follows the closer.
-        work = work.replacingOccurrences(
-            of: #"(?i)([\p{L}\p{N}])</(?:span|a|button|label|time)>(?=<(?:span|a|button|label|time)(?:\s[^<>]*)?>[\p{L}\p{N}])"#,
-            with: "$1 ", options: .regularExpression
-        )
-        work = work.replacingOccurrences(of: tag, with: "", options: .regularExpression)
+        // Two boxes side by side are two words (`TagJoin`): "24" and "Leinster" came out as "24LELeinster".
+        work = TagJoin.strip(work, tag: tagExpression)
         work = decodeEntities(work)
         let lines = work
             .components(separatedBy: "\n")
-            .map { line in
-                line.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespaces)
-            }
+            .map(tidied)
             .filter { !$0.isEmpty }
         return lines.joined(separator: "\n")
+    }
+
+    /// One line with its runs of spaces closed up.
+    static func tidied(_ line: String) -> String {
+        line.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 
     /// Each opener through its closer becomes one space, in one pass. The lazy regex this replaces
@@ -139,32 +141,37 @@ public enum HTMLTextExtractor {
         return scalar == "_" || CharacterSet.alphanumerics.contains(scalar)
     }
 
+    /// Every character reference as its character, in one pass, so a literal "&amp;mdash;" is never decoded twice.
+    /// One nobody knows stays as it was written.
     public static func decodeEntities(_ text: String) -> String {
-        var output = text
-        output = output.replacing(/&#(\d+);/) { match in
-            guard let code = UInt32(match.1), let scalar = Unicode.Scalar(code) else {
-                return String(match.0)
-            }
-            return String(Character(scalar))
-        }
-        output = output.replacing(/&#x([0-9a-fA-F]+);/) { match in
-            guard let code = UInt32(match.1, radix: 16), let scalar = Unicode.Scalar(code) else {
-                return String(match.0)
-            }
-            return String(Character(scalar))
-        }
-        // &amp; MUST stay last so a literal "&amp;mdash;" isn't double-decoded.
-        let named: [(String, String)] = [
-            ("&nbsp;", " "), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&apos;", "'"),
-            ("&mdash;", "—"), ("&ndash;", "–"), ("&hellip;", "…"), ("&deg;", "°"),
-            ("&trade;", "™"), ("&copy;", "©"), ("&reg;", "®"), ("&euro;", "€"),
-            ("&pound;", "£"), ("&times;", "×"),
-            ("&rsquo;", "'"), ("&lsquo;", "'"), ("&rdquo;", "\""), ("&ldquo;", "\""),
-            ("&amp;", "&"),
-        ]
-        for (entity, character) in named {
-            output = output.replacingOccurrences(of: entity, with: character)
-        }
-        return output
+        guard text.contains("&") else { return text }
+        return text.replacing(/&(#?[A-Za-z0-9]{1,10});/) { match in character(match.1) ?? String(match.0) }
     }
+
+    /// What one reference stands for, given what is between its "&" and ";".
+    static func character(_ reference: Substring) -> String? {
+        if reference.hasPrefix("#") {
+            let digits = reference.dropFirst()
+            let code = digits.first?.lowercased() == "x" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+            return code.flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+        }
+        if let known = named[String(reference)] { return known }
+        // "eacute": a letter and the mark over it.
+        guard let letter = reference.first, let mark = accents[String(reference.dropFirst())] else { return nil }
+        return (String(letter) + mark).precomposedStringWithCanonicalMapping
+    }
+
+    private static let named = [
+        "nbsp": " ", "quot": "\"", "lt": "<", "gt": ">", "apos": "'", "amp": "&",
+        "mdash": "—", "ndash": "–", "hellip": "…", "deg": "°", "middot": "·", "bull": "•",
+        "trade": "™", "copy": "©", "reg": "®", "euro": "€", "pound": "£", "times": "×",
+        "rsquo": "'", "lsquo": "'", "rdquo": "\"", "ldquo": "\"",
+        "szlig": "ß", "oslash": "ø", "Oslash": "Ø", "aelig": "æ", "AElig": "Æ",
+    ]
+
+    /// The combining mark each named accent puts over its letter.
+    private static let accents = [
+        "acute": "\u{301}", "grave": "\u{300}", "circ": "\u{302}", "uml": "\u{308}", "tilde": "\u{303}", "cedil": "\u{327}",
+        "ring": "\u{30A}", "caron": "\u{30C}",
+    ]
 }

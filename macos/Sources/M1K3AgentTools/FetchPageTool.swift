@@ -43,6 +43,7 @@
 //  members went public (`text(from:)`, `bounded`, `decodeEntities`, `maxHTMLBytes`); nothing else changed.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `readablePage` says how much text the page itself had. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `page(at:)`: the whole text, for `PagePassages` to choose from. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — asked about a day, it brings the page's outline for `DayRows`. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -197,8 +198,15 @@ public struct FetchPageTool: AgentTool {
         return (framed(page), page.text.count)
     }
 
-    /// A page's title and description, and all of its own text; nil when it can't be read.
-    func page(at raw: String) async -> (header: String, text: String)? {
+    /// A page's title and description, and all of its own text. For a question about a day, its lines and boxes too.
+    struct Page {
+        let header: String
+        let text: String
+        var outline: [PageOutline.Line] = []
+    }
+
+    /// Nil when it can't be read.
+    func page(at raw: String) async -> Page? {
         guard let url = Self.validatedURL(raw), await !resolvesPrivate(url) else { return nil }
         do {
             let (data, response) = try await fetcher.fetch(Self.pageRequest(for: url))
@@ -208,13 +216,16 @@ public struct FetchPageTool: AgentTool {
             )
             let text = HTMLTextExtractor.text(from: html)
             guard !text.isEmpty else { return nil }
-            return (Self.header(for: url, html: html), text)
+            return Page(
+                header: Self.header(for: url, html: html), text: text,
+                outline: AskedDay.today == nil ? [] : PageOutline.lines(from: html)
+            )
         } catch {
             return nil
         }
     }
 
-    func framed(_ page: (header: String, text: String)) -> String {
+    func framed(_ page: Page) -> String {
         Self.frame(header: page.header, text: page.text, cap: maxCharacters)
     }
 }

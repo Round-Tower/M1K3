@@ -17,6 +17,7 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.8 (the measurements are with `DayWords`, the other half).
 //  Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — "30 August 1905" is no longer last Monday. Confidence 0.9.
 
 import Foundation
 
@@ -24,6 +25,8 @@ enum PageDays {
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     private static let month = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?"
         + "|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    /// Listings shout: "JAN 10 2027".
+    private static let anyMonth = "(?:\(month)|\(month.uppercased()))"
     private static let weekday = "(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?"
     private static let ordinal = "(?:st|nd|rd|th)?"
 
@@ -33,8 +36,8 @@ enum PageDays {
     )
     /// Any date with a month in words: 1 to 3 are day, month, year; 4 to 6 month, day, year.
     private static let date = expression(
-        "(?<![\\d/.:-])(?:(\\d{1,2})\(ordinal)(?: of)? (\(month))\\.?(?:,? (20\\d\\d))?"
-            + "|(\(month))\\.? (\\d{1,2})\(ordinal)(?:,? (20\\d\\d))?)(?![a-z0-9])"
+        "(?<![\\d/.:-])(?:(\\d{1,2})\(ordinal)(?: of)? (\(anyMonth))\\.?(?:(?:, ?| )(20\\d\\d))?"
+            + "|(\(anyMonth))\\.? (\\d{1,2})\(ordinal)(?:(?:, ?| )(20\\d\\d))?)(?![a-z0-9])"
     )
 
     /// A list that puts the month in a heading and only "Saturday 2nd" under it. Read left to right: 1 is the month of a full
@@ -47,6 +50,9 @@ enum PageDays {
 
     /// The weekday a date is written after: "Sat 27 Dec", "Monday, 28 December".
     private static let weekdayBefore = expression("(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:s|nes|rs|ur)?(?:day)?,? $")
+
+    /// A year outside this century, after a date.
+    private static let longAgo = expression("^,? ?\\d{4}(?!\\d)")
 
     private static func expression(_ pattern: String) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern)
@@ -148,18 +154,21 @@ enum PageDays {
     }
 
     /// Every date in `text` with its month in words, and how many days from now it is.
-    private static func dates(
-        in text: String, today: Date, calendar: Calendar
+    static func dates(
+        in text: String, today: Date, calendar: Calendar = .current
     ) -> [(range: NSRange, days: Int, hasYear: Bool)] {
         guard let date else { return [] }
         let source = text as NSString
+        // Most lines have none, and a page has thousands: the calendar waits until one does.
+        let found = date.matches(in: text, range: NSRange(location: 0, length: source.length))
+        guard !found.isEmpty else { return [] }
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
         // Noon to noon: where the clocks change at midnight, a day counted from its start can come out as none.
         let start = gregorian.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today
         let now = gregorian.component(.year, from: today)
         let todaysWeekday = gregorian.component(.weekday, from: start) - 1
-        return date.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
+        return found.compactMap { match in
             func group(_ index: Int) -> String? {
                 let range = match.range(at: index)
                 return range.location == NSNotFound ? nil : source.substring(with: range)
@@ -179,6 +188,10 @@ enum PageDays {
             let before = NSRange(location: max(0, match.range.location - 12), length: min(12, match.range.location))
             let named = weekdayBefore?.firstMatch(in: text, range: before)
                 .flatMap { weekdays.firstIndex(of: source.substring(with: $0.range(at: 1))) }
+            // "30 August 1905" is not the nearest one. After a weekday, four digits are the time: "Sun 27 Dec 1945 Munster v Leinster".
+            let after = NSRange(location: NSMaxRange(match.range), length: min(7, source.length - NSMaxRange(match.range)))
+            guard named != nil || longAgo?.firstMatch(in: source.substring(with: after), range: NSRange(location: 0, length: after.length)) == nil
+            else { return nil }
             let near = (now - 1 ... now + 1).compactMap(away).filter { days in
                 named.map { (todaysWeekday + days + 7000) % 7 == $0 } ?? true
             }

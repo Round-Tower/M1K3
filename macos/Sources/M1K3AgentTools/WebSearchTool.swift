@@ -43,6 +43,7 @@
 //  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — with a `PassageRanker` on, the best passages of four pages are read instead of the top of the first. Confidence 0.75.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — for a question about a day (`AskedDay`), the passages and snippets say which day. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — and that day's own lines are read again, last (`DayRows`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -196,8 +197,20 @@ public struct WebSearchTool: AgentTool {
         }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
             + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
-        // All of it, so the last page's passage is never the one cut: about 3,300 characters, and never past the ceiling.
-        return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
+            + daysOwnLines(of: full, readFirst: read.map(\.page), candidates)
+        // All of it, so what is read last is never the part cut: about 3,300 characters, up to 800 more for a day's own lines
+        // (`DayRows`), and never past the ceiling.
+        return ToolResult(output: output, promptBudget: min(output.count, AskedDay.today == nil ? Self.passagesPromptCeiling : Self.dayPromptCeiling))
+    }
+
+    /// Asked about a day: its own lines of each page, to be read last.
+    private func daysOwnLines(
+        of pages: [Int: FetchPageTool.Page], readFirst: [Int], _ candidates: [WebSearchResult]
+    ) -> String {
+        guard let today = AskedDay.today else { return "" }
+        return DayRows.note(
+            pages.mapValues(\.outline), readFirst: readFirst, today: today, days: AskedDay.days, towards: AskedDay.towards
+        ) { candidates[$0].url } ?? ""
     }
 
     private static func isThin(_ text: String) -> Bool {
@@ -207,13 +220,13 @@ public struct WebSearchTool: AgentTool {
     /// Every page at once, by its place in `candidates`. A page still loading `patience` after the first real one is left.
     private func readTogether(
         _ candidates: [WebSearchResult], with reader: FetchPageTool
-    ) async -> [Int: (header: String, text: String)] {
-        enum Arrival { case page(Int, (header: String, text: String)?), timeUp }
+    ) async -> [Int: FetchPageTool.Page] {
+        enum Arrival { case page(Int, FetchPageTool.Page?), timeUp }
         return await withTaskGroup(of: Arrival.self) { group in
             for (index, result) in candidates.enumerated() {
                 group.addTask { .page(index, await reader.page(at: result.url)) }
             }
-            var pages: [Int: (header: String, text: String)] = [:]
+            var pages: [Int: FetchPageTool.Page] = [:]
             var waiting = candidates.count
             var timing = false
             while waiting > 0, let arrival = await group.next() {
@@ -236,6 +249,8 @@ public struct WebSearchTool: AgentTool {
 
     /// The most a search's list and passages may take of a prompt, whatever the titles run to.
     static let passagesPromptCeiling = 4800
+    /// With a day's own lines after them.
+    static let dayPromptCeiling = 5600
 
     private struct PageRead {
         let result: WebSearchResult
