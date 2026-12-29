@@ -127,8 +127,8 @@ python3 -m pytest -q tools/asc
 ```
 
 Not readable by API, so never claimed: the App Privacy label (confirm
-"Data Not Collected" is PUBLISHED in ASC) and featuring nominations (ASC UI
-only — the paste-ready text is `fastlane/FEATURING_NOMINATION.md`).
+"Data Not Collected" is PUBLISHED in ASC). Featuring nominations have an API since 3.8 (`/v1/nominations`,
+`submitted: false` saves a draft) and no tool here yet; the text is `fastlane/FEATURING_NOMINATION.md`.
 
 <!--
 Signed: Kev + claude-fable-5.1, 2026-09-15, Confidence 0.85

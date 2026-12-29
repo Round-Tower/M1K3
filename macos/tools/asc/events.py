@@ -124,6 +124,9 @@ Review: Kev + claude-opus-5-5, 2026-12-11 (that first real refresh) — Apple an
   copy PATCH on the PUBLISHED christmas-2026, with 409 STATE_ERROR.UPDATE_LOCALIZATION_NOT_ALLOWED; nothing changed
   (read back: 12 locales, both stills each). PUBLISHED is refused up front now, pointing at `create`. APPROVED /
   ACCEPTED / REJECTED stay allowed and unmeasured. Confidence 0.7.
+Review: Kev + claude-opus-5-6, 2026-12-29 (lunar-new-year-2027 was drafted with stills, then its films were made) —
+  `refresh` takes a DRAFT too, the only way to swap media on one: `create --event` skips a locale that exists.
+  Confidence 0.8.
 """
 from __future__ import annotations
 
@@ -734,12 +737,11 @@ def update(event_id: str, spec_path: Path, dry_run: bool) -> int:
     return 0
 
 
-# A live event's states `refresh` may edit; the rest are refused with the reason.
-REFRESHABLE = {"APPROVED", "ACCEPTED", "REJECTED"}
+# The states `refresh` may edit; the rest are refused with the reason.
+REFRESHABLE = {"DRAFT", "APPROVED", "ACCEPTED", "REJECTED"}
 NOT_REFRESHABLE = {
     "PUBLISHED": ("Apple refuses edits to a PUBLISHED event (409 STATE_ERROR.UPDATE_LOCALIZATION_NOT_ALLOWED, measured "
                   "2026-12-11 on christmas-2026): make a new event with `events.py create` and let this one run out"),
-    "DRAFT": "a DRAFT is fixed with `events.py update` (and `create --event` for media)",
     "READY_FOR_REVIEW": "it is queued for review: let that finish, or pull it in App Store Connect",
     "WAITING_FOR_REVIEW": "it is waiting for review: let that finish, or pull it in App Store Connect",
     "IN_REVIEW": "it is in review now",
@@ -779,7 +781,7 @@ def refresh(event_id: str, spec_path: Path, art_dir: Path | None, dry_run: bool)
         bail(f"read event {event_id}", ev)
     state = ev["data"]["attributes"].get("eventState")
     if state not in REFRESHABLE:
-        reason = NOT_REFRESHABLE.get(state, "refresh edits only APPROVED, ACCEPTED or REJECTED events (Apple locks a PUBLISHED one)")
+        reason = NOT_REFRESHABLE.get(state, "refresh edits only DRAFT, APPROVED, ACCEPTED or REJECTED events (Apple locks a PUBLISHED one)")
         raise SystemExit(f"event {event_id} is {state}: {reason}")
     live = {loc["attributes"]["locale"]: loc for loc in paginate(f"/v1/appEvents/{event_id}/localizations?limit=50")}
     if missing := [locale for locale in table if locale not in live]:
@@ -976,7 +978,7 @@ def main() -> int:
     u.add_argument("--event", required=True, help="appEvents id of a DRAFT")
     u.add_argument("--spec", required=True, type=Path)
     u.add_argument("--dry-run", action="store_true")
-    r = sub.add_parser("refresh", help="an APPROVED (not yet published) event's copy and media, in place; never submits")
+    r = sub.add_parser("refresh", help="a DRAFT or APPROVED (not yet published) event's copy and media, in place; never submits")
     r.add_argument("--event", required=True, help="appEvents id of a live event")
     r.add_argument("--spec", required=True, type=Path)
     r.add_argument("--art-dir", type=Path, default=None,
