@@ -4,15 +4,24 @@
 //
 //  The lines of a page that belong to the day a question asks about, lifted out word for word and read last, next to the
 //  question. A results page lists twenty matches; asked how Leinster did on Sunday, Lil had the right row in front of it and
-//  still answered with a score from another (0 to 5 right in 20). With that day's two lines set beside the question it was
-//  right 18 times in 18 (2026-12-29).
+//  still answered with a score from another (0 to 5 right in 20). Handed that day's lines it reads them right.
 //
-//  A line that has the day in it opens a row, and the lines under it follow until one has another day.
+//  What goes with a date is read off the page's boxes (`PageOutline`), because the text can't say: a results page puts the day
+//  above its matches, a gig listing below its act, and there the words after a date are the next night's.
+//    1. The card: the largest box round the asked date with no other day in it, its title included.
+//    2. Then the boxes after it, until one has a date: the matches under a heading.
 //
-//  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.7. Prior: none (new file).
+//  Measured on Lil, 24 unseen questions, four answers each, marked blind: 58 of 96 right without, 89 with the first version,
+//  which had no boxes. That one paired 14 of 48 unseen pages wrong, most of them listings; the boxes, 1 of the same 48.
+//
+//  English dates only (`PageDays`). A page's own "last updated" is not its last match.
+//
+//  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.8. The boxes, ranges and whole sentences are a challenger's finds.
+//  Prior: none (new file).
 //
 
 import Foundation
+import M1K3Inference
 
 enum DayRows {
     /// Characters lifted from one page, and from all of them.
@@ -20,47 +29,51 @@ enum DayRows {
     static let inAll = 800
     /// What is read of a page: a season's list runs long, a page's comments are not a list.
     static let deepest = 40000
-    /// Words before a date on its own line that go with it ("Ospreys 7-45 Leinster, 4 Dec").
-    static let before = 120
+    /// Words before a date on its own line that go with it ("Ospreys 7-45 Leinster, 4 Dec"), and all that a sentence keeps.
+    private static let before = 120
+    private static let sentence = 300
+    /// Characters of a card read above its date.
+    private static let above = 240
 
-    /// A page's lines for `wanted`, days counted from `today`. `names`: what the question calls them.
-    static func lines(in text: String, today: Date, wanted: Set<Int>, names: [Int: String?] = [:]) -> String? {
-        lines(of: rows(of: text, today: today), today: today, wanted: wanted, names: names)
+    typealias Found = (range: NSRange, days: Int, hasYear: Bool)
+
+    struct Row {
+        let text: String
+        let shared: Int
+        var dates: [Found]
     }
 
-    private typealias Row = (text: String, days: [(range: NSRange, days: Int, hasYear: Bool)])
+    // MARK: - What is read last
 
-    private static func rows(of text: String, today: Date) -> [Row] {
-        let read = text.prefix(deepest).split(whereSeparator: \.isNewline).filter(isRead).enumerated().map {
-            PagePassages.Passage(page: 0, order: $0.offset, text: $0.element.filter { $0.utf8.count <= PagePassages.characterBytes })
-        }
-        return PageDays.withMonths(read, today: today).map { ($0.text, PageDays.dates(in: $0.text, today: today)) }
-    }
-
-    private static func lines(of rows: [Row], today: Date, wanted: Set<Int>, names: [Int: String?]) -> String? {
+    /// Each page's lines for the day, the pages already read from first. Nil when none has any.
+    /// `towards`: the question asks for the next one (1) or the last (-1), so the day is the nearest that way in the pages
+    /// that were read: a birthday on a page nobody chose doesn't get to name it.
+    static func note(
+        _ pages: [Int: [PageOutline.Line]], readFirst: [Int], today: Date, days: [Int: String?], towards: Int?,
+        address: (Int) -> String
+    ) -> String? {
+        let rows = pages.mapValues { rows(of: $0, today: today) }
+        let wanted = days.isEmpty ? nearest(readFirst.compactMap { rows[$0]?.flatMap(ends) }, towards: towards) : Set(days.keys)
         guard !wanted.isEmpty else { return nil }
-        var blocks: [[String]] = []
-        var open = false
-        for (line, dates) in rows {
-            guard !dates.isEmpty else {
-                if open { blocks[blocks.count - 1].append(line) }
-                continue
-            }
-            open = false
-            guard let first = dates.firstIndex(where: { wanted.contains($0.days) }) else { continue }
-            let source = line as NSString
-            let start = first == 0 ? max(0, dates[first].range.location - before) : dates[first].range.location
-            let next = dates[first...].first { !wanted.contains($0.days) }
-            let end = next?.range.location ?? source.length
-            blocks.append([source.substring(with: NSRange(location: start, length: end - start))])
-            open = next == nil
+        var found: [String] = []
+        var left = inAll
+        for page in readFirst + pages.keys.sorted().filter({ !readFirst.contains($0) }) {
+            guard let lines = rows[page].flatMap({ packed(blocks(in: $0, for: wanted), today: today, names: days) }), lines.count <= left
+            else { continue }
+            left -= lines.count
+            found.append("\(URL(string: address(page))?.host() ?? address(page)):\n\(lines)")
         }
+        guard !found.isEmpty else { return nil }
+        let day = days.isEmpty ? "On the \(towards == 1 ? "next" : "last") day they list" : "On the day they asked about"
+        return "\n\n\(day), the pages above have:\n" + found.joined(separator: "\n")
+    }
 
+    private static func packed(_ blocks: [[String]], today: Date, names: [Int: String?]) -> String? {
         var kept: [String] = []
         var left = perPage
         for block in blocks where saysMoreThanTheDay(block) {
             for line in block {
-                let line = String(PageDays.marked(line, today: today, days: names).prefix(300)).trimmingCharacters(in: .whitespaces)
+                let line = String(PageDays.marked(line, today: today, days: names).prefix(sentence)).trimmingCharacters(in: .whitespaces)
                 // A sentence said twice is read once; a table's "0.0 mm" is not a repeat.
                 guard !line.isEmpty, line.count < 20 || !kept.contains(line) else { continue }
                 guard line.count <= left else { left = 0; break }
@@ -72,24 +85,216 @@ enum DayRows {
         return kept.isEmpty ? nil : kept.joined(separator: "\n")
     }
 
-    /// What is read last: each page's lines for the day, the pages already read from first. Nil when none has any.
-    /// `towards`: the question asks for the next one (1) or the last (-1), so the day is the nearest the pages list that way.
-    static func note(
-        _ pages: [Int: String], readFirst: [Int], today: Date, days: [Int: String?], towards: Int?, address: (Int) -> String
-    ) -> String? {
-        let rows = pages.mapValues { rows(of: $0, today: today) }
-        let wanted = days.isEmpty ? nearest(rows.values.map { $0.flatMap { $0.days.map(\.days) } }, towards: towards) : Set(days.keys)
-        var found: [String] = []
-        var left = inAll
-        for page in readFirst + pages.keys.sorted().filter({ !readFirst.contains($0) }) {
-            guard let rows = rows[page], let lines = lines(of: rows, today: today, wanted: wanted, names: days), lines.count <= left
-            else { continue }
-            left -= lines.count
-            found.append("\(URL(string: address(page))?.host() ?? address(page)):\n\(lines)")
+    // MARK: - A page's rows
+
+    private static func rows(of page: [PageOutline.Line], today: Date) -> [Row] {
+        var read: [PagePassages.Passage] = []
+        var shared: [Int] = []
+        var fewest = Int.max
+        var size = 0
+        for line in page {
+            size += line.text.count + 1
+            if size > deepest { break }
+            // A line that is left out still counts as distance.
+            fewest = min(fewest, line.shared)
+            // Windows line endings leave lines of nothing.
+            let text = line.text.filter { $0.utf8.count <= PagePassages.characterBytes }.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, isRead(text) else { continue }
+            read.append(.init(page: 0, order: read.count, text: text))
+            shared.append(fewest)
+            fewest = .max
         }
-        guard !found.isEmpty else { return nil }
-        let day = days.isEmpty ? "On the \(towards == 1 ? "next" : "last") day they list" : "On the day they asked about"
-        return "\n\n\(day), the pages above have:\n" + found.joined(separator: "\n")
+        return zip(PageDays.withMonths(read, today: today), shared).map { passage, shared in
+            Row(text: passage.text, shared: shared, dates: withYears(PageDays.dates(in: passage.text, today: today), in: passage.text))
+        }
+    }
+
+    /// Not a script's data, a link for a keyboard, or the day the page itself was written.
+    private static func isRead(_ line: String) -> Bool {
+        line.components(separatedBy: "\":").count < 3 && line.components(separatedBy: "\\\"").count < 3
+            && !["skip to", "published", "updated", "posted", "last updated", "last confirmed", "last modified", "choose date"]
+            .contains { line.prefix(20).lowercased().hasPrefix($0) }
+    }
+
+    /// A strip of days to click on ("Mon", "30", "Tue") has nothing under any of them. A forecast's degrees are something.
+    private static func saysMoreThanTheDay(_ block: [String]) -> Bool {
+        block.contains { $0.contains("°") } || block.joined(separator: " ").lowercased().split { !$0.isLetter }
+            .count { $0.count > 2 && !dayNames.contains($0.prefix(3)) } >= 2
+    }
+
+    private static let dayNames: Set<Substring> = [
+        "mon", "tue", "wed", "thu", "fri", "sat", "sun", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
+        "nov", "dec",
+    ]
+
+    // MARK: - What goes with a date
+
+    /// The lines for a day: those that have it written, or where none does, those whose run of days it falls inside.
+    private static func blocks(in rows: [Row], for wanted: Set<Int>) -> [[String]] {
+        let written = cards(in: rows, for: wanted).filter(saysMoreThanTheDay)
+        guard written.isEmpty else { return written }
+        return cards(in: rows.map { row in
+            guard let run = runs(in: row).first(where: { !wanted.isDisjoint(with: $0.over) }),
+                  let day = wanted.first(where: run.over.contains)
+            else { return row }
+            return Row(text: row.text, shared: row.shared, dates: [(run.range, day, false)])
+        }, for: wanted)
+    }
+
+    private static func cards(in rows: [Row], for wanted: Set<Int>) -> [[String]] {
+        func isAnotherDays(_ row: Int) -> Bool {
+            !rows[row].dates.isEmpty && !rows[row].dates.contains { wanted.contains($0.days) }
+        }
+        func shared(_ row: Int) -> Int {
+            row <= 0 || row >= rows.count ? -1 : rows[row].shared
+        }
+        /// The box one size up from these rows.
+        func wider(_ box: Range<Int>) -> Range<Int> {
+            let around = max(shared(box.lowerBound), shared(box.upperBound))
+            guard around >= 0 else { return box }
+            var first = box.lowerBound, end = box.upperBound
+            while shared(first) >= around {
+                first -= 1
+            }
+            while shared(end) >= around {
+                end += 1
+            }
+            return first ..< end
+        }
+        func size(_ box: Range<Int>) -> Int {
+            box.reduce(0) { $0 + rows[$1].text.count + 1 }
+        }
+
+        var found: [[String]] = []
+        var done = 0
+        for row in rows.indices where row >= done {
+            guard let line = piece(of: rows[row], for: wanted) else { continue }
+            var card = row ..< row + 1
+            var around = wider(card)
+            while around != card, !around.contains(where: isAnotherDays), around.lowerBound >= done, size(around) <= perPage {
+                card = around
+                around = wider(card)
+            }
+            // A day over several boxes: each one after it, as long as none has a date of its own.
+            var end = card.upperBound
+            while end < around.upperBound, line.isOpen {
+                var next = end + 1
+                while next < around.upperBound, shared(next) > shared(end) {
+                    next += 1
+                }
+                if (end ..< next).contains(where: { !rows[$0].dates.isEmpty }) { break }
+                end = next
+            }
+            var top = row
+            var room = above
+            while top > card.lowerBound, rows[top - 1].text.count < room {
+                top -= 1
+                room -= rows[top].text.count + 1
+            }
+            found.append((top ..< end).map { piece(of: rows[$0], for: wanted)?.text ?? rows[$0].text })
+            done = end
+        }
+        return found
+    }
+
+    /// The part of a row that is about the day. `isOpen`: nothing on it is about another, so what follows may be the day's too.
+    private static func piece(of row: Row, for wanted: Set<Int>) -> (text: String, isOpen: Bool)? {
+        let dates = row.dates
+        guard let first = dates.firstIndex(where: { wanted.contains($0.days) }) else { return nil }
+        let source = row.text as NSString
+        // A sentence says what happens before it says when ("we re-open on Sun 27 Dec. We close early on Thu 31 Dec"): cut
+        // between two dates, each would get the other's verb. Only a row that opens with its date is cut.
+        if saysMoreThanTheDay([source.substring(to: dates[0].range.location)]) {
+            let start = max(0, dates[first].range.location - sentence / 2)
+            let length = min(source.length - start, sentence)
+            return (source.substring(with: NSRange(location: start, length: length)), dates.allSatisfy { wanted.contains($0.days) })
+        }
+        // "Closed 24 to 26 December and 1 January": the word that matters is before the first of them.
+        var from = first
+        while from > 0, isJoined(dates[from - 1].range, dates[from].range, in: source) {
+            from -= 1
+        }
+        let start = from == 0 ? max(0, dates[0].range.location - before) : dates[from].range.location
+        var last = first
+        while last + 1 < dates.count,
+              wanted.contains(dates[last + 1].days) || isJoined(dates[last].range, dates[last + 1].range, in: source)
+        {
+            last += 1
+        }
+        let end = last + 1 < dates.count ? dates[last + 1].range.location : source.length
+        return (source.substring(with: NSRange(location: start, length: end - start)), last + 1 == dates.count)
+    }
+
+    // MARK: - Runs of days
+
+    private static let joining = expression(
+        "^[\\s,.]*(?:-|–|—|\u{2011}|to|until|till|and|&|through)?\\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? )?$"
+    )
+    private static let through = expression("-|–|—|\u{2011}|to|until|till|through")
+    /// "26 to" in front of "29 December".
+    private static let runStart = expression("(?:^|[^\\d:.])(\\d{1,2})(?:st|nd|rd|th)? ?(?:-|–|—|\u{2011}|to|until|till) ?$")
+
+    private static func expression(_ pattern: String) -> NSRegularExpression? {
+        try? NSRegularExpression(pattern: pattern)
+    }
+
+    private static func between(_ one: NSRange, _ two: NSRange) -> NSRange {
+        NSRange(location: NSMaxRange(one), length: max(0, two.location - NSMaxRange(one)))
+    }
+
+    private static func matches(_ expression: NSRegularExpression?, _ text: String) -> Bool {
+        expression?.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+    }
+
+    /// Two dates with only a dash, a comma or a small word between them.
+    private static func isJoined(_ one: NSRange, _ two: NSRange, in source: NSString) -> Bool {
+        let gap = between(one, two)
+        return gap.length < 24 && matches(joining, source.substring(with: gap))
+    }
+
+    /// "15 December - 29 December 2027": the first is that year's too, not the nearest December.
+    private static func withYears(_ dates: [Found], in text: String) -> [Found] {
+        var dates = dates
+        let source = text as NSString
+        for index in dates.indices.dropLast().reversed() where !dates[index].hasYear && dates[index + 1].hasYear
+            && isJoined(dates[index].range, dates[index + 1].range, in: source)
+        {
+            for year in [365, 366, 0] where dates[index].days + year <= dates[index + 1].days {
+                dates[index].days += year
+                dates[index].hasYear = year > 0
+                break
+            }
+        }
+        return dates
+    }
+
+    /// The days a row runs over: "26 to 29 December", "20 Dec until 4 Jan".
+    private static func runs(in row: Row) -> [(range: NSRange, over: ClosedRange<Int>)] {
+        let source = row.text as NSString
+        return row.dates.indices.compactMap { index in
+            let (range, day, _) = row.dates[index]
+            if index + 1 < row.dates.count {
+                let next = row.dates[index + 1]
+                if next.days > day, isJoined(range, next.range, in: source), matches(through, source.substring(with: between(range, next.range))) {
+                    return (NSUnionRange(range, next.range), day ... next.days)
+                }
+            }
+            // The first of the two with no month: as many days back as the numbers say.
+            let lead = source.substring(with: NSRange(location: max(0, range.location - 12), length: min(12, range.location)))
+            guard let match = runStart?.firstMatch(in: lead, range: NSRange(location: 0, length: (lead as NSString).length)),
+                  let from = Int((lead as NSString).substring(with: match.range(at: 1))),
+                  let to = Int(source.substring(with: range).prefix(while: \.isNumber)), from < to
+            else { return nil }
+            return (range, day - (to - from) ... day)
+        }
+    }
+
+    // MARK: - Next and last
+
+    /// The days that can be the next or the last: a run's start is neither while it is still on.
+    private static func ends(_ row: Row) -> [Int] {
+        let begun = runs(in: row).filter { $0.over.lowerBound < 0 && $0.over.upperBound >= 0 }.map(\.over.lowerBound)
+        return row.dates.map(\.days).filter { !begun.contains($0) }
     }
 
     /// The nearest day after today, or before it. Only from a list: one or two dates on a page say when it was written.
@@ -98,22 +303,4 @@ enum DayRows {
         let there = pages.filter { Set($0).count >= 3 }.joined().filter { $0 * towards > 0 }
         return (towards > 0 ? there.min() : there.max()).map { [$0] } ?? []
     }
-
-    /// Not a script's data, a link for a keyboard, or the day the page itself was written.
-    private static func isRead(_ line: Substring) -> Bool {
-        line.components(separatedBy: "\":").count < 3 && line.components(separatedBy: "\\\"").count < 3
-            && !["skip to", "published", "updated", "posted", "last updated", "last confirmed", "last modified", "choose date"]
-            .contains { line.prefix(20).trimmingCharacters(in: .whitespaces).lowercased().hasPrefix($0) }
-    }
-
-    /// A strip of days to click on ("Mon", "30", "Tue") has nothing under any of them.
-    private static func saysMoreThanTheDay(_ block: [String]) -> Bool {
-        block.joined(separator: " ").lowercased().split { !$0.isLetter }
-            .count { $0.count > 2 && !dayNames.contains($0.prefix(3)) } >= 2
-    }
-
-    private static let dayNames: Set<Substring> = [
-        "mon", "tue", "wed", "thu", "fri", "sat", "sun", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
-        "nov", "dec",
-    ]
 }

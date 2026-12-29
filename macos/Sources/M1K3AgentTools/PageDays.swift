@@ -25,6 +25,8 @@ enum PageDays {
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     private static let month = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?"
         + "|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    /// Listings shout: "JAN 10 2027".
+    private static let anyMonth = "(?:\(month)|\(month.uppercased()))"
     private static let weekday = "(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?"
     private static let ordinal = "(?:st|nd|rd|th)?"
 
@@ -34,8 +36,8 @@ enum PageDays {
     )
     /// Any date with a month in words: 1 to 3 are day, month, year; 4 to 6 month, day, year.
     private static let date = expression(
-        "(?<![\\d/.:-])(?:(\\d{1,2})\(ordinal)(?: of)? (\(month))\\.?(?:,? (20\\d\\d))?"
-            + "|(\(month))\\.? (\\d{1,2})\(ordinal)(?:,? (20\\d\\d))?)(?![a-z0-9]|,? \\d{4}(?!\\d))"
+        "(?<![\\d/.:-])(?:(\\d{1,2})\(ordinal)(?: of)? (\(anyMonth))\\.?(?:(?:, ?| )(20\\d\\d))?"
+            + "|(\(anyMonth))\\.? (\\d{1,2})\(ordinal)(?:(?:, ?| )(20\\d\\d))?)(?![a-z0-9]|,? ?\\d{4}(?!\\d))"
     )
 
     /// A list that puts the month in a heading and only "Saturday 2nd" under it. Read left to right: 1 is the month of a full

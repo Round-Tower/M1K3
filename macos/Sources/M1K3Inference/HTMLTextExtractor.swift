@@ -34,7 +34,7 @@ public enum HTMLTextExtractor {
 
     /// `tag`, compiled once: a page has tens of thousands.
     // swiftlint:disable:next force_try
-    private static let tagExpression = try! NSRegularExpression(pattern: tag)
+    static let tagExpression = try! NSRegularExpression(pattern: tag)
 
     /// The most HTML any page read looks at, in UTF-8 bytes. The text a model sees is the page's top (a
     /// few thousand characters), so a megabyte reaches it on any real page. Bytes, not Characters: one
@@ -88,12 +88,14 @@ public enum HTMLTextExtractor {
         work = decodeEntities(work)
         let lines = work
             .components(separatedBy: "\n")
-            .map { line in
-                line.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespaces)
-            }
+            .map(tidied)
             .filter { !$0.isEmpty }
         return lines.joined(separator: "\n")
+    }
+
+    /// One line with its runs of spaces closed up.
+    static func tidied(_ line: String) -> String {
+        line.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 
     /// Each opener through its closer becomes one space, in one pass. The lazy regex this replaces

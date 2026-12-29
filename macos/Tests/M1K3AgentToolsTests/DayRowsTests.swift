@@ -2,32 +2,46 @@
 //  DayRowsTests.swift
 //  M1K3AgentToolsTests
 //
-//  The shapes are real pages' (saved 2026-12-28), shortened.
+//  The shapes are real pages' (saved 2026-12-28 and 29), shortened.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.85. Prior: none (new file).
 //
 
 import Foundation
 @testable import M1K3AgentTools
+import M1K3Inference
 import Testing
 
 struct DayRowsTests {
     /// Monday 28 December 2026, noon.
     private static let monday = ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z") ?? .distantPast
 
+    /// wetalkrugby.com: the day over its match.
     private static let results = """
-    Leinster Results
-    19:45 Sat 2 Jan Sat 19:45 UTC URC
-    LE Leinster UL Ulster
-    December 2026
-    19:45 Sun 27 Dec FT Sun 27 Dec URC · R8
-    MU Munster 24 LE Leinster 7
-    17:30 Sat 19 Dec FT Sat 19 Dec URC · R7
-    LE Leinster 39 GL Glasgow Warriors 14
+    <h1>Leinster Results</h1><ul>
+    <li><a><div><b>19:45</b> <b>Sat 2 Jan</b></div><div>Leinster v Ulster</div></a></li></ul>
+    <h3>December 2026</h3><ul>
+    <li><a><div><b>19:45</b> <b>Sun 27 Dec</b> FT</div><div><span>Munster</span><span>24</span><span>Leinster</span><span>7</span></div></a></li>
+    <li><a><div><b>17:30</b> <b>Sat 19 Dec</b> FT</div><div>Leinster 39 Glasgow Warriors 14</div></a></li></ul>
     """
 
-    private func note(_ page: String, _ days: [Int: String?], towards: Int? = nil) -> String? {
-        DayRows.note([0: page], readFirst: [0], today: Self.monday, days: days, towards: towards) { _ in "https://example.com/results" }
+    /// vicarstreet.com: the night under its act.
+    private static let gigs = """
+    <div class="gigs">
+    <div><h2>Dedication To Phil Lynott</h2><p>January 4th,2027</p><p>Vicar Street</p><a>Tickets</a></div>
+    <div><h2>Demetri Martin</h2><p>March 22nd,2027</p><p>Vicar Street</p><a>Tickets</a></div>
+    </div>
+    """
+
+    private func note(_ html: String, _ days: [Int: String?], towards: Int? = nil) -> String? {
+        DayRows.note([0: PageOutline.lines(from: html)], readFirst: [0], today: Self.monday, days: days, towards: towards) { _ in
+            "https://example.com/results"
+        }
+    }
+
+    /// Only the lines, without the words that introduce them.
+    private func lines(_ html: String, _ days: [Int: String?], towards: Int? = nil) -> [String] {
+        note(html, days, towards: towards)?.components(separatedBy: "example.com:\n").last?.components(separatedBy: "\n") ?? []
     }
 
     @Test("a day's row is lifted out with the line under it, and stops at the next day")
@@ -37,9 +51,22 @@ struct DayRowsTests {
 
         On the day they asked about, the pages above have:
         example.com:
-        19:45 Sun 27 Dec (yesterday) FT Sun 27 Dec (yesterday) URC · R8
-        MU Munster 24 LE Leinster 7
+        19:45 Sun 27 Dec (yesterday) FT
+        Munster 24 Leinster 7
         """)
+    }
+
+    @Test("a night under its act takes the act's name with it, and nothing of the next one")
+    func dateBelow() {
+        #expect(lines(Self.gigs, [7: nil]) == ["Dedication To Phil Lynott", "January 4th,2027", "Vicar Street", "Tickets"])
+        #expect(lines(Self.gigs, [84: nil]).first == "Demetri Martin")
+    }
+
+    @Test("a heading's matches follow it, box after box, until the next heading")
+    func headingOverMany() {
+        let day = { (name: String, games: [String]) in "<h3>\(name)</h3>" + games.map { "<div><div><p>\($0)</p></div></div>" }.joined() }
+        let page = "<main>" + day("Sunday 27th December", ["Palace 1 Arsenal 1", "United 2 Forest 0"]) + day("Monday 28th December", ["Hull 3 Leeds 3"]) + "</main>"
+        #expect(lines(page, [-1: nil]) == ["Sunday 27th December (yesterday)", "Palace 1 Arsenal 1", "United 2 Forest 0"])
     }
 
     @Test("the next one and the last one are the nearest days the page lists")
@@ -49,21 +76,40 @@ struct DayRowsTests {
         let next = try #require(note(Self.results, [:], towards: 1))
         #expect(next.contains("On the next day they list") && next.contains("Ulster") && !next.contains("Munster"))
         // One date is when a page was written, not a list.
-        #expect(note("Story\n27 Dec 2026\nThe council met to talk about bins again", [:], towards: -1) == nil)
+        #expect(note("<p>Story</p><p>27 Dec 2026</p><p>The council met about the bins again</p>", [:], towards: -1) == nil)
     }
 
-    @Test("the last one is the latest across the pages, not each page's own")
+    @Test("only a page that was read says which day is the last, and another's own last is not it")
     func lastAcrossPages() throws {
-        let older = "Match report\nFri 4 Dec\nLeinster beat Ospreys away\nSat 28 Nov\nRound five report\nSat 21 Nov\nRound four report"
-        let read = try #require(DayRows.note([0: older, 1: Self.results], readFirst: [0, 1], today: Self.monday, days: [:], towards: -1) { "https://p\($0).com" })
-        #expect(read.contains("p1.com") && !read.contains("p0.com"))
+        let list = PageOutline.lines(from: Self.results)
+        let squad = PageOutline.lines(from: "<ul><li>Jack born 28 November</li><li>Cian born 27 December</li><li>Garry born 3 December</li></ul>")
+        let read = try #require(DayRows.note([0: squad, 1: list], readFirst: [1], today: Self.monday.addingTimeInterval(-3 * 86400), days: [:], towards: -1) { "https://p\($0).com" })
+        #expect(read.contains("p1.com:\n17:30 Sat 19 Dec (last Saturday)") && !read.contains("born"))
     }
 
-    @Test("a table of scores is read, repeats and all; a strip of days to click on is not")
-    func tablesNotCalendars() throws {
-        let sky = "Sunday 27th December\nPalace, 1. Arsenal, 1. Full time\nPalace\n1\nArsenal\n1\nFT\nFT\nMonday 28th December\nHull"
-        #expect(try #require(note(sky, [-1: nil])).hasSuffix("Palace\n1\nArsenal\n1\nFT\nFT"))
-        #expect(note("Sun 27 Dec\nMon\n28\nTue\n29\nWed\n30", [-1: nil]) == nil)
+    @Test("a run of days takes in the ones between, when no line has the day itself")
+    func runs() {
+        #expect(lines("<p>Racing festival at Leopardstown, 26 to 29 December</p>", [0: nil]) == ["Racing festival at Leopardstown, 26 to 29 December (tomorrow)"])
+        #expect(lines("<p>The panto is on from 20 Dec until 4 Jan every night</p>", [2: nil]).count == 1)
+        #expect(lines("<p>The panto was on from 20 Dec until 26 Dec every night</p>", [2: nil]).isEmpty)
+        // Still on, so its first night is not "the last one".
+        let page = "<ul><li>The Magnificent, 25 Nov - 30 Jan</li><li>Matinee for schools 18 Dec</li><li>Gala night 3 Jan</li></ul>"
+        #expect(lines(page, [:], towards: -1) == ["Matinee for schools 18 Dec"])
+    }
+
+    /// watershed.co.uk: cut between its dates, each got the other's verb.
+    @Test("a sentence is read whole, whatever other days it names")
+    func sentencesWhole() {
+        let said = "We re-open from noon on Sun 27 Dec. We close early on Thu 31 Dec."
+        #expect(lines("<p>\(said)</p>", [-1: nil]) == ["We re-open from noon on Sun 27 Dec. (yesterday) We close early on Thu 31 Dec. (this Thursday)"])
+    }
+
+    @Test("a table of scores is read, repeats and all, and so is a forecast; a strip of days to click on is not")
+    func tablesNotCalendars() {
+        let rows = { (cells: [String]) in "<table>" + cells.map { "<tr><td>\($0)</td></tr>" }.joined() + "</table>" }
+        #expect(lines("<h3>Sunday 27th December</h3>" + rows(["Palace", "1", "Arsenal", "1", "FT", "FT"]), [-1: nil]).suffix(6) == ["Palace", "1", "Arsenal", "1", "FT", "FT"])
+        #expect(lines("<div><p>Tue 29 Dec</p><p>overcast</p><p>4 °C</p></div>", [1: nil]) == ["Tue 29 Dec (tomorrow)", "overcast", "4 °C"])
+        #expect(note(rows(["Sun 27 Dec", "Mon", "28", "Tue", "29", "Wed", "30"]), [-1: nil]) == nil)
     }
 
     @Test("a page's own date, its script's data and a keyboard link are not its lines", arguments: [
@@ -72,18 +118,12 @@ struct DayRowsTests {
         "Skip to 27 December fixtures and results for every team",
     ])
     func notLines(_ line: String) {
-        #expect(note(line, [-1: nil]) == nil)
-    }
-
-    @Test("words before the date go with it, and another day's on the same line do not")
-    func withinALine() {
-        #expect(note("Munster 24-7 Leinster, full report, 27 Dec 2026, then Ulster away on 2 Jan 2027 in the cup", [-1: nil])?
-            .hasSuffix("Munster 24-7 Leinster, full report, 27 Dec 2026 (yesterday), then Ulster away on") == true)
+        #expect(note("<p>\(line)</p>", [-1: nil]) == nil)
     }
 
     @Test("one page takes no more than its share, all of them no more than the whole")
     func bounded() throws {
-        let long = "Sunday 27 December\n" + (1 ... 200).map { "Match number \($0) finished level" }.joined(separator: "\n")
+        let long = PageOutline.lines(from: "<h2>Sunday 27 December</h2>" + (1 ... 200).map { "<p>Match number \($0) finished level</p>" }.joined())
         let read = try #require(DayRows.note([0: long, 1: long, 2: long], readFirst: [2], today: Self.monday, days: [-1: nil], towards: nil) { "https://p\($0).com" })
         #expect(read.count < DayRows.inAll + 120)
         #expect(read.contains("p2.com") && !read.contains("p1.com"))
@@ -91,8 +131,14 @@ struct DayRowsTests {
 
     @Test("a character stacked with thousands of accents never reaches the model")
     func stackedAccents() throws {
-        let read = try #require(note("Sunday 27 December\nMunster beat Leinster e" + String(repeating: "\u{301}", count: 5000) + " away", [-1: nil]))
+        let read = try #require(note("<h2>Sunday 27 December</h2><p>Munster beat Leinster e" + String(repeating: "\u{301}", count: 5000) + " away</p>", [-1: nil]))
         #expect(read.utf8.count < 300)
+    }
+
+    @Test("a megabyte of dates is read in good time", .timeLimit(.minutes(1)))
+    func hostile() {
+        _ = note(String(repeating: "<div><p>27 December to 29 December 2026 and more", count: 20000), [-1: nil])
+        _ = note(String(repeating: "<b>27 Dec</b>", count: 70000), [:], towards: -1)
     }
 
     @Test("no day asked, or none of it on the page, adds nothing")

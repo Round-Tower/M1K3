@@ -197,10 +197,20 @@ public struct WebSearchTool: AgentTool {
         }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
             + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
-            + (today.flatMap { DayRows.note(full.mapValues(\.text), readFirst: read.map(\.page), today: $0, days: days, towards: AskedDay.towards) { candidates[$0].url } } ?? "")
+            + daysOwnLines(of: full, readFirst: read.map(\.page), candidates)
         // All of it, so what is read last is never the part cut: about 3,300 characters, up to 800 more for a day's own lines
         // (`DayRows`), and never past the ceiling.
         return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
+    }
+
+    /// Asked about a day: its own lines of each page, to be read last.
+    private func daysOwnLines(
+        of pages: [Int: FetchPageTool.Page], readFirst: [Int], _ candidates: [WebSearchResult]
+    ) -> String {
+        guard let today = AskedDay.today else { return "" }
+        return DayRows.note(
+            pages.mapValues(\.outline), readFirst: readFirst, today: today, days: AskedDay.days, towards: AskedDay.towards
+        ) { candidates[$0].url } ?? ""
     }
 
     private static func isThin(_ text: String) -> Bool {
@@ -210,13 +220,13 @@ public struct WebSearchTool: AgentTool {
     /// Every page at once, by its place in `candidates`. A page still loading `patience` after the first real one is left.
     private func readTogether(
         _ candidates: [WebSearchResult], with reader: FetchPageTool
-    ) async -> [Int: (header: String, text: String)] {
-        enum Arrival { case page(Int, (header: String, text: String)?), timeUp }
+    ) async -> [Int: FetchPageTool.Page] {
+        enum Arrival { case page(Int, FetchPageTool.Page?), timeUp }
         return await withTaskGroup(of: Arrival.self) { group in
             for (index, result) in candidates.enumerated() {
                 group.addTask { .page(index, await reader.page(at: result.url)) }
             }
-            var pages: [Int: (header: String, text: String)] = [:]
+            var pages: [Int: FetchPageTool.Page] = [:]
             var waiting = candidates.count
             var timing = false
             while waiting > 0, let arrival = await group.next() {
