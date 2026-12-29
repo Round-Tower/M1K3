@@ -69,7 +69,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-25 — `PlainTurnRoute.quickPick`: a pick off the retrieval vector, asked before `pick`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `PlainTurnRoute.checksLookups`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `PlainTurnRoute.namesDays`. Confidence 0.85.
-//
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — a word or a phrase in another language is chat (`asksForWordsInALanguage`), and so is
+//  something to write from nothing (`asksToMakeSomething`, a short list of things: excluding lookups by word lost 18 of 180). Confidence 0.8.
 
 import Foundation
 import M1K3Inference
@@ -119,8 +120,64 @@ public enum ToolNeedRouter {
     }
 
     public static func decide(for question: String, embed: (String) -> [Double]?) -> Decision {
+        // Never scored: the 0 stands for "chat for certain".
+        if asksForWordsInALanguage(question) { return Decision(verdict: .chat, probability: 0) }
         let p = embed(question).flatMap(probability)
+        if let p, p < pointsBackCeiling, asksToMakeSomething(question) { return Decision(verdict: .chat, probability: p) }
         return Decision(verdict: verdict(probability: p), probability: p)
+    }
+
+    /// "Write a polite email asking for an extension", "give me a beginner workout": work to do, not a thing to look up. The
+    /// gate reads one in five of these as wanting a tool, in its unsure range. Only things a brain can write from nothing are
+    /// on the list ("make a list of the tallest buildings" is a lookup that starts the same way), and a name, a date, or
+    /// anything about now or the user's own things keeps the gate's answer.
+    static func asksToMakeSomething(_ question: String) -> Bool {
+        let typed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = typed.lowercased()
+        return text.count <= 300 && text.contains(makingAsk) && !text.contains(makingFromSomething) && !typed.contains(namesSomebody)
+    }
+
+    /// The thing made comes within six words of the verb, and before any "about", "of" or "for" that says what it is made from.
+    private static var makingAsk: Regex<Substring> {
+        #/^(?:please |can you |could you |would you |i need you to |help me (?:to )?)*(?:write|draft|make|create|compose|plan|suggest|proofread|come up with|give me|design|outline|brainstorm)(?: (?!(?:about|of|for|from|on|with|to|in|at|the|my|his|her|their|that|this)\b)[^\s,.;:?!]+){0,6} (?:e-?mails?|letters?|notes?|messages?|text|poems?|haikus?|limericks?|rhymes?|story|stories|jokes?|puns?|riddles?|captions?|speech|toast|pep talk|slogans?|taglines?|invitations?|excuses?|apology|compliments?|workouts?|routine|menu|ideas?|tips|prompts?|questions?|names|games?|checklist|template|affirmations?)\b/#
+    }
+
+    private static var makingFromSomething: Regex<Substring> {
+        #/\b(?:now|today|tonight|tomorrow|yesterday|last|this|that|these|those|latest|newest|new|recent\w*|current\w*|upcoming|trending|breaking|just|happen\w*|near\w*|closest|open|local|attached|uploaded|forwarded|provided|saved|received|sent|got|unread|inbox|link|pdf|csv|photos?|pictures?|screenshot|news|weather|forecast|prices?|scores?|traffic|rates?|flights?|tickets?|charts?|reviews?|released?|remind\w*|timer|alarm|playlist|todo|to-do|tasks?|agenda|schedule|meetings?|contacts?|appointment|event|bio|biography|script|shortcut|automation|web|website|online|search|look up|lookup|names of|based on|places?|spots?|restaurants?|caf[eé]s?|bars?|pubs?|venues?|hotels?|bookings?|reservations?|reply|replies|respond|response|directions|hours|lyrics|my (?:notes?|e-?mails?|messages?|chats?|day|week|weekend|month)|the (?:notes?|e-?mails?|messages?|chats?)|calendar|diary|journal|files?|transcript|recordings?|memor(?:y|ies)|our|we|you (?:said|told|mentioned)|who|when|where|how (?:many|much|old|tall|far)|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december|\d{4})\b|https?:/#
+            // "today's" is one word to Swift otherwise, and "today" is not in it.
+            .wordBoundaryKind(.simple)
+    }
+
+    /// A capital inside the message, "I" aside: a person, a place, a product. Typed all in small letters, a name is missed.
+    private static var namesSomebody: Regex<Substring> {
+        #/[^\s.?!]["\u{201C}\u{2018}'(]*\s+["\u{201C}\u{2018}'(]*(?!I\b)\p{Lu}/#.wordBoundaryKind(.simple)
+    }
+
+    /// "How do you say good morning in French?" Every brain knows; the gate sent it to Wikipedia, which had an album called
+    /// Good Morning Revival (2026-12-29). The language has to end the message. This runs before the gate and overrules it, so
+    /// anything that could be the user's own, or live, keeps its tools: "what does my calendar say for Friday in English?"
+    static func asksForWordsInALanguage(_ question: String) -> Bool {
+        let text = question.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        guard text.count <= 300, !text.contains(ownOrLive) else { return false }
+        return text.contains(intoALanguage) || text.contains(languageForWords)
+    }
+
+    private static var ownOrLive: Regex<Substring> {
+        #/https?:|\b(?:pages?|sites?|websites?|wikipedia|articles?|documents?|attach\w*|pdf|files?|notes?|memos?|recordings?|transcripts?|e-?mails?|news|weather|forecast|calendar|agenda|schedule|appointments?|meetings?|reminders?|tasks?|to-do|chats?|conversations?|journal|diary|contacts?|inbox|messages? (?:i|from)|(?:last|latest|my|the|that|this) (?:text )?messages?|got|sent|received|uploaded|today|tonight|yesterday|tomorrow|latest|current|headlines?|did (?:i|we|he|she|they)|i said|saved)\b/#
+            .wordBoundaryKind(.simple)
+    }
+
+    /// "Translate the lease", "translate today's headlines": a thing to fetch, not words to turn, so it keeps the gate's answer.
+    /// "Put", "write" and "give me" need the words in quotes: "give me the weather in Spanish" is still a forecast. "Say" has
+    /// to open the message: "what did I say about the budget in English?" is about a past chat.
+    private static var intoALanguage: Regex<Substring> {
+        #/(?:\b(?:how (?:do|would|can|should) (?:you|i|we|they) (?:say|write|spell)|how to say|translate (?!(?:the (?!word|phrase|sentence|expression)|a |an |my |our |his |her |their |all |every|any |some |what |\w+(?: \w+)?'s ))|what(?:'s| is) (?:the )?(?:word|phrase|translation)|what(?:'s| is) ["\u{201C}\u{2018}'].{1,60}|what does .{1,60} mean|(?:put|write|give me) ["\u{201C}\u{2018}'])|^(?:please |can you |could you )?say\b).{0,200}\b(?:in|into|to) (?:french|spanish|german|irish|gaelic|gaeilge|italian|portuguese|dutch|polish|japanese|korean|chinese|mandarin|cantonese|arabic|russian|ukrainian|turkish|greek|hindi|urdu|persian|farsi|latin|welsh|swedish|norwegian|danish|finnish|czech|hungarian|romanian|hebrew|thai|vietnamese|english)(?:,? please)?\s*[?.!]*\s*$/#
+    }
+
+    /// "German for 'I'm running late'", "what's the Dutch word for bicycle?" Without the quotes or "word for" it may be a meal:
+    /// "Thai for dinner near me".
+    private static var languageForWords: Regex<Substring> {
+        #/^(?:what(?:'s| is) (?:the )?|the )?(?:french|spanish|german|irish|gaelic|gaeilge|italian|portuguese|dutch|polish|japanese|korean|chinese|mandarin|cantonese|arabic|russian|ukrainian|turkish|greek|hindi|urdu|persian|farsi|latin|welsh|swedish|norwegian|danish|finnish|czech|hungarian|romanian|hebrew|thai|vietnamese|english)(?: (?:word|phrase|translation) for\b| for ["\u{201C}\u{2018}'])/#
     }
 
     /// Does the turn ask about what was said in THIS conversation ("what did you say about names

@@ -20,6 +20,7 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.75 (matching and claims pinned by OpeningReplyTests;
 //  whether a true first answer keeps anyone is unmeasured). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — `.face`: Mini said it had no access to the screen. Confidence 0.8.
 //  Open: English only. A German, French, Spanish or Portuguese hello still goes to the model.
 //
 
@@ -38,12 +39,14 @@ public enum OpeningReply {
         /// "are you chatgpt?" and its neighbours.
         case otherAssistant
         case thisOtherAssistant
+        /// "why is there a fox on the screen?" Mini has no idea it has a face since its prompt got short (2026-12-29).
+        case face
 
         /// "is this ChatGPT?" can be about a page or a pasted text later in a chat, and so can the kinds below it.
         /// Only a question put to M1K3 itself is answered at any point.
         public var firstMessageOnly: Bool {
             switch self {
-            case .greeting, .introduction, .price, .thisOtherAssistant: true
+            case .greeting, .introduction, .price, .thisOtherAssistant, .face: true
             case .offline, .makingImages, .otherAssistant: false
             }
         }
@@ -109,7 +112,30 @@ public enum OpeningReply {
         ]),
         (.otherAssistant, Set(others.map { "are you " + $0 })),
         (.thisOtherAssistant, Set(others.map { "is this " + $0 })),
+        (.face, faces),
     ]
+
+    /// Every way to point at it: whichever look is worn, "the animal" and "the thing on the screen" included. "What is a
+    /// fox?" is about foxes and is not here.
+    private static let faces: Set<String> = {
+        let figures = [
+            "fox", "animal", "creature", "face", "robot", "gecko", "lizard", "monkey", "colobus", "bird", "sparrow", "squid",
+            "octopus", "inkfish", "avatar", "figure", "thing",
+        ]
+        let places = ["on the screen", "on my screen", "on screen", "in the background", "behind the chat"]
+        var phrases: Set = ["what do you look like", "do you have a face", "is that you", "is that your face", "is that you on the screen"]
+        for figure in figures {
+            let article = "aeiou".contains(figure.prefix(1)) ? "an" : "a"
+            for opening in ["why is there \(article)", "what is the", "what's the", "what is that", "what's that", "what is this", "who is the", "who's the"] {
+                phrases.formUnion(places.map { "\(opening) \(figure) \($0)" })
+            }
+            phrases.insert("why is there \(article) \(figure)")
+            // "Are you a robot?" asks what M1K3 is, not which picture is its own.
+            guard !["robot", "figure", "thing"].contains(figure) else { continue }
+            phrases.formUnion(["are you the \(figure)", "are you \(article) \(figure)", "is the \(figure) you", "is that \(figure) you"])
+        }
+        return phrases
+    }()
 
     private static let others = ["chatgpt", "chat gpt", "gpt", "siri", "gemini", "claude", "alexa", "copilot"]
 
@@ -176,6 +202,9 @@ public enum OpeningReply {
             return "I can't make pictures."
                 + (facts.seesPictures ? " I can look at a photo you add and tell you about it," : " I can read a file you add,")
                 + " and I can write, explain and plan. What are you working on?"
+        case .face:
+            // True of every look: `AvatarState` drives each one through listening, thinking and speaking.
+            return "The figure on the screen is me. It moves as I listen, think and talk, and you can pick another look in Settings."
         case .otherAssistant, .thisOtherAssistant:
             return "No, I'm M1K3. The brain answering you now runs on \(device). What can I do for you?"
         }

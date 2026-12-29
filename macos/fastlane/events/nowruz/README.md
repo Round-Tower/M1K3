@@ -20,6 +20,12 @@ so no zone sees the card after the look is off. Deep link: `m1k3://event/nowruz`
 |---|---|---|
 | name | 30 | Nowruz · Nauryz · Navruz (24) |
 | shortDescription | 50 | A spring glow and a new-year hello. (35) |
-| longDescription | 120 | From Mar 21, for the new year's first week, the Phosphor Fox wears blossom pink and spring sun. Happy Nowruz! (109) |
+| longDescription | 120 | From Mar 21, the Phosphor Fox glows blossom pink and spring-sun yellow for a week. Happy Nowruz! (96) |
 
-Counts are Python `len`. These are drafts by the model; ar-SA and ru need a native read before submission.
+Counts are Python `len`. Written by the model, read by two others (2026-12-29), by no native speaker: Kev's call to send it on that
+("I trust your judgement here"). Fixed that day: zh-Hans had the fox in pollen (花粉) for blossom pink; ru and ar said "the first
+week of the new year", which there is January; ru's name gained Нооруз (Kyrgyzstan) and ar's النيروز (the Gulf).
+
+**In App Store Connect:** 6838410515, with films since 2026-12-29: 20.5 s seamless loops at 30 fps, no sound, in the git-ignored
+`marketing/events/nowruz/`. The fox in blossom pink against a rising sun, petals falling and sabzeh (sprouted wheat) growing; made in <!-- claims: skip (git-ignored art dir) -->
+the private motion project, like Lunar New Year's.
