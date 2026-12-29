@@ -1003,6 +1003,109 @@ struct AgentRAGResponderTests {
         }
     }
 
+    /// 2026-12-29: on an empty chat Mini answered "hi" with a task nobody had mentioned.
+    @Test("the first hello on a small brain is answered in our words, and the model is never asked")
+    func firstHelloIsOurs() async throws {
+        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
+        for (question, says) in [("hi", "M1K3"), ("What can you do?", "Look things up")] {
+            let (store, embedder) = try await ingestedStore()
+            let provider = AgentScriptedProvider(["CONCLUSION: You mentioned a task."])
+            let responder = AgentRAGResponder(
+                store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+                openingFactsProvider: { facts }
+            )
+            let (sources, stream) = try await responder.answerStreaming(question)
+            let answer = await collect(stream)
+            #expect(answer.contains(says), "\(question)")
+            #expect(sources.isEmpty)
+            #expect(provider.allPrompts.isEmpty, "\(question)")
+        }
+    }
+
+    @Test("a message that is only a sum is worked out, and no brain is asked")
+    func sumsAreWorkedOut() async throws {
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: 6, according to the U.S. Route 80 reference."])
+        let responder = AgentRAGResponder(store: store, embedder: embedder, provider: provider, toolsProvider: { [] })
+        let (sources, stream) = try await responder.answerStreaming("what's 15% of 80?")
+        #expect(await collect(stream) == "15% of 80 is **12**.")
+        #expect(sources.isEmpty)
+        #expect(provider.allPrompts.isEmpty)
+    }
+
+    /// Review, 2026-12-29: the what-leaves answer reads "offline" as a privacy cue, and it used to run first.
+    @Test("on Pocket, with both fixed answers wired, \"do you work offline?\" is about working offline")
+    func offlineBeatsWhatLeaves() async throws {
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: Not exactly."])
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+            fixedEgressFactsProvider: { EgressFacts(webSearch: true) },
+            openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false) }
+        )
+        let (_, offline) = try await responder.answerStreaming("do you work offline?")
+        #expect(await collect(offline).hasPrefix("I work with no signal"))
+        let (_, leaves) = try await responder.answerStreaming("Does anything I type here leave this phone?")
+        #expect(await collect(leaves).hasPrefix("Yes, some of it can."))
+    }
+
+    @Test("beside an open page, \"what is this?\" is the model's to answer")
+    func anOpenPageIsWhatThisMeans() async throws {
+        let page = try BrowserContext(url: #require(URL(string: "https://example.com")), title: "Scones", text: "Flour.")
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: A recipe."])
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+            openingFactsProvider: { .init(webSearch: true, seesPictures: false, remembers: true, spoken: false) },
+            browserContextProvider: { page }
+        )
+        let (_, stream) = try await responder.answerStreaming("what is this?")
+        _ = await collect(stream)
+        #expect(!provider.allPrompts.isEmpty)
+    }
+
+    @Test("a question that can only be about M1K3 is answered in our words later in a chat too")
+    func laterAppQuestionsAreOurs() async throws {
+        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
+        let (store, embedder) = try await ingestedStore()
+        let provider = AgentScriptedProvider(["CONCLUSION: Not exactly."])
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+            openingFactsProvider: { facts }
+        )
+        let earlier = [ChatTurn(role: .user, text: "My cat is grey."), ChatTurn(role: .assistant, text: "Noted.")]
+        let (_, stream) = try await responder.answerStreaming(
+            "do you work offline?", history: earlier, onActivity: { _ in }
+        )
+        #expect(await collect(stream).hasPrefix("I work with no signal"))
+        #expect(provider.allPrompts.isEmpty)
+    }
+
+    @Test("the model answers a later hello, a real ask, another language, and every hello on a brain with no facts")
+    func laterHellosAreTheModels() async throws {
+        let facts = OpeningReply.Facts(webSearch: true, seesPictures: false, remembers: true, spoken: false)
+        let earlier = [ChatTurn(role: .user, text: "My cat is grey."), ChatTurn(role: .assistant, text: "Noted.")]
+        let cases: [(String, [ChatTurn], OpeningReply.Facts?, String?)] = [
+            ("hi", earlier, facts, nil),
+            ("hi, what hydraulic seal failed on the conveyor?", [], facts, nil),
+            ("hi", [], facts, "Reply in German."),
+            ("hi", [], nil, nil),
+            ("is this free?", earlier, facts, nil),
+        ]
+        for (question, history, handed, language) in cases {
+            let (store, embedder) = try await ingestedStore()
+            let provider = AgentScriptedProvider(["CONCLUSION: The seal failed. [Plant Notes §3.2 Seals]"])
+            let responder = AgentRAGResponder(
+                store: store, embedder: embedder, provider: provider, toolsProvider: { [] },
+                replyLanguageClauseProvider: { _, _ in language },
+                openingFactsProvider: { handed }
+            )
+            let (_, stream) = try await responder.answerStreaming(question, history: history, onActivity: { _ in })
+            _ = await collect(stream)
+            #expect(!provider.allPrompts.isEmpty, "\(question) / \(history.count) / \(language ?? "en")")
+        }
+    }
+
     /// Challenger, 2026-11-29: the shell's facts can't see the turn. A chat that holds a file keeps the web off
     /// (`chatHoldsFile`), so there the answer says so; and the file's own text never trips the ask.
     @Test("in a chat that holds a file the answer says web search is off, and a pasted policy never trips it")

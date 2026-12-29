@@ -307,6 +307,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the web check asks from the answer's own prompt where the brain can (`SharedReading`). Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer about a day is told which day (`DayWords`, `AskedDay`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — two answers no brain writes: `PlainSum` (a message that is only a sum)
+//  and `OpeningReply` (a bare hello or a plain question about the app, on the small brains the shell names). Both sit
+//  before the router, and the opening ones before Pocket's what-leaves answer. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -407,6 +410,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// itself, because LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs. nil (the default,
     /// and every responder but the main chat's) keeps the model path.
     private let fixedEgressFactsProvider: @Sendable () -> EgressFacts?
+    /// What the house-written first words may claim, on a brain that gets them (`OpeningReply`); nil elsewhere.
+    private let openingFactsProvider: @Sendable () -> OpeningReply.Facts?
     /// What's open beside the chat right now (the review panel's rendered page),
     /// or nil — the app reads a snapshot the web view updates on load.
     private let browserContextProvider: (@Sendable () -> BrowserContext?)?
@@ -454,6 +459,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         voiceClauseProvider: @escaping @Sendable () -> String? = { nil },
         replyLanguageClauseProvider: @escaping @Sendable (String, [String]) -> String? = { _, _ in nil },
         fixedEgressFactsProvider: @escaping @Sendable () -> EgressFacts? = { nil },
+        openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil },
         // swiftformat:disable:next unusedArguments
         browserContextProvider: (@Sendable () -> BrowserContext?)? = nil,
         todoContextProvider: (@Sendable () -> String?)? = nil,
@@ -484,6 +490,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         self.voiceClauseProvider = voiceClauseProvider
         self.replyLanguageClauseProvider = replyLanguageClauseProvider
         self.fixedEgressFactsProvider = fixedEgressFactsProvider
+        self.openingFactsProvider = openingFactsProvider
         self.browserContextProvider = browserContextProvider
         self.todoContextProvider = todoContextProvider
         self.appStateProvider = appStateProvider
@@ -796,6 +803,22 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             continuation.finish()
             return (sources: [], stream: stream)
         }
+        // A message that is only a sum: worked out, on every brain. Mini looked "15% of 80" up and got 6.
+        if images.isEmpty, let sum = PlainSum.answer(question) {
+            Self.log.notice("plain sum: worked out, no brain asked")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(sum)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
+        // Before the what-leaves answer: this list matches whole messages, and that one reads "offline" as a privacy cue.
+        if images.isEmpty, let words = openingReply(question, history: history, memories: memories) {
+            Self.log.notice("opening reply: a bare hello or a plain question about the app, answered in our own words")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(words)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
         if images.isEmpty, let answer = fixedEgressAnswer(question, history: history, carriesFile: carriesFile) {
             Self.log.notice("fixed egress answer: Pocket's what-leaves ask, answered from the live facts")
             let (stream, continuation) = AsyncStream<String>.makeStream()
@@ -803,7 +826,6 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             continuation.finish()
             return (sources: [], stream: stream)
         }
-
         // The tool router (Mini, flagged): a turn it reads as plain chat skips the
         // palette and the agent loop for one streamed generation. Images always
         // take the agent turn, which is where the vision path lives.
@@ -1521,6 +1543,21 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var turn = facts
         turn.webSearch = facts.webSearch && !carriesFile && !LookAftermath.withholdsWeb
         return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
+    }
+
+    /// The house-written first words, or nil to let the model answer: only on the first message of a chat, on a
+    /// brain the shell names, in English, and for a greeting only when nothing real is there to pick up.
+    private func openingReply(_ question: String, history: [ChatTurn], memories: [ChunkHit]) -> String? {
+        guard let kind = OpeningReply.kind(of: question), let facts = openingFactsProvider(),
+              history.isEmpty || !kind.firstMessageOnly,
+              kind != .greeting || memories.isEmpty,
+              // "What is this?" beside an open page is about the page.
+              browserContextProvider?() == nil,
+              replyLanguageClauseProvider(question, history.filter { $0.role == .user }.map(\.text)) == nil
+        else { return nil }
+        return OpeningReply.text(
+            kind, facts: facts, device: HostPlatform.yourDevice, pick: Int.random(in: 0 ..< OpeningReply.greetingCount)
+        )
     }
 
     /// The ambient grounding section: the app-state line first (when anything is in flight), then what's open

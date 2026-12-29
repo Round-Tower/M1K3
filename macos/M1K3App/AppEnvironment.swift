@@ -1242,7 +1242,10 @@ final class AppEnvironment {
             recentActivity: recentActivityHook,
             ageBandProvider: Self.ageBandProvider,
             // Cool Head's line (#697): only this responder takes it (AppEnvironment+ChatHistory).
-            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } }
+            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } },
+            openingFactsProvider: { [interimRuntimeOverride] in
+                Self.openingFacts(miniIsStandingIn: interimRuntimeOverride.value != nil)
+            }
         )
 
         // TTS seam: Built-in Apple voice wrapped in a swappable façade so the
