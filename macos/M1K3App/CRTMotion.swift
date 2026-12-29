@@ -103,19 +103,23 @@
             lines.frame = bounds
             lines.contentsScale = scale
             lines.contents = Self.scanlines(height: bounds.height, scale: scale, opacity: lineOpacity)
+            // Under a running animation: the band keeps its place through a resize.
+            let at = band.presentation()?.value(forKeyPath: "transform.translation.y") as? Double ?? 0
             band.frame = CGRect(x: 0, y: -CRTPlan.bandHeight, width: bounds.width, height: CRTPlan.bandHeight)
-            animate()
+            animate(from: at)
         }
 
-        private func animate() {
+        private func animate(from at: Double) {
             let rate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
             let roll = CABasicAnimation(keyPath: "transform.translation.y")
             roll.fromValue = 0
             roll.toValue = CRTPlan.bandTravel(height: bounds.height)
             roll.duration = CRTPlan.bandSeconds(height: bounds.height)
             roll.repeatCount = .infinity
+            roll.timeOffset = at / CRTPlan.bandSpeed
             roll.preferredFrameRateRange = rate
             band.add(roll, forKey: "roll")
+            guard lines.animation(forKey: "breath") == nil else { return }
             let breath = CABasicAnimation(keyPath: "opacity")
             breath.fromValue = CRTPlan.faintest
             breath.toValue = 1

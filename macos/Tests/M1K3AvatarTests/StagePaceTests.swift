@@ -23,15 +23,23 @@ struct StagePaceTests {
         #expect(StagePace.rate(turning: true) == 60)
     }
 
-    @Test("only the painted fox draws at our pace: a lit creature needs Apple's room light, and the Tube its own pass")
+    @Test("only the fox that carries its own light draws at our pace")
     func suitsThePaintedFoxOnly() throws {
         let store = try defaults()
-        #expect(StagePace.suits(.phosphorFox, tube: false, defaults: store))
-        #expect(!StagePace.suits(.phosphorFox, tube: true, defaults: store))
-        #expect(!StagePace.suits(.fox, tube: false, defaults: store))
-        #expect(try !StagePace.suits(.phosphorFox, tube: false, defaults: defaults(false)))
+        #expect(StagePace.suits(.phosphorFox, paint: .off, tube: false, defaults: store))
+        #expect(StagePace.suits(.phosphorFox, paint: .phosphor, tube: false, defaults: store))
+        #expect(!StagePace.suits(.phosphorFox, paint: .cel, tube: false, defaults: store))
+        #expect(!StagePace.suits(.phosphorFox, paint: .tube, tube: true, defaults: store))
+        #expect(!StagePace.suits(.fox, paint: .off, tube: false, defaults: store))
+        #expect(try !StagePace.suits(.phosphorFox, paint: .off, tube: false, defaults: defaults(false)))
         // As a launch argument it is text.
         store.set("NO", forKey: "companionOwnPace")
-        #expect(!StagePace.suits(.phosphorFox, tube: false, defaults: store))
+        #expect(!StagePace.suits(.phosphorFox, paint: .off, tube: false, defaults: store))
+    }
+
+    @Test("a parked creature draws long enough for its glow to fade right out, even at the turning rate")
+    func settleOutlastsTheGlow() {
+        let fade = Double(SpeakingGlow.rampSteps) * (SpeakingGlow.rampInterval / .seconds(1))
+        #expect(Double(StagePace.settle) / Double(StagePace.turning) > fade)
     }
 }

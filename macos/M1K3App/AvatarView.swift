@@ -350,8 +350,9 @@ struct AvatarView: View {
 // MARK: - CRT overlay
 
 /// A retro-CRT pass composited over the avatar: horizontal scanlines, a slow
-/// rolling sync band, a corner vignette, and a faint phosphor breathe. Pure
-/// SwiftUI Canvas in a TimelineView — no Metal, no shaders, so it layers over
+/// rolling sync band, a corner vignette, and a faint phosphor breathe. On the
+/// Mac the lines and the band are Core Animation's (`CRTMotion`); elsewhere a
+/// SwiftUI Canvas in a TimelineView. No Metal, no shaders, so it layers over
 /// the RealityView (SwiftUI shader effects can't reach platform-backed views).
 ///
 /// VERIFY-BY-LAUNCH: purely visual; tune the constants by eye at ⌘R.

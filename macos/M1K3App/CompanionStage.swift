@@ -11,7 +11,7 @@
 //  of the main thread; this at 30 fps, 8% and 5%.
 //
 //  It lights nothing by itself: a RealityView adds Apple's own soft room light, and this does not, so it is only for a
-//  creature that does not need it (`CompanionStage.suits`). No Tube pass here either: that look keeps the RealityView.
+//  creature that does not need it (`StagePace.suits`). No Tube pass here either: that look keeps the RealityView.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.6 (measured in a probe; the look beside glass, resizing and a second
 //  screen are verify-by-launch). Prior: none (new file).
@@ -30,8 +30,12 @@
     @MainActor
     final class CompanionStage {
         fileprivate let renderer: RealityRenderer
-        /// A hand is turning the creature: draw at 60.
-        var turning = false
+        /// Asked before every frame, because a turn ends on its own, some seconds after the hand has gone.
+        var turning: () -> Bool = { false }
+        /// Nothing to draw, and nowhere to draw it from, until the scaffold is in.
+        fileprivate var hasCamera: Bool {
+            renderer.activeCamera != nil
+        }
 
         fileprivate init() throws {
             renderer = try RealityRenderer()
@@ -57,7 +61,7 @@
         let failed: @MainActor () -> Void
 
         func makeNSView(context _: Context) -> StageNSView {
-            let view = StageNSView()
+            let view = StageNSView(failed: failed)
             if let stage = view.stage {
                 Task { await make(stage) }
             } else {
@@ -87,8 +91,15 @@
         private var last: CFTimeInterval?
         private var paused = false
         private var framesLeft = StagePace.settle
+        private let failed: @MainActor () -> Void
+        /// Frames in a row that could not be drawn.
+        private var misses = 0
+        /// Frames the GPU still has. Beside a busy brain it can fall behind, and asking for a third drawable then would hold up
+        /// the main thread until one came free.
+        private let inFlight = OSAllocatedUnfairLock(initialState: 0)
 
-        init() {
+        init(failed: @escaping @MainActor () -> Void) {
+            self.failed = failed
             do {
                 stage = try device.map { _ in try CompanionStage() }
             } catch {
@@ -142,11 +153,14 @@
             self.paused = paused
             framesLeft = StagePace.settle
             guard let link else { return }
-            let rate = StagePace.rate(turning: stage?.turning ?? false)
-            if link.preferredFrameRateRange.preferred != rate {
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
-            }
+            setRate(of: link)
             link.isPaused = false
+        }
+
+        private func setRate(of link: CADisplayLink) {
+            let rate = StagePace.rate(turning: stage?.turning() ?? false)
+            guard link.preferredFrameRateRange.preferred != rate else { return }
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
         }
 
         func stop() {
@@ -164,13 +178,13 @@
             // The new size at once, not a stretched old frame until the next tick.
             framesLeft = StagePace.settle
             link?.isPaused = false
-            if link != nil { draw(after: 0) }
+            if link != nil { _ = draw(after: 0) }
         }
 
         @objc private func tick(_ link: CADisplayLink) {
-            let step = last.map { link.timestamp - $0 } ?? link.duration
-            last = link.timestamp
-            draw(after: step)
+            setRate(of: link)
+            // From the last frame drawn, so a skipped one is made up for by the next.
+            if draw(after: last.map { link.timestamp - $0 } ?? link.duration) { last = link.timestamp }
             guard paused else { return }
             framesLeft -= 1
             if framesLeft <= 0 {
@@ -179,20 +193,45 @@
             }
         }
 
-        private func draw(after step: CFTimeInterval) {
-            autoreleasepool {
-                guard let stage, let drawable = metal.nextDrawable() else { return }
+        /// Whether a frame went to the GPU.
+        private func draw(after step: CFTimeInterval) -> Bool {
+            guard let stage, stage.hasCamera, inFlight.withLock({ $0 }) < StagePace.framesInFlight else { return false }
+            return autoreleasepool {
+                guard let drawable = metal.nextDrawable() else { return false }
                 do {
                     let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
+                    // Touched again only here, once the GPU has finished with it.
                     nonisolated(unsafe) let shown = drawable
-                    try stage.renderer.updateAndRender(
-                        deltaTime: min(step, StagePace.longestStep), cameraOutput: output, onComplete: { _ in shown.present() }
-                    )
+                    let inFlight = inFlight
+                    inFlight.withLock { $0 += 1 }
+                    do {
+                        try stage.renderer.updateAndRender(
+                            deltaTime: min(step, StagePace.longestStep), cameraOutput: output,
+                            onComplete: { _ in
+                                shown.present()
+                                inFlight.withLock { $0 -= 1 }
+                            }
+                        )
+                    } catch {
+                        inFlight.withLock { $0 -= 1 }
+                        throw error
+                    }
+                    misses = 0
+                    return true
                 } catch {
-                    Self.log.error("companion stage: frame failed (\(error.localizedDescription, privacy: .public))")
-                    stop()
+                    missed(error)
+                    return false
                 }
             }
+        }
+
+        /// One bad frame is let go; a run of them hands the creature back to a RealityView.
+        private func missed(_ error: any Error) {
+            misses += 1
+            guard misses >= StagePace.missesAllowed else { return }
+            Self.log.error("companion stage: giving up (\(error.localizedDescription, privacy: .public))")
+            stop()
+            failed()
         }
     }
 #endif

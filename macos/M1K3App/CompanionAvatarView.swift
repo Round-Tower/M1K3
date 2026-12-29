@@ -254,6 +254,29 @@ final class CompanionScene {
     /// The one short task easing the glow in or out. Never a per-frame clock.
     var glowTask: Task<Void, Never>?
     var built = false
+    /// Which surface the scaffold was built into: M1K3's own (true) or a RealityView (false). Nil before the first.
+    var ownPace: Bool?
+
+    /// Back to nothing on screen, ready for a new surface. The look and the choreography are set again by the load that follows.
+    func startOver(ownPace: Bool) {
+        self.ownPace = ownPace
+        scaffoldBuilt = false
+        built = false
+        loadTask?.cancel()
+        glowTask?.cancel()
+        spinSubscription?.cancel()
+        spinSubscription = nil
+        host?.removeFromParent()
+        host = nil
+        playback = nil
+        displayedCompanion = nil
+        cameraDistance = nil
+        fillLight = nil
+        camera = nil
+        #if !os(visionOS)
+            halo = nil
+        #endif
+    }
 }
 
 /// The 3D companion: an opt-in alternative to the pixel face for voice mode. Loads
@@ -497,12 +520,12 @@ struct CompanionAvatarView: View {
     @ViewBuilder
     private func stage(fit: ((AvatarRealityContent?, Entity) -> Void)?) -> some View {
         #if os(macOS)
-            if !ownPaceFailed, StagePace.suits(companion, tube: skin.tube) {
+            if !ownPaceFailed, StagePace.suits(companion, paint: skin.paint, tube: skin.tube) {
                 CompanionStageView(paused: paused) { stage in
-                    await build { stage.add($0) }
+                    await build(ownPace: true) { stage.add($0) }
                 } update: { stage in
-                    refresh(fit: { fit?(nil, $0) }, onFrame: stage.onFrame)
-                    stage.turning = spinner?.wantsFrames ?? false
+                    refresh(ownPace: true, fit: { fit?(nil, $0) }, onFrame: stage.onFrame)
+                    stage.turning = { [spinner] in spinner?.wantsFrames ?? false }
                 } failed: {
                     ownPaceFailed = true
                 }
@@ -516,15 +539,15 @@ struct CompanionAvatarView: View {
 
     private func realityStage(fit: ((AvatarRealityContent?, Entity) -> Void)?) -> some View {
         RealityView { content in
-            await build { content.add($0) }
+            await build(ownPace: false) { content.add($0) }
         } update: { content in
-            refresh(fit: { fit?(content, $0) }, onFrame: { step in
+            refresh(ownPace: false, fit: { fit?(content, $0) }, onFrame: { step in
                 content.subscribe(to: SceneEvents.Update.self) { step(Float($0.deltaTime)) }
             })
             #if !os(visionOS)
                 // Not before the creature has loaded into a mounted view: RealityKit traps setting the
                 // post-process on a view that isn't drawing yet (iPhone, 2026-12-06, two crashes).
-                if scene.scaffoldBuilt, scene.built, scene.mounted { runTube(tubeLook, in: &content) }
+                if scene.scaffoldBuilt, scene.ownPace == false, scene.built, scene.mounted { runTube(tubeLook, in: &content) }
             #endif
         }
     }
@@ -535,7 +558,10 @@ struct CompanionAvatarView: View {
     /// go black on a swap (the iOS "swap → black" lifecycle trap that made
     /// every companion after the first render as a black panel). `frame` is
     /// fit-owned (visionOS window framing); `root` is where creatures swap.
-    private func build(add: (Entity) -> Void) async {
+    ///
+    /// A change of skin can change the surface under one scene, so whatever the last surface held is let go first.
+    private func build(ownPace: Bool, add: (Entity) -> Void) async {
+        scene.startOver(ownPace: ownPace)
         let frame = Entity()
         let root = Entity()
         frame.addChild(root)
@@ -554,8 +580,9 @@ struct CompanionAvatarView: View {
     }
 
     /// One SwiftUI update, whichever surface it arrived through.
-    private func refresh(fit: (Entity) -> Void, onFrame: FrameSubscriber) {
-        guard scene.scaffoldBuilt else { return }
+    private func refresh(ownPace: Bool, fit: (Entity) -> Void, onFrame: FrameSubscriber) {
+        // An update can reach a new surface before it is built, while the scene still holds the old one's.
+        guard scene.scaffoldBuilt, scene.ownPace == ownPace else { return }
         if scene.built, let frame = scene.frame { fit(frame) }
         if !claimSwitch(), scene.built {
             sync(to: controller.state)
