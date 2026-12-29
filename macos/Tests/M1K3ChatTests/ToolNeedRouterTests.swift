@@ -99,7 +99,7 @@ struct ToolNeedRouterTests {
 
     @Test("a word or a phrase in another language is chat, whatever the gate scores", arguments: [
         "how do you say good morning in French?", "Translate \u{201C}thank you\u{201D} into Japanese", "German for \u{201C}I\u{2019}m running late\u{201D}",
-        "What\u{2019}s the Dutch word for bicycle?", "Give me \u{201C}please sit down\u{201D} in Mandarin", "what does bonjour mean in English?", "say no worries in Portuguese",
+        "What\u{2019}s the Dutch word for bicycle?", "Give me \u{201C}please sit down\u{201D} in Mandarin", "what does bonjour mean in English?", "say no worries in Portuguese", "translate good morning to french", "translate the phrase see you later into Irish",
         "what's 'cheese' in Irish",
     ])
     func wordsInALanguage(_ text: String) {
@@ -109,7 +109,8 @@ struct ToolNeedRouterTests {
     @Test("a lookup that names a language keeps its tools", arguments: [
         "give me the weather in Spanish", "What\u{2019}s the latest news from France?", "Can you translate this entire website into English?",
         "what does my note say in French?", "Translate the attached Spanish contract document to English", "German for beginners", "What is the capital of Portugal?",
-        "what is the weather like in Irish", "Thai for dinner near me", "Italian for tonight, somewhere open", "Chinese for takeout", "Polish for the table",
+        "what is the weather like in Irish", "Thai for dinner near me", "Italian for tonight, somewhere open", "Chinese for takeout", "Polish for the table", "Translate today\u{2019}s headlines into Spanish",
+        "Translate the latest BBC story into French", "Translate tonight's TV listings into German", "Translate the lease I uploaded into English",
         "What did I say about the budget in English?", "What does my calendar say for Friday in English?", "Translate my calendar entry for Friday into French",
         "translate the text message I just got from my landlord in English", "Find the attachment the client sent and translate it into French", "https://example.com translate to French", "Find English subtitles for this Korean film",
     ])
@@ -118,7 +119,7 @@ struct ToolNeedRouterTests {
     }
 
     @Test("asked to make something, an unsure gate says chat", arguments: [
-        "Write a polite email asking for an extension", "Give me a 20 minute beginner workout at home", "Help me plan a screen free afternoon for kids",
+        "Write a polite email asking for an extension", "Give me a 20 minute beginner workout at home",
         "can you proofread a text message for me", "give me five dinner ideas", "I need you to write a short poem about the sea",
     ])
     func makingIsWork(_ text: String) {
@@ -131,7 +132,8 @@ struct ToolNeedRouterTests {
         "Create a study guide based on the syllabus I uploaded", "write up what we talked about", "Plan my day", "Give me my agenda", "Suggest a time for the meeting with Tom", "Create a contact for Jane",
         "Make a list of my tasks", "Give me directions to the airport", "Give me the population of Ireland", "Give me the lyrics to Bohemian Rhapsody",
         "Write a reply to the email from Sam", "make a list of the tallest buildings in dubai", "Draft a caption mentioning how many awards Adele has won",
-        "write a poem about Keanu Reeves", "give me the names of the beatles", "why is the sky blue", "how do I make bread",
+        "design a menu based on the recipes in my dinner ideas note", "suggest a dinner spot in dublin", "plan a date night in cork", "suggest a lunch place",
+        "give me names of good restaurants", "write a poem about Keanu Reeves", "give me the names of the beatles", "why is the sky blue", "how do I make bread",
     ])
     func makingFromALookup(_ text: String) {
         #expect(!ToolNeedRouter.asksToMakeSomething(text))

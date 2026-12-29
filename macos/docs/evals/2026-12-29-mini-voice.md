@@ -76,6 +76,10 @@ Every tier shares the router. On messages written by two other models, 34 of 110
   them; on 180 fresh ones it matched 41 and took the tools from 18 ("suggest a documentary about the Beatles").
 - **The exam**, 300 more messages from the same two models, written to beat a word rule and read once: none of 180 lookups lost,
   needless ones 47 → 28 of 120. One line was matched that the gate had already called chat; attachments were added after it.
+- **A second exam**, after another review found "translate today's headlines into Spanish" and "suggest a dinner spot in dublin".
+  "Translate the…" or "my…" is now a thing to fetch, and meals and outings are off the making list. 320 new messages, nearly all
+  in small letters: none of 200 lookups lost, needless ones 42 → 19 of 120. One line was matched that the gate had already
+  called chat ("based on" was added after it).
 - **The simulator can't show this.** It has no sentence embedding (`tool router: tools p=none`), so every message there goes to
   the tool pick. The answers above from "the real app" were therefore looked up more often than on a phone, which does score them.
 - **"Why is there a fox on the screen?"** is answered in our words (`OpeningReply.face`).
