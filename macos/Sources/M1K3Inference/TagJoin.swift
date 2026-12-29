@@ -7,8 +7,8 @@
 //  (wetalkrugby.com, 2026-12-28). One tag deep was handled before; most sites nest deeper.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.85. The first rules were read off 460 saved replies. On 84 unseen pages (a
-//  challenger's, in ten languages) 11 of 518 different joins were wrong, all on one Japanese page; what it still glued there
-//  gave the rules for figures, prices and blocks. Before an edit to `splits`, compare both sets' text before and after.
+//  challenger's, in ten languages) 11 of the 518 different joins it read were wrong, all on one Japanese page; what it still glued there
+//  gave the rules for figures, prices and blocks, which have no unseen score of their own. Before an edit to `splits`, compare both sets' text before and after.
 //  Prior: the one-deep rule in HTMLTextExtractor (Kev + claude-opus-5-6, 2026-12-27), which this replaces.
 //
 
@@ -23,10 +23,10 @@ enum TagJoin {
         "p", "div", "li", "ul", "ol", "dl", "dt", "dd", "table", "tr", "td", "th", "caption", "section", "article", "main", "aside",
         "figure", "figcaption", "summary", "details", "blockquote", "pre", "form", "option", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
     ]
-    /// Tags with nothing inside: something was drawn between the two words.
+    /// Tags that draw something between the two words.
     private static let drawn: Set<String> = ["img", "svg", "input", "picture", "video", "iframe"]
 
-    /// Every tag taken out, in one pass over the text; a run of them between two words leaves a space.
+    /// Every tag taken out, in one pass over the text. A run of them leaves a space where `splits` says two words met.
     static func strip(_ html: String, tag: NSRegularExpression) -> String {
         let source = NSString(string: html)
         let output = NSMutableString(capacity: source.length)
@@ -51,33 +51,64 @@ enum TagJoin {
         return output as String
     }
 
-    /// "span", "/span".
+    /// "span", "/span", "b-card" (a custom element is not the tag it starts like).
     private static func name(_ source: NSString, _ tag: NSRange) -> Substring {
         let head = source.substring(with: NSRange(location: tag.location + 1, length: min(tag.length - 1, 14))).lowercased()
         let slash = head.hasPrefix("/") ? "/" : ""
-        return Substring(slash + head.dropFirst(slash.count).prefix { $0.isLetter || $0.isNumber })
+        return Substring(slash + head.dropFirst(slash.count).prefix { $0.isLetter || $0.isNumber || "-:_".contains($0) })
     }
 
-    /// The characters either side of a run.
+    /// The few characters either side of a run, as they will read: "&#8364;" and "&eacute;" are still written out at this point.
     private struct Side {
-        let near: Character?
-        let far: Character?
+        private let text: String
+        private let ends: Bool
+
+        /// The character touching the run, and the one past it.
+        var near: Character? {
+            ends ? text.last : text.first
+        }
+
+        var far: Character? {
+            ends ? text.dropLast().last : text.dropFirst().first
+        }
 
         init(_ source: NSString, endingAt end: Int) {
-            let text = source.substring(with: source.rangeOfComposedCharacterSequences(
-                for: NSRange(location: max(0, end - 4), length: min(4, end))
-            ))
-            near = text.last
-            far = text.dropLast().last
+            var text = Self.window(source, from: max(0, end - 4), to: end)
+            // The one reference that touches the run, not the page's: there can be one at every tag.
+            if text.last == ";" {
+                let wide = Self.window(source, from: max(0, end - 14), to: end)
+                if let at = wide.lastIndex(of: "&"),
+                   let read = HTMLTextExtractor.character(wide[wide.index(after: at)...].dropLast())
+                {
+                    text = wide[..<at].suffix(1) + read
+                }
+            }
+            self.text = text
+            ends = true
         }
 
         init(_ source: NSString, startingAt start: Int) {
-            guard start < source.length else { near = nil; far = nil; return }
-            let text = source.substring(with: source.rangeOfComposedCharacterSequences(
-                for: NSRange(location: start, length: min(4, source.length - start))
-            ))
-            near = text.first
-            far = text.dropFirst().first
+            var text = Self.window(source, from: start, to: min(source.length, start + 4))
+            if text.first == "&" {
+                let wide = Self.window(source, from: start, to: min(source.length, start + 14))
+                if let at = wide.firstIndex(of: ";"),
+                   let read = HTMLTextExtractor.character(wide[..<at].dropFirst())
+                {
+                    text = read + wide[wide.index(after: at)...].prefix(2)
+                }
+            }
+            self.text = text
+            ends = false
+        }
+
+        private static func window(_ source: NSString, from: Int, to: Int) -> String {
+            guard to > from else { return "" }
+            return source.substring(with: source.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: to - from)))
+        }
+
+        /// "th", then something that is not a letter: the end of "29th".
+        var isOrdinalEnding: Bool {
+            ["st", "nd", "rd", "th"].contains(text.prefix(2).lowercased()) && !(text.dropFirst(2).first?.isLetter ?? false)
         }
     }
 
@@ -87,6 +118,8 @@ enum TagJoin {
         let names = run.map { $0.drop { $0 == "/" } }
         guard !names.contains("wbr") else { return false }
         if names.contains(where: { blocks.contains(String($0)) }) { return true }
+        // A date is read from this text later, however its page dresses "29th".
+        if left.isNumber, after.isOrdinalEnding { return false }
         // Raised and lowered text belongs to its word: "29th", "H2O", a footnote's mark.
         let run = run.filter { !raised.contains(String($0.drop { $0 == "/" })) }
         let boxed = run.contains { !dressing.contains(String($0.drop { $0 == "/" })) }

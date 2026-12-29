@@ -139,32 +139,37 @@ public enum HTMLTextExtractor {
         return scalar == "_" || CharacterSet.alphanumerics.contains(scalar)
     }
 
+    /// Every character reference as its character, in one pass, so a literal "&amp;mdash;" is never decoded twice.
+    /// One nobody knows stays as it was written.
     public static func decodeEntities(_ text: String) -> String {
-        var output = text
-        output = output.replacing(/&#(\d+);/) { match in
-            guard let code = UInt32(match.1), let scalar = Unicode.Scalar(code) else {
-                return String(match.0)
-            }
-            return String(Character(scalar))
-        }
-        output = output.replacing(/&#x([0-9a-fA-F]+);/) { match in
-            guard let code = UInt32(match.1, radix: 16), let scalar = Unicode.Scalar(code) else {
-                return String(match.0)
-            }
-            return String(Character(scalar))
-        }
-        // &amp; MUST stay last so a literal "&amp;mdash;" isn't double-decoded.
-        let named: [(String, String)] = [
-            ("&nbsp;", " "), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&apos;", "'"),
-            ("&mdash;", "—"), ("&ndash;", "–"), ("&hellip;", "…"), ("&deg;", "°"),
-            ("&trade;", "™"), ("&copy;", "©"), ("&reg;", "®"), ("&euro;", "€"),
-            ("&pound;", "£"), ("&times;", "×"),
-            ("&rsquo;", "'"), ("&lsquo;", "'"), ("&rdquo;", "\""), ("&ldquo;", "\""),
-            ("&amp;", "&"),
-        ]
-        for (entity, character) in named {
-            output = output.replacingOccurrences(of: entity, with: character)
-        }
-        return output
+        guard text.contains("&") else { return text }
+        return text.replacing(/&(#?[A-Za-z0-9]{1,10});/) { match in character(match.1) ?? String(match.0) }
     }
+
+    /// What one reference stands for, given what is between its "&" and ";".
+    static func character(_ reference: Substring) -> String? {
+        if reference.hasPrefix("#") {
+            let digits = reference.dropFirst()
+            let code = digits.first?.lowercased() == "x" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+            return code.flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+        }
+        if let known = named[String(reference)] { return known }
+        // "eacute": a letter and the mark over it.
+        guard let letter = reference.first, let mark = accents[String(reference.dropFirst())] else { return nil }
+        return (String(letter) + mark).precomposedStringWithCanonicalMapping
+    }
+
+    private static let named = [
+        "nbsp": " ", "quot": "\"", "lt": "<", "gt": ">", "apos": "'", "amp": "&",
+        "mdash": "—", "ndash": "–", "hellip": "…", "deg": "°", "middot": "·", "bull": "•",
+        "trade": "™", "copy": "©", "reg": "®", "euro": "€", "pound": "£", "times": "×",
+        "rsquo": "'", "lsquo": "'", "rdquo": "\"", "ldquo": "\"",
+        "szlig": "ß", "oslash": "ø", "Oslash": "Ø", "aelig": "æ", "AElig": "Æ",
+    ]
+
+    /// The combining mark each named accent puts over its letter.
+    private static let accents = [
+        "acute": "\u{301}", "grave": "\u{300}", "circ": "\u{302}", "uml": "\u{308}", "tilde": "\u{303}", "cedil": "\u{327}",
+        "ring": "\u{30A}", "caron": "\u{30C}",
+    ]
 }

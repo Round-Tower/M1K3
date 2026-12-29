@@ -24,9 +24,9 @@ struct TagJoinTests {
         #expect(HTMLTextExtractor.text(from: "<p><span>Hull City</span></a><i></i><b>v</b> Leeds</p>") == "Hull City v Leeds")
         #expect(HTMLTextExtractor.text(from: "<p><b>4</b><b>2</b></p>") == "4 2")
         #expect(HTMLTextExtractor.text(from: "<dl><dt>Leinster wins</dt><dd>1</dd></dl>") == "Leinster wins 1")
-        #expect(HTMLTextExtractor.text(from: "<p>High<span><span>9°</span></span><span>Low</span></p>").hasSuffix("9° Low"))
+        #expect(HTMLTextExtractor.text(from: "<p>High<span><span>9°</span></span><span>Low</span></p>") == "High 9° Low")
         #expect(HTMLTextExtractor.text(from: "<p>Leopardstown<span>Ballymaloe</span></p>") == "Leopardstown Ballymaloe")
-        #expect(HTMLTextExtractor.text(from: "<td>Hull<img src='x'>Leeds</td>") == "Hull Leeds")
+        #expect(HTMLTextExtractor.text(from: "<td>red<img src='x'>white</td>") == "red white")
     }
 
     /// A challenger's finds on 84 pages the first rules had never seen (2026-12-29).
@@ -39,6 +39,14 @@ struct TagJoinTests {
         ("<p><span>A. Robinson</span><span>+0.23s</span></p>", "A. Robinson +0.23s"),
         ("<p><a>LaLiga (ESP)</a><a>Serie A (ITA)</a></p>", "LaLiga (ESP) Serie A (ITA)"),
         ("<p><span>Group A</span><span>won</span></p>", "Group A won"),
+        // Written as the page's code writes it (eae3ad65…, a real shop).
+        ("<p>Save<span>&#8364;14.00</span></p>", "Save €14.00"),
+        ("<p><span>Mbapp&eacute;</span><span>2</span></p>", "Mbappé 2"),
+        ("<p><span>9&deg;</span><span>Low</span></p>", "9° Low"),
+        // A custom element is not the tag it starts like.
+        ("<p><b-col>Munster</b-col><b-col>24</b-col></p>", "Munster 24"),
+        // Only a block says so here.
+        ("<div>Dublin<div>(IE)</div></div>", "Dublin (IE)"),
         ("<p><span>14</span><span>-7</span></p>", "14-7"),
     ])
     func figuresComeApart(_ html: String, _ text: String) {
@@ -49,7 +57,7 @@ struct TagJoinTests {
     @Test("what the rules get wrong", arguments: [
         ("<p>You<span>Tube</span></p>", "You Tube"),
         ("<p><b>20</b><b>26</b></p>", "20 26"),
-        ("<p><span>29</span><span>th</span></p>", "29 th"),
+        ("<p><b>2</b><b>9</b></p>", "2 9"),
     ])
     func knownCosts(_ html: String, _ text: String) {
         #expect(HTMLTextExtractor.text(from: html) == text)
@@ -58,6 +66,9 @@ struct TagJoinTests {
     @Test("what is one word stays one word", arguments: [
         ("<p>29<sup>th</sup> December</p>", "29th December"),
         ("<p><span>29</span><sup>th</sup></p>", "29th"),
+        ("<p><span>29</span><span>th</span> <b>December</b></p>", "29th December"),
+        ("<p>super<p-mark>market</p-mark></p>", "supermarket"),
+        ("<p><span>“T</span><span>he king</span></p>", "“The king"),
         ("<p>H<sub>2</sub>O</p>", "H2O"),
         ("<p>Harry Maguire<sup>c</sup></p>", "Harry Maguirec"),
         ("<p><b>F</b><b>ULL</b> time</p>", "FULL time"),
@@ -70,9 +81,16 @@ struct TagJoinTests {
         ("<p>print<span>ed</span></p>", "printed"),
         ("<p><span>£</span><span>14</span><span>.95</span></p>", "£14.95"),
         ("<p>caf<span>é</span></p>", "café"),
+        ("<p>caf<span>&eacute;</span></p>", "café"),
         ("<p><span></span></p>", ""),
     ])
     func oneWordStaysOne(_ html: String, _ text: String) {
         #expect(HTMLTextExtractor.text(from: html) == text)
+    }
+
+    @Test("a megabyte of tags and letters is one pass", .timeLimit(.minutes(1)))
+    func hostileRunsReturn() {
+        #expect(!HTMLTextExtractor.text(from: String(repeating: "a<b>", count: 250_000)).isEmpty)
+        #expect(!HTMLTextExtractor.text(from: String(repeating: "&eacute;<a></a>", count: 60000)).isEmpty)
     }
 }

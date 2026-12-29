@@ -128,6 +128,14 @@ struct HTMLTextExtractorTests {
         #expect(HTMLTextExtractor.text(from: html) == "bar\nNext \"quoted\" text.")
     }
 
+    @Test("each character reference is read once, and one nobody knows stays as written", arguments: [
+        ("&eacute;&Uuml;&ntilde;&ccedil;&aring;", "éÜñçå"), ("&#8364;5 &#x20AC;5 &#X41;", "€5 €5 A"), ("&amp;mdash;", "&mdash;"),
+        ("&#38;lt;", "&lt;"), ("&bogus; &#xD800; & ; AT&T", "&bogus; &#xD800; & ; AT&T"), ("9&deg; &middot; R&amp;D", "9° · R&D"),
+    ])
+    func references(_ written: String, _ read: String) {
+        #expect(HTMLTextExtractor.decodeEntities(written) == read)
+    }
+
     @Test("garbage in, empty out — never a crash")
     func garbage() {
         #expect(HTMLTextExtractor.text(from: "").isEmpty)
