@@ -482,6 +482,20 @@ extension AppEnvironment {
     /// hardware doesn't change under a running process.
     nonisolated static let hasBattery: Bool = LiveBatteryHealthProvider().healthSnapshot() != nil
 
+    /// What M1K3's own first words may claim (`OpeningReply`), on the small brains only: with nothing to pick up on
+    /// an empty chat, Mini made up a past. Lil and Big have their own introduction. `miniIsStandingIn` is the
+    /// interim bridge: the key still names the brain that is downloading.
+    nonisolated static func openingFacts(miniIsStandingIn: Bool) -> OpeningReply.Facts? {
+        let defaults = UserDefaults.standard
+        let chosen = BrainTier(persisted: defaults.string(forKey: selectedBrainKey) ?? "")
+        guard let tier = miniIsStandingIn ? .mini : chosen, tier == .mini || tier == .pocket else { return nil }
+        return OpeningReply.Facts(
+            webSearch: egressFacts().webSearch, seesPictures: tier.supportsImageInput,
+            remembers: memoryAutoCaptureEnabled(), spoken: defaults.bool(forKey: voiceModeActiveKey),
+            newcomer: defaults.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns
+        )
+    }
+
     /// The tool-calling chat responder: every turn runs the agent loop with
     /// retrieve-first grounding, plus web search / datetime / system status /
     /// a second knowledge lookup as tools. The tool list is built fresh each
@@ -509,7 +523,9 @@ extension AppEnvironment {
         recentActivity: (any ActivityReading)? = nil,
         ageBandProvider: (any AgeBandProviding)? = nil, // swiftformat:disable:next unusedArguments
         excludedKinds: Set<KnowledgeKind> = [],
-        turnNoteProvider: (@Sendable () -> String?)? = nil
+        turnNoteProvider: (@Sendable () -> String?)? = nil,
+        // The main chat's only: Siri, the menu bar and MCP ask with no history, so there every ask looks like a first message.
+        openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil }
     ) -> any RAGResponding {
         // Hits the model retrieves itself (search_knowledge) flow through the
         // collector into the turn's sources + the citation allow-list.
@@ -644,6 +660,7 @@ extension AppEnvironment {
                 let raw = UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? ""
                 return BrainTier(persisted: raw) == .pocket ? Self.egressFacts() : nil
             },
+            openingFactsProvider: openingFactsProvider,
             // What's open beside the chat (the review panel's rendered page) — a
             // snapshot the web view updates on load; nil when no page is showing.
             // The review panel's page, else the one voice mode has open (#839): never both at once.

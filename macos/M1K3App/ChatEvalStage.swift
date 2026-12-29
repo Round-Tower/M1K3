@@ -559,6 +559,15 @@ enum ChatEvalStage {
             },
             // As the app wires it (2026-11-29): Pocket answers a plain "what leaves?" ask with the facts themselves.
             fixedEgressFactsProvider: { Self.tierUnderTest.withLock { $0 } == .pocket ? Self.evalEgressFacts : nil },
+            // As the main chat wires it (2026-12-29). `_OPENING=0` leaves it out, so the brain's own answer to
+            // "What can you do?" can still be measured.
+            openingFactsProvider: {
+                guard SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_OPENING") != "0",
+                      let tier = Self.tierUnderTest.withLock({ $0 }), tier == .mini || tier == .pocket else { return nil }
+                return OpeningReply.Facts(
+                    webSearch: Self.evalEgressFacts.webSearch, seesPictures: tier.supportsImageInput, remembers: true, spoken: false
+                )
+            },
             plainRouteProvider: plainRoute
         )
         // The tools the turn ran and the stage that picked them (2026-10-10): the 10-09 arm could

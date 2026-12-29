@@ -2059,6 +2059,18 @@ final class AppCore {
                 else { return nil }
                 return Self.liveEgressFacts()
             },
+            // The first hello on Mini (Apple's or our own) is answered in our words: with nothing to pick up, it
+            // made up a past (`OpeningReply`). Lil has its own introduction, and Home answers with the Mac's brain.
+            openingFactsProvider: {
+                let tier = BrainTier(persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? "")
+                guard let tier, tier == .mini || tier == .pocket, !Self.homeBrainLive.withLock({ $0 }) else { return nil }
+                return OpeningReply.Facts(
+                    webSearch: Self.webToolsAllowedNow(), seesPictures: tier.supportsImageInput,
+                    remembers: Self.memoryAutoCaptureEnabled(),
+                    spoken: UserDefaults.standard.bool(forKey: VoiceModeDefaults.activeKey),
+                    newcomer: UserDefaults.standard.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns
+                )
+            },
             appStateProvider: { Self.appStateLine(afm: afm) },
             // The Mac's tool router, mirrored. Every brain takes it (Kev, 2026-11-02): without it Lil's every
             // message was an agent turn over pasted history, and Lil copied its last answer back word for word.
