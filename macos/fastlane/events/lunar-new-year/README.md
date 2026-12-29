@@ -23,7 +23,7 @@ so no zone sees the card after the look is off. Deep link: `m1k3://event/lunar-n
 **In App Store Connect:** draft 6853654064 (2026-12-29), 14 languages. ASC took `zh-Hant` and `vi`, which the listing lacks.
 
 **The films (2026-12-29):** 20.5 s seamless loops at 30 fps, no sound, in `marketing/events/lunar-new-year/` (git-ignored), rendered from <!-- claims: skip (git-ignored art dir) -->
-`src/lunar/` in the motion project: Halloween's 3D fox in the app's vermilion, under gold fireworks made of Life's pulsars. The
+`src/lunar/` in the private motion project: Halloween's 3D fox in the app's vermilion, under gold fireworks made of Life's pulsars. The <!-- claims: skip (private project) -->
 pulsar's third phase reads as a cross, so it is never shown. The fireworks fade and never flash. The stills below are the fallback.
 
 **Art:** `python3 tools/site/event_art.py --palette lunar-new-year` (from `macos/`) writes the card and the details
