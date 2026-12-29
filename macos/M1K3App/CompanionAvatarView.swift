@@ -111,6 +111,8 @@
 //  Review: Kev + antigravity, 2026-12-27 — #721 `sync` triggers `choreographer.pocket(at:)` when
 //  `controller.pocketBeat` advances so companions play the affection/react wake beat on pocketing.
 //  Confidence 0.85 (choreographer rules unit-tested; RealityKit clip playback verify-by-launch).
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — the scaffold and the per-update step no longer know what draws them (`build`, `refresh`): on
+//  the Mac the Phosphor Fox draws at its own pace (`CompanionStage`), everything else on a RealityView as before. Confidence 0.6.
 
 // AppKit on macOS, UIKit on iOS/visionOS — the companion render path is now
 // cross-platform (shared into the M1K3iOSApp mobile shell). Only the emotion-fill
@@ -367,6 +369,8 @@ struct CompanionAvatarView: View {
     /// Bumped when a finger grabs or lets go of the turntable, so `update` runs and starts
     /// (or keeps) the per-frame step. Not per move: while held, the step reads the finger.
     @State private var spinTick = 0
+    /// M1K3's own surface could not start on this Mac: a RealityView from here on.
+    @State private var ownPaceFailed = false
 
     // Fit the creature's largest dimension to this many world units, then frame it.
     // macOS/iOS frame it with a fixed PerspectiveCamera, so the absolute size only
@@ -407,7 +411,7 @@ struct CompanionAvatarView: View {
             // view's own bounds instead of the old fixed 0.45 m guess.
             GeometryReader3D { geometry in
                 companionCore(fit: { content, frame in
-                    guard let extents = scene.hostExtents else { return }
+                    guard let content, let extents = scene.hostExtents else { return }
                     Self.fit(frame: frame, to: geometry, in: content, extents: extents)
                 })
             }
@@ -455,76 +459,113 @@ struct CompanionAvatarView: View {
     /// AvatarView's `faceCore`, so nothing that mutates `root`/`host` in place
     /// can clobber the framing); nil means macOS/iOS, where the fixed
     /// PerspectiveCamera frames the creature instead (byte-for-byte unchanged).
-    private func companionCore(fit: ((AvatarRealityContent, Entity) -> Void)?) -> some View {
+    private func companionCore(fit: ((AvatarRealityContent?, Entity) -> Void)?) -> some View {
+        stage(fit: fit)
+            .overlay { if tile { CRTOverlay(paused: paused, tube: tubeLook) } }
+            // `update` alone isn't enough: a hero covered by a pushed Settings may not render, and
+            // nothing invalidates it on the way back, so the old creature stayed on (Kev, 10-30).
+            .onChange(of: companion.id) { claimSwitch() }
+            .onAppear {
+                Self.log.notice("companion [\(scene.tag, privacy: .public)] appear \(companion.id, privacy: .public)")
+                scene.mounted = true
+                // The nudge captures the tick's binding, not this view: a closure holding the view
+                // would hold the spinner, the spinner the closure (a leak per voice-mode session).
+                let tick = $spinTick
+                spinner?.attach(owner: ObjectIdentifier(scene)) { tick.wrappedValue &+= 1 }
+                // Back on screen without a rebuild: the brain resumes from now (hidden
+                // time never counts toward a fidget) and re-arms its one timer.
+                scene.choreographer?.presenceChanged(paused ? .paused : .animating, at: Self.now())
+                rearmWake()
+                claimSwitch()
+            }
+            .onDisappear {
+                Self.log.notice("companion [\(scene.tag, privacy: .public)] disappear")
+                scene.mounted = false
+                scene.spinSubscription?.cancel()
+                scene.spinSubscription = nil
+                // Lets go and stops accepting (a touch now can't be saved up for a later creature),
+                // unless another view (the iPhone chat's hero or backdrop) already took it.
+                spinner?.detach(owner: ObjectIdentifier(scene))
+                scene.loadTask?.cancel()
+                stopChoreography()
+            }
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: tile ? 16 : 0))
+    }
+
+    /// The surface the creature is drawn on: M1K3's own at its own pace where it suits (`StagePace`), else a RealityView.
+    @ViewBuilder
+    private func stage(fit: ((AvatarRealityContent?, Entity) -> Void)?) -> some View {
+        #if os(macOS)
+            if !ownPaceFailed, StagePace.suits(companion, tube: skin.tube) {
+                CompanionStageView(paused: paused) { stage in
+                    await build { stage.add($0) }
+                } update: { stage in
+                    refresh(fit: { fit?(nil, $0) }, onFrame: stage.onFrame)
+                    stage.turning = spinner?.wantsFrames ?? false
+                } failed: {
+                    ownPaceFailed = true
+                }
+            } else {
+                realityStage(fit: fit)
+            }
+        #else
+            realityStage(fit: fit)
+        #endif
+    }
+
+    private func realityStage(fit: ((AvatarRealityContent?, Entity) -> Void)?) -> some View {
         RealityView { content in
-            // Build the STABLE scaffold once — a persistent frame + root + lights +
-            // camera. The creature is loaded into `root` and reloaded IN PLACE when
-            // the selection changes; the RealityView is never recreated, so it can't
-            // go black on a swap (the iOS "swap → black" lifecycle trap that made
-            // every companion after the first render as a black panel). `frame` is
-            // fit-owned (visionOS window framing); `root` is where creatures swap.
-            let frame = Entity()
-            let root = Entity()
-            frame.addChild(root)
-            content.add(frame)
-            scene.frame = frame
-            scene.root = root
-            addLighting(to: &content)
-            #if !os(visionOS)
-                addCamera(to: &content)
-            #endif
-            scene.scaffoldBuilt = true
-            // A fresh content has no post-process yet, whatever an earlier one had.
-            scene.tubeLook = nil
-            scene.loadedCompanionID = companion.id
-            await reload(to: companion)
+            await build { content.add($0) }
         } update: { content in
-            guard scene.scaffoldBuilt else { return }
-            if let fit, scene.built, let frame = scene.frame {
-                fit(content, frame)
-            }
-            if !claimSwitch(), scene.built {
-                sync(to: controller.state)
-            }
-            if scene.built { applyPause(paused) }
-            if let spinner { steer(spinner, in: content) }
+            refresh(fit: { fit?(content, $0) }, onFrame: { step in
+                content.subscribe(to: SceneEvents.Update.self) { step(Float($0.deltaTime)) }
+            })
             #if !os(visionOS)
                 // Not before the creature has loaded into a mounted view: RealityKit traps setting the
                 // post-process on a view that isn't drawing yet (iPhone, 2026-12-06, two crashes).
-                if scene.built, scene.mounted { runTube(tubeLook, in: &content) }
+                if scene.scaffoldBuilt, scene.built, scene.mounted { runTube(tubeLook, in: &content) }
             #endif
         }
-        .overlay { if tile { CRTOverlay(paused: paused, tube: tubeLook) } }
-        // `update` alone isn't enough: a hero covered by a pushed Settings may not render, and
-        // nothing invalidates it on the way back, so the old creature stayed on (Kev, 10-30).
-        .onChange(of: companion.id) { claimSwitch() }
-        .onAppear {
-            Self.log.notice("companion [\(scene.tag, privacy: .public)] appear \(companion.id, privacy: .public)")
-            scene.mounted = true
-            // The nudge captures the tick's binding, not this view: a closure holding the view
-            // would hold the spinner, the spinner the closure (a leak per voice-mode session).
-            let tick = $spinTick
-            spinner?.attach(owner: ObjectIdentifier(scene)) { tick.wrappedValue &+= 1 }
-            // Back on screen without a rebuild: the brain resumes from now (hidden
-            // time never counts toward a fidget) and re-arms its one timer.
-            scene.choreographer?.presenceChanged(paused ? .paused : .animating, at: Self.now())
-            rearmWake()
-            claimSwitch()
-        }
-        .onDisappear {
-            Self.log.notice("companion [\(scene.tag, privacy: .public)] disappear")
-            scene.mounted = false
-            scene.spinSubscription?.cancel()
-            scene.spinSubscription = nil
-            // Lets go and stops accepting (a touch now can't be saved up for a later creature),
-            // unless another view (the iPhone chat's hero or backdrop) already took it.
-            spinner?.detach(owner: ObjectIdentifier(scene))
-            scene.loadTask?.cancel()
-            stopChoreography()
-        }
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: tile ? 16 : 0))
     }
+
+    /// Build the STABLE scaffold once — a persistent frame + root + lights +
+    /// camera. The creature is loaded into `root` and reloaded IN PLACE when
+    /// the selection changes; the surface is never recreated, so it can't
+    /// go black on a swap (the iOS "swap → black" lifecycle trap that made
+    /// every companion after the first render as a black panel). `frame` is
+    /// fit-owned (visionOS window framing); `root` is where creatures swap.
+    private func build(add: (Entity) -> Void) async {
+        let frame = Entity()
+        let root = Entity()
+        frame.addChild(root)
+        add(frame)
+        scene.frame = frame
+        scene.root = root
+        addLighting(add: add)
+        #if !os(visionOS)
+            addCamera(add: add)
+        #endif
+        scene.scaffoldBuilt = true
+        // A fresh content has no post-process yet, whatever an earlier one had.
+        scene.tubeLook = nil
+        scene.loadedCompanionID = companion.id
+        await reload(to: companion)
+    }
+
+    /// One SwiftUI update, whichever surface it arrived through.
+    private func refresh(fit: (Entity) -> Void, onFrame: FrameSubscriber) {
+        guard scene.scaffoldBuilt else { return }
+        if scene.built, let frame = scene.frame { fit(frame) }
+        if !claimSwitch(), scene.built {
+            sync(to: controller.state)
+        }
+        if scene.built { applyPause(paused) }
+        if let spinner { steer(spinner, onFrame: onFrame) }
+    }
+
+    /// Asks the surface to call `step` with the seconds each frame took, until the subscription is cancelled.
+    private typealias FrameSubscriber = (_ step: @escaping (Float) -> Void) -> EventSubscription
 
     #if os(visionOS)
         /// Scale (never translate — content entity space is already
@@ -805,12 +846,12 @@ struct CompanionAvatarView: View {
         }
     #endif
 
-    private func addLighting(to content: inout some RealityViewContentProtocol) {
+    private func addLighting(add: (Entity) -> Void) {
         let key = DirectionalLight()
         key.light.intensity = 6000
         key.light.color = .white
         key.look(at: .zero, from: [-1.2, 1.4, 2.0], relativeTo: nil)
-        content.add(key)
+        add(key)
 
         // Emotion-accent fill from the opposite side — the companion's equivalent
         // of the pixel face's accent tint, as mood lighting (textures survive).
@@ -818,18 +859,18 @@ struct CompanionAvatarView: View {
         fill.light.intensity = 1800
         fill.light.color = Self.fillColor(for: controller.state.emotion)
         fill.look(at: .zero, from: [1.6, 0.4, 1.6], relativeTo: nil)
-        content.add(fill)
+        add(fill)
         scene.fillLight = fill
     }
 
     #if !os(visionOS)
-        private func addCamera(to content: inout some RealityViewContentProtocol) {
+        private func addCamera(add: (Entity) -> Void) {
             let camera = PerspectiveCamera()
             camera.camera.fieldOfViewInDegrees = Self.verticalFOVDegrees
             // `.window`'s shot, byte-identical; `.fit` moves it in `fitCamera`
             // once the view size and the creature's extents are known.
             camera.look(at: [0, 0, 0], from: [0, 0.15, 2.4], relativeTo: nil)
-            content.add(camera)
+            add(camera)
             scene.camera = camera
         }
     #endif
@@ -1060,7 +1101,7 @@ struct CompanionAvatarView: View {
     /// Turn the creature by the spinner, and keep the per-frame step running while it is held or
     /// turning. Parked, hidden or nothing loaded: no step, and the creature stays where it is. Under
     /// Reduce Motion it faces front again at once, rather than stay turned away for as long as it's on.
-    private func steer(_ spinner: CompanionSpinner, in content: AvatarRealityContent) {
+    private func steer(_ spinner: CompanionSpinner, onFrame: FrameSubscriber) {
         spinner.accepting = scene.built && scene.mounted && !paused && !reduceMotion
         guard spinner.accepting else {
             scene.spinSubscription?.cancel()
@@ -1073,8 +1114,8 @@ struct CompanionAvatarView: View {
         }
         scene.root?.orientation = simd_quatf(angle: spinner.spin.radians, axis: [0, 1, 0])
         guard spinner.wantsFrames, scene.spinSubscription == nil else { return }
-        scene.spinSubscription = content.subscribe(to: SceneEvents.Update.self) { event in
-            MainActor.assumeIsolated { stepSpin(spinner, seconds: Float(event.deltaTime)) }
+        scene.spinSubscription = onFrame { seconds in
+            MainActor.assumeIsolated { stepSpin(spinner, seconds: seconds) }
         }
     }
 
