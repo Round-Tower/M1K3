@@ -28,7 +28,9 @@ struct PageOutlineTests {
         #expect(shared.count == 4)
         // A page's own icon, from the same private range, is a line like any other.
         #expect(PageOutline.lines(from: "<div><h2>Act</h2><p>&#xE100;</p><p>4 January</p></div>").count == 3)
-        #expect(PageOutline.lines(from: "<div><h2>Act</h2><p>&#xE900;&#xE100;</p><p>4 January</p></div>").count == 3)
+        // The flag is picked afresh for each page, so a page that writes one is right by luck once in 4,096: ask three times.
+        let forged = "<div><h2>Act</h2><p>&#xE900;&#xE100;</p><p>4 January</p></div>"
+        #expect((0 ..< 3).contains { _ in PageOutline.lines(from: forged).count == 3 })
         #expect(shared[1] == shared[3] && shared[2] < shared[1])
     }
 
