@@ -60,16 +60,20 @@ public enum OpeningReply {
         public var spoken: Bool
         /// Someone who has hardly used M1K3 yet. A regular's "good morning" gets no introduction.
         public var newcomer: Bool
+        /// The brain is asked how someone is feeling whenever they speak of themselves (`CrisisReply.isPersonal`).
+        /// Mini only: it is the one that was measured at it.
+        public var asksHowTheyFeel: Bool
 
         /// Answers a person has had before they stop being a newcomer.
         public static let newcomerTurns = 5
 
-        public init(webSearch: Bool, seesPictures: Bool, remembers: Bool, spoken: Bool, newcomer: Bool = true) {
+        public init(webSearch: Bool, seesPictures: Bool, remembers: Bool, spoken: Bool, newcomer: Bool = true, asksHowTheyFeel: Bool = false) {
             self.webSearch = webSearch
             self.seesPictures = seesPictures
             self.remembers = remembers
             self.spoken = spoken
             self.newcomer = newcomer
+            self.asksHowTheyFeel = asksHowTheyFeel
         }
     }
 

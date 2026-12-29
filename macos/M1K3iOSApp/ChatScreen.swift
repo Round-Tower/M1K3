@@ -1382,7 +1382,9 @@ struct ChatScreen: View {
         }
         let onDevice = ChatSession.onDeviceMessageIDs(core.chat.messages)
         // Voice mode answers on-device (ADR 0010); typed sends in voice never go to PCC.
-        let action: PrivateCloudArming.Action = core.voiceLoop != nil ? .local : core.privateCloudArming.action(
+        // Nor does someone in danger: they get no consent sheet (`CrisisReply`).
+        let staysHere = core.voiceLoop != nil || core.chat.isHoldingCrisis || CrisisReply.staysHere(composer.text)
+        let action: PrivateCloudArming.Action = staysHere ? .local : core.privateCloudArming.action(
             control: privateCloudControl, hasAttachments: hasStagedAttachments, onDeviceMessages: onDevice
         )
         var text = composer.text.trimmingCharacters(in: .whitespacesAndNewlines)

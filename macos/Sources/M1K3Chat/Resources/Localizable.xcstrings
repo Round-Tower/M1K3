@@ -100,6 +100,35 @@
         }
       }
     },
+    "Chat" : {
+      "comment" : "The plain title of a chat that should not be described",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discussion"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversa"
+          }
+        }
+      }
+    },
     "Fetching %@" : {
       "comment" : "Pixel-font narration while a brain downloads. %@ is the brain's name (Lil, Mini, Big): keep it untranslated. 28 characters at most, no full stop.",
       "localizations" : {

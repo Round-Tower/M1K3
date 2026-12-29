@@ -492,7 +492,8 @@ extension AppEnvironment {
         return OpeningReply.Facts(
             webSearch: egressFacts().webSearch, seesPictures: tier.supportsImageInput,
             remembers: memoryAutoCaptureEnabled(), spoken: defaults.bool(forKey: voiceModeActiveKey),
-            newcomer: defaults.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns
+            newcomer: defaults.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns,
+            asksHowTheyFeel: tier == .mini
         )
     }
 

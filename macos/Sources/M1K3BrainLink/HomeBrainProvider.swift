@@ -82,7 +82,7 @@ public final class HomeBrainProvider: InferenceProvider, Sendable {
     public func generate(prompt: String) async throws -> String {
         var assembled = ""
         do {
-            for try await token in rawStream(prompt) {
+            for try await token in rawStream(Self.carryingInstructions(prompt)) {
                 assembled += token
             }
         } catch {
@@ -99,10 +99,11 @@ public final class HomeBrainProvider: InferenceProvider, Sendable {
 
     public func generateStreaming(prompt: String) -> AsyncStream<String> {
         AsyncStream { continuation in
+            let sent = Self.carryingInstructions(prompt)
             let task = Task { [rawStream] in
                 var yieldedAny = false
                 do {
-                    for try await token in rawStream(prompt) {
+                    for try await token in rawStream(sent) {
                         yieldedAny = true
                         continuation.yield(token)
                     }
@@ -116,6 +117,12 @@ public final class HomeBrainProvider: InferenceProvider, Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// A call that sets its own instructions (a title, a gentle turn) has them in the prompt: the link carries nothing
+    /// else, and the Mac would answer as itself.
+    static func carryingInstructions(_ prompt: String) -> String {
+        InferenceIntent.instructions.map { $0 + "\n\n" + prompt } ?? prompt
     }
 
     // MARK: - Dial-order streaming

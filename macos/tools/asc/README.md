@@ -60,6 +60,9 @@ same source, but the iPhone app itself is checked by hand on a device.
 The stamp proves only that build N runs and serves MCP. Feature checks (a fix's repro, the
 voice on a headset) are still yours to run, and the PR that made the change names them.
 
+**The helplines** (2026-12-29): before each release, open the pages in `docs/evals/2026-12-29-crisis-reply.md` and check the
+numbers in `CrisisReply.lines` against them. A wrong one is worse than none.
+
 **The hands-on list** (moved here 2026-12-03 from the retired September release gate, which no script
 replaced). The gate ran all of it on every candidate, for 1.0 and 1.1.0; how much a later release owes is
 Kev's call, and nothing here narrows it. On the TestFlight build itself:

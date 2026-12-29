@@ -1319,7 +1319,9 @@ struct ContentView: View {
         let onDevice = ChatSession.onDeviceMessageIDs(env.chat.messages)
         // Voice turns answer on this Mac (ADR 0010); the field is hidden in voice
         // mode, and this keeps a typed send from ever disagreeing with the label.
-        let action: PrivateCloudArming.Action = env.isVoiceModeActive ? .local : privateCloudArming.action(
+        // Nor does someone in danger: they get no consent sheet (`CrisisReply`).
+        let staysHere = env.isVoiceModeActive || env.chat.isHoldingCrisis || CrisisReply.staysHere(composer.text)
+        let action: PrivateCloudArming.Action = staysHere ? .local : privateCloudArming.action(
             control: privateCloudControl, hasAttachments: hasStagedAttachments, onDeviceMessages: onDevice
         )
         switch action {
