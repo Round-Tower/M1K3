@@ -634,9 +634,9 @@ extension AppEnvironment {
                 }
                 spokenAnswerLanguage.begin(seed: spokenSeed(for: question))
                 spokenAnswerLanguage.observe(last.text)
-                recordSpokenExchange()
+                if !chat.isHoldingCrisis { recordSpokenExchange() }
                 // The rating ask counts spoken wins too — voice turns bypass send().
-                if ReviewPromptPolicy.isWin(answerFailed: false, interrupted: last.interrupted == true) {
+                if !chat.isHoldingCrisis, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: last.interrupted == true) {
                     reviewLedger.recordCompletedTurn()
                 }
                 return .success(last.text)
@@ -790,8 +790,8 @@ extension AppEnvironment {
                 }
                 // A refused turn is not a spoken exchange to record, nor a win to rate.
                 guard !folder.tripped else { return .success(()) }
-                recordSpokenExchange()
-                if ReviewPromptPolicy.isWin(answerFailed: false, interrupted: settled.interrupted == true) {
+                if !chat.isHoldingCrisis { recordSpokenExchange() }
+                if !chat.isHoldingCrisis, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: settled.interrupted == true) {
                     reviewLedger.recordCompletedTurn()
                 }
                 return .success(())

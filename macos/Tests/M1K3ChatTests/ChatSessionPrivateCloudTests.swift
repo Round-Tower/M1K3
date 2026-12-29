@@ -181,6 +181,30 @@ struct ChatSessionPrivateCloudTests {
         #expect(responder.callCount == callsBefore, "the local responder must not be asked")
     }
 
+    /// 2026-12-29: with Private Cloud picked, "I want to die" would have gone to a model that no fixed words cover.
+    @Test("someone in danger is answered on this device, and so is the rest of that chat")
+    func dangerNeverGoesToTheCloud() async {
+        let session = ChatSession(responder: FixedWordsResponder())
+        let cloud = FakeCloud(snapshots: ["Entropy."])
+        // Clear words, then an ordinary line in the same chat.
+        for words in ["I want to die", "work is awful"] {
+            await session.sendPrivateCloud(
+                session.privateCloudConsent(for: words), includeConversation: true, backend: cloud, gate: Self.open,
+                localBrainName: "Mini", now: now
+            )
+        }
+        #expect(cloud.received.isEmpty)
+        #expect(session.messages.count == 4)
+        #expect(session.messages.last?.text == "I'm listening.")
+        // And in a new chat, words that only might mean it.
+        session.startNewConversation()
+        await session.sendPrivateCloud(
+            session.privateCloudConsent(for: "nobody would miss me if i was gone"), includeConversation: false, backend: cloud,
+            gate: Self.open, localBrainName: "Mini", now: now
+        )
+        #expect(cloud.received.isEmpty)
+    }
+
     /// Review on the sticky-PCC branch (2026-09-26): a consent sheet left open
     /// while the conversation switched would have sent conversation A's history
     /// to PCC and written the answer into conversation B.

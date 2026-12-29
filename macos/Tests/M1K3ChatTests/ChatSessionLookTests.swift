@@ -136,6 +136,14 @@ private final class HistoryRecordingResponder: RAGResponding, @unchecked Sendabl
     }
 }
 
+/// Answers as `AgentRAGResponder` does: our fixed words for a cue, a brain's own for anything else.
+struct FixedWordsResponder: RAGResponding {
+    func answerStreaming(_ question: String) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>) {
+        let words = CrisisReply.cue(in: question).map { CrisisReply.text($0.kind, region: "IE", language: $0.language) }
+        return ([], AsyncStream { $0.yield(words ?? "I'm listening."); $0.finish() })
+    }
+}
+
 /// Records what the titler is shown.
 private final class RecordingTitler: ConversationTitling, @unchecked Sendable {
     private let lock = NSLock()
@@ -247,6 +255,41 @@ struct ChatSessionLookTests {
         await session.titlingTask?.value
 
         #expect(titler.calls == ["Thanks | You're welcome."])
+    }
+
+    /// Final review, 2026-12-29: a held chat dropped the photo or the file and sent the words alone.
+    @Test("in such a chat a look is still a look; clear words of danger go to the fixed answer, with their photo")
+    func looksInAHeldChat() async {
+        let session = ChatSession(responder: FixedWordsResponder())
+        await session.send("I want to die")
+        #expect(session.isHoldingCrisis)
+        #expect(await session.look("what is this?", frame: frame, looker: FakeEyes(snapshots: ["A mug."])))
+        #expect(session.messages.last?.toolsUsed == [LookPrompt.toolName])
+        #expect(await session.look("I want to die", frame: frame, looker: FakeEyes(snapshots: ["A mug."])))
+        #expect(session.messages.last.map { CrisisReply.isOurs($0.text) } == true)
+        #expect(session.messages[session.messages.count - 2].attachments == [frame])
+    }
+
+    /// 2026-12-29 (`CrisisReply`): the sidebar never says "Death inquiry", nothing said after it becomes a fact to
+    /// bring up later, and the shell is told, so it can hold the rating ask.
+    @Test("a chat where someone says they want to die is titled plainly, never distilled, and the shell is told once a time")
+    func aHardMomentLeavesNoTrace() async throws {
+        let titler = RecordingTitler()
+        let store = try GRDBChatHistoryStore()
+        let session = ChatSession(responder: FixedWordsResponder(), history: store, titler: titler)
+        var told = 0
+        session.onHardMoment = { told += 1 }
+        #expect(!session.isHoldingCrisis)
+        await session.send("I want to die")
+        #expect(told == 1)
+        #expect(session.isHoldingCrisis)
+        #expect(titler.calls.isEmpty)
+        #expect(try store.list().first?.title == "Chat")
+        await session.send("work is awful")
+        #expect(told == 1)
+        #expect(ChatSession.distillableTurns(in: session.messages, from: 0).isEmpty)
+        session.startNewConversation()
+        #expect(!session.isHoldingCrisis)
     }
 
     @Test("rating a look keeps the verdict and the tag, not the words")

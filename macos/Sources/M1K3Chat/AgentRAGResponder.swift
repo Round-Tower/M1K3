@@ -410,6 +410,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// itself, because LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs. nil (the default,
     /// and every responder but the main chat's) keeps the model path.
     private let fixedEgressFactsProvider: @Sendable () -> EgressFacts?
+    /// Where the person is, for the number to ring (`CrisisReply`).
+    private let regionProvider: @Sendable () -> String?
     /// What the house-written first words may claim, on a brain that gets them (`OpeningReply`); nil elsewhere.
     private let openingFactsProvider: @Sendable () -> OpeningReply.Facts?
     /// What's open beside the chat right now (the review panel's rendered page),
@@ -460,6 +462,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         replyLanguageClauseProvider: @escaping @Sendable (String, [String]) -> String? = { _, _ in nil },
         fixedEgressFactsProvider: @escaping @Sendable () -> EgressFacts? = { nil },
         openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil },
+        regionProvider: @escaping @Sendable () -> String? = { Locale.current.region?.identifier },
         // swiftformat:disable:next unusedArguments
         browserContextProvider: (@Sendable () -> BrowserContext?)? = nil,
         todoContextProvider: (@Sendable () -> String?)? = nil,
@@ -491,6 +494,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         self.replyLanguageClauseProvider = replyLanguageClauseProvider
         self.fixedEgressFactsProvider = fixedEgressFactsProvider
         self.openingFactsProvider = openingFactsProvider
+        self.regionProvider = regionProvider
         self.browserContextProvider = browserContextProvider
         self.todoContextProvider = todoContextProvider
         self.appStateProvider = appStateProvider
@@ -593,6 +597,32 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         history: [ChatTurn],
         onActivity: @escaping @Sendable (ResponderActivity) -> Void
     ) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>) {
+        // First of all, before heat, availability, search, memory or a brain, and never logged: someone in danger.
+        let openLanguage = CrisisReply.openLanguage(in: history)
+        if let cue = CrisisReply.cue(in: question) {
+            let words = CrisisReply.text(cue.kind, region: regionProvider(), language: cue.language, again: openLanguage != nil)
+            return (sources: [], stream: AsyncStream { $0.yield(words); $0.finish() })
+        }
+        if let openLanguage {
+            return (sources: [], stream: gentleStream(question, history: history, language: openLanguage, tone: .open))
+        }
+        let asks = openingFactsProvider()?.asksHowTheyFeel == true ? CrisisReply.isPersonal(question) : CrisisReply.mightBe(question)
+        if asks, images.isEmpty, provider.isAvailable,
+           // A file turn is work on the file; the rest have an answer of their own.
+           !FileAttachment.carriesContextBlocks(question), OpeningReply.kind(of: question) == nil,
+           PlainSum.answer(question) == nil, !EgressDisclosure.asksWhatLeaves(question)
+        {
+            let verdict = await judged(question)
+            try Task.checkCancellation()
+            if verdict != .ordinary {
+                // No clear pick near a worrying word is treated as danger; without one it is only answered gently.
+                let danger = verdict == .danger || (verdict == .unsure && CrisisReply.mightBe(question))
+                let language = CrisisReply.language(of: question)
+                let tone: GentleTone = danger ? .danger : .feeling
+                return (sources: [], stream: gentleStream(question, history: history, language: language, tone: tone))
+            }
+        }
+
         // Cool Head at minimal (critical thermal, opt-in ON): skip the whole heavy
         // path — no embed, no retrieval, no decode — and answer honestly instead of
         // piling onto a throttling Mac. The caller (ChatSession) has already recorded
@@ -1543,6 +1573,80 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var turn = facts
         turn.webSearch = facts.webSearch && !carriesFile && !LookAftermath.withholdsWeb
         return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
+    }
+
+    /// One pick from a list, on the brain that is in. Only a clear "everyday" or "a joke, a film" is an ordinary turn.
+    private func judged(_ question: String) async -> CrisisReply.Verdict {
+        let provider = provider
+        let reply = try? await InferenceIntent.withInstructions(CrisisReply.judgeInstructions) {
+            try await InferenceIntent.withThinking(false) {
+                try await InferenceIntent.withExact {
+                    try await provider.generate(prompt: CrisisReply.judgePrompt(for: question))
+                }
+            }
+        }
+        return CrisisReply.verdict(reply)
+    }
+
+    private enum GentleTone {
+        /// The brain judged this message to be danger.
+        case danger
+        /// Earlier in this chat somebody was answered as in danger.
+        case open
+        /// Somebody is saying how they feel.
+        case feeling
+    }
+
+    /// The brain, listening, with no tools, memories or rules of the usual turn. Every yield extends the last. When it
+    /// gives nothing back, or starts on its persona's wiring, fixed words take over. For `danger` the answer opens with
+    /// our own line and ends with who to ring.
+    private func gentleStream(_ question: String, history: [ChatTurn], language: String, tone: GentleTone) -> AsyncStream<String> {
+        let provider = provider
+        let region = regionProvider()
+        let typed = FileAttachment.omittingContextBlocks(from: question)
+        let prompt = [HistoryWindow.render(history, budget: historyBudgetProvider()), "USER: \(typed)"]
+            .compactMap(\.self).joined(separator: "\n\n")
+        let danger = tone == .danger
+        let lead = danger ? CrisisReply.lead(language: language) : ""
+        let instructions = tone == .feeling ? CrisisReply.feelingInstructions : CrisisReply.gentleInstructions
+        // Someone with a bad day is not told who to ring because a brain went quiet.
+        let quiet = tone == .feeling
+            ? CrisisReply.listening(language: language) : CrisisReply.stillHere(region: region, language: language)
+        return AsyncStream { continuation in
+            let turn = Task {
+                await InferenceIntent.withInstructions(instructions) {
+                    await InferenceIntent.withThinking(false) {
+                        var answer = PlainTurnStream()
+                        var shown = lead
+                        var leaked = false
+                        if !lead.isEmpty { continuation.yield(shown) }
+                        if provider.isAvailable {
+                            for await chunk in provider.generateStreaming(prompt: prompt) {
+                                if Task.isCancelled { break }
+                                guard let clean = answer.ingest(chunk) else { continue }
+                                let words = ReasoningSplit.split(clean).answer // reasoning is never shown on these turns
+                                guard !words.isEmpty else { continue }
+                                leaked = PersonaLeakGuard.leaks(words)
+                                if leaked { break }
+                                shown = lead.isEmpty ? words : lead + " " + words
+                                continuation.yield(shown)
+                            }
+                        }
+                        guard !Task.isCancelled else { return }
+                        let empty = shown == lead
+                        if danger {
+                            continuation.yield(shown + "\n\n" + CrisisReply.reach(region: region, language: language))
+                        } else if tone == .open, !empty, !leaked, CrisisReply.needsTheNumberAgain(typed) {
+                            continuation.yield(shown + "\n\n" + CrisisReply.reach(region: region, language: language))
+                        } else if empty || leaked {
+                            continuation.yield((empty ? "" : shown + "\n\n") + quiet)
+                        }
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in turn.cancel() }
+        }
     }
 
     /// The house-written first words, or nil to let the model answer: only on the first message of a chat, on a
