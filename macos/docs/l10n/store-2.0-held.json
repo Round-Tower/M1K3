@@ -1,0 +1,42 @@
+{
+  "_about": "2.0 What's New: the end of the 'Tell us when I get it wrong' bullet (iPhone and iPad only), held out of the 10 translated notes until a native speaker reads it (privacy copy is never machine-shipped). Approve a locale by adding its sentence to the end of that bullet in macos/fastlane/metadata_ios/<locale>/release_notes.txt.",
+  "_left_out": {
+    "every translation": "True first answers (OpeningReply), exact sums (PlainSum answers in English words) and the right match on the right day (DayRows, DayWords): these only work in English.",
+    "ja, ko, zh-Hans, ru, ar-SA": "Searches using the right year (SearchYear reads the Latin-script languages only).",
+    "ko, ru (Mac)": "The three-second quicker start: the quick pick has no Korean or Russian in its training set."
+  },
+  "_note": "The translations are machine drafts with one second read by another model on 2026-12-29. No native speaker has read them.",
+  "en": {
+    "ios": "and it only goes when you send it."
+  },
+  "ar-SA": {
+    "ios": "ولا تُرسَل إلا عندما ترسلها أنت."
+  },
+  "de-DE": {
+    "ios": "Und sie geht erst raus, wenn du sie abschickst."
+  },
+  "es-ES": {
+    "ios": "Y solo sale cuando tú lo envías."
+  },
+  "es-MX": {
+    "ios": "Y solo sale cuando tú lo envías."
+  },
+  "fr-FR": {
+    "ios": "Et il ne part que quand tu l’envoies."
+  },
+  "ja": {
+    "ios": "送信するまで、どこにも送られない。"
+  },
+  "ko": {
+    "ios": "네가 보내기 전에는 아무 데도 가지 않아."
+  },
+  "pt-BR": {
+    "ios": "E ele só sai quando você envia."
+  },
+  "ru": {
+    "ios": "И оно уйдёт, только когда ты его отправишь."
+  },
+  "zh-Hans": {
+    "ios": "只有你点了发送，它才会发出去。"
+  }
+}
