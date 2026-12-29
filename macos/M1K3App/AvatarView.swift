@@ -374,6 +374,8 @@ struct AvatarView: View {
 /// Confidence 0.8 (light numbers judged by eye).
 /// Review: Kev + claude-opus-5.5, 2026-12-06 — `tube:` the Tube skin's scanlines and band, at its
 /// strength (`TubeLook`); nil keeps every host as it was. Confidence 0.7 (judged by eye on device).
+/// Review: Kev + claude-opus-5-6, 2026-12-29 — on the Mac the lines and the band are Core Animation's (`CRTMotion`): the SwiftUI clock
+/// ran the window's layout, glass included, 30 times a second. Same numbers (`CRTPlan`). Confidence 0.7.
 struct CRTOverlay: View {
     /// Freeze the rolling band + phosphor breathe (see AvatarView.paused).
     var paused = false
@@ -419,8 +421,8 @@ struct CRTOverlay: View {
     }
 
     // Tunables, judged by eye (the ink strengths live in `BackdropInk`).
-    private static let bandHeight: CGFloat = 70
-    private static let bandSpeed: CGFloat = 26 // points per second, downward
+    private static let bandHeight = CGFloat(CRTPlan.bandHeight)
+    private static let bandSpeed = CGFloat(CRTPlan.bandSpeed)
 
     /// Scanline pitch scales WITH the surface so the CRT reads the same at any
     /// avatar size. A fixed 3pt pitch is a fine texture on the ~200pt panel but a
@@ -428,11 +430,31 @@ struct CRTOverlay: View {
     /// to height (≈ view/100) and clamped [3, 8]: the small panel + tiny menu-bar
     /// glyph stay at the original 3pt; the full-window face widens to ~7pt — wider
     /// lines, and (1px thick) lighter coverage, like a bigger tube.
-    private static func scanlineSpacing(forHeight height: CGFloat) -> CGFloat {
+    static func scanlineSpacing(forHeight height: CGFloat) -> CGFloat {
         min(8, max(3, height / 100))
     }
 
     var body: some View {
+        pass
+            .clipped()
+            .allowsHitTesting(false)
+            // Purely decorative — scanlines/band/vignette add nothing VoiceOver should
+            // announce; the meaningful label lives on the avatar surface underneath.
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var pass: some View {
+        #if os(macOS)
+            // The compositor plays it: no clock here at all.
+            CRTMotion(lineOpacity: scanlineOpacity, bandOpacity: bandOpacity, paused: clockPaused)
+                .overlay { Vignette(opacity: resolvedInk.vignetteOpacity) }
+        #else
+            ticking
+        #endif
+    }
+
+    private var ticking: some View {
         // The clock moves only a layer's opacity and the band's offset —
         // compositing, never rasterising. The scanlines and vignette are drawn
         // once per size: their views take no time input, so SwiftUI skips their
@@ -451,23 +473,18 @@ struct CRTOverlay: View {
                 }
             }
         }
-        .clipped()
-        .allowsHitTesting(false)
-        // Purely decorative — scanlines/band/vignette add nothing VoiceOver should
-        // announce; the meaningful label lives on the avatar surface underneath.
-        .accessibilityHidden(true)
     }
 
     /// Scanline opacity breathes ~8% at a slow beat so the mask shimmers like a
     /// real tube instead of sitting like a sticker.
     private static func breathe(time: Double) -> Double {
-        1 + 0.08 * sin(time * 1.7)
+        1 + CRTPlan.breathe * sin(time * CRTPlan.breatheRate)
     }
 
     /// Layer opacity can't exceed 1, so the lines are drawn at the breathe's
     /// peak and the layer breathes down from it: line × layer is exactly the
     /// old per-line `scanlineOpacity × breathe`.
-    private static let breathePeak = 1.08
+    private static let breathePeak = 1 + CRTPlan.breathe
 
     /// The band's top edge: starts above the frame, exits below, then wraps.
     private static func bandY(time: Double, height: CGFloat) -> CGFloat {

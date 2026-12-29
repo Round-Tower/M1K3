@@ -30,5 +30,8 @@ struct StagePaceTests {
         #expect(!StagePace.suits(.phosphorFox, tube: true, defaults: store))
         #expect(!StagePace.suits(.fox, tube: false, defaults: store))
         #expect(try !StagePace.suits(.phosphorFox, tube: false, defaults: defaults(false)))
+        // As a launch argument it is text.
+        store.set("NO", forKey: "companionOwnPace")
+        #expect(!StagePace.suits(.phosphorFox, tube: false, defaults: store))
     }
 }

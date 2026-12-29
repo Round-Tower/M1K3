@@ -10,7 +10,7 @@
 import Foundation
 
 public enum StagePace {
-    /// Frames a second behind a chat. The clips are keyed at 24 to 30.
+    /// Frames a second behind a chat.
     public static let resting: Float = 30
     /// While a hand turns the creature: it has to follow the pointer.
     public static let turning: Float = 60
@@ -27,6 +27,7 @@ public enum StagePace {
     /// light. `-companionOwnPace NO` goes back to a RealityView.
     public static func suits(_ companion: CompanionSpec, tube: Bool, defaults: UserDefaults = .standard) -> Bool {
         guard companion.id == CompanionSpec.phosphorFox.id, !tube else { return false }
-        return defaults.object(forKey: "companionOwnPace") as? Bool ?? true
+        // A launch argument arrives as the text "NO", which `bool(forKey:)` reads and a cast does not.
+        return defaults.object(forKey: "companionOwnPace") == nil || defaults.bool(forKey: "companionOwnPace")
     }
 }
