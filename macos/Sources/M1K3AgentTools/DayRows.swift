@@ -11,8 +11,10 @@
 //    1. The card: the largest box round the asked date with no other day in it, its title included.
 //    2. Then the boxes after it, until one has a date: the matches under a heading.
 //
-//  Measured on Lil, 24 unseen questions, four answers each, marked blind: 58 of 96 right without, 89 with the first version,
-//  which had no boxes. That one paired 14 of 48 unseen pages wrong, most of them listings; the boxes, 1 of the same 48.
+//  Measured on Lil, four answers a question, marked blind. 24 unseen questions on list pages: 58 of 96 right without, 89 with the
+//  first version, which had no boxes. That one paired 14 of 48 unseen pages wrong, most of them listings; the boxes, 1 of the
+//  same 48, and on 12 unseen questions about listings 35 of 48 right became 46. The everyday questions then found two ways to do
+//  harm, a season-long event and a caption with two years in it (`longestRun`, `isMixed`).
 //
 //  English dates only (`PageDays`). A page's own "last updated" is not its last match.
 //
@@ -32,6 +34,11 @@ enum DayRows {
     /// Words before a date on its own line that go with it ("Ospreys 7-45 Leinster, 4 Dec"), and all that a sentence keeps.
     private static let before = 120
     private static let sentence = 300
+    /// Days a run may last and still say something about one of them. The zoo's lights are on from 12 November to 5 January; handed
+    /// that for "is it open today?", Lil said it was closed.
+    private static let longestRun = 7
+    /// A line longer than this has its date in passing: it is not over a list.
+    private static let headingLength = 100
     /// Characters of a card read above its date.
     private static let above = 240
 
@@ -55,11 +62,13 @@ enum DayRows {
         let rows = pages.mapValues { rows(of: $0, today: today) }
         let wanted = days.isEmpty ? nearest(readFirst.compactMap { rows[$0]?.flatMap(ends) }, towards: towards) : Set(days.keys)
         guard !wanted.isEmpty else { return nil }
+        let order = readFirst + pages.keys.sorted().filter { !readFirst.contains($0) }
+        let blocks = order.map { (page: $0, blocks: Self.blocks(in: rows[$0] ?? [], for: wanted)) }
         var found: [String] = []
         var left = inAll
-        for page in readFirst + pages.keys.sorted().filter({ !readFirst.contains($0) }) {
-            guard let lines = rows[page].flatMap({ packed(blocks(in: $0, for: wanted), today: today, names: days) }), lines.count <= left
-            else { continue }
+        // A page that lists the day before one that mentions it in passing.
+        for (page, blocks) in blocks.filter({ $0.blocks.contains(where: \.isList) }) + blocks.filter({ !$0.blocks.contains(where: \.isList) }) {
+            guard let lines = packed(blocks.map(\.lines), today: today, names: days), lines.count <= left else { continue }
             left -= lines.count
             found.append("\(URL(string: address(page))?.host() ?? address(page)):\n\(lines)")
         }
@@ -136,19 +145,28 @@ enum DayRows {
 
     // MARK: - What goes with a date
 
+    /// Lines that go together. `isList`: they are under or round a date, not a sentence with one in it.
+    private struct Block {
+        let lines: [String]
+        let isList: Bool
+        /// It names other days too, and could be read as about any of them.
+        let isMixed: Bool
+    }
+
     /// The lines for a day: those that have it written, or where none does, those whose run of days it falls inside.
-    private static func blocks(in rows: [Row], for wanted: Set<Int>) -> [[String]] {
-        let written = cards(in: rows, for: wanted).filter(saysMoreThanTheDay)
-        guard written.isEmpty else { return written }
+    private static func blocks(in rows: [Row], for wanted: Set<Int>) -> [Block] {
+        let written = cards(in: rows, for: wanted).filter { saysMoreThanTheDay($0.lines) }
+        // "Paths of the eclipses of 12 August 2026 and 2 August 2027": Lil ran the two together. Only when nothing is about the day alone.
+        guard written.isEmpty else { return written.contains { !$0.isMixed } ? written.filter { !$0.isMixed } : written }
         return cards(in: rows.map { row in
-            guard let run = runs(in: row).first(where: { wanted.contains(where: $0.over.contains) }),
+            guard let run = runs(in: row).first(where: { $0.over.count <= longestRun && wanted.contains(where: $0.over.contains) }),
                   let day = wanted.first(where: run.over.contains)
             else { return row }
             return Row(text: row.text, shared: row.shared, dates: [(run.range, day, false)])
         }, for: wanted)
     }
 
-    private static func cards(in rows: [Row], for wanted: Set<Int>) -> [[String]] {
+    private static func cards(in rows: [Row], for wanted: Set<Int>) -> [Block] {
         func isAnotherDays(_ row: Int) -> Bool {
             !rows[row].dates.isEmpty && !rows[row].dates.contains { wanted.contains($0.days) }
         }
@@ -177,7 +195,7 @@ enum DayRows {
             return true
         }
 
-        var found: [[String]] = []
+        var found: [Block] = []
         var done = 0
         for row in rows.indices where row >= done {
             guard let line = piece(of: rows[row], for: wanted) else { continue }
@@ -187,9 +205,9 @@ enum DayRows {
                 card = around
                 around = wider(card)
             }
-            // A day over several boxes: each one after it, as long as none has a date of its own.
+            // A day over several boxes: each one after it, as long as none has a date of its own. A sentence heads nothing.
             var end = card.upperBound
-            while end < around.upperBound, line.isOpen {
+            while end < around.upperBound, line.isOpen, rows[row].text.count <= headingLength {
                 var next = end + 1
                 while next < around.upperBound, shared(next) > shared(end) {
                     next += 1
@@ -203,14 +221,17 @@ enum DayRows {
                 top -= 1
                 room -= rows[top].text.count + 1
             }
-            found.append((top ..< end).map { piece(of: rows[$0], for: wanted)?.text ?? rows[$0].text })
+            found.append(Block(
+                lines: (top ..< end).map { piece(of: rows[$0], for: wanted)?.text ?? rows[$0].text }, isList: rows[row].text.count <= headingLength,
+                isMixed: !line.isOpen && line.isSentence
+            ))
             done = end
         }
         return found
     }
 
     /// The part of a row that is about the day. `isOpen`: nothing on it is about another, so what follows may be the day's too.
-    private static func piece(of row: Row, for wanted: Set<Int>) -> (text: String, isOpen: Bool)? {
+    private static func piece(of row: Row, for wanted: Set<Int>) -> (text: String, isOpen: Bool, isSentence: Bool)? {
         let dates = row.dates
         guard let first = dates.firstIndex(where: { wanted.contains($0.days) }) else { return nil }
         let source = row.text as NSString
@@ -219,7 +240,7 @@ enum DayRows {
         if saysMoreThanTheDay([source.substring(to: dates[0].range.location)]) {
             let start = max(0, dates[first].range.location - sentence / 2)
             let length = min(source.length - start, sentence)
-            return (source.substring(with: NSRange(location: start, length: length)), dates.allSatisfy { wanted.contains($0.days) })
+            return (source.substring(with: NSRange(location: start, length: length)), dates.allSatisfy { wanted.contains($0.days) }, true)
         }
         // "Closed 24 to 26 December and 1 January": the word that matters is before the first of them.
         var from = first
@@ -234,7 +255,7 @@ enum DayRows {
             last += 1
         }
         let end = last + 1 < dates.count ? dates[last + 1].range.location : source.length
-        return (source.substring(with: NSRange(location: start, length: end - start)), last + 1 == dates.count)
+        return (source.substring(with: NSRange(location: start, length: end - start)), last + 1 == dates.count, false)
     }
 
     // MARK: - Runs of days

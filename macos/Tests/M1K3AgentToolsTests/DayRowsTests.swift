@@ -87,10 +87,23 @@ struct DayRowsTests {
         #expect(read.contains("p1.com:\n17:30 Sat 19 Dec (last Saturday)") && !read.contains("born"))
     }
 
+    /// skysports.com and live-darts.com, 2026-12-28: the mention used up the room, and Lil had the match the wrong way round.
+    @Test("a page that lists the day comes before one that mentions it, and a sentence heads nothing")
+    func listsBeforeMentions() throws {
+        let mention = "<p>The first round was played over the best of five sets, and the remaining rounds of the championship went on from December 27.</p><p>Got a sports pass?</p>"
+            + String(repeating: "<p>More headlines, reports and highlights from the hall.</p>", count: 8)
+        let list = "<h3>Sunday December 27</h3><p>Kevin Doets 1-4 Cor Dekker</p>"
+        let read = try #require(DayRows.note([0: PageOutline.lines(from: mention), 1: PageOutline.lines(from: list)], readFirst: [0, 1], today: Self.monday, days: [-1: nil], towards: nil) { "https://p\($0).com" })
+        #expect(try #require(read.range(of: "p1.com")).lowerBound < #require(read.range(of: "p0.com")).lowerBound)
+        #expect(!read.contains("sports pass"))
+    }
+
     @Test("a run of days takes in the ones between, when no line has the day itself")
     func runs() {
         #expect(lines("<p>Racing festival at Leopardstown, 26 to 29 December</p>", [0: nil]) == ["Racing festival at Leopardstown, 26 to 29 December (tomorrow)"])
-        #expect(lines("<p>The panto is on from 20 Dec until 4 Jan every night</p>", [2: nil]).count == 1)
+        #expect(lines("<p>Closed for stocktaking 28 Dec to 2 Jan every year</p>", [2: nil]).count == 1)
+        // Weeks long, it says nothing about one day (dublinzoo.ie, "is it open today?").
+        #expect(note("<div><p>SPECIAL EVENT</p><p>Wild Lights: Passport to Wonder</p><p>12 Nov - 05 Jan</p></div>", [0: nil]) == nil)
         #expect(lines("<p>The panto was on from 20 Dec until 26 Dec every night</p>", [2: nil]).isEmpty)
         // Still on, so its first night is not "the last one".
         let page = "<ul><li>The Magnificent, 25 Nov - 30 Jan</li><li>Matinee for schools 18 Dec</li><li>Gala night 3 Jan</li></ul>"
@@ -102,6 +115,15 @@ struct DayRowsTests {
     func sentencesWhole() {
         let said = "We re-open from noon on Sun 27 Dec. We close early on Thu 31 Dec."
         #expect(lines("<p>\(said)</p>", [-1: nil]) == ["We re-open from noon on Sun 27 Dec. (yesterday) We close early on Thu 31 Dec. (this Thursday)"])
+    }
+
+    @Test("a sentence about two days is left out when another line is about this one alone")
+    func mixedSentences() {
+        let both = "Map of the paths of the total eclipses of 12 August 2026 and 2 August 2027 over Spain"
+        let filler = String(repeating: "<p>More about the sky at night over the summer months.</p>", count: 9)
+        #expect(lines("<p>\(both)</p>\(filler)<p>The path of the total eclipse on 2 August 2027 over Spain</p>", [217: nil])
+            == ["The path of the total eclipse on 2 August 2027 over Spain"])
+        #expect(lines("<p>\(both)</p>", [217: nil]).count == 1)
     }
 
     @Test("a table of scores is read, repeats and all, and so is a forecast; a strip of days to click on is not")
