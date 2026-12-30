@@ -6,6 +6,7 @@
 //  planning notes" picked list_documents and Lil made up three actions).
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.85. Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `someoneSaid` (#744). Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -133,6 +134,25 @@ struct NamedDocumentTests {
         // Their own word for it, found in the text of a file with another name.
         #expect(AgentRAGResponder.staysWithTheDocument("what does my lease say about pets?",
                                                        chunks: kept("Scan 0012", "This lease runs for a year.")))
+    }
+
+    /// #744: the question names no document, only the person whose words the note holds.
+    @Test("what someone the person takes notes from said, when the kept note holds them and the subject")
+    func someoneSaid() {
+        let notes = kept("Lair — planning notes", "Architect: Niamh, who does conservation work. Call, Tuesday. Keep the "
+            + "original roofline. The conservation officer flagged dormers. The BBC and the reviews are not about pets.")
+        for question in ["what did the architect say about the roofline?", "What did the conservation officer flag about dormers?",
+                         "what did my architect say?"]
+        {
+            #expect(AgentRAGResponder.staysWithTheDocument(question, chunks: notes), Comment(rawValue: question))
+        }
+        for question in [
+            "what did the architect say about the budget?", "what did the surveyor say about the roofline?",
+            "what did the BBC say about pets?", "what does the architect say about roofline regulations?",
+            "what did the architect say about the roofline today?", "what did the reviews say about pets?",
+        ] {
+            #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: notes), Comment(rawValue: question))
+        }
     }
 
     @Test("another document, none at all, or a wish for the web doesn't hold it")

@@ -79,6 +79,9 @@
 //  Confidence 0.75: phrase lists, one author, no blind set.
 //  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `isWebPickOnRecords`, `wantsTheWebToo`, `namedDocument` for a
 //  question that stays with a kept document. Confidence 0.75: word lists, no blind set.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (#744) `documentCorrected` also moves a web pick when the question
+//  stays with a kept document; `whatSomeoneSaid` reads "what did the architect say about…". Confidence 0.75: a
+//  closed list of people, no blind set.
 
 import Foundation
 import M1K3Agent
@@ -620,6 +623,18 @@ public enum ToolDispatch {
         asksForTheWeb(question) || ToolGroupRouter.mentions(question, any: ["legal", "legally", "illegal", "law", "laws"])
     }
 
+    /// "What did the architect say about the roofline?": someone a person takes notes from, and what they said. Returns
+    /// the words a kept document must hold, all of them, before it answers instead of the web (#744). Past tense and
+    /// these people only: "what does the BBC say" and "what did the reviews say" are the world's to answer.
+    static func whatSomeoneSaid(_ question: String) -> [String]? {
+        let words = ToolGroupRouter.words(question).joined(separator: " ")
+        let pattern = /^(?:and )?what did (?:the|my|our) ((?:\w+ )?)(architect|surveyor|builder|engineer|solicitor|lawyer|accountant|doctor|dentist|gp|nurse|physio|therapist|vet|teacher|landlord|agent|plumber|electrician|mechanic|officer|contractor|consultant|supplier|client|boss|manager)(?: (?:say|recommend|advise|suggest|flag))(?: (?:me|us))?(?: (?:about|on|for|regarding) (.+))?$/
+        guard let match = words.firstMatch(of: pattern) else { return nil }
+        let small: Set = ["the", "a", "an", "my", "our", "of", "on", "in", "and", "to", "for", "its", "their", "his", "her"]
+        let subject = (match.3.map(String.init) ?? "").split(separator: " ").map(String.init).filter { !small.contains($0) }
+        return match.1.split(separator: " ").map(String.init) + [String(match.2)] + subject
+    }
+
     /// The document an English question names: "my planning notes" is theirs, "planning" and "notes".
     static func namedDocument(_ question: String) -> (isTheirs: Bool, qualifiers: [String], noun: String, isAnyDocument: Bool)? {
         let words = ToolGroupRouter.words(question).joined(separator: " ")
@@ -650,7 +665,10 @@ public enum ToolDispatch {
     /// a chain stays whole, since a plain turn would drop its other link. Known limits: a doc
     /// question Apple sends to web_search still answers from the web result alone, and an obscure
     /// world fact that shares a kept doc's words now answers from the brain, not the reference.
-    public static func documentCorrected(_ pick: ToolPick, documentsKept: Bool) -> ToolPick {
+    public static func documentCorrected(_ pick: ToolPick, documentsKept: Bool, questionStays: Bool = false) -> ToolPick {
+        // The same move for a web pick, on a much narrower cue (`staysWithTheDocument`): the lease went to the web and
+        // came back as renting law, the architect's words as a web page (#744).
+        if questionStays, isWebPickOnRecords(pick) { return ToolPick(tool: ToolPick.noTool, query: pick.query) }
         guard documentsKept, pick.tool == "lookup_fact", pick.then.isEmpty else { return pick }
         return ToolPick(tool: ToolPick.noTool, query: pick.query)
     }

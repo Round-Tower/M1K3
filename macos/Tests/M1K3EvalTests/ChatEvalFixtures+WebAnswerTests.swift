@@ -39,6 +39,7 @@ struct ChatEvalFixturesWebAnswerTests {
             #expect(turn(id)?.seedDoc?.contains("The tenant may keep one cat") == true, "\(id)")
         }
         #expect(turn("doc-lease-pets")?.expectation.mustNotContain.contains("couldn't find that in your documents") == true)
+        #expect(turn("doc-architect")?.seedDoc?.contains("original roofline") == true)
         #expect(turn("doc-list")?.expectation.mustCallTool == "list_documents")
         #expect(turn("doc-list")?.expectation.mustContainAny == ["titles only, I haven't opened them):\n\n• Notes"])
         #expect(turn("weather-no-place")?.expectation.mustContainAny

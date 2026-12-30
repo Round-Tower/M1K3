@@ -325,6 +325,8 @@
 //  pick doesn't run, the agent turn gets no web tool, and a synthesis keeps the chunk (`namesAKeptDocument`,
 //  `staysWithTheDocument`). Asked for the web too, it searches with the document beside the results. Confidence
 //  0.8: phrase lists, one author.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (#744) the web move is `documentCorrected`'s, and a kept note
+//  holding every word asked about answers what someone said. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -1345,16 +1347,24 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// chunk beside a question about the world is noise, and answering from it is how dates got made up.
     static func namesAKeptDocument(_ question: String, chunks: [ChunkHit]) -> Bool {
         let documents = chunks.filter { $0.kind != .conversation }
-        guard !documents.isEmpty, ToolDispatch.asksWhatIsInside(question) else { return false }
+        guard !documents.isEmpty else { return false }
+        func holds(_ word: String, _ words: Set<Substring>) -> Bool {
+            let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
+            return words.contains(Substring(stem)) || words.contains(Substring(stem + "s"))
+        }
+        // No document named, only whose words they are: every word asked about must be in the one kept (#744).
+        if let wanted = ToolDispatch.whatSomeoneSaid(question) {
+            return documents.contains { chunk in
+                let all = Set(ToolGroupRouter.words(chunk.itemTitle)).union(ToolGroupRouter.words(chunk.content))
+                return wanted.allSatisfy { holds($0, all) }
+            }
+        }
+        guard ToolDispatch.asksWhatIsInside(question) else { return false }
         // No English phrase to read: the German, French, Spanish and Portuguese forms all say "my".
         guard let named = ToolDispatch.namedDocument(question) else { return true }
         return documents.contains { chunk in
             let title = Set(ToolGroupRouter.words(chunk.itemTitle))
             let all = title.union(ToolGroupRouter.words(chunk.content))
-            func holds(_ word: String, _ words: Set<Substring>) -> Bool {
-                let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
-                return words.contains(Substring(stem)) || words.contains(Substring(stem + "s"))
-            }
             guard named.qualifiers.allSatisfy({ holds($0, all) }) else { return false }
             // "The document" is any of them. Otherwise the title says what it is, or, for "my …", the text may.
             return named.isAnyDocument || holds(named.noun, title) || (named.isTheirs && holds(named.noun, all))
@@ -1430,16 +1440,12 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ) ? .answered : .agent(agentTools)
         }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
-        var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
+        var pick = ToolDispatch.documentCorrected(
+            corrected, documentsKept: Self.keptUserDocument(chunks),
+            questionStays: !holdsFile && Self.staysWithTheDocument(question, chunks: chunks)
+        )
         if pick != corrected {
-            Self.log.notice("tool dispatch: lookup_fact, but kept chunks answer — a plain turn reads them")
-            ToolRouterWiring.pickRecorder?.record(.documentPlain)
-            return await plain()
-        }
-        // "What does the lease say about pets?" with web search on went to the web and came back with the law in general
-        // (2026-12-30). The lease was kept: answer from it, and send nothing.
-        if !holdsFile, ToolDispatch.isWebPickOnRecords(picked), Self.staysWithTheDocument(question, chunks: chunks) {
-            Self.log.notice("tool dispatch: a web pick on what a kept document says — a plain turn reads it")
+            Self.log.notice("tool dispatch: a web read, but kept chunks answer — a plain turn reads them")
             ToolRouterWiring.pickRecorder?.record(.documentPlain)
             return await plain()
         }

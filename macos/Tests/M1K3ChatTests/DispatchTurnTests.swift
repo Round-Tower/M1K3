@@ -2056,6 +2056,27 @@ struct DocumentStaysHomeTurnTests {
         #expect(result.prompts.first?.contains("written consent") == true)
     }
 
+    @Test("#744: what the architect said about the roofline is answered from the notes, with no search")
+    func theArchitect() async throws {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Lair — planning notes",
+            pages: [DocumentPage(
+                pageNumber: 1,
+                text: "Architect: Niamh. What did the call say about the roofline? Keep the original roofline."
+            )]
+        )
+        let calls = Calls(), provider = Scripted(["Keep the original roofline."])
+        let text = try await run(
+            provider, tools: [Recording(name: "web_search", output: "1. Rooflines", calls: calls)],
+            pick: ToolPick(tool: "web_search", query: "architect roofline"),
+            question: "what did the architect say about the roofline?", store: store
+        )
+        #expect(calls.log.withLock { $0 }.isEmpty)
+        #expect(text == "Keep the original roofline.")
+        #expect(provider.prompts.first?.contains("original roofline") == true)
+    }
+
     @Test("asked for the web on purpose, it searches, and the lease is in the answer's prompt too", arguments: [
         "What does my lease say about pets, and is that legal in Ireland?",
         "What does my lease say about pets? Search the web too.",
