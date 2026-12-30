@@ -316,6 +316,8 @@
 //  with nothing generated: a web search that brought nothing back (`searchMissed`, `searchCameBackEmpty`), a
 //  documents search that held nothing, the plain list of titles, and a weather ask with no place (`PlaceAsk`).
 //  Confidence 0.85: the search line was measured; the rest are unit-tested.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) "ask me again in a minute" only when the search
+//  was down, threw or found nothing. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -1308,6 +1310,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         }
     }
 
+    /// Whether asking again in a minute could help: the search was down, threw, timed out or found nothing
+    /// (`WebSearchTool`'s words). A refused call ("empty query", a steer) would be refused again.
+    static func worthRetrying(_ observation: String) -> Bool {
+        let tried = ["Error: web search is temporarily unavailable", "Error: web search failed", "Error executing web_search"]
+        return tried.contains { observation.hasPrefix($0) } || ToolDispatch.isEmptyResult(observation)
+    }
+
+    static func searchMissLine(retry: Bool, for question: String) -> String {
+        AppLines.line(retry ? AppLines.searchMiss : AppLines.searchMissPlain, for: question)
+    }
+
     /// Missed, and nothing else found either: the app's line replaces the answer. The clock and the Mac's own
     /// readings aren't findings.
     static func searchCameBackEmpty(_ result: AgentResult) -> Bool {
@@ -1457,6 +1470,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var failures = 0
         var failedNames: [String] = []
         var searchMissed = false
+        var searchWorthRetrying = false
         for step in plans {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
@@ -1476,7 +1490,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) failed")
                 failures += 1
                 failedNames.append(step.tool.name)
-                searchMissed = searchMissed || step.tool.name == "web_search"
+                if step.tool.name == "web_search" {
+                    searchMissed = true
+                    // Nothing returned: the tool threw.
+                    searchWorthRetrying = searchWorthRetrying || ranTool.map { Self.worthRetrying($0.output) } ?? true
+                }
                 continue
             }
             let output = result.output
@@ -1487,7 +1505,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             }
             if ToolDispatch.isEmptyResult(output) {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) found nothing")
-                searchMissed = searchMissed || step.tool.name == "web_search"
+                if step.tool.name == "web_search" { (searchMissed, searchWorthRetrying) = (true, true) }
                 continue
             }
             Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) ran, \(output.count, privacy: .public) chars")
@@ -1500,7 +1518,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Searched and got nothing: say exactly that. No brain is asked, so there is nothing for one to make up.
         if ran.isEmpty, searchMissed {
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
-            continuation.yield(AppLines.line(AppLines.searchMiss, for: question))
+            continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
             return .answered
         }
         // The documents were searched for what one of them says, and held nothing: a brain told so makes it up.
@@ -1961,7 +1979,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             if Self.searchMissed(result) { searchMissLedger.note() }
             if Self.searchCameBackEmpty(result) {
                 // The brain's answer was held back; the app's own words go in its place.
-                continuation.yield((streamed ? "\n\n" : "") + AppLines.line(AppLines.searchMiss, for: question))
+                let retry = result.reasoningTrace.contains {
+                    $0.action?.hasPrefix("web_search(") == true && $0.observation.map(Self.worthRetrying) != false
+                }
+                continuation.yield((streamed ? "\n\n" : "") + Self.searchMissLine(retry: retry, for: question))
             } else if synthesiseOverEvidence || (!streamed && conclusion.isEmpty) || danglingPreamble {
                 await fallBack(
                     question: question, chunks: chunks, contextLine: contextLine,

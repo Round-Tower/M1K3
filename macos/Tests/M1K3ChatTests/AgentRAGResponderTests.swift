@@ -48,6 +48,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — one source per site, the page read first, never an address from the page's own words.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `AgentSearchMissTests`; the errored-tool fallbacks use
 //  `lookup_fact`, as a web search now has its own reply; the routing-rules asks name a town. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `refused`, and `useArm` pins what `-postToolAnswer use` shows.
+//  Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -2607,10 +2609,12 @@ struct AgentSearchMissTests {
     private static let invented = "The next one is April 8, 2024."
 
     private func answer(
-        _ provider: any InferenceProvider, _ tools: [any AgentTool], missed: Bool? = nil
+        _ provider: any InferenceProvider, _ tools: [any AgentTool], missed: Bool? = nil,
+        policy: PostToolAnswerPolicy = .synthesise
     ) async throws -> String {
         let responder = try AgentRAGResponder(
-            store: KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider, toolsProvider: { tools }
+            store: KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider, toolsProvider: { tools },
+            postToolAnswerPolicy: policy
         )
         let (_, stream) = try await responder.answerStreaming("when is the next eclipse?")
         var text = ""
@@ -2633,6 +2637,22 @@ struct AgentSearchMissTests {
         let text = try await answer(provider, [FixedTool(name: "web_search", response: output)])
         #expect(text == AgentRAGResponder.searchMissMessage)
         #expect(provider.allPrompts.isEmpty)
+    }
+
+    @Test("the `use` arm has already shown the brain's answer, so the line follows it")
+    func useArm() async throws {
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "web_search", toolQuery: "eclipse", fallbackAnswer: "", synthesisText: Self.invented
+        )
+        let down = [FixedTool(name: "web_search", response: Self.down)]
+        #expect(try await answer(provider, down, policy: .use) == Self.invented + "\n\n" + AgentRAGResponder.searchMissMessage)
+    }
+
+    @Test("a refused search gets the line without the minute")
+    func refused() async throws {
+        let provider = PrefacingToolProvider(preface: "", toolName: "web_search", toolQuery: "eclipse", fallbackAnswer: "")
+        let text = try await answer(provider, [FixedTool(name: "web_search", response: "Error: empty query.")], missed: true)
+        #expect(text == "I couldn't find it: the web search brought nothing back.")
     }
 
     @Test("what was said before the tool stays, and the line follows it")

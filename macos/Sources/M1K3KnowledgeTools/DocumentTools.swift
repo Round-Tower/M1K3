@@ -20,6 +20,8 @@
 //  via `allItems(excluding:)`; the local default (empty) is byte-identical to before.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `list_documents` says it holds titles and nothing from inside them.
 //  Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) the listing limit is `KnowledgeStore.listLimit`.
+//  Confidence 0.95.
 
 import Foundation
 import M1K3Agent
@@ -37,7 +39,7 @@ public struct ListDocumentsTool: AgentTool {
     /// Kinds this palette never lists (the MCP ask passes `KnowledgeKind.withheldFromMCP`).
     private let excludedKinds: Set<KnowledgeKind>
 
-    public init(store: KnowledgeStore, limit: Int = 50, excludedKinds: Set<KnowledgeKind> = []) {
+    public init(store: KnowledgeStore, limit: Int = KnowledgeStore.listLimit, excludedKinds: Set<KnowledgeKind> = []) {
         self.store = store
         self.limit = limit
         self.excludedKinds = excludedKinds

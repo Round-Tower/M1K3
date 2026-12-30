@@ -53,6 +53,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `DayWordTurnTests`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `SearchMissTurnTests` and `HonestAskTurnTests`; the kept-words check
 //  moved to a lookup, as a failed web search no longer reaches the agent. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `noMinute`; the German line's case uses the tool's own error words.
+//  Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -1736,6 +1738,18 @@ struct SearchMissTurnTests {
         #expect(calls.log.withLock { $0 }.count == 1)
     }
 
+    @Test("a refusal that waiting won't change is not told to ask again in a minute", arguments: [
+        "Error: empty query.", "Error: web search is unavailable for the rest of this turn.",
+    ])
+    func noMinute(output: String) async throws {
+        let text = try await run(
+            Scripted(["An answer."]), tools: [Recording(name: "web_search", output: output, calls: Calls())],
+            pick: ToolPick(tool: "web_search", query: "x")
+        )
+        #expect(text == "I couldn't find it: the web search brought nothing back.")
+        #expect(Set(AppLines.searchMissPlain.keys) == Set(AppLines.searchMiss.keys))
+    }
+
     @Test("a search that answered, and an empty lookup or notes search, are not answered by the line")
     func noLine() async throws {
         for (tool, output) in [
@@ -1924,7 +1938,7 @@ struct HonestAskTurnTests {
     @Test("the fixed lines come in the person's language")
     func inTheirLanguage() async throws {
         let german = "Was steht heute in den Nachrichten über die Wahl in Deutschland?"
-        let result = try await turn(german, output: "Error: offline")
+        let result = try await turn(german, output: "Error: web search failed — offline.")
         #expect(result.text == AppLines.searchMiss["de"])
         #expect(try await turn("wird es morgen den ganzen Tag regnen?").text == PlaceAsk.lines["de"])
         #expect(Set(AppLines.searchMiss.keys) == ["en", "de", "fr", "es", "pt"])

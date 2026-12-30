@@ -16,6 +16,9 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.8 (the word lists are one author's; the German, French,
 //  Spanish and Portuguese lines are owed a native read). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) a temperature needs a day, a time of day or
+//  "outside": "what's the temperature now?" may mean the Mac's. German, Spanish and Portuguese temperature words
+//  added. Confidence 0.8.
 //
 
 import Foundation
@@ -40,6 +43,8 @@ enum PlaceAsk {
         guard words.contains(where: weather.contains), words.allSatisfy({ weather.contains($0) || filler.contains($0) }),
               words.contains(where: ahead.contains),
               !isDefinition(words),
+              // A temperature alone may be the Mac's own: it needs a day, a time of day or "outside". "Now" isn't one.
+              !words.filter(weather.contains).allSatisfy(temperature.contains) || words.contains(where: clearlyWeather.contains),
               // The room, not the sky.
               !words.joined(separator: " ").contains("in here")
         else { return false }
@@ -60,8 +65,17 @@ enum PlaceAsk {
 
     private static let forecasts = set("weather forecast wetter meteo")
 
-    private static let weather = forecasts.union(set(
-        "rain raining rainy rains snow snowing snowy umbrella sunny windy storm stormy temperature "
+    private static let temperature = set("temperature temperatur temperatura")
+
+    private static let clearlyWeather = set(
+        "outside today tonight tomorrow morning afternoon evening night weekend "
+            + "monday tuesday wednesday thursday friday saturday sunday "
+            + "draussen heute morgen wochenende nachmittag abend dehors aujourd demain soir matin "
+            + "fuera hoy manana noche tarde semana fora hoje amanha noite"
+    )
+
+    private static let weather = forecasts.union(temperature).union(set(
+        "rain raining rainy rains snow snowing snowy umbrella sunny windy storm stormy "
             + "regnet regnen regen schnee schneit vorhersage regenschirm sonnig "
             + "pleuvoir pleut pluie neige neiger parapluie "
             + "llover llovera llueve lluvia nieve nevara paraguas chover chove chuva neve"
@@ -85,7 +99,7 @@ enum PlaceAsk {
             + "gibt die der "
             + "va t il y aura la le demain aujourd hui ce soir matin end est que ai je besoin d un une "
             + "hoy manana esta noche tarde necesito el como sera fin de semana hara "
-            + "vai hoje amanha preciso um o fim estar"
+            + "vai hoje amanha preciso um o fim estar qual cual quelle fera welche sein"
     )
 
     private static let openers = set("will is does do did should can could what how any check tell give")
