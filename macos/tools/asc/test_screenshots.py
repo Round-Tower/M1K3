@@ -359,3 +359,9 @@ def test_the_duo_set_is_the_outer_screens_and_replaces_the_inner_one(store, tmp_
     run(True, ["duo"], allow_fewer=True)
     local = sh.shots(sh.OUT / "duo-outer" / "en-US", DUO)
     assert [s["attributes"]["sourceFileChecksum"] for s in store.sets["duo"][1]] == [s.md5 for s in local]
+
+
+def test_a_flag_given_twice_uploads_once(store):
+    """#1057 review: the plan read each set before any write, so a repeat deleted and uploaded it all again."""
+    run(True, ["ios", "ios"], ["en-US", "en-US"])
+    assert len(uploads(store)) == 2

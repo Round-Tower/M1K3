@@ -35,6 +35,7 @@ against the live record; no upload has been run by this version.
 Review: Kev + claude-sonnet-5-6, 2026-12-30 — `--only duo` reads out/duo-outer now. Confidence 0.65: Apple's size
 table lists 1398x2034 for iPhone Duo, but App Store Connect has not been given one from here. `replace` deletes
 before it uploads, so upload one locale first and read the result.
+Review: Kev + claude-sonnet-5-6, 2026-12-30 — a flag given twice no longer replaces a set twice. Confidence 0.9.
 """
 from __future__ import annotations
 
@@ -208,7 +209,8 @@ def settle(display: str, set_id: str, local: list[Shot]) -> None:
 
 def run(version: str, locales: list[str] | None, targets: list[str], confirm: bool, allow_fewer: bool = False) -> int:
     rendered = answer_set()
-    locales = locales or list(rendered)
+    # Once each: the plan reads every set before the first write, so a repeat would replace it twice (#1057).
+    locales, targets = list(dict.fromkeys(locales or rendered)), list(dict.fromkeys(targets))
     if unknown := [x for x in locales if x not in rendered]:
         raise SystemExit(f"no 2.0 pictures for {', '.join(unknown)} (strings.js ANSWER_COPY)")
     wanted = [(t, loc) for loc in locales for t in targets]
