@@ -1483,7 +1483,7 @@ const answers = (device) => ({
     sub: "Apple's label for M1K3: Data Not Collected.",
   },
   "08_faces": {
-    eyebrow: "Four to choose from",
+    eyebrow: "3D faces · change any time",
     h1: "Pick a face.",
     tiles: ["Fox", "Gecko", "Inkfish", "Colobus"],
   },
@@ -1505,7 +1505,7 @@ const MAC_ANSWER_COPY = {
   "05_memories": { eyebrow: "Memory · on-device", h1: "It remembers.<br><dim>You can read<br>every memory.</dim>" },
   "06_brains": { eyebrow: "Local LLM · on-device models", h1: "Pick a brain.<br><dim>It runs on<br>your Mac.</dim>", sub: "Which ones you can pick depends on your&nbsp;Mac's&nbsp;memory." },
   "07_private": { eyebrow: "Private by design", h1: "No account.<br>No tracking.<br><dim>You choose what<br>goes online.</dim>", sub: "Apple's label for M1K3: Data&nbsp;Not&nbsp;Collected." },
-  "08_faces": { eyebrow: "Four to choose from", h1: "Pick a face.", tiles: ["Fox", "Gecko", "Inkfish", "Colobus"] },
+  "08_faces": { eyebrow: "3D faces · change any time", h1: "Pick a face.", tiles: ["Fox", "Gecko", "Inkfish", "Colobus"] },
   "09_sky": { eyebrow: "Memory · on-device", h1: "Your memory,<br><dim>as a sky.</dim>", sub: "Every dot is something it&nbsp;remembers." },
   "10_you-approve": { eyebrow: "Agent scripts · on this Mac", h1: "It proposes.<br><dim>You approve.</dim>", sub: "Only the exact bytes you approved ever&nbsp;run." },
 };
