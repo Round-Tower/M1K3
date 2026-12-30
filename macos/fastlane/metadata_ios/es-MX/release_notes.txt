@@ -1,24 +1,21 @@
-NOVEDADES DE LA 1.6.2
+NOVEDADES DE LA 2.0
 
-• Una Navidad más tranquila. Sigo vistiendo rojo caramelo y dorado en las fiestas, ahora sin la línea extra bajo mi nombre.
-
-NOVEDADES DE LA 1.6.1
-
-• Mira cómo llega un cerebro nuevo. Se descarga justo debajo de mi cara, con una barra de progreso de píxeles y unas líneas cortas sobre lo que pasa. Puedes salir cuando quieras: la descarga sigue.
-• Un Mini más inteligente donde no hay Apple Intelligence. En iPhone y iPad con 6 GB de memoria o más, Mini funciona con un cerebro más nuevo. Respondió bien 381 de nuestras 450 preguntas de prueba, antes eran 312. Una sola descarga de 1 GB aproximadamente; mejor con Wi-Fi.
-• Sigo hablando cuando se bloquea tu celular. Entra en el modo de voz, bloquea la pantalla y termino la respuesta en voz alta, con mi cara en la pantalla bloqueada.
-• Nuevo: "Library". En Ajustes ▸ Library ves los archivos, fotos y chats que uso para responder, agrupados y con búsqueda. Toca uno para leerlo.
-• Una voz natural, ofrecida una vez. La primera vez que entras en el modo de voz, te la ofrezco: una descarga y después funciona sin conexión.
-• Las descargas siguen donde se quedaron. Si una no puede terminar, tienes un botón Reintentar.
-• Corregido: si cambias rápido de cerebro, ya no me cierro.
+• Lil está listo cuando me abres. En las versiones 1.6.1 y 1.6.2, mi cerebro más grande podía quedarse atascado al abrir la app y no cargar nunca. Ahora se carga solo.
+• Un Mini más cercano y más rápido. En dispositivos con Apple Intelligence, Mini habla con palabras sencillas y amables, y las respuestas completas tardaron cerca de la mitad de tiempo en nuestras pruebas.
+• Respuestas de la web más limpias. Mis búsquedas usan el año correcto, se saltan las páginas que salen vacías y citan cada fuente una sola vez.
+• Mira todo lo que recuerdo. Cada recuerdo que guardo está ahora en una sola lista que puedes leer.
+• El zorro se pone cómodo. Cuando todo está tranquilo, se sienta y luego se acuesta. Gíralo con el dedo en el modo de voz o antes de empezar a escribir.
+• Toca una vez para escuchar y otra para parar. Mientras leo, la bocina debajo de una respuesta se convierte en un botón para detenerme.
+• Mira qué hay detrás de cada cerebro. El menú de cerebros ahora muestra el nombre del modelo, como Qwen3.5 4B en Lil.
+• Avísanos cuando me equivoque. Toca el pulgar hacia abajo y luego “Enviar este intercambio…”. Ves el correo completo y puedes cambiarlo.
+• Corregido: al abrirse, la app ya no espera a tus notificaciones, y Mini ya no agrega fuentes inventadas a sus respuestas.
 
 POR SI TE LO PERDISTE
 
-• Vestido para la ocasión: rojo caramelo y dorado por Navidad y Año Nuevo, y aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
-• Código junto al chat. Pídeme una página web pequeña y se abre sellada: sin scripts, nada de internet.
+• Vestido para la ocasión: aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
+• Sigo hablando cuando se bloquea tu celular. Entra en el modo de voz, bloquea la pantalla y termino la respuesta en voz alta, con mi cara en la pantalla bloqueada.
+• La biblioteca. En Ajustes ▸ Biblioteca ves los archivos, fotos y chats que uso para responder. Toca uno para leerlo.
 • Comparte con M1K3 desde cualquier app, o mándame por AirDrop un archivo de texto, de código o JSON.
-• Muéstrame. Toca el ojo, apunta la cámara y pregunta.
-• Hablo alemán, francés, español y portugués de Brasil, y respondo en el idioma en que escribes.
 • Cada control tiene un nombre para VoiceOver y Control por voz.
 
 ¿NUEVO EN M1K3? ESTO ES LO QUE HAGO

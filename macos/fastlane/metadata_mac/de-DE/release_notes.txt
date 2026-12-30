@@ -1,18 +1,21 @@
-NEU IN 1.6.2
+NEU IN 2.0
 
-• Ein ruhigeres Weihnachten. Ich trage über die Feiertage weiter Bonbonrot und Gold, jetzt ohne die Extrazeile unter meinem Namen.
-
-NEU IN 1.6.1
-
-• Mini wird klüger, wo es kein Apple Intelligence gibt. Mini läuft jetzt auf einem neueren Hirn. Es hat 381 unserer 450 Testfragen gut beantwortet, vorher waren es 312. Ein einmaliger Download von etwa 1 GB.
-• Downloads machen da weiter, wo sie aufgehört haben. Bricht das Netzwerk mitten im Download eines Hirns ab, mache ich dort weiter, nicht von vorn.
+• Ich prüfe, bevor ich antworte. Nach einer Websuche schaut Lil nach, ob die Antwort wirklich im Gelesenen steht. Wenn nicht, sage ich es und nenne dir eine Seite zum Nachsehen.
+• Schneller am Start. Beim Plaudern, beim Rechnen, bei der Uhrzeit oder wenn es um frühere Gespräche geht, legen Lil und Big etwa drei Sekunden früher los. Gemessen auf einem M1 Max.
+• Nachfragen, die ankommen. Frag, wer gewonnen hat, und dann „Wer hat die Tore geschossen?“. Lil und Big wissen, welches Spiel du meinst.
+• Flüssig beim Tippen. Lange Chats halten mit dir Schritt, und lange Antworten erscheinen ohne Ruckeln.
+• Mini ist herzlicher und schneller. Auf Macs mit Apple Intelligence redet Mini in einfachen, freundlichen Worten, und ganze Antworten brauchten in unseren Tests etwa halb so lang.
+• Der Fuchs macht es sich gemütlich. Wird es still, setzt er sich und legt sich dann hin. Im Sprachmodus drehst du ihn durch Ziehen.
+• Was eine Antwort kostet. Einstellungen > M1K3 > Energie schätzt Tag für Tag, wie viel Energie Lil und Big für deine Antworten brauchen.
+• Anrufe werden schon beim Aufzeichnen gesichert. Wird M1K3 mittendrin beendet, ist der aufgezeichnete Teil noch da.
+• Weniger auf dem Bildschirm. Der Avatar-Schalter und „Anruf aufzeichnen“ teilen sich das Menü „Mehr“, und die Einstellungen haben weniger Bereiche.
+• Der Lautsprecher unter einer Antwort wird zur Stopptaste, während ich vorlese.
 
 FALLS DU ES VERPASST HAST
 
-• Festlich angezogen: Bonbonrot und Gold zu Weihnachten und Neujahr, dazu Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
-• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich neben dem Chat, abgeschottet: keine Skripte, nichts aus dem Internet. Sichere sie als .html-Datei.
+• Festlich angezogen: Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
+• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich neben dem Chat, abgeschottet: keine Skripte, nichts aus dem Internet.
 • Öffnen mit M1K3. Klick im Finder mit der rechten Maustaste auf eine Text-, Code- oder JSON-Datei, oder zieh sie im Dock auf mich.
-• Ich spreche Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch und antworte in der Sprache, in der du schreibst.
 • Die Local API: Jede App, die die OpenAI API spricht, kann dein geladenes Hirn nutzen, nur auf diesem Mac. Standardmäßig aus.
 • Jedes Bedienelement hat einen Namen für VoiceOver und Sprachsteuerung.
 
