@@ -93,6 +93,9 @@
 # document types (Viewer, Alternate), so Finder's Open With, a drop on the Dock icon and `open -a M1K3` reach
 # AppDelegate.application(_:open:). One plist serves both Mac lanes (Developer ID and MAS differ only in entitlements).
 # Pinned per target by SharedFileIntakeScanTests. Confidence 0.8 (verified by launch on the Debug build).
+# Review: Kev + claude-fable-5.2, 2026-12-28 — the Live Activity extension lists the Home Screen face's five fonts in
+# UIAppFonts (FaceWidget.swift; the files ride the folder sweep). Confidence 0.75 (Simulator-built; the font load on a
+# phone is in docs/QA_FACE_WIDGET.md).
 
 # The LiteRT-LM brain (ADR 0013) links into the Mac app ONLY when M1K3_LITERT=YES at generation
 # (tools/eval/build_eval_app.py sets it): it is eval-only until it wins a brain, and its macOS
@@ -714,8 +717,16 @@ targets:
       path: M1K3LiveActivityExtension/Info.generated.plist
       properties:
         CFBundleDisplayName: M1K3
+        # The Home Screen face's own fonts (M1K3LiveActivityExtension/Fonts/, drawn by
+        # tools/widget/make_face_fonts.py). The folder sweep above already bundles the files: list the
+        # NAMES here only, or the build copies each one twice.
         UIAppFonts:
           - Silkscreen-Regular.ttf
+          - M1K3FaceEyes.ttf
+          - M1K3FaceMouth.ttf
+          - M1K3FaceAccent.ttf
+          - M1K3FaceTalk.ttf
+          - M1K3FaceSleep.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 

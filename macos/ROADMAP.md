@@ -124,7 +124,9 @@ is under Closed calls.
 - The wake carousel (the Mac's `WakeSetupCarousel.swift`).
 - A Lock Screen or Home Screen widget with the last pulse, and a Control Center
   "Ask M1K3". The Live Activity (`M1K3LiveActivityExtension/`) and the share extension
-  (`M1K3ShareExtension/`) both shipped.
+  (`M1K3ShareExtension/`) both shipped. A Home Screen widget with M1K3's face is built
+  (2026-12-28, `FaceWidget.swift`): it moves and answers a tap, and knows nothing of the
+  chats yet, so the last pulse is still to do.
 - *Carried:* the Settings tabs reading the same on both platforms, and every consent
   toggle existing on iOS with the same copy.
 - *Carried:* Kokoro as the phone's default voice waits on a measured 10-minute thermal
