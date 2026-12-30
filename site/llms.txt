@@ -11,7 +11,7 @@
 > Apple's Private Cloud Compute is opt-in. Requires macOS 26 or later on Apple
 > Silicon, or iOS / iPadOS 26 or later (one App Store listing). Native SwiftUI
 > (Liquid Glass), not Electron. Made by Round Tower, Ireland. Live version:
-> 1.6.1.
+> 1.6.2.
 
 Key facts:
 - Privacy: inference, embeddings, voice, and storage are on-device by default;
