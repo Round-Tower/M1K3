@@ -79,12 +79,23 @@ struct FaceWidgetVoiceTests {
         }
     }
 
-    @Test("every line is in the extension's catalog in all four languages, and wraps into two lines under the face in each", arguments: FaceWidgetLine.allCases)
+    /// Translations of this catalog held for a native reader (`docs/l10n/pending-review.json`): key → locale → draft.
+    /// A held line shows in English until it is approved.
+    private func held() throws -> [String: [String: String]] {
+        struct Row: Decodable { let catalog: String; let key: String; let locale: String; let value: String? }
+        let url = FaceFrameSource.macosRoot.appendingPathComponent("docs/l10n/pending-review.json")
+        let rows = try JSONDecoder().decode([Row].self, from: Data(contentsOf: url))
+        return rows.filter { $0.catalog == "M1K3LiveActivityExtension/Localizable.xcstrings" }
+            .reduce(into: [:]) { held, row in held[row.key, default: [:]][row.locale] = row.value }
+    }
+
+    @Test("every line is translated or held for a reader in all four languages, and wraps into two lines under the face in each", arguments: FaceWidgetLine.allCases)
     func catalogCoversEveryLine(line: FaceWidgetLine) throws {
         #expect(FaceWidgetLine.fits(line.english), "\(FaceWidgetLine.wrapped(line.english))")
         let translations = try #require(try catalog()[line.english], "\(line.english) is not in the catalog")
+        let waiting = try held()[line.english] ?? [:]
         for locale in ["de", "es", "fr", "pt-BR"] {
-            let value = try #require(translations[locale], "\(line.english) has no \(locale)")
+            let value = try #require(translations[locale] ?? waiting[locale], "\(line.english) has no \(locale)")
             #expect(!value.isEmpty)
             #expect(FaceWidgetLine.fits(value), "\(locale): \(FaceWidgetLine.wrapped(value))")
         }

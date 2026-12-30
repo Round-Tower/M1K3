@@ -25,7 +25,8 @@ freezes widget timers, so none of this can be judged there. (the face widget PR)
   still, and it never shows a timer's `--:--` or numbers.
 - [ ] **A phone in Arabic** (Settings ▸ General ▸ Language & Region), if it is easy that day. *Expect:* the same
   face, not mirrored, no numerals. *Hard to set up.*
-- [ ] **In German.** *Expect:* the line under the face and the gallery's description are German.
+- [ ] **In German.** *Expect:* the line under the face and the gallery's description are German. One night line, "Go to
+  bed. I'll mind the screen.", stays in English until a native speaker has read it.
 
 ---
 - [ ] **Change time zone.** Add the widget in the afternoon, then set the phone to New York (Settings ▸ General ▸

@@ -121,33 +121,7 @@
     },
     "Go to bed. I'll mind the screen." : {
       "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geh schlafen. Ich halte hier Wache."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vete a dormir. Yo cuido la pantalla."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Va te coucher. Je garde l'écran."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vai dormir. Eu cuido da tela."
-          }
-        }
-      }
+      "extractionState" : "manual"
     },
     "Good timing. I was getting bored." : {
       "comment" : "A line the Home Screen face says when tapped. M1K3 speaking, informal, dry and fond. It must wrap into two lines of 22 characters.",

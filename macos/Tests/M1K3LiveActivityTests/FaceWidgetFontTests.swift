@@ -20,7 +20,7 @@
             return CTFontCreateCopyWithAttributes(loaded, CGFloat(CTFontGetUnitsPerEm(loaded)), nil, nil)
         }
 
-        private func glyph(_ scalar: UInt32, in font: CTFont) -> CGGlyph? {
+        private func glyphID(_ scalar: UInt32, in font: CTFont) -> CGGlyph? {
             guard let value = Unicode.Scalar(scalar) else { return nil }
             var units = Array(String(Character(value)).utf16)
             var glyphs = [CGGlyph](repeating: 0, count: units.count)
@@ -79,7 +79,7 @@
             let loaded = try load(font)
             let rowUnits = Double(source.pixel * source.cellWidth * source.rowCells)
             for digit in 0 ... 9 {
-                let glyph = try #require(glyph(UInt32(0x30 + digit), in: loaded))
+                let glyph = try #require(glyphID(UInt32(0x30 + digit), in: loaded))
                 #expect(advance(glyph, in: loaded) == rowUnits)
                 let frame = try source.frame(font, digit)
                 let drawn = pixels(glyph, in: loaded, columns: source.cellWidth * source.rowCells, source: source)
@@ -93,7 +93,7 @@
             let loaded = try load(font)
             for (character, map) in source.glyphs {
                 let scalar = try #require(character.unicodeScalars.first)
-                let glyph = try #require(glyph(scalar.value, in: loaded), "\(font.family) has no \(character)")
+                let glyph = try #require(glyphID(scalar.value, in: loaded), "\(font.family) has no \(character)")
                 #expect(advance(glyph, in: loaded) == Double(source.pixel * source.cellWidth))
                 #expect(pixels(glyph, in: loaded, columns: source.cellWidth, source: source) == map)
             }
@@ -104,7 +104,7 @@
             let loaded = try load(font)
             // colon, full stop, comma, ratio, Arabic decimal, the bidi marks, no-break spaces, dashes, an ellipsis.
             for scalar: UInt32 in [0x3A, 0x2E, 0x2C, 0x2236, 0x066B, 0x200E, 0x200F, 0x061C, 0x00A0, 0x202F, 0x2012, 0x2013, 0x2026] {
-                let glyph = try #require(glyph(scalar, in: loaded), "\(font.family) has no U+\(String(scalar, radix: 16))")
+                let glyph = try #require(glyphID(scalar, in: loaded), "\(font.family) has no U+\(String(scalar, radix: 16))")
                 #expect(advance(glyph, in: loaded) == 0)
                 #expect(CTFontCreatePathForGlyph(loaded, glyph, nil) == nil)
             }
@@ -116,7 +116,7 @@
             // Arabic-Indic, Persian, Devanagari, Bengali zeroes.
             for zero: UInt32 in [0x0660, 0x06F0, 0x0966, 0x09E6] {
                 for digit: UInt32 in 0 ... 9 {
-                    #expect(glyph(zero + digit, in: loaded) == glyph(0x30 + digit, in: loaded))
+                    #expect(glyphID(zero + digit, in: loaded) == glyphID(0x30 + digit, in: loaded))
                 }
             }
         }

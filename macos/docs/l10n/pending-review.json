@@ -1196,6 +1196,14 @@
   "sheet": "656c7c9088d6bcbd"
  },
  {
+  "catalog": "M1K3LiveActivityExtension/Localizable.xcstrings",
+  "english": "Go to bed. I'll mind the screen.",
+  "key": "Go to bed. I'll mind the screen.",
+  "locale": "de",
+  "review": true,
+  "value": "Geh schlafen. Ich halte hier Wache."
+ },
+ {
   "catalog": "M1K3ShareExtension/Localizable.xcstrings",
   "key": "Nothing is sent until you send it.",
   "locale": "de",
@@ -3597,6 +3605,14 @@
   "sheet": "fea7af9542654aee"
  },
  {
+  "catalog": "M1K3LiveActivityExtension/Localizable.xcstrings",
+  "english": "Go to bed. I'll mind the screen.",
+  "key": "Go to bed. I'll mind the screen.",
+  "locale": "es",
+  "review": true,
+  "value": "Vete a dormir. Yo cuido la pantalla."
+ },
+ {
   "catalog": "M1K3ShareExtension/Localizable.xcstrings",
   "key": "Nothing is sent until you send it.",
   "locale": "es",
@@ -5979,6 +5995,14 @@
   "sheet": "c48ad420ccf10d22"
  },
  {
+  "catalog": "M1K3LiveActivityExtension/Localizable.xcstrings",
+  "english": "Go to bed. I'll mind the screen.",
+  "key": "Go to bed. I'll mind the screen.",
+  "locale": "fr",
+  "review": true,
+  "value": "Va te coucher. Je garde l'écran."
+ },
+ {
   "catalog": "M1K3ShareExtension/Localizable.xcstrings",
   "key": "Nothing is sent until you send it.",
   "locale": "fr",
@@ -8356,6 +8380,14 @@
   "value": "“%@” quer parear",
   "english": "“%@” wants to pair",
   "sheet": "6e8198eb3328556d"
+ },
+ {
+  "catalog": "M1K3LiveActivityExtension/Localizable.xcstrings",
+  "english": "Go to bed. I'll mind the screen.",
+  "key": "Go to bed. I'll mind the screen.",
+  "locale": "pt-BR",
+  "review": true,
+  "value": "Vai dormir. Eu cuido da tela."
  },
  {
   "catalog": "M1K3ShareExtension/Localizable.xcstrings",
