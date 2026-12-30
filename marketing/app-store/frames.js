@@ -435,6 +435,28 @@ const ANSWERS = [
   },
 ];
 
+// The 2.0 Mac set (2026-12-30), for the locales in strings.js ANSWER_COPY that have `mac`. Same order as the
+// iPhone's: 01-04 are real turns, asked and answered on the Mac, shot in a 1024x640 pt window so the words
+// read at store size (ScreengrabHarness.macWindow). Every laptop shows its window whole; no lifts, no crops.
+const MAC_ANSWERS = [
+  { id: "01_offline", layout: "edge", plate: "answer", focus: "50% 0%", billboard: true, h1px: 184 },
+  { id: "02_voice", layout: "edge", plate: "voice-answer", focus: "50% 50%", billboard: true, h1px: 184 },
+  { id: "03_notes-pdfs", layout: "split", plate: "ask-documents", focus: "50% 0%", billboard: true, h1px: 176 },
+  { id: "04_web", layout: "split", plate: "web-answer", focus: "50% 0%", billboard: true, h1px: 176 },
+  { id: "05_memories", layout: "edge", plate: "memories", focus: "50% 0%", billboard: true },
+  { id: "06_brains", layout: "split", plate: "brain-picker", focus: "50% 0%", billboard: true },
+  { id: "07_private", layout: "split", plate: "privacy-label", focus: "50% 0%", billboard: true },
+  {
+    id: "08_faces",
+    layout: "grid",
+    billboard: true,
+    h1px: 184,
+    plates: ["companion-fox", "companion-gecko", "companion-inkfish", "companion-colobus"],
+  },
+  { id: "09_sky", layout: "edge", plate: "constellation", focus: "50% 50%", billboard: true, h1px: 176 },
+  { id: "10_you-approve", layout: "split", plate: "agent-scripts", focus: "50% 0%", billboard: true, h1px: 176 },
+];
+
 const LANDSCAPE = [
   // 2026-11-24 (Kev, 1.6): NO lifts on the Mac. The 09-23 redesign floated a zoomed copy of each
   // frame's moment over the laptop; Kev: "removing the overlayed elements as they look poor".
@@ -576,4 +598,4 @@ const PLATE_BRIEF = {
     "The App Store privacy card for M1K3 ('Data Not Collected') — capture from the live listing once it's up, or from App Store Connect's preview. Until then, Settings → Privacy in-app.",
 };
 
-module.exports = { PORTRAIT, ANSWERS, LANDSCAPE, PLATE_BRIEF, PLATE_MASKS };
+module.exports = { PORTRAIT, ANSWERS, MAC_ANSWERS, LANDSCAPE, PLATE_BRIEF, PLATE_MASKS };

@@ -105,6 +105,20 @@ Upload en-US with `macos/tools/asc/screenshots.py` (Kev's); en-GB has no iPhone 
 Store Connect, so it shows the US one. Never use `fastlane ios screenshots`: it deletes the iPhone Duo's set with
 the rest.
 
+## The 2.0 Mac set (2026-12-30, English)
+
+`MAC_ANSWERS` in `frames.js`, copy in `strings.js` `MAC_ANSWER_COPY` (en-US, en-GB); the other languages keep the older Mac set.
+01-04 are real turns on Lil: offline, voice, the seeded notes, the web. The rest are memories, brains, privacy, faces, the
+constellation and script approval.
+
+- **Plates:** build the Mac app at the release's version (the badge shows it), then
+  `tools/screengrab/direct/capture-direct.sh <M1K3.app>`. `PLATES=answer QUESTION="…" WAIT=28` auditions one.
+- **Questions used:** "Three names for a grey cat, in one line" · "pick one name for a grey cat" (spoken; pick a burst frame) ·
+  "What do my planning notes say about the roof, in one line?" · "When is the next total solar eclipse, in one line?"
+- **Check every fact in an answer before it ships.** Of about 20 takes shot, several were wrong in part (an eclipse 90% covered over
+  Ireland, a made-up action list). Many quick web takes in a row get rate limited, and the answer then comes from memory.
+- **Nothing else heavy on the Mac:** a test run beside the capture left the memories empty.
+
 ## The set (v2, 2026-10-22)
 
 | # | Frame | Layout | Plate(s) | Job |
@@ -373,3 +387,8 @@ search image with an exchange in it (`store_creative.py --answer`). Confidence 0
 read at full and search size. The headlines lost their scanlines and glow the same day (`.clean`). Open: the iPad's 01 has no Airplane Mode icon (a simulator has none; the iPhone's
 was shot on a phone the same day), and the Duo's English set still shows the old frames. (05's caption was ahead of the iPhone until the same day:
 Memories there now lists every memory, and the plate shows that list.)
+
+Review: Kev + claude-opus-5-6, 2026-12-30 (the 2.0 Mac set)
+Real answers in the first four Mac frames, in the clean type of the iPhone's 2.0 set; 03 and 04 hide the face, which an answer
+covers. The demo memories no longer say nothing is sent. Confidence 0.8: rendered, every answer read against its source, not yet
+seen on the store. Open: the app's text is still small at search size, and the Mac set outside English is the 1.6 one.

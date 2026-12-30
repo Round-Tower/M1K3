@@ -35,6 +35,8 @@
 //  `documentKey` names the PDF the ask-pdf plate imports, `linkKey` pairs the home-answer phone with the Mac serving
 //  it. Each is read by its own plate only, inside a capture run only. `memoryQuery` retires: Memories on the phone
 //  lists everything now, so the plate shows the list a person sees. Confidence 0.85 (pinned).
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `macWindow`: the 2.0 Mac answer plates are shot in a smaller window, so
+//  the answer reads at store size. Confidence 0.8 (pinned; the look is verify-by-capture).
 //
 
 import Foundation
@@ -229,6 +231,16 @@ public struct ScreengrabHarness: Sendable, Equatable {
     public static let macWindowWidth = 1280
     public static let macWindowHeight = 800
     public static let macContentHeight = macWindowHeight - 52
+
+    /// Mac: this plate's window, in points. A plate that shows an answer is shot at 1024×640, the desktop
+    /// of a 13-inch MacBook Air set to larger text, so the words are read at store size; every other plate keeps
+    /// the first-launch size (`answer` too: a smaller window's answer covers the fox's head). Both are 16:10, so the laptop shows either one whole.
+    public var macWindow: (width: Int, contentHeight: Int) {
+        switch plate {
+        case .webAnswer, .voiceAnswer, .askDocuments: (1024, 640 - 52)
+        default: (Self.macWindowWidth, Self.macContentHeight)
+        }
+    }
 
     /// Mac: the `SettingsView.Pane` raw value the plate opens on, nil when Settings is not the subject.
     public var settingsPane: String? {

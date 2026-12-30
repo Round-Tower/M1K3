@@ -35,6 +35,8 @@
 //  phrase are gone. The gags the plates recall (the lair, no phone, the roofline) stay. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the 2.0 set's five everyday questions (`storeQuestions`). No answers here: every
 //  one is a real turn. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — three memories said nothing is ever sent and that web search stays off. It ships
+//  on, and the Mac's memories frame shows them whole, so they say what is true now. Confidence 0.85.
 //
 
 import Foundation
@@ -158,7 +160,7 @@ public enum DemoPersona {
             ),
             Fact(
                 kind: .profile, dayOffset: 4,
-                text: "Has asked me four times whether I phone home. I do not. I have no phone."
+                text: "Has asked me four times for my phone number. I have no phone."
             ),
             Fact(
                 kind: .preference, dayOffset: 6,
@@ -226,8 +228,8 @@ public enum DemoPersona {
         .init(key: "tea.walk", kind: .preference, daysBefore: 22, text: "Walks the canal path before starting work. Returns with ideas. I take credit for none of them, aloud."),
         .init(key: "tea.lists", kind: .profile, daysBefore: 20, text: "Thinks in lists. Writes them on paper, then tells me, then ignores both. I keep the third copy."),
         // — the phone-home running gag —
-        .init(key: "home.first", kind: .episode, daysBefore: 18, text: "First asked if I send anything to a server. I do not. I offered to show the network log. Accepted."),
-        .init(key: "home.switch", kind: .decision, daysBefore: 16, text: "Web search stays off unless asked for by name. My window on the world is a cat flap, not a door."),
+        .init(key: "home.first", kind: .episode, daysBefore: 18, text: "First asked where I live. On this device, mostly. I offered to show the privacy settings. Accepted."),
+        .init(key: "home.switch", kind: .decision, daysBefore: 16, text: "Likes to see where I looked something up. I show my sources. A fair request."),
         .init(key: "home.offline", kind: .episode, daysBefore: 14, text: "Used me on a train with no signal, on purpose, to check. I worked. There was a small, smug nod."),
         .init(key: "home.trust", kind: .note, daysBefore: 12, text: "Trust is being built one unplugged cable at a time. It is slow. It is the correct speed."),
         // — the household —
