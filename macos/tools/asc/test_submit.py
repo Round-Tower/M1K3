@@ -482,3 +482,11 @@ def test_a_refused_item_names_the_other_submissions(monkeypatch, capsys) -> None
     assert submit.run_submit_all(("IOS",), confirm=True, why=WHY) == 1
     assert not [w for w in writes if w[0] == "PATCH"]
     assert "event-q1" in capsys.readouterr().out.split("add item failed")[1]
+
+
+def test_a_half_sent_version_resumes_beside_an_events_unsent_draft():
+    # The iOS version is staged but its send failed, and an event's draft was added since: finish the one
+    # holding the version (review on #1052). Two unsent ones conflict only when neither holds it.
+    subs = [_sub("ev-draft", None, "READY_FOR_REVIEW", None), _sub("ios-staged", "IOS", "READY_FOR_REVIEW", None)]
+    items = _items({"ev-draft": [_event_item()], "ios-staged": [_item("v2")]})
+    assert submit.submission_for(subs, "IOS", "v2", items)["id"] == "ios-staged"
