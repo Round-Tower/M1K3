@@ -1160,8 +1160,8 @@ final class AppEnvironment {
             }
         }
         let brain = BrainTier.selectableOrEased(afmEased, forPhysicalMemoryGB: physicalMemoryGB)
-        if let storedBrainRaw, storedBrainRaw != brain.rawValue {
-            UserDefaults.standard.set(brain.rawValue, forKey: Self.selectedBrainKey)
+        if let raw = BrainRestoreConsent.recording(stored: storedBrainRaw, restored: brain) {
+            UserDefaults.standard.set(raw, forKey: Self.selectedBrainKey)
         }
         selectedBrain = brain
         // Held rather than shown: the notice auto-clears after 6s and init runs

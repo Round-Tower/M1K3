@@ -38,7 +38,7 @@ month's compute hours by the 15th). Merging to master builds nothing; cutting a 
 # upload has no What to Test). Then carry on below.
 # install build N from TestFlight on this Mac, launch M1K3
 ./verify_build.py --build N                           # running app is N and answers MCP → stamps N
-./submit.py cancel --platform ALL --confirm --wait    # only if a submission is live
+./submit.py cancel --platform ALL --confirm --wait    # only if this version is in review; never touches an event's own submission
 ./submit.py attach --platform ALL --build N --confirm
 ./precheck.py --platform MAC_OS; ./precheck.py --platform IOS
 # an in-app event riding the release: ./events.py create --spec … --art-dir …, then App Store Connect ▸
@@ -47,6 +47,8 @@ month's compute hours by the 15th). Merging to master builds nothing; cutting a 
 # an event on its own, with a version already in review: the API takes it as its own submission (2026-12-11,
 # christmas-2026-b): POST /v1/reviewSubmissions {platform: IOS, app}, POST /v1/reviewSubmissionItems {that
 # submission, appEvent}, PATCH the submission submitted=true; the event then reads WAITING_FOR_REVIEW. Kev's write.
+# the other way round, a version while an event is queued on its own: `submit` makes the version its own submission,
+# names the event's, and says App Store Connect may refuse (unproven as of 2026-12-30)
 ./submit.py submit --platform ALL --confirm           # refuses an unstamped build (exit 5) unless --why
 ```
 
@@ -99,7 +101,7 @@ bytes disagree: stop). Lil's 2026-10-08 pin (#517) took this route and passed on
 |---|---|---|
 | `precheck.py` | The pre-submit checklist: build attached + VALID, screenshots per display type, availability (V2), price schedule, keyword trademarks, promo cap, support URL. | no |
 | `keywords.py scan` / `apply` | Trademark + cap scan of name, subtitle and keywords on every platform's newest version; `apply` PATCHes one localization. Keywords LOCK while in review. | apply only |
-| `submit.py status` / `submit` / `cancel` / `attach` | Review submissions per platform, or `--platform ALL` (Mac + iOS): create → add the newest version → `submitted:true`; a queued one is nothing to do; `cancel` is `canceled:true` (the queue position is the price), and `--wait` holds until the version is editable; `attach --build N` puts a VALID build with export compliance answered on an editable version and reads it back. `submit --confirm` refuses a build `verify_build.py` hasn't stamped, unless `--why`. | submit / cancel / attach + `--confirm` |
+| `submit.py status` / `submit` / `cancel` / `attach` | Review submissions per platform, or `--platform ALL` (Mac + iOS): create → add the newest version → `submitted:true`; one with Apple already is nothing to do only when it holds this version (an event sent on its own, queued, rejected or being canceled, is named and left alone); `cancel` is `canceled:true` on the submission holding the version, or a refusal when none does (the queue position is the price), and `--wait` holds until the version is editable; `attach --build N` puts a VALID build with export compliance answered on an editable version and reads it back. `submit --confirm` refuses a build `verify_build.py` hasn't stamped, unless `--why`. | submit / cancel / attach + `--confirm` |
 | `release.py status [--tag T]` / `next` | The runbook as one command. `status`: the tag (a `-rN` re-trigger on the same commit reads as its base) and commit, the Xcode Cloud run and build, each shipping platform's version state and attached build, the verify stamp, and every PR merged on origin/master after the tag (NOT in this build): docs-only ones (`*.md` outside `Sources/`, `M1K3App/` and `M1K3iOSApp/`, where a `.md` can be a bundled resource; the root or `macos/` `docs/`; the root `.claude/`; and store copy, a deliberate widening because `deliver` ships it, never a binary) marked harmless, a WARN for any other. `next`: the next step for the newest release as the `!` lines to run, numbers filled in; it never attaches the build to a platform version that isn't the tag's marketing version (ASC's "1.3" is 1.3.0). | no |
 | `release_tag.py cut` / `list` | Tags a commit on origin/master whose GitHub CI passed as `release-<version>-<yyyymmdd>-<sha8>` and pushes it: the only thing that starts an Xcode Cloud build. Dry run unless `--confirm`; refuses off-master commits (exit 3) and a red or unfinished CI (exit 4) unless `--why`; a commit already tagged is left alone. `cut --hotfix hotfix/X.Y.Z` tags a pushed hotfix branch instead: a release tag plus master's own commits picked with -x and a version bump, each checked (see the runbook). | `--confirm` only (a git tag) |
 | `builds.py wait` / `status` / `diagnose` | Which Xcode Cloud run built a commit (default: the newest release tag's), then wait for its Mac + iOS builds to process VALID. A commit no release tag points at stops at once (exit 4) with the `cut` command. A CANCELED run means a later run carries the commit. After `--diagnose-after` seconds (300) of "no run yet", `wait` runs `diagnose` once and keeps waiting: it compares the Release workflow's own repository's refs (not the product's stale `primaryRepositories`) with the release tags on origin at the commit, and for a tag Xcode Cloud never received prints the counts and the exact `-r2` re-trigger command (2026-11-05: 100 refs against origin's 101). | no |
@@ -160,6 +162,8 @@ feedback yet, so that half has only run on fixtures.
 Review: Kev + claude-opus-5.5, 2026-12-11 — the runbook's event lines gain the standalone event submission, three API
 calls that sent christmas-2026-b to review while 1.6.2 was already waiting (read back WAITING_FOR_REVIEW). It ran from a
 scratch script once; it is not a tool yet. Confidence 0.8: one run, one event.
+Review: Kev + claude-opus-5-6, 2026-12-30 — the `submit.py` row and two runbook lines: a queued event is not the
+version's submission. Confidence 0.8: the reads ran live; no version has been sent beside a queued event yet.
 Review: Kev + claude-opus-5.6, 2026-12-28 — the `cpp.py` row. Confidence 0.65: its reads ran live, no write has.
 -->
 

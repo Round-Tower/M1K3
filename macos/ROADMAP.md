@@ -18,25 +18,24 @@ one replaces and were not re-checked.
 
 ## Where M1K3 stands
 
-- **On the stores: 1.6.1**, live on Mac and iOS since 2026-12-03 (build 559, tag
-  `release-1.6.1-20261202-fe8ede7a`; lookup read 12-04). 1.6 was live from 11-29. Read
+- **On the stores: 1.6.2**, live on Mac and iOS since 2026-12-12 (build 560, tag
+  `release-1.6.2-20261211-5e3550e5`; lookup read 12-30): 1.6.1 plus the quiet Christmas,
+  cut from `hotfix/1.6.2`, not master. 1.6.1 was live from 12-03. Read
   `itunes.apple.com/lookup?id=6780230835` before quoting a version.
 - **Since the last sweep (1.2.1, 2026-10-26):** 1.3.0 (live 11-06), 1.4.0 (tagged 11-11
-  to 11-13), 1.5.0 (11-15 to 11-22), 1.6.0 (tagged 11-24), 1.6.1 (tagged 12-02). What
+  to 11-13), 1.5.0 (11-15 to 11-22), 1.6.0 (tagged 11-24), 1.6.1 (tagged 12-02), 1.6.2 (tagged 12-11). What
   each one carried is in the store notes, `fastlane/metadata_mac/en-US/release_notes.txt`,
   and the release umbrellas #759 (1.4) and #893 (1.6).
 - **Brains:** Mini is Apple's on-device model, or Pocket where Apple Intelligence is
   blocked (LFM3-1.7B on the Mac and 6 GB+ phones, LFM2.5-1.2B on 4 GB phones). Lil is
   Qwen3.5-4B and sees. Big is gemma-4-12B. The why is in `docs/MODEL_CHOICES.md`.
-- **Open PRs:** #936 (1.6.1 What's New in 12 locales), #937 (the fastlane bundle path),
-  #885 (pin GitHub Actions to commit SHAs).
 - **The board:** 87 open issues, 68 of them still in the milestone named "After the
   freeze". The freeze ended 2026-11-09, so the milestone's name is stale; what it holds
   is the backlog.
 
 ## Now
 
-- **1.6.1 is out**, so #938 is next: the rank re-read a week after release (from
+- **1.6.1 is out** (and 1.6.2 after it), so #938 is next: the rank re-read a week after release (from
   12-10), and the January screenshot re-shoot as a product-page test.
 - **The seasonal events** (#893 A): 1.6 carries the Christmas look and has been live
   since 11-29, so the build is in time. Still owed: re-date the Christmas event, then
@@ -46,8 +45,8 @@ one replaces and were not re-checked.
 - **The next release is 2.0** (Kev, 2026-12-04), aimed at **19 January 2027** (Kev, 2026-12-29). What it has to be tried for by hand, on
   the Mac and on the phone, collects in `docs/QA_2_0.md`: a change that needs a device
   writes its check there and merges, and Kev runs its gate in full, and samples the
-  rest, before 2.0 is submitted. The version
-  number itself moves in the release commit, as it did for 1.6.1.
+  rest, before 2.0 is submitted. Master
+  reads 2.0.0 since the release commit of 12-30; the tag is still Kev's to cut.
 - **Image retrieval has the next build slot** (Kev, 2026-12-04): find a photo by what is
   in it, not by its caption's words. Images already embed into the text space (#846:
   the vision encoder, loaded on the first image and dropped under memory pressure), and
@@ -415,3 +414,6 @@ issue (#548, #532, #836, #531), and 16 are in the lists above.
      is #836's own slices. -->
 <!-- Review: Kev + claude-fable-5.2, 2026-12-28 — Now's 2.0 line: the QA list is a gate run in full and a sampled
      rest, before 2.0 is submitted (Kev asked for the split: "go with your recommendations"). Confidence 0.8. -->
+<!-- Review: Kev + claude-opus-5-6, 2026-12-30 — the store line reads 1.6.2 (lookup, tag and build read this day), the three
+     "open" PRs are gone (all merged by 12-09), and master's version is 2.0.0. A fix to those lines, not a sweep: the
+     board counts and the rest still date from 12-03. Confidence 0.9. -->

@@ -18,6 +18,10 @@
 //
 //  Signed: Kev + claude-fable-5.1, 2026-09-06, Confidence 0.9 (pure; six cases
 //  pinned in BrainRestoreConsentTests). Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `recording`: both shells wrote the restored brain back only when one
+//  was already stored, and the phone's pick of Mini at first run is a no-op (Mini is the default), so a Mini newcomer
+//  had no stored brain: no `OpeningReply`, the narrower crisis net, no brain-sized budgets. Confidence 0.9 (seen and
+//  re-checked on an iOS Simulator; the Mac half is read from the source).
 //
 
 public enum BrainRestoreConsent {
@@ -39,5 +43,11 @@ public enum BrainRestoreConsent {
     ) -> Outcome {
         guard eased != persisted, eased.requiresDownload, !staged(eased) else { return .warm(eased) }
         return .askFirst(eased, keep: persisted ?? .mini)
+    }
+
+    /// What the restore writes back to the stored pick, or nil when it already says so. Nothing stored counts as
+    /// different: the per-turn closures read the stored pick, not the live brain.
+    public static func recording(stored: String?, restored: BrainTier) -> String? {
+        stored == restored.rawValue ? nil : restored.rawValue
     }
 }

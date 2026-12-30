@@ -53,6 +53,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-28 — a line under "Pick a brain." names the brain to start with when two
 //  local brains are listed (`MobileBrainMenu.startHintTier`, #919; Kev: "yes to the activation fixes"). Not the badge
 //  removed on 2026-10-12. Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the face picker is one column at the accessibility text sizes and
+//  may wrap: at the largest size seven of eight names read "Ph…", "Ink…". Confidence 0.85 (seen on a Simulator).
 
 import M1K3Avatar
 import M1K3Inference
@@ -395,7 +397,9 @@ struct OnboardingScreen: View {
 
     private var faceStep: some View {
         VStack(spacing: 16) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {
+            // One column at the accessibility sizes: three left the names as "Ph…", "Sp…" (2026-12-30).
+            let narrowest: CGFloat = typeSize.isAccessibilitySize ? 300 : 110
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 10)], spacing: 10) {
                 ForEach(faces) { face in
                     let selected = companion == face.id
                     Button {
@@ -405,7 +409,7 @@ struct OnboardingScreen: View {
                     } label: {
                         Text(face.name)
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .foregroundStyle(.primary)
                             .padding(.vertical, 14)
                             .frame(maxWidth: .infinity)

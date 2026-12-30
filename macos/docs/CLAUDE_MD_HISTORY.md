@@ -156,3 +156,6 @@ Review: Kev + claude-fable-5.2, 2026-12-28 — the PR-loop bullet's last sentenc
 full and samples the rest, before 2.0 is submitted (it said "runs that list … before it is tagged", the
 2026-12-04 session's reading, not Kev's words). Kev asked for the split ("go with your recommendations"); the first-run checks
 need the TestFlight build a tag makes, so "before it is tagged" could not hold for them. Confidence 0.7.
+
+Review: Kev + claude-opus-5-6, 2026-12-30 — the store line: 1.6.2 live since 12-12 (store lookup read this day) and master
+at 2.0.0; it still said 1.6.1. Confidence 0.9.

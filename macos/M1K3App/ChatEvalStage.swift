@@ -173,6 +173,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind runs the live path with its own search result. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `_ROUTER_CHECK` (`toolChecksLookups`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `_ROUTER_DAYS` (`toolDayWords`). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — the opening facts pass `deletesMemories`, as the Mac's chat does. Confidence 0.85.
 
 import Foundation
 
@@ -563,7 +564,8 @@ enum ChatEvalStage {
                 guard SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_OPENING") != "0",
                       let tier = Self.tierUnderTest.withLock({ $0 }), tier == .mini || tier == .pocket else { return nil }
                 return OpeningReply.Facts(
-                    webSearch: Self.evalEgressFacts.webSearch, seesPictures: tier.supportsImageInput, remembers: true, spoken: false
+                    webSearch: Self.evalEgressFacts.webSearch, seesPictures: tier.supportsImageInput, remembers: true, spoken: false,
+                    deletesMemories: true
                 )
             },
             plainRouteProvider: plainRoute

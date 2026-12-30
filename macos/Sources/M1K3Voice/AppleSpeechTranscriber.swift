@@ -153,6 +153,8 @@
 //  background re-listens, 0 errors. Confidence 0.75: verify-by-launch, per this file's convention.
 //  #909 second pass: `startKeepingMicRunning()` also STARTS the engine when no listen holds it, called at `.inactive`
 //  (still in front), so a lock that lands while M1K3 thinks or speaks still finds a running engine to listen on.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the readiness gate asks for a clock on the NODE too
+//  (`MicTapFormatGate.canTapNode`): the format-nil tap aborted on a 0 Hz node. Confidence 0.7.
 
 import AVFoundation
 import Foundation
@@ -1021,8 +1023,8 @@ public final class AppleSpeechTranscriber: TranscriptionProvider, @unchecked Sen
             (node \(nodeFormat.sampleRate, privacy: .public)Hz, hw \(hardwareRate, privacy: .public)Hz)
             """
         )
-        guard tapRate != nil, MicTapFormatGate.isUsable(
-            sampleRate: format.sampleRate, channelCount: format.channelCount
+        guard MicTapFormatGate.canTapNode(
+            nodeRate: nodeFormat.sampleRate, hardwareRate: hardwareRate, channelCount: nodeFormat.channelCount
         ) else {
             Self.log.error("degenerate mic format — not installing tap (route not ready)")
             installedTapFormat = nil

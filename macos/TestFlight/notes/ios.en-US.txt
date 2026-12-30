@@ -1,21 +1,26 @@
-Thanks for testing M1K3 1.6.1 on iPhone and iPad.
+Thanks for testing M1K3 2.0 on iPhone and iPad.
 
-New in 1.6.1, please try:
-• A sharper Mini where Apple Intelligence isn't available: iPhones and iPads with 6 GB of memory or more get a new brain, a one-time download of about 1 GB. Ask it a few everyday questions and tell us if anything reads oddly.
-• Downloads that survive a lost signal: start a brain download, switch on Airplane mode at about 40%, then off again. It should carry on from about 40%, not from the start.
-• If a download can't finish (leave Airplane mode on for 15 seconds), you should see "Couldn't finish" with a Try again button. Try again should pick up where it stopped.
-• Nudge me: while a brain downloads, tap Nudge me, leave M1K3 and lock the phone. You should get one "ready" notification when it lands.
-• Before a download starts you should see its size and, once it's going, the time left. On mobile data, a short line suggests Wi-Fi.
-• Switching brains quickly: tap Lil a few times while it's still loading, or switch Lil → Mini → Lil fast. M1K3 should never quit.
-• Voice when the phone locks: start a voice chat, lock the screen. The answer should finish out loud.
-• Ask "what leaves my phone?" and you should get the actual facts, plainly.
-• A brain download now plays out under M1K3's face: a pixel bar, one line at a time, and a little moment when the brain arrives. Tell us if it ever says something untrue or gets stuck.
-• Settings ▸ Library (was Documents): your files and remembered photos on shelves, with search. Tap one to read it.
-• Open voice mode for the first time and M1K3 offers its own voice, a 192 MB download, right there. Try it, or tap Not now.
+The one we most want: your first five minutes.
+If you have an iPhone or iPad with no M1K3 on it, start there. Time it with a stopwatch, from the first screen to the first word of the first answer. Then tell us the time, whether your device has Apple Intelligence, and anything that made you wait or wonder.
+• You should see "Pick a brain.", then "Pick a face.", then the chat.
+• On the blank chat, once the brain is ready, tap "What can you do?" and say whether the answer is a good first hello.
+• If a brain has to download, switch Wi-Fi and mobile data off for five seconds, then on. It should carry on, not start again.
+Please don't delete M1K3 to try this: that deletes its chats and memories on that device.
+
+New in 2.0, please try:
+• Lil on a fresh open: pick Lil, swipe M1K3 away and open it again. Lil should get ready by itself and answer. In 1.6.1 and 1.6.2 it could get stuck.
+• Mini's new voice: ask for a joke, a thank-you note, or "do you work offline?". Answers should be short, plain and warm. Tell us if one sounds odd.
+• Sums: "what's 15% of 80?" should be exact, on every brain.
+• Web answers: ask who won something this year. It should search the right year and list each source once.
+• Settings > Memories: every memory in one list.
+• The fox: leave it alone and it sits, then lies down. Turn it with your finger in a voice chat or on a blank chat.
+• The speaker under an answer turns into a Stop button while M1K3 reads.
+• Thumbs down on an answer, then "Send this exchange". You should see the whole email before anything goes, and only you can send it.
+• A long answer: scroll while it writes, and tell us if it stutters.
 
 And the basics:
-• Voice mode, a few turns in a row
+• Voice mode, a few turns in a row, then lock the phone mid-answer: it should finish out loud
 • Airplane mode: chat should keep working on the device
 • Brain at Home with M1K3 on your Mac
 
-The network is used for brain downloads and web search, which is on by default. Send feedback straight from TestFlight; a screenshot of anything odd helps most.
+The network is used for brain and voice downloads, web search (on by default, one switch in Settings turns it off) and, only if you pick it, Private Cloud Compute. Send feedback straight from TestFlight; a screenshot of anything odd helps most.

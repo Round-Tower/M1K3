@@ -1,7 +1,7 @@
 # Versioning
 
-One user-facing version per release, shared across every surface. `1.0.0` is
-the store debut.
+One user-facing version per release for the Apple apps (Mac, iPhone, iPad).
+Android has its own number, on its own tags. `1.0.0` is the store debut.
 
 ## The scheme
 
@@ -11,8 +11,14 @@ the store debut.
 - **MINOR** — features (new senses, new brains, new surfaces).
 - **PATCH** — fixes.
 
-A release bumps the version **everywhere in one commit** (the three files
-below), so no surface can drift.
+An Apple release bumps **one line in one commit**, `MARKETING_VERSION`, and
+every Apple target reads it. Android moved in the same commit up to 1.2.1
+(2026-10-22) and has not since: 1.3.0 to 2.0.0 changed `macos/project.yml`
+alone, and Android ships builds of 1.2.1. Its version moves when an Android
+release needs it to.
+
+A hotfix bumps the version on its own branch, so master can pass over a number
+(1.6.2 was `hotfix/1.6.2` only: master went from 1.6.1 to 2.0.0).
 
 ## Where each platform reads it
 
@@ -25,19 +31,18 @@ below), so no surface can drift.
 | Desktop (Compose, unshipped) | `app/composeApp/build.gradle.kts` → `packageVersion` | — |
 
 The App Store Connect **version string must match `MARKETING_VERSION`
-exactly** when creating/submitting a store version (the current draft record
-should read `1.0.0`).
+exactly** when creating/submitting a store version.
 
 ## Release checklist (versioning part)
 
 1. Pick the new version by the scheme above.
-2. Update `MARKETING_VERSION`, `versionName`, and `versionCode` (derived) in
-   one commit: `chore(release): v<X.Y.Z>`.
+2. Update `MARKETING_VERSION` in one commit: `chore(release): v<X.Y.Z>`.
 3. Merge to `master`, then cut a release tag (`macos/tools/asc/release_tag.py cut --confirm`):
    the tag starts Xcode Cloud, which archives the new version and mints the build number
    itself. A merge alone builds nothing on Xcode Cloud (2026-10-17).
 4. Android: a tag `android-<version>-<build>` builds the AAB and sends it to
-   Play's internal track (`app/docs/PLAY.md`). Play rejects a reused
+   Play's internal track (`app/docs/PLAY.md`). A new Android version is a change to
+   `m1k3Version`, in its own commit; `versionCode` follows from it. Play rejects a reused
    `versionCode`, which is the guard the scheme exists to satisfy.
 
 <!--
@@ -51,4 +56,7 @@ Review: Kev + claude-fable-5.2, 2026-12-09 — the Android code gains a build (�
 internal track takes many builds of one version and Play takes a code once. No bundle had been
 uploaded under the old scheme, so nothing migrates. Permanent from the first upload: Play never
 takes a lower code again. Confidence 0.8 (the arithmetic is pinned in tools/play/test_play.py).
+Review: Kev + claude-opus-5-6, 2026-12-30 — says what releases do: Android's number has stood at 1.2.1
+since v1.2.1 while the Apple apps went on (read from every chore(release) commit), and a hotfix's bump
+stays on its branch. Confidence 0.85; whether Android should follow the Apple number again is Kev's call.
 -->

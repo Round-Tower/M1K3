@@ -199,6 +199,8 @@
 //  Review: Kev + claude-fable-5.2, 2026-12-28 — a first run's blank chat offers one fixed question, "What can you do?"
 //  (`FirstAsk`, #919; Kev: "yes to the activation fixes"). One button, sent as shown, gone once the chat has a message;
 //  never a generated chip (#866). Confidence 0.75: built, not yet seen on a phone (QA_2_0.md).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the wordmark under the face yields to that button at the
+//  accessibility text sizes: at the largest one "MINI M1K3" was drawn across it. Confidence 0.85 (Simulator).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeToSend`: the report sheet opens once the note sheet has closed. `reportDraft` was `brainFailureDraft`.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — typing no longer describes this screen at every key: the words live in `ComposerDraft`, as on
 //  the Mac, where the same shape rebuilt the toolbar each time. Confidence 0.75: compiled, unmeasured on a phone.
@@ -238,6 +240,7 @@ struct ChatScreen: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(AppCore.avatarBackdropKey) private var avatarBackdrop = true
     @AppStorage(CompanionDefaults.companionKey) private var companion = CompanionDefaults.houseCompanion.id
     @AppStorage(CompanionDefaults.seasonalLooksKey) private var seasonalLooks = true
@@ -786,7 +789,8 @@ struct ChatScreen: View {
     /// composer would run into it) and once chatting; the greeting rests while a brain loads, the bar has the floor.
     @ViewBuilder
     private var wordmarkUnderFace: some View {
-        if !chatting, backdropActive, !isComposing {
+        // At the accessibility text sizes the first ask grows up into this spot, so the title steps aside for it.
+        if !chatting, backdropActive, !isComposing, !(firstAskOffered && typeSize.isAccessibilitySize) {
             GeometryReader { geo in
                 wordmark
                     .frame(width: geo.size.width)

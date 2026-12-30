@@ -6,6 +6,8 @@
 //  claim is only made for something switched on.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.85 (pure). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — a source scan ties `deletesMemories` to whether that app has a delete.
+//  Confidence 0.7 (a tripwire over text).
 
 import Foundation
 @testable import M1K3Chat
@@ -140,6 +142,45 @@ struct OpeningReplyTests {
         #expect(!off.contains("Remember"))
         #expect(off.contains("PDF"))
         #expect(off.hasSuffix("?"))
+    }
+
+    @Test("the introduction offers to delete a memory only where the app can")
+    func deletingIsPromisedOnlyWhereItExists() {
+        let phone = OpeningReply.text(.introduction, facts: all, device: "your device")
+        #expect(phone.contains("You can read every memory."))
+        #expect(!phone.lowercased().contains("delete"))
+        var mac = all
+        mac.deletesMemories = true
+        #expect(OpeningReply.text(.introduction, facts: mac, device: "your machine").contains("You can read and delete every memory."))
+    }
+
+    /// The facts are filled in by the shells, so this reads their source. The phone's half turns over by itself: give
+    /// MemoriesScreen a delete and it asks for the flag.
+    @Test("each app says it can delete a memory exactly when its memories screen can")
+    func theShellsPassWhatTheirScreensDo() throws {
+        let passes = "deletesMemories: true"
+        let phone = try Self.code("M1K3iOSApp/AppCore.swift")
+        #expect(phone.contains("OpeningReply.Facts("), "the phone's facts moved: point this scan at them")
+        let phoneScreen = try Self.code("M1K3iOSApp/MemoriesScreen.swift").lowercased()
+        let phoneDeletes = ["delete", "forget", "destructive"].contains { phoneScreen.contains($0) }
+        #expect(phone.contains(passes) == phoneDeletes, "the phone's introduction and its memories screen disagree")
+
+        #expect(try Self.code("M1K3App/MemoriesView.swift").contains("Label(\"Forget\""))
+        for file in ["M1K3App/AppEnvironment+ChatHistory.swift", "M1K3App/ChatEvalStage.swift"] {
+            let mac = try Self.code(file)
+            #expect(mac.contains("OpeningReply.Facts("), "the Mac's facts moved: point this scan at them")
+            #expect(mac.contains(passes), "\(file): the Mac can delete a memory, and its introduction says so")
+        }
+    }
+
+    /// A shell file with its comment lines stripped.
+    private static func code(_ relative: String) throws -> String {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: macos.appendingPathComponent(relative), encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
     }
 
     @Test("a spoken introduction is plain sentences: no list, no markdown")
