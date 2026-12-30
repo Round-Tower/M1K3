@@ -47,6 +47,8 @@
 //  report saying "couldn't answer" with MLX's own messages. Verify-by-launch (`-forceMLXError`). Confidence 0.75.
 //  Review: claude-opus-5-6, 2026-12-26 — `isSpoken`: the speaker button is Stop while this answer is spoken.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the thumbs-down note can offer its exchange as an email, as on the Mac (#708). Verify on the phone.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — the trace line says when the web search brought nothing back.
+//  Confidence 0.85: compiled, not seen.
 
 import M1K3AnswerBlocks
 import M1K3Chat
@@ -222,7 +224,8 @@ struct MessageBubble: View {
     @ViewBuilder
     private var toolTraceRow: some View {
         if let tools = message.toolsUsed, !tools.isEmpty {
-            Label(ActivityLabeler.traceLabel(for: tools), systemImage: "wrench.and.screwdriver")
+            let line = ActivityLabeler.traceLabel(for: tools, searchMissed: message.webSearchMissed == true)
+            Label(line, systemImage: "wrench.and.screwdriver")
                 .font(.caption2)
                 .foregroundStyle(.readableSecondary)
                 .animation(.easeOut(duration: 0.2), value: tools)

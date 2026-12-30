@@ -312,6 +312,10 @@
 //  before the router, and the opening ones before Pocket's what-leaves answer. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-29 — Mini gets no rules beside a question and plain names for tools, and a plain ask for its prompt is answered for it; a message
 //  the filter won't sort is danger only near a worrying word. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — answers that claimed more than was known are written by the app,
+//  with nothing generated: a web search that brought nothing back (`searchMissed`, `searchCameBackEmpty`), a
+//  documents search that held nothing, the plain list of titles, and a weather ask with no place (`PlaceAsk`).
+//  Confidence 0.85: the search line was measured; the rest are unit-tested.
 
 import Foundation
 import M1K3Agent
@@ -339,6 +343,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     private let sourceCollector: ToolSourceCollector?
     /// The URLs this turn's app-built provenance block cited (#839); drained by `collectedCitedURLs()`.
     private let citedLedger = CitedURLLedger()
+    private let searchMissLedger = SearchMissLedger()
     /// The user's reasoning preference, read fresh each turn (Settings picker:
     /// Auto / Always think / Fast answers) — same per-turn pattern as tools.
     private let thinkingModeProvider: @Sendable () -> ThinkingMode
@@ -679,6 +684,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // Stale tool hits from an aborted prior turn must not leak in.
         _ = sourceCollector?.drain()
         _ = citedLedger.drain()
+        _ = searchMissLedger.drain()
         // Self-query router (prompt-hardening v2): a question about M1K3
         // itself never touches retrieval — nothing embedded, nothing injected
         // — and the corpus-reaching tools are withheld from the turn below.
@@ -863,6 +869,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             Self.log.notice("fixed egress answer: Pocket's what-leaves ask, answered from the live facts")
             let (stream, continuation) = AsyncStream<String>.makeStream()
             continuation.yield(answer)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
+        // A weather ask with no place anywhere is asked for one: searched as it stands, it answers for some other town.
+        let offeredNow = Set(tools.map(\.name))
+        if images.isEmpty, offeredNow.contains("web_search"), !offeredNow.contains("current_location"),
+           PlaceAsk.namesNoPlace(question)
+        {
+            Self.log.notice("weather ask with no place and no location sense: asked for it, nothing searched")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(PlaceAsk.line(for: question))
             continuation.finish()
             return (sources: [], stream: stream)
         }
@@ -1278,6 +1295,27 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     static let dispatchUnansweredMessage =
         "I looked that up, but I couldn't put an answer together from it just now. Try asking another way."
 
+    /// The whole reply to a web search that brought nothing back, on every brain. A generation told of it still
+    /// invented dates and prices in about half the changing questions (Lil, 2026-12-30, docs/evals).
+    static let searchMissMessage = AppLines.searchMiss["en"] ?? ""
+
+    /// Every web search this turn ran failed or came back empty: what the trace line says, whatever else was found.
+    static func searchMissed(_ result: AgentResult) -> Bool {
+        let searches = result.reasoningTrace.filter { $0.action?.hasPrefix("web_search(") == true }
+        return result.toolsUsed.contains("web_search") && !searches.isEmpty && searches.allSatisfy { step in
+            guard let found = step.observation else { return true }
+            return found.hasPrefix("Error") || found.hasPrefix("You already ran") || ToolDispatch.isEmptyResult(found)
+        }
+    }
+
+    /// Missed, and nothing else found either: the app's line replaces the answer. The clock and the Mac's own
+    /// readings aren't findings.
+    static func searchCameBackEmpty(_ result: AgentResult) -> Bool {
+        searchMissed(result) && informativeObservations(result.reasoningTrace)
+            .filter { !ToolDispatch.deviceReadings.contains(String($0.action.prefix { $0 != "(" })) }
+            .allSatisfy { ToolDispatch.isEmptyResult($0.observation) }
+    }
+
     /// How a dispatched turn ended: answered here, or handed to the agent with the
     /// palette it should be offered (the whole one, or only the tools that act).
     enum DispatchOutcome {
@@ -1320,7 +1358,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // A reference lookup about now goes to the web (2026-10-10: "this year" picked lookup_fact).
         // An "open the website" ask read the page aloud (#622): opening is an action.
         // A question about what the user decided went to Wikipedia (2026-10-20): it goes to their knowledge.
-        let named = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
+        let routed = ToolDispatch.corrected(picked, palette: tools, question: question, before: saidBefore?.text)
+        // Asked what is in a document: search it. A chat with a file is about the file, which the store doesn't hold.
+        let holdsFile = Self.chatHoldsFile(question, history: history)
+        let named = holdsFile ? routed : ToolDispatch.contentsCorrected(routed, palette: tools, question: question)
         // Last, once every correction has read the query: what the user said before stays here unless it already left.
         let corrected = ToolDispatch.keepingPrivate(named, question: question, saidBefore: saidBefore)
         // The agent reads the whole chat, so when the pick lost words, whatever falls through to it goes without the web.
@@ -1415,6 +1456,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var budget = ToolDispatch.observationBudget
         var failures = 0
         var failedNames: [String] = []
+        var searchMissed = false
         for step in plans {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
@@ -1434,6 +1476,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) failed")
                 failures += 1
                 failedNames.append(step.tool.name)
+                searchMissed = searchMissed || step.tool.name == "web_search"
                 continue
             }
             let output = result.output
@@ -1444,6 +1487,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             }
             if ToolDispatch.isEmptyResult(output) {
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) found nothing")
+                searchMissed = searchMissed || step.tool.name == "web_search"
                 continue
             }
             Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) ran, \(output.count, privacy: .public) chars")
@@ -1452,6 +1496,27 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // A cancel during the last link: no answer for a consumer that has gone (#510 review).
         // Results that already ran are dropped with it: every link is a read, nothing to undo.
         if Task.isCancelled { return .answered }
+        if searchMissed, !ran.contains(where: { $0.plan.tool.name == "web_search" }) { searchMissLedger.note() }
+        // Searched and got nothing: say exactly that. No brain is asked, so there is nothing for one to make up.
+        if ran.isEmpty, searchMissed {
+            Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
+            continuation.yield(AppLines.line(AppLines.searchMiss, for: question))
+            return .answered
+        }
+        // The documents were searched for what one of them says, and held nothing: a brain told so makes it up.
+        if ran.isEmpty, failures == 0, !holdsFile, plans.count == 1, plans[0].tool.name == "search_knowledge",
+           ToolDispatch.pickedOnlyDocuments(picked), ToolDispatch.asksWhatIsInside(question)
+        {
+            continuation.yield(AppLines.line(AppLines.notInDocuments, for: question))
+            return .answered
+        }
+        // A plain "what documents do I have?": the app writes the titles, so none is called empty or read.
+        if plans.count == 1, ran.first?.plan.tool.name == "list_documents", ToolDispatch.asksForTheList(question),
+           let list = AppLines.titles(in: ran[0].output, for: question)
+        {
+            continuation.yield(list)
+            return .answered
+        }
         // Nothing ran: every tool failed → the agent turn; none failed but none found
         // anything → a plain turn (a "found nothing" is not evidence). Something ran: answer
         // from it, naming any link that failed (a failed head with a second link that ran
@@ -1812,6 +1877,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // gathered observations (gemma's competent grounded path) via `fallBack`.
         let emittedLive = Mutex(false)
         let toolUsed = Mutex(false)
+        let searched = Mutex(false)
         // The `use` arm: the first post-tool token follows whatever streamed before the tool (a
         // "Searching the web…" preface) — a paragraph break keeps the two from gluing (review fold).
         let postToolBreakPending = Mutex(true)
@@ -1825,6 +1891,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 stableContextChars: stableContextChars,
                 onEvent: { event in
                     if case .actionStarted = event { toolUsed.withLock { $0 = true } }
+                    if case .actionStarted("web_search", _) = event { searched.withLock { $0 = true } }
                     Self.forward(event, to: onActivity)
                 },
                 onConclusionToken: { token in
@@ -1834,6 +1901,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     // explicitly below. The ReAct floor's CONCLUSION: contract is
                     // reliable — never suppress it (it carries the real answer).
                     // The `use` arm (PostToolAnswer) streams it and judges it after.
+                    // After a search the floor's answer waits too: it can't be taken back once it has gone.
+                    if style == .react, searched.withLock({ $0 }) { return }
                     if style == .native, toolUsed.withLock({ $0 }) {
                         if postToolAnswerPolicy == .synthesise { return }
                         let first = postToolBreakPending.withLock { pending in
@@ -1889,14 +1958,20 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // call it ends with, then conclude empty: something streamed, but not
             // the answer. It falls back like a silent turn, after the preamble.
             let danglingPreamble = style == .react && streamed && conclusion.isEmpty
-            if synthesiseOverEvidence || (!streamed && conclusion.isEmpty) || danglingPreamble {
+            if Self.searchMissed(result) { searchMissLedger.note() }
+            if Self.searchCameBackEmpty(result) {
+                // The brain's answer was held back; the app's own words go in its place.
+                continuation.yield((streamed ? "\n\n" : "") + AppLines.line(AppLines.searchMiss, for: question))
+            } else if synthesiseOverEvidence || (!streamed && conclusion.isEmpty) || danglingPreamble {
                 await fallBack(
                     question: question, chunks: chunks, contextLine: contextLine,
                     result: result, synthesising: synthesiseOverEvidence,
                     afterPreamble: danglingPreamble || synthesisAfterPreamble, into: continuation
                 )
             } else {
-                var tail = streamed ? "" : conclusion
+                // A floor answer held over a search (a later page read rescued it) goes out now, after any preamble.
+                let held = style == .react && searched.withLock { $0 }
+                var tail = streamed ? (held && !conclusion.isEmpty ? "\n\n" + conclusion : "") : conclusion
                 tail += provenanceBlocks(for: result)
                 if !tail.isEmpty {
                     continuation.yield(tail)
@@ -1934,6 +2009,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             line.hasPrefix("• ") ? String(line.dropFirst(2)) : nil
         })
         return blocks
+    }
+
+    public func collectedSearchMiss() -> Bool {
+        searchMissLedger.drain()
     }
 
     public func collectedSources() -> [ChunkHit] {
@@ -2593,6 +2672,22 @@ final class CitedURLLedger: Sendable {
     func drain() -> [String] {
         urls.withLock { held in
             defer { held = [] }
+            return held
+        }
+    }
+}
+
+/// Holds whether a turn's web search brought nothing back until ChatSession drains it.
+final class SearchMissLedger: Sendable {
+    private let missed = Mutex(false)
+
+    func note() {
+        missed.withLock { $0 = true }
+    }
+
+    func drain() -> Bool {
+        missed.withLock { held in
+            defer { held = false }
             return held
         }
     }

@@ -18,6 +18,8 @@
 //  the MCP ask's palette builds them with KnowledgeKind.withheldFromMCP, so a Photo caption is never
 //  listed, never title-matched, and its chunks never read (the leak the second pass found). Query-side
 //  via `allItems(excluding:)`; the local default (empty) is byte-identical to before.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `list_documents` says it holds titles and nothing from inside them.
+//  Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -48,7 +50,8 @@ public struct ListDocumentsTool: AgentTool {
         let body = items.enumerated().map { index, item in
             "\(index + 1). \(item.title) [\(item.kind.rawValue)]"
         }.joined(separator: "\n")
-        return ToolResult(output: body)
+        // Said with the list: a title read as its document's contents is how actions were made up (2026-12-30).
+        return ToolResult(output: "Titles only: nothing inside these has been read.\n" + body)
     }
 }
 

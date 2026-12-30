@@ -148,6 +148,8 @@
 //  French, Spanish or Portuguese, is held back while it streams and shown in their language (`TranslatedDecline`).
 //  Confidence 0.8 (stepped-stream tests; heard aloud is a device check).
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `hasMessages`, for views that only ask whether the chat is empty. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `webSearchMissed` and `collectedSearchMiss()`, so the trace line
+//  doesn't say a failed search was used. Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -217,6 +219,10 @@ public protocol RAGResponding: Sendable {
     /// after the stream completes. These, not any block text, are what "show me that" may open.
     /// Defaults to none for responders without web tools.
     func collectedCitedURLs() -> [String]
+
+    /// Whether this turn's web search brought nothing back (an error, or no results), so the transcript's trace line
+    /// doesn't read as a search that answered. DESTRUCTIVE like `collectedSources`. Defaults to false.
+    func collectedSearchMiss() -> Bool
 }
 
 public extension RAGResponding {
@@ -254,6 +260,10 @@ public extension RAGResponding {
 
     func collectedCitedURLs() -> [String] {
         []
+    }
+
+    func collectedSearchMiss() -> Bool {
+        false
     }
 }
 
@@ -305,6 +315,9 @@ public struct ChatMessage: Identifiable, Sendable, Equatable, Codable {
     /// the model typed), so voice mode's "show me that" opens only what a tool really returned (#839).
     /// PERSISTED so a reloaded answer can still be put up; OPTIONAL so every earlier transcript decodes nil.
     public var citedURLs: [String]?
+    /// This answer's web search brought nothing back: the trace line says that, not "Used web search". Persisted;
+    /// OPTIONAL so every earlier transcript decodes nil.
+    public var webSearchMissed: Bool?
     /// A reasoning model's `<think>…</think>` chain-of-thought, separated from
     /// the answer and surfaced (collapsibly) for transparency. Persisted as an
     /// optional key, so old transcripts (without it) still decode to nil.
@@ -384,7 +397,7 @@ public struct ChatMessage: Identifiable, Sendable, Equatable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, role, text, sources, status, reasoning, attachments, toolsUsed, brain, contextExcluded, interrupted
-        case citedURLs, webQueries
+        case citedURLs, webQueries, webSearchMissed
         case answerOrigin, turnNote, readSource
     }
 
@@ -707,6 +720,7 @@ public final class ChatSession {
             }
             let mergedSources = Self.mergeSources(sources, responder.collectedSources())
             let citedURLs = responder.collectedCitedURLs()
+            let searchMissed = responder.collectedSearchMiss()
             let validation = await CitationValidator.validate(responseText: answer, against: mergedSources)
             // Prompt-leak guard (#111): the model reproduced its own wiring.
             // The persona's WIRING rule forbids it, but a prompt cannot enforce itself and
@@ -744,6 +758,7 @@ public final class ChatSession {
                 // (the "Sources footer on a leak" rule, #111).
                 if leaked { $0.toolsUsed = nil }
                 $0.citedURLs = leaked || citedURLs.isEmpty ? nil : citedURLs
+                $0.webSearchMissed = leaked || !searchMissed ? nil : true
                 $0.activityLabel = nil
                 $0.thinkAside = nil
                 $0.interrupted = stopped ? true : nil

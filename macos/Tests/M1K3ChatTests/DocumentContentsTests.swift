@@ -1,0 +1,130 @@
+//
+//  DocumentContentsTests.swift
+//  M1K3ChatTests
+//
+//  A question about what is in a document gets its contents, not the list of titles (2026-12-30: "the actions in my
+//  planning notes" picked list_documents and Lil made up three actions).
+//
+//  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.85. Prior: none (new file).
+
+import M1K3Agent
+@testable import M1K3Chat
+import Testing
+
+struct DocumentContentsTests {
+    @Test("asking what is inside a document, named or implied", arguments: [
+        "What are the actions in my planning notes, as a short list?", "what's in my planning notes",
+        "What does the lease say about pets?", "summarise my meeting notes", "what did the call recording say?",
+        "read me the budget from the contract", "according to the report, when is it due?",
+    ])
+    func inside(question: String) {
+        #expect(ToolDispatch.asksWhatIsInside(question), Comment(rawValue: question))
+    }
+
+    @Test("in the app's other languages, by the plain \"in my notes\"", arguments: [
+        "Was steht in meinen Planungsnotizen?", "Qu'est-ce qu'il y a dans mes notes de réunion ?",
+        "¿Qué tareas hay en mis notas?", "Quais são as tarefas nas minhas notas?",
+    ])
+    func insideInTheirs(question: String) {
+        #expect(ToolDispatch.asksWhatIsInside(question), Comment(rawValue: question))
+    }
+
+    @Test("asking which documents there are", arguments: [
+        "Welche Dokumente habe ich?", "Liste de mes notes", "¿Qué documentos tengo?", "Quais notas eu tenho?",
+        "What documents do I have?", "list my notes", "show me my files", "what have I saved?",
+        "how many documents are in my library?", "which notes do I have?", "what's in my documents?",
+        "which documents are in my notes folder?", "list the documents in my notes folder",
+        "what are my open todos?", "what did I do today?", "what documents are in my notes folder?",
+        // The text is in the message, or it asks how to do something, or about an app.
+        "what should I put in my cover letter?", "how do I change the font in my notes app?",
+        "Check the grammar in my letter: Dear Ms Byrne, I am writing about the boiler.",
+        "Summarise my report: sales rose in the third quarter and fell again after.",
+        "what does my calendar say for Friday?", "what does my horoscope say today?",
+        // The other languages' ordinary questions.
+        "Was steht in den Nachrichten über den Vertrag?", "Wie ändere ich die Schrift in meiner Notizen-App?",
+        "Comment changer la police dans mon application de notes ?", "Qu'est-ce qu'il y a dans le contrat social de Rousseau ?",
+        "¿Qué pone en el contrato de alquiler según la ley?", "¿Qué debo poner en mi informe?",
+        "O que devo colocar no meu relatório?", "Como mudo a letra nas minhas notas?",
+    ])
+    func list(question: String) {
+        #expect(!ToolDispatch.asksWhatIsInside(question), Comment(rawValue: question))
+    }
+
+    @Test("only the plain \"what documents do I have?\" is answered by the app", arguments: [
+        "What documents do I have?", "which notes do I have?", "list my notes", "show me my files", "what have I saved?",
+        "Welche Dokumente habe ich?", "¿Qué documentos tengo?",
+    ])
+    func plainList(question: String) {
+        #expect(ToolDispatch.asksForTheList(question), Comment(rawValue: question))
+    }
+
+    @Test("anything narrower, a folder or a count goes to the brain", arguments: [
+        "which of my notes mention heat pumps?", "what documents do I have about the lease?", "what's in my planning notes",
+        "which notes are the oldest?", "which documents are in my notes folder?", "how many documents do I have?",
+        "list the documents in my notes folder",
+    ])
+    func narrowerList(question: String) {
+        #expect(!ToolDispatch.asksForTheList(question), Comment(rawValue: question))
+    }
+
+    private func corrected(_ pick: ToolPick, _ question: String) -> ToolPick {
+        let palette: [any AgentTool] = [
+            "list_documents", "search_knowledge", "recent_activity", "calendar_peek", "web_search",
+        ].map { NamedTool(name: $0) }
+        return ToolDispatch.contentsCorrected(pick, palette: palette, question: question)
+    }
+
+    private static let actions = "What are the actions in my planning notes, as a short list?"
+    private static let searched = ToolPick(tool: "search_knowledge", query: "")
+
+    @Test("the list or the activity digest, asked what is in a document, becomes one search of the documents", arguments: [
+        ToolPick(tool: "list_documents", query: "", then: [ToolPick(tool: "recent_activity", query: "todos")]),
+        ToolPick(tool: "recent_activity", query: "todos"),
+        ToolPick(tool: "recent_activity", query: "", then: [ToolPick(tool: "list_documents", query: "")]),
+        ToolPick(tool: "list_documents", query: "", then: [ToolPick(tool: "search_knowledge", query: "actions")]),
+    ])
+    func contentsWin(pick: ToolPick) {
+        #expect(corrected(pick, Self.actions) == Self.searched)
+    }
+
+    @Test("every other tool picked stays, with its query")
+    func theRestStays() {
+        let calendar = ToolPick(tool: "calendar_peek", query: "today")
+        let question = "What's on my calendar today, and what's in my planning notes?"
+        #expect(corrected(ToolPick(tool: "calendar_peek", query: "today", then: [ToolPick(tool: "list_documents", query: "")]), question)
+            == ToolPick(tool: "calendar_peek", query: "today", then: [Self.searched]))
+        #expect(corrected(ToolPick(tool: "list_documents", query: "", then: [calendar]), question)
+            == ToolPick(tool: "search_knowledge", query: "", then: [calendar]))
+    }
+
+    @Test("a pick of calendar, web or none is never overridden", arguments: [
+        ToolPick(tool: "calendar_peek", query: ""), ToolPick(tool: "web_search", query: "actions"),
+        ToolPick(tool: ToolPick.noTool, query: ""), ToolPick(tool: ToolPick.action, query: ""),
+    ])
+    func neverOverridden(pick: ToolPick) {
+        #expect(corrected(pick, Self.actions) == pick)
+    }
+
+    @Test("an ask about todos or the day keeps its own tool")
+    func ownTools() {
+        for question in ["What are my open todos?", "what did I do today?"] {
+            let pick = ToolPick(tool: "recent_activity", query: "")
+            #expect(corrected(pick, question) == pick, Comment(rawValue: question))
+        }
+    }
+}
+
+private struct NamedTool: AgentTool {
+    let name: String
+    var description: String {
+        name
+    }
+
+    var parameters: [ToolParameter] {
+        []
+    }
+
+    func execute(input _: [String: String]) async throws -> ToolResult {
+        ToolResult(output: "")
+    }
+}

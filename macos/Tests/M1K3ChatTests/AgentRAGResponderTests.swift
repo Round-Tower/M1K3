@@ -46,6 +46,8 @@
 //  Review: claude-opus-5-5, 2026-11-20 — "The Tell": `.deliberating` fires once on a thinking turn when the app says the
 //  brain really thinks (`thinkAsideProvider`), and never on a fast turn or an opted-out brain.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — one source per site, the page read first, never an address from the page's own words.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `AgentSearchMissTests`; the errored-tool fallbacks use
+//  `lookup_fact`, as a web search now has its own reply; the routing-rules asks name a town. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -1985,13 +1987,13 @@ struct AgentRAGResponderTests {
         let (store, embedder) = try await ingestedStore()
         let apology = "I tried the web but the search service was unavailable just now, sorry about that."
         let provider = PrefacingToolProvider(
-            preface: "", toolName: "web_search", toolQuery: "news today",
+            preface: "", toolName: "lookup_fact", toolQuery: "news today",
             fallbackAnswer: "I couldn't reach the web just now — nothing stored covers that either.",
             synthesisText: apology
         )
         let responder = AgentRAGResponder(
             store: store, embedder: embedder, provider: provider,
-            toolsProvider: { [FixedTool(name: "web_search", response: "Error: web search is temporarily unavailable.")] },
+            toolsProvider: { [FixedTool(name: "lookup_fact", response: "Error: web search is temporarily unavailable.")] },
             postToolAnswerPolicy: .use
         )
 
@@ -2014,14 +2016,14 @@ struct AgentRAGResponderTests {
         let (store, embedder) = try await ingestedStore()
         let provider = PrefacingToolProvider(
             preface: "",
-            toolName: "web_search",
+            toolName: "lookup_fact",
             toolQuery: "news today",
             fallbackAnswer: "I couldn't reach the web just now — nothing stored covers that either.",
             synthesisText: "Let me have a look for you." // filler that must NOT surface
         )
         let responder = AgentRAGResponder(
             store: store, embedder: embedder, provider: provider,
-            tools: [FixedTool(name: "web_search", response: "Error: web search is temporarily unavailable.")]
+            tools: [FixedTool(name: "lookup_fact", response: "Error: web search is temporarily unavailable.")]
         )
 
         let (_, stream) = try await responder.answerStreaming("what's in the news today?")
@@ -2049,7 +2051,7 @@ struct AgentRAGResponderTests {
                 FixedTool(name: "search_knowledge", response: "k"),
             ]
         )
-        _ = try await collect(await responder.answerStreaming("weather?").stream)
+        _ = try await collect(await responder.answerStreaming("weather in Cork?").stream)
         let prompt = try #require(provider.allPrompts.first)
         #expect(prompt.contains("weather, news"))
         #expect(prompt.contains("use web_search"))
@@ -2065,7 +2067,7 @@ struct AgentRAGResponderTests {
             tools: [FixedTool(name: "web_search", response: "x"),
                     FixedTool(name: "fetch_page", response: "y")]
         )
-        _ = try await collect(await responder.answerStreaming("weather?").stream)
+        _ = try await collect(await responder.answerStreaming("weather in Cork?").stream)
         let prompt = try #require(provider.allPrompts.first)
         #expect(prompt.contains("fetch_page"))
         // The rule reflects the deterministic deepen: web_search reads the top
@@ -2081,7 +2083,7 @@ struct AgentRAGResponderTests {
         let responder = AgentRAGResponder(
             store: store, embedder: embedder, provider: provider, tools: []
         )
-        _ = try await collect(await responder.answerStreaming("weather?").stream)
+        _ = try await collect(await responder.answerStreaming("weather in Cork?").stream)
         let prompt = try #require(provider.allPrompts.first)
         #expect(!prompt.contains("use web_search"))
         #expect(prompt.contains("no web access"))
@@ -2595,5 +2597,90 @@ private final class ActivityRecorder: @unchecked Sendable {
 
     var activities: [ResponderActivity] {
         lock.withLock { stored }
+    }
+}
+
+/// The agent turn's own web search failing: the brain's answer is held back and the app's line goes out instead
+/// (measured 2026-12-30: told the search was down, Lil still gave invented dates and prices in about half).
+struct AgentSearchMissTests {
+    private static let down = "Error: web search is temporarily unavailable."
+    private static let invented = "The next one is April 8, 2024."
+
+    private func answer(
+        _ provider: any InferenceProvider, _ tools: [any AgentTool], missed: Bool? = nil
+    ) async throws -> String {
+        let responder = try AgentRAGResponder(
+            store: KnowledgeStore(), embedder: HashingEmbeddingService(), provider: provider, toolsProvider: { tools }
+        )
+        let (_, stream) = try await responder.answerStreaming("when is the next eclipse?")
+        var text = ""
+        for await piece in stream {
+            text = StreamFold.fold(current: text, chunk: piece)
+        }
+        // The trace line: missed whenever every search was, even beside a tool that found something.
+        #expect(responder.collectedSearchMiss() == (missed ?? text.hasSuffix(AgentRAGResponder.searchMissMessage)))
+        return text
+    }
+
+    @Test("a tool-calling brain's errored or empty search is answered by the line, with no synthesis", arguments: [
+        "Error: web search is temporarily unavailable.", "No web results for \"eclipse\".",
+    ])
+    func native(output: String) async throws {
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "web_search", toolQuery: "eclipse", fallbackAnswer: Self.invented,
+            synthesisText: Self.invented
+        )
+        let text = try await answer(provider, [FixedTool(name: "web_search", response: output)])
+        #expect(text == AgentRAGResponder.searchMissMessage)
+        #expect(provider.allPrompts.isEmpty)
+    }
+
+    @Test("what was said before the tool stays, and the line follows it")
+    func afterAPreface() async throws {
+        let provider = PrefacingToolProvider(
+            preface: "Searching.", toolName: "web_search", toolQuery: "eclipse", fallbackAnswer: Self.invented
+        )
+        let text = try await answer(provider, [FixedTool(name: "web_search", response: Self.down)])
+        #expect(text == "Searching.\n\n" + AgentRAGResponder.searchMissMessage)
+    }
+
+    @Test("the ReAct floor's answer after a failed search is held back too")
+    func react() async throws {
+        let provider = AgentScriptedProvider(["ACTION: web_search(eclipse)", "CONCLUSION: \(Self.invented)"])
+        let text = try await answer(provider, [FixedTool(name: "web_search", response: Self.down)])
+        #expect(!text.contains("2024"))
+        #expect(text.hasSuffix(AgentRAGResponder.searchMissMessage))
+    }
+
+    @Test("a ReAct search that answered still gives its answer")
+    func reactAnswered() async throws {
+        let provider = AgentScriptedProvider(["ACTION: web_search(eclipse)", "CONCLUSION: It is 2 August 2027."])
+        let text = try await answer(provider, [FixedTool(name: "web_search", response: "1. A — https://a.example\n   2027.")])
+        #expect(text.contains("It is 2 August 2027."))
+        #expect(!text.contains(AgentRAGResponder.searchMissMessage))
+    }
+
+    @Test("the clock beside a failed search is not a finding: the line still replaces the answer")
+    func clockIsNoFinding() async throws {
+        let provider = AgentScriptedProvider([
+            "ACTION: datetime(now)", "ACTION: web_search(eclipse)", "CONCLUSION: \(Self.invented)",
+        ])
+        let text = try await answer(provider, [
+            FixedTool(name: "web_search", response: Self.down), FixedTool(name: "datetime", response: "30 December 2026"),
+        ])
+        #expect(!text.contains("2024"))
+        #expect(text.hasSuffix(AgentRAGResponder.searchMissMessage))
+    }
+
+    @Test("a ReAct turn that read a page after the failed search still gives its answer")
+    func reactRescued() async throws {
+        let provider = AgentScriptedProvider([
+            "ACTION: web_search(eclipse)", "ACTION: fetch_page(https://a.example)", "CONCLUSION: The page says 2027.",
+        ])
+        let text = try await answer(provider, [
+            FixedTool(name: "web_search", response: Self.down), FixedTool(name: "fetch_page", response: "2 August 2027."),
+        ], missed: true)
+        #expect(text.contains("The page says 2027."))
+        #expect(!text.contains(AgentRAGResponder.searchMissMessage))
     }
 }

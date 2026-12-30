@@ -60,6 +60,8 @@
 //  (announced once to VoiceOver) until the answer starts; the THINKING… dots stay still under Reduce Motion.
 //  Verify-by-launch: a Lil puzzle turn. Confidence 0.75.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer's sources show once, as buttons in a row; the text list is gone here. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — the trace line says when the web search brought nothing back.
+//  Confidence 0.85: compiled, not seen.
 
 import AppKit
 import M1K3AnswerBlocks
@@ -241,7 +243,8 @@ struct MessageView: View {
     @ViewBuilder
     private var toolTraceFooter: some View {
         if let tools = message.toolsUsed, !tools.isEmpty {
-            Label(ActivityLabeler.traceLabel(for: tools), systemImage: "wrench.and.screwdriver")
+            let line = ActivityLabeler.traceLabel(for: tools, searchMissed: message.webSearchMissed == true)
+            Label(line, systemImage: "wrench.and.screwdriver")
                 .font(.caption2)
                 .foregroundStyle(.readableSecondary)
                 .textSelection(.enabled)

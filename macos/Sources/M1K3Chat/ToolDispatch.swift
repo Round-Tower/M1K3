@@ -74,6 +74,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `corrected` ends with `yearCorrected` (SearchYear.swift), and `keepingPrivate` lets that
 //  year out when the new message named it in words. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-29 — `spokenName`: what a tool is called in front of Mini. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `contentsCorrected`: a pick naming the list or the activity digest, on a
+//  question about what is in a document, searches the documents instead; other picks stay. `asksForTheList`.
+//  Confidence 0.75: phrase lists, one author, no blind set.
 
 import Foundation
 import M1K3Agent
@@ -511,6 +514,94 @@ public enum ToolDispatch {
         // vi (folded: giờ → gio, ngày → ngay, hôm nay → hom nay, bây giờ → bay gio, tháng → thang)
         "gio", "ngay", "hom nay", "thang", "nam", "tuan", "phut",
     ]
+
+    /// A question about what is IN a document gets its contents. "What are the actions in my planning notes?" picked
+    /// list_documents and Lil made up three actions from the title; live, it picked list_documents and recent_activity
+    /// together and read out to-dos and chats (2026-12-30).
+    ///
+    /// Only that failure: the pick must itself name one of those two. They become one search of the documents, and
+    /// every other tool picked stays with its query. A calendar, web or none pick is never touched. The caller leaves a
+    /// chat that holds a file alone: the file is in the turn, not the store.
+    public static func contentsCorrected(_ pick: ToolPick, palette: [any AgentTool], question: String) -> ToolPick {
+        let picks = [pick] + pick.then
+        guard picks.contains(where: { titlesOrDigest.contains($0.tool) }),
+              palette.contains(where: { $0.name == "search_knowledge" }), asksWhatIsInside(question)
+        else { return pick }
+        var moved: [ToolPick] = []
+        for one in picks {
+            let replaced = titlesOrDigest.contains(one.tool) || one.tool == "search_knowledge"
+            if !replaced {
+                moved.append(ToolPick(tool: one.tool, query: one.query))
+            } else if !moved.contains(where: { $0.tool == "search_knowledge" }) {
+                // The whole question: the picker's words for the other tool were not for this one.
+                moved.append(ToolPick(tool: "search_knowledge", query: ""))
+            }
+        }
+        return ToolPick(tool: moved[0].tool, query: moved[0].query, then: Array(moved.dropFirst()))
+    }
+
+    private static let titlesOrDigest: Set<String> = ["list_documents", "recent_activity"]
+
+    /// Whether a search of the documents that found nothing may say so: the picker reached for the documents, and for
+    /// nothing outside the person's own records.
+    static func pickedOnlyDocuments(_ pick: ToolPick) -> Bool {
+        let tools = Set(([pick] + pick.then).map(\.tool))
+        return !tools.isDisjoint(with: ["list_documents", "search_knowledge"])
+            && tools.isSubset(of: ["list_documents", "search_knowledge", "recent_activity"])
+    }
+
+    /// The whole message is a plain "what documents do I have?", which the app can write itself. A folder, a count or
+    /// anything narrower ("which of my notes mention heat pumps?") is not.
+    static func asksForTheList(_ question: String) -> Bool {
+        let words = ToolGroupRouter.words(question).joined(separator: " ")
+        let items = "(documents|docs|files|notes)"
+        return [
+            "(what|which) \(items) (do i have|have i (got|saved))",
+            "(list|show)( me)?( all)?( of)?( my| the)? \(items)",
+            "what have i saved",
+            "welche (dokumente|dateien|notizen) habe ich",
+            "zeig mir meine (dokumente|dateien|notizen)",
+            "quels (documents|fichiers) (est ce que j ai|ai je)",
+            "(liste( de)?|montre moi) mes (notes|documents|fichiers)",
+            "qu[eé] (documentos|archivos|notas) tengo",
+            "quais (documentos|arquivos|ficheiros|notas) (eu )?tenho",
+        ].contains { words.range(of: "^(\($0))$", options: .regularExpression) != nil }
+    }
+
+    /// One document, named or implied, and what it holds. Kept narrow, because a miss only costs the old behaviour.
+    /// Not: a list of several; text sent with the message (a file, or a paste after a colon or on new lines); how to do
+    /// something; anything about an app. German, French, Spanish and Portuguese need "my" ("in my notes").
+    static func asksWhatIsInside(_ question: String) -> Bool {
+        guard !FileAttachment.carriesContextBlocks(question), !asksForTheList(question), !carriesItsText(question)
+        else { return false }
+        let words = ToolGroupRouter.words(question).joined(separator: " ")
+        let notContents = [
+            #"^(what|which|how many|list|show)( me| all| of| the| my)* (documents|docs|files|notes)\b"#,
+            #"\b(how (do|can|should|would) i|should i|can i)\b"#,
+            #"\b(soll ich|kann ich|wie \w+ ich|comment|dois je|puis je|debo|puedo|como|devo|posso)\b"#,
+            #"\b(app|apps|application|aplicación|aplicativo)\b"#,
+        ]
+        guard !notContents.contains(where: { words.range(of: $0, options: .regularExpression) != nil }) else { return false }
+        let own = "(my|the|that|this|our)"
+        let noun = "(notes?|document|doc|file|pdf|lease|contract|report|letter|recording|call)"
+        return [
+            #"\b(in|from|inside) \#(own) (\w+ ){0,3}?\#(noun)\b"#,
+            #"\bwhat (does|do|did) \#(own) (\w+ ){0,3}?\#(noun) (\w+ )?say\b"#,
+            #"\b(summari[sz]e|summary of|according to) (\w+ ){0,4}?\#(noun)\b"#,
+            #"\bin mein(en|em|er) (\w+ ){0,2}?\w*(notiz|notizen|dokument|datei|vertrag|bericht)\b"#,
+            #"\bdans (mes|mon|ma) (\w+ ){0,2}?(notes|note|document|fichier|bail|contrat|rapport)\b"#,
+            #"\ben (mis|mi) (\w+ ){0,2}?(notas|nota|documento|archivo|contrato|informe)\b"#,
+            #"\b(nas|na|no|nos) (minhas|minha|meus|meu) (\w+ ){0,2}?(notas|nota|documento|arquivo|ficheiro|contrato|relatório)\b"#,
+        ].contains { words.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    /// The text being asked about is in the message itself.
+    private static func carriesItsText(_ question: String) -> Bool {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains("\n") { return true }
+        guard let colon = trimmed.firstIndex(of: ":") else { return false }
+        return trimmed[colon...].split(whereSeparator: \.isWhitespace).count > 3
+    }
 
     /// A reference lookup on a question the user's own documents answer is a plain turn over them
     /// (2026-10-26). Apple's picker never sees the store: it sent "What torque do the hub nuts on the
