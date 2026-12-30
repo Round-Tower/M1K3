@@ -939,16 +939,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "locale": "de",
-  "review": true,
-  "value": "Tippe auf „Aufnehmen“, um einen Anruf aufzuzeichnen, oder importiere ein Transkript (Zeilen wie „Sprecher: …“). M1K3 fasst es zusammen, speichert es verschlüsselt und macht es zusammen mit deinen Dokumenten durchsuchbar.",
-  "note": "„Aufnehmen“ must match the German for the 'Record' button (CallsView.swift:128), which has no translation yet. „speichert es verschlüsselt“ is the accurate idiom for 'encrypts it at rest' (not weaker). Mac view: English says 'Tap'; „Klicke“ would be the Mac idiom if Kev prefers it.",
-  "english": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "sheet": "4cb3ad0b3f30df02"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "The exact text that will be sent",
   "locale": "de",
   "review": true,
@@ -3359,16 +3349,6 @@
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "locale": "es",
-  "review": true,
-  "value": "Toca Grabar para grabar una llamada, o importa una transcripción (líneas como “Interlocutor: …”). M1K3 la resume, la cifra en reposo y permite buscarla junto a tus documentos.",
-  "note": "'Grabar' must match the es value of the 'Record' button (CallsView.swift:128). Checked TranscriptImporter.parseLine: any 1–30-letter label before ': ' is a speaker, so 'Interlocutor' parses. Mentions encryption at rest, so held for review.",
-  "english": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "sheet": "3051e3f45068012c"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
   "key": "The exact text that will be sent",
   "locale": "es",
   "review": true,
@@ -5721,16 +5701,6 @@
   "review": true,
   "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "sheet": "24522e00c5b81ca8"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "locale": "fr",
-  "review": true,
-  "value": "Touche Enregistrer pour capturer un appel, ou importe une transcription (des lignes comme « Intervenant : … »). M1K3 la résume, la conserve chiffrée et la rend accessible à la recherche, aux côtés de tes documents.",
-  "note": "« Enregistrer » assumes the 'Record' key (CallsView/MenuBarPopover) is translated as Enregistrer. « Intervenant » is safe: TranscriptImporter.parseLine accepts any short label before a colon, so it does not need the English word 'Speaker', and it trims the non-breaking space. 'encrypts it at rest' became « la conserve chiffrée »: the same promise, but plainer than the jargon « chiffre au repos ». 'makes it searchable alongside' was reworded, because « chercher avec tes documents » read as 'search by means of your documents'.",
-  "english": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "sheet": "2c681938b106cdb1"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",
@@ -8120,16 +8090,6 @@
   "review": true,
   "english": "Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.",
   "sheet": "e1736d549f65de42"
- },
- {
-  "catalog": "M1K3App/Localizable.xcstrings",
-  "key": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "locale": "pt-BR",
-  "review": true,
-  "value": "Toque em Gravar para capturar uma chamada ou importe uma transcrição (linhas como “Falante: …”). O M1K3 resume a chamada, a criptografa em repouso e a torna buscável junto com seus documentos.",
-  "note": "'Gravar' is the Calls screen's 'Record' button (CallsView.swift:128).",
-  "english": "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.",
-  "sheet": "e53d1d5b8927ce70"
  },
  {
   "catalog": "M1K3App/Localizable.xcstrings",

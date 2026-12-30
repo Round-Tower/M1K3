@@ -299,471 +299,468 @@ Each line says what leaves the device, what stays, or asks permission. Mark any 
 99. **EN:** Suggestions from M1K3 and connected agents wait in your inbox. Only you can accept or close a todo.
    **de:** Vorschläge von M1K3 und verbundenen Agenten warten in deinem Eingang. Nur du kannst ein To-do annehmen oder schließen.
 
-100. **EN:** Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents.
-   **de:** Tippe auf „Aufnehmen“, um einen Anruf aufzuzeichnen, oder importiere ein Transkript (Zeilen wie „Sprecher: …“). M1K3 fasst es zusammen, speichert es verschlüsselt und macht es zusammen mit deinen Dokumenten durchsuchbar.
-
-101. **EN:** The exact text that will be sent
+100. **EN:** The exact text that will be sent
    **de:** Der genaue Text, der gesendet wird
 
-102. **EN:** The list couldn't be opened on this Mac.
+101. **EN:** The list couldn't be opened on this Mac.
    **de:** Die Liste konnte auf diesem Mac nicht geöffnet werden.
 
-103. **EN:** The pairing code expired.
+102. **EN:** The pairing code expired.
    **de:** Der Kopplungscode ist abgelaufen.
 
-104. **EN:** This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.
+103. **EN:** This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the model of this Mac, the app and macOS versions, and any crash summaries and brain errors this Mac kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.
    **de:** Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann diese Sitzung begann und wann der nächste Start es bemerkt hat, was M1K3 gerade tat, das Hirn, das Modell dieses Macs, die Versionen von App und macOS und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieser Mac aufbewahrt hat. Nichts, was du getippt oder gesagt hast, geht mit. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit der fertig ausgefüllten Nachricht. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du da gerade gemacht hast, ergänze es ganz oben: Das hilft am meisten.
 
-105. **EN:** This is the whole message: your message, M1K3's answer, your note, the brain and the app version — nothing else from this Mac, though the answer may quote what M1K3 read to write it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to fix what went wrong, may rewrite it as a made-up test case, and deletes it if you ask. Change anything below first if you like.
+104. **EN:** This is the whole message: your message, M1K3's answer, your note, the brain and the app version — nothing else from this Mac, though the answer may quote what M1K3 read to write it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to fix what went wrong, may rewrite it as a made-up test case, and deletes it if you ask. Change anything below first if you like.
    **de:** Das ist die ganze Nachricht: deine Nachricht, M1K3s Antwort, deine Notiz, das Hirn und die App-Version – sonst nichts von diesem Mac, wobei die Antwort zitieren kann, was M1K3 gelesen hat, um sie zu schreiben. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit der fertig ausgefüllten Nachricht. M1K3 selbst sendet nichts. Round Tower liest sie, um zu beheben, was schiefgelaufen ist, kann sie zu einem erfundenen Testfall umschreiben und löscht sie, wenn du darum bittest. Unten kannst du vorher noch alles ändern, wenn du magst.
 
-106. **EN:** This page tried to send the panel to a file on this Mac or a private-network address. M1K3 won’t open those on a page’s say-so.
+105. **EN:** This page tried to send the panel to a file on this Mac or a private-network address. M1K3 won’t open those on a page’s say-so.
    **de:** Diese Seite wollte den Seitenbereich zu einer Datei auf diesem Mac oder einer Adresse im privaten Netzwerk umleiten. M1K3 öffnet so etwas nicht, nur weil eine Seite es verlangt.
 
-107. **EN:** Unavailable — the Keychain couldn’t be read
+106. **EN:** Unavailable — the Keychain couldn’t be read
    **de:** Nicht verfügbar – der Schlüsselbund konnte nicht gelesen werden
 
-108. **EN:** Uses Apple's Declared Age Range to adjust content for younger users. Web search is disabled for users under 16; the assistant's tone adjusts for all minors. Declining gives full capability.
+107. **EN:** Uses Apple's Declared Age Range to adjust content for younger users. Web search is disabled for users under 16; the assistant's tone adjusts for all minors. Declining gives full capability.
    **de:** Nutzt Apples „Angegebene Altersgruppe“, um Inhalte für jüngere Nutzer anzupassen. Die Websuche ist für Nutzer unter 16 deaktiviert; der Ton des Assistenten passt sich bei allen Minderjährigen an. Wenn du ablehnst, erhältst du den vollen Funktionsumfang.
 
-109. **EN:** Voice input — tap to speak, tap to send
+108. **EN:** Voice input — tap to speak, tap to send
    **de:** Spracheingabe – zum Sprechen tippen, zum Senden tippen
 
-110. **EN:** Want me to switch over? Takes a few seconds; the weights are already on this Mac.
+109. **EN:** Want me to switch over? Takes a few seconds; the weights are already on this Mac.
    **de:** Soll ich wechseln? Dauert ein paar Sekunden; die Gewichte sind schon auf diesem Mac.
 
-111. **EN:** Web search is off: M1K3 won't search the web. Click to turn it on.
+110. **EN:** Web search is off: M1K3 won't search the web. Click to turn it on.
    **de:** Websuche ist aus: M1K3 durchsucht das Web nicht. Klick, um sie einzuschalten.
 
-112. **EN:** Web search is on: M1K3 can send a search to %@. Click to turn it off.
+111. **EN:** Web search is on: M1K3 can send a search to %@. Click to turn it off.
    **de:** Websuche ist ein: M1K3 kann eine Suche an %@ senden. Klick, um sie auszuschalten.
 
-113. **EN:** Web search isn't available here.
+112. **EN:** Web search isn't available here.
    **de:** Websuche ist hier nicht verfügbar.
 
-114. **EN:** What M1K3 knows about you — it rides every conversation's system prompt. Stored on this machine only, never retrieved or cited, yours to edit or clear.
+113. **EN:** What M1K3 knows about you — it rides every conversation's system prompt. Stored on this machine only, never retrieved or cited, yours to edit or clear.
    **de:** Was M1K3 über dich weiß – es steht im Systemprompt jedes Gesprächs. Nur auf diesem Mac gespeichert, nie abgerufen oder zitiert, und du kannst es bearbeiten oder löschen.
 
-115. **EN:** When the Agent Interaction Log is on, calls from connected agents fold into this timeline as visits — who called in, and what they used. Captured on this Mac only, newest 500 kept, off by default.
+114. **EN:** When the Agent Interaction Log is on, calls from connected agents fold into this timeline as visits — who called in, and what they used. Captured on this Mac only, newest 500 kept, off by default.
    **de:** Wenn das Agent-Interaktionsprotokoll eingeschaltet ist, fließen Aufrufe verbundener Agenten als Besuche in diese Zeitleiste ein – wer sich gemeldet hat und was genutzt wurde. Nur auf diesem Mac erfasst, die neuesten 500 bleiben erhalten, standardmäßig aus.
 
-116. **EN:** With transcription on, calls are summarised and searchable, all on this Mac.
+115. **EN:** With transcription on, calls are summarised and searchable, all on this Mac.
    **de:** Mit eingeschalteter Transkription werden Anrufe zusammengefasst und durchsuchbar, alles auf diesem Mac.
 
-117. **EN:** Write a short description of this photo and remember it. The description stays on this device.
+116. **EN:** Write a short description of this photo and remember it. The description stays on this device.
    **de:** Eine kurze Beschreibung dieses Fotos schreiben und merken. Die Beschreibung bleibt auf diesem Gerät.
 
-118. **EN:** Writes a short description and remembers it on this device
+117. **EN:** Writes a short description and remembers it on this device
    **de:** Schreibt eine kurze Beschreibung und merkt sie sich auf diesem Gerät
 
-119. **EN:** Your Mac is blocking Speech Recognition for M1K3. Flip it on in System Settings, then try me again.
+118. **EN:** Your Mac is blocking Speech Recognition for M1K3. Flip it on in System Settings, then try me again.
    **de:** Dein Mac blockiert die Spracherkennung für M1K3. Schalte sie in den Systemeinstellungen ein und probier’s dann noch mal mit mir.
 
-120. **EN:** Your Mac is blocking the mic. Flip M1K3 on in System Settings, then try me again.
+119. **EN:** Your Mac is blocking the mic. Flip M1K3 on in System Settings, then try me again.
    **de:** Dein Mac blockiert das Mikrofon. Schalte M1K3 in den Systemeinstellungen ein und probier’s dann noch mal mit mir.
 
-121. **EN:** Your next message is answered from this text again, on this Mac
+120. **EN:** Your next message is answered from this text again, on this Mac
    **de:** Deine nächste Nachricht wird wieder anhand dieses Texts beantwortet, auf diesem Mac
 
-122. **EN:** You’re responsible for having consent from everyone on the call. Recording is on-device only — audio never leaves this Mac.
+121. **EN:** You’re responsible for having consent from everyone on the call. Recording is on-device only — audio never leaves this Mac.
    **de:** Du bist dafür verantwortlich, die Zustimmung aller am Anruf Beteiligten zu haben. Die Aufzeichnung findet nur auf dem Gerät statt – der Ton verlässt diesen Mac nie.
 
-123. **EN:** macOS didn't get an answer, so %@ stayed off. Switch it on again to be asked.
+122. **EN:** macOS didn't get an answer, so %@ stayed off. Switch it on again to be asked.
    **de:** macOS hat keine Antwort bekommen, deshalb ist %@ ausgeschaltet geblieben. Schalte die Option wieder ein, damit du gefragt wirst.
 
-124. **EN:** macOS has calendar access off for M1K3 — grant it in System Settings → Privacy & Security → Calendars, then switch this back on.
+123. **EN:** macOS has calendar access off for M1K3 — grant it in System Settings → Privacy & Security → Calendars, then switch this back on.
    **de:** In macOS ist der Kalenderzugriff für M1K3 ausgeschaltet – erlaube ihn unter Systemeinstellungen → Datenschutz & Sicherheit → Kalender und schalte das hier dann wieder ein.
 
-125. **EN:** macOS has location access off for M1K3 — grant it in System Settings → Privacy & Security → Location Services, then switch this back on.
+124. **EN:** macOS has location access off for M1K3 — grant it in System Settings → Privacy & Security → Location Services, then switch this back on.
    **de:** In macOS ist der Standortzugriff für M1K3 ausgeschaltet – erlaube ihn unter Systemeinstellungen → Datenschutz & Sicherheit → Ortungsdienste und schalte das hier dann wieder ein.
 
-126. **EN:** “%@” wants to pair
+125. **EN:** “%@” wants to pair
    **de:** „%@“ möchte sich koppeln
 
-127. **EN:** Nothing is sent until you send it.
+126. **EN:** Nothing is sent until you send it.
    **de:** Nichts wird gesendet, bis du es sendest.
 
-128. **EN:** Shared text
+127. **EN:** Shared text
    **de:** Geteilter Text
 
-129. **EN:** M1K3 uses the camera to scan the pairing code your Mac shows for Brain at Home, and to look at what you point it at when you ask. M1K3 reads what it sees on this device and sends it nowhere. A frame you ask about is saved with that chat on this device.
+128. **EN:** M1K3 uses the camera to scan the pairing code your Mac shows for Brain at Home, and to look at what you point it at when you ask. M1K3 reads what it sees on this device and sends it nowhere. A frame you ask about is saved with that chat on this device.
    **de:** M1K3 nutzt die Kamera, um den Kopplungscode zu scannen, den dein Mac für Brain at Home anzeigt, und um sich anzusehen, worauf du sie richtest, wenn du fragst. M1K3 liest auf diesem Gerät, was es sieht, und sendet es nirgendwohin. Ein Bild, zu dem du etwas fragst, wird mit diesem Chat auf diesem Gerät gespeichert.
 
-130. **EN:** Brain at Home connects to your own Mac over your Wi-Fi so this device can use its bigger brain. That connection stays on your own network, encrypted.
+129. **EN:** Brain at Home connects to your own Mac over your Wi-Fi so this device can use its bigger brain. That connection stays on your own network, encrypted.
    **de:** Brain at Home verbindet sich über dein WLAN mit deinem eigenen Mac, damit dieses Gerät dessen größeres Hirn nutzen kann. Diese Verbindung bleibt in deinem eigenen Netzwerk und ist verschlüsselt.
 
-131. **EN:** M1K3 uses the microphone for voice conversations. Audio is transcribed on-device and never leaves your device.
+130. **EN:** M1K3 uses the microphone for voice conversations. Audio is transcribed on-device and never leaves your device.
    **de:** M1K3 nutzt das Mikrofon für Sprachgespräche. Audio wird auf dem Gerät transkribiert und verlässt dein Gerät nie.
 
-132. **EN:** M1K3 uses Apple's on-device speech recognition, so your voice stays on this device. It is never sent to a server.
+131. **EN:** M1K3 uses Apple's on-device speech recognition, so your voice stays on this device. It is never sent to a server.
    **de:** M1K3 nutzt Apples Spracherkennung auf dem Gerät, sodass deine Stimme auf diesem Gerät bleibt. Sie wird nie an einen Server gesendet.
 
-133. **EN:** %@ doesn't run on this device. Staying on Mini.
+132. **EN:** %@ doesn't run on this device. Staying on Mini.
    **de:** %@ läuft nicht auf diesem Gerät. Ich bleibe bei Mini.
 
-134. **EN:** %@’s brain, over your Wi-Fi
+133. **EN:** %@’s brain, over your Wi-Fi
    **de:** Hirn von %@, über dein WLAN
 
-135. **EN:** %@’s brain, over your Wi‑Fi.
+134. **EN:** %@’s brain, over your Wi‑Fi.
    **de:** Das Hirn von %@, über dein WLAN.
 
-136. **EN:** A serif face; some readers find the strokes easier to track.
+135. **EN:** A serif face; some readers find the strokes easier to track.
    **de:** Eine Serifenschrift; manchen fällt es leichter, den Strichen zu folgen.
 
-137. **EN:** Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.
+136. **EN:** Add a PDF or text file and I'll answer from it. Photos you ask me to remember land here too.
    **de:** Füg eine PDF- oder Textdatei hinzu, und ich antworte daraus. Fotos, die ich mir merken soll, landen auch hier.
 
-138. **EN:** Allow the camera in Settings
+137. **EN:** Allow the camera in Settings
    **de:** Kamera in den Einstellungen erlauben
 
-139. **EN:** Also send this conversation
+138. **EN:** Also send this conversation
    **de:** Auch dieses Gespräch senden
 
-140. **EN:** Answers on Apple's servers — asks before your first message goes
+139. **EN:** Answers on Apple's servers — asks before your first message goes
    **de:** Antwortet auf Apples Servern – fragt, bevor deine erste Nachricht gesendet wird
 
-141. **EN:** Answers on Apple's servers. Asks before your first message leaves this device.
+140. **EN:** Answers on Apple's servers. Asks before your first message leaves this device.
    **de:** Antwortet auf Apples Servern. Fragt, bevor deine erste Nachricht dieses Gerät verlässt.
 
-142. **EN:** Apple Intelligence is still getting ready on this device
+141. **EN:** Apple Intelligence is still getting ready on this device
    **de:** Apple Intelligence wird auf diesem Gerät noch vorbereitet
 
-143. **EN:** Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.
+142. **EN:** Apple Intelligence is still getting ready on this device. It can take a while after it's turned on.
    **de:** Apple Intelligence wird auf diesem Gerät noch vorbereitet. Nach dem Einschalten kann das eine Weile dauern.
 
-144. **EN:** Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…
+143. **EN:** Apple Intelligence is still getting ready on this device. It can take a while after it's turned on…
    **de:** Apple Intelligence wird auf diesem Gerät noch vorbereitet. Nach dem Einschalten kann das eine Weile dauern …
 
-145. **EN:** Brain at Home can't remember photos yet.
+144. **EN:** Brain at Home can't remember photos yet.
    **de:** Brain at Home kann sich noch keine Fotos merken.
 
-146. **EN:** Camera access is off for M1K3
+145. **EN:** Camera access is off for M1K3
    **de:** Kamerazugriff für M1K3 ist aus
 
-147. **EN:** Camera access is off for M1K3.
+146. **EN:** Camera access is off for M1K3.
    **de:** Kamerazugriff ist für M1K3 ausgeschaltet.
 
-148. **EN:** Changes the brain or web search
+147. **EN:** Changes the brain or web search
    **de:** Ändert das Hirn oder die Websuche
 
-149. **EN:** Copied. Nothing was sent — paste it wherever you like.
+148. **EN:** Copied. Nothing was sent — paste it wherever you like.
    **de:** Kopiert. Es wurde nichts gesendet – füg es ein, wo du willst.
 
-150. **EN:** Couldn't open the microphone — tap the face to try again.
+149. **EN:** Couldn't open the microphone — tap the face to try again.
    **de:** Das Mikrofon konnte nicht geöffnet werden – tipp auf das Gesicht, um es noch mal zu versuchen.
 
-151. **EN:** Delete all %lld ratings?
+150. **EN:** Delete all %lld ratings?
    **de:** {"one": "%lld Bewertung löschen?", "other": "Alle %lld Bewertungen löschen?"}
 
-152. **EN:** Every thumb and note goes. Your conversations stay.
+151. **EN:** Every thumb and note goes. Your conversations stay.
    **de:** Alle Daumen und Notizen werden gelöscht. Deine Gespräche bleiben erhalten.
 
-153. **EN:** Forget %@? This device stops using its brain; also revoke this device on the Mac.
+152. **EN:** Forget %@? This device stops using its brain; also revoke this device on the Mac.
    **de:** %@ vergessen? Dieses Gerät nutzt das Hirn dann nicht mehr; entzieh diesem Gerät auch auf dem Mac die Freigabe.
 
-154. **EN:** How Apple protects it
+153. **EN:** How Apple protects it
    **de:** Wie Apple das schützt
 
-155. **EN:** I hit a snag last time. Send Round Tower a short report? You'll see it first.
+154. **EN:** I hit a snag last time. Send Round Tower a short report? You'll see it first.
    **de:** Beim letzten Mal ist bei mir etwas schiefgelaufen. Round Tower einen kurzen Bericht schicken? Du siehst ihn zuerst.
 
-156. **EN:** In voice mode, saying “what am I looking at?” takes one picture and answers on this device. Voice mode hears the room, so turn this off if someone else might say it. The eye button always works.
+155. **EN:** In voice mode, saying “what am I looking at?” takes one picture and answers on this device. Voice mode hears the room, so turn this off if someone else might say it. The eye button always works.
    **de:** Wenn du im Sprachmodus „what am I looking at?“ sagst, nimmt M1K3 ein einzelnes Bild auf und antwortet auf diesem Gerät. Der Sprachmodus hört alles im Raum, schalte das also aus, wenn jemand anderes den Satz sagen könnte. Die Augen-Taste funktioniert immer.
 
-157. **EN:** Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.
+156. **EN:** Lock your phone mid-conversation and M1K3 keeps listening and answering out loud. Lil and Big can't run behind the lock, so your paired Mac answers, or Apple's model if there isn't one. A minute of silence ends it.
    **de:** Sperr dein Handy mitten im Gespräch, und M1K3 hört weiter zu und antwortet laut. Lil und Big können bei gesperrtem Gerät nicht laufen, deshalb antwortet dein gekoppelter Mac oder, wenn es keinen gibt, Apples Modell. Eine Minute Stille beendet es.
 
-158. **EN:** Low Data Mode is on, so this may be slow.
+157. **EN:** Low Data Mode is on, so this may be slow.
    **de:** Der Datensparmodus ist an, daher kann es langsam gehen.
 
-159. **EN:** M1K3 looks at what the camera sees and answers on this device
+158. **EN:** M1K3 looks at what the camera sees and answers on this device
    **de:** M1K3 sieht sich an, was die Kamera sieht, und antwortet auf diesem Gerät
 
-160. **EN:** M1K3 won't open a page on a private network.
+159. **EN:** M1K3 won't open a page on a private network.
    **de:** M1K3 öffnet keine Seite in einem privaten Netzwerk.
 
-161. **EN:** M1K3's memory store couldn't open on this device.
+160. **EN:** M1K3's memory store couldn't open on this device.
    **de:** M1K3s Gedächtnis konnte auf diesem Gerät nicht geöffnet werden.
 
-162. **EN:** Mini and Lil write their answers on this device's own chip, not in a data centre.
+161. **EN:** Mini and Lil write their answers on this device's own chip, not in a data centre.
    **de:** Mini und Lil schreiben ihre Antworten auf dem Chip dieses Geräts, nicht in einem Rechenzentrum.
 
-163. **EN:** No camera? Paste the link
+162. **EN:** No camera? Paste the link
    **de:** Keine Kamera? Füg den Link ein
 
-164. **EN:** No download — needs the internet
+163. **EN:** No download — needs the internet
    **de:** Kein Download – braucht Internet
 
-165. **EN:** On mobile data. Wi-Fi is faster.
+164. **EN:** On mobile data. Wi-Fi is faster.
    **de:** Über mobile Daten. WLAN ist schneller.
 
-166. **EN:** On the Mac: M1K3 → Settings → Brain at Home → Pair a device… Then scan the code it shows.
+165. **EN:** On the Mac: M1K3 → Settings → Brain at Home → Pair a device… Then scan the code it shows.
    **de:** Auf dem Mac: M1K3 → Einstellungen → Brain at Home → Gerät koppeln … Scann dann den Code, der dort erscheint.
 
-167. **EN:** Open the camera when I ask aloud
+166. **EN:** Open the camera when I ask aloud
    **de:** Kamera öffnen, wenn ich laut darum bitte
 
-168. **EN:** Opens the camera so M1K3 can see what you point it at
+167. **EN:** Opens the camera so M1K3 can see what you point it at
    **de:** Öffnet die Kamera, damit M1K3 sehen kann, worauf du sie richtest
 
-169. **EN:** PDFs and text files M1K3 can answer from. Photos you ask it to remember show up here too; their descriptions stay on this device.
+168. **EN:** PDFs and text files M1K3 can answer from. Photos you ask it to remember show up here too; their descriptions stay on this device.
    **de:** PDFs und Textdateien, auf deren Grundlage M1K3 antworten kann. Fotos, die M1K3 sich auf deinen Wunsch merkt, erscheinen auch hier; ihre Beschreibungen bleiben auf diesem Gerät.
 
-170. **EN:** Pair with Pasted Link
+169. **EN:** Pair with Pasted Link
    **de:** Mit eingefügtem Link koppeln
 
-171. **EN:** Pair with your Mac
+170. **EN:** Pair with your Mac
    **de:** Mit deinem Mac koppeln
 
-172. **EN:** Paired with %@ — using its brain now.
+171. **EN:** Paired with %@ — using its brain now.
    **de:** Mit %@ gekoppelt – nutzt jetzt sein Hirn.
 
-173. **EN:** Paired with %@, but its key couldn’t be read — pair again.
+172. **EN:** Paired with %@, but its key couldn’t be read — pair again.
    **de:** Mit %@ gekoppelt, aber sein Schlüssel ließ sich nicht lesen – kopple erneut.
 
-174. **EN:** Paired with %@. Choose Home under Brain to use it.
+173. **EN:** Paired with %@. Choose Home under Brain to use it.
    **de:** Mit %@ gekoppelt. Wähl unter „Hirn“ die Option „Home“, um sein Hirn zu nutzen.
 
-175. **EN:** Paired, but this device couldn’t store the key — try again.
+174. **EN:** Paired, but this device couldn’t store the key — try again.
    **de:** Gekoppelt, aber dieses Gerät konnte den Schlüssel nicht speichern – versuch es noch mal.
 
-176. **EN:** Photo remembered. The caption stays on this device.
+175. **EN:** Photo remembered. The caption stays on this device.
    **de:** Foto gemerkt. Die Bildunterschrift bleibt auf diesem Gerät.
 
-177. **EN:** Private by design
+176. **EN:** Private by design
    **de:** Privat aus Prinzip
 
-178. **EN:** Private by design. No account, no analytics.
+177. **EN:** Private by design. No account, no analytics.
    **de:** Privat aus Prinzip. Kein Konto, keine Analysen.
 
-179. **EN:** Prompts go to your Mac over your own Wi‑Fi, encrypted — never to the internet.
+178. **EN:** Prompts go to your Mac over your own Wi‑Fi, encrypted — never to the internet.
    **de:** Prompts gehen verschlüsselt über dein eigenes WLAN an deinen Mac – nie ins Internet.
 
-180. **EN:** Remembered on this device
+179. **EN:** Remembered on this device
    **de:** Auf diesem Gerät gemerkt
 
-181. **EN:** Runs on your own Mac, over your own Wi‑Fi
+180. **EN:** Runs on your own Mac, over your own Wi‑Fi
    **de:** Läuft auf deinem eigenen Mac, über dein eigenes WLAN
 
-182. **EN:** Search the web for this
+181. **EN:** Search the web for this
    **de:** Im Web danach suchen
 
-183. **EN:** Searches go to %@
+182. **EN:** Searches go to %@
    **de:** Suchanfragen gehen an %@
 
-184. **EN:** Send a short report?
+183. **EN:** Send a short report?
    **de:** Kurzen Bericht senden?
 
-185. **EN:** Send to Private Cloud Compute?
+184. **EN:** Send to Private Cloud Compute?
    **de:** An Private Cloud Compute senden?
 
-186. **EN:** Sends one notification when %@ has finished downloading.
+185. **EN:** Sends one notification when %@ has finished downloading.
    **de:** Sendet eine Mitteilung, sobald %@ fertig geladen ist.
 
-187. **EN:** Shared from M1K3 · m1k3.app
+186. **EN:** Shared from M1K3 · m1k3.app
    **de:** Geteilt aus M1K3 · m1k3.app
 
-188. **EN:** Show exactly what that sends
+187. **EN:** Show exactly what that sends
    **de:** Genau anzeigen, was dabei gesendet wird
 
-189. **EN:** Still downloading. Keep M1K3 open and on Wi-Fi.
+188. **EN:** Still downloading. Keep M1K3 open and on Wi-Fi.
    **de:** Wird noch geladen. Lass M1K3 geöffnet und bleib im WLAN.
 
-190. **EN:** That doesn’t look like an M1K3 pairing code — show the QR in the Mac’s Settings → Brain at Home.
+189. **EN:** That doesn’t look like an M1K3 pairing code — show the QR in the Mac’s Settings → Brain at Home.
    **de:** Das sieht nicht nach einem M1K3-Kopplungscode aus – zeig den QR-Code auf dem Mac unter Einstellungen → Brain at Home.
 
-191. **EN:** The camera is restricted on this device.
+190. **EN:** The camera is restricted on this device.
    **de:** Die Kamera ist auf diesem Gerät eingeschränkt.
 
-192. **EN:** The exact text that will be sent
+191. **EN:** The exact text that will be sent
    **de:** Der genaue Text, der gesendet wird
 
-193. **EN:** The only thing that sends your conversation to the internet. Every search shows in the reply as it happens.
+192. **EN:** The only thing that sends your conversation to the internet. Every search shows in the reply as it happens.
    **de:** Das Einzige, was dein Gespräch ins Internet sendet. Jede Suche erscheint in der Antwort, während sie läuft.
 
-194. **EN:** This device has no camera M1K3 can use.
+193. **EN:** This device has no camera M1K3 can use.
    **de:** Dieses Gerät hat keine Kamera, die M1K3 nutzen kann.
 
-195. **EN:** This device’s pairing key is missing — pair with your Mac again.
+194. **EN:** This device’s pairing key is missing — pair with your Mac again.
    **de:** Der Kopplungsschlüssel dieses Geräts fehlt – kopple es erneut mit deinem Mac.
 
-196. **EN:** This is the whole message: that %1$@ couldn't answer, what M1K3 showed you, the app and system versions, M1K3's download log from this session, and any brain errors this device kept. Nothing you typed or said goes with it. It goes to %2$@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask.
+195. **EN:** This is the whole message: that %1$@ couldn't answer, what M1K3 showed you, the app and system versions, M1K3's download log from this session, and any brain errors this device kept. Nothing you typed or said goes with it. It goes to %2$@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask.
    **de:** Das ist die ganze Nachricht: dass %1$@ nicht antworten konnte, was M1K3 dir angezeigt hat, die App- und Systemversionen, M1K3s Download-Protokoll aus dieser Sitzung und alle Fehlermeldungen des Hirns, die dieses Gerät gespeichert hat. Nichts, was du getippt oder gesagt hast, wird mitgeschickt. Sie geht über deine eigene Mail-App an %2$@; die App öffnet sich mit allem schon ausgefüllt. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest.
 
-197. **EN:** This is the whole message: that %1$@ couldn't get ready, what M1K3 showed you, the app and system versions, M1K3's download log from this session, and any brain errors this device kept. Nothing you typed or said goes with it. It goes to %2$@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask.
+196. **EN:** This is the whole message: that %1$@ couldn't get ready, what M1K3 showed you, the app and system versions, M1K3's download log from this session, and any brain errors this device kept. Nothing you typed or said goes with it. It goes to %2$@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask.
    **de:** Das ist die ganze Nachricht: dass %1$@ nicht einsatzbereit wurde, was M1K3 dir angezeigt hat, die App- und Systemversionen, M1K3s Download-Protokoll aus dieser Sitzung und alle Fehlermeldungen des Hirns, die dieses Gerät gespeichert hat. Nichts, was du getippt oder gesagt hast, wird mitgeschickt. Sie geht über deine eigene Mail-App an %2$@; die App öffnet sich mit allem schon ausgefüllt. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest.
 
-198. **EN:** This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.
+197. **EN:** This is the whole message: that M1K3 didn't close cleanly last time, when that session began and the next launch noticed, what M1K3 was doing, the brain, the memory it had, the model of this device, the app and system versions, and any crash summaries and brain errors this device kept. Nothing you typed or said goes with it. It goes to %@ from your own mail app, which opens with it filled in. M1K3 sends nothing itself. Round Tower reads it to find what went wrong, and deletes it if you ask. If you remember what you were doing, add it at the top: that helps most.
    **de:** Das ist die ganze Nachricht: dass M1K3 beim letzten Mal nicht sauber beendet wurde, wann die Sitzung begann und wann der nächste Start es bemerkt hat, was M1K3 gerade tat, das Hirn, wie viel Arbeitsspeicher es hatte, das Modell dieses Geräts, die App- und Systemversionen und alle Absturzzusammenfassungen und Fehlermeldungen des Hirns, die dieses Gerät gespeichert hat. Nichts, was du getippt oder gesagt hast, wird mitgeschickt. Sie geht über deine eigene Mail-App an %@; die App öffnet sich mit allem schon ausgefüllt. M1K3 selbst sendet nichts. Round Tower liest sie, um herauszufinden, was schiefgelaufen ist, und löscht sie, wenn du darum bittest. Wenn du noch weißt, was du gerade gemacht hast, ergänz es ganz oben: Das hilft am meisten.
 
-199. **EN:** Turns the camera off
+198. **EN:** Turns the camera off
    **de:** Schaltet die Kamera aus
 
-200. **EN:** Turns the camera on so M1K3 answers about what you point it at
+199. **EN:** Turns the camera on so M1K3 answers about what you point it at
    **de:** Schaltet die Kamera ein, damit M1K3 auf das antwortet, worauf du sie richtest
 
-201. **EN:** Uses Apple's Declared Age Range to adjust content for younger users. Web search is disabled for under 16; the assistant's tone adjusts for all minors. Declining gives full capability.
+200. **EN:** Uses Apple's Declared Age Range to adjust content for younger users. Web search is disabled for under 16; the assistant's tone adjusts for all minors. Declining gives full capability.
    **de:** Nutzt Apples „Angegebene Altersgruppe“, um Inhalte für jüngere Menschen anzupassen. Die Websuche ist für unter 16-Jährige deaktiviert; der Ton des Assistenten passt sich für alle Minderjährigen an. Wer ablehnt, bekommt den vollen Funktionsumfang.
 
-202. **EN:** Voice mode, microphone parked
+201. **EN:** Voice mode, microphone parked
    **de:** Sprachmodus, Mikrofon pausiert
 
-203. **EN:** Web search in chat
+202. **EN:** Web search in chat
    **de:** Websuche im Chat
 
-204. **EN:** Web search sends your query to DuckDuckGo. Private Cloud Compute, under Brain, sends your messages to Apple. %@
+203. **EN:** Web search sends your query to DuckDuckGo. Private Cloud Compute, under Brain, sends your messages to Apple. %@
    **de:** Die Websuche sendet deine Anfrage an DuckDuckGo. Private Cloud Compute (unter „Hirn“) sendet deine Nachrichten an Apple. %@
 
-205. **EN:** Write a short description of this photo and remember it. The description stays on this device.
+204. **EN:** Write a short description of this photo and remember it. The description stays on this device.
    **de:** Kurze Beschreibung dieses Fotos schreiben und merken. Die Beschreibung bleibt auf diesem Gerät.
 
-206. **EN:** Writes a search for you to read and send. Nothing is sent until you send it
+205. **EN:** Writes a search for you to read and send. Nothing is sent until you send it
    **de:** Schreibt eine Suche, die du lesen und senden kannst. Nichts wird gesendet, bevor du sie sendest
 
-207. **EN:** Writes a short description and remembers it on this device
+206. **EN:** Writes a short description and remembers it on this device
    **de:** Schreibt eine kurze Beschreibung und merkt sie sich auf diesem Gerät
 
-208. **EN:** Your Mac’s brain, over your Wi‑Fi — pair to use it
+207. **EN:** Your Mac’s brain, over your Wi‑Fi — pair to use it
    **de:** Das Hirn deines Mac, über dein WLAN – koppeln, um es zu nutzen
 
-209. **EN:** Your Mac’s brain, over your own Wi‑Fi. Scan a code to pair.
+208. **EN:** Your Mac’s brain, over your own Wi‑Fi. Scan a code to pair.
    **de:** Das Hirn deines Mac, über dein eigenes WLAN. Scanne einen Code zum Koppeln.
 
-210. **EN:** Your mail app didn't open it. The full text is on your clipboard — paste it into an email to %@.
+209. **EN:** Your mail app didn't open it. The full text is on your clipboard — paste it into an email to %@.
    **de:** Deine Mail-App hat sie nicht geöffnet. Der ganze Text ist in deiner Zwischenablage – füg ihn in eine E-Mail an %@ ein.
 
-211. **EN:** Your mail app opened with the start of it. The message was too long for one link, so the full text is on your clipboard — paste it in before you send.
+210. **EN:** Your mail app opened with the start of it. The message was too long for one link, so the full text is on your clipboard — paste it in before you send.
    **de:** Deine Mail-App hat sich mit dem Anfang geöffnet. Die Nachricht war zu lang für einen Link, deshalb ist der ganze Text in deiner Zwischenablage – füg ihn ein, bevor du sendest.
 
-212. **EN:** Your mail app should now show it, addressed and filled in; it goes when you send it there. If no message appeared, Copy instead still has the text.
+211. **EN:** Your mail app should now show it, addressed and filled in; it goes when you send it there. If no message appeared, Copy instead still has the text.
    **de:** Deine Mail-App sollte sie jetzt adressiert und ausgefüllt zeigen; sie geht erst raus, wenn du sie dort sendest. Falls keine Nachricht erschienen ist: „Stattdessen kopieren“ hat den Text noch.
 
-213. **EN:** Your next message is answered by looking at this photo again, on this device
+212. **EN:** Your next message is answered by looking at this photo again, on this device
    **de:** Deine nächste Nachricht wird mit einem erneuten Blick auf dieses Foto beantwortet – auf diesem Gerät
 
-214. **EN:** Your next message is answered from this text again, on this device
+213. **EN:** Your next message is answered from this text again, on this device
    **de:** Deine nächste Nachricht wird erneut anhand dieses Textes beantwortet – auf diesem Gerät
 
-215. **EN:** Your thumbs up and down, with any notes, and the question and answer each one rates. They stay on this device unless you export them.
+214. **EN:** Your thumbs up and down, with any notes, and the question and answer each one rates. They stay on this device unless you export them.
    **de:** Deine Daumen hoch und runter, samt Notizen, und zu jedem Daumen die Frage und Antwort, die er bewertet. Sie bleiben auf diesem Gerät, es sei denn, du exportierst sie.
 
-216. **EN:** pair with your Mac
+215. **EN:** pair with your Mac
    **de:** kopple dieses Gerät mit deinem Mac
 
-217. **EN:** M1K3 uses the camera only to scan the pairing code your Mac shows for Brain at Home. No photos or video are captured or stored.
+216. **EN:** M1K3 uses the camera only to scan the pairing code your Mac shows for Brain at Home. No photos or video are captured or stored.
    **de:** M1K3 nutzt die Kamera nur, um den Kopplungscode zu scannen, den dein Mac für Brain at Home anzeigt. Es werden keine Fotos oder Videos aufgenommen oder gespeichert.
 
-218. **EN:** Brain at Home connects to your own Mac over your Wi-Fi so this device can use its bigger brain. That connection stays on your own network, encrypted.
+217. **EN:** Brain at Home connects to your own Mac over your Wi-Fi so this device can use its bigger brain. That connection stays on your own network, encrypted.
    **de:** Brain at Home verbindet sich über dein WLAN mit deinem eigenen Mac, damit dieses Gerät das größere Hirn des Macs nutzen kann. Diese Verbindung bleibt verschlüsselt in deinem eigenen Netzwerk.
 
-219. **EN:** M1K3 uses the microphone for voice conversations. Audio is transcribed on-device and never leaves your device.
+218. **EN:** M1K3 uses the microphone for voice conversations. Audio is transcribed on-device and never leaves your device.
    **de:** M1K3 nutzt das Mikrofon für Sprachgespräche. Audio wird auf dem Gerät transkribiert und verlässt dein Gerät nie.
 
-220. **EN:** M1K3 uses Apple's on-device speech recognition, so your voice stays on this device. It is never sent to a server.
+219. **EN:** M1K3 uses Apple's on-device speech recognition, so your voice stays on this device. It is never sent to a server.
    **de:** M1K3 nutzt Apples Spracherkennung auf dem Gerät, sodass deine Stimme auf diesem Gerät bleibt. Sie wird nie an einen Server gesendet.
 
-221. **EN:** Sends it as your next message
+220. **EN:** Sends it as your next message
    **de:** Wird als deine nächste Nachricht gesendet
 
-222. **EN:** Offline? I'm still right here, on your device.
+221. **EN:** Offline? I'm still right here, on your device.
    **de:** Offline? Ich bin immer noch da – direkt auf deinem Gerät.
 
-223. **EN:** Microphone access is off. Enable it in System Settings → Privacy & Security → Microphone.
+222. **EN:** Microphone access is off. Enable it in System Settings → Privacy & Security → Microphone.
    **de:** Der Mikrofonzugriff ist aus. Aktiviere ihn unter Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.
 
-224. **EN:** The microphone isn’t ready yet — try again in a moment.
+223. **EN:** The microphone isn’t ready yet — try again in a moment.
    **de:** Das Mikrofon ist noch nicht bereit – versuch es gleich noch einmal.
 
-225. **EN:** %@ answers. Web search is off.
+224. **EN:** %@ answers. Web search is off.
    **de:** %@ antwortet. Die Websuche ist aus.
 
-226. **EN:** %@ answers. Web search is on.
+225. **EN:** %@ answers. Web search is on.
    **de:** %@ antwortet. Die Websuche ist an.
 
-227. **EN:** %@ can see photos too
+226. **EN:** %@ can see photos too
    **de:** %@ kann auch Fotos sehen
 
-228. **EN:** %@ can't remember photos. Switch to Lil to remember photos.
+227. **EN:** %@ can't remember photos. Switch to Lil to remember photos.
    **de:** %@ kann sich keine Fotos merken. Wechsle zu Lil, um Fotos zu merken.
 
-229. **EN:** It stays on this device
+228. **EN:** It stays on this device
    **de:** Es bleibt auf diesem Gerät
 
-230. **EN:** This brain can't read photos right now.
+229. **EN:** This brain can't read photos right now.
    **de:** Dieses Hirn kann gerade keine Fotos lesen.
 
-231. **EN:** Works offline once it lands
+230. **EN:** Works offline once it lands
    **de:** Danach läuft es offline
 
-232. **EN:** %@ are each a switch in Settings.
+231. **EN:** %@ are each a switch in Settings.
    **de:** Für %@ gibt es jeweils einen Schalter in den Einstellungen.
 
-233. **EN:** %@ is a switch in Settings.
+232. **EN:** %@ is a switch in Settings.
    **de:** Für %@ gibt es einen Schalter in den Einstellungen.
 
-234. **EN:** %lld files are waiting. They go in the box when you answer the Private Cloud question.
+233. **EN:** %lld files are waiting. They go in the box when you answer the Private Cloud question.
    **de:** {"one": "%lld Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest.", "other": "%lld Dateien warten. Sie kommen ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest."}
 
-235. **EN:** 1 file is waiting. It goes in the box when you answer the Private Cloud question.
+234. **EN:** 1 file is waiting. It goes in the box when you answer the Private Cloud question.
    **de:** 1 Datei wartet. Sie kommt ins Nachrichtenfeld, sobald du die Private-Cloud-Frage beantwortest.
 
-236. **EN:** A one-time download, kept on this device
+235. **EN:** A one-time download, kept on this device
    **de:** Ein einmaliger Download, bleibt auf diesem Gerät
 
-237. **EN:** About %@, kept on this device
+236. **EN:** About %@, kept on this device
    **de:** Etwa %@, bleibt auf diesem Gerät
 
-238. **EN:** Besides model downloads, the one capability that sends anything off this Mac: every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.
+237. **EN:** Besides model downloads, the one capability that sends anything off this Mac: every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.
    **de:** Abgesehen von Modell-Downloads die einzige Funktion, die irgendetwas von diesem Mac nach außen sendet: Jede Suche und jeder Seitenabruf erscheint live in der Antwort. Datum, Uhrzeit und Systemwerkzeuge bleiben in jedem Fall lokal.
 
-239. **EN:** Every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.
+238. **EN:** Every search and page read shows in the reply as it happens. Date, time, and system tools stay local either way.
    **de:** Jede Suche und jeder Seitenabruf erscheint live in der Antwort. Datum, Uhrzeit und Systemwerkzeuge bleiben in jedem Fall lokal.
 
-240. **EN:** M1K3 Voice needs a newer chip than this device has. Built-in works here.
+239. **EN:** M1K3 Voice needs a newer chip than this device has. Built-in works here.
    **de:** Die M1K3-Stimme braucht einen neueren Chip, als dieses Gerät hat. „Integriert“ funktioniert hier.
 
-241. **EN:** M1K3 Voice runs on a real device.
+240. **EN:** M1K3 Voice runs on a real device.
    **de:** Die M1K3-Stimme braucht ein echtes Gerät.
 
-242. **EN:** My everyday brain. Quick, sees pictures, lives on this Mac.
+241. **EN:** My everyday brain. Quick, sees pictures, lives on this Mac.
    **de:** Mein Hirn für jeden Tag. Schnell, sieht Bilder, wohnt auf diesem Mac.
 
-243. **EN:** That brain was switched out. Send it again to use the new one.
+242. **EN:** That brain was switched out. Send it again to use the new one.
    **de:** Dieses Hirn wurde ausgewechselt. Sende die Nachricht noch einmal, um das neue zu nutzen.
 
-244. **EN:** Your local AI companion. Runs on this Mac — no account. It goes online only to %1$@. %2$@
+243. **EN:** Your local AI companion. Runs on this Mac — no account. It goes online only to %1$@. %2$@
    **de:** Dein lokaler KI-Begleiter. Läuft auf diesem Mac – kein Konto. Online geht er nur, um %1$@. %2$@
 
-245. **EN:** download the models you choose (brains, speech, voice)
+244. **EN:** download the models you choose (brains, speech, voice)
    **de:** die von dir gewählten Modelle (Hirne, Spracherkennung, Stimme) herunterzuladen
 
-246. **EN:** email one exchange, or a short report after a snag or a failed brain download, to Round Tower when you choose to
+245. **EN:** email one exchange, or a short report after a snag or a failed brain download, to Round Tower when you choose to
    **de:** einen einzelnen Wortwechsel oder, nach einem Problem oder einem fehlgeschlagenen Hirn-Download, einen kurzen Bericht per E-Mail an Round Tower zu schicken, wenn du dich dafür entscheidest
 
-247. **EN:** search the web and look things up
+246. **EN:** search the web and look things up
    **de:** im Web zu suchen und Dinge nachzuschlagen
 
-248. **EN:** use the optional Private Cloud Compute brain
+247. **EN:** use the optional Private Cloud Compute brain
    **de:** das optionale Private-Cloud-Compute-Hirn zu nutzen
 
-249. **EN:** M1K3 couldn’t read its scanned pages on this device. Try again in a moment.
+248. **EN:** M1K3 couldn’t read its scanned pages on this device. Try again in a moment.
    **de:** M1K3 konnte die gescannten Seiten auf diesem Gerät nicht lesen. Versuch es gleich noch einmal.
 
-250. **EN:** A warm, natural neural voice that runs entirely on your Mac. One download, then offline forever. The voice M1K3 was meant to have.
+249. **EN:** A warm, natural neural voice that runs entirely on your Mac. One download, then offline forever. The voice M1K3 was meant to have.
    **de:** Eine warme, natürliche neuronale Stimme, die vollständig auf deinem Mac läuft. Ein Download, danach für immer offline. Die Stimme, die M1K3 von Anfang an haben sollte.
 
-251. **EN:** A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.
+250. **EN:** A warm, natural neural voice that runs entirely on your device. One download, then offline forever. The voice M1K3 was meant to have.
    **de:** Eine warme, natürliche neuronale Stimme, die vollständig auf deinem Gerät läuft. Ein Download, danach für immer offline. Die Stimme, die M1K3 von Anfang an haben sollte.
 
-252. **EN:** One %lld MB download, then it works offline.
+251. **EN:** One %lld MB download, then it works offline.
    **de:** {"one": "Ein Download von %lld MB, danach funktioniert sie offline.", "other": "Ein Download von %lld MB, danach funktioniert sie offline."}
 
-253. **EN:** Speech recognition isn't allowed — check Settings › Privacy & Security.
+252. **EN:** Speech recognition isn't allowed — check Settings › Privacy & Security.
    **de:** Spracherkennung ist nicht erlaubt – sieh unter Einstellungen › Datenschutz & Sicherheit nach.
 
-254. **EN:** Your device's built-in speech. Works immediately, always on-device — clear, if a little robotic.
+253. **EN:** Your device's built-in speech. Works immediately, always on-device — clear, if a little robotic.
    **de:** Die integrierte Sprachausgabe deines Geräts. Funktioniert sofort, immer auf dem Gerät – klar, wenn auch ein wenig roboterhaft.
 
-255. **EN:** macOS's built-in speech. Works immediately, always on-device — clear, if a little robotic.
+254. **EN:** macOS's built-in speech. Works immediately, always on-device — clear, if a little robotic.
    **de:** Die integrierte Sprachausgabe von macOS. Funktioniert sofort, immer auf dem Gerät – klar, wenn auch ein wenig roboterhaft.
 
