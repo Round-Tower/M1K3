@@ -2174,12 +2174,36 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back",
+  "locale": "de",
+  "value": "Die Websuche hat nichts ergeben",
+  "review": true,
+  "english": "Web search brought nothing back"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back · used %@",
+  "locale": "de",
+  "value": "Die Websuche hat nichts ergeben · genutzt: %@",
+  "review": true,
+  "english": "Web search brought nothing back · used %@"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "Works offline once it lands",
   "locale": "de",
   "value": "Danach läuft es offline",
   "review": true,
   "english": "Works offline once it lands",
   "sheet": "7aac61d75d1c2fa4"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "ask private cloud",
+  "locale": "de",
+  "value": "Anfrage an Private Cloud Compute",
+  "review": true,
+  "english": "ask private cloud"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -4565,12 +4589,36 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back",
+  "locale": "es",
+  "value": "La búsqueda web no devolvió nada",
+  "review": true,
+  "english": "Web search brought nothing back"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back · used %@",
+  "locale": "es",
+  "value": "La búsqueda web no devolvió nada · usado: %@",
+  "review": true,
+  "english": "Web search brought nothing back · used %@"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "Works offline once it lands",
   "locale": "es",
   "value": "Luego funciona sin conexión",
   "review": true,
   "english": "Works offline once it lands",
   "sheet": "15f4c33ea74839bf"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "ask private cloud",
+  "locale": "es",
+  "value": "consulta a Private Cloud Compute",
+  "review": true,
+  "english": "ask private cloud"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -6940,12 +6988,36 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back",
+  "locale": "fr",
+  "value": "La recherche web n’a rien donné",
+  "review": true,
+  "english": "Web search brought nothing back"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back · used %@",
+  "locale": "fr",
+  "value": "La recherche web n’a rien donné · utilisé : %@",
+  "review": true,
+  "english": "Web search brought nothing back · used %@"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "Works offline once it lands",
   "locale": "fr",
   "value": "Puis il marche hors ligne",
   "review": true,
   "english": "Works offline once it lands",
   "sheet": "548b21beac8fcca9"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "ask private cloud",
+  "locale": "fr",
+  "value": "demande à Private Cloud Compute",
+  "review": true,
+  "english": "ask private cloud"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",
@@ -9317,12 +9389,36 @@
  },
  {
   "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back",
+  "locale": "pt-BR",
+  "value": "A busca na web não trouxe nada",
+  "review": true,
+  "english": "Web search brought nothing back"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "Web search brought nothing back · used %@",
+  "locale": "pt-BR",
+  "value": "A busca na web não trouxe nada · usado: %@",
+  "review": true,
+  "english": "Web search brought nothing back · used %@"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
   "key": "Works offline once it lands",
   "locale": "pt-BR",
   "value": "Depois, funciona offline",
   "review": true,
   "english": "Works offline once it lands",
   "sheet": "954d6a6d99debd0a"
+ },
+ {
+  "catalog": "Sources/M1K3Chat/Resources/Localizable.xcstrings",
+  "key": "ask private cloud",
+  "locale": "pt-BR",
+  "value": "consulta ao Private Cloud Compute",
+  "review": true,
+  "english": "ask private cloud"
  },
  {
   "catalog": "Sources/M1K3Inference/Resources/Localizable.xcstrings",

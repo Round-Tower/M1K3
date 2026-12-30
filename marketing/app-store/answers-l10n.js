@@ -11,6 +11,7 @@
 //
 // Signed: Kev + claude-sonnet-5-6, 2026-12-30. Confidence 0.6: rendered and read on contact sheets, not yet
 // read by a native speaker of any of the ten.
+// Review: Kev + claude-sonnet-5-6, 2026-12-30 — ja/ko Mac-brain: your own Wi-Fi, not a home one (#1057 review). Confidence 0.7.
 // Prior: the eyebrows, "please" rule and many lines come from strings.js COPY (the 2026-10 translators' captions).
 
 const FACES = ["Fox", "Gecko", "Inkfish", "Colobus"];
@@ -125,7 +126,7 @@ const L10N = {
       "03_pdfs-photos": { eyebrow: "ファイル · 写真 · オンデバイス", h1: "PDFと写真に<br>質問できる。", sub: `写真にはLilの頭脳か、${os} 27のMiniが必要。` },
       "04_web": { eyebrow: "ウェブ検索 · 出典を表示", h1: "オンラインなら<br><dim>ウェブで<br>調べる。</dim>" },
       "05_memories": { eyebrow: "記憶 · オンデバイス", h1: "覚えている。<br><dim>記憶はすべて<br>読める。</dim>" },
-      "06_mac-brain": { eyebrow: `Brain at Home · Mac + ${d}`, h1: "Macの頭脳を<br>借りる。", sub: "Macにあるもっと大きなモデルが答える。自宅のWi-Fiで、暗号化して。" },
+      "06_mac-brain": { eyebrow: `Brain at Home · Mac + ${d}`, h1: "Macの頭脳を<br>借りる。", sub: "Macにあるもっと大きなモデルが答える。自分のWi-Fiで、暗号化して。" },
       "07_private": { eyebrow: "プライバシー重視の設計", h1: "アカウント不要。<br>サブスクなし。", sub: "M1K3のAppleのラベル：データの収集なし。" },
       "08_faces": { eyebrow: "3Dの顔 · いつでも変更", h1: "顔を選ぶ。", tiles: FACES },
       "09_brains": { eyebrow: "ローカルLLM · オンデバイスのモデル", h1: `頭脳を選ぶ。<br><dim>${d}の中で<br>動く。</dim>`, sub: `選べる頭脳は、${d}のメモリによって変わる。` },
@@ -150,7 +151,7 @@ const L10N = {
       "03_pdfs-photos": { eyebrow: "파일 · 사진 · 온디바이스", h1: "PDF와 사진에<br>물어봐.", sub: `사진에는 Lil 두뇌나 ${os} 27의 Mini가 필요해.` },
       "04_web": { eyebrow: "웹 검색 · 출처 표시", h1: "온라인일 땐<br><dim>웹에서<br>찾아 줄게.</dim>" },
       "05_memories": { eyebrow: "기억 · 온디바이스", h1: "기억하는 AI.<br><dim>모든 기억을<br>직접 읽어 봐.</dim>" },
-      "06_mac-brain": { eyebrow: `Brain at Home · Mac + ${d}`, h1: "Mac의 두뇌를<br>빌려 써.", sub: "네 Mac의 더 큰 모델이 답해. 집 Wi-Fi로, 암호화해서." },
+      "06_mac-brain": { eyebrow: `Brain at Home · Mac + ${d}`, h1: "Mac의 두뇌를<br>빌려 써.", sub: "네 Mac의 더 큰 모델이 답해. 네 Wi-Fi로, 암호화해서." },
       "07_private": { eyebrow: "프라이버시 중심 설계", h1: "계정 없음.<br>구독 없음.", sub: "M1K3의 Apple 라벨: 데이터가 수집되지 않음." },
       "08_faces": { eyebrow: "3D 얼굴 · 언제든 바꿔", h1: "얼굴을 골라.", tiles: FACES },
       "09_brains": { eyebrow: "로컬 LLM · 온디바이스 모델", h1: `두뇌를 골라.<br><dim>네 ${d}에서<br>돌아가.</dim>`, sub: `고를 수 있는 두뇌는 ${d} 메모리에 따라 달라.` },

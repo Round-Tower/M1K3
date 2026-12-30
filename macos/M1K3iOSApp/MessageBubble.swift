@@ -48,6 +48,9 @@
 //  Review: claude-opus-5-6, 2026-12-26 — `isSpoken`: the speaker button is Stop while this answer is spoken.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the thumbs-down note can offer its exchange as an email, as on the Mac (#708). Verify on the phone.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — the trace line says when the web search brought nothing back.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the answer's sources headings are drawn translated
+//  (`CitedSource.displayText`); copy, share and speak still read the stored English. Verify on the phone in German.
+//  Confidence 0.8.
 //  Confidence 0.85: compiled, not seen.
 
 import M1K3AnswerBlocks
@@ -120,7 +123,8 @@ struct MessageBubble: View {
                     activityRow(label)
                 }
                 if !message.text.isEmpty {
-                    ReadingText(message.text, answerBlocks: true, streaming: message.status == .streaming)
+                    ReadingText(CitedSource.displayText(of: message), answerBlocks: true,
+                                streaming: message.status == .streaming)
                         .foregroundStyle(.primary)
                         .environment(\.answerChoiceAction, answerChoiceAction)
                         .modifier(LegibilityScrim(active: scrimmed))

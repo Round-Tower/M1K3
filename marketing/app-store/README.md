@@ -411,3 +411,7 @@ coordinating session, which approved them, and by this one; not yet by Kev. The 
 screen. Russian Mac 07 and Arabic 01 say what they mean at the cost of a line. Confidence 0.7. Open: the Duo plates
 are not stamped, so the uploader refuses that set until someone runs `verify.py --approve` on it; App Store Connect
 has not yet been given a 1398×2034 Duo picture.
+
+Review: Kev + claude-sonnet-5-6, 2026-12-30 (second review on #1057)
+The Japanese and Korean Mac-brain frames say your own Wi-Fi, not a home one. The pictures uploaded from the merged set
+still carry the old line until those frames are rendered and sent again. Confidence 0.7: no native read.

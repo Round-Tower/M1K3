@@ -13,6 +13,8 @@
 //  Signed: Kev + claude-opus-5.5, 2026-10-27, Confidence 0.6 (text tripwires; the felt
 //  behaviour is verify-by-launch). Prior: none (new file).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — each shell's answer text is named: the Mac's is `CitedSource.prose(of:)`. Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — the phone's is `CitedSource.displayText(of:)` (translated sources
+//  headings), and a wrapped call still matches. Confidence 0.8.
 //
 
 import Foundation
@@ -33,11 +35,13 @@ struct AnswerBlockWiringScanTests {
     func answerOnlyOptsIn() throws {
         // The Mac leaves the app's sources block out of the answer: its link buttons carry it.
         for (shell, text) in [
-            ("M1K3App/MessageView.swift", "CitedSource.prose(of: message)"), ("M1K3iOSApp/MessageBubble.swift", "message.text"),
+            ("M1K3App/MessageView.swift", "CitedSource.prose(of: message)"),
+            ("M1K3iOSApp/MessageBubble.swift", "CitedSource.displayText(of: message)"),
         ] {
             let source = try Self.code(shell)
             let answer = "ReadingText(\(text), answerBlocks: true, streaming: message.status == .streaming)"
-            #expect(source.contains(answer), "\(shell): the answer's ReadingText")
+            let unwrapped = source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            #expect(unwrapped.contains(answer), "\(shell): the answer's ReadingText")
             #expect(Self.occurrences(of: "answerBlocks: true", in: source) == 1, "\(shell): one opt-in, the answer")
             #expect(source.contains(".environment(\\.answerChoiceAction, answerChoiceAction)"), "\(shell)")
             #expect(

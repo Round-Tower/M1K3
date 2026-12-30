@@ -37,7 +37,7 @@ BANNED = [
     r"コンパニオン|友達|友だち|ペット|相棒|無料",
     r"컴패니언|친구|반려|펫|무료",
     r"伙伴|朋友|宠物|免费",
-    r"компаньон|\bдруг|питом|бесплатн",
+    r"компаньон|\bдруг(?:а|у|ом|е)?\b|\bдруз|питом|бесплатн",
     r"رفيق|صديق|أليف|مجاني|مجان",
     r"Qwen|Gemma|Google|Llama|Mistral|Kokoro|Whisper|Phi-|OpenAI|ChatGPT|Gemini|Claude|Copilot|Siri",
     r"phones home|telefon nach Hause|funkt heim|llama a casa|mouchard|回传|몰래",
@@ -99,3 +99,19 @@ def test_each_device_is_named_on_its_own_pictures(locale):
     for target, other in (("ios", "iPad"), ("ipad", "iPhone"), ("duo", "iPad"), ("duo-outer", "iPad")):
         for frame, copy in DATA["copy"][locale][target].items():
             assert other not in words(copy), f"{locale}/{target}/{frame} says {other}"
+
+
+def test_the_russian_friend_pattern_leaves_other_alone():
+    """#1057 review: "другой" (another) is not "друг" (friend)."""
+    pattern = next(p for p in BANNED if "компаньон" in p)
+    for word in ("другой", "другие", "другая", "другое"):
+        assert not re.search(pattern, word, re.IGNORECASE), word
+    for word in ("друг", "Друга", "другу", "другом", "друзья", "друзей"):
+        assert re.search(pattern, word, re.IGNORECASE), word
+
+
+@pytest.mark.parametrize("locale, own, home", [("ja", "自分のWi-Fi", "自宅"), ("ko", "네 Wi-Fi", "집 Wi-Fi")])
+def test_the_mac_brain_is_over_your_own_wifi_not_a_home_one(locale, own, home):
+    for target in ("ios", "ipad"):
+        said = words(DATA["copy"][locale][target]["06_mac-brain"])
+        assert own in said and home not in said, said

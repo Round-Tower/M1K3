@@ -19,8 +19,29 @@
 //  add `availability` (ready / pending while the sources land / none) and `CitedSourceCache`.
 //  Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `prose`: the Mac shows the sources once, as link buttons. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `displayText`: the app's own sources headings are translated
+//  where they are drawn. The stored text keeps the English, which voice, the follow-up split and old chats read.
+//  Confidence 0.8.
 
 import Foundation
+
+/// The two sources blocks the app appends to an answer (AgentRAGResponder+Provenance).
+public enum SourcesKind: String, Sendable {
+    case web = "Web"
+    case wikipedia = "Wikipedia"
+
+    /// The heading as a person reads it. The stored one is always English.
+    public var localisedHeading: String {
+        switch self {
+        case .web:
+            String(localized: "Web sources:", bundle: .module,
+                   comment: "Heading over the web addresses under an answer")
+        case .wikipedia:
+            String(localized: "Wikipedia sources:", bundle: .module,
+                   comment: "Heading over the Wikipedia addresses under an answer")
+        }
+    }
+}
 
 public struct CitedSource: Sendable, Equatable {
     public let url: URL
@@ -71,19 +92,36 @@ public struct CitedSource: Sendable, Equatable {
         }
     }
 
-    /// The answer without the app's own sources block, for a view that shows `urls(in:)` as buttons. The block goes only
-    /// when it ends the text and every address in it is one the app cited; anything else is the answer's own words.
+    /// The answer without the app's own sources block, for a view that shows `urls(in:)` as buttons.
     public static func prose(of message: ChatMessage) -> String {
-        let cited = Set(urls(in: message).map(\.absoluteString))
-        guard !cited.isEmpty, let start = message.text.firstMatch(of: header)?.range.lowerBound else { return message.text }
-        let block = message.text[start...].split(whereSeparator: \.isNewline)
-        let isTheApps = block.allSatisfy { line in
-            line.hasPrefix("• ") ? cited.contains(String(line.dropFirst(2))) : line.wholeMatch(of: header) != nil
-        }
-        guard isTheApps else { return message.text }
+        guard let start = appBlockStart(in: message) else { return message.text }
         let prose = message.text[..<start].trimmingCharacters(in: .whitespacesAndNewlines)
         // An answer that is nothing but its sources shows them, not a blank.
-        return prose.isEmpty ? message.text : prose
+        return prose.isEmpty ? displayText(of: message) : prose
+    }
+
+    /// The answer as a view draws it: the app's own headings in the person's language, everything else as stored.
+    /// For display only. Copy, share, voice and history read `message.text`.
+    public static func displayText(
+        of message: ChatMessage, heading: (SourcesKind) -> String = { $0.localisedHeading }
+    ) -> String {
+        guard let start = appBlockStart(in: message) else { return message.text }
+        let block = message.text[start...].replacing(header) { match in
+            SourcesKind(rawValue: String(match.output.1)).map(heading) ?? String(match.output.0)
+        }
+        return String(message.text[..<start]) + String(block)
+    }
+
+    /// Where the app's own sources block begins. It counts only when it ends the text and every address in it is
+    /// one the app cited; anything else is the answer's own words.
+    private static func appBlockStart(in message: ChatMessage) -> String.Index? {
+        let cited = Set(urls(in: message).map(\.absoluteString))
+        guard !cited.isEmpty else { return nil }
+        guard let start = message.text.firstMatch(of: header)?.range.lowerBound else { return nil }
+        let isTheApps = message.text[start...].split(whereSeparator: \.isNewline).allSatisfy { line in
+            line.hasPrefix("• ") ? cited.contains(String(line.dropFirst(2))) : line.wholeMatch(of: header) != nil
+        }
+        return isTheApps ? start : nil
     }
 
     /// Links in the answer that the app didn't cite, less those to a site it did: shown apart from the sources.
