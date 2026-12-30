@@ -5,7 +5,7 @@
     "ja, ko, zh-Hans, ru, ar-SA": "Searches using the right year (SearchYear reads the Latin-script languages only).",
     "ko, ru (Mac)": "The three-second quicker start: the quick pick has no Korean or Russian in its training set."
   },
-  "_note": "The translations are machine drafts with one second read by another model on 2026-12-29. No native speaker has read them.",
+  "_note": "The translations are machine drafts with one second read by another model on 2026-12-29; the memories line was added on 2026-12-30 and read by two. No native speaker has read them.",
   "en": {
     "ios": "and it only goes when you send it."
   },

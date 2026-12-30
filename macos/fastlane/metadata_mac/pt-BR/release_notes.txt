@@ -14,7 +14,7 @@ NOVIDADES DA 2.0
 CASO VOCÊ TENHA PERDIDO
 
 • Vestido para a ocasião: visuais para o Ano-Novo Lunar, o Ramadã e o Eid, o Dia de São Patrício e o Nowruz.
-• Código ao lado da conversa. Peça uma pequena página da web e ela abre ao lado da conversa, lacrada: nenhum script, nada da internet. Salve como arquivo .html.
+• Código ao lado da conversa. Peça uma pequena página da web e ela abre ao lado da conversa, lacrada: nenhum script, nada da internet.
 • Abrir com o M1K3. Clique com o botão direito num arquivo de texto, código ou JSON no Finder, ou solte-o em mim no Dock.
 • A Local API: qualquer app que fale a OpenAI API pode usar o cérebro que você carregou, só neste Mac. Desligada por padrão.
 • Todo controle tem um nome para o VoiceOver e o Controle por Voz.

@@ -14,7 +14,7 @@ NOVEDADES DE LA 2.0
 POR SI TE LO PERDISTE
 
 • Vestido para la ocasión: aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
-• Código junto al chat. Pídeme una página web pequeña y se abre junto al chat, sellada: sin scripts, nada de internet. Guárdala como archivo .html.
+• Código junto al chat. Pídeme una página web pequeña y se abre junto al chat, sellada: sin scripts, nada de internet.
 • Abrir con M1K3. Haz clic derecho en un archivo de texto, de código o JSON en el Finder, o suéltalo sobre mí en el Dock.
 • La Local API: cualquier app que hable la OpenAI API puede usar tu cerebro cargado, solo en esta Mac. Desactivada por defecto.
 • Cada control tiene un nombre para VoiceOver y Control por voz.

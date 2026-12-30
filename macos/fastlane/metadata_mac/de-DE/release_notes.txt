@@ -14,7 +14,7 @@ NEU IN 2.0
 FALLS DU ES VERPASST HAST
 
 • Festlich angezogen: Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
-• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich neben dem Chat, abgeschottet: keine Skripte, nichts aus dem Internet. Sichere sie als .html-Datei.
+• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich neben dem Chat, abgeschottet: keine Skripte, nichts aus dem Internet.
 • Öffnen mit M1K3. Klick im Finder mit der rechten Maustaste auf eine Text-, Code- oder JSON-Datei, oder zieh sie im Dock auf mich.
 • Die Local API: Jede App, die die OpenAI API spricht, kann dein geladenes Hirn nutzen, nur auf diesem Mac. Standardmäßig aus.
 • Jedes Bedienelement hat einen Namen für VoiceOver und Sprachsteuerung.

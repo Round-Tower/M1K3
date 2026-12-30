@@ -14,7 +14,7 @@ NOUVEAU DANS LA 2.0
 AU CAS OÙ TU L'AURAIS RATÉ
 
 • Habillé pour la saison : des looks pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz.
-• Du code à côté de la conversation. Demande-moi une petite page web et elle s'ouvre à côté de la conversation, scellée : aucun script, rien depuis internet. Enregistre-la en fichier .html.
+• Du code à côté de la conversation. Demande-moi une petite page web et elle s'ouvre à côté de la conversation, scellée : aucun script, rien depuis internet.
 • Ouvrir avec M1K3. Dans le Finder, fais un clic droit sur un fichier texte, de code ou JSON, ou dépose-le sur moi dans le Dock.
 • La Local API : n'importe quelle app qui parle l'OpenAI API peut utiliser le cerveau que tu as chargé, sur ce Mac uniquement. Désactivée par défaut.
 • Chaque commande a un nom pour VoiceOver et Contrôle vocal.
