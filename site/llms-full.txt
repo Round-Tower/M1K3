@@ -6,7 +6,7 @@
 > on-device — local brains, live voice, a knowledge graph, a memory graph, and an
 > MCP server on loopback. Made by Round Tower, Ireland.
 
-Sources, in order: https://m1k3.app/install, https://m1k3.app/agents, https://m1k3.app/local-api, https://m1k3.app/privacy, https://m1k3.app/terms, https://m1k3.app/mcp-knowledge-server, https://m1k3.app/vs-ollama, https://m1k3.app/private-chatgpt-alternative-mac, https://m1k3.app/local-llm-mac-guide, https://m1k3.app/qwen-gemma-mac-iphone, https://m1k3.app/brains, https://m1k3.app/weights, https://m1k3.app/golden-gate-on-device-ai, https://m1k3.app/teams, https://m1k3.app/companions, https://m1k3.app/install.txt.
+Sources, in order: https://m1k3.app/install, https://m1k3.app/agents, https://m1k3.app/local-api, https://m1k3.app/privacy, https://m1k3.app/privacy-android, https://m1k3.app/terms, https://m1k3.app/mcp-knowledge-server, https://m1k3.app/vs-ollama, https://m1k3.app/private-chatgpt-alternative-mac, https://m1k3.app/local-llm-mac-guide, https://m1k3.app/qwen-gemma-mac-iphone, https://m1k3.app/brains, https://m1k3.app/weights, https://m1k3.app/golden-gate-on-device-ai, https://m1k3.app/teams, https://m1k3.app/companions, https://m1k3.app/install.txt.
 
 ---
 
@@ -568,7 +568,7 @@ No. The Local API is part of M1K3 on the Mac.
 
 ## Is M1K3 really private?
 
-Updated 2026-11-22 · By Round Tower, the makers of M1K3 — this page exists so the answer is checkable, not just claimable
+Updated 2026-11-22 · By Round Tower, the makers of M1K3 — this page exists so the answer is checkable, not just claimable · on Android?
 
 Short answer: yes — by architecture, not by promise. M1K3 runs the whole AI stack on your Mac by default: LLM inference (Gemma and Qwen via MLX-Swift on Metal, plus Apple Foundation Models), speech-to-text (Apple's on-device speech recognition, or WhisperKit if you download it), text-to-speech (Kokoro), embeddings, retrieval, and storage all execute on-device inside one sandboxed app, and saved call records are encrypted under a key held in your Keychain. The MCP server binds to 127.0.0.1 and is off by default. The network is used in exactly four documented cases: one-time model downloads when you ask for them (brains, semantic memory, sharper speech recognition and the M1K3 Voice, from Hugging Face, plus one voice-styles file from GitHub), web search, which is on by default so answers can be current, with one switch in Settings to turn it off, updates via the channel you installed from, and — only if you turn it on in Settings — Apple's Private Cloud Compute, which receives your typed messages while you've picked it as your brain, or another app's own prompt if you separately switch on lending it. No telemetry, no account, no analytics. With Private Cloud Compute off, the default, pull the ethernet cable mid-conversation and only the web tools notice.
 
@@ -723,23 +723,111 @@ Everything above is the architecture. This section is the policy, in the form a 
 
 ---
 
+## Source: https://m1k3.app/privacy-android
+
+## Privacy on Android
+
+Effective 2026-12-30 · Round Tower Software Ltd, Ireland · for Mac, iPhone and iPad, see the main privacy page
+
+Short version: M1K3’s brains run on your phone, and your chats, memories and notes are kept there, encrypted. Round Tower has no server for it and receives nothing from it. There is no account, no advertising and no analytics of ours. Some things do use the network, and this page lists them. The one that is on to begin with is web search, and one switch turns it off.
+
+### What can leave your phone?
+
+- Web searches (on by default). When you ask M1K3 to search, ask about the weather, or ask who or what something well known is, up to 200 characters of your message go to DuckDuckGo. Turn this off in Settings ▸ Grounding ▸ Web search in chat.
+
+- Pages you open or ask it to read. The website sees a visit from your phone. A page you open inside M1K3 is a normal web page, so other companies it uses may see the visit too. M1K3 clears its cookies when you close it.
+
+- Downloads. Brains, M1K3’s own voice and the notes search come from Hugging Face, and each waits for your yes. Hugging Face sees your internet address, and usually your phone model and Android version.
+
+- Your voice, on some phones. M1K3 uses the phone’s on-device speech recognition where it can. If your phone can only recognise speech over the internet, the audio goes to its speech service, often Google’s, and M1K3 says so on screen.
+
+- Spoken replies, on some phones. Replies are read by your phone’s own voice unless you pick M1K3’s. Some phone voices use the internet, and then the text goes to whoever makes that voice.
+
+- Google’s ML Kit. M1K3 uses this Google software to check for Gemini Nano, and to run it on phones that have it. Google says your messages stay on the phone, and that the software sends it usage, speed and error counts with an ID for that copy of the app. There is no switch for this in M1K3.
+
+- A street name, when you ask. If you name a place in M1K3 Home and tap to look up its street, its location goes to your phone’s address service, usually Google’s.
+
+- What you send on. If you share a chat, open a map or a link, or set an alarm, the app you use gets what it needs. Its own privacy policy applies.
+
+With Home’s Network or Nearby senses on, M1K3 also looks for devices on your own Wi-Fi or over Bluetooth. That stays local.
+
+### What stays on your phone, and how do you delete it?
+
+- Chats, memories and documents are in an encrypted database. Delete them in Conversations, Memories and Documents.
+
+- Recordings are kept until you delete them in Recorder, which also deletes the transcript. The audio is not encrypted by M1K3.
+
+- Photos and sounds you ask about are read on the phone and then dropped. Only the words are saved, in the chat.
+
+- M1K3 Home keeps your pinned apps, which apps you open from it and when, and places you name, with their locations. This is not encrypted by M1K3.
+
+- Settings, including the name you typed, are not encrypted by M1K3.
+
+- A log is off unless you turn it on in Settings ▸ Logs. It can include parts of your chats. Turning it off deletes it.
+
+Uninstalling M1K3 deletes everything it stored on the phone. If Android’s backup is on, your Google account may keep a copy of its settings, including your name. It doesn’t include your chats, memories, documents, recordings or named places. Moving to a new phone may also carry over the brains you downloaded.
+
+### What is each permission for?
+
+M1K3 asks when you first use the feature, or when you switch it on.
+
+- Microphone: talking to M1K3, and Recorder.
+
+- Camera: taking a photo to ask about.
+
+- Calendar: showing what’s next, in M1K3 Home. It reads the title and start time.
+
+- Location: knowing which of your named places you’re at, in M1K3 Home. It isn’t used in the background.
+
+- Usage access: screen time, in M1K3 Home.
+
+- Notification access: counting what’s waiting, in M1K3 Home. It uses the app and the kind of notification, not the title or text.
+
+- Nearby devices: the Nearby sense, in M1K3 Home.
+
+- Notifications: download progress, and when a recording or voice chat is running.
+
+Apart from the street lookup and speech recognition described above, none of this leaves your phone. When you ask something from M1K3 Home, the senses you switched on can be part of what the brain on your phone sees, so an answer saved in the chat may mention them.
+
+If you make M1K3 your phone’s assistant, it opens ready to listen. Android warns that an assistant can read your screen. M1K3 doesn’t.
+
+### Who else handles data?
+
+DuckDuckGo (https://duckduckgo.com/privacy), Hugging Face (https://huggingface.co/privacy) and Google (https://policies.google.com/privacy) handle what reaches them under their own privacy policies. If you got M1K3 from Google Play, Google also handles the download and updates, and any crash reports you have agreed to share with developers in your phone’s settings.
+
+### What about children?
+
+M1K3 is a general-purpose tool and is not directed at children. The Android app has no age settings. We don’t knowingly collect children’s data. If a child has emailed us, a parent or guardian can ask us to delete it.
+
+### Your rights, and how to reach us
+
+Round Tower Software Ltd, a company registered in Ireland, makes M1K3. Under data protection law you can ask what personal data we hold about you, have it corrected or deleted, or object to how we use it. The app sends us nothing, so we will usually only have emails you sent us. We delete those within twelve months of the last reply, unless a security report or a contract needs them for longer. Write to hello@round-tower.ie. You can also complain to the Data Protection Commission (https://www.dataprotection.ie).
+
+### Changes
+
+When this page changes, so does the date at the top. The page’s history (https://github.com/Round-Tower/M1K3/commits/master/site/privacy-android.html) is public, and so is the app’s source (https://github.com/Round-Tower/M1K3/tree/master/app).
+
+---
+
 ## Source: https://m1k3.app/terms
 
 ## Terms of Service
 
-Effective 2026-10-18 · Round Tower Software Ltd, Ireland · written to be read, not skimmed past
+Effective 2026-12-30 · Round Tower Software Ltd, Ireland · written to be read, not skimmed past
 
 Short version: M1K3 is free software that runs on your own device. There is no account, no subscription and no Round Tower server behind it, so there is very little for these terms to govern. They say which licence each copy comes under, that the AI's answers are suggestions and not advice, that you are responsible for how you use them, and that the software is provided as-is to the extent your local law allows. Your statutory rights as a consumer are not touched. The Privacy Policy is a separate page.
 
 ### 1. Who we are
 
-M1K3 is made by Round Tower Software Ltd (“Round Tower”, “we”), a company registered in Ireland. You can reach us at hello@round-tower.ie. These terms cover the M1K3 apps for Mac, iPhone and iPad, the M1K3 command-line helper, and this website, m1k3.app. M1K3 for Teams is sold under a separate written agreement, and that agreement governs where the two differ.
+M1K3 is made by Round Tower Software Ltd (“Round Tower”, “we”), a company registered in Ireland. You can reach us at hello@round-tower.ie. These terms cover the M1K3 apps for Mac, iPhone, iPad and Android, the M1K3 command-line helper, and this website, m1k3.app. M1K3 for Teams is sold under a separate written agreement, and that agreement governs where the two differ.
 
 ### 2. The licence your copy comes under
 
-M1K3 reaches you by one of three doors, and each carries its own licence:
+M1K3 reaches you by one of four doors, and each carries its own licence:
 
 - Mac App Store, App Store and TestFlight. Copies installed through Apple are licensed to you under Apple's standard Licensed Application End User License Agreement (https://www.apple.com/legal/internet-services/itunes/dev/stdeula/). Apple is not a party to these terms and has no obligation to provide support for M1K3.
+
+- Google Play. The Android app is a build of the public source, and the same Functional Source License, FSL-1.1-ALv2 (https://github.com/Round-Tower/M1K3/blob/master/LICENSE) applies to it. Google is not a party to these terms, and its own terms cover your use of Google Play.
 
 - The Developer ID download and the Homebrew cask. The signed, notarized DMG from GitHub and the round-tower/tap cask are builds of the public source, and the Functional Source License, FSL-1.1-ALv2 (https://github.com/Round-Tower/M1K3/blob/master/LICENSE) applies to them.
 
@@ -749,7 +837,7 @@ The M1K3 name, the M mark, the app icon, the companion faces, the artwork and th
 
 ### 3. Models and other third-party software
 
-M1K3 is an engine. The language models it runs are made by others and the app downloads them, once, from their publishers: the ones you ask for, and the small Mini fallback on first run on a Mac without Apple Intelligence. Apple Foundation Models ship with the operating system; Gemma, Qwen, LFM and the speech, voice and embedding models come from Hugging Face and GitHub. Each is governed by its publisher's own licence, which M1K3 does not alter. The brains page names each model and pins its exact revision. Apple's Private Cloud Compute, when you turn it on, is Apple's service under Apple's terms. The web tools, when they are on, send the query M1K3 writes to DuckDuckGo under DuckDuckGo's terms, and fetch Wikipedia summaries and the pages you ask it to read directly from those sites. The open-source libraries M1K3 builds on are credited in the repository's NOTICE and in the app.
+M1K3 is an engine. The language models it runs are made by others and the app downloads them, once, from their publishers: the ones you ask for, and the small Mini fallback on first run on a Mac without Apple Intelligence. On Android, every model download waits for your yes. Apple Foundation Models ship with the operating system; Gemma, Qwen, LFM and the speech, voice and embedding models come from Hugging Face and GitHub. Each is governed by its publisher's own licence, which M1K3 does not alter. The brains page names each model and pins its exact revision. Apple's Private Cloud Compute, when you turn it on, is Apple's service under Apple's terms. On Android phones that already carry Gemini Nano, Mini can use it. M1K3 checks for it, and runs it, through Google's ML Kit under Google's terms. The web tools, when they are on, send the query M1K3 writes to DuckDuckGo under DuckDuckGo's terms, and fetch Wikipedia summaries and the pages you ask it to read directly from those sites. The open-source libraries M1K3 builds on are credited in the repository's NOTICE and in the app.
 
 ### 4. What the AI's answers are
 
@@ -773,11 +861,13 @@ For a copy of the source or the DMG, the licence in section 2 is what governs wh
 
 ### 6. Your data and your content
 
-What you type, say, drop into or record with M1K3 stays yours, and it stays on your device apart from the web searches and page reads M1K3 runs for you while the web tools are on (the default; one switch in Settings turns them off) and anything you choose to send to Private Cloud Compute. Round Tower receives it only if you choose to email us an exchange from the app, which your own mail app sends after you have seen it, and claims no rights in it or in the answers M1K3 produces for you. The Privacy Policy describes the complete list of moments the app can touch the network and what leaves in each one.
+What you type, say, drop into or record with M1K3 stays yours, and it stays on your device apart from the web searches and page reads M1K3 runs for you while the web tools are on (the default; one switch in Settings turns them off) and anything you choose to send to Private Cloud Compute. Round Tower receives it only if you choose to email us an exchange from the app, which your own mail app sends after you have seen it, and claims no rights in it or in the answers M1K3 produces for you. The Privacy Policy describes the complete list of moments the app can touch the network and what leaves in each one on a Mac, iPhone or iPad.
+
+The Android app is different enough to have a privacy page of its own, which lists what can leave the phone and when.
 
 ### 7. No warranty
 
-M1K3 is free, and it is provided as-is and as-available, without warranty of any kind, express or implied, including fitness for a particular purpose, accuracy and non-infringement, to the fullest extent permitted by law. We do not promise that it will be available, uninterrupted or free of defects, or that any model will keep working as its publisher updates it or as Apple updates the operating system. Where you obtained M1K3 through Apple, the warranty terms of Apple's standard EULA apply to that copy.
+M1K3 is free, and it is provided as-is and as-available, without warranty of any kind, express or implied, including fitness for a particular purpose, accuracy and non-infringement, to the fullest extent permitted by law. We do not promise that it will be available, uninterrupted or free of defects, or that any model will keep working as its publisher updates it or as Apple or Google updates the operating system. Where you obtained M1K3 through Apple, the warranty terms of Apple's standard EULA apply to that copy.
 
 ### 8. Limitation of liability
 
@@ -789,7 +879,7 @@ If you are a consumer in the European Union, the United Kingdom or elsewhere, yo
 
 ### 10. Ending things
 
-There is no account to close. Stop using M1K3 and delete the app, and your copy's licence ends with it. The data the app stored stays on your device until you remove it too: anything you asked M1K3 to remember can be forgotten from inside the app, and the rest lives in the app's container (~/Library/Containers/app.m1k3 on a Mac) and one Keychain item, which deleting the app does not remove on its own. Round Tower may stop distributing M1K3, or a particular version of it, at any time. The licences already granted on published source remain as granted.
+There is no account to close. Stop using M1K3 and delete the app, and your copy's licence ends with it. The data the app stored stays on your device until you remove it too: anything you asked M1K3 to remember can be forgotten from inside the app, and the rest lives in the app's container (~/Library/Containers/app.m1k3 on a Mac) and one Keychain item, which deleting the app does not remove on its own. On Android, uninstalling removes what the app stored on the phone; if Android's backup is on, your Google account may keep a copy of the app's settings, though not of your chats, memories or documents. Round Tower may stop distributing M1K3, or a particular version of it, at any time. The licences already granted on published source remain as granted.
 
 ### 11. Changes to these terms
 
