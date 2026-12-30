@@ -110,6 +110,7 @@ struct M1K3iOSApp: App {
                     // What iOS does to a backgrounded app is no snag (#750). First, so a
                     // memory kill while the brain is shed below is not one either.
                     sessionGuard.end()
+                    SpikeOpeningMessage.noteLeft() // SPIKE (spike/opening-message): when the person left
                     // A voice conversation keeps going behind the lock (VoiceBehindLockPolicy: the switch is on and
                     // someone off the GPU can answer). Otherwise voice mode is left cleanly BEFORE the shed, so the
                     // loop never sees a dead mic. Decided first, while the chosen brain is still what it was.
@@ -128,6 +129,7 @@ struct M1K3iOSApp: App {
                     markSessionActive()
                     core?.turnActivity.appBecameActive()
                     core?.warmForForeground()
+                    if let core { SpikeOpeningMessage.onActive(core: core) } // SPIKE: M1K3 speaks first
                 @unknown default: break
                 }
             }
@@ -143,6 +145,8 @@ struct M1K3iOSApp: App {
         do {
             let built = try AppCore()
             core = built
+            // SPIKE (spike/opening-message): a cold launch's first .active can come before `core` exists.
+            if UIApplication.shared.applicationState == .active { SpikeOpeningMessage.onActive(core: built) }
             sessionGuard.watch { built.sessionMoment }
             MLXBrainProvider.onEvaluatingChange { [sessionGuard] in
                 Task { @MainActor in sessionGuard.noteModelRunning(MLXBrainProvider.evaluating) }
