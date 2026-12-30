@@ -998,8 +998,9 @@ final class AppCore {
         // brain-name / thinking / grounding-budget closures read the KEY, not
         // `selectedBrain` — without this they would size prompts for Lil while
         // Mini answers (#228 review).
-        if let storedBrainRaw, storedBrainRaw != restored.rawValue {
-            UserDefaults.standard.set(restored.rawValue, forKey: Self.selectedBrainKey)
+        // A first launch has nothing stored and is written too (`recording`).
+        if let raw = BrainRestoreConsent.recording(stored: storedBrainRaw, restored: restored) {
+            UserDefaults.standard.set(raw, forKey: Self.selectedBrainKey)
         }
         let brain = (restored.mlxModelID != nil && !Self.mlxAvailable) ? .mini : restored
         selectedBrain = brain
