@@ -51,10 +51,12 @@ anchor the pane scrolls to, a real turn), so every Mac frame is the window a new
 works — it doesn't have to be a Pro Max. (Portrait frames put the type on top
 and the panel below, precisely so the capture never has to be full-canvas.)
 
-## The 2.0 iPhone and iPad set (2026-12-28, English)
+## The 2.0 iPhone and iPad set (2026-12-28; every language since 12-30)
 
-`ANSWERS` in `frames.js`, for the locales in `strings.js` `ANSWER_COPY` (en-US, en-GB). The other
-languages, the iPhone Duo and the Mac keep the sets below until their copy is translated.
+`ANSWERS` in `frames.js`, for every locale in `strings.js` `ANSWER_COPY`: English there, the other ten languages in
+`answers-l10n.js`. The iPhone Duo draws the same frames with the iPhone's words; the render refuses to start, naming
+them, while any of its plates is missing. The plates are not translated, so every language's pictures show English
+answers. `test_copy.py` pins the copy rules in all twelve; no native speaker has read the translations.
 
 | # | Frame | Plate | The real turn behind it |
 |---|---|---|---|
@@ -101,13 +103,13 @@ from TestFlight or by hand shows them. Never file it as `onboarding.png`: the ot
 script with `LINK=` that link. File the shots under the plate names above; `companion-<x>` becomes `face-<x>`
 and `memories` becomes `memories-list`, so the older sets keep their own plates.
 
-Upload en-US with `macos/tools/asc/screenshots.py` (Kev's); en-GB has no iPhone or iPad set of its own on App
-Store Connect, so it shows the US one. Never use `fastlane ios screenshots`: it deletes the iPhone Duo's set with
-the rest.
+Upload with `macos/tools/asc/screenshots.py` (Kev's): every language, iPhone, iPad, Duo and Mac, each as a set of
+its own. A language with no set for a display size shows the primary language's (en-US). Never use
+`fastlane ios screenshots`: it deletes the iPhone Duo's set with the rest.
 
-## The 2.0 Mac set (2026-12-30, English)
+## The 2.0 Mac set (2026-12-30, every language)
 
-`MAC_ANSWERS` in `frames.js`, copy in `strings.js` `MAC_ANSWER_COPY` (en-US, en-GB); the other languages keep the older Mac set.
+`MAC_ANSWERS` in `frames.js`, copy in `strings.js` `MAC_ANSWER_COPY` (English) and `answers-l10n.js` (the other ten).
 01-04 are real turns on Lil: offline, voice, the seeded notes, the web. The rest are memories, brains, privacy, faces, the
 constellation and script approval.
 
@@ -119,7 +121,7 @@ constellation and script approval.
   Ireland, a made-up action list). Many quick web takes in a row get rate limited, and the answer then comes from memory.
 - **Nothing else heavy on the Mac:** a test run beside the capture left the memories empty.
 
-## The set (v2, 2026-10-22)
+## The set (v2, 2026-10-22; no locale renders it since 2026-12-30)
 
 | # | Frame | Layout | Plate(s) | Job |
 |---|---|---|---|---|
@@ -392,3 +394,10 @@ Review: Kev + claude-opus-5-6, 2026-12-30 (the 2.0 Mac set)
 Real answers in the first four Mac frames, in the clean type of the iPhone's 2.0 set; 03 and 04 hide the face, which an answer
 covers. The demo memories no longer say nothing is sent. Confidence 0.8: rendered, every answer read against its source, not yet
 seen on the store. Open: the app's text is still small at search size, and the Mac set outside English is the 1.6 one.
+
+Review: Kev + claude-opus-5-6, 2026-12-30 (the 2.0 set in every language)
+The ten translated languages get the answer set on iPhone, iPad, Duo and Mac (`answers-l10n.js`), so no render carries
+"Nothing phones home" or a companion any more. `screenshots.py` uploads all of it. Confidence 0.65: every iPhone, iPad
+and Mac contact sheet read; the copy is machine-written and unread by a native, its privacy lines included; the Duo's
+2.0 frames wait for plates. Open: the older `COPY` / `PORTRAIT` / `LANDSCAPE` frames are now dead code; the demo memory
+"Has asked me four times whether I phone home" is still on every 05.
