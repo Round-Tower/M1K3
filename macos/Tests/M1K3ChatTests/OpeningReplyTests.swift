@@ -142,6 +142,16 @@ struct OpeningReplyTests {
         #expect(off.hasSuffix("?"))
     }
 
+    @Test("the introduction offers to delete a memory only where the app can")
+    func deletingIsPromisedOnlyWhereItExists() {
+        let phone = OpeningReply.text(.introduction, facts: all, device: "your device")
+        #expect(phone.contains("You can read every memory."))
+        #expect(!phone.lowercased().contains("delete"))
+        var mac = all
+        mac.deletesMemories = true
+        #expect(OpeningReply.text(.introduction, facts: mac, device: "your machine").contains("You can read and delete every memory."))
+    }
+
     @Test("a spoken introduction is plain sentences: no list, no markdown")
     func spokenIsSpeakable() {
         var facts = all

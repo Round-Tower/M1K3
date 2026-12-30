@@ -21,6 +21,8 @@
 //  Signed: Kev + claude-opus-5-6, 2026-12-29, Confidence 0.75 (matching and claims pinned by OpeningReplyTests;
 //  whether a true first answer keeps anyone is unmeasured). Prior: none (new file).
 //  Review: Kev + claude-opus-5-6, 2026-12-29 — `.face`: Mini said it had no access to the screen. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `deletesMemories`: the phone said "You can read and delete every memory",
+//  and its Memories has no delete. Off unless a shell says so. Confidence 0.85.
 //  Open: English only. A German, French, Spanish or Portuguese hello still goes to the model.
 //
 
@@ -59,6 +61,8 @@ public enum OpeningReply {
         public var seesPictures: Bool
         /// Memory capture is on.
         public var remembers: Bool
+        /// The app has a way to delete one memory. The Mac's Memories does; the phone's only lists and searches.
+        public var deletesMemories: Bool
         /// The reply will be read aloud: sentences, no list.
         public var spoken: Bool
         /// Someone who has hardly used M1K3 yet. A regular's "good morning" gets no introduction.
@@ -70,13 +74,17 @@ public enum OpeningReply {
         /// Answers a person has had before they stop being a newcomer.
         public static let newcomerTurns = 5
 
-        public init(webSearch: Bool, seesPictures: Bool, remembers: Bool, spoken: Bool, newcomer: Bool = true, isMini: Bool = false) {
+        public init(
+            webSearch: Bool, seesPictures: Bool, remembers: Bool, spoken: Bool, newcomer: Bool = true, isMini: Bool = false,
+            deletesMemories: Bool = false
+        ) {
             self.webSearch = webSearch
             self.seesPictures = seesPictures
             self.remembers = remembers
             self.spoken = spoken
             self.newcomer = newcomer
             self.isMini = isMini
+            self.deletesMemories = deletesMemories
         }
     }
 
@@ -219,7 +227,9 @@ public enum OpeningReply {
                 : "**Read things for you.** Add a PDF or a text file and ask me about it.",
         ]
         if facts.webSearch { lines.append("**Look things up** on the web, when you're online.") }
-        if facts.remembers { lines.append("**Remember what you tell me.** You can read and delete every memory.") }
+        if facts.remembers {
+            lines.append("**Remember what you tell me.** You can read\(facts.deletesMemories ? " and delete" : "") every memory.")
+        }
         return "I'm M1K3, an AI that runs on \(device). I can:\n\n"
             + lines.map { "- " + $0 }.joined(separator: "\n")
             + "\n\nWhat would you like to start with?"
