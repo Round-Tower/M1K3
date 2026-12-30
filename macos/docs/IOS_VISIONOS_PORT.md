@@ -893,7 +893,6 @@ inside the extension, so the app does not launch, and the face says one of sixte
   tested; `FaceWidgetFontTests` reads the committed fonts back against the source, pixel by pixel.
 - The extension has no App Group: nothing from the person's chats can reach the widget. Its own last line and tap count
   sit in the extension's UserDefaults (declared in its privacy manifest).
-- The headless Simulator freezes widget timers, so the movement is judged on a phone only (`docs/QA_2_0.md`, "The Home
-  Screen face").
+- The headless Simulator freezes widget timers, so the movement is judged on a phone only (`docs/QA_FACE_WIDGET.md`).
 - Not built: a sign that something is waiting, picking up yesterday's thread, a Lock Screen size, the Mac.
 
