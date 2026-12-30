@@ -59,6 +59,9 @@ struct M1K3iOSApp: App {
     @State private var pendingUnclean: Date?
 
     init() {
+        #if os(iOS)
+            SpikeBackgroundControl.install() // SPIKE (spike/widget-face): the plain-background control run
+        #endif
         BundledFonts.register() // Silkscreen — the pixel wordmark face.
         // Before the core exists (it is built asynchronously): a cold-launch tap on a turn notice must reach it.
         TurnNoticeDelegate.install()

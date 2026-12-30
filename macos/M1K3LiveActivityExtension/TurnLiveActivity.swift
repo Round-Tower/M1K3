@@ -30,6 +30,10 @@ struct M1K3LiveActivityBundle: WidgetBundle {
 
     var body: some Widget {
         TurnLiveActivity()
+        // SPIKE (spike/widget-face): three test widgets, never to land.
+        SpikeMorphWidget()
+        SpikeBlinkWidget()
+        SpikePokeWidget()
     }
 }
 

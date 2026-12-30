@@ -33,15 +33,11 @@
   fails. Confidence 0.75 (Simulator-built; the profile carrying it is verify-by-archive).
 -->
 <dict>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>group.app.m1k3</string>
-	</array>
+	<!-- SPIKE (spike/widget-face, never lands as is): the spike app carries only what it needs. The App Group,
+	     Declared Age Range and PCC are left out so signing registers nothing for them on a spike App ID. -->
 	<key>com.apple.developer.kernel.increased-memory-limit</key>
 	<true/>
-	<key>com.apple.developer.declared-age-range</key>
-	<true/>
-	<key>com.apple.developer.private-cloud-compute</key>
+	<key>com.apple.developer.background-tasks.continued-processing.gpu</key>
 	<true/>
 </dict>
 </plist>

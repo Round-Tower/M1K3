@@ -570,6 +570,8 @@ targets:
       # The iOS permission texts as a String Catalog (localisation Phase 0). iOS only: the MobileShell template
       # excludes it, because visionOS's camera text differs and each shell carries its own InfoPlist.xcstrings.
       - path: M1K3iOSApp/InfoPlist.xcstrings
+      # SPIKE (spike/widget-face): the background-GPU test the widget button and the app share.
+      - path: M1K3LiveActivityExtension/SpikeSharedGPU.swift
     dependencies:
       # The Live Activity for a long answer or read (iPhone): the app starts and updates it through ActivityKit,
       # the extension below draws it. iOS only (ActivityKit is not on visionOS), so it lives on this target.
@@ -578,8 +580,6 @@ targets:
       - target: M1K3LiveActivityExtension
         embed: true
       # Share to M1K3 from any app's share sheet (slice 2): iOS only, like the Live Activity.
-      - target: M1K3ShareExtension
-        embed: true
     settings:
       base:
         # ONE App Store record for Mac + iPhone/iPad + Vision Pro (universal
@@ -589,7 +589,7 @@ targets:
         # suffix (`app.m1k3.ios`, pre-2026-09-02) has no record to land in and fails
         # only at upload, after the full build. Immutable once a build ships.
         # Guarded by tools/ci/check_store_targets.py.
-        PRODUCT_BUNDLE_IDENTIFIER: app.m1k3
+        PRODUCT_BUNDLE_IDENTIFIER: app.m1k3.spike # SPIKE: its own app, beside the real one
         # Named like the Mac's product. Xcode derives CFBundleName from PRODUCT_NAME
         # even with an explicit Info.plist (a `CFBundleName` property in the plist
         # lost — verified on the 2026-09-02 archive), and `M1K3iOS` would leak into
@@ -620,7 +620,7 @@ targets:
     info:
       path: M1K3iOSApp/Info.generated.plist
       properties:
-        CFBundleDisplayName: M1K3
+        CFBundleDisplayName: M1K3 Spike
         ITSAppUsesNonExemptEncryption: false
         # Brain at Home discovery: iOS 14+ gates Bonjour BROWSING on this list, on
         # top of NSLocalNetworkUsageDescription. Without it NWBrowser finds nothing
@@ -651,9 +651,9 @@ targets:
         # without a deep link. No handler yet: the link opens M1K3, and the event (the
         # costume and its greeting) is the chat screen. check_store_targets.py pins this.
         CFBundleURLTypes:
-          - CFBundleURLName: app.m1k3
+          - CFBundleURLName: app.m1k3.spike
             CFBundleURLSchemes:
-              - m1k3
+              - m1k3spike # SPIKE: never answer the real app's m1k3:// links
         # Share to M1K3 (#893 C, 1.6): M1K3 appears for AirDrop, Files and Share → Open in for the ＋ picker's own file
         # types (SharedFileIntake.registeredTypeIdentifiers; SharedFileIntakeScanTests pins this list against it). The
         # file is staged in a new chat's composer and never sent. Copies, not in place: iOS hands over a copy in
@@ -701,7 +701,7 @@ targets:
       - sdk: SwiftUI.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.m1k3.liveactivity
+        PRODUCT_BUNDLE_IDENTIFIER: app.m1k3.spike.liveactivity
         # No PRODUCT_NAME override: the product (and its Swift module) must not be called M1K3LiveActivity,
         # the package module it links (two commands then produce the same swiftmodule).
         GENERATE_INFOPLIST_FILE: YES
@@ -715,6 +715,11 @@ targets:
         CFBundleDisplayName: M1K3
         UIAppFonts:
           - Silkscreen-Regular.ttf
+          # SPIKE (spike/widget-face): the timer-driven ASCII face fonts.
+          - M1K3SpikeMono.ttf
+          - M1K3SpikeEyes.ttf
+          - M1K3SpikeMouth.ttf
+          - M1K3SpikeAccent.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
