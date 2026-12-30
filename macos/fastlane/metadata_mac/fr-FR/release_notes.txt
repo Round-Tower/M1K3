@@ -1,18 +1,21 @@
-NOUVEAU DANS LA 1.6.2
+NOUVEAU DANS LA 2.0
 
-• Un Noël plus calme. Je garde le rouge bonbon et l’or pour les fêtes, désormais sans la ligne en trop sous mon nom.
-
-NOUVEAU DANS LA 1.6.1
-
-• Un Mini plus futé là où Apple Intelligence n'est pas disponible. Mini tourne maintenant sur un cerveau plus récent. Il a bien répondu à 381 de nos 450 questions de test, contre 312 avant. Un seul téléchargement d'environ 1 Go.
-• Les téléchargements reprennent là où ils s'étaient arrêtés. Si le réseau coupe au milieu du téléchargement d'un cerveau, je reprends à partir de là, pas depuis le début.
+• Je vérifie avant de répondre. Après une recherche web, Lil s’assure que la réponse est vraiment dans ce qu’il a lu. Sinon, je te le dis et je t’indique un site à consulter.
+• Plus rapide au démarrage. Pour discuter, faire un calcul, donner l’heure ou retrouver ce dont on a parlé, Lil et Big commencent environ trois secondes plus tôt. Mesuré sur un M1 Max.
+• Des questions qui s’enchaînent. Demande qui a gagné, puis « qui a marqué ? », et Lil et Big savent de quel match tu parles.
+• Fluide quand tu écris. Les longues conversations suivent ta frappe, et les longues réponses s’affichent sans saccades.
+• Un Mini plus chaleureux et plus rapide. Sur les Mac compatibles Apple Intelligence, Mini parle avec des mots simples et amicaux, et ses réponses complètes ont pris environ deux fois moins de temps dans nos tests.
+• Le renard prend ses aises. Quand tout est calme, il s’assoit, puis il se couche. En mode vocal, fais-le glisser pour le tourner.
+• Ce que coûte une réponse. Réglages > M1K3 > Énergie estime, jour par jour, l’énergie que Lil et Big utilisent pour écrire tes réponses.
+• Les appels sont sauvegardés pendant l’enregistrement. Si M1K3 se ferme en plein milieu, la partie déjà enregistrée est toujours là.
+• Moins de choses à l’écran. L’affichage de l’avatar et « Enregistrer l’appel » partagent un seul menu « Plus », et les réglages ont moins de volets.
+• Le haut-parleur sous une réponse devient un bouton d’arrêt pendant que je lis.
 
 AU CAS OÙ TU L'AURAIS RATÉ
 
-• Habillé pour la saison : rouge bonbon et or pour Noël et le Nouvel An, et des looks pour le Nouvel An lunaire, le ramadan et l'Aïd, la Saint-Patrick et Norouz.
+• Habillé pour la saison : des looks pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz.
 • Du code à côté de la conversation. Demande-moi une petite page web et elle s'ouvre à côté de la conversation, scellée : aucun script, rien depuis internet. Enregistre-la en fichier .html.
 • Ouvrir avec M1K3. Dans le Finder, fais un clic droit sur un fichier texte, de code ou JSON, ou dépose-le sur moi dans le Dock.
-• Je parle allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
 • La Local API : n'importe quelle app qui parle l'OpenAI API peut utiliser le cerveau que tu as chargé, sur ce Mac uniquement. Désactivée par défaut.
 • Chaque commande a un nom pour VoiceOver et Contrôle vocal.
 

@@ -1,24 +1,20 @@
-NEU IN 1.6.2
+NEU IN 2.0
 
-• Ein ruhigeres Weihnachten. Ich trage über die Feiertage weiter Bonbonrot und Gold, jetzt ohne die Extrazeile unter meinem Namen.
-
-NEU IN 1.6.1
-
-• Sieh zu, wie ein neues Hirn ankommt. Es lädt direkt unter meinem Gesicht, mit einem Pixel-Fortschrittsbalken und ein paar kurzen Zeilen dazu, was gerade passiert. Geh ruhig jederzeit weg, der Download läuft weiter.
-• Mini wird klüger, wo es kein Apple Intelligence gibt. Auf iPhones und iPads mit 6 GB Arbeitsspeicher oder mehr läuft Mini auf einem neueren Hirn. Es hat 381 unserer 450 Testfragen gut beantwortet, vorher waren es 312. Ein einmaliger Download von etwa 1 GB, am besten über WLAN.
-• Ich rede weiter, wenn sich dein Handy sperrt. Starte den Sprachmodus, sperr den Bildschirm, und ich spreche die Antwort laut zu Ende, mit meinem Gesicht auf dem Sperrbildschirm.
-• Neu: die „Library“. Unter Einstellungen ▸ Library siehst du die Dateien, Fotos und Chats, aus denen ich antworte, gruppiert und durchsuchbar. Tipp auf einen Eintrag, um ihn zu lesen.
-• Eine natürliche Stimme, einmal angeboten. Wenn du den Sprachmodus zum ersten Mal startest, biete ich sie dir an: ein Download, danach funktioniert sie auch offline.
-• Downloads machen da weiter, wo sie aufgehört haben. Wird einer nicht fertig, bekommst du die Taste „Erneut versuchen“.
-• Behoben: Wechselst du schnell das Hirn, stürze ich nicht mehr ab.
+• Lil ist bereit, wenn du mich öffnest. In 1.6.1 und 1.6.2 konnte mein größeres Hirn beim Öffnen hängen bleiben und nie laden. Jetzt lädt es von selbst.
+• Mini ist herzlicher und schneller. Auf Geräten mit Apple Intelligence redet Mini in einfachen, freundlichen Worten, und ganze Antworten brauchten in unseren Tests etwa halb so lang.
+• Aufgeräumtere Antworten aus dem Web. Meine Suchen nehmen das richtige Jahr, überspringen Seiten, die leer bleiben, und nennen jede Quelle nur einmal.
+• Der Fuchs macht es sich gemütlich. Wird es still, setzt er sich und legt sich dann hin. Dreh ihn mit dem Finger, im Sprachmodus oder bevor du lostippst.
+• Einmal tippen zum Anhören, noch einmal zum Stoppen. Der Lautsprecher unter einer Antwort wird zur Stopptaste, während ich vorlese.
+• Sieh, was in jedem Hirn steckt. Das Hirnmenü nennt jetzt das Modell, bei Lil zum Beispiel Qwen3.5 4B.
+• Sag uns, wenn ich danebenliege. Tippe auf den Daumen nach unten, dann auf „Nachricht und Antwort senden …“. Du siehst die ganze E-Mail und kannst sie ändern.
+• Behoben: Beim Öffnen wartet die App nicht mehr auf deine Mitteilungen, und Mini hängt keine erfundenen Quellen mehr an seine Antworten.
 
 FALLS DU ES VERPASST HAST
 
-• Festlich angezogen: Bonbonrot und Gold zu Weihnachten und Neujahr, dazu Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
-• Code neben dem Chat. Bitte mich um eine kleine Webseite, und sie öffnet sich, abgeschottet: keine Skripte, nichts aus dem Internet.
+• Festlich angezogen: Looks für das Mondneujahr, Ramadan und Eid, den St. Patrick's Day und Nowruz.
+• Ich rede weiter, wenn sich dein Handy sperrt. Starte den Sprachmodus, sperr den Bildschirm, und ich spreche die Antwort laut zu Ende, mit meinem Gesicht auf dem Sperrbildschirm.
+• Die Bibliothek. Unter Einstellungen ▸ Bibliothek siehst du die Dateien, Fotos und Chats, aus denen ich antworte. Tippe auf einen Eintrag, um ihn zu lesen.
 • Teile aus jeder App mit M1K3, oder schick mir eine Text-, Code- oder JSON-Datei per AirDrop.
-• Zeig's mir. Tippe auf das Auge, richte die Kamera aus und frag.
-• Ich spreche Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch und antworte in der Sprache, in der du schreibst.
 • Jedes Bedienelement hat einen Namen für VoiceOver und Sprachsteuerung.
 
 NEU BEI M1K3? DAS MACHE ICH

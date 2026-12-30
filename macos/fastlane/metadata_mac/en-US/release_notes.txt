@@ -1,20 +1,23 @@
-NEW IN 1.6.2
+NEW IN 2.0
 
-• A quieter Christmas. I still wear candy red and gold for the holidays, now without the extra line under my name.
-
-NEW IN 1.6.1
-
-• A sharper Mini where Apple Intelligence isn't available. Mini now runs on a newer brain that answered 381 of our 450 test questions well, up from 312. A one-time download of about 1 GB.
-• Downloads pick up where they stopped. If the network drops halfway through a brain download, I carry on from there, not from the start.
-• Plainer privacy answers. Ask me "what leaves my Mac?" and I give you the facts, not a reassurance.
-• "What did I say earlier?" now answers from this chat.
+• I check before I answer. After a web search, Lil makes sure the answer is really in what it read. If it isn't, I say so and name a site to try.
+• The right match on the right day. Ask Lil "how did they do on Sunday?" and it reads the results for Sunday. On pages full of scores it was right about 9 times in 10 in our tests, up from 6.
+• Quicker to start. For a chat, a sum, the time or what we talked about, Lil and Big begin about three seconds sooner. Measured on an M1 Max.
+• Follow-ups that follow. Ask who won, then "who scored?", and Lil and Big know which match you mean.
+• Smooth to type in. Long chats keep up with your typing, and long answers stream without the stutter.
+• A warmer, quicker Mini. On Apple Intelligence Macs, Mini talks in plain, friendly words, and full answers took about half as long in our tests.
+• Exact sums, on every brain.
+• The fox makes itself at home. When it's quiet, the fox sits, then lies down. In voice mode, drag to turn it.
+• What an answer costs. Settings > M1K3 > Energy estimates the energy Lil and Big use to write your answers, day by day.
+• Calls are saved as you record. If M1K3 quits halfway, the part you recorded is still there.
+• Less on screen. The avatar switch and Record call share one More menu, and Settings has fewer panes.
+• The speaker under an answer turns into a Stop button while I read.
 
 IN CASE YOU MISSED IT
 
-• Dressed for the season: candy red and gold for Christmas and New Year, plus looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
-• Code beside the chat. Ask for a small web page and it opens beside the chat, sealed: no scripts, nothing from the internet. Save it as an .html file.
+• Dressed for the season: looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
+• Code beside the chat. Ask for a small web page and it opens beside the chat, sealed: no scripts, nothing from the internet.
 • Open With M1K3. Right-click a text, code or JSON file in Finder, or drop it on me in the Dock.
-• I speak German, French, Spanish and Brazilian Portuguese, and reply in the language you write in.
 • The Local API: any app that speaks the OpenAI API can use your loaded brain, on this Mac only. Off by default.
 • Every control has a name for VoiceOver and Voice Control.
 

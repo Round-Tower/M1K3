@@ -1,25 +1,21 @@
-NEW IN 1.6.2
+NEW IN 2.0
 
-• A quieter Christmas. I still wear candy red and gold for the holidays, now without the extra line under my name.
-
-NEW IN 1.6.1
-
-• Watch a new brain arrive. It downloads right under my face, with a pixel progress bar and a few short lines on what's happening. Leave anytime; it keeps going.
-• A sharper Mini where Apple Intelligence isn't available. On iPhones and iPads with 6 GB of memory or more, Mini runs on a newer brain that answered 381 of our 450 test questions well, up from 312. A one-time download of about 1 GB; Wi-Fi is best.
-• I keep talking when your phone locks. Start a voice chat, lock the screen, and I finish the answer out loud, with my face on the Lock Screen.
-• Library. Settings ▸ Library shows the files, photos and chats I answer from, grouped and searchable. Tap one to read it.
-• A natural voice, offered once. The first time you start a voice chat, I offer it: one download, then it works offline.
-• Downloads pick up where they stopped, and if one can't finish you get a Try again button.
-• Plainer privacy answers. Ask me "what leaves my phone?" and I give you the facts, not a reassurance.
-• Fixes: "What did I say earlier?" answers from this chat, and switching brains quickly no longer makes me quit.
+• Lil is ready when you open me. In 1.6.1 and 1.6.2 my bigger brain could get stuck on a fresh open and never load. Now it loads by itself.
+• A warmer, quicker Mini. On Apple Intelligence devices, Mini talks in plain, friendly words, and full answers took about half as long in our tests.
+• Straight answers from hello. Ask Mini "do you work offline?" or "is this free?" and I just tell you. Sums are worked out exactly, on every brain.
+• Tidier web answers. My searches use the right year, skip pages that come up blank, and list each source once.
+• The fox makes itself at home. When it's quiet, the fox sits, then lies down. Turn it with your finger in a voice chat, or before you start typing.
+• Tap once to listen, again to stop. The speaker under an answer turns into a Stop button while I read.
+• See what's behind each brain. The brain menu now names the model, like Qwen3.5 4B for Lil.
+• Tell us when I get it wrong. Tap thumbs down, then "Send this exchange". You see the whole email and can change it, and it only goes when you send it.
+• Fixes: opening the app no longer waits on your notifications, and Mini no longer adds made-up source tags to its answers.
 
 IN CASE YOU MISSED IT
 
-• Dressed for the season: candy red and gold for Christmas and New Year, plus looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
-• Code beside the chat. Ask for a small web page and it opens, sealed: no scripts, nothing from the internet.
+• Dressed for the season: looks for Lunar New Year, Ramadan and Eid, St Patrick's Day and Nowruz.
+• I keep talking when your phone locks. Start a voice chat, lock the screen, and I finish the answer out loud.
+• Library. Settings ▸ Library shows the files, photos and chats I answer from. Tap one to read it.
 • Share to M1K3 from any app, or AirDrop me a text, code or JSON file.
-• Show me. Tap the eye, point your camera and ask.
-• I speak German, French, Spanish and Brazilian Portuguese, and reply in the language you write in.
 • Every control has a name for VoiceOver and Voice Control.
 
 NEW TO M1K3? HERE'S WHAT I DO

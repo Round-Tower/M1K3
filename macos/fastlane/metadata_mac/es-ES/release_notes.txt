@@ -1,18 +1,21 @@
-NOVEDADES DE LA 1.6.2
+NOVEDADES DE LA 2.0
 
-• Una Navidad más tranquila. Sigo vistiendo rojo caramelo y dorado en las fiestas, ahora sin la línea extra bajo mi nombre.
-
-NOVEDADES DE LA 1.6.1
-
-• Un Mini más listo donde no hay Apple Intelligence. Mini ahora funciona con un cerebro más nuevo. Respondió bien 381 de nuestras 450 preguntas de prueba, frente a 312 antes. Una sola descarga de 1 GB aproximadamente.
-• Las descargas siguen donde se quedaron. Si la red se cae a mitad de la descarga de un cerebro, sigo desde ahí, no desde el principio.
+• Compruebo antes de responder. Después de una búsqueda web, Lil se asegura de que la respuesta esté de verdad en lo que ha leído. Si no está, te lo digo y te indico un sitio donde mirar.
+• Más rápido al empezar. Para charlar, hacer un cálculo, dar la hora o recordar de qué hablamos, Lil y Big empiezan unos tres segundos antes. Medido en un M1 Max.
+• Preguntas que siguen el hilo. Pregunta quién ganó y luego “¿quién marcó?”, y Lil y Big saben de qué partido hablas.
+• Fluido al escribir. Los chats largos siguen tu ritmo y las respuestas largas aparecen sin tirones.
+• Un Mini más cercano y más rápido. En los Mac con Apple Intelligence, Mini habla con palabras sencillas y amables, y las respuestas completas tardaron cerca de la mitad de tiempo en nuestras pruebas.
+• El zorro se pone cómodo. Cuando todo está tranquilo, se sienta y luego se tumba. En el modo de voz, arrástralo para girarlo.
+• Lo que cuesta una respuesta. Ajustes > M1K3 > Energía estima, día a día, la energía que Lil y Big usan para escribir tus respuestas.
+• Las llamadas se guardan mientras grabas. Si M1K3 se cierra a media grabación, la parte grabada sigue ahí.
+• Menos cosas en pantalla. Mostrar u ocultar el avatar y “Grabar llamada” comparten un solo menú “Más”, y los ajustes tienen menos paneles.
+• Mientras leo, el altavoz bajo una respuesta se convierte en un botón para detenerme.
 
 POR SI TE LO PERDISTE
 
-• Vestido para la ocasión: rojo caramelo y dorado por Navidad y Año Nuevo, y aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
+• Vestido para la ocasión: aspectos para el Año Nuevo Lunar, el Ramadán y el Eid, el Día de San Patricio y Nowruz.
 • Código junto al chat. Pídeme una página web pequeña y se abre junto al chat, sellada: sin scripts, nada de internet. Guárdala como archivo .html.
 • Abrir con M1K3. Haz clic derecho en un archivo de texto, de código o JSON en el Finder, o suéltalo sobre mí en el Dock.
-• Hablo alemán, francés, español y portugués de Brasil, y respondo en el idioma en que escribes.
 • La Local API: cualquier app que hable la OpenAI API puede usar tu cerebro cargado, solo en este Mac. Desactivada por defecto.
 • Cada control tiene un nombre para VoiceOver y Control por voz.
 

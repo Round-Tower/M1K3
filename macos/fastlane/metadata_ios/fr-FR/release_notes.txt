@@ -1,24 +1,20 @@
-NOUVEAU DANS LA 1.6.2
+NOUVEAU DANS LA 2.0
 
-• Un Noël plus calme. Je garde le rouge bonbon et l’or pour les fêtes, désormais sans la ligne en trop sous mon nom.
-
-NOUVEAU DANS LA 1.6.1
-
-• Regarde un nouveau cerveau arriver. Il se télécharge juste sous mon visage, avec une barre de progression en pixels et quelques lignes courtes sur ce qui se passe. Pars quand tu veux, le téléchargement continue.
-• Un Mini plus futé là où Apple Intelligence n’est pas disponible. Sur les iPhone et iPad dotés de 6 Go de mémoire ou plus, Mini tourne sur un cerveau plus récent. Il a bien répondu à 381 de nos 450 questions de test, contre 312 avant. Un seul téléchargement d’environ 1 Go, de préférence en Wi-Fi.
-• Je continue à parler quand ton téléphone se verrouille. Passe en mode vocal, verrouille l’écran, et je finis la réponse à voix haute, avec mon visage sur l’écran verrouillé.
-• Nouveau : la « Library ». Dans Réglages ▸ Library, tu vois les fichiers, photos et conversations à partir desquels je réponds, regroupés et avec une recherche. Touches-en un pour le lire.
-• Une voix naturelle, proposée une fois. La première fois que tu passes en mode vocal, je te la propose : un téléchargement, puis elle marche hors ligne.
-• Les téléchargements reprennent là où ils s’étaient arrêtés. Si l’un d’eux ne peut pas finir, tu as un bouton Réessayer.
-• Corrigé : changer vite de cerveau ne me fait plus planter.
+• Lil est prêt quand tu m’ouvres. Dans les versions 1.6.1 et 1.6.2, mon plus grand cerveau pouvait rester bloqué au lancement et ne jamais se charger. Maintenant, il se charge tout seul.
+• Un Mini plus chaleureux et plus rapide. Sur les appareils compatibles Apple Intelligence, Mini parle avec des mots simples et amicaux, et ses réponses complètes ont pris environ deux fois moins de temps dans nos tests.
+• Des réponses web plus nettes. Mes recherches visent la bonne année, sautent les pages qui restent vides et citent chaque source une seule fois.
+• Le renard prend ses aises. Quand tout est calme, il s’assoit, puis il se couche. Fais-le tourner du doigt en mode vocal, ou avant de commencer à écrire.
+• Touche une fois pour écouter, une autre pour arrêter. Le haut-parleur sous une réponse devient un bouton d’arrêt pendant que je lis.
+• Découvre ce qu’il y a derrière chaque cerveau. Le menu des cerveaux affiche maintenant le nom du modèle, comme Qwen3.5 4B pour Lil.
+• Dis-nous quand je me trompe. Touche le pouce vers le bas, puis « Envoyer cet échange… ». Tu vois tout l’e-mail et tu peux le modifier.
+• Corrigé : à l’ouverture, l’app n’attend plus tes notifications, et Mini n’ajoute plus de sources inventées à ses réponses.
 
 AU CAS OÙ TU L’AURAIS RATÉ
 
-• Habillé pour la saison : rouge bonbon et or pour Noël et le Nouvel An, et des looks pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz.
-• Du code à côté de la conversation. Demande-moi une petite page web et elle s’ouvre, scellée : aucun script, rien depuis internet.
+• Habillé pour la saison : des looks pour le Nouvel An lunaire, le ramadan et l’Aïd, la Saint-Patrick et Norouz.
+• Je continue à parler quand ton téléphone se verrouille. Passe en mode vocal, verrouille l’écran, et je finis la réponse à voix haute, avec mon visage sur l’écran verrouillé.
+• La bibliothèque. Dans Réglages ▸ Bibliothèque, tu vois les fichiers, photos et conversations à partir desquels je réponds. Touches-en un pour le lire.
 • Partage vers M1K3 depuis n’importe quelle app, ou envoie-moi par AirDrop un fichier texte, de code ou JSON.
-• Montre-moi. Touche l’œil, pointe ta caméra et pose ta question.
-• Je parle allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
 • Chaque commande a un nom pour VoiceOver et Contrôle vocal.
 
 NOUVEAU SUR M1K3 ? VOICI CE QUE JE FAIS
