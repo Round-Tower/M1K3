@@ -55,6 +55,7 @@
 //  moved to a lookup, as a failed web search no longer reaches the agent. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `noMinute`; the German line's case uses the tool's own error words.
 //  Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `HeldEvidenceTurnTests`. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -1944,5 +1945,70 @@ struct HonestAskTurnTests {
         #expect(Set(AppLines.searchMiss.keys) == ["en", "de", "fr", "es", "pt"])
         #expect(Set(AppLines.notInDocuments.keys) == ["en", "de", "fr", "es", "pt"])
         #expect(Set(AppLines.documentList.keys) == ["en", "de", "fr", "es", "pt"])
+    }
+}
+
+/// What the turn already holds outranks a line the app wrote because a tool came back with nothing (2.0 build 561:
+/// an imported lease, its chunk kept, and "I couldn't find that in your documents." under its own source chip).
+struct HeldEvidenceTurnTests {
+    private func leaseStore() async throws -> KnowledgeStore {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Apartment lease",
+            pages: [DocumentPage(pageNumber: 1, text: "9 Pets\nThe lease says pets need the landlord's written consent.")]
+        )
+        return store
+    }
+
+    private func turn(
+        _ question: String, tool: String, output: String, history: [ChatTurn] = []
+    ) async throws -> (text: String, prompts: [String]) {
+        let provider = Scripted(["Pets need written consent."])
+        let text = try await run(
+            provider, tools: ["search_knowledge", "list_documents", "web_search"].map {
+                Recording(name: $0, output: output, calls: Calls())
+            },
+            pick: ToolPick(tool: tool, query: "lease pet policy"), question: question, store: leaseStore(),
+            history: history
+        )
+        return (text, provider.prompts)
+    }
+
+    @Test("an empty documents search is answered from the chunk retrieval kept, not by the line")
+    func keptChunkAnswers() async throws {
+        let result = try await turn(
+            "What does the lease say about pets?", tool: "search_knowledge",
+            output: "Nothing relevant in stored knowledge for \"lease pet policy\"."
+        )
+        #expect(result.text == "Pets need written consent.")
+        #expect(result.prompts.first?.contains("written consent") == true, "the kept chunk grounds the answer")
+    }
+
+    @Test("a failed web search on what a document says is answered from the chunk", arguments: [
+        "Error: web search failed — offline.", "No web results for \"lease\".",
+    ])
+    func keptChunkOutranksASearchMiss(output: String) async throws {
+        let result = try await turn("What does the lease say about pets?", tool: "web_search", output: output)
+        #expect(result.text == "Pets need written consent.")
+        #expect(result.prompts.first?.contains("written consent") == true)
+    }
+
+    @Test("a failed web search about the world still gets the line, kept chunk or not")
+    func worldQuestionKeepsTheLine() async throws {
+        let result = try await turn("Do the pets rules of the lease law change next year?", tool: "web_search",
+                                    output: "Error: web search failed — offline.")
+        #expect(result.text == AgentRAGResponder.searchMissMessage)
+        #expect(result.prompts.isEmpty)
+    }
+
+    @Test("a chat holding a file gets no app-written list of the store")
+    func listBesideAFile() async throws {
+        let file = FileAttachment(filename: "notes.txt", extractedText: "Buy milk.").contextBlock
+        let history = [ChatTurn(role: .user, text: file + "\n\nHere"), ChatTurn(role: .assistant, text: "Got it.")]
+        let result = try await turn(
+            "What documents do I have?", tool: "list_documents",
+            output: "Titles only: nothing inside these has been read.\n1. Apartment lease [document]", history: history
+        )
+        #expect(result.text == "Pets need written consent.", "the brain answers, not the app's list")
     }
 }

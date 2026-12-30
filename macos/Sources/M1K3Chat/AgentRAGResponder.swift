@@ -318,6 +318,9 @@
 //  Confidence 0.85: the search line was measured; the rest are unit-tested.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) "ask me again in a minute" only when the search
 //  was down, threw or found nothing. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (build 561) the app's lines give way to what the turn holds: no 'not
+//  in your documents' line when retrieval kept anything, a failed search on what a document says is answered from
+//  the kept chunk (`keptDocumentHolds`), and no app-written list beside a file. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -1329,6 +1332,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .allSatisfy { ToolDispatch.isEmptyResult($0.observation) }
     }
 
+    /// The question is about what a document says, and retrieval kept one of the user's for it: that outranks a line
+    /// written because a tool came back with nothing. Narrow for a web search: a kept chunk beside a question about
+    /// the world is noise, and answering from it is how dates got made up.
+    static func keptDocumentHolds(_ question: String, chunks: [ChunkHit]) -> Bool {
+        keptUserDocument(chunks) && ToolDispatch.asksWhatIsInside(question)
+    }
+
     /// How a dispatched turn ended: answered here, or handed to the agent with the
     /// palette it should be offered (the whole one, or only the tools that act).
     enum DispatchOutcome {
@@ -1517,19 +1527,27 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         if searchMissed, !ran.contains(where: { $0.plan.tool.name == "web_search" }) { searchMissLedger.note() }
         // Searched and got nothing: say exactly that. No brain is asked, so there is nothing for one to make up.
         if ran.isEmpty, searchMissed {
+            if Self.keptDocumentHolds(question, chunks: chunks) {
+                Self.log.notice("tool dispatch: the search brought nothing back, a kept document answers — a plain turn")
+                return await plain()
+            }
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
             continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
             return .answered
         }
-        // The documents were searched for what one of them says, and held nothing: a brain told so makes it up.
-        if ran.isEmpty, failures == 0, !holdsFile, plans.count == 1, plans[0].tool.name == "search_knowledge",
+        // The documents were searched for what one of them says, and held nothing: a brain told so makes it up. Only
+        // when retrieval kept nothing either: the search gets the picker's words, retrieval got the question, and the
+        // chunk it kept is under the answer as a source (build 561: the lease, "I couldn't find that").
+        if ran.isEmpty, failures == 0, !holdsFile, chunks.isEmpty, memories.isEmpty,
+           plans.count == 1, plans[0].tool.name == "search_knowledge",
            ToolDispatch.pickedOnlyDocuments(picked), ToolDispatch.asksWhatIsInside(question)
         {
             continuation.yield(AppLines.line(AppLines.notInDocuments, for: question))
             return .answered
         }
         // A plain "what documents do I have?": the app writes the titles, so none is called empty or read.
-        if plans.count == 1, ran.first?.plan.tool.name == "list_documents", ToolDispatch.asksForTheList(question),
+        if !holdsFile, plans.count == 1, ran.first?.plan.tool.name == "list_documents",
+           ToolDispatch.asksForTheList(question),
            let list = AppLines.titles(in: ran[0].output, for: question)
         {
             continuation.yield(list)
@@ -1977,7 +1995,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // the answer. It falls back like a silent turn, after the preamble.
             let danglingPreamble = style == .react && streamed && conclusion.isEmpty
             if Self.searchMissed(result) { searchMissLedger.note() }
-            if Self.searchCameBackEmpty(result) {
+            if Self.searchCameBackEmpty(result), Self.keptDocumentHolds(question, chunks: chunks) {
+                // The search held nothing, the kept document does: answer from it, not from the empty result.
+                await streamFallback(
+                    question: question, chunks: chunks, contextLine: contextLine, afterPreamble: streamed,
+                    into: continuation
+                )
+            } else if Self.searchCameBackEmpty(result) {
                 // The brain's answer was held back; the app's own words go in its place.
                 let retry = result.reasoningTrace.contains {
                     $0.action?.hasPrefix("web_search(") == true && $0.observation.map(Self.worthRetrying) != false

@@ -50,6 +50,7 @@
 //  `lookup_fact`, as a web search now has its own reply; the routing-rules asks name a town. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `refused`, and `useArm` pins what `-postToolAnswer use` shows.
 //  Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentHeldEvidenceTests`. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -2702,5 +2703,33 @@ struct AgentSearchMissTests {
         ], missed: true)
         #expect(text.contains("The page says 2027."))
         #expect(!text.contains(AgentRAGResponder.searchMissMessage))
+    }
+}
+
+/// The agent turn's half: its own failed search doesn't outrank a chunk it was grounded on.
+struct AgentHeldEvidenceTests {
+    private func answer(_ question: String) async throws -> String {
+        let (store, embedder) = try await ingestedStore()
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "web_search", toolQuery: "seal", fallbackAnswer: "The seal failed under load.",
+            synthesisText: ""
+        )
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider,
+            toolsProvider: { [FixedTool(name: "web_search", response: "Error: web search failed — offline.")] }
+        )
+        let (_, stream) = try await responder.answerStreaming(question)
+        return await collect(stream)
+    }
+
+    @Test("a kept chunk answers what a document says, search or no search")
+    func keptChunk() async throws {
+        #expect(try await answer("What does the report say about the hydraulic seal on the conveyor?")
+            == "The seal failed under load.")
+    }
+
+    @Test("a world question keeps the line")
+    func worldQuestion() async throws {
+        #expect(try await answer("when is the next eclipse?") == AgentRAGResponder.searchMissMessage)
     }
 }
