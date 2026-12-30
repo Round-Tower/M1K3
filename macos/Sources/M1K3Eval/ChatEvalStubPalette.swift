@@ -24,6 +24,8 @@
 //  percentage goes in as a decimal ("80 * 15%" was an error the model couldn't read). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-26 — `device`, the Mac's readings, for the second-message kind only.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `specs(webText:now:)` for the web-answer kind. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `specs(for:now:)`: a fixture in `locationOff` is offered no location
+//  tool. Confidence 0.9.
 //
 
 import Foundation
@@ -192,6 +194,13 @@ public enum ChatEvalStubPalette {
                 name: spec.name, description: spec.description, parameter: spec.parameter, canned: text, hardCanned: text
             )
         }
+    }
+
+    /// The web-answer palette as this fixture meets it.
+    public static func specs(for fixture: ChatEvalFixture, now: Date) -> [ChatEvalStubSpec] {
+        let all = specs(webText: fixture.webText ?? "", now: now)
+        // Location ships off: a turn about that is offered no location tool.
+        return ChatEvalFixtures.locationOff.contains(fixture.id) ? all.filter { $0.name != "current_location" } : all
     }
 
     /// Every tool name a tool-use fixture may legally require.

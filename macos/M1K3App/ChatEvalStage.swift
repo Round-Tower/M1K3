@@ -173,7 +173,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind runs the live path with its own search result. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `_ROUTER_CHECK` (`toolChecksLookups`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `_ROUTER_DAYS` (`toolDayWords`). Confidence 0.85.
-//  Review: Kev + claude-opus-5-6, 2026-12-30 — the opening facts pass `deletesMemories`, as the Mac's chat does. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — a web-answer fixture with a seed note reads it with the real corpus
+//  tools, and takes its palette from the fixture (location off where it ships off). Confidence 0.85.
 
 import Foundation
 
@@ -460,7 +461,7 @@ enum ChatEvalStage {
         // app, and `=all` on any brain (`toolChecksLookups`); `_ROUTER_DAYS=1` tells it which day is meant (`toolDayWords`);
         // `_ROUTER_LIL_PICK=1` lets Lil name the web before Apple's picker does (`toolLilPicksWeb`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
-            : fixture.kind == .webAnswer ? Self.palette(ChatEvalStubPalette.specs(webText: fixture.webText ?? "", now: Date()))
+            : fixture.kind == .webAnswer ? Self.palette(ChatEvalStubPalette.specs(for: fixture, now: Date()))
             : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
         // A seeded turn reads its document with the app's own corpus tools (the palette's three store
         // readers, AppEnvironment+ChatHistory): a dispatched search_knowledge answers from the tool's
@@ -1114,8 +1115,11 @@ enum ChatEvalStage {
             case .heard, .language, .secondMessage, .webAnswer:
                 // Always the live path, with the app's router (no room line in the eval) (#852). The language
                 // kind too (2026-11-19): its clause rides the live responder's `turnClauses`, nowhere else.
+                // A web-answer turn over a note of the user's reads it with the real corpus tools, as grounded-long does.
+                let seeded = fixture.seedDoc == nil ? nil : try await seededStore(fixture)
                 let observation = try await livePathObservation(
-                    fixture, provider: provider, thinking: thinking, start: start, clock: clock
+                    fixture, seeded: seeded, provider: provider, thinking: thinking, start: seeded == nil ? start : clock.now,
+                    clock: clock
                 )
                 return shippedScore(
                     fixture: fixture, observation: observation,
