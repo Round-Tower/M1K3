@@ -201,6 +201,10 @@ public protocol RAGResponding: Sendable {
         onActivity: @escaping @Sendable (ResponderActivity) -> Void
     ) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>)
 
+    /// Whether the brain on this device reads the message as somebody in danger (`CrisisReply`). Asked before a message
+    /// goes to Private Cloud. False for a responder that can't tell.
+    func readsAsDanger(_ question: String) async -> Bool
+
     /// Sources gathered DURING the turn by tools the model called (e.g.
     /// search_knowledge). DESTRUCTIVE: this is a draining read — a second call
     /// returns empty. Call exactly once, after the stream completes; the hits
@@ -216,6 +220,10 @@ public protocol RAGResponding: Sendable {
 }
 
 public extension RAGResponding {
+    func readsAsDanger(_: String) async -> Bool {
+        false
+    }
+
     func answerStreaming(
         _ question: String,
         onActivity _: @escaping @Sendable (ResponderActivity) -> Void
@@ -544,6 +552,23 @@ public final class ChatSession {
         messageCount - watermark >= replayTurns + rollingDistillBatch
     }
 
+    /// Called when someone says they want to die or hurt themselves, or that someone else does. The shells hold the
+    /// rating ask with it.
+    public var onHardMoment: (@MainActor () -> Void)?
+
+    /// The look and the read skip the responder, and with it the fixed words: clear words of danger go the ordinary way,
+    /// their photo with them. Anything else in such a chat is still a look or a read: both stay on this device.
+    private func answeredAsHardMoment(_ question: String, frame: ImageAttachment? = nil) async -> Bool {
+        guard !isResponding, CrisisReply.cue(in: question) != nil else { return false }
+        await send(question, images: [frame].compactMap(\.self))
+        return true
+    }
+
+    /// Whether that has been said in the chat on screen.
+    public var isHoldingCrisis: Bool {
+        messages.contains { $0.role == .assistant && CrisisReply.isOurs($0.text) }
+    }
+
     public init(
         responder: any RAGResponding,
         history: (any ChatHistoryPersisting)? = nil,
@@ -614,6 +639,7 @@ public final class ChatSession {
             await runLocalTurn(trimmed, images: images, history: history, assistantID: assistantID)
         }
         await persistActiveConversation()
+        if let answer = messages.last, answer.role == .assistant, CrisisReply.isOurs(answer.text) { onHardMoment?() }
         scheduleTitlingIfNeeded(question: trimmed)
         // Rolling distillation: a no-op until the backlog outgrows the window,
         // then it captures the long tail mid-session so it stays recoverable.
@@ -973,6 +999,15 @@ public final class ChatSession {
         // reach this method by another road, and a blank turn must never leave.
         let question = consent.question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isResponding else { return }
+        // Someone in danger is answered here, in fixed words, and so is the rest of that chat (`CrisisReply`).
+        // Most people in danger use no worrying word, so the brain here is asked as well, before anything leaves.
+        isResponding = true
+        let here = if isHoldingCrisis || CrisisReply.staysHere(question) { true } else { await responder.readsAsDanger(question) }
+        isResponding = false
+        if here {
+            await send(question)
+            return
+        }
         let consent = PrivateCloudTurn.Consent(
             question: question, conversation: consent.conversation, conversationID: consent.conversationID
         )
@@ -1141,6 +1176,7 @@ public final class ChatSession {
     public func look(
         _ question: String, frame: ImageAttachment, looker: any ImageLooking, knowing: String? = nil
     ) async -> Bool {
+        if await answeredAsHardMoment(question, frame: frame) { return true }
         let asked = LookPrompt.question(question)
         var asking = ChatMessage(role: .user, text: asked, attachments: [frame], status: .complete)
         asking.contextExcluded = true
@@ -1223,6 +1259,7 @@ public final class ChatSession {
     /// took it. False when there is no such look or a turn is in flight.
     @discardableResult
     public func lookAgain(_ question: String, looker: any ImageLooking, knowing: String? = nil) async -> Bool {
+        if await answeredAsHardMoment(question) { return true }
         guard !isResponding, let earlier = lastLook else { return false }
         let asked = LookPrompt.question(question)
         var asking = ChatMessage(role: .user, text: asked, status: .complete)
@@ -1447,6 +1484,7 @@ public final class ChatSession {
     /// `readAgain` and "Keep this" find it. False when a turn was already in flight.
     @discardableResult
     public func read(_ question: String, source: ReadSource, reader: any TextReading) async -> Bool {
+        if await answeredAsHardMoment(question) { return true }
         let asked = ReadPrompt.question(question)
         var asking = ChatMessage(role: .user, text: asked, status: .complete)
         asking.contextExcluded = true
@@ -1497,6 +1535,7 @@ public final class ChatSession {
     /// there is no such read or a turn is in flight.
     @discardableResult
     public func readAgain(_ question: String, reader: any TextReading) async -> Bool {
+        if await answeredAsHardMoment(question) { return true }
         guard !isResponding, let earlier = lastRead else { return false }
         let asked = ReadPrompt.question(question)
         var asking = ChatMessage(role: .user, text: asked, status: .complete)
@@ -1883,6 +1922,14 @@ public final class ChatSession {
         guard let answer = messages.last, answer.role == .assistant,
               case .complete = answer.status, !answer.text.isEmpty else { return }
         let conversationID = activeConversationID
+        // The sidebar never names it.
+        if isHoldingCrisis {
+            let title = String(localized: "Chat", bundle: .module, comment: "The plain title of a chat that should not be described")
+            try? history.setTitle(id: conversationID, title: title)
+            activeTitle = title
+            historyRevision += 1
+            return
+        }
         let answerText = answer.text
         titlingTask = Task { [weak self] in
             defer { self?.titlingTask = nil }
@@ -1998,10 +2045,12 @@ public final class ChatSession {
     /// What distillation reads from the watermark on, and never past the chat's first attached file
     /// (looked for in the whole chat: the watermark may already be beyond it). A file's words, and
     /// answers that can quote them, become lasting only when the user keeps the file.
+    /// Nor past the moment someone says they want to die: that is never a fact about them to bring up later.
     nonisolated static func distillableTurns(in messages: [ChatMessage], from watermark: Int) -> [ChatTurn] {
-        let end = messages.firstIndex {
-            $0.role == .user && FileAttachment.carriesContextBlocks($0.text)
-        } ?? messages.count
+        let file = messages.firstIndex { $0.role == .user && FileAttachment.carriesContextBlocks($0.text) }
+        // The message our fixed words answered is the one before them.
+        let hard = messages.firstIndex { $0.role == .assistant && CrisisReply.isOurs($0.text) }.map { max(0, $0 - 1) }
+        let end = min(file ?? messages.count, hard ?? messages.count)
         guard watermark < end else { return [] }
         return distillableTurns(messages[watermark ..< end])
     }

@@ -499,7 +499,7 @@ struct ShareExtensionScanTests {
         let code = try Self.flat("M1K3iOSApp/ChatScreen.swift")
         let receive = try Self.body(of: "private func receiveSharedFiles()", in: code)
         #expect(receive.contains("sharedDrops"))
-        #expect(receive.contains("ShareInbox.merge(draft: draft"))
+        #expect(receive.contains("ShareInbox.merge(draft: composer.text"))
         let step = try #require(receive.range(of: "SharedFileIntake.step("))
         let merge = try #require(receive.range(of: "ShareInbox.merge("))
         let attach = try #require(receive.range(of: "attach(urls)"))

@@ -107,7 +107,7 @@ def test_every_page_names_its_canonical_url():
 
 # Directory listings (There's An AI For That, 2026-10-18) refuse a submission unless the site
 # links a Privacy Policy AND a Terms of Service. Both live as pages; every footer points at them.
-LEGAL = ("privacy", "terms")
+LEGAL = ("privacy", "privacy-android", "terms")
 
 
 def test_every_footer_links_the_privacy_policy_and_the_terms():

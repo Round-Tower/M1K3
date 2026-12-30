@@ -208,7 +208,8 @@ extension AppEnvironment {
             }
             // Honest provenance on an interim (Mini-fronted) answer, pinned at
             // send time: the caller asked the selected brain and got Mini.
-            guard gate == .interim else { return answer }
+            // No brain wrote the fixed words for someone in danger, so none is named after them.
+            guard gate == .interim, !CrisisReply.isOurs(answer) else { return answer }
             return answer
                 + "\n\n(Mini answered this while \(interimBrainName) finishes loading.)"
         } catch is TimeoutError {

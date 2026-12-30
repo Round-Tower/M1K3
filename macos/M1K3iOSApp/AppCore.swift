@@ -1074,6 +1074,8 @@ final class AppCore {
             self?.avatar.noteOwnMemoryPocketed(title: caption)
         }
         chat.onAttachmentsDiscarded = { [weak self] in self?.photoMemory.forget($0) }
+        // Someone said they want to die: no "Enjoying M1K3?" for the same quiet days a crash gets.
+        chat.onHardMoment = { [reviewLedger] in reviewLedger.recordCrash(at: Date()) }
         // Stamp each answer with the brain that rendered it, read at finalization (the Mac's
         // AppEnvironment rule), so a rating made later still names who answered. PCC answers
         // stamp themselves in ChatSession.
@@ -1555,7 +1557,7 @@ final class AppCore {
             let instructionTokens = try await provider.tokenCount(
                 forInstructions: M1K3Persona.miniSystemPrompt
             )
-            measuredMiniReserve.withLock { $0 = instructionTokens }
+            measuredMiniReserve.withLock { $0 = max(instructionTokens, HistoryBudgetPolicy.miniReserveFloor) }
             log.notice("afm token budget: persona=\(instructionTokens, privacy: .public) tokens (measured)")
         } catch {
             log.notice("afm token budget: measurement failed, using conservative fallback")
@@ -1823,12 +1825,12 @@ final class AppCore {
         if case .failed? = answer?.status {
             avatar.setActivity(.error)
         } else {
-            avatar.setEmotion(.happy)
+            if !chat.isHoldingCrisis { avatar.setEmotion(.happy) } // no bright face after "I want to die"
             // Still reading the answer aloud: the last sentence rests it (`restAfterAnswer`).
             if case .speaking = avatar.state.activity {} else { avatar.resetToIdle() }
             // A real, unstopped answer counts toward the rating ask;
             // ChatScreen consumes it when it's earned.
-            if let answer, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: answer.interrupted == true) {
+            if let answer, !chat.isHoldingCrisis, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: answer.interrupted == true) {
                 reviewLedger.recordCompletedTurn()
             }
         }
@@ -1839,7 +1841,7 @@ final class AppCore {
     private func playTurnEarcon(_ answer: ChatMessage?) {
         if case .failed? = answer?.status {
             soundEffects.play(.error)
-        } else if let answer, answer.interrupted != true {
+        } else if let answer, answer.interrupted != true, !chat.isHoldingCrisis {
             soundEffects.play(.answerLanded)
         }
     }
@@ -2058,6 +2060,19 @@ final class AppCore {
                 guard BrainTier(persisted: raw) == .pocket, Self.mlxAvailable, !Self.homeBrainLive.withLock({ $0 })
                 else { return nil }
                 return Self.liveEgressFacts()
+            },
+            // The first hello on Mini (Apple's or our own) is answered in our words: with nothing to pick up, it
+            // made up a past (`OpeningReply`). Lil has its own introduction, and Home answers with the Mac's brain.
+            openingFactsProvider: {
+                let tier = BrainTier(persisted: UserDefaults.standard.string(forKey: Self.selectedBrainKey) ?? "")
+                guard let tier, tier == .mini || tier == .pocket, !Self.homeBrainLive.withLock({ $0 }) else { return nil }
+                return OpeningReply.Facts(
+                    webSearch: Self.webToolsAllowedNow(), seesPictures: tier.supportsImageInput,
+                    remembers: Self.memoryAutoCaptureEnabled(),
+                    spoken: UserDefaults.standard.bool(forKey: VoiceModeDefaults.activeKey),
+                    newcomer: UserDefaults.standard.integer(forKey: ReviewPromptLedger.turnsKey) < OpeningReply.Facts.newcomerTurns,
+                    isMini: tier == .mini
+                )
             },
             appStateProvider: { Self.appStateLine(afm: afm) },
             // The Mac's tool router, mirrored. Every brain takes it (Kev, 2026-11-02): without it Lil's every

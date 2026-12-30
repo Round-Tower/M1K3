@@ -48,6 +48,7 @@
 //  `thinkingComponents`. Confidence 0.8.
 //  Review: Kev + claude-opus-5-5, 2026-11-28 — the seed render passes the provider's `liquidFamily`. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a turn starts from the web check's reading when there is one (`SharedReadSlot`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `maxTokens`, for a pick of one line. Confidence 0.9.
 
 import Foundation
 import MLX
@@ -57,14 +58,17 @@ extension MLXBrainProvider {
     /// Run one plain turn on `seed`. `onChunk` receives generated text as it
     /// streams; the whole render's token count is what the info line reports
     /// (the seed is part of the context the model sees, not free).
+    /// Returns whether it stopped at the token limit, mid-sentence.
+    @discardableResult
     func runSeededPlainTurn(
         container: ModelContainer,
         seed: PersonaPrefixSnapshot,
         persona: String,
         prompt: String,
         label: String,
+        maxTokens: Int? = nil,
         onChunk: @escaping @Sendable (String) -> Void
-    ) async throws {
+    ) async throws -> Bool {
         // `persona` is the KEY's own text — the caller derives the key once and
         // hands both the snapshot and its text over, so a profile or date line
         // landing between the two reads cannot make the render disagree with
@@ -73,7 +77,9 @@ extension MLXBrainProvider {
         let seedInputs = MLXToolMapping.seedInputs(
             persona: persona, specs: nil, format: resolvedToolCallFormat ?? .json, liquid: liquidFamily
         )
-        let parameters = generateParameters
+        var turnParameters = generateParameters
+        if let maxTokens { turnParameters.maxTokens = maxTokens }
+        let parameters = turnParameters
         let thinkBudget = thinkBudgetTokens(parameters: parameters)
         let waitPenalty = thinkWaitPenalty()
         let thinkingContext = thinkingAdditionalContext
@@ -88,7 +94,7 @@ extension MLXBrainProvider {
         }
         let box = SeedBox(seed: seed)
 
-        try await container.perform { context in
+        return try await container.perform { context in
             let prepared = try await context.processor.prepare(
                 input: UserInput(
                     chat: [
@@ -183,16 +189,19 @@ extension MLXBrainProvider {
                     input: input, cache: cache, parameters: parameters, context: context, components: components
                 )
             }
+            var ranOut = false
             for await event in stream {
                 switch event {
                 case let .chunk(piece):
                     onChunk(piece)
                 case let .info(info):
+                    ranOut = parameters.maxTokens.map { info.generationTokenCount >= $0 } ?? false
                     logGenerationInfo(info, label: label, model: model, totalContextTokens: fullIDs.count)
                 default:
                     break
                 }
             }
+            return ranOut
         }
     }
 }

@@ -18,7 +18,6 @@ import app.m1k3.ai.assistant.memory.MemoryManager
 import app.m1k3.ai.assistant.platform.DeviceInfoProviderInterface
 import app.m1k3.ai.assistant.platform.PreferencesStoreInterface
 import app.m1k3.ai.assistant.platform.getDeviceTier
-import app.m1k3.ai.assistant.tools.ToolExecutionDataSource
 import app.m1k3.ai.assistant.utils.Logger
 import app.m1k3.ai.domain.ai.BigEngineChoice
 import app.m1k3.ai.domain.ai.BrainConfig
@@ -145,8 +144,6 @@ class ChatScreenViewModel(
     private val userNameProvider: (() -> String?)? = null,
     /** M1K3's hello for an empty chat; null is this phone's own ([greeterOnThisPhone]). A test hands in a fixed morning. */
     greeter: Greeter? = null,
-    // Tool execution history (optional — logs every tool call for analytics)
-    private val toolExecutionDataSource: ToolExecutionDataSource? = null,
     // The brain actually loaded into [aiEngine] (platform-injected). Without
     // this, ChatUiState's default (LlmModel.default = Lil) is what Settings'
     // Brain section shows as selected — regardless of which tier onboarding
@@ -2127,7 +2124,6 @@ class ChatScreenViewModel(
 
                     is ChatEvent.ToolsExecuted -> {
                         handleToolsExecuted(event)
-                        persistToolExecutions(event.results, prompt)
                     }
 
                     is ChatEvent.Complete -> {
@@ -2210,60 +2206,6 @@ class ChatScreenViewModel(
         }
 
         logger.i { "Tools executed: ${executedResults.size}, pending confirmations: ${pendingConfirmations.size}" }
-    }
-
-    @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
-    private fun persistToolExecutions(
-        results: List<ToolResult>,
-        userQuery: String,
-    ) {
-        val ds = toolExecutionDataSource ?: return
-        val now = Clock.System.now().toEpochMilliseconds()
-        viewModelScope.launch(Dispatchers.IO) {
-            results.forEach { result ->
-                try {
-                    val id =
-                        kotlin.uuid.Uuid
-                            .random()
-                            .toString()
-                    when (result) {
-                        is ToolResult.Success -> {
-                            ds.record(
-                                id = id,
-                                toolId = result.toolId,
-                                query = userQuery,
-                                result = result.output,
-                                success = true,
-                                errorMessage = null,
-                                executionTimeMs = result.executionTimeMs,
-                                timestamp = now,
-                                messageId = null,
-                                projectId = projectId,
-                            )
-                        }
-
-                        is ToolResult.Failure -> {
-                            ds.record(
-                                id = id,
-                                toolId = result.toolId,
-                                query = userQuery,
-                                result = null,
-                                success = false,
-                                errorMessage = result.error.displayMessage,
-                                executionTimeMs = result.executionTimeMs,
-                                timestamp = now,
-                                messageId = null,
-                                projectId = projectId,
-                            )
-                        }
-
-                        is ToolResult.RequiresConfirmation -> { /* skip */ }
-                    }
-                } catch (e: Exception) {
-                    logger.w { "Failed to persist tool execution: ${e.message}" }
-                }
-            }
-        }
     }
 
     private fun handleToolsComplete(event: ChatEvent.Complete) {

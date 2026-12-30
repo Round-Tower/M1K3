@@ -71,6 +71,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — a Debug build names the model behind each brain (`withDebugModel`, Kev's ask). Release unchanged.
 //  Review: Kev + claude-opus-5.6, 2026-12-24 — every build names it now (`modelLine`).
 //  Review: Kev + claude-opus-5.5, 2026-12-06 — EnergyReceiptSection after Brain at Home (#696 Phase 3: no number on a phone).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — "Tell us what's wrong" beside the rating link. Confidence 0.75 (verify on the phone).
 
 #if canImport(DeclaredAgeRange)
     @preconcurrency import DeclaredAgeRange
@@ -87,6 +88,8 @@ struct SettingsScreen: View {
     @AppStorage(AppCore.webSearchEnabledKey) private var webSearchEnabled = true
     @AppStorage(AppCore.spokenLookKey) private var spokenLook = true
     @AppStorage(PersistedAgeBandProvider.defaultsKey) private var ageBandRaw: String?
+    /// "Tell us what's wrong", waiting on its sheet.
+    @State private var feedbackDraft: SnagDraft?
     /// Why the last "Set up" came back without an answer — shown under the button.
     @State private var ageRangeFailure: AgeRangeRequestFailure?
     @AppStorage(ReadingMode.storageKey) private var readingModeRaw = ReadingMode.standard.rawValue
@@ -112,6 +115,10 @@ struct SettingsScreen: View {
                 }
         }
         .navigationTitle("Settings")
+        // On the screen, not the row: a row leaves the lazy list when the keyboard moves it, and takes its sheet with it.
+        .sheet(item: $feedbackDraft) { draft in
+            SnagReportSheet(draft: draft, onDone: { feedbackDraft = nil })
+        }
     }
 
     private static let groundingID = "grounding"
@@ -242,6 +249,11 @@ struct SettingsScreen: View {
             Section {
                 LabeledContent("Version", value: appVersion)
                 Link("m1k3.app", destination: URL(string: "https://m1k3.app")!)
+                // Whatever anyone thinks of M1K3 (the age bands the reports are withheld from aside), and never a step on the way to the rating link: Apple counts filtered
+                // feedback as review manipulation (guideline 3).
+                if AgeAppropriateness.fieldReportAllowed(for: AgeBand(persisted: ageBandRaw)) {
+                    Button("Tell us what's wrong") { feedbackDraft = core.feedbackDraft() }
+                }
                 // The manual door beside the earned prompt (ReviewPromptPolicy) —
                 // user-initiated, so it bypasses the ledger on purpose.
                 Link(

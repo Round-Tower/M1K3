@@ -23,6 +23,7 @@
 #
 # Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.8, Prior: none (new file).
 # Context: the 2.0 iPhone/iPad set, where every frame shows a real answer.
+# Review: Kev + claude-opus-5-6, 2026-12-28 — `onboarding` launches with no brain chosen, so it shows the picker.
 set -euo pipefail
 
 source ${0:A:h}/l10n-args.zsh
@@ -58,11 +59,12 @@ for plate in "$@"; do
   started=$(date "+%Y-%m-%d %H:%M:%S")
   run="sim-$plate-$(date +%s)"        # an empty root per plate: one plate's keepings never reach the next
   xcrun simctl terminate "$udid" app.m1k3 2>/dev/null || true
+  chosen=YES; [[ $plate == onboarding ]] && chosen=NO      # YES opens the chat, and the shot looks like a success
   SIMCTL_CHILD_M1K3_SCREENGRAB=1 SIMCTL_CHILD_M1K3_SCREENGRAB_PLATE=$plate SIMCTL_CHILD_M1K3_SCREENGRAB_RUN=$run \
   SIMCTL_CHILD_M1K3_SCREENGRAB_QUESTION=${QUESTION:-} SIMCTL_CHILD_M1K3_SCREENGRAB_DOCUMENT=$document \
   SIMCTL_CHILD_M1K3_SCREENGRAB_LINK=${LINK:-} \
     xcrun simctl launch "$udid" app.m1k3 \
-      -hasChosenBrain YES -selectedBrain mini -voiceMode.companion ${faces[$plate]:-PhosphorFox} \
+      -hasChosenBrain $chosen -selectedBrain mini -voiceMode.companion ${faces[$plate]:-PhosphorFox} \
       -companion.shadingStyle off -brainServe.enabled NO -notchHUD.enabled NO -chat.avatarDisplay background \
       -mcpServer.enabled NO -chatEgressAllowed NO -webSearchEnabled ${WEB:-YES} \
       -contextTools.battery NO -contextTools.calendar NO -contextTools.location NO -contextTools.locationPrecise NO \
@@ -85,7 +87,7 @@ for plate in "$@"; do
         echo "✗ $plate: no answer (${line:-nothing logged in three minutes}), no frame taken"; failed=1; continue
       fi
       sleep 3 ;;
-    memories|documents|brain-at-home|privacy-label) sleep 25 ;;
+    memories|documents|brain-at-home|privacy-label|onboarding) sleep 25 ;;
     *) sleep 9 ;;
   esac
   if [[ -n ${BURST:-} ]]; then

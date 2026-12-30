@@ -121,11 +121,15 @@ private final class Counter: Sendable {
     let count = Mutex(0)
 }
 
-private struct OneReadProvider: SharedReading {
+private struct OneReadProvider: SharedReading, OneLineAnswering {
     let name = "one-read"
     let isAvailable = true
     func yesOverNo(after shared: String, asking question: String, next: String) async -> Double? {
         "\(shared)|\(question)|\(next)" == "page|there?|RULES" ? 2.5 : 0
+    }
+
+    func oneLine(instructions: String, message: String) async -> String? {
+        "\(instructions)|\(message)"
     }
 
     let forgotten: Counter
@@ -149,10 +153,12 @@ struct SwappableCapabilityForwardingTests {
         let facade = SwappableInferenceProvider(OneReadProvider(forgotten: forgotten))
         let odds = await (facade as InferenceProvider as? SharedReading)?.yesOverNo(after: "page", asking: "there?", next: "RULES")
         #expect(odds == 2.5)
+        #expect(await (facade as InferenceProvider as? OneLineAnswering)?.oneLine(instructions: "rules", message: "hi") == "rules|hi")
         facade.forgetReading()
         #expect(forgotten.count.withLock { $0 } == 1)
         facade.setProvider(PlainProvider())
         #expect(await facade.yesOverNo(after: "page", asking: "there?", next: "RULES") == nil)
+        #expect(await facade.oneLine(instructions: "rules", message: "hi") == nil)
     }
 
     @Test("token counting reaches the real tokenizer through the façade")

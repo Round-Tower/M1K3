@@ -3,8 +3,10 @@
 //  M1K3AgentToolsTests
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.85. Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `aboutADay`. Confidence 0.9.
 
 import Foundation
+import M1K3Agent
 @testable import M1K3AgentTools
 import M1K3Preview
 import Testing
@@ -61,6 +63,29 @@ struct PagePassagesTests {
         )
         let result = try await tool.execute(input: ["query": "kick-off"])
         return (result.output, result.promptBudget)
+    }
+
+    @Test("asked about a day, the pages and the list say how near a date is; the source keeps its own name")
+    func aboutADay() async throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let page = "Tuesday 29th December Rovers kick-off 19:30 " + Self.filler
+        let web = Web(pages: [page], snippet: "Next up 29 December")
+        let plain = try await search(web, Self.ranker(for: "kick-off")).output
+        #expect(!plain.contains("(tomorrow)"))
+        let dated = try await AskedDay.$today.withValue(today) { try await search(web, Self.ranker(for: "kick-off")).output }
+        #expect(dated.contains("Next up 29 December (tomorrow)") && dated.contains("Tuesday 29th December (tomorrow) Rovers"))
+        #expect(dated.contains("1. Hit 0 — https://site0.example/a?x=1&y=2"))
+    }
+
+    @Test("the asked day's lines are read last, whole, whatever the passages were")
+    func theDaysLinesComeLast() async throws {
+        let today = try #require(ISO8601DateFormatter().date(from: "2026-12-28T12:00:00Z"))
+        let page = "kick-off \(Self.filler)</p><p>Sun 27 Dec</p><p>Rovers 24 Wanderers 7 full time</p><p>Sat 19 Dec</p><p>Rovers 39 United 14 full time"
+        let read = try await AskedDay.$today.withValue(today) {
+            try await AskedDay.$days.withValue([-1: nil]) { try await search(Web(pages: [page]), Self.ranker(for: "kick-off")) }
+        }
+        #expect(read.output.hasSuffix("the pages above have:\nsite0.example:\nSun 27 Dec (yesterday)\nRovers 24 Wanderers 7 full time"))
+        #expect(try #require(read.budget) >= read.output.count)
     }
 
     @Test("a page's opening is cut on whole words, ten passages at most")

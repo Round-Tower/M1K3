@@ -274,16 +274,15 @@ struct EgressDisclosureTests {
         #expect(!EgressDisclosure.applies(to: "the pirate and the leaven"))
     }
 
-    /// Every chateval fixture and every ramble probe. A hit is a turn that carries the clause: the two real
+    /// Every chateval fixture and a few plain asks. A hit is a turn that carries the clause: the two real
     /// privacy asks must; the named ordinary asks (a maths word problem, the marathon record, a plant leak, a
     /// capital) must not; and the rest stays under a ceiling, because every false positive is a turn that keeps
     /// the old opener. First run (2026-11-05): 8 of 127 fixtures (chat-what-leaves, interview-why-trust, and six
     /// that say "share", "uploaded", "stored", "data" or "secure"), 1 of 13 probes. Not an exact pin: a fixture
     /// edit that says "data" must not fail an unrelated PR.
-    @Test("the cue list scored on the fixtures and the ramble probes: privacy asks hit, ordinary asks miss")
+    @Test("the cue list scored on the fixtures and plain asks: privacy asks hit, ordinary asks miss")
     func appliesScoredOnTheFixtures() {
         let fixtureHits = ChatEvalFixtures.all.filter { EgressDisclosure.applies(to: $0.prompt) }.map(\.id)
-        let probeHits = MiniRambleEvalTests.probes.filter { EgressDisclosure.applies(to: $0.question) }.map(\.id)
         for id in ["chat-what-leaves", "interview-why-trust"] {
             #expect(fixtureHits.contains(id), "\(id) must carry the clause")
         }
@@ -291,8 +290,10 @@ struct EgressDisclosureTests {
             #expect(!fixtureHits.contains(id), "\(id) must not carry the clause")
         }
         #expect(fixtureHits.count * 10 <= ChatEvalFixtures.all.count, "\(fixtureHits.joined(separator: ", "))")
-        #expect(probeHits.contains("private"))
-        #expect(!probeHits.contains("make") && !probeHits.contains("capital") && !probeHits.contains("yo"))
+        #expect(EgressDisclosure.applies(to: "Is my data private?"))
+        for ask in ["Is it ready now?", "make me a simple web page that says hello", "What's the capital of Australia?", "yo"] {
+            #expect(!EgressDisclosure.applies(to: ask), "\(ask)")
+        }
     }
 
     /// 2026-11-29: Pocket shows the clause's answer as is on a plain "what leaves?" ask. One builder for both,

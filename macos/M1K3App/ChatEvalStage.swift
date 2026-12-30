@@ -172,6 +172,7 @@
 //  the second-message kind is offered the Mac's readings too. Empty for every other kind. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the web-answer kind runs the live path with its own search result. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `_ROUTER_CHECK` (`toolChecksLookups`). Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `_ROUTER_DAYS` (`toolDayWords`). Confidence 0.85.
 
 import Foundation
 
@@ -386,10 +387,8 @@ enum ChatEvalStage {
     }
 
     /// The Mini persona A/B (M1K3_SELFTEST_CHATEVAL_MINI_PERSONA=full): Mini
-    /// runs on the untrimmed standard prompt, FOLLOW-UPS included, the shape it
-    /// shipped before the 2026-09-12 trim. Unset runs the provider's default,
-    /// the trimmed `miniSystemPrompt`. One build measures both arms, so the
-    /// trim's gate is same-session and same-power.
+    /// runs on the whole standard prompt, the one Lil and Big get. Unset runs the
+    /// provider's default, its own few lines (`miniSystemPrompt`).
     private static var miniFullPersona: Bool {
         SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_MINI_PERSONA") == "full"
     }
@@ -457,7 +456,8 @@ enum ChatEvalStage {
         // read on a turn it reads as local (`toolSearchHead`, #713); `_ROUTER_QUICK=1` lets the quick pick answer
         // before all of them (`toolQuickPick`); `_ROUTER_LAST_MESSAGE=1` tells Apple's picker what the user said before
         // (`toolPickerSeesLastMessage`); `_ROUTER_CHECK=1` checks a web search for the answer first, on Lil only as in the
-        // app, and `=all` on any brain (`toolChecksLookups`).
+        // app, and `=all` on any brain (`toolChecksLookups`); `_ROUTER_DAYS=1` tells it which day is meant (`toolDayWords`);
+        // `_ROUTER_LIL_PICK=1` lets Lil name the web before Apple's picker does (`toolLilPicksWeb`).
         let stubs: [any AgentTool] = SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_TOOLS") == "none" ? []
             : fixture.kind == .webAnswer ? Self.palette(ChatEvalStubPalette.specs(webText: fixture.webText ?? "", now: Date()))
             : fixture.kind == .secondMessage ? Self.palette(ChatEvalStubPalette.secondMessageSpecs) : toolPalette
@@ -491,7 +491,9 @@ enum ChatEvalStage {
                 noneToAgent: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_NONE_AGENT") == "1",
                 quickPick: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK") == "1",
                 seesLastMessage: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE") == "1",
-                checksLookups: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHECK").map { $0 == "all" || ($0 == "1" && thinking.isLil) } ?? false
+                checksLookups: SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_CHECK").map { $0 == "all" || ($0 == "1" && thinking.isLil) } ?? false,
+                namesDays: thinking.isLil && SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS") == "1",
+                lilPicksWeb: thinking.isLil && SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_ROUTER_LIL_PICK") == "1"
             )
             plainRoute = { route }
         default:
@@ -555,6 +557,15 @@ enum ChatEvalStage {
             },
             // As the app wires it (2026-11-29): Pocket answers a plain "what leaves?" ask with the facts themselves.
             fixedEgressFactsProvider: { Self.tierUnderTest.withLock { $0 } == .pocket ? Self.evalEgressFacts : nil },
+            // As the main chat wires it (2026-12-29). `_OPENING=0` leaves it out, so the brain's own answer to
+            // "What can you do?" can still be measured.
+            openingFactsProvider: {
+                guard SelfTestEnv.value("M1K3_SELFTEST_CHATEVAL_OPENING") != "0",
+                      let tier = Self.tierUnderTest.withLock({ $0 }), tier == .mini || tier == .pocket else { return nil }
+                return OpeningReply.Facts(
+                    webSearch: Self.evalEgressFacts.webSearch, seesPictures: tier.supportsImageInput, remembers: true, spoken: false
+                )
+            },
             plainRouteProvider: plainRoute
         )
         // The tools the turn ran and the stage that picked them (2026-10-10): the 10-09 arm could
@@ -948,7 +959,7 @@ enum ChatEvalStage {
                 )
                 : AppleFoundationModelsProvider(nativeToolCalling: afmNativeTools)
             guard afm.isAvailable else { return nil }
-            emit("  mini persona: " + (miniFullPersona ? "full (with FOLLOW-UPS)" : "trimmed (miniSystemPrompt)"))
+            emit("  mini persona: " + (miniFullPersona ? "full (the standard prompt)" : "its own (miniSystemPrompt)"))
             provider = afm
         case let .mlx(stockID) where Self.isLiteRTBrain(modelID):
             // A LiteRT-LM audition in this MLX tier's seat (ADR 0013): the same tier cap, the app's

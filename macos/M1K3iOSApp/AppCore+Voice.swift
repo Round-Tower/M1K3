@@ -422,7 +422,7 @@ extension AppCore {
                 spokenAnswerLanguage.begin(seed: spokenSeed(for: question))
                 spokenAnswerLanguage.observe(last.text)
                 // The rating ask counts spoken wins — the phone's main signal.
-                if ReviewPromptPolicy.isWin(answerFailed: false, interrupted: last.interrupted == true) {
+                if !chat.isHoldingCrisis, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: last.interrupted == true) {
                     reviewLedger.recordCompletedTurn()
                 }
                 return .success(last.text)
@@ -554,7 +554,7 @@ extension AppCore {
                 // A refused turn is not a win to rate (the Mac's rule): the folder
                 // tripped, spoke the refusal, and the leak never counts toward the ask.
                 guard !folder.tripped else { return .success(()) }
-                if ReviewPromptPolicy.isWin(answerFailed: false, interrupted: settled.interrupted == true) {
+                if !chat.isHoldingCrisis, ReviewPromptPolicy.isWin(answerFailed: false, interrupted: settled.interrupted == true) {
                     reviewLedger.recordCompletedTurn()
                 }
                 return .success(())

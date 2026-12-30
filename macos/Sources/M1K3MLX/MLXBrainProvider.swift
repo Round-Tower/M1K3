@@ -184,6 +184,7 @@
 //  progressHandler overload is deprecated in 3.33 and only forwarded to it). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — an `InferenceIntent.exact` generation samples `SamplingProfile.exact`. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `sharedRead` (one reading for the web check and the answer); `prefillOutput` is `prefillExactly` with its last odds. Confidence 0.85.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `linePrefix`: the web pick's instructions, kept read (`OneLineAnswering`). Confidence 0.85.
 import Foundation
 import Hub
 import M1K3Inference
@@ -408,6 +409,8 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
     let conversationTail = ConversationTailCache()
     /// A web page read once for the check and the answer after it (`SharedReading`).
     let sharedRead = SharedReadSlot()
+    /// The web pick's instructions, kept read (`OneLineAnswering`).
+    let linePrefix = PersonaPrefixCache(capacity: 3)
     /// Coalesces concurrent builds of the SAME prefix. Measured 2026-08-09:
     /// without it, several callers miss the cache together, serialise on the
     /// ModelContainer, and each pays a full ~13s prefill for a prefix the
@@ -691,6 +694,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         personaPrefix.invalidate()
         conversationTail.invalidate()
         sharedRead.invalidate()
+        linePrefix.invalidate()
         MLXMemoryBudget.reclaim(label: "releaseModel")
     }
 
@@ -704,6 +708,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         personaPrefix.invalidate()
         conversationTail.invalidate()
         sharedRead.invalidate()
+        linePrefix.invalidate()
         MLXMemoryBudget.reclaim(label: "retire \(modelIdentifier)")
     }
 
@@ -717,6 +722,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
         personaPrefix.invalidate()
         conversationTail.invalidate()
         sharedRead.invalidate()
+        linePrefix.invalidate()
         MLXMemoryBudget.reclaim(label: "releaseMemory")
     }
 
@@ -991,10 +997,11 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
 
     /// The actual prefill: renders the system block, prefills it, and STORES it.
     /// Only ever entered once per key at a time (see the coalescer above).
-    private func renderPersonaPrefix(
+    func renderPersonaPrefix(
         container: ModelContainer,
         specs: [ToolSpec]?,
-        key: PersonaCacheKey
+        key: PersonaCacheKey,
+        into store: PersonaPrefixCache? = nil
     ) async throws {
         let persona = key.personaText
 
@@ -1080,7 +1087,7 @@ public final class MLXBrainProvider: InferenceProvider, ModelPreloading, @unchec
             )
             return
         }
-        personaPrefix.store(built.cache, tokenIDs: built.tokenIDs, exact: built.exact, state: built.state, for: key)
+        (store ?? personaPrefix).store(built.cache, tokenIDs: built.tokenIDs, exact: built.exact, state: built.state, for: key)
         let tokens = built.tokenIDs.count
         // Key fingerprint stays in the line: this log is the ONLY way to tell a
         // legitimate second prefix (a different tool palette) from the same one

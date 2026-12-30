@@ -144,6 +144,8 @@ extension AppCore {
     func voiceLook(_ question: String) async -> Bool {
         // Voice mode's turns only: one that lands after the mode was left opens no camera.
         guard voiceLoop != nil else { return false }
+        // Someone in danger is answered, not looked at (`CrisisReply`).
+        guard !chat.isHoldingCrisis, !CrisisReply.staysHere(question) else { return false }
         let eyesOpen = lookCamera.isOpen
         // Eye closed, straight after a look, and the words name the picture: a second look at the kept
         // frame. No camera, and never an ordinary turn (which answered from an unrelated photo note).

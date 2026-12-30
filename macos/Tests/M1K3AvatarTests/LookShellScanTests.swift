@@ -23,7 +23,7 @@
 //  words that asked for the camera. New pins: asking again uses no camera, the search draft is never sent by the
 //  app, a question about the photo is decided before Private Cloud arming, and the web withhold is read where the
 //  tool palette is built.
-//  Review: Kev + claude-opus-5-6, 2026-12-28 — `oneReadingIsForwarded` (`SharedReading`), here for the conformer scan. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `oneReadingIsForwarded` (`SharedReading`, `OneLineAnswering`), here for the conformer scan. Confidence 0.9.
 //
 //  Review: Kev + claude-opus-5.5, 2026-11-22 — the two web pins name `webToolsAllowedNow` (switch AND age band),
 //  stricter than the switch they named. Confidence 0.85.
@@ -128,7 +128,7 @@ struct LookShellScanTests {
         // The chat screen puts the draft in the composer; it never sends it.
         let screen = try Self.code("M1K3iOSApp/ChatScreen.swift")
         let drafting = try Self.body(of: "private func draftSearch()", in: screen)
-        #expect(drafting.contains("draft = text"))
+        #expect(drafting.contains("composer.text = text"))
         #expect(!drafting.contains("core.send("), "a drafted search is the user's to send")
         // A question about the photo is a look before it can be a Private Cloud or local send.
         let send = try Self.body(of: "private func send()", in: screen)
@@ -240,6 +240,8 @@ struct LookShellScanTests {
     @Test("the brain that reads a page once is reached through both façades")
     func oneReadingIsForwarded() throws {
         #expect(try Self.conformers(of: "SharedReading") == Self.onDevice.subtracting(["AppleFoundationModelsProvider"]))
+        // The web pick's line is asked for the same way.
+        #expect(try Self.conformers(of: "OneLineAnswering") == Self.onDevice.subtracting(["AppleFoundationModelsProvider"]))
     }
 
     private static let onDevice: Set<String> = [

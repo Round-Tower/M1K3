@@ -6,6 +6,7 @@ a Game of Life field, textless.
     python3 tools/site/event_art.py --palette halloween                 # both JPEGs + a spec check
     python3 tools/site/event_art.py --palette halloween --guides        # + proofs with the safe area drawn
     python3 tools/site/event_art.py --palette halloween --check         # spec-check what's in --out
+    python3 tools/site/event_art.py --palette lunar-new-year            # the same for Lunar New Year
 
 Writes `event-card-1920x1080.jpg` and `event-details-1080x1920.jpg`, the stills
 tools/asc/events.py uploads when a slot has no video, into marketing/events/<palette>/
@@ -15,7 +16,9 @@ there). JPEG at quality 90, sRGB-tagged, exact pixel sizes.
 Palettes: `phosphor` is the default and is the store creative's own (white phosphor on
 the hero's black), so a future event starts from the brand; `halloween` is the app's
 seasonal look, colour for colour (PUMPKIN fox, EMBER halo, VIOLET thought, NIGHT sky),
-plus a harvest moon made of the field's own cells with Life gliders for bats.
+plus a harvest moon made of the field's own cells with Life gliders for bats;
+`lunar-new-year` is the app's look too (VERMILION fox, FIRECRACKER gold), with Life's
+pulsars for fireworks and no moon, because the feast is the new moon's.
 
 Specs: Apple's media table (developer.apple.com/help/app-store-connect/reference/
 in-app-event-media-and-audio-specifications, read 2026-10-11): card 16:9 at 1920×1080 to
@@ -37,6 +40,9 @@ Review: Kev + claude-opus-5-5, 2026-10-14 — docstring only: Halloween's slots 
 (a 3D render from the private motion project), so these stills are the fallback events.py
 uploads when a slot has no video, and the default --out would overwrite the stills that sit
 beside the videos. Confidence unchanged (0.7).
+Review: Kev + claude-opus-5.6, 2026-12-28 — `lunar-new-year`: its spec had copy and no art. The
+colours are pinned to PhosphorTreatment.swift by test. Confidence 0.75: both canvases read by eye,
+not yet in ASC's event preview.
 """
 from __future__ import annotations
 
@@ -79,6 +85,8 @@ from store_creative import (
 
 # The app's Halloween look (shared with the app's theme — exact, never "close enough").
 PUMPKIN, EMBER, VIOLET, HALLOWEEN_NIGHT = "#FF8A1F", "#FFB347", "#9B5CFF", "#0A0610"
+# The app's Lunar New Year look (PhosphorTreatment.swift: rest, speaking, listening), on a night of its own.
+VERMILION, FIRECRACKER, TANGERINE, LUNAR_NIGHT = "#FF5A3C", "#FFD700", "#FF9A3C", "#0D0506"
 
 JPEG_QUALITY = 90
 SRGB_ICC = Path("/System/Library/ColorSync/Profiles/sRGB Profile.icc")
@@ -100,6 +108,7 @@ class Palette:
     moon: str | None = None               # the moon's cells; None = no moon
     moon_glow: str | None = None
     bat: str | None = None                # the gliders' silhouette against the moon
+    burst: str | None = None              # the fireworks' cells; None = no fireworks
     body_opacity: float = 0.0             # a solid fox behind the strokes (in the night colour), so a moon can't show through it
 
 
@@ -110,6 +119,10 @@ PALETTES = {
     "halloween": Palette("halloween", (HALLOWEEN_NIGHT,) * 3, VIOLET, 0.07, PUMPKIN, VIOLET, EMBER, EMBER,
                          (EMBER, PUMPKIN, VIOLET, VIOLET), life_gain=0.85,
                          moon=EMBER, moon_glow=PUMPKIN, bat=HALLOWEEN_NIGHT, body_opacity=0.85),
+    # Sparks fall gold and cool to red. No moon: the feast is the night of the new one. No zodiac animal either.
+    "lunar-new-year": Palette("lunar-new-year", (LUNAR_NIGHT,) * 3, VERMILION, 0.07, VERMILION, TANGERINE, VERMILION, VERMILION,
+                              (FIRECRACKER, TANGERINE, VERMILION, VERMILION), life_gain=0.7,
+                              burst=FIRECRACKER, body_opacity=0.85),
 }
 DEFAULT_PALETTE = "phosphor"
 
@@ -134,13 +147,16 @@ class Layout:
     shift: float                          # its centre's offset across, in fox widths
     moon: tuple[float, float, float]      # centre (fox widths from the fox's centre, fox heights from its top), radius in fox heights
     bats: tuple[tuple[float, float, int], ...]   # each glider: (x, y) as fractions of the moon's radius from its centre, phase
+    bursts: tuple[tuple[int, int, int], ...]     # each firework: its top row and left column on the field, phase
 
 
 LAYOUTS = {
     "event-card": Layout(fill=0.64, floor=0.97, shift=-0.08, moon=(0.28, 0.22, 0.68),
-                         bats=((-0.42, -0.40, 0), (-0.02, -0.66, 1), (0.40, -0.30, 2))),
+                         bats=((-0.42, -0.40, 0), (-0.02, -0.66, 1), (0.40, -0.30, 2)),
+                         bursts=((6, 3, 1), (2, 51, 2))),
     "event-details": Layout(fill=0.80, floor=0.97, shift=0.0, moon=(0.08, -0.36, 0.78),
-                            bats=((-0.46, -0.38, 0), (0.0, -0.66, 1), (0.42, -0.24, 2))),
+                            bats=((-0.46, -0.38, 0), (0.0, -0.66, 1), (0.42, -0.24, 2)),
+                            bursts=((6, 2, 1), (3, 19, 2))),
 }
 
 POSE = 30          # the Survey frame the stills hold (of 180 in a turn; chosen by eye)
@@ -161,6 +177,26 @@ def glider_phases() -> tuple[tuple[tuple[int, int], ...], ...]:
     for _ in range(4):
         cells = np.argwhere(board > 0)
         out.append(tuple(sorted((int(r), int(c)) for r, c in cells - cells.min(0))))
+        board = life_step(board)
+    return tuple(out)
+
+
+PULSAR_ARMS, PULSAR_LINES = (2, 3, 4, 8, 9, 10), (0, 5, 7, 12)
+
+
+@cache
+def pulsar_phases() -> tuple[tuple[tuple[int, int], ...], ...]:
+    """The pulsar's three phases, each normalised to its own top-left, by stepping B3/S23.
+    Four-fold and burst-shaped, it is what Life has for a firework. The art uses phases 1 and 2:
+    phase 0 reads as a cross."""
+    board = np.zeros((21, 21), np.uint8)
+    for line in PULSAR_LINES:
+        for arm in PULSAR_ARMS:
+            board[line + 4, arm + 4] = board[arm + 4, line + 4] = 1
+    out = []
+    for _ in range(3):
+        cells = np.argwhere(board > 0)
+        out.append(tuple((int(r), int(c)) for r, c in cells - cells.min(0)))
         board = life_step(board)
     return tuple(out)
 
@@ -195,7 +231,8 @@ def guides_name(canvas: Canvas) -> str:
 
 class EventScene:
     """One still: the fox fitted to the canvas's safe area, the field at its pitch, and in a
-    palette with a moon, the moon behind the fox with gliders crossing it."""
+    palette with a moon, the moon behind the fox with gliders crossing it; in one with
+    fireworks, pulsars in the sky around it."""
 
     def __init__(self, canvas: Canvas, palette: Palette) -> None:
         self.canvas, self.palette = canvas, palette
@@ -226,6 +263,14 @@ class EventScene:
             for bx, by, phase in lay.bats:
                 row, col = int((cy + by * r) // self.pitch), int((cx + bx * r) // self.pitch)
                 self.bats.append([(row + dr, col + dc) for dr, dc in glider_phases()[phase % 4]])
+        self.bursts = [[(row + dr, col + dc) for dr, dc in pulsar_phases()[phase % 3]]
+                       for row, col, phase in lay.bursts] if palette.burst else []
+
+    def _burst_circle(self, cells: list[tuple[int, int]]) -> tuple[float, float, float]:
+        """Centre and radius of a firework, in pixels."""
+        rows, cols = zip(*cells)
+        p = self.pitch
+        return ((min(cols) + max(cols) + 1) * p / 2, (min(rows) + max(rows) + 1) * p / 2, (max(cols) - min(cols) + 1) * p / 2)
 
     def fox_points(self) -> np.ndarray:
         """The fox's vertices, in half-pixel integers."""
@@ -242,6 +287,10 @@ class EventScene:
         if self.moon:
             cx, cy, r = self.moon
             moon = min(1.0, max(0.1, (math.hypot(x - cx, y - cy) / r - 0.9) / 0.3))
+        sky = 1.0
+        for cells in self.bursts:                               # a firework reads alone too
+            cx, cy, r = self._burst_circle(cells)
+            sky = min(sky, max(0.0, (math.hypot(x - cx, y - cy) / r - 1.1) / 0.4))
         W, H = self.canvas.w, self.canvas.h
         _, top, _, height = self.canvas.safe
         bottom, quiet = top + height, H * 2 / 3
@@ -255,7 +304,7 @@ class EventScene:
         else:
             band = QUIET * (1 - (y - quiet) / (H - quiet))
         corner = math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)) / math.sqrt(2)
-        return FIELD_GAIN * self.palette.life_gain * fox * moon * band * (1 - 0.6 * corner * corner)
+        return FIELD_GAIN * self.palette.life_gain * fox * moon * sky * band * (1 - 0.6 * corner * corner)
 
     # ── layers ──
     def _cell(self, r: int, c: int) -> str:
@@ -298,6 +347,22 @@ class EventScene:
                 f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{pal.moon}" fill-opacity=".07"/>'
                 f'<g fill="{pal.moon}" filter="url(#lifeglow)">{cells}</g>'
                 f'<path d="{bats}" fill="{pal.bat}" fill-opacity=".92"/>')
+
+    def _bursts(self) -> str:
+        out = []
+        for i, cells in enumerate(self.bursts):
+            cx, cy, r = self._burst_circle(cells)
+            groups: dict[float, list[str]] = {}
+            for row, col in cells:                              # brightest at the heart, fading as sparks do
+                d = math.hypot((col + 0.5) * self.pitch - cx, (row + 0.5) * self.pitch - cy) / r
+                groups.setdefault(round((0.85 - 0.45 * min(1.0, d)) / 0.05) * 0.05, []).append(self._cell(row, col))
+            sparks = "".join(f'<path d="{"".join(d)}" fill-opacity="{o:.2f}"/>' for o, d in sorted(groups.items()))
+            out.append(f'<radialGradient id="burst{i}" cx="{cx:.1f}" cy="{cy:.1f}" r="{r * 1.5:.1f}" gradientUnits="userSpaceOnUse">'
+                       f'<stop offset="0" stop-color="{self.palette.burst}" stop-opacity=".16"/>'
+                       f'<stop offset="1" stop-color="{self.palette.burst}" stop-opacity="0"/></radialGradient>'
+                       f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * 1.5:.1f}" fill="url(#burst{i})"/>'
+                       f'<g fill="{self.palette.burst}" filter="url(#lifeglow)">{sparks}</g>')
+        return "".join(out)
 
     def _body(self) -> str:
         if not self.palette.body_opacity:
@@ -343,6 +408,7 @@ class EventScene:
 <rect width="{W}" height="{H}" fill="url(#bg)"/>
 <rect width="{W}" height="{H}" fill="url(#led)" mask="url(#ledmask)"/>
 {self._moon()}
+{self._bursts()}
 <g filter="url(#lifeglow)">{self._life()}</g>
 {self._body()}
 <circle cx="{fx:.1f}" cy="{fy + 30 * k:.1f}" r="{300 * k:.1f}" fill="url(#halo)"/>

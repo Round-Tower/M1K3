@@ -1242,7 +1242,10 @@ final class AppEnvironment {
             recentActivity: recentActivityHook,
             ageBandProvider: Self.ageBandProvider,
             // Cool Head's line (#697): only this responder takes it (AppEnvironment+ChatHistory).
-            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } }
+            turnNoteProvider: { Self.coolHeadNote.withLock { $0.take() } },
+            openingFactsProvider: { [interimRuntimeOverride] in
+                Self.openingFacts(miniIsStandingIn: interimRuntimeOverride.value != nil)
+            }
         )
 
         // TTS seam: Built-in Apple voice wrapped in a swappable façade so the
@@ -1407,6 +1410,8 @@ final class AppEnvironment {
             self?.avatar.noteOwnMemoryPocketed(title: caption)
         }
         chat.onAttachmentsDiscarded = { [weak self] in self?.photoMemory.forget($0) }
+        // Someone said they want to die: no "Enjoying M1K3?" for the same quiet days a crash gets.
+        chat.onHardMoment = { [reviewLedger] in reviewLedger.recordCrash(at: Date()) }
 
         // Warm a restored MLX brain (Lil/Big) on launch so it's ready to answer;
         // Mini (Apple) needs nothing. Setting selectedRuntime drives the existing
@@ -1638,7 +1643,7 @@ final class AppEnvironment {
                 // The answer is home — a settled resolve to the tonic. Muted by the
                 // gate while auto-speak is mid-sentence, so it only sounds when the
                 // finish is otherwise silent.
-                soundEffects.play(.answerLanded)
+                if !chat.isHoldingCrisis { soundEffects.play(.answerLanded) }
                 surfaceCodeArtifact(from: answer.text)
                 // Successful answer: ping if the user tabbed away during a long think
                 // (opt-in, backgrounded-only — the policy decides). Failures don't ping.
@@ -1649,6 +1654,11 @@ final class AppEnvironment {
             }
         } else {
             answerFailed = false // stopped before a token — nothing to surface, nothing to ping
+        }
+        // Nothing is offered or counted beside someone's hardest moment (`CrisisReply`).
+        if chat.isHoldingCrisis, !answerFailed {
+            if case .speaking = avatar.state.activity {} else { avatar.resetToIdle() }
+            return
         }
         // The between-turns beat for the capability ladder: failures and
         // long/capped turns count as felt struggles (which can re-arm a parked
@@ -2656,7 +2666,7 @@ extension AppEnvironment {
     ) async {
         do {
             let instrTokens = try await provider.tokenCount(forInstructions: M1K3Persona.miniSystemPrompt)
-            measuredMiniReserve.withLock { $0 = instrTokens }
+            measuredMiniReserve.withLock { $0 = max(instrTokens, HistoryBudgetPolicy.miniReserveFloor) }
             let log = Logger(subsystem: "app.m1k3", category: "afm")
             log.notice("afm token budget: persona=\(instrTokens, privacy: .public) tokens (measured)")
         } catch {

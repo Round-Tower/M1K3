@@ -156,6 +156,11 @@ public enum HistoryBudgetPolicy {
         )
     }
 
+    /// What Mini's prompt is counted as at least, though it is about 100 tokens since 2026-12-29 (1,065 before). The replay is
+    /// sized in English characters, and Russian or Arabic takes about twice the tokens: handing the whole saving to the
+    /// replay could overflow the window, which on Mini is an empty answer. The room goes to the answer instead.
+    public static let miniReserveFloor = 1065
+
     /// Replay chars surrendered per attached image: an image's vision soft
     /// tokens ride the SAME window as everything else, and the only tier
     /// that sees images (Big) is the one whose rotating cache overflows

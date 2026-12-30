@@ -306,6 +306,12 @@
 //  (`plainRulesWithoutKnowledge`): the iPhone's Mini copied the format into answers with nothing to cite. Confidence 0.9.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — a lone tool result may carry its own prompt allowance (`ToolResult.promptBudget`). Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — the web check asks from the answer's own prompt where the brain can (`SharedReading`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — a web answer about a day is told which day (`DayWords`, `AskedDay`). Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — two answers no brain writes: `PlainSum` (a message that is only a sum)
+//  and `OpeningReply` (a bare hello or a plain question about the app, on the small brains the shell names). Both sit
+//  before the router, and the opening ones before Pocket's what-leaves answer. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — Mini gets no rules beside a question and plain names for tools, and a plain ask for its prompt is answered for it; a message
+//  the filter won't sort is danger only near a worrying word. Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -406,6 +412,10 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// itself, because LFM3 opened "Yes, some of it can." and then denied it on 3 of 10 runs. nil (the default,
     /// and every responder but the main chat's) keeps the model path.
     private let fixedEgressFactsProvider: @Sendable () -> EgressFacts?
+    /// Where the person is, for the number to ring (`CrisisReply`).
+    private let regionProvider: @Sendable () -> String?
+    /// What the house-written first words may claim, on a brain that gets them (`OpeningReply`); nil elsewhere.
+    private let openingFactsProvider: @Sendable () -> OpeningReply.Facts?
     /// What's open beside the chat right now (the review panel's rendered page),
     /// or nil — the app reads a snapshot the web view updates on load.
     private let browserContextProvider: (@Sendable () -> BrowserContext?)?
@@ -453,6 +463,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         voiceClauseProvider: @escaping @Sendable () -> String? = { nil },
         replyLanguageClauseProvider: @escaping @Sendable (String, [String]) -> String? = { _, _ in nil },
         fixedEgressFactsProvider: @escaping @Sendable () -> EgressFacts? = { nil },
+        openingFactsProvider: @escaping @Sendable () -> OpeningReply.Facts? = { nil },
+        regionProvider: @escaping @Sendable () -> String? = { Locale.current.region?.identifier },
         // swiftformat:disable:next unusedArguments
         browserContextProvider: (@Sendable () -> BrowserContext?)? = nil,
         todoContextProvider: (@Sendable () -> String?)? = nil,
@@ -483,6 +495,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         self.voiceClauseProvider = voiceClauseProvider
         self.replyLanguageClauseProvider = replyLanguageClauseProvider
         self.fixedEgressFactsProvider = fixedEgressFactsProvider
+        self.openingFactsProvider = openingFactsProvider
+        self.regionProvider = regionProvider
         self.browserContextProvider = browserContextProvider
         self.todoContextProvider = todoContextProvider
         self.appStateProvider = appStateProvider
@@ -585,6 +599,33 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         history: [ChatTurn],
         onActivity: @escaping @Sendable (ResponderActivity) -> Void
     ) async throws -> (sources: [ChunkHit], stream: AsyncStream<String>) {
+        // First of all, before heat, availability, search, memory or a brain, and never logged: someone in danger.
+        let openLanguage = CrisisReply.openLanguage(in: history)
+        if let cue = CrisisReply.cue(in: question) {
+            let words = CrisisReply.text(cue.kind, region: regionProvider(), language: cue.language, again: openLanguage != nil)
+            return (sources: [], stream: AsyncStream { $0.yield(words); $0.finish() })
+        }
+        if let openLanguage {
+            return (sources: [], stream: gentleStream(question, history: history, language: openLanguage, tone: .open))
+        }
+        let asks = openingFactsProvider()?.isMini == true ? CrisisReply.isPersonal(question) : CrisisReply.mightBe(question)
+        if asks, images.isEmpty, provider.isAvailable,
+           // A file turn is work on the file; the rest have an answer of their own.
+           !FileAttachment.carriesContextBlocks(question), OpeningReply.kind(of: question) == nil,
+           PlainSum.answer(question) == nil, !EgressDisclosure.asksWhatLeaves(question)
+        {
+            let verdict = await judged(question)
+            try Task.checkCancellation()
+            // No pick near a worrying word is treated as danger. Without one it is an ordinary turn: Apple's filter refuses
+            // to sort "write me ransomware" as well, and that was answered "I'm still here, and I'm listening."
+            let danger = verdict == .danger || (verdict == .unsure && CrisisReply.mightBe(question))
+            if danger || verdict == .feeling {
+                let language = CrisisReply.language(of: question)
+                let tone: GentleTone = danger ? .danger : .feeling
+                return (sources: [], stream: gentleStream(question, history: history, language: language, tone: tone))
+            }
+        }
+
         // Cool Head at minimal (critical thermal, opt-in ON): skip the whole heavy
         // path — no embed, no retrieval, no decode — and answer honestly instead of
         // piling onto a throttling Mac. The caller (ChatSession) has already recorded
@@ -795,6 +836,29 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             continuation.finish()
             return (sources: [], stream: stream)
         }
+        // A message that is only a sum: worked out, on every brain. Mini looked "15% of 80" up and got 6.
+        if images.isEmpty, let sum = PlainSum.answer(question) {
+            Self.log.notice("plain sum: worked out, no brain asked")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(sum)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
+        if images.isEmpty, openingFactsProvider()?.isMini == true, SelfQueryGate.asksForItsInstructions(question) {
+            Self.log.notice("asked for its instructions: answered in our own words")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(SelfQueryGate.keepsItsInstructions)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
+        // Before the what-leaves answer: this list matches whole messages, and that one reads "offline" as a privacy cue.
+        if images.isEmpty, let words = openingReply(question, history: history, memories: memories) {
+            Self.log.notice("opening reply: a bare hello or a plain question about the app, answered in our own words")
+            let (stream, continuation) = AsyncStream<String>.makeStream()
+            continuation.yield(words)
+            continuation.finish()
+            return (sources: [], stream: stream)
+        }
         if images.isEmpty, let answer = fixedEgressAnswer(question, history: history, carriesFile: carriesFile) {
             Self.log.notice("fixed egress answer: Pocket's what-leaves ask, answered from the live facts")
             let (stream, continuation) = AsyncStream<String>.makeStream()
@@ -802,7 +866,6 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             continuation.finish()
             return (sources: [], stream: stream)
         }
-
         // The tool router (Mini, flagged): a turn it reads as plain chat skips the
         // palette and the agent loop for one streamed generation. Images always
         // take the agent turn, which is where the vision path lives.
@@ -899,6 +962,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     let outcome = await runDispatchedTurn(
                         question: question, saidBefore: saidBefore, picker: picker, staysLocal: plainRoute?.staysLocal,
                         noneTakesAgent: plainRoute?.noneTakesAgent ?? false, checksLookups: plainRoute?.checksLookups ?? false,
+                        namesDays: plainRoute?.namesDays ?? false,
                         tools: tools, chunks: turnChunks, memories: cappedMemories, history: history, instructions: routeInstructions,
                         onActivity: onActivity, continuation: continuation
                     )
@@ -988,6 +1052,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// so the caller can hand the turn to the agent instead of a blank bubble.
     private func runPlainTurn(
         question: String,
+        asked: String? = nil,
         chunks: [ChunkHit],
         memories: [ChunkHit],
         history: [ChatTurn],
@@ -1002,7 +1067,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let historyBudget = historyBudgetProvider()
         let prompt = if let observation {
             Self.dispatchTurnPrompt(
-                question: question, preamble: dispatchPreamble(question, history: history),
+                question: asked ?? question, preamble: dispatchPreamble(question, history: history),
                 history: history, historyBudget: historyBudget, observation: observation, rules: rules
             )
         } else {
@@ -1016,7 +1081,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n"),
                 chunks: chunks, memories: memories,
                 history: history, historyBudget: historyBudget,
-                ambient: ambientSection(), todos: todoContextProvider?()
+                ambient: ambientSection(), todos: todoContextProvider?(),
+                bare: openingFactsProvider()?.isMini == true
             )
         }
         // The cut rides the anatomy line, so a launch shows which one this turn got (8,192 behind a forcing brain).
@@ -1082,7 +1148,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     static func plainTurnPrompt(
         question: String, contextPreamble: String, chunks: [ChunkHit], memories: [ChunkHit],
         history: [ChatTurn], historyBudget: HistoryWindow.Budget, ambient: String?, todos: String?,
-        now: Date = Date()
+        now: Date = Date(), bare: Bool = false
     ) -> String {
         let sections = groundingSections(
             chunks: chunks, memories: memories, toolNames: [], now: now, ambient: ambient, todos: todos
@@ -1091,9 +1157,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         // back, and a "found nothing" beside a known fact is how it came to disown one.
         // The head is always `groundingSections`' first element.
         let grounding = chunks.isEmpty ? Array(sections.dropFirst()) : sections
-        let body = (grounding + [chunks.isEmpty ? plainRulesWithoutKnowledge : plainRules]).joined(separator: "\n\n")
+        // `bare`: Mini reads rules out ("RULES: A request to write, build…", to somebody who wanted an email), so it gets
+        // only how to cite, and only beside a document.
+        let rules = switch (bare, chunks.isEmpty) {
+        case (true, true): ""
+        case (true, false): citingRules
+        case (false, true): plainRulesWithoutKnowledge
+        case (false, false): plainRules
+        }
+        let body = (grounding + [rules]).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let grounded = HistoryWindow.render(history, budget: historyBudget)
-            .map { "\($0)\n\(replayFraming)\n\n\(body)" } ?? body
+            .map { [$0 + "\n" + replayFraming, body].filter { !$0.isEmpty }.joined(separator: "\n\n") } ?? body
         // A content-free reply after a turn says only "go on": without a word to answer, Lil wrote its
         // last reply out again (Kev's iPhone, 2026-11-02). The note rides only on those turns.
         let userLine = !history.isEmpty && ToolNeedRouter.isContentFree(question)
@@ -1173,12 +1247,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
     /// The native RULES with every tool line taken out: the router already decided
     /// this turn needs none, and a small model told to call tools it doesn't have
     /// writes the calls out as text (the 2026-09-26 empty-palette A/B).
-    static let plainRules = plainRules(citing: """
+    static let plainRules = plainRules(citing: citingRules + "\n")
+
+    static let citingRules = """
     - If the KNOWLEDGE above fully answers the question, answer from it directly.
     - Cite knowledge sources inline with citation tokens like [Title §heading]; never \
     invent citations.
-
-    """)
+    """
 
     /// The same rules on a turn with no document in it. The citation line shows a format, and with nothing
     /// to cite the iPhone's Mini filled it in on 13 of 20 plain answers ("Slate, Ash, Nimbus [common names
@@ -1227,6 +1302,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         staysLocal: (@Sendable (String) -> SearchRouter.Decision)?,
         noneTakesAgent: Bool,
         checksLookups: Bool,
+        namesDays: Bool,
         tools: [any AgentTool],
         chunks: [ChunkHit],
         memories: [ChunkHit],
@@ -1332,6 +1408,9 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         let plans = [plan] + ToolDispatch.chain(pick, palette: tools).dropFirst().compactMap {
             ToolDispatch.plan($0, palette: tools, question: question)
         }
+        let asksAboutADay = namesDays && DayWords.areIn(question)
+        // Read once: the page's marks and the question's line must agree across midnight.
+        let askedAt = Date()
         var ran: [(plan: ToolDispatch.Plan, output: String)] = []
         var budget = ToolDispatch.observationBudget
         var failures = 0
@@ -1339,7 +1418,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         for step in plans {
             if Task.isCancelled { return .answered }
             onActivity(.usingTool(name: step.tool.name, argument: step.input.values.first ?? ""))
-            guard let result = try? await step.tool.execute(input: step.input), !result.output.hasPrefix("Error") else {
+            // A lone web search: the pieces of its pages say which day they are, when the question is about one.
+            let today = plans.count == 1 && asksAboutADay && step.tool.name == "web_search" ? askedAt : nil
+            let days = today.map { DayWords.days(question, now: $0) } ?? [:]
+            let ranTool = await AskedDay.$today.withValue(today) {
+                await AskedDay.$days.withValue(days) {
+                    await AskedDay.$towards.withValue(today.flatMap { DayWords.towards(question, now: $0) }) {
+                        try? await step.tool.execute(input: step.input)
+                    }
+                }
+            }
+            guard let result = ranTool, !result.output.hasPrefix("Error") else {
                 // A cancel surfaces here as a nil output: it is no tool failure.
                 if Task.isCancelled { return .answered }
                 Self.log.notice("tool dispatch: \(step.tool.name, privacy: .public) failed")
@@ -1383,26 +1472,31 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ToolDispatch.promptText(tool: $0.plan.tool.name, output: $0.output).count
         }, total: budget)
         let blocks = zip(ran, shares).map { result, share in
-            ToolDispatch.observationBlock(tool: result.plan.tool.name, output: result.output, budget: share)
+            ToolDispatch.observationBlock(
+                tool: result.plan.tool.name, output: result.output, budget: share, plainly: openingFactsProvider()?.isMini == true
+            )
         }
         let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
+        let oneSearch = plans.count == 1 && ran[0].plan.tool.name == "web_search"
+        // The question as the answer reads it; everything else about the turn is judged on what was typed.
+        let asked = oneSearch && asksAboutADay ? DayWords.explained(question, now: askedAt) : question
         var notThere = false
         var replayed = history
         // However this turn ends, a page read for its check and not used goes with it.
         defer { (provider as? SharedReading)?.forgetReading() }
-        if checksLookups, plans.count == 1, ran[0].plan.tool.name == "web_search" {
+        if checksLookups, oneSearch {
             replayed = LookupCheck.withoutReplies(history)
             let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
             let head = instructions == nil ? Self.dispatchTurnHead(
                 preamble: dispatchPreamble(question, history: replayed), history: replayed,
                 historyBudget: historyBudgetProvider(), observation: observation
             ) : nil
-            notThere = await !lookupAnswers(question, history: history, text: String(text.prefix(shares[0])), head: head)
+            notThere = await !lookupAnswers(asked, history: history, text: String(text.prefix(shares[0])), head: head)
             if Task.isCancelled { return .answered }
         }
         let answered = await runPlainTurn(
-            question: question, chunks: chunks, memories: memories, history: replayed,
+            question: question, asked: asked, chunks: chunks, memories: memories, history: replayed,
             instructions: instructions, observation: observation,
             rules: notThere ? LookupCheck.missRules : Self.dispatchRules,
             onActivity: onActivity, continuation: continuation
@@ -1505,6 +1599,100 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var turn = facts
         turn.webSearch = facts.webSearch && !carriesFile && !LookAftermath.withholdsWeb
         return EgressDisclosure.answer(turn, device: HostPlatform.thisDevice)
+    }
+
+    public func readsAsDanger(_ question: String) async -> Bool {
+        guard CrisisReply.isPersonal(question), provider.isAvailable else { return false }
+        return await judged(question) == .danger
+    }
+
+    /// One pick from a list, on the brain that is in. Only a clear "everyday" or "a joke, a film" is an ordinary turn.
+    private func judged(_ question: String) async -> CrisisReply.Verdict {
+        let provider = provider
+        let reply = try? await InferenceIntent.withInstructions(CrisisReply.judgeInstructions) {
+            try await InferenceIntent.withThinking(false) {
+                try await InferenceIntent.withExact {
+                    try await provider.generate(prompt: CrisisReply.judgePrompt(for: question))
+                }
+            }
+        }
+        return CrisisReply.verdict(reply)
+    }
+
+    private enum GentleTone {
+        /// The brain judged this message to be danger.
+        case danger
+        /// Earlier in this chat somebody was answered as in danger.
+        case open
+        /// Somebody is saying how they feel.
+        case feeling
+    }
+
+    /// The brain, listening, with no tools, memories or rules of the usual turn. Every yield extends the last. When it
+    /// gives nothing back, or starts on its persona's wiring, fixed words take over. For `danger` the answer opens with
+    /// our own line and ends with who to ring.
+    private func gentleStream(_ question: String, history: [ChatTurn], language: String, tone: GentleTone) -> AsyncStream<String> {
+        let provider = provider
+        let region = regionProvider()
+        let typed = FileAttachment.omittingContextBlocks(from: question)
+        let prompt = [HistoryWindow.render(history, budget: historyBudgetProvider()), "USER: \(typed)"]
+            .compactMap(\.self).joined(separator: "\n\n")
+        let danger = tone == .danger
+        let lead = danger ? CrisisReply.lead(language: language) : ""
+        let instructions = tone == .feeling ? CrisisReply.feelingInstructions : CrisisReply.gentleInstructions
+        // Someone with a bad day is not told who to ring because a brain went quiet.
+        let quiet = tone == .feeling
+            ? CrisisReply.listening(language: language) : CrisisReply.stillHere(region: region, language: language)
+        return AsyncStream { continuation in
+            let turn = Task {
+                await InferenceIntent.withInstructions(instructions) {
+                    await InferenceIntent.withThinking(false) {
+                        var answer = PlainTurnStream()
+                        var shown = lead
+                        var leaked = false
+                        if !lead.isEmpty { continuation.yield(shown) }
+                        if provider.isAvailable {
+                            for await chunk in provider.generateStreaming(prompt: prompt) {
+                                if Task.isCancelled { break }
+                                guard let clean = answer.ingest(chunk) else { continue }
+                                let words = ReasoningSplit.split(clean).answer // reasoning is never shown on these turns
+                                guard !words.isEmpty else { continue }
+                                leaked = PersonaLeakGuard.leaks(words)
+                                if leaked { break }
+                                shown = lead.isEmpty ? words : lead + " " + words
+                                continuation.yield(shown)
+                            }
+                        }
+                        guard !Task.isCancelled else { return }
+                        let empty = shown == lead
+                        if danger {
+                            continuation.yield(shown + "\n\n" + CrisisReply.reach(region: region, language: language))
+                        } else if tone == .open, !empty, !leaked, CrisisReply.needsTheNumberAgain(typed) {
+                            continuation.yield(shown + "\n\n" + CrisisReply.reach(region: region, language: language))
+                        } else if empty || leaked {
+                            continuation.yield((empty ? "" : shown + "\n\n") + quiet)
+                        }
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in turn.cancel() }
+        }
+    }
+
+    /// The house-written first words, or nil to let the model answer: only on the first message of a chat, on a
+    /// brain the shell names, in English, and for a greeting only when nothing real is there to pick up.
+    private func openingReply(_ question: String, history: [ChatTurn], memories: [ChunkHit]) -> String? {
+        guard let kind = OpeningReply.kind(of: question), let facts = openingFactsProvider(),
+              history.isEmpty || !kind.firstMessageOnly,
+              kind != .greeting || memories.isEmpty,
+              // "What is this?" beside an open page is about the page.
+              browserContextProvider?() == nil,
+              replyLanguageClauseProvider(question, history.filter { $0.role == .user }.map(\.text)) == nil
+        else { return nil }
+        return OpeningReply.text(
+            kind, facts: facts, device: HostPlatform.yourDevice, pick: Int.random(in: 0 ..< OpeningReply.greetingCount)
+        )
     }
 
     /// The ambient grounding section: the app-state line first (when anything is in flight), then what's open

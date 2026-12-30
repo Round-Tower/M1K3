@@ -20,6 +20,16 @@ Event: 2027-02-05T10:00:00Z → 2027-02-07T10:00:00Z. It starts at 10:00Z, local
 Hawaii sees the card before the look is on. It ends by 10:00Z on the look's last day, local midnight in UTC+14,
 so no zone sees the card after the look is off. Deep link: `m1k3://event/lunar-new-year`.
 
+**In App Store Connect:** draft 6853654064 (2026-12-29), 14 languages. ASC took `zh-Hant` and `vi`, which the listing lacks.
+
+**The films (2026-12-29):** 20.5 s seamless loops at 30 fps, no sound, in `marketing/events/lunar-new-year/` (git-ignored), rendered from <!-- claims: skip (git-ignored art dir) -->
+`src/lunar/` in the private motion project: Halloween's 3D fox in the app's vermilion, under gold fireworks made of Life's pulsars. The <!-- claims: skip (private project) -->
+pulsar's third phase reads as a cross, so it is never shown. The fireworks fade and never flash. The stills below are the fallback.
+
+**Art:** `python3 tools/site/event_art.py --palette lunar-new-year` (from `macos/`) writes the card and the details
+page to `marketing/events/lunar-new-year/`: a vermilion fox, with Life's pulsars as gold fireworks. No moon, because
+the feast falls on the new one.
+
 ## Copy (`event.json`; en-US below, the other thirteen locales (eleven plus `zh-Hant` and `vi`) in its `localizations` table)
 
 | Field | Cap | Text |
@@ -40,3 +50,6 @@ pinned by tests; the precedence against Ramadan is a judgement call, the copy is
 to measure. Prior: Unknown (new file).
 Review: Kev + claude-opus-5-5, 2026-11-23 (Kev: events "as often as possible" for reach) — `zh-Hant` and `vi` added,
 machine-drafted, native read owed. Confidence 0.6: both are model drafts.
+Review: Kev + claude-opus-5.6, 2026-12-28 — the art, which the spec never had. Confidence unchanged.
+Review: Kev + claude-opus-5-6, 2026-12-29 (Kev: "do the event draft yourself, with the videos") — the draft and its films.
+Confidence 0.8: not yet through review.

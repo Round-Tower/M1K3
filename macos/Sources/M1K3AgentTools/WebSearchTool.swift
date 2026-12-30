@@ -42,6 +42,8 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — a page under `thinPage` characters no longer ends the search (premierleague.com is a skip link and a
 //  script). Confidence 0.85: 200 is a judgement, checked on six football pages (20, 873 and up).
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — with a `PassageRanker` on, the best passages of four pages are read instead of the top of the first. Confidence 0.75.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — for a question about a day (`AskedDay`), the passages and snippets say which day. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-29 — and that day's own lines are read again, last (`DayRows`). Confidence 0.8.
 
 import Foundation
 import M1K3Agent
@@ -170,7 +172,11 @@ public struct WebSearchTool: AgentTool {
         guard let first = full.keys.min() ?? pages.keys.min(), let firstPage = pages[first], !Task.isCancelled else {
             return ToolResult(output: WebSearchFormatter.format(results, limit: maxResults))
         }
-        let passages = full.keys.sorted().flatMap { PagePassages.split(full[$0]?.text ?? "", page: $0) }
+        let today = AskedDay.today, days = AskedDay.days
+        let passages = full.keys.sorted().flatMap { page in
+            let text = full[page]?.text ?? ""
+            return today.map { PagePassages.forADay(text, page: page, today: $0, days: days) } ?? PagePassages.split(text, page: page)
+        }
         let started = ContinuousClock.now
         let scores = passages.isEmpty ? nil : await ranker.scores(search, passages.map(\.text))
         let took = Int(started.duration(to: .now) / .milliseconds(1))
@@ -178,15 +184,33 @@ public struct WebSearchTool: AgentTool {
         passages: \(passages.count, privacy: .public) from \(full.count, privacy: .public) page(s), \
         \(scores == nil ? "unscored" : "scored", privacy: .public) in \(took, privacy: .public)ms
         """)
-        var read = scores.map { PagePassages.best(passages, scores: $0, titles: full.mapValues { PagePassages.title($0.header) }) } ?? []
+        let titles = full.mapValues { PagePassages.title($0.header) }
+        var read = scores.map { PagePassages.best(passages, scores: $0, titles: titles, today: today, days: days) } ?? []
         if read.isEmpty { read = [(first, reader.framed(firstPage))] }
         // Every page read is in the list: the Sources footer reads its address there.
         let used = Set(read.map { candidates[$0.page].url })
-        let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map(\.element)
+        let listed = results.enumerated().filter { $0.offset < Self.listedBesideAPage || used.contains($0.element.url) }.map { result in
+            // Not the title: it is shown under the answer as the source's name.
+            today.map {
+                WebSearchResult(title: result.element.title, url: result.element.url, snippet: PageDays.marked(result.element.snippet, today: $0, days: days))
+            } ?? result.element
+        }
         let output = WebSearchFormatter.format(listed, limit: listed.count)
             + read.map { "\n\nPage content from \(candidates[$0.page].url):\n\($0.text)" }.joined()
-        // All of it, so the last page's passage is never the one cut: about 3,300 characters, and never past the ceiling.
-        return ToolResult(output: output, promptBudget: min(output.count, Self.passagesPromptCeiling))
+            + daysOwnLines(of: full, readFirst: read.map(\.page), candidates)
+        // All of it, so what is read last is never the part cut: about 3,300 characters, up to 800 more for a day's own lines
+        // (`DayRows`), and never past the ceiling.
+        return ToolResult(output: output, promptBudget: min(output.count, AskedDay.today == nil ? Self.passagesPromptCeiling : Self.dayPromptCeiling))
+    }
+
+    /// Asked about a day: its own lines of each page, to be read last.
+    private func daysOwnLines(
+        of pages: [Int: FetchPageTool.Page], readFirst: [Int], _ candidates: [WebSearchResult]
+    ) -> String {
+        guard let today = AskedDay.today else { return "" }
+        return DayRows.note(
+            pages.mapValues(\.outline), readFirst: readFirst, today: today, days: AskedDay.days, towards: AskedDay.towards
+        ) { candidates[$0].url } ?? ""
     }
 
     private static func isThin(_ text: String) -> Bool {
@@ -196,13 +220,13 @@ public struct WebSearchTool: AgentTool {
     /// Every page at once, by its place in `candidates`. A page still loading `patience` after the first real one is left.
     private func readTogether(
         _ candidates: [WebSearchResult], with reader: FetchPageTool
-    ) async -> [Int: (header: String, text: String)] {
-        enum Arrival { case page(Int, (header: String, text: String)?), timeUp }
+    ) async -> [Int: FetchPageTool.Page] {
+        enum Arrival { case page(Int, FetchPageTool.Page?), timeUp }
         return await withTaskGroup(of: Arrival.self) { group in
             for (index, result) in candidates.enumerated() {
                 group.addTask { .page(index, await reader.page(at: result.url)) }
             }
-            var pages: [Int: (header: String, text: String)] = [:]
+            var pages: [Int: FetchPageTool.Page] = [:]
             var waiting = candidates.count
             var timing = false
             while waiting > 0, let arrival = await group.next() {
@@ -225,6 +249,8 @@ public struct WebSearchTool: AgentTool {
 
     /// The most a search's list and passages may take of a prompt, whatever the titles run to.
     static let passagesPromptCeiling = 4800
+    /// With a day's own lines after them.
+    static let dayPromptCeiling = 5600
 
     private struct PageRead {
         let result: WebSearchResult

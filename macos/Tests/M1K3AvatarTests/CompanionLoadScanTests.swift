@@ -48,6 +48,23 @@ struct CompanionLoadScanTests {
         #expect(src.components(separatedBy: "scene.loadedCompanionID == companion.id").count == 3)
     }
 
+    /// Off to Tube swaps M1K3's own surface for a RealityView under one scene (review, 2026-12-29). The old surface's
+    /// creature and camera must not reach the new one: RealityKit traps on a post-process set before anything has loaded.
+    @Test("a new surface starts over, and hears no update until it is the one that was built")
+    func aSwapOfSurfaceStartsOver() throws {
+        let src = try Self.source()
+        let build = try #require(src.components(separatedBy: "private func build(ownPace: Bool").dropFirst().first)
+        let reset = try #require(build.range(of: "scene.startOver(ownPace: ownPace)"))
+        let first = try #require(build.range(of: "let frame = Entity()"))
+        #expect(reset.lowerBound < first.lowerBound)
+        #expect(src.contains("guard scene.scaffoldBuilt, scene.ownPace == ownPace else { return }"))
+        #expect(src.contains("if scene.scaffoldBuilt, scene.ownPace == false, scene.built, scene.mounted { runTube"))
+        let over = try #require(src.components(separatedBy: "func startOver(ownPace: Bool) {").dropFirst().first?.prefix(900))
+        for held in ["built = false", "host = nil", "camera = nil", "cameraDistance = nil", "spinSubscription = nil", "halo = nil"] {
+            #expect(over.contains(held), "\(held) survives the swap")
+        }
+    }
+
     @Test("iPhone: the keyboard goes down BEFORE the push: after it, this screen loses its keyboard avoidance")
     func chatDropsKeyboardBeforeLeaving() throws {
         let root = URL(fileURLWithPath: #filePath)

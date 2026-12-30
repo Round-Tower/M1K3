@@ -8,8 +8,8 @@
 //  up about half. Asked on its own, in one word, it mostly knows; told that the answer isn't there, it says so.
 //
 //  So a web search's text is read twice: once for a yes or a no, then for the answer, under `missRules` after a no.
-//  The text stays in the prompt either way. A wrong no costs little (Lil still gave the answer it could see in about 63
-//  of 64), and with the text taken away it invented new details about the sites.
+//  The text stays in the prompt either way. A wrong no costs a little (Lil still gave the answer it could see in about 63
+//  of 64, though 12 of them opened with "couldn't find"), and with the text taken away it invented new details about the sites.
 //
 //  Measured on Lil, answers read by hand by the author, wording frozen before the last set was opened: 24 questions
 //  with no answer in the text, 13 wrong → 4; the check caught 20 of the 24, and kept 23 of 24 that had one.
@@ -26,6 +26,7 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — (evening) `withoutReplies`, from Kev's first try of the build. Confidence 0.8.
 //  Review: Kev + claude-opus-5-6, 2026-12-28 — `sharedQuestion` and `sharedCut`: on Lil the text is read once, not twice; the
 //  check on its own stays as the way back. Confidence 0.8.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 (night) — the cut is -3.25: it was measured with no user profile, and one lowers the odds. Confidence 0.85.
 
 import Foundation
 import M1K3Inference
@@ -59,10 +60,12 @@ enum LookupCheck {
             + "Is the answer in the text? yes or no:"
     }
 
-    /// At or under this, the answer isn't there. Chosen on 108 questions, as the point that keeps as many good pages as the
-    /// check on its own (60 of 64) and catches as many bad ones (36 of 44). Then 48 unseen, once: 19 of 24 caught and 22 of
-    /// 24 kept, against 19 and 23; through this code, rounding moved two and it was 20 and 21. (Kev's Mac, 2026-12-28)
-    static let sharedCut = -3.0
+    /// At or under this, the answer isn't there. -3 was chosen on 108 questions, as the point that keeps as many good pages as
+    /// the check on its own (60 of 64) and catches as many bad ones (36 of 44). A user profile in the persona moves the odds
+    /// down by 0.2 (30 characters) to 0.6 (210), so -3 lost a page more; at -3.25 both profiles give 36 and 60 again, and no
+    /// profile 35 and 61. On 48 unseen: 18 of 24 caught and 23 of 24 kept (-3: 19 and 22; the check on its own: 19 and 23).
+    /// On 35 real searches 30 of 31 kept, with a profile or without, and 34 of 34 near-miss questions caught. (2026-12-28)
+    static let sharedCut = -3.25
 
     /// The last exchange, so "and Sunday?" means something. M1K3's half is marked: a wrong answer must not vouch for itself.
     private static func earlier(_ history: [ChatTurn]) -> String? {

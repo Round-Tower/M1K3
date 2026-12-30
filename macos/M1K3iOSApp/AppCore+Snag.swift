@@ -24,6 +24,7 @@
 //  trap, the brain report when a brain keeps failing (the A13 phones on Pocket). Confidence 0.85.
 //  Review: claude-opus-5-6, 2026-12-26 — `sessionMoment` feeds the note beside the mark; the snag report carries it
 //  with the device model, and the sheet's sentence names both. Confidence 0.8 (a device kill is still owed).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `exchangeDraft` and `feedbackDraft` join the snag and brain reports on the one sheet. Verify on the phone.
 //
 
 import Foundation
@@ -36,9 +37,11 @@ import M1K3Screengrab
 import OSLog
 import UIKit
 
-/// One snag report waiting on the sheet (`.sheet(item:)` needs an identity).
+/// One report waiting on the sheet (`.sheet(item:)` needs an identity): a snag, a brain that failed, one
+/// exchange, or a note from Settings.
 struct SnagDraft: Identifiable {
     let id = UUID()
+    var title = String(localized: "Send a short report?")
     /// What the sheet says above the text: the whole of what goes, and how.
     let intro: String
     /// Brain, version and system only.
@@ -121,6 +124,60 @@ extension AppCore {
             """),
             subject: SnagReportFormatter.subject(report),
             body: body
+        )
+    }
+
+    /// The redacted draft for one exchange from a thumbs-down (#708, the Mac's `FieldReporter.draft`). Nil when
+    /// the answer has no exchange to send.
+    func exchangeDraft(for messageID: UUID, note: String) -> SnagDraft? {
+        guard let exchange = chat.exchange(for: messageID) else { return nil }
+        let report = FieldReport(
+            question: exchange.question,
+            answer: exchange.answer,
+            brain: exchange.brain ?? answeringBrainName,
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+            build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
+            note: note
+        )
+        let body = FieldReportFormatter.redactedBody(
+            report,
+            homeDirectory: NSHomeDirectory(),
+            userName: nil,
+            scrubExtra: { CanaryGuard.fromLocalConfig().scan($0).text }
+        )
+        return SnagDraft(
+            title: String(localized: "Send this exchange?"),
+            intro: String(localized: """
+            This is the whole message: your message, M1K3's answer, your note, the brain and the app version. Nothing \
+            else from this device goes with it, though the answer may quote what M1K3 read to write it. It goes to \
+            \(RoundTowerReports.recipient) from your own mail app, which opens with it filled in. M1K3 sends nothing \
+            itself. Round Tower reads it to fix what went wrong, may rewrite it as a made-up test case, and deletes \
+            it if you ask. Change anything below first if you like.
+            """),
+            subject: FieldReportFormatter.subject(report, platform: UIDevice.current.systemName),
+            body: body
+        )
+    }
+
+    /// An empty note to Round Tower, from Settings. It carries nothing from any chat.
+    func feedbackDraft() -> SnagDraft {
+        let device = UIDevice.current
+        let note = FeedbackNote(
+            brain: answeringBrainName,
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+            build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
+            system: "\(device.systemName) \(device.systemVersion)",
+            device: DeviceModel.identifier
+        )
+        return SnagDraft(
+            title: String(localized: "Tell us what's wrong"),
+            intro: String(localized: """
+            Write it at the top, as short as you like. The last line says which brain, version and device you have. \
+            Nothing from your chats goes with it. It goes to \(RoundTowerReports.recipient) from your own mail app, \
+            which opens with it filled in. M1K3 sends nothing itself. Round Tower deletes it if you ask.
+            """),
+            subject: FeedbackNoteFormatter.subject(note),
+            body: FeedbackNoteFormatter.body(note)
         )
     }
 

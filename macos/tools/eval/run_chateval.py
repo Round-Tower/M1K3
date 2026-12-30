@@ -136,6 +136,7 @@ Review: Kev + claude-opus-5-6, 2026-12-26 — `--ids`: a few fixtures asked many
 Review: Kev + claude-opus-5-6, 2026-12-25 — `--router-quick` (M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK), on under dispatch like the Mac app.
 Confidence 0.85.
 Review: Kev + claude-opus-5-6, 2026-12-27 — `--router-last-message` (M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE), likewise.
+Review: Kev + claude-opus-5-6, 2026-12-28 — `--router-days` and `--router-lil-pick` (M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS, _LIL_PICK), on by default, read on Lil only.
 Review: Kev + claude-opus-5-6, 2026-12-27 — `--router-check` (M1K3_SELFTEST_CHATEVAL_ROUTER_CHECK): on for Lil only, as the Mac app.
 Confidence 0.85.
 """
@@ -312,6 +313,8 @@ class RunOptions:
     router_search: bool | None = None  # the search head's veto (toolSearchHead, #713); None → on, like the Mac app
     router_quick: bool | None = None  # the quick pick before Apple's (toolQuickPick); None → on, like the Mac app
     router_last_message: bool | None = None  # the picker reads the user's last message (toolPickerSeesLastMessage); None → on
+    router_lil_pick: bool = True  # Lil names the web before Apple's picker does (toolLilPicksWeb); the app reads it on Lil only
+    router_days: bool = True  # a web answer about a day is told which day (toolDayWords); the app reads it on Lil only
     router_check: bool | None = None  # a web search is checked for the answer (toolChecksLookups); None → Lil only, True → any brain
     router_none_agent: bool | None = None  # a picker `none` takes the agent turn (toolNoneToAgent); None → on, like the Mac
     reply_language: bool | None = None  # the reply-language clause (2026-11-19); None → on on the live path, like the app
@@ -505,6 +508,10 @@ def build_trigger(opts: RunOptions, *, container: Path, power_source: str, power
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_QUICK"] = "1"
         if opts.router == "dispatch" and opts.router_last_message is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_LAST_MESSAGE"] = "1"
+        if opts.router == "dispatch" and opts.router_lil_pick:
+            trig["M1K3_SELFTEST_CHATEVAL_ROUTER_LIL_PICK"] = "1"
+        if opts.router == "dispatch" and opts.router_days:
+            trig["M1K3_SELFTEST_CHATEVAL_ROUTER_DAYS"] = "1"
         if opts.router == "dispatch" and opts.router_check is not False:
             trig["M1K3_SELFTEST_CHATEVAL_ROUTER_CHECK"] = "all" if opts.router_check else "1"
         # The search head ships ON on the Mac too (Kev, 2026-10-27; `whenUnset: true`), as its untrained stub.
@@ -1001,6 +1008,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--router-last-message", action=argparse.BooleanOptionalAction, default=None,
                     help="with --router dispatch: Apple's picker reads the user's last message beside the new one "
                          "(toolPickerSeesLastMessage, on in the Mac app); --no-router-last-message is the off arm")
+    ap.add_argument("--router-lil-pick", action=argparse.BooleanOptionalAction, default=True,
+                    help="on --router dispatch, Lil is asked for the web beside Apple's picker (toolLilPicksWeb, Lil only, as the Mac app); "
+                         "--no-router-lil-pick is the off arm")
+    ap.add_argument("--router-days", action=argparse.BooleanOptionalAction, default=True,
+                    help="on --router dispatch, a web answer about a day is told which day (toolDayWords, Lil only, as the Mac app); "
+                         "--no-router-days is the off arm")
     ap.add_argument("--router-check", action=argparse.BooleanOptionalAction, default=None,
                     help="with --router dispatch: a web search is checked for the answer before the brain answers "
                          "(toolChecksLookups; default on for Lil only, as the Mac app); --router-check asks any brain, "
@@ -1053,6 +1066,8 @@ def main(argv: list[str] | None = None) -> int:
         router_search=args.router_search, router_none_agent=args.router_none_agent, router_quick=args.router_quick,
         router_last_message=args.router_last_message,
         router_check=args.router_check,
+        router_days=args.router_days,
+        router_lil_pick=args.router_lil_pick,
         reply_language=args.reply_language, device_language=args.device_language,
         litert_window=args.litert_window,
     )

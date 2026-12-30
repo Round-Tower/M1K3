@@ -21,6 +21,7 @@ as llms.txt, the manifest and the home page's JSON-LD name do. Confidence 0.9.
 Review: Kev + claude-fable-5.1, 2026-11-06 — /weights (where the brains come from) joins PAGES after /brains. Confidence 0.9.
 Review: same day — an <img> inside a link contributes its alt: Apple's store badges replaced the text buttons, and
 the Mac App Store link had gone nameless in the text. Confidence 0.9.
+Review: Kev + claude-opus-5.6, 2026-12-30 — /privacy-android joins PAGES after /privacy. Confidence 0.9.
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ PAGES: list[tuple[str, str]] = [
     ("agents.html", "agents"),
     ("local-api.html", "local-api"),
     ("privacy.html", "privacy"),
+    ("privacy-android.html", "privacy-android"),
     ("terms.html", "terms"),
     ("mcp-knowledge-server.html", "mcp-knowledge-server"),
     ("vs-ollama.html", "vs-ollama"),

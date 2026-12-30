@@ -6,6 +6,7 @@
 //  it is compared by launch.
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-28, Confidence 0.85. Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — `oneLine`, the other thing only Lil is asked. Confidence 0.9.
 
 import M1K3Inference
 @testable import M1K3MLX
@@ -71,6 +72,13 @@ struct SharedReadTests {
     func cannot() async {
         let big = MLXBrainProvider(modelID: "mlx-community/gemma-4-12B-it-4bit")
         #expect(await big.yesOverNo(after: "page", asking: "there?", next: "RULES") == nil)
+    }
+
+    @Test("the web pick's line is Lil's alone")
+    func oneLine() async {
+        #expect(MLXBrainProvider.answersInOneLine("mlx-community/Qwen3.5-4B-MLX-4bit"))
+        let big = MLXBrainProvider(modelID: "mlx-community/gemma-4-12B-it-4bit")
+        #expect(await big.oneLine(instructions: "rules", message: "hi") == nil)
     }
 
     @Test("the off arm", arguments: [("NO", false), ("off", false), ("YES", true)])

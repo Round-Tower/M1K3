@@ -230,3 +230,14 @@ def test_fewer_shots_than_are_live_needs_saying_so(store):
         sh.run("2.0", "en-US", ["ipad", "ios"], confirm=True)
     assert store.writes == [], "neither set is touched"
     assert sh.run("2.0", "en-US", ["ios"], confirm=True, allow_fewer=True) == 0
+
+
+@pytest.mark.parametrize("parent", ["appStoreVersionLocalization", "appCustomProductPageLocalization"])
+def test_a_new_set_hangs_off_the_parent_it_is_given(store, monkeypatch, parent):
+    sent = []
+    call = store.call
+    monkeypatch.setattr(sh, "call", lambda m, p, json=None: (sent.append((p, json)), call(m, p, json))[1])
+    local = sh.shots(sh.OUT / "ipad" / "en-US", IPAD)
+    sh.replace("loc", "APP_IPAD_PRO_3GEN_129", None, local, **({} if parent.startswith("appStore") else {"parent": parent}))
+    made = next(j for p, j in sent if p == "/v1/appScreenshotSets")
+    assert made["data"]["relationships"] == {parent: {"data": {"type": f"{parent}s", "id": "loc"}}}

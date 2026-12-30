@@ -164,6 +164,9 @@
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — the messages and the spoken line are views of their own (`ChatTranscript`, `SpokenLineBand`):
 //  read from this body, every streamed flush rebuilt the toolbar, half of a saturated main thread. The follow no longer
 //  animates. Confidence 0.85: sampled before, to be sampled again on the build.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — typing no longer rebuilds the window: the words live in `ComposerDraft`, and only the
+//  box, the send button and the backdrop read it, each in an `OwnBody`. As this view's own state, every key press rebuilt the toolbar
+//  and its menus (76% of a main thread that was 77% busy). Confidence 0.9.
 
 import M1K3Avatar
 import M1K3Chat
@@ -183,7 +186,9 @@ struct ContentView: View {
     @Environment(SharedFileInbox.self) private var sharedFiles
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var draft = ""
+    /// The words in the message box. This body only passes it on: a read of it here, outside an `OwnBody` or an action,
+    /// rebuilds the toolbar at every key press.
+    @State private var composer = ComposerDraft()
     /// Which sidebar destination is showing. `.conversation(_)` is transient —
     /// picking a past conversation switches to it and snaps back to `.chat`
     /// (see the onChange in `body`). Not persisted: every launch opens on
@@ -570,7 +575,7 @@ struct ContentView: View {
             // voice mode has its own hero. It recedes reactively while you
             // read/type so text stays legible.
             if avatarDisplay == .background, !env.isVoiceModeActive {
-                AvatarChatBackground(env: env, isTyping: !draft.isEmpty)
+                OwnBody { AvatarChatBackground(env: env, isTyping: !composer.isEmpty) }
                     .transition(.opacity)
             }
         }
@@ -747,7 +752,7 @@ struct ContentView: View {
             if hasMessages { greetingFirstTurnDone = true }
         }
         // Every completed turn re-asks the ledger; it answers yes once per
-        // version, and only once the app has lived here a few days.
+        // version, a day after the first use, or at once after a liked answer.
         .onChange(of: env.reviewLedger.completedTurns) { _, _ in
             askForRatingIfEarned()
         }
@@ -1045,16 +1050,18 @@ struct ContentView: View {
                         .padding(.vertical, 12)
                         .glassEffect(.regular, in: .rect(cornerRadius: 22))
                 } else {
-                    TextField("Ask M1K3…", text: $draft, axis: .vertical)
-                        // A placeholder is not a name: the Mac audit found this field with no description.
-                        .accessibilityLabel("Ask M1K3")
-                        .focused($inputFocused)
-                        .textFieldStyle(.plain)
-                        .lineLimit(1 ... 5)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-                        .onSubmit(send)
+                    OwnBody {
+                        TextField("Ask M1K3…", text: $composer.text, axis: .vertical)
+                            // A placeholder is not a name: the Mac audit found this field with no description.
+                            .accessibilityLabel("Ask M1K3")
+                            .focused($inputFocused)
+                            .textFieldStyle(.plain)
+                            .lineLimit(1 ... 5)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                            .onSubmit(send)
+                    }
                 }
 
                 Button { showAttachmentImporter = true } label: {
@@ -1148,23 +1155,25 @@ struct ContentView: View {
                 // two Buttons remounts the subtree and the replace transition
                 // has nothing to morph — the mic button above is the precedent.
                 let responding = env.chat.isResponding
-                Button {
-                    if responding { env.stopResponding() } else { send() }
-                } label: {
-                    Image(systemName: responding ? "stop.fill" : "arrow.up")
-                        .imageScale(.large)
-                        .fontWeight(.semibold)
-                        .frame(width: 22, height: 22)
-                        .contentTransition(.symbolEffect(.replace))
-                        .animation(.default, value: responding)
+                OwnBody {
+                    Button {
+                        if responding { env.stopResponding() } else { send() }
+                    } label: {
+                        Image(systemName: responding ? "stop.fill" : "arrow.up")
+                            .imageScale(.large)
+                            .fontWeight(.semibold)
+                            .frame(width: 22, height: 22)
+                            .contentTransition(.symbolEffect(.replace))
+                            .animation(.default, value: responding)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .tint(responding ? .red : nil)
+                    .disabled(!canSend && !responding)
+                    .keyboardShortcut(responding ? "." : .return, modifiers: responding ? .command : [])
+                    .help(responding ? "Stop generating (⌘.)" : "Send")
+                    .accessibilityLabel(responding ? "Stop generating" : "Send")
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .tint(responding ? .red : nil)
-                .disabled(!canSend && !responding)
-                .keyboardShortcut(responding ? "." : .return, modifiers: responding ? .command : [])
-                .help(responding ? "Stop generating (⌘.)" : "Send")
-                .accessibilityLabel(responding ? "Stop generating" : "Send")
             }
             .padding(16)
             .frame(maxWidth: Self.chatContentMaxWidth)
@@ -1174,14 +1183,14 @@ struct ContentView: View {
             // focus the field so the user sees their own words land.
             .onChange(of: env.pendingDictationText) { _, newValue in
                 guard newValue != nil, let queued = env.consumePendingDictationText() else { return }
-                draft = draft.isEmpty ? queued : "\(draft) \(queued)"
+                composer.append(queued)
                 inputFocused = true
             }
         }
     }
 
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        composer.hasWords
             && !env.chat.isResponding
             && env.chatGate.canTakeTurn // open, or interim (Mini serving)
     }
@@ -1294,12 +1303,11 @@ struct ContentView: View {
         if aboutText != nil, env.chat.lastRead != nil, pendingAttachments.isEmpty, pendingFiles.isEmpty,
            env.reader != nil
         {
-            let question = draft
-            draft = ""
+            let question = composer.take()
             Task {
                 // Could not start (the brain changed under the pill): the question comes back, unsent.
                 let started = await env.readAgain(question)
-                if !started, draft.isEmpty, pendingFiles.isEmpty, pendingAttachments.isEmpty { draft = question }
+                if !started, pendingFiles.isEmpty, pendingAttachments.isEmpty { composer.giveBack(question) }
             }
             return
         }
@@ -1311,17 +1319,19 @@ struct ContentView: View {
         let onDevice = ChatSession.onDeviceMessageIDs(env.chat.messages)
         // Voice turns answer on this Mac (ADR 0010); the field is hidden in voice
         // mode, and this keeps a typed send from ever disagreeing with the label.
-        let action: PrivateCloudArming.Action = env.isVoiceModeActive ? .local : privateCloudArming.action(
+        // Nor does someone in danger: they get no consent sheet (`CrisisReply`).
+        let staysHere = env.isVoiceModeActive || env.chat.isHoldingCrisis || CrisisReply.staysHere(composer.text)
+        let action: PrivateCloudArming.Action = staysHere ? .local : privateCloudArming.action(
             control: privateCloudControl, hasAttachments: hasStagedAttachments, onDeviceMessages: onDevice
         )
         switch action {
         case .askConsent:
             privateCloudPending = PendingPrivateCloudSend(
-                consent: env.chat.privateCloudConsent(for: draft), onDeviceShown: onDevice
+                consent: env.chat.privateCloudConsent(for: composer.text), onDeviceShown: onDevice
             )
             return
         case let .sendDirect(includeConversation):
-            sendToPrivateCloud(env.chat.privateCloudConsent(for: draft), includeConversation: includeConversation)
+            sendToPrivateCloud(env.chat.privateCloudConsent(for: composer.text), includeConversation: includeConversation)
             return
         case .local:
             break
@@ -1330,11 +1340,10 @@ struct ContentView: View {
         // prepended to a chat turn that carries the persona, the tools and the history. Code, a
         // "write"/"draft"/"translate" ask, or a brain that can't read here keeps the chat turn.
         if pendingAttachments.isEmpty, env.reader != nil, env.isReady,
-           ReadRoute.reads(files: pendingFiles, draft: draft)
+           ReadRoute.reads(files: pendingFiles, draft: composer.text)
         {
-            let question = draft
+            let question = composer.take()
             let files = pendingFiles
-            draft = ""
             pendingFiles = []
             Task {
                 // Cleaning a long file is real work: off the main actor.
@@ -1342,8 +1351,8 @@ struct ContentView: View {
                 if let source {
                     // Could not start (the brain changed, a turn in flight): the words and the files
                     // come back to the composer, never silently dropped (the summoned pass).
-                    if await !env.read(question, source: source), draft.isEmpty, pendingFiles.isEmpty {
-                        draft = question
+                    if await !env.read(question, source: source), composer.isEmpty, pendingFiles.isEmpty {
+                        composer.giveBack(question)
                         pendingFiles = files
                     }
                 } else {
@@ -1352,13 +1361,12 @@ struct ContentView: View {
             }
             return
         }
-        var text = draft
+        var text = composer.take()
         if !pendingFiles.isEmpty {
             let fileContext = pendingFiles.map(\.contextBlock).joined(separator: "\n\n")
             text = fileContext + "\n\n" + text
         }
         let images = pendingAttachments
-        draft = ""
         pendingAttachments = []
         pendingFiles = []
         Task { await env.send(text, images: images) }
@@ -1396,15 +1404,14 @@ struct ContentView: View {
               // Staged while the sheet was open: attachments never ride a PCC turn (PR #412 review).
               !hasStagedAttachments
         else { return }
-        let text = draft
-        draft = ""
+        let text = composer.take()
         privateCloudSending = true
         Task {
             let sent = await env.sendPrivateCloud(consent, includeConversation: includeConversation)
             privateCloudSending = false
             // The async re-check can still refuse (a change inside one hop);
             // hand the words back unless something new was typed.
-            if !sent, draft.isEmpty { draft = text }
+            if !sent { composer.giveBack(text) }
         }
     }
 

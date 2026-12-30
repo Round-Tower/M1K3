@@ -19,6 +19,7 @@
 //  Confidence 0.75.
 //  Review: Kev + claude-fable-5.2, 2026-11-14 — quiet text moves from `.secondary` to `.readableSecondary`
 //  (ReadableSecondary.swift), as on the Mac in #831. Not yet measured on the phone at the time of writing.
+//  Review: Kev + claude-opus-5-6, 2026-12-28 — the sheet's title comes from its draft; the box fits the whole message, and a swipe never loses typed words.
 //
 
 import M1K3Chat
@@ -113,11 +114,21 @@ struct SnagReportSheet: View {
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    TextEditor(text: $text)
+                    // The hidden copy sizes the box to the whole message. A TextEditor alone sometimes opened at its
+                    // minimum height here, with the answer and the note cut off inside it.
+                    Text(text + "\n")
                         .font(.callout)
-                        .frame(minHeight: 260)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 260, alignment: .topLeading)
+                        .hidden()
+                        .overlay {
+                            TextEditor(text: $text)
+                                .font(.callout)
+                                .scrollDisabled(true)
+                                .accessibilityLabel("The exact text that will be sent")
+                        }
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
-                        .accessibilityLabel("The exact text that will be sent")
 
                     if let caption {
                         Text(caption)
@@ -158,7 +169,7 @@ struct SnagReportSheet: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("Send a short report?")
+            .navigationTitle(draft.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -166,6 +177,8 @@ struct SnagReportSheet: View {
                 }
             }
         }
+        // Typed words are never lost to a stray swipe, as in the note sheet: the button closes it.
+        .interactiveDismissDisabled(text != draft.body)
     }
 }
 
