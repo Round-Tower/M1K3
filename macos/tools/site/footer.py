@@ -31,6 +31,8 @@ MacPip's listing, which its free launch booking needs) become one line of text l
 not our style"). The Awards vote link goes with them; the ask runs in posts instead. Supersedes the
 2026-11-26 and 2026-12-01 badge reviews above. Confidence 0.85: iPip and MacPip say a plain link is
 what they look for; TAAFT's featured listing is assumed not to need its image (unverified).
+
+Review: Kev + claude-opus-5.6, 2026-12-30 — Small print links /privacy-android. Confidence 0.9.
 """
 
 from __future__ import annotations
@@ -79,6 +81,7 @@ COLUMNS: list[tuple[str, list[tuple[str, str]]]] = [
         "Small print",
         [
             ("/privacy", "Privacy policy"),
+            ("/privacy-android", "Privacy on Android"),
             ("/terms", "Terms"),
             ("https://round-tower.ie", "Round Tower Software"),
         ],

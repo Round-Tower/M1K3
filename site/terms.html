@@ -85,7 +85,7 @@
   <p>The M1K3 name, the M mark, the app icon, the companion faces, the artwork and the M1K3 Voice are trademarks and brand assets of Round Tower, all rights reserved, and are not part of any of the grants above. The <a href="https://github.com/Round-Tower/M1K3/blob/master/TRADEMARKS.md">trademark policy</a> says what you may do with them and how to ask for more.</p>
 
   <h2>3. Models and other third-party software</h2>
-  <p>M1K3 is an engine. The language models it runs are made by others and the app downloads them, once, from their publishers: the ones you ask for, and the small Mini fallback on first run on a Mac without Apple Intelligence. On Android, every model download waits for your yes. Apple Foundation Models ship with the operating system; Gemma, Qwen, LFM and the speech, voice and embedding models come from Hugging Face and GitHub. Each is governed by its publisher's own licence, which M1K3 does not alter. The <a href="/brains">brains page</a> names each model and pins its exact revision. Apple's Private Cloud Compute, when you turn it on, is Apple's service under Apple's terms. On Android phones that already carry Gemini Nano, Mini can use it, through Google's ML Kit under Google's terms. The web tools, when they are on, send the query M1K3 writes to DuckDuckGo under DuckDuckGo's terms, and fetch Wikipedia summaries and the pages you ask it to read directly from those sites. The open-source libraries M1K3 builds on are credited in the repository's NOTICE and in the app.</p>
+  <p>M1K3 is an engine. The language models it runs are made by others and the app downloads them, once, from their publishers: the ones you ask for, and the small Mini fallback on first run on a Mac without Apple Intelligence. On Android, every model download waits for your yes. Apple Foundation Models ship with the operating system; Gemma, Qwen, LFM and the speech, voice and embedding models come from Hugging Face and GitHub. Each is governed by its publisher's own licence, which M1K3 does not alter. The <a href="/brains">brains page</a> names each model and pins its exact revision. Apple's Private Cloud Compute, when you turn it on, is Apple's service under Apple's terms. On Android phones that already carry Gemini Nano, Mini can use it. M1K3 checks for it, and runs it, through Google's ML Kit under Google's terms. The web tools, when they are on, send the query M1K3 writes to DuckDuckGo under DuckDuckGo's terms, and fetch Wikipedia summaries and the pages you ask it to read directly from those sites. The open-source libraries M1K3 builds on are credited in the repository's NOTICE and in the app.</p>
 
   <h2>4. What the AI's answers are</h2>
   <p>M1K3 generates text and speech with statistical language models. Its answers can be wrong, out of date, incomplete or confidently made up, and a smaller on-device model is more likely to do so than a frontier one. Treat every answer as a draft from a capable but fallible assistant. M1K3 is not a doctor, a lawyer, a financial adviser, an engineer of record or an emergency service, and nothing it says is professional advice. You decide what to do with an answer, and you are responsible for that decision and for checking anything that matters.</p>
@@ -103,7 +103,7 @@
 
   <h2>6. Your data and your content</h2>
   <p>What you type, say, drop into or record with M1K3 stays yours, and it stays on your device apart from the web searches and page reads M1K3 runs for you while the web tools are on (the default; one switch in Settings turns them off) and anything you choose to send to Private Cloud Compute. Round Tower receives it only if you choose to email us an exchange from the app, which your own mail app sends after you have seen it, and claims no rights in it or in the answers M1K3 produces for you. The <a href="/privacy">Privacy Policy</a> describes the complete list of moments the app can touch the network and what leaves in each one on a Mac, iPhone or iPad.</p>
-  <p>On Android, the moments are these: the downloads you say yes to; web searches and page reads, with the same one switch; looking up a street when you tap for it; speech recognition, on phones without an on-device recogniser; and the anonymous usage and crash counts Google's ML Kit sends to Google on phones that use Gemini Nano. If you switch on Home's Network sense, M1K3 also looks for devices on your own network.</p>
+  <p>The Android app is different enough to have <a href="/privacy-android">a privacy page of its own</a>, which lists what can leave the phone and when.</p>
 
   <h2>7. No warranty</h2>
   <p>M1K3 is free, and it is provided <strong>as-is and as-available</strong>, without warranty of any kind, express or implied, including fitness for a particular purpose, accuracy and non-infringement, to the fullest extent permitted by law. We do not promise that it will be available, uninterrupted or free of defects, or that any model will keep working as its publisher updates it or as Apple or Google updates the operating system. Where you obtained M1K3 through Apple, the warranty terms of Apple's standard EULA apply to that copy.</p>
@@ -115,7 +115,7 @@
   <p>If you are a consumer in the European Union, the United Kingdom or elsewhere, you have statutory rights that these terms cannot take away, and nothing here is meant to. Where a term here conflicts with a mandatory protection of the law of the country you live in, that protection wins.</p>
 
   <h2>10. Ending things</h2>
-  <p>There is no account to close. Stop using M1K3 and delete the app, and your copy's licence ends with it. The data the app stored stays on your device until you remove it too: anything you asked M1K3 to remember can be forgotten from inside the app, and the rest lives in the app's container (<code>~/Library/Containers/app.m1k3</code> on a Mac) and one Keychain item, which deleting the app does not remove on its own. On Android, uninstalling removes what the app stored on the phone; if Android's backup is on, your Google account may keep a copy of the app's settings, though not of your chats, memories or notes. Round Tower may stop distributing M1K3, or a particular version of it, at any time. The licences already granted on published source remain as granted.</p>
+  <p>There is no account to close. Stop using M1K3 and delete the app, and your copy's licence ends with it. The data the app stored stays on your device until you remove it too: anything you asked M1K3 to remember can be forgotten from inside the app, and the rest lives in the app's container (<code>~/Library/Containers/app.m1k3</code> on a Mac) and one Keychain item, which deleting the app does not remove on its own. On Android, uninstalling removes what the app stored on the phone; if Android's backup is on, your Google account may keep a copy of the app's settings, though not of your chats, memories or documents. Round Tower may stop distributing M1K3, or a particular version of it, at any time. The licences already granted on published source remain as granted.</p>
 
   <h2>11. Changes to these terms</h2>
   <p>We may update these terms as the product changes. The current version is always at this address, with its effective date at the top, and the page's <a href="https://github.com/Round-Tower/M1K3/commits/master/site/terms.html">git history</a> is the public record of every change. A change applies to versions released and use after its effective date, never backwards, and section 9 still applies; if you do not accept a change, stop using M1K3 as described in section 10.</p>
@@ -184,6 +184,7 @@
       <p class="foot-h">Small print</p>
       <ul>
         <li><a href="/privacy">Privacy policy</a></li>
+        <li><a href="/privacy-android">Privacy on Android</a></li>
         <li><a href="/terms" aria-current="page">Terms</a></li>
         <li><a href="https://round-tower.ie">Round Tower Software</a></li>
       </ul>
@@ -225,7 +226,8 @@
      Review: Kev + claude-opus-5.6, 2026-12-30 — Android joins, because Google Play's trader declaration links here and
      asks for terms that apply to the app. The Android claims come from app/README.md ("Privacy, stated once", read from
      the code 2026-12-11) and app/docs/adr 0006 and 0007; I did not re-read the network code. Confidence 0.7.
-     Open: privacy.html doesn't cover Android yet, so §6 lists Android's moments itself until it does. That page has to
-     be written before M1K3 is public on Google Play. The solicitor's read above still stands. -->
+     Review: Kev + claude-opus-5.6, 2026-12-30 (2) — §6 points at the new privacy-android.html instead of listing
+     Android's moments, and §3 no longer ties ML Kit to phones that use Gemini Nano: the app checks for it at every
+     launch. An audit of the Android code found both. Confidence 0.75. The solicitor's read above still stands. -->
 </body>
 </html>
