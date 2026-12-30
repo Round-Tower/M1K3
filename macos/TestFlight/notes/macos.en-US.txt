@@ -1,14 +1,23 @@
-Thanks for testing M1K3 1.6.1 on the Mac.
+Thanks for testing M1K3 2.0 on the Mac.
 
-New in 1.6.1, please try:
-• A sharper Mini where Apple Intelligence isn't available: the Mac gets a new brain, a one-time download of about 1 GB. Ask it a few everyday questions and tell us if anything reads oddly.
-• Downloads that survive a dropped connection: start a brain download, switch Wi-Fi off at about 40%, then on again. It should carry on from about 40%, not from the start.
-• Ask "what leaves my Mac?" and you should get the actual facts, plainly.
-• "What did I say earlier?" should answer from the chat you're in.
+The one we most want: your first five minutes.
+If you have a Mac, or a macOS user account, that has never opened M1K3, start there. Time it with a stopwatch, from the first screen to the first word of the first answer. Then tell us the time, how many system questions you had to answer, and anything that made you wait or wonder.
+
+New in 2.0, please try:
+• Checked answers: with web search on, ask Lil for something a site rarely prints, like the wait at your nearest hospital. If it can't find it, it should say so and name a site to try, never make one up.
+• The right match: ask Lil "how did they do on Sunday?" about your team, then "who scored?".
+• A quicker start: on Lil or Big, ask for a joke or the time in a new chat. The first word should come sooner than in 1.6.
+• Typing in a long chat, and scrolling while a long answer streams. Tell us if either stutters.
+• Mini's new voice: short, plain and warm. Tell us if an answer sounds odd.
+• Sums: "what's 15% of 80?" should be exact, on every brain.
+• The fox: leave it alone and it sits, then lies down. In voice mode, drag to turn it.
+• Settings > M1K3 > Energy, after a few answers from Lil or Big.
+• Record a call for a few minutes, with everyone's agreement, then read the transcript: are the first and last words there, and is each line given to the right person?
+• The speaker under an answer turns into a Stop button while M1K3 reads.
 
 And the basics:
 • Voice mode, a few turns in a row
 • Airplane mode: chat should keep working on the Mac
 • Brain at Home: serve your iPhone from this Mac
 
-The network is used for brain downloads and web search, which is on by default. Send feedback straight from TestFlight; a screenshot of anything odd helps most.
+The network is used for model downloads, web search (on by default, one switch in Settings turns it off) and, only if you turn it on, Private Cloud Compute. Send feedback straight from TestFlight; a screenshot of anything odd helps most.
