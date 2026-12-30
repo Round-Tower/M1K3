@@ -22,7 +22,7 @@
 //
 //  Signed: Kev + claude-fable-5.2, 2026-12-28, Confidence 0.65 (the moving rows are the scratch build Kev watched
 //  tick on an iPhone 17 Pro, iOS 27.2, the same day; this layout, the talk timer that stops itself, the
-//  night face, the still looks, tinted mode and VoiceOver are owed on a phone: docs/QA_2_0.md),
+//  night face, the still looks, tinted mode and VoiceOver are owed on a phone: docs/QA_FACE_WIDGET.md),
 //  Prior: none (new file).
 //  Context: Kev, 2026-12-28: "widget there, and ASCII is animating!!!!!!", then "Let's build the real thing".
 

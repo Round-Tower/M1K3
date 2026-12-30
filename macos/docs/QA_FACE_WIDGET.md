@@ -22,9 +22,12 @@ freezes widget timers, so none of this can be judged there. (the face widget PR)
 - [ ] **VoiceOver.** *Expect:* the face reads "M1K3's face" (or "…, asleep"), never a running clock, and a
   double tap says a line.
 - [ ] **StandBy** (charging, on its side, the medium widget). *Expect:* a face; when the screen dims it holds
-  still, and it never shows dashes or numbers.
+  still, and it never shows a timer's `--:--` or numbers.
 - [ ] **A phone in Arabic** (Settings ▸ General ▸ Language & Region), if it is easy that day. *Expect:* the same
   face, not mirrored, no numerals. *Hard to set up.*
 - [ ] **In German.** *Expect:* the line under the face and the gallery's description are German.
 
 ---
+- [ ] **Change time zone.** Add the widget in the afternoon, then set the phone to New York (Settings ▸ General ▸
+  Date & Time). *Expect:* it sleeps and wakes by the new local time. If it keeps the old hours until a tap, that is
+  a bug: the times are fixed when the timeline is built.
