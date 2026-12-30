@@ -18,6 +18,9 @@
 //  Review: Kev + claude-opus-5-5, 2026-09-27 — clientRateToRealign: the same stale read-back also
 //  made `start()` throw -10868 on every Mac listen (speakers 44.1k, mic 48k, build 375); the
 //  transcriber now realigns the client format. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — canTapNode: the gate asked for a rate from either side, so a node at
+//  0 Hz with 44.1 kHz hardware reached `installTap(format: nil)` and aborted (iOS Simulator, voice processing
+//  refused with -10849). Whether a phone can reach that state is unmeasured. Confidence 0.7.
 
 import Foundation
 
@@ -39,6 +42,13 @@ public enum MicTapFormatGate {
     public static func tapSampleRate(nodeRate: Double, hardwareRate: Double) -> Double? {
         if hardwareRate > 0 { return hardwareRate }
         return nodeRate > 0 ? nodeRate : nil
+    }
+
+    /// Whether a `format: nil` tap can be installed. That tap takes the node's own format, so the node needs a
+    /// clock whatever the hardware says; a node at 0 Hz raises an exception Swift cannot catch.
+    public static func canTapNode(nodeRate: Double, hardwareRate: Double, channelCount: UInt32) -> Bool {
+        tapSampleRate(nodeRate: nodeRate, hardwareRate: hardwareRate) != nil
+            && isUsable(sampleRate: nodeRate, channelCount: channelCount)
     }
 
     /// The rate to set as the input's client format when the node lags the mic, or nil

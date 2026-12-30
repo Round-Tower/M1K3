@@ -10,6 +10,8 @@ import Testing
 /// captures NOTHING — the "mic won't capture over BLE" bug. The gate is the same
 /// `sampleRate > 0` guard StereoCallRecorder already carries, made pure + shared
 /// so both capture paths refuse a dead format instead of silently going deaf.
+///
+/// Review: Kev + claude-sonnet-5-6, 2026-12-30 — `canTapNode`, the gate for the format-nil tap.
 struct MicTapFormatGateTests {
     @Test("a normal built-in mic format is usable")
     func builtInIsUsable() {
@@ -79,5 +81,20 @@ struct MicTapFormatGateTests {
         #expect(MicTapFormatGate.clientRateToRealign(nodeRate: 48000, hardwareRate: 48000) == nil)
         #expect(MicTapFormatGate.clientRateToRealign(nodeRate: 0, hardwareRate: 48000) == nil)
         #expect(MicTapFormatGate.clientRateToRealign(nodeRate: 44100, hardwareRate: 0) == nil)
+    }
+
+    /// The tap is installed with `format: nil`, so it takes the NODE's format: a node at 0 Hz aborts the app however
+    /// healthy the hardware reads ("Failed to initialize active nodes in input chain", -10868). Seen 2026-12-30 on an
+    /// iOS 27.2 Simulator entering voice mode after voice processing failed: node 0 Hz, hardware 44.1 kHz.
+    @Test("a node with no clock refuses the tap even when the hardware reports one")
+    func silentNodeRefusesTheTap() {
+        #expect(!MicTapFormatGate.canTapNode(nodeRate: 0, hardwareRate: 44100, channelCount: 2))
+    }
+
+    @Test("a stale but real node rate still taps: the hardware rate check covers the rest")
+    func staleNodeStillTaps() {
+        #expect(MicTapFormatGate.canTapNode(nodeRate: 44100, hardwareRate: 48000, channelCount: 1))
+        #expect(MicTapFormatGate.canTapNode(nodeRate: 16000, hardwareRate: 0, channelCount: 1))
+        #expect(!MicTapFormatGate.canTapNode(nodeRate: 48000, hardwareRate: 48000, channelCount: 0))
     }
 }
