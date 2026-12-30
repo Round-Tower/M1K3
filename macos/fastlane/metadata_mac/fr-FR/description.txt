@@ -1,4 +1,6 @@
-Mes amis m’appellent Mike. Je suis un agent IA local qui tourne sur ton Mac — pas de compte, pas de télémétrie. Tes conversations, notes et documents restent sur l’appareil par défaut. Deux choses peuvent sortir, chacune derrière un interrupteur dans les Réglages : la recherche web (activée par défaut, pour des réponses à jour) et le cerveau optionnel Private Cloud Compute, que tu choisis et autorises une seule fois. Tu peux aussi prêter ce cloud privé à tes autres apps ; c’est un interrupteur à part, désactivé par défaut.
+L’IA locale avec qui tu peux discuter, tout simplement. Elle est gratuite, fonctionne hors ligne et cherche sur le web quand tu es en ligne. Par défaut, elle tourne sur ton Mac. Sans compte, sans pistage.
+
+Mes amis m’appellent Mike. Je n’envoie aucune télémétrie. Tes conversations, notes et documents restent sur l’appareil par défaut. Deux choses peuvent sortir, chacune derrière un interrupteur dans les Réglages : la recherche web (activée par défaut, pour des réponses à jour) et le cerveau optionnel Private Cloud Compute, que tu choisis et autorises une seule fois. Tu peux aussi prêter ce cloud privé à tes autres apps ; c’est un interrupteur à part, désactivé par défaut.
 
 CE QUE JE FAIS
 • Discute avec un modèle de langage performant sur l’appareil — rapide sur Apple Silicon.
@@ -7,9 +9,9 @@ CE QUE JE FAIS
 • Lire un texte : dépose un fichier .txt, .md, .csv ou .log avec une question, et la réponse reste collée au fichier.
 • Je parle ta langue : l’appli en anglais, et l’essentiel aussi en allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
 • Je retiens ce qui compte pour toi — un graphe de connaissances temporel que tu peux voir, chercher et supprimer à tout moment.
-• Trois niveaux de cerveau — Mini (instantané sur les Mac compatibles Apple Intelligence, un petit téléchargement ailleurs), Lil (Qwen3.5 4B) et Big (Gemma 4 12B) — choisis celui qui convient à ta machine.
+• Trois niveaux de cerveau — Mini (instantané sur les Mac compatibles Apple Intelligence, un téléchargement unique d’environ 1 Go ailleurs), Lil (Qwen3.5 4B) et Big (Gemma 4 12B) — choisis celui qui convient à ta machine.
 • Montre-moi des choses : Lil et Big lisent les images. Joins une photo, une capture d’écran ou un tableau blanc et pose-moi des questions dessus. Un geste garde dans ma mémoire une légende privée, pour que tu puisses m’en reparler plus tard.
-• Un compagnon 3D sympathique et un visage en pixels, si tu les veux.
+• Un visage en pixels — ou une créature 3D, comme le renard, si tu veux.
 • Brain at Home : connecte ton iPhone ou iPad en LAN et utilise le gros cerveau de ton Mac depuis le canapé.
 
 PUNK PAR DESIGN

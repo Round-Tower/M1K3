@@ -1,4 +1,6 @@
-Meine Freunde nennen mich Mike. Ich bin ein lokaler KI-Agent, der auf deinem Mac läuft — kein Konto, keine Telemetrie. Deine Gespräche, Notizen und Dokumente bleiben standardmäßig auf dem Gerät. Zwei Dinge können nach draußen gehen, jedes mit einem Schalter in den Einstellungen: die Websuche (standardmäßig an, damit Antworten aktuell sind) und das optionale Private-Cloud-Compute-Hirn, das du selbst auswählst und einmal bestätigst. Diese Private Cloud kannst du auch deinen anderen Apps leihen; das ist ein eigener Schalter, standardmäßig aus.
+Die lokale KI, mit der du einfach chatten kannst. Sie ist kostenlos, funktioniert offline und schlägt im Web nach, wenn du online bist. Standardmäßig läuft sie auf deinem Mac. Kein Konto, kein Tracking.
+
+Meine Freunde nennen mich Mike. Ich sende keine Telemetrie. Deine Gespräche, Notizen und Dokumente bleiben standardmäßig auf dem Gerät. Zwei Dinge können nach draußen gehen, jedes mit einem Schalter in den Einstellungen: die Websuche (standardmäßig an, damit Antworten aktuell sind) und das optionale Private-Cloud-Compute-Hirn, das du selbst auswählst und einmal bestätigst. Diese Private Cloud kannst du auch deinen anderen Apps leihen; das ist ein eigener Schalter, standardmäßig aus.
 
 WAS ICH KANN
 • Chatte mit einem leistungsstarken On-Device-Sprachmodell — schnell auf Apple Silicon.
@@ -7,9 +9,9 @@ WAS ICH KANN
 • Einen Text lesen: Zieh eine .txt-, .md-, .csv- oder .log-Datei mit einer Frage hinein, und die Antwort bleibt bei der Datei.
 • Spricht deine Sprache: die App auf Englisch, das meiste auch auf Deutsch, Französisch, Spanisch und brasilianischem Portugiesisch, und ich antworte in der Sprache, in der du schreibst.
 • Ich merke mir, was dir wichtig ist — ein temporaler Wissensgraph, den du jederzeit durchsuchen und löschen kannst.
-• Drei Hirnstufen — Mini (sofort auf Macs mit Apple Intelligence, sonst ein kleiner Download), Lil (Qwen3.5 4B) und Big (Gemma 4 12B) — wähle die passende für deinen Mac.
+• Drei Hirnstufen — Mini (sofort auf Macs mit Apple Intelligence, sonst ein einmaliger Download von etwa 1 GB), Lil (Qwen3.5 4B) und Big (Gemma 4 12B) — wähle die passende für deinen Mac.
 • Zeig mir Dinge: Lil und Big lesen Bilder. Häng ein Foto, einen Screenshot oder ein Whiteboard an und frag mich dazu. Mit einem Klick halte ich eine private Bildunterschrift in meinem Gedächtnis fest, damit du später danach fragen kannst.
-• Ein freundlicher 3D-Begleiter und ein Pixel-Gesicht, wenn du magst.
+• Ein Pixelgesicht — oder, wenn du magst, ein 3D-Wesen wie der Fuchs.
 • Brain at Home: Koppele dein iPhone oder iPad über LAN und nutze das große Hirn deines Macs vom Sofa aus.
 
 PUNK BY DESIGN

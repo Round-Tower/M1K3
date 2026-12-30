@@ -1,4 +1,6 @@
-Meus amigos me chamam de Mike. Sou um agente de IA local que roda no seu Mac — sem conta, sem telemetria. Suas conversas, notas e documentos ficam no aparelho por padrão. Duas coisas podem sair, cada uma com seu interruptor nos Ajustes: a busca na web (ligada por padrão, para respostas atuais) e o cérebro opcional Private Cloud Compute, que você escolhe e autoriza uma única vez. Você também pode emprestar essa nuvem privada aos seus outros apps; é um interruptor à parte, desligado por padrão.
+A IA local com a qual você pode simplesmente conversar por chat. É grátis, funciona offline e pesquisa na web quando você está online. Por padrão, roda no seu Mac. Sem conta, sem rastreamento.
+
+Meus amigos me chamam de Mike. Não envio telemetria. Suas conversas, notas e documentos ficam no aparelho por padrão. Duas coisas podem sair, cada uma com seu interruptor nos Ajustes: a busca na web (ligada por padrão, para respostas atuais) e o cérebro opcional Private Cloud Compute, que você escolhe e autoriza uma única vez. Você também pode emprestar essa nuvem privada aos seus outros apps; é um interruptor à parte, desligado por padrão.
 
 O QUE EU FAÇO
 • Converse com um modelo de linguagem potente no dispositivo — rápido em Apple Silicon.
@@ -7,9 +9,9 @@ O QUE EU FAÇO
 • Ler um texto: solte um arquivo .txt, .md, .csv ou .log com uma pergunta, e a resposta fica presa ao arquivo.
 • Eu falo a sua língua: o app em inglês, a maior parte também em alemão, francês, espanhol e português do Brasil, e respondo no idioma em que você escreve.
 • Lembro do que importa para você — um grafo de conhecimento temporal que você pode ver, buscar e apagar a qualquer momento.
-• Três níveis de cérebro — Mini (instantâneo em Macs com Apple Intelligence, um download pequeno nos outros), Lil (Qwen3.5 4B) e Big (Gemma 4 12B) — escolha o que se encaixa na sua máquina.
+• Três níveis de cérebro — Mini (instantâneo em Macs com Apple Intelligence, um download único de cerca de 1 GB nos outros), Lil (Qwen3.5 4B) e Big (Gemma 4 12B) — escolha o que se encaixa na sua máquina.
 • Me mostre coisas: Lil e Big leem imagens. Anexe uma foto, uma captura de tela ou um quadro branco e pergunte sobre isso. Um toque guarda na minha memória uma legenda privada, para você perguntar depois.
-• Um simpático companheiro 3D e um rosto pixel, se quiser.
+• Um rosto pixel — ou uma criatura 3D, como a raposa, se quiser.
 • Brain at Home: conecte seu iPhone ou iPad via LAN e use o grande cérebro do seu Mac do sofá.
 
 PUNK POR DESIGN
