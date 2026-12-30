@@ -9,9 +9,12 @@
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.8 (the German, French, Spanish and Portuguese are owed a
 //  native read). Prior: none (new file).
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) `searchMissPlain` for a refused search; the list
+//  cap is `KnowledgeStore.listLimit`. Confidence 0.85.
 //
 
 import Foundation
+import M1K3Knowledge
 
 enum AppLines {
     static let searchMiss = [
@@ -20,6 +23,15 @@ enum AppLines {
         "fr": "Je n'ai pas trouvé : la recherche web n'a rien donné à l'instant. Redemande-le-moi dans une minute.",
         "es": "No lo he encontrado: la búsqueda web no ha devuelto nada. Vuelve a preguntármelo en un minuto.",
         "pt": "Não encontrei: a busca na web não trouxe nada agora. Pergunte de novo daqui a um minuto.",
+    ]
+
+    /// For a search that was refused rather than tried: asking again in a minute would not change it.
+    static let searchMissPlain = [
+        "en": "I couldn't find it: the web search brought nothing back.",
+        "de": "Ich konnte es nicht finden: Die Websuche hat nichts geliefert.",
+        "fr": "Je n'ai pas trouvé : la recherche web n'a rien donné.",
+        "es": "No lo he encontrado: la búsqueda web no ha devuelto nada.",
+        "pt": "Não encontrei: a busca na web não trouxe nada.",
     ]
 
     static let notInDocuments = [
@@ -47,7 +59,7 @@ enum AppLines {
     /// tool gives at once: the list may be cut, and the app's would read as all of them.
     static func titles(in listing: String, for question: String) -> String? {
         let titles = listing.matches(of: /(?m)^\d+\. (.+) \[\w+\]$/).map { "• \($0.1)" }
-        guard !titles.isEmpty, titles.count < 50 else { return nil }
+        guard !titles.isEmpty, titles.count < KnowledgeStore.listLimit else { return nil }
         return line(documentList, for: question) + "\n\n" + titles.joined(separator: "\n")
     }
 }

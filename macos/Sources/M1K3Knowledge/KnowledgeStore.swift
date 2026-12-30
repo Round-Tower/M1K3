@@ -39,12 +39,17 @@
 //  it does not shelve (memories, hidden). The bare `itemCount()` is unchanged. Confidence 0.9.
 //  Review: Kev + claude-fable-5.2, 2026-12-04 (concurrency audit, finding 23) — `chunkCounts()`: every item's chunk
 //  count in one grouped query, for lists that used to decode each item's chunks to count them. Confidence 0.9.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — `listLimit`, shared by `ListDocumentsTool` and the app's own list.
+//  Confidence 0.95.
 
 import Foundation
 import GRDB
 
 public final class KnowledgeStore: @unchecked Sendable {
     private let dbQueue: DatabaseQueue
+
+    /// The most items a listing gives at once. A list that long may be cut (`ListDocumentsTool`, and the app's own list).
+    public static let listLimit = 50
 
     // MARK: - Init
 
