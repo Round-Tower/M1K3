@@ -20,6 +20,8 @@
 //  Not yet seen by Kev's eye.
 //  Review: claude-opus-5-5, 2026-11-19 — localisation Phase 0: the call-consent message and the empty state are single
 //  literals (no `+` join). English unchanged.
+//  Review: Kev + claude-opus-5-6, 2026-12-30 — the empty state no longer says a call is encrypted: its audio and transcript
+//  are, but the searchable copy is not (#859). Confidence 0.9.
 
 import M1K3Calls
 import SwiftUI
@@ -198,8 +200,8 @@ struct CallsView: View {
                 Label("No calls yet", systemImage: "phone.bubble")
             } description: {
                 Text("""
-                Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, \
-                encrypts it at rest, and makes it searchable alongside your documents.
+                Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it \
+                and makes it searchable alongside your documents.
                 """)
             } actions: {
                 Button(action: triggerRecordAction) {

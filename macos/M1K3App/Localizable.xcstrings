@@ -14597,8 +14597,33 @@
         }
       }
     },
-    "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it, encrypts it at rest, and makes it searchable alongside your documents." : {
-
+    "Tap Record to capture a call, or import a transcript (lines like “Speaker: …”). M1K3 summarises it and makes it searchable alongside your documents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf „Aufnehmen“, um einen Anruf aufzuzeichnen, oder importiere ein Transkript (Zeilen wie „Sprecher: …“). M1K3 fasst es zusammen und macht es zusammen mit deinen Dokumenten durchsuchbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca Grabar para grabar una llamada, o importa una transcripción (líneas como “Interlocutor: …”). M1K3 la resume y permite buscarla junto a tus documentos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche Enregistrer pour capturer un appel, ou importe une transcription (des lignes comme « Intervenant : … »). M1K3 la résume et la rend accessible à la recherche, aux côtés de tes documents."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque em Gravar para capturar uma chamada ou importe uma transcrição (linhas como “Falante: …”). O M1K3 resume a chamada e a torna buscável junto com seus documentos."
+          }
+        }
+      }
     },
     "Tap the face or press Space to talk" : {
       "localizations" : {
