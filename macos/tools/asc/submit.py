@@ -47,8 +47,11 @@ nothing to do" for iOS (so `--platform ALL` would have sent the Mac alone and ex
 an event. Now a queued one without this version is named and left alone, `cancel` takes the holder or refuses, and a
 queued one holding another version refuses the submit. An unsent event draft is still adopted (#605). Confidence 0.8
 (pinned against a fake App Store Connect, and both dry runs read right against the live record).
-Open: whether ASC takes a version submission beside a queued event-only one. If it refuses at create, nothing is sent;
-if only at send, `--platform ALL` has already sent the Mac and says PARTIAL.
+Open: whether ASC takes a version submission beside a queued event-only one. If it refuses at create or at add item,
+nothing is sent; if only at send, `--platform ALL` has already sent the Mac and says PARTIAL.
+Review: Kev + claude-opus-5-6, 2026-12-30 (pre-push review fold) — a version reading READY_FOR_REVIEW is sent from the
+submission that holds it, so "re-run to finish" after a PARTIAL works; an event's own rejected or CANCELING submission
+is left alone and named, never joined or waited for. Confidence 0.8 (same fake; no half-sent release has been resumed live).
 """
 
 from __future__ import annotations
@@ -68,13 +71,15 @@ from precheck import (  # no cycle: precheck never imports submit
     latest_version,
 )
 
-# Submission states. (READY_FOR_REVIEW is ALSO a version state — precheck.SUBMITTABLE_STATES —
-# the same string on two resources: here it means "an item is prepared, nothing sent".)
+# Submission states. (READY_FOR_REVIEW is ALSO a version state, the same string on two resources:
+# here "an item is prepared, nothing sent", there "this version is that item". The version one is
+# not in precheck.SUBMITTABLE_STATES: its build is locked. `plan_problems` says when it may be sent.)
 LIVE_STATES = ("READY_FOR_REVIEW", "UNRESOLVED_ISSUES", "WAITING_FOR_REVIEW", "IN_REVIEW")
 QUEUED_STATES = ("WAITING_FOR_REVIEW", "IN_REVIEW")
 UNSENT_STATES = tuple(s for s in LIVE_STATES if s not in QUEUED_STATES)
 # Transitional: a cancel in flight. Not live (nothing to cancel or submit), not gone either —
-# creating a second submission beside it is the one thing `submit` must not do.
+# creating a second submission beside the VERSION's own is the one thing `submit` must not do.
+# An event's own cancel is nothing to wait for: ASC holds several live iOS submissions at once.
 WAITING_STATES = ("CANCELING",)
 # Version states where the build can change and a submit can start: precheck's own definition.
 EDITABLE_STATES = SUBMITTABLE_STATES
@@ -126,13 +131,21 @@ def holder_of(
     return next((s for s in _on_platform(subs, platform, items_of) if has_item(items_of(s["id"]), version_id)), None)
 
 
-def queued_beside(
+def _own_event(items: list[dict[str, Any]]) -> bool:
+    """An event sent on its own: nothing of the version's is in it."""
+    return has_event(items) and not any(version_in(i) for i in items)
+
+
+def left_alone(
     subs: list[dict[str, Any]], platform: str, version_id: str, items_of: ItemsOf
 ) -> list[dict[str, Any]]:
-    """The platform's submissions already with Apple that do NOT hold this version (an event sent on
-    its own). They stay where they are: nothing can be added to them."""
+    """The platform's live submissions this version is not in and must not join: any already with
+    Apple, and an event's own once it was ever sent (rejected, or being canceled). Only an event's
+    never-sent draft is adopted (#605)."""
     return [s for s in _on_platform(subs, platform, items_of)
-            if s["attributes"]["state"] in QUEUED_STATES and not has_item(items_of(s["id"]), version_id)]
+            if not has_item(items_of(s["id"]), version_id)
+            and (s["attributes"]["state"] in QUEUED_STATES
+                 or (s["attributes"]["state"] != "READY_FOR_REVIEW" and _own_event(items_of(s["id"]))))]
 
 
 def submission_for(
@@ -141,20 +154,21 @@ def submission_for(
     """The live submission this version is in, or can still join; None means create one. Terminal
     states (COMPLETE, …) never count, however new.
 
-    One with Apple already counts only when it holds this version: an event sent on its own is
-    neither the version's nor joinable. An unsent one is joined, and on iOS that includes the
-    platform-less draft Add for Review makes for an event (#605), which the first iOS version must
-    ride. Such a draft beside an unsent iOS one raises DraftConflict naming both."""
+    The one holding the version comes first, then an unsent one, then a CANCELING one to wait for;
+    never one of `left_alone`. On iOS an unsent one includes the platform-less draft Add for Review
+    makes for an event (#605), which the first iOS version must ride. Such a draft beside an unsent
+    iOS one raises DraftConflict naming both."""
     holder = holder_of(subs, platform, version_id, items_of)
     if holder is not None and holder["attributes"]["state"] not in UNSENT_STATES:
         return holder
-    joinable = [s for s in _on_platform(subs, platform, items_of) if s["attributes"]["state"] not in QUEUED_STATES]
+    apart = left_alone(subs, platform, version_id, items_of)
+    joinable = [s for s in _on_platform(subs, platform, items_of) if s not in apart]
     # A CANCELING one is going away: two unsent ones are the conflict.
     unsent = [s for s in joinable if s["attributes"]["state"] in UNSENT_STATES]
     if len({s["attributes"].get("platform") for s in unsent}) > 1:
         names = ", ".join(f"{s['id'][:8]} ({s['attributes'].get('platform') or 'no platform'})" for s in unsent)
         raise DraftConflict(f"two unsent {platform} submissions: {names}; resolve one in App Store Connect")
-    return holder or next(iter(joinable), None)
+    return holder or next(iter(unsent + joinable), None)
 
 
 def contents(items: list[dict[str, Any]]) -> str:
@@ -239,7 +253,10 @@ def plan_problems(steps: list[str], version_state: str | None, build: dict[str, 
         return []  # queued already: nothing will be sent, nothing to block
     if steps[0].startswith("CANCELING"):
         return [steps[0]]
-    found = [] if is_editable(version_state) else [f"version is {version_state}, not submittable"]
+    # Prepared, not sent: what a failed send leaves. Only the submission holding it can send it, and
+    # the plan is a bare "submit" only for that one.
+    prepared = version_state == "READY_FOR_REVIEW" and steps == ["submit"]
+    found = [] if prepared or is_editable(version_state) else [f"version is {version_state}, not submittable"]
     return found + build_problems(build)
 
 
@@ -380,7 +397,7 @@ def prepare(platform: str, why: str | None) -> dict[str, Any]:
         elif not gate and platform != "MAC_OS":
             print(f"   gate: build {build} verified by its Mac run (same build, same source); "
                   f"the {platform} app itself is checked by hand on a device")
-    beside = queued_beside(subs, platform, version["id"], read)
+    beside = left_alone(subs, platform, version["id"], read)
     if not steps[0].startswith("already"):
         problems += [f"{named([s], read)}: another version is in review; it must finish or be canceled first"
                      for s in beside if any(version_in(i) for i in read(s["id"]))]
@@ -388,7 +405,7 @@ def prepare(platform: str, why: str | None) -> dict[str, Any]:
         print(f"   {step}")
     note = ""
     if beside and not steps[0].startswith("already"):
-        note = (f"already with Apple without this version: {named(beside, read)}. They stay there. App Store Connect "
+        note = (f"left alone, without this version: {named(beside, read)}. App Store Connect "
                 f"has taken an event beside a queued version (2026-12-11); a version beside a queued event is "
                 f"unproven, and it may refuse")
         print(f"   note: {note}")
@@ -414,7 +431,7 @@ def stage(plan: dict[str, Any]) -> str | None:
         elif step.startswith("add version"):
             resp = call("POST", "/v1/reviewSubmissionItems", json=item_payload(sub_id, plan["version"]["id"]))
             if "_error" in resp:
-                print(f"   {plan['platform']}: add item failed: {resp['_error']} {str(resp.get('_body', ''))[:200]}")
+                print(f"   {plan['platform']}: add item failed: {resp['_error']} {str(resp.get('_body', ''))[:200]}{because(plan)}")
                 return None
             print(f"   {plan['platform']}: item {resp['data']['id'][:8]} added")
     return sub_id

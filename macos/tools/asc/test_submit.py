@@ -232,9 +232,9 @@ def test_a_canceling_draft_is_no_conflict() -> None:
     # A CANCELING event draft is going away: the live IOS one serves, no refusal (review on #605).
     subs = [_sub("event-draft", None, "CANCELING"), _sub("ios-open", "IOS", "UNRESOLVED_ISSUES")]
     assert submit.submission_for(subs, "IOS", "ver-1", _items({"event-draft": [_event_item()]}))["id"] == "ios-open"
-    # alone, it is adopted, so the plan says wait
+    # alone, it is the event's own cancel: the version gets its own submission and waits for nothing
     lone = [_sub("event-draft", None, "CANCELING")]
-    assert submit.submission_for(lone, "IOS", "ver-1", _items({"event-draft": [_event_item()]}))["id"] == "event-draft"
+    assert submit.submission_for(lone, "IOS", "ver-1", _items({"event-draft": [_event_item()]})) is None
 
 
 def test_only_a_refused_include_falls_back(monkeypatch, capsys) -> None:
@@ -308,16 +308,19 @@ def test_holder_of_is_what_cancel_may_touch() -> None:
     assert submit.holder_of([_sub("ver-queued", "IOS", "COMPLETE")], "IOS", "ver-1", QUEUE) is None
 
 
-def _fake_asc(monkeypatch, subs, items, state="PREPARE_FOR_SUBMISSION", create_error=None):
-    """App Store Connect in memory: returns the list of writes made."""
+def _fake_asc(monkeypatch, subs, items, state="PREPARE_FOR_SUBMISSION", create_error=None, refuse=None):
+    """App Store Connect in memory: returns the list of writes made. `state` is every platform's version
+    state, or one per platform; `refuse` is a (method, path) that answers 409."""
     writes = []
 
     def latest(platform):
         return {"id": "ver-1" if platform == "IOS" else "ver-mac", "_build": _build(version="600"),
-                "attributes": {"versionString": "2.0.0", "appStoreState": state}}
+                "attributes": {"versionString": "2.0.0", "appStoreState": state[platform] if isinstance(state, dict) else state}}
 
     def call(method, path, **kwargs):
         writes.append((method, path, kwargs.get("json")))
+        if (method, path) == refuse:
+            return {"_error": 409, "_body": "refused by the fake"}
         if method == "POST" and path == "/v1/reviewSubmissions":
             platform = kwargs["json"]["data"]["attributes"]["platform"]
             if create_error and platform == "IOS":
@@ -410,3 +413,72 @@ def test_a_submission_is_labelled_by_what_it_holds() -> None:
     assert submit.contents([_event_item()]) == "an event, no version"
     assert submit.contents([_item("ver-1"), _event_item()]) == "version ver-1, an event"
     assert submit.contents([]) == "no version"
+
+
+# --- pre-push review, 2026-12-30: resuming a half-sent release, a rejected event, an event's own cancel ---
+
+EMPTY_DRAFT = _sub("ios-draft", "IOS", "READY_FOR_REVIEW", None)
+EVENT_REJECTED = _sub("event-no", "IOS", "UNRESOLVED_ISSUES", "2026-12-29T00:00:00Z")
+EVENT_CANCELING = _sub("event-bye", "IOS", "CANCELING", "2026-12-29T00:00:00Z")
+MORE = _items({"event-no": [_event_item("n")], "event-bye": [_event_item("b")], "event-draft": [_event_item("c")]})
+
+
+def test_a_failed_ios_send_is_finished_by_running_it_again(monkeypatch, capsys) -> None:
+    _fake_asc(monkeypatch, [], _items({}), refuse=("PATCH", "/v1/reviewSubmissions/new-IOS"))
+    assert submit.run_submit_all(("MAC_OS", "IOS"), confirm=True, why=WHY) == 1
+    assert "PARTIAL: sent MAC_OS; NOT sent IOS" in capsys.readouterr().out
+    # what that leaves: the Mac queued, the iOS version prepared in an unsent submission
+    left = [_sub("new-MAC_OS", "MAC_OS", "WAITING_FOR_REVIEW"), _sub("new-IOS", "IOS", "READY_FOR_REVIEW", None)]
+    writes = _fake_asc(monkeypatch, left, _items({"new-MAC_OS": [_item("ver-mac")], "new-IOS": [_item("ver-1")]}),
+                       state={"MAC_OS": "WAITING_FOR_REVIEW", "IOS": "READY_FOR_REVIEW"})
+    assert submit.run_submit_all(("MAC_OS", "IOS"), confirm=True, why=WHY) == 0
+    assert writes == [("PATCH", "/v1/reviewSubmissions/new-IOS", submit.submit_payload("new-IOS"))]
+
+
+def test_a_prepared_version_is_sendable_only_from_the_submission_that_holds_it() -> None:
+    assert submit.plan_problems(["submit"], "READY_FOR_REVIEW", _build()) == []
+    assert submit.plan_problems(["add version v", "submit"], "READY_FOR_REVIEW", _build())
+    assert submit.plan_problems(["create a IOS submission", "add version v", "submit"], "READY_FOR_REVIEW", _build())
+    assert submit.plan_problems(["submit"], "READY_FOR_SALE", _build())
+    assert not submit.is_editable("READY_FOR_REVIEW")  # its build is locked: attach and cancel --wait read this
+
+
+def test_a_rejected_event_is_not_joined(monkeypatch, capsys) -> None:
+    assert submit.submission_for([EVENT_REJECTED], "IOS", "ver-1", MORE) is None
+    assert submit.submission_for([EVENT_REJECTED, EVENT_DRAFT], "IOS", "ver-1", MORE)["id"] == "event-draft"
+    assert submit.submission_for([EVENT_REJECTED, EMPTY_DRAFT], "IOS", "ver-1", MORE)["id"] == "ios-draft"
+    _fake_asc(monkeypatch, [EVENT_REJECTED], MORE)
+    assert submit.run_submit_all(("IOS",), confirm=True, why=WHY) == 0
+    assert "event-no UNRESOLVED_ISSUES (an event, no version)" in capsys.readouterr().out
+
+
+def test_a_rejected_version_is_still_resumed() -> None:
+    # The version's own rejection, with or without an event riding along, is where it is sent again from.
+    rejected = _sub("ver-no", "IOS", "UNRESOLVED_ISSUES")
+    items = _items({"ver-no": [_item("ver-1"), _event_item()]})
+    assert submit.submission_for([rejected], "IOS", "ver-1", items)["id"] == "ver-no"
+
+
+def test_an_events_own_cancel_never_blocks_the_version(monkeypatch, capsys) -> None:
+    assert submit.submission_for([EVENT_CANCELING], "IOS", "ver-1", MORE) is None
+    assert submit.submission_for([EVENT_CANCELING, EVENT_DRAFT], "IOS", "ver-1", MORE)["id"] == "event-draft"
+    assert submit.submission_for([EVENT_CANCELING, EMPTY_DRAFT], "IOS", "ver-1", MORE)["id"] == "ios-draft"
+    _fake_asc(monkeypatch, [EVENT_CANCELING], MORE)
+    assert submit.run_submit_all(("IOS",), confirm=True, why=WHY) == 0
+    assert "event-by CANCELING" in capsys.readouterr().out
+
+
+def test_the_versions_own_cancel_still_blocks_beside_a_draft() -> None:
+    leaving = _sub("ver-queued", "IOS", "CANCELING", "2026-12-28T00:00:00Z")
+    assert submit.submission_for([leaving, EMPTY_DRAFT], "IOS", "ver-1", QUEUE)["id"] == "ver-queued"
+    # one that holds nothing we can name is waited for, but never ahead of a draft that can be used
+    blank = _sub("blank", "IOS", "CANCELING")
+    assert submit.submission_for([blank], "IOS", "ver-1", QUEUE)["id"] == "blank"
+    assert submit.submission_for([blank, EMPTY_DRAFT], "IOS", "ver-1", QUEUE)["id"] == "ios-draft"
+
+
+def test_a_refused_item_names_the_other_submissions(monkeypatch, capsys) -> None:
+    writes = _fake_asc(monkeypatch, [EVENT_QUEUED], QUEUE, refuse=("POST", "/v1/reviewSubmissionItems"))
+    assert submit.run_submit_all(("IOS",), confirm=True, why=WHY) == 1
+    assert not [w for w in writes if w[0] == "PATCH"]
+    assert "event-q1" in capsys.readouterr().out.split("add item failed")[1]
