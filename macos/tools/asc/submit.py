@@ -173,6 +173,14 @@ def submission_for(
     return next(iter(unsent + joinable), None)
 
 
+def not_sent_with(
+    subs: list[dict[str, Any]], platform: str, sub: dict[str, Any], items_of: ItemsOf
+) -> list[dict[str, Any]]:
+    """The platform's other unsent drafts: they stay unsent when `sub` goes."""
+    return [s for s in _on_platform(subs, platform, items_of)
+            if s["id"] != sub["id"] and s["attributes"]["state"] == "READY_FOR_REVIEW"]
+
+
 def contents(items: list[dict[str, Any]]) -> str:
     """What a submission holds, in words: `status` and every message that names one."""
     versions = [v[:8] for v in map(version_in, items) if v]
@@ -411,6 +419,8 @@ def prepare(platform: str, why: str | None) -> dict[str, Any]:
                 f"has taken an event beside a queued version (2026-12-11); a version beside a queued event is "
                 f"unproven, and it may refuse")
         print(f"   note: {note}")
+    if sub is not None and not steps[0].startswith("already") and (drafts := not_sent_with(subs, platform, sub, read)):
+        print(f"   note: still a draft, not sent with it: {named(drafts, read)}")
     return {"platform": platform, "version": version, "sub": sub, "steps": steps, "problems": problems, "note": note}
 
 

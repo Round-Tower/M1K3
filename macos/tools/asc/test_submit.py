@@ -490,3 +490,6 @@ def test_a_half_sent_version_resumes_beside_an_events_unsent_draft():
     subs = [_sub("ev-draft", None, "READY_FOR_REVIEW", None), _sub("ios-staged", "IOS", "READY_FOR_REVIEW", None)]
     items = _items({"ev-draft": [_event_item()], "ios-staged": [_item("v2")]})
     assert submit.submission_for(subs, "IOS", "v2", items)["id"] == "ios-staged"
+    # …and the draft it leaves behind is named, so nobody thinks the event went too.
+    assert [s["id"] for s in submit.not_sent_with(subs, "IOS", subs[1], items)] == ["ev-draft"]
+    assert submit.not_sent_with(subs[:1], "IOS", subs[0], items) == []

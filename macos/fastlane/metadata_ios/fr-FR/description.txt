@@ -1,14 +1,16 @@
-Mes amis m’appellent Mike. Je suis un agent IA local qui vit sur ton iPhone et ton iPad — pas de compte, pas d’inscription, pas de télémétrie. Tes conversations, notes et documents restent sur l’appareil par défaut ; les exceptions sont les téléchargements que tu choisis, la recherche web (un interrupteur dans les Réglages) et le cerveau optionnel Private Cloud Compute, que tu choisis et autorises une seule fois.
+L’IA locale avec qui tu peux discuter, tout simplement. Elle est gratuite, fonctionne hors ligne et cherche sur le web quand tu es en ligne. Par défaut, elle tourne sur ton iPhone ou ton iPad. Sans compte, sans pistage.
+
+Mes amis m’appellent Mike. Je n’envoie aucune télémétrie. Tes conversations, notes et documents restent sur l’appareil par défaut ; les exceptions sont les téléchargements que tu choisis, la recherche web (un interrupteur dans les Réglages) et le cerveau optionnel Private Cloud Compute, que tu choisis et autorises une seule fois.
 
 CE QUE JE FAIS
-• Discute avec un cerveau sur l’appareil — Mini démarre instantanément sur les appareils compatibles Apple Intelligence (ailleurs, un petit téléchargement), et Lil (Qwen3.5 4B) tourne entièrement hors ligne sur les iPhone et iPad dotés de 8 Go de mémoire.
+• Discute avec un cerveau sur l’appareil — Mini démarre instantanément sur les appareils compatibles Apple Intelligence (sur la plupart des autres, un téléchargement unique, jusqu’à environ 1 Go), et Lil (Qwen3.5 4B) tourne entièrement hors ligne sur les iPhone et iPad dotés de 8 Go de mémoire.
 • Montre-moi des choses (avec Lil, ou Mini sous iOS 27) : touche l’œil et pointe ta caméra, ou joins une photo, et pose-moi des questions dessus. Je la lis sur ton appareil et je ne l’envoie nulle part, et un geste garde une légende privée d’une image jointe, pour plus tard.
 • Parle-moi : reconnaissance vocale sur l’appareil et une voix neuronale naturelle.
 • Apporte tes connaissances : ajoute des PDF et des fichiers texte, et je réponds à partir d’eux, sur l’appareil.
 • Lire un texte : joins un fichier .txt, .md, .csv ou .log avec une question, et la réponse reste collée au fichier.
 • Je parle ta langue : l’appli en anglais, et l’essentiel aussi en allemand, français, espagnol et portugais du Brésil, et je réponds dans la langue dans laquelle tu écris.
 • Je retiens ce qui compte pour toi, et tu peux voir et rechercher tout ce que j’ai gardé.
-• Un compagnon 3D sympa ou un visage en pixels — et sur iPad, une constellation de tes souvenirs.
+• Un visage en pixels ou une créature 3D, comme le renard — et sur iPad, une constellation de tes souvenirs.
 • Brain at Home : associe-moi à ton Mac via ton propre Wi-Fi et emprunte son grand cerveau depuis le canapé.
 
 PRIVÉ PAR CONCEPTION

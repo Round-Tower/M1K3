@@ -1,14 +1,16 @@
-Mis amigos me llaman Mike. Soy un agente de IA local que vive en tu iPhone y tu iPad — sin cuenta, sin registro, sin telemetría. Tus chats, notas y documentos se quedan en el dispositivo de forma predeterminada; las excepciones son las descargas que elijas, la búsqueda web (un interruptor en Configuración) y el cerebro opcional Private Cloud Compute, que eliges tú y autorizas una sola vez.
+La IA local con la que simplemente puedes chatear. Es gratis, funciona sin conexión y busca en la web cuando tienes internet. De forma predeterminada se ejecuta en tu iPhone o iPad. Sin cuenta, sin rastreo.
+
+Mis amigos me llaman Mike. No envío telemetría. Tus chats, notas y documentos se quedan en el dispositivo de forma predeterminada; las excepciones son las descargas que elijas, la búsqueda web (un interruptor en Configuración) y el cerebro opcional Private Cloud Compute, que eliges tú y autorizas una sola vez.
 
 LO QUE HAGO
-• Chatea con un cerebro en el dispositivo — Mini arranca al instante en dispositivos con Apple Intelligence (en los demás, una pequeña descarga), y Lil (Qwen3.5 4B) funciona totalmente sin conexión en iPhone y iPad con 8 GB de memoria.
+• Chatea con un cerebro en el dispositivo — Mini arranca al instante en dispositivos con Apple Intelligence (en la mayoría de los demás, una única descarga de hasta 1 GB aproximadamente), y Lil (Qwen3.5 4B) funciona totalmente sin conexión en iPhone y iPad con 8 GB de memoria.
 • Muéstrame cosas (con Lil, o Mini en iOS 27): toca el ojo y apunta tu cámara, o adjunta una foto, y pregúntame sobre ella. La leo en tu dispositivo y no la envío a ninguna parte, y un toque guarda en mi memoria una descripción privada de una imagen adjunta, para después.
 • Háblame: reconocimiento de voz en el dispositivo y una voz neuronal natural.
 • Trae tu propio conocimiento: agrega PDF y archivos de texto y responderé a partir de ellos, en el dispositivo.
 • Leer un texto: adjunta un archivo .txt, .md, .csv o .log con una pregunta, y la respuesta se ciñe al archivo.
 • Hablo tu idioma: la app en inglés, la mayor parte también en alemán, francés, español y portugués de Brasil, y respondo en el idioma en que escribes.
 • Recuerdo lo que te importa, y puedes ver y buscar todo lo que he guardado.
-• Un compañero 3D amigable o una cara de píxeles — y en iPad, una constelación de tus recuerdos.
+• Una cara de píxeles o una criatura 3D, como el zorro — y en iPad, una constelación de tus recuerdos.
 • Brain at Home: empareja tu iPhone o iPad con tu Mac por tu propia red Wi-Fi y usa su gran cerebro desde el sofá.
 
 PRIVADO POR DISEÑO

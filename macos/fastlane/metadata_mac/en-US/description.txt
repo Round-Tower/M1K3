@@ -1,6 +1,6 @@
-An AI with a face that lives on your Mac. Talk to it, show it things, ask your PDFs — on-device by default, offline-ready, with no account.
+The local AI you can just talk to. It's free, works offline, and looks things up when you're online. It runs on your Mac by default. No account, no tracking.
 
-My friends call me Mike. I run on your Mac, I remember what matters to you, and you can see everything I keep.
+My friends call me Mike. I'm an AI with a face. I remember what matters to you, and you can see everything I keep.
 
 WHAT I DO
 • Talk: on-device speech recognition and a natural neural voice (Kokoro).
@@ -11,10 +11,10 @@ WHAT I DO
 • Brain at Home: pair your iPhone or iPad over your own network and use your Mac's big brain from the couch.
 
 A FACE, NOT A TEXT BOX
-• A pixel face that listens, thinks and talks back — or a friendly 3D companion, if you want one.
+• A pixel face that listens, thinks and talks back — or a 3D creature, like the fox, if you want one.
 
 THREE BRAINS, PICK YOUR SIZE
-• Mini: instant on Apple Intelligence Macs, a small download on others.
+• Mini: instant on Apple Intelligence Macs, a one-time download of about 1 GB on others.
 • Lil (Qwen3.5 4B): fast, sees images, and thinks a puzzle through step by step.
 • Big (Gemma 4 12B): the deep one, for Macs with 16 GB or more.
 • Optimized for Apple Silicon (Metal and MLX), from MacBook Air to Mac Studio.

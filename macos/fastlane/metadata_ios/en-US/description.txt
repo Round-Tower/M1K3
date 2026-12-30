@@ -1,6 +1,6 @@
-An AI with a face that lives on your iPhone and iPad. Talk to it, show it things, ask your PDFs — on your device by default, even offline, with no account.
+The local AI you can just talk to. It's free, works offline, and looks things up when you're online. It runs on your iPhone or iPad by default. No account, no tracking.
 
-My friends call me Mike. I run on your device, I remember what matters to you, and you can see everything I keep.
+My friends call me Mike. I'm an AI with a face. I remember what matters to you, and you can see everything I keep.
 
 WHAT I DO
 • Talk: on-device speech recognition and a natural neural voice.
@@ -11,11 +11,11 @@ WHAT I DO
 • Brain at Home: pair with your Mac over your own Wi-Fi and borrow its big brain from the couch.
 
 A FACE, NOT A TEXT BOX
-• A pixel face that listens, thinks and talks back — or a friendly 3D companion.
+• A pixel face that listens, thinks and talks back — or a 3D creature, like the fox.
 • On iPad, a constellation of your memories.
 
 TWO BRAINS ON THE DEVICE
-• Mini starts instantly on Apple Intelligence devices (a small download everywhere else).
+• Mini starts instantly on Apple Intelligence devices (on most others it's a one-time download, up to about 1 GB).
 • Lil (Qwen3.5 4B) runs fully offline on iPhones and iPads with 8 GB of memory, and thinks a puzzle through step by step.
 
 PRIVATE BY DESIGN
