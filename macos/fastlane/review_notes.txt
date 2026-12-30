@@ -30,5 +30,5 @@ CALL RECORDING (system audio): user-started, with consent. Captures the Mac's au
 
 MICROPHONE: on-device speech-to-text, never transmitted. FILES: user-selected only, processed locally.
 
-HOW TO TEST: finish onboarding; chat, then voice mode; add a note/PDF and ask about it; Memories > "forget" an item; Content Controls (paths above).
+HOW TO TEST: finish onboarding; chat, then voice mode; add a note/PDF and ask about it; Memories (on the Mac, "forget" an item); Content Controls (paths above).
 
