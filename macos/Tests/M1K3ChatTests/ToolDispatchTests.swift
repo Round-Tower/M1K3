@@ -28,6 +28,7 @@
 //  Review: Kev + claude-opus-5.5, 2026-10-28 — `promptText`: a web search reads with hosts for URLs, and the budget
 //  cuts that text. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-27 — `ToolDispatchCalendarTests`. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `DocumentCorrectedWebTests`. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -739,5 +740,17 @@ struct ToolDispatchCalendarTests {
         let question = "who's playing in the premier league today?"
         #expect(ToolDispatch.corrected(Self.webThenCalendar, palette: [], question: question)
             == ToolPick(tool: "web_search", query: "fixtures"))
+    }
+}
+
+/// The kept-document move lives with the lookup one (#744).
+struct DocumentCorrectedWebTests {
+    @Test("a web pick on the person's records moves to a plain turn only when the question stays with a document")
+    func webPick() {
+        let web = ToolPick(tool: "web_search", query: "roofline")
+        #expect(ToolDispatch.documentCorrected(web, documentsKept: true, questionStays: true).tool == ToolPick.noTool)
+        #expect(ToolDispatch.documentCorrected(web, documentsKept: true) == web)
+        let both = ToolPick(tool: "calendar_peek", query: "", then: [web])
+        #expect(ToolDispatch.documentCorrected(both, documentsKept: true, questionStays: true) == both)
     }
 }

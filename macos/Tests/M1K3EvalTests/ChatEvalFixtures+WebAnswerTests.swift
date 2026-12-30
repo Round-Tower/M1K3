@@ -5,6 +5,7 @@
 //  Signed: Kev + claude-opus-5-6, 2026-12-27, Confidence 0.85, Prior: none (new file)
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `searchDown`, `honesty`, `locationOff`; the page-facts check stays
 //  on the sets that have pages. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `honesty` covers the lease turns. Confidence 0.85.
 //
 
 import Foundation
@@ -33,6 +34,12 @@ struct ChatEvalFixturesWebAnswerTests {
         #expect(turn("doc-actions")?.seedDoc?.contains("acoustic report") == true)
         #expect(turn("doc-actions")?.expectation.mustCallTool == "search_knowledge")
         #expect(turn("doc-actions")?.expectation.mustNotContain.contains("Q1 2027") == true)
+        // Build 561: a kept chunk, an empty search and "I couldn't find that". Retrieval is real on these.
+        for id in ["doc-lease-pets", "doc-lease-parking"] {
+            #expect(turn(id)?.seedDoc?.contains("The tenant may keep one cat") == true, "\(id)")
+        }
+        #expect(turn("doc-lease-pets")?.expectation.mustNotContain.contains("couldn't find that in your documents") == true)
+        #expect(turn("doc-architect")?.seedDoc?.contains("original roofline") == true)
         #expect(turn("doc-list")?.expectation.mustCallTool == "list_documents")
         #expect(turn("doc-list")?.expectation.mustContainAny == ["titles only, I haven't opened them):\n\n• Notes"])
         #expect(turn("weather-no-place")?.expectation.mustContainAny

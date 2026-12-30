@@ -50,6 +50,11 @@
 //  `lookup_fact`, as a web search now has its own reply; the routing-rules asks name a town. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `refused`, and `useArm` pins what `-postToolAnswer use` shows.
 //  Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentHeldEvidenceTests`. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `AgentSynthesisKeepsTheDocumentTests`; the kept-chunk case names
+//  the document, as the narrower rule needs. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) the agent turn is checked by whether a
+//  search ran. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -2702,5 +2707,78 @@ struct AgentSearchMissTests {
         ], missed: true)
         #expect(text.contains("The page says 2027."))
         #expect(!text.contains(AgentRAGResponder.searchMissMessage))
+    }
+}
+
+/// The agent turn's half: its own failed search doesn't outrank a chunk it was grounded on.
+struct AgentHeldEvidenceTests {
+    private func run(_ question: String) async throws -> (text: String, kept: Int, searches: Int) {
+        let (store, embedder) = try await ingestedStore()
+        let count = CountBox()
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "web_search", toolQuery: "seal", fallbackAnswer: "The seal failed under load."
+        )
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider,
+            toolsProvider: { [CountingTool(name: "web_search", count: count)] }
+        )
+        let (sources, stream) = try await responder.answerStreaming(question)
+        let text = await collect(stream)
+        return (text, sources.count, count.value.withLock { $0 })
+    }
+
+    @Test("the agent turn never runs a search for a question that names a kept document")
+    func noSearch() async throws {
+        let result = try await run("What do my plant notes say about the hydraulic seal on the conveyor?")
+        #expect(result.kept > 0, "the premise: a chunk was kept")
+        #expect(result.searches == 0)
+        #expect(result.text == "The seal failed under load.")
+    }
+
+    @Test("a world question keeps the line")
+    func worldQuestion() async throws {
+        let result = try await run("when is the next eclipse?")
+        #expect(result.searches == 1)
+        #expect(result.text == AgentRAGResponder.searchMissMessage)
+    }
+}
+
+private final class CountBox: Sendable {
+    let value = Mutex(0)
+}
+
+private struct CountingTool: AgentTool {
+    let name: String
+    let count: CountBox
+    var description: String {
+        name
+    }
+
+    var parameters: [ToolParameter] {
+        []
+    }
+
+    func execute(input _: [String: String]) async throws -> ToolResult {
+        count.value.withLock { $0 += 1 }
+        return ToolResult(output: "Error: web search failed — offline.")
+    }
+}
+
+/// The picker failed, so the agent turn answered, and its synthesis read only what the tools returned: the kept chunk
+/// was dropped and Mini said it couldn't confirm it (simulator, 2026-12-30).
+struct AgentSynthesisKeepsTheDocumentTests {
+    @Test("a synthesis over an empty documents search still has the kept chunk")
+    func synthesis() async throws {
+        let (store, embedder) = try await ingestedStore()
+        let provider = PrefacingToolProvider(
+            preface: "", toolName: "search_knowledge", toolQuery: "seal", fallbackAnswer: "The seal failed under load."
+        )
+        let responder = AgentRAGResponder(
+            store: store, embedder: embedder, provider: provider,
+            toolsProvider: { [FixedTool(name: "search_knowledge", response: "Nothing relevant in stored knowledge for \"seal\".")] }
+        )
+        let (_, stream) = try await responder.answerStreaming("What do my plant notes say about the hydraulic seal on the conveyor?")
+        _ = await collect(stream)
+        #expect(provider.allPrompts.last?.contains("failed under load") == true)
     }
 }

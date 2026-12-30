@@ -127,6 +127,7 @@ struct FollowUpSplitTests {
 // exact sentinel missed, so they stayed in the bubble, were read aloud, and were replayed
 // into the next turn's history (launch snag list). Line-start, plural, colon — never a
 // mid-sentence "follow up".
+// Review: Kev + claude-sonnet-5-6, 2026-12-30 — `documentOnlyAfterTheTrailer`. Confidence 0.9.
 extension FollowUpSplitTests {
     @Test("a hyphenated / spaced / markdown-bold variant at a line start is a trailer")
     func variantsAreTrailers() {
@@ -157,5 +158,17 @@ extension FollowUpSplitTests {
         #expect(FollowUpSplit.trailerStart(in: exact) == exact.range(of: "FOLLOWUPS:")?.lowerBound)
         let variant = "Answer.\n  Follow-ups: []"
         #expect(FollowUpSplit.trailerStart(in: variant) == variant.range(of: "  Follow-ups:")?.lowerBound)
+    }
+}
+
+extension FollowUpSplitTests {
+    @Test("the app's line about the web, appended after the trailer, stays with the answer in every language")
+    func documentOnlyAfterTheTrailer() {
+        for line in FollowUpSplit.documentOnlyLines.values {
+            let result = FollowUpSplit.split("Answer.\nFOLLOWUPS: [\"Q?\"]\n\n" + line)
+            #expect(result.answer == "Answer.\n\n" + line)
+            #expect(result.followUps == ["Q?"])
+        }
+        #expect(FollowUpSplit.documentOnlyLines.count == 5)
     }
 }

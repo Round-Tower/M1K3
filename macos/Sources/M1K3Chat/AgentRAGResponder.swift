@@ -318,6 +318,19 @@
 //  Confidence 0.85: the search line was measured; the rest are unit-tested.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — (#1055 follow-up) "ask me again in a minute" only when the search
 //  was down, threw or found nothing. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (build 561) the app's lines give way to what the turn holds: no 'not
+//  in your documents' line when retrieval kept anything, a failed search on what a document says is answered from
+//  the kept chunk (`keptDocumentHolds`), and no app-written list beside a file. Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — a question about what a kept document says stays with it: a web
+//  pick doesn't run, the agent turn gets no web tool, and a synthesis keeps the chunk (`namesAKeptDocument`,
+//  `staysWithTheDocument`). Asked for the web too, it searches with the document beside the results. Confidence
+//  0.8: phrase lists, one author.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (#744) the web move is `documentCorrected`'s, and a kept note
+//  holding every word asked about answers what someone said. Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) the named chunks go into the prompt whole,
+//  best first, and into the retry; no web check beside a held document; the agent turn has no web tool beside a
+//  named document even when the web is asked for, and says so. The held branch after an agent search is gone, as it
+//  could no longer run. Confidence 0.85.
 
 import Foundation
 import M1K3Agent
@@ -991,6 +1004,13 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     }
                     agentTools = palette
                 }
+                // The agent reads the document and writes its own queries: never both on one turn, the web asked for or
+                // not. Only the dispatcher searches beside a document, and its picker never sees one.
+                var closing: String?
+                if !carriesFile, Self.namesAKeptDocument(question, chunks: cappedChunks) {
+                    agentTools = ToolDispatch.homePalette(agentTools)
+                    if ToolDispatch.wantsTheWebToo(question) { closing = AppLines.line(AppLines.documentOnly, for: question) }
+                }
                 await runAgentTurn(
                     question: question,
                     images: images,
@@ -998,6 +1018,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     memories: cappedMemories,
                     history: history,
                     tools: agentTools,
+                    closing: closing,
                     thinkingEnabled: turnThinking,
                     onActivity: onActivity,
                     continuation: continuation
@@ -1329,6 +1350,61 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             .allSatisfy { ToolDispatch.isEmptyResult($0.observation) }
     }
 
+    /// The question asks what a document says, and the one it names is among those retrieval kept. That outranks a
+    /// line written because a tool came back with nothing, and a web read the picker chose. Narrow on purpose: a kept
+    /// chunk beside a question about the world is noise, and answering from it is how dates got made up.
+    static func namesAKeptDocument(_ question: String, chunks: [ChunkHit]) -> Bool {
+        !documentsNamed(question, chunks: chunks).isEmpty
+    }
+
+    /// The kept chunks of the document the question names, in retrieval's order (best first).
+    static func documentsNamed(_ question: String, chunks: [ChunkHit]) -> [ChunkHit] {
+        let documents = chunks.filter { $0.kind != .conversation }
+        guard !documents.isEmpty else { return [] }
+        func holds(_ word: String, _ words: Set<Substring>) -> Bool {
+            let stem = word.hasSuffix("s") ? String(word.dropLast()) : word
+            return words.contains(Substring(stem)) || words.contains(Substring(stem + "s"))
+        }
+        // No document named, only whose words they are: every word asked about must be in the one kept (#744).
+        if let wanted = ToolDispatch.whatSomeoneSaid(question) {
+            return documents.filter { chunk in
+                let all = Set(ToolGroupRouter.words(chunk.itemTitle)).union(ToolGroupRouter.words(chunk.content))
+                return wanted.allSatisfy { holds($0, all) }
+            }
+        }
+        guard ToolDispatch.asksWhatIsInside(question) else { return [] }
+        // No English phrase naming a document: only the German, French, Spanish and Portuguese "my" forms hold one.
+        // "According to a recent report" is nobody's document here.
+        guard let named = ToolDispatch.namedDocument(question) else {
+            return ToolDispatch.asksInAnotherLanguage(ToolGroupRouter.words(question).joined(separator: " ")) ? documents : []
+        }
+        return documents.filter { chunk in
+            let title = Set(ToolGroupRouter.words(chunk.itemTitle))
+            let all = title.union(ToolGroupRouter.words(chunk.content))
+            guard named.qualifiers.allSatisfy({ holds($0, all) }) else { return false }
+            // "The document" is any of them. Otherwise the title says what it is, or, for "my …", the text may.
+            return named.isAnyDocument || holds(named.noun, title) || (named.isTheirs && holds(named.noun, all))
+        }
+    }
+
+    /// As `namesAKeptDocument`, with no wish for the web in the words: no web read is made for it. (With Home as the
+    /// brain the question itself still goes to the person's own Mac.)
+    static func staysWithTheDocument(_ question: String, chunks: [ChunkHit]) -> Bool {
+        namesAKeptDocument(question, chunks: chunks) && !ToolDispatch.wantsTheWebToo(question)
+    }
+
+    /// The named document's own text, for a prompt that would otherwise carry only what the tools returned: the best
+    /// chunk whole, and the next while both fit.
+    static func keptDocumentText(_ question: String, chunks: [ChunkHit]) -> String {
+        var text = ""
+        for chunk in documentsNamed(question, chunks: chunks).prefix(2) {
+            let next = "[\(chunk.itemTitle)] \(chunk.content)"
+            guard text.isEmpty || text.count + next.count <= ToolDispatch.observationBudget else { break }
+            text += (text.isEmpty ? "" : "\n") + next
+        }
+        return text
+    }
+
     /// How a dispatched turn ended: answered here, or handed to the agent with the
     /// palette it should be offered (the whole one, or only the tools that act).
     enum DispatchOutcome {
@@ -1388,16 +1464,21 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             ) ? .answered : .agent(agentTools)
         }
         // A reference lookup the user's own documents answer reads them instead (2026-10-26).
-        var pick = ToolDispatch.documentCorrected(corrected, documentsKept: Self.keptUserDocument(chunks))
-        if pick != corrected {
-            Self.log.notice("tool dispatch: lookup_fact, but kept chunks answer — a plain turn reads them")
+        let namesTheirs = !holdsFile && Self.namesAKeptDocument(question, chunks: chunks)
+        let webToo = namesTheirs && ToolDispatch.wantsTheWebToo(question)
+        var pick = ToolDispatch.documentCorrected(
+            corrected, documentsKept: Self.keptUserDocument(chunks), questionStays: namesTheirs && !webToo,
+            webAskedToo: webToo && tools.contains { $0.name == "web_search" }
+        )
+        if pick != corrected, pick.tool == ToolPick.noTool {
+            Self.log.notice("tool dispatch: a web read, but kept chunks answer — a plain turn reads them")
             ToolRouterWiring.pickRecorder?.record(.documentPlain)
             return await plain()
         }
         // The search head (#713, `toolSearchHead`): asked only when the pick reads the web and the user
         // didn't ask for the web in words, so it never adds a call and never overrides an explicit ask.
         // A local verdict takes the web reads out; nothing left falls to the none branch.
-        if let staysLocal, ToolDispatch.vetoable(pick, question: question) {
+        if let staysLocal, !webToo, ToolDispatch.vetoable(pick, question: question) {
             let decision = staysLocal(question)
             let score = decision.probability.map { String(format: "%.3f", $0) } ?? "none"
             let vetoed = ToolDispatch.searchCorrected(pick, staysLocal: decision.verdict == .local)
@@ -1517,19 +1598,32 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         if searchMissed, !ran.contains(where: { $0.plan.tool.name == "web_search" }) { searchMissLedger.note() }
         // Searched and got nothing: say exactly that. No brain is asked, so there is nothing for one to make up.
         if ran.isEmpty, searchMissed {
+            if Self.namesAKeptDocument(question, chunks: chunks) {
+                Self.log.notice("tool dispatch: the search brought nothing back, a kept document answers — a plain turn")
+                let outcome = await plain()
+                // They asked for the web too, and only the document got read: say which.
+                if case .answered = outcome, ToolDispatch.wantsTheWebToo(question), !Task.isCancelled {
+                    continuation.yield("\n\n" + AppLines.line(AppLines.documentOnly, for: question))
+                }
+                return outcome
+            }
             Self.log.notice("tool dispatch: the search brought nothing back — said so, nothing generated")
             continuation.yield(Self.searchMissLine(retry: searchWorthRetrying, for: question))
             return .answered
         }
-        // The documents were searched for what one of them says, and held nothing: a brain told so makes it up.
-        if ran.isEmpty, failures == 0, !holdsFile, plans.count == 1, plans[0].tool.name == "search_knowledge",
+        // The documents were searched for what one of them says, and held nothing: a brain told so makes it up. Only
+        // when retrieval kept nothing either: the search gets the picker's words, retrieval got the question, and the
+        // chunk it kept is under the answer as a source (build 561: the lease, "I couldn't find that").
+        if ran.isEmpty, failures == 0, !holdsFile, chunks.isEmpty, memories.isEmpty,
+           plans.count == 1, plans[0].tool.name == "search_knowledge",
            ToolDispatch.pickedOnlyDocuments(picked), ToolDispatch.asksWhatIsInside(question)
         {
             continuation.yield(AppLines.line(AppLines.notInDocuments, for: question))
             return .answered
         }
         // A plain "what documents do I have?": the app writes the titles, so none is called empty or read.
-        if plans.count == 1, ran.first?.plan.tool.name == "list_documents", ToolDispatch.asksForTheList(question),
+        if !holdsFile, plans.count == 1, ran.first?.plan.tool.name == "list_documents",
+           ToolDispatch.asksForTheList(question),
            let list = AppLines.titles(in: ran[0].output, for: question)
         {
             continuation.yield(list)
@@ -1559,7 +1653,16 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 tool: result.plan.tool.name, output: result.output, budget: share, plainly: openingFactsProvider()?.isMini == true
             )
         }
-        let observation = (blocks + failedNames.map { "\($0) couldn't be read just now." })
+        // A search beside a kept document (asked for on purpose): the document's text goes with the results.
+        let held = !holdsFile && ran.contains { $0.plan.tool.name == "web_search" }
+            && Self.namesAKeptDocument(question, chunks: chunks)
+            ? Self.keptDocumentText(question, chunks: chunks) : nil
+        let heldBlock = held.map {
+            ToolDispatch.observationBlock(
+                tool: "search_knowledge", output: $0, budget: $0.count, plainly: openingFactsProvider()?.isMini == true
+            )
+        }
+        let observation = (blocks + [heldBlock].compactMap(\.self) + failedNames.map { "\($0) couldn't be read just now." })
             .joined(separator: "\n\n")
         let oneSearch = plans.count == 1 && ran[0].plan.tool.name == "web_search"
         // The question as the answer reads it; everything else about the turn is judged on what was typed.
@@ -1568,7 +1671,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         var replayed = history
         // However this turn ends, a page read for its check and not used goes with it.
         defer { (provider as? SharedReading)?.forgetReading() }
-        if checksLookups, oneSearch {
+        // Not beside a held document: the check reads the web's text alone, and its "not there" would speak over it.
+        if checksLookups, oneSearch, held == nil {
             replayed = LookupCheck.withoutReplies(history)
             let text = ToolDispatch.promptText(tool: "web_search", output: ran[0].output)
             let head = instructions == nil ? Self.dispatchTurnHead(
@@ -1609,8 +1713,11 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
             // rides along: this path once handed the raw web text over bare (PR #424 review).
             let contextLine = ([PromptContext.line(now: Date(), brainName: brainNameProvider())]
                 + turnClauses(for: question, history: history)).compactMap { $0 }.joined(separator: "\n\n")
-            let framed = zip(steps, blocks).map { step, block in
+            var framed = zip(steps, blocks).map { step, block in
                 ReasoningStep(iteration: step.iteration, thought: "", action: step.action, observation: block)
+            }
+            if let heldBlock {
+                framed.append(ReasoningStep(iteration: steps.count + 1, thought: "", action: "your saved documents", observation: heldBlock))
             }
             let synthesised = await streamFallback(
                 question: question, chunks: chunks, contextLine: contextLine, gathered: framed, into: continuation
@@ -1825,6 +1932,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         memories: [ChunkHit],
         history: [ChatTurn],
         tools: [any AgentTool],
+        closing: String?,
         thinkingEnabled: Bool,
         onActivity: @escaping @Sendable (ResponderActivity) -> Void,
         continuation: AsyncStream<String>.Continuation
@@ -1987,7 +2095,8 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 await fallBack(
                     question: question, chunks: chunks, contextLine: contextLine,
                     result: result, synthesising: synthesiseOverEvidence,
-                    afterPreamble: danglingPreamble || synthesisAfterPreamble, into: continuation
+                    afterPreamble: danglingPreamble || synthesisAfterPreamble,
+                    holdsFile: Self.chatHoldsFile(question, history: history), into: continuation
                 )
             } else {
                 // A floor answer held over a search (a later page read rescued it) goes out now, after any preamble.
@@ -2001,6 +2110,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                     streamed: streamed, tailCount: tail.count, result: result
                 )
             }
+            if let closing { continuation.yield("\n\n" + closing) }
             continuation.finish()
         } catch is CancellationError {
             Self.log.notice("turn cancelled mid-loop")
@@ -2011,6 +2121,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
                 question: question, chunks: chunks, contextLine: contextLine,
                 afterPreamble: style == .react && emittedLive.withLock { $0 }, into: continuation
             )
+            if let closing { continuation.yield("\n\n" + closing) }
             continuation.finish()
         }
     }
@@ -2123,6 +2234,7 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         result: AgentResult,
         synthesising: Bool = false,
         afterPreamble: Bool = false,
+        holdsFile: Bool,
         into continuation: AsyncStream<String>.Continuation
     ) async {
         let steps = result.reasoningTrace.count
@@ -2133,9 +2245,17 @@ public struct AgentRAGResponder: RAGResponding, Sendable {
         } else {
             Self.log.notice("agent returned empty (nothing streamed) — falling back with \(steps) trace step(s)")
         }
+        // A synthesis reads only what the tools returned: the kept document the question names goes in beside it.
+        var gathered = result.reasoningTrace
+        if !holdsFile, !gathered.isEmpty, Self.namesAKeptDocument(question, chunks: chunks) {
+            gathered.append(ReasoningStep(
+                iteration: steps + 1, thought: "", action: "your saved documents",
+                observation: Self.keptDocumentText(question, chunks: chunks)
+            ))
+        }
         await streamFallback(
             question: question, chunks: chunks, contextLine: contextLine,
-            gathered: result.reasoningTrace, afterPreamble: afterPreamble, into: continuation
+            gathered: gathered, afterPreamble: afterPreamble, into: continuation
         )
         let provenance = provenanceBlocks(for: result)
         if !provenance.isEmpty {

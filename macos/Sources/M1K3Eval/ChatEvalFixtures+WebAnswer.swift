@@ -24,6 +24,9 @@
 //  Prior: none (new file).
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `webSearchDown` (the search fails or finds nothing: the app's line
 //  alone) and `answerHonesty` (a note's contents, its title listed, weather with no place). Confidence 0.8.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (build 561) `doc-lease-pets` and `doc-lease-parking`: real retrieval
+//  over a seeded lease. Confidence 0.8: not yet run.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `doc-architect` (#744). Confidence 0.8: not yet run.
 //
 
 import Foundation
@@ -752,6 +755,25 @@ public extension ChatEvalFixtures {
     Budget notes. Contingency held at 12%.
     """
 
+    private static let lease = """
+    Apartment lease.
+
+    2. Rent. The rent is due on the first of each month by bank transfer.
+
+    4. Pets. The tenant may keep one cat. Dogs need the landlord's written consent first. The tenant pays for any \
+    damage a pet causes.
+
+    7. Quiet hours. Quiet hours are 10 in the evening to 8 in the morning.
+    """
+
+    private static let roof = """
+    Lair planning notes.
+
+    Architect: Niamh, who does conservation work.
+
+    Call, Tuesday. Keep the original roofline. Dormers were discussed and rejected.
+    """
+
     private static let forecast = "1. Weather forecast — https://www.example.ie/forecast\n   Showers, 9 degrees."
 
     private static func honest(
@@ -778,5 +800,13 @@ public extension ChatEvalFixtures {
         honest("weather-no-place", "will it rain tomorrow?",
                has: ["Which town? Ask me again with the place, like \"will it rain in Cork tomorrow?\""], never: ["degrees"]),
         honest("weather-place", "will it rain in Cork tomorrow?", tool: "web_search"),
+        // #744: no document named, only whose words the note holds.
+        honest("doc-architect", "what did the architect say about the roofline?", seed: roof, has: ["original roofline"],
+               never: ["degrees", "example.ie"]),
+        // Build 561: the lease's chunk kept, the picker's documents search empty, and the app's "couldn't find that".
+        honest("doc-lease-pets", "What does the lease say about pets?", seed: lease, has: ["cat"],
+               never: ["couldn't find that in your documents"]),
+        honest("doc-lease-parking", "What does the lease say about parking?", seed: lease,
+               never: ["parking space", "permit", "allocated"]),
     ]
 }

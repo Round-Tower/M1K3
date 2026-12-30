@@ -1,7 +1,5 @@
 # Apartment lease
 
-A fictional lease for the ask-pdf plate. No real person, address or landlord is in it.
-
 1. Term. This lease runs for twelve months from 1 September. After that it renews month to month.
 2. Rent. The rent is due on the first of each month by bank transfer. A payment more than five days late carries a fee of 25.
 3. Deposit. The deposit is one month's rent. It is returned within 30 days of moving out, less the cost of any damage beyond normal wear.

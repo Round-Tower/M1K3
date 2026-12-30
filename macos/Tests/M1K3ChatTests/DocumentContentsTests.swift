@@ -6,9 +6,14 @@
 //  planning notes" picked list_documents and Lil made up three actions).
 //
 //  Signed: Kev + claude-opus-5-6, 2026-12-30, Confidence 0.85. Prior: none (new file).
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `someoneSaid` (#744). Confidence 0.85.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) determiners, other people's reports,
+//  now-words, the named chunk. Confidence 0.85.
 
+import Foundation
 import M1K3Agent
 @testable import M1K3Chat
+import M1K3Knowledge
 import Testing
 
 struct DocumentContentsTests {
@@ -111,6 +116,97 @@ struct DocumentContentsTests {
             let pick = ToolPick(tool: "recent_activity", query: "")
             #expect(corrected(pick, question) == pick, Comment(rawValue: question))
         }
+    }
+}
+
+/// Which kept chunk a question is about.
+struct NamedDocumentTests {
+    private func kept(_ title: String, _ text: String) -> [ChunkHit] {
+        [ChunkHit(chunkID: UUID(), itemID: UUID(), itemTitle: title, kind: .document, heading: nil, content: text)]
+    }
+
+    @Test("the document the question names is the one kept")
+    func named() {
+        let lease = kept("Apartment lease", "The tenant may keep one cat.")
+        for question in ["What does the lease say about pets?", "what does my lease say about pets?",
+                         "What does the document say about pets?"]
+        {
+            #expect(AgentRAGResponder.staysWithTheDocument(question, chunks: lease), Comment(rawValue: question))
+        }
+        // Their own word for it, found in the text of a file with another name.
+        #expect(AgentRAGResponder.staysWithTheDocument("what does my lease say about pets?",
+                                                       chunks: kept("Scan 0012", "This lease runs for a year.")))
+    }
+
+    /// #744: the question names no document, only the person whose words the note holds.
+    @Test("what someone the person takes notes from said, when the kept note holds them and the subject")
+    func someoneSaid() {
+        let notes = kept("Lair — planning notes", "Architect: Niamh, who does conservation work. Call, Tuesday. Keep the "
+            + "original roofline. The conservation officer flagged dormers. The BBC and the reviews are not about pets.")
+        for question in ["what did the architect say about the roofline?", "What did the conservation officer flag about dormers?",
+                         "what did my architect say?"]
+        {
+            #expect(AgentRAGResponder.staysWithTheDocument(question, chunks: notes), Comment(rawValue: question))
+        }
+        for question in [
+            "what did the architect say about the budget?", "what did the surveyor say about the roofline?",
+            "what did the BBC say about pets?", "what does the architect say about roofline regulations?",
+            "what did the architect say about the roofline today?", "what did the reviews say about pets?",
+        ] {
+            #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: notes), Comment(rawValue: question))
+        }
+    }
+
+    @Test("the determiner next to the noun names the document, not the one that opens the phrase", arguments: [
+        "What's the rent in my lease?", "What's the deposit in my lease?", "what are the actions in my notes?",
+    ])
+    func nearestDeterminer(question: String) {
+        let chunks = kept("Apartment lease notes", "Rent and deposit. Actions.")
+        #expect(AgentRAGResponder.staysWithTheDocument(question, chunks: chunks), Comment(rawValue: question))
+    }
+
+    @Test("in English, a question that names no document of the person's holds none", arguments: [
+        "According to Daft's report, what is the average rent in Cork?",
+        "According to a recent report, how many homes are vacant?", "Summarise a report on Irish housing",
+    ])
+    func noDocumentOfTheirs(question: String) {
+        let chunks = kept("Apartment lease", "A report on rent and homes.")
+        #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: chunks), Comment(rawValue: question))
+    }
+
+    @Test("the other languages' \"my\" forms still hold")
+    func theirsInAnotherLanguage() {
+        #expect(AgentRAGResponder.staysWithTheDocument("Was steht in meinem Mietvertrag?", chunks: kept("Mietvertrag", "Katzen.")))
+    }
+
+    @Test("the named document's own text is what goes in the prompt, even when it was kept second")
+    func theNamedOne() {
+        let chunks = kept("Sales report", "Widgets rose.") + kept("Apartment lease", String(repeating: "Cats allowed. ", count: 90))
+        let text = AgentRAGResponder.keptDocumentText("what does my lease say about pets?", chunks: chunks)
+        #expect(text.hasPrefix("[Apartment lease]"))
+        #expect(text.hasSuffix("Cats allowed. "), "one whole chunk at least")
+        #expect(!text.contains("Widgets"))
+    }
+
+    @Test("an everyday word the router reads as \"now\" is no wish for the web", arguments: [
+        "what's the price in my lease?", "what does my lease say about notice today?", "what news does my lease mention?",
+    ])
+    func nowWordsStayHome(question: String) {
+        let chunks = kept("Apartment lease", "Price, notice and news.")
+        #expect(!ToolDispatch.wantsTheWebToo(question), Comment(rawValue: question))
+        _ = chunks
+    }
+
+    @Test("another document, none at all, or a wish for the web doesn't hold it")
+    func notNamed() {
+        let lease = kept("Apartment lease", "The tenant may keep one cat. A report is owed yearly.")
+        for question in ["what does the report say about inflation?", "what does the weather report say for Cork?",
+                         "what do my planning notes say?", "what does my lease say about pets, and is that legal?",
+                         "look up what my lease says online"]
+        {
+            #expect(!AgentRAGResponder.staysWithTheDocument(question, chunks: lease), Comment(rawValue: question))
+        }
+        #expect(!AgentRAGResponder.staysWithTheDocument("what does my lease say?", chunks: []))
     }
 }
 

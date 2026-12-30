@@ -55,6 +55,10 @@
 //  moved to a lookup, as a failed web search no longer reaches the agent. Confidence 0.85.
 //  Review: Kev + claude-opus-5-6, 2026-12-30 — `noMinute`; the German line's case uses the tool's own error words.
 //  Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `HeldEvidenceTurnTests`. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — `DocumentStaysHomeTurnTests`. Confidence 0.9.
+//  Review: Kev + claude-sonnet-5-6, 2026-12-30 — (review of the branch) retrieval's premise is pinned where a
+//  search must still run, and the reviewed cases are added. Confidence 0.9.
 
 import Foundation
 import M1K3Agent
@@ -190,7 +194,7 @@ private func run(
     staysLocal: (@Sendable (String) -> SearchRouter.Decision)? = nil, noneTakesAgent: Bool = false,
     verdict: ToolNeedRouter.Verdict = .tools, asked: Calls? = nil, told: Calls? = nil, menus: Calls? = nil,
     quickPick: (@Sendable (String, [Float], String) -> ToolPick?)? = nil, seesLastMessage: Bool = false,
-    checksLookups: Bool = false, namesDays: Bool = false
+    checksLookups: Bool = false, namesDays: Bool = false, kept: Calls? = nil
 ) async throws -> String {
     let route = PlainTurnRoute(
         decide: { _ in .init(verdict: verdict, probability: 0.9) },
@@ -214,10 +218,11 @@ private func run(
         plainRouteProvider: { route }
     )
     var text = ""
-    let stream = try await responder.answerStreaming(
+    let (sources, stream) = try await responder.answerStreaming(
         question, images: [], history: history,
         onActivity: { event in activity.items.withLock { $0.append(event) } }
-    ).stream
+    )
+    kept?.log.withLock { $0 = sources.map(\.itemTitle) }
     for await piece in stream {
         text = StreamFold.fold(current: text, chunk: piece)
     }
@@ -1944,5 +1949,261 @@ struct HonestAskTurnTests {
         #expect(Set(AppLines.searchMiss.keys) == ["en", "de", "fr", "es", "pt"])
         #expect(Set(AppLines.notInDocuments.keys) == ["en", "de", "fr", "es", "pt"])
         #expect(Set(AppLines.documentList.keys) == ["en", "de", "fr", "es", "pt"])
+    }
+}
+
+/// What the turn already holds outranks a line the app wrote because a tool came back with nothing (2.0 build 561:
+/// an imported lease, its chunk kept, and "I couldn't find that in your documents." under its own source chip).
+struct HeldEvidenceTurnTests {
+    private func leaseStore(with extra: String = "") async throws -> KnowledgeStore {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Apartment lease",
+            pages: [DocumentPage(pageNumber: 1, text: "9 Pets\nThe lease says pets need the landlord's written consent. \(extra)")]
+        )
+        return store
+    }
+
+    private func turn(
+        _ question: String, tool: String, output: String, history: [ChatTurn] = []
+    ) async throws -> (text: String, prompts: [String]) {
+        let provider = Scripted(["Pets need written consent."])
+        let text = try await run(
+            provider, tools: ["search_knowledge", "list_documents", "web_search"].map {
+                Recording(name: $0, output: output, calls: Calls())
+            },
+            pick: ToolPick(tool: tool, query: "lease pet policy"), question: question, store: leaseStore(),
+            history: history
+        )
+        return (text, provider.prompts)
+    }
+
+    @Test("an empty documents search is answered from the chunk retrieval kept, not by the line")
+    func keptChunkAnswers() async throws {
+        let result = try await turn(
+            "What does the lease say about pets?", tool: "search_knowledge",
+            output: "Nothing relevant in stored knowledge for \"lease pet policy\"."
+        )
+        #expect(result.text == "Pets need written consent.")
+        #expect(result.prompts.first?.contains("written consent") == true, "the kept chunk grounds the answer")
+    }
+
+    @Test("asked for the web too and it fails: the chunk answers, and the answer says the web gave nothing", arguments: [
+        "Error: web search failed — offline.", "No web results for \"lease\".",
+    ])
+    func keptChunkOutranksASearchMiss(output: String) async throws {
+        let question = "What does my lease say about pets? Search the web too."
+        let provider = Scripted(["Pets need written consent."]), calls = Calls(), kept = Calls()
+        let text = try await run(
+            provider, tools: [Recording(name: "web_search", output: output, calls: calls)],
+            pick: ToolPick(tool: "web_search", query: "lease pets"), question: question,
+            store: leaseStore(with: question), kept: kept
+        )
+        #expect(kept.log.withLock { $0 } == ["Apartment lease"])
+        #expect(calls.log.withLock { $0 }.count == 1, "the search ran and missed")
+        #expect(text == "Pets need written consent.\n\n" + (AppLines.documentOnly["en"] ?? "missing"))
+        #expect(provider.prompts.first?.contains("written consent") == true)
+    }
+
+    @Test("a failed web search about the world still gets the line, kept chunk or not")
+    func worldQuestionKeepsTheLine() async throws {
+        let question = "Do the pets rules of the lease law change next year?"
+        let provider = Scripted(["Invented."]), kept = Calls()
+        let text = try await run(
+            provider, tools: [Recording(name: "web_search", output: "Error: web search failed — offline.", calls: Calls())],
+            pick: ToolPick(tool: "web_search", query: "lease law"), question: question,
+            store: leaseStore(with: question), kept: kept
+        )
+        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: a chunk was kept")
+        #expect(text == AgentRAGResponder.searchMissMessage)
+        #expect(provider.prompts.isEmpty)
+    }
+
+    @Test("a chat holding a file gets no app-written list of the store")
+    func listBesideAFile() async throws {
+        let file = FileAttachment(filename: "notes.txt", extractedText: "Buy milk.").contextBlock
+        let history = [ChatTurn(role: .user, text: file + "\n\nHere"), ChatTurn(role: .assistant, text: "Got it.")]
+        let result = try await turn(
+            "What documents do I have?", tool: "list_documents",
+            output: "Titles only: nothing inside these has been read.\n1. Apartment lease [document]", history: history
+        )
+        #expect(result.text == "Pets need written consent.", "the brain answers, not the app's list")
+    }
+}
+
+/// A question about what the person's own document says stays with the document (2026-12-30: with web search on, the
+/// default, "What does the lease say about pets?" went to the web 5 of 5 and came back with Irish renting law, while
+/// the lease's chunk was kept).
+struct DocumentStaysHomeTurnTests {
+    private func turn(
+        _ question: String, pick: ToolPick? = ToolPick(tool: "web_search", query: "pets in rentals"),
+        output: String = "1. Renting law — https://rent.example/pets\n   Pets depend on the agreement.",
+        seeded: Bool = true, extra: String = "", checks: Bool = false,
+        answers: [String] = ["Pets need written consent."], kept: Calls? = nil
+    ) async throws -> (text: String, prompts: [String], calls: [String]) {
+        let store = try KnowledgeStore()
+        if seeded {
+            try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+                title: "Apartment lease",
+                pages: [DocumentPage(
+                    pageNumber: 1,
+                    text: "9 Pets\nThe lease says pets need the landlord's written consent. The weather forecast, the BBC "
+                        + "reviews and the report say nothing about it. Search the web too: is that legal in Ireland, or not? \(extra)"
+                )]
+            )
+        }
+        let provider = Scripted(answers), calls = Calls()
+        let text = try await run(
+            provider, tools: ["web_search", "list_documents", "recent_activity", "search_knowledge", "calendar_peek"].map {
+                Recording(name: $0, output: $0 == "web_search" ? output : "a result", calls: calls)
+            },
+            pick: pick, question: question, store: store, checksLookups: checks, kept: kept
+        )
+        return (text, provider.prompts, calls.log.withLock { $0.map { String($0.prefix { $0 != "(" }) } })
+    }
+
+    @Test("a web pick on what the lease says is answered from the lease, and nothing leaves", arguments: [
+        ToolPick(tool: "web_search", query: "pets in rentals"),
+        ToolPick(tool: "web_search", query: "pets", then: [ToolPick(tool: "list_documents", query: "")]),
+        ToolPick(tool: "recent_activity", query: "", then: [ToolPick(tool: "web_search", query: "pets")]),
+    ])
+    func staysHome(pick: ToolPick) async throws {
+        let result = try await turn("What does the lease say about pets?", pick: pick)
+        #expect(result.calls.isEmpty)
+        #expect(result.text == "Pets need written consent.")
+        #expect(result.prompts.first?.contains("written consent") == true)
+    }
+
+    @Test("#744: what the architect said about the roofline is answered from the notes, with no search")
+    func theArchitect() async throws {
+        let store = try KnowledgeStore()
+        try await DocumentIngester(store: store, embedder: HashingEmbeddingService()).ingest(
+            title: "Lair — planning notes",
+            pages: [DocumentPage(
+                pageNumber: 1,
+                text: "Architect: Niamh. What did the call say about the roofline? Keep the original roofline."
+            )]
+        )
+        let calls = Calls(), provider = Scripted(["Keep the original roofline."])
+        let text = try await run(
+            provider, tools: [Recording(name: "web_search", output: "1. Rooflines", calls: calls)],
+            pick: ToolPick(tool: "web_search", query: "architect roofline"),
+            question: "what did the architect say about the roofline?", store: store
+        )
+        #expect(calls.log.withLock { $0 }.isEmpty)
+        #expect(text == "Keep the original roofline.")
+        #expect(provider.prompts.first?.contains("original roofline") == true)
+    }
+
+    @Test("asked for the web on purpose, it searches, and the lease is in the answer's prompt too", arguments: [
+        "What does my lease say about pets, and is that legal in Ireland?",
+        "What does my lease say about pets? Search the web too.",
+    ])
+    func onPurpose(question: String) async throws {
+        let result = try await turn(question)
+        #expect(result.calls == ["web_search"])
+        #expect(result.prompts.last?.contains("RETURNED JUST NOW") == true)
+        #expect(result.prompts.last?.contains("written consent") == true, "the document part has its text")
+        #expect(result.prompts.last?.contains("Pets depend on the agreement") == true)
+    }
+
+    @Test("asked for both with the web down, the answer says it only checked the document")
+    func onPurposeAndDown() async throws {
+        let result = try await turn(
+            "What does my lease say about pets, and is that legal in Ireland?",
+            output: "Error: web search failed — offline."
+        )
+        #expect(result.text == "Pets need written consent.\n\n" + (AppLines.documentOnly["en"] ?? "missing"))
+        #expect(Set(AppLines.documentOnly.keys) == Set(AppLines.searchMiss.keys))
+    }
+
+    @Test("a real web question still searches, whatever the chunk holds", arguments: [
+        "what does the weather forecast say for Cork?", "what does the BBC say about pets?",
+        "what do the reviews say about pets?", "what does the report say about inflation?",
+        "what does the weather report say for Cork?", "who won the Booker Prize this year?",
+        "when is the next total solar eclipse?",
+    ])
+    func realWebQuestions(question: String) async throws {
+        // The chunk holds the question's own words, so retrieval keeps it: the search runs in spite of that.
+        let kept = Calls()
+        #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
+        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+    }
+
+    @Test("with no document kept, or the calendar asked for too, the pick runs as before")
+    func asBefore() async throws {
+        #expect(try await turn("What does the lease say about pets?", seeded: false).calls == ["web_search"])
+        let both = ToolPick(tool: "calendar_peek", query: "", then: [ToolPick(tool: "web_search", query: "pets")])
+        #expect(try await turn("What does my lease say about pets?", pick: both).calls == ["calendar_peek", "web_search"])
+    }
+
+    @Test("questions about the lease with other determiners before it stay home", arguments: [
+        "What's the rent in my lease?", "What's the deposit in my lease?",
+    ])
+    func nearestDeterminer(question: String) async throws {
+        let kept = Calls()
+        #expect(try await turn(question, extra: question, kept: kept).calls.isEmpty, Comment(rawValue: question))
+        #expect(kept.log.withLock { $0 } == ["Apartment lease"])
+    }
+
+    @Test("a report that isn't the person's is the web's, whatever was kept", arguments: [
+        "According to Daft's report, what is the average rent in Cork?",
+        "According to a recent report, how many homes are vacant?", "Summarise a report on Irish housing",
+    ])
+    func someoneElsesReport(question: String) async throws {
+        let kept = Calls()
+        #expect(try await turn(question, extra: question, kept: kept).calls == ["web_search"], Comment(rawValue: question))
+        #expect(kept.log.withLock { $0 } == ["Apartment lease"], "the premise: \(question)")
+    }
+
+    private static let both = "What does my lease say about pets, and is that legal in Ireland?"
+
+    @Test("a held document is answered without the web check speaking over it")
+    func noLookupCheckOverTheDocument() async throws {
+        let result = try await turn(Self.both, checks: true, answers: ["The lease says consent is needed."])
+        #expect(result.text.hasPrefix("The lease says consent is needed."))
+        #expect(result.prompts.count == 1, "no check was asked")
+        #expect(result.prompts.first?.contains(LookupCheck.missRules) == false)
+    }
+
+    @Test("an empty first answer is synthesised with the document still there")
+    func retryKeepsTheDocument() async throws {
+        let result = try await turn(Self.both, answers: ["", "Consent is needed."])
+        #expect(result.prompts.count == 2)
+        #expect(result.prompts.last?.contains("written consent") == true)
+    }
+
+    @Test("the app's line survives a follow-ups trailer")
+    func lineAfterFollowUps() async throws {
+        let result = try await turn(
+            Self.both, output: "Error: web search failed — offline.",
+            answers: ["Consent is needed.\nFOLLOWUPS: [\"And cats?\"]"]
+        )
+        let split = FollowUpSplit.split(result.text)
+        #expect(split.answer.hasSuffix(AppLines.documentOnly["en"] ?? "missing"))
+        #expect(split.followUps == ["And cats?"])
+    }
+
+    @Test("asked for the web too with a lookup pick: the web is searched, not silently skipped")
+    func lookupBecomesSearch() async throws {
+        let result = try await turn(Self.both, pick: ToolPick(tool: "lookup_fact", query: "pet law"))
+        #expect(result.calls == ["web_search"])
+    }
+
+    @Test("the agent turn never has web tools beside a named document, even when the web is asked for")
+    func agentNeverSearchesForIt() async throws {
+        let result = try await turn(Self.both, pick: nil, answers: ["CONCLUSION: Consent is needed."])
+        #expect(result.prompts.first?.contains("search_knowledge") == true)
+        #expect(result.prompts.first?.contains("web_search: ") == false)
+        #expect(result.text.hasSuffix(AppLines.documentOnly["en"] ?? "missing"), "it says the web was not read")
+    }
+
+    @Test("the agent turn gets no web tool for it either")
+    func agentTurnToo() async throws {
+        let home = try await turn("What does the lease say about pets?", pick: nil)
+        #expect(home.prompts.first?.contains("search_knowledge") == true, "the agent turn")
+        #expect(home.prompts.first?.contains("web_search: ") == false)
+        let away = try await turn("when is the next total solar eclipse?", pick: nil)
+        #expect(away.prompts.first?.contains("web_search: ") == true)
     }
 }
